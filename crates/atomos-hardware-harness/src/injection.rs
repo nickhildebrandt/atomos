@@ -283,8 +283,8 @@ pub fn pointer_moved(
     drive: &mut impl Pointing,
     motions: u32,
     gap: Duration,
-) -> Result<(), (crate::record::Verdict, String)> {
-    use crate::record::Verdict;
+) -> Result<(), (atomos_test_record::Verdict, String)> {
+    use atomos_test_record::Verdict;
     if let Err(error) = drive.attach(Device::Pointer) {
         let verdict = if error.absent() {
             Verdict::Unmet

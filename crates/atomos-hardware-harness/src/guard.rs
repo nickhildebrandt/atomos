@@ -37,10 +37,10 @@ use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{Mode, OFlags, open};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_test_record::{Conclusion, Verdict};
 
 use crate::input::VENDOR;
 use crate::machine::Machine;
-use crate::record::{Record, Verdict};
 
 /// The file whose presence marks a test machine: laid by the machine's
 /// keeper, in the machine's state, which a reboot keeps.
@@ -194,8 +194,8 @@ impl Watching for Nodes<'_> {
 
 /// The record of `claim`, refused before it acted, with `verdict` and
 /// `evidence`.
-fn refused(claim: &str, verdict: Verdict, evidence: String) -> Record {
-    Record {
+fn refused(claim: &str, verdict: Verdict, evidence: String) -> Conclusion {
+    Conclusion {
         claim: claim.to_owned(),
         requirements: vec!["0263".to_owned()],
         verdict,
@@ -216,7 +216,7 @@ pub fn refusal(
     machine: &Machine,
     starts_apps_anew: bool,
     acts: bool,
-) -> Option<Record> {
+) -> Option<Conclusion> {
     starts_apps_anew
         .then(|| unmarked(claim, machine))
         .flatten()
@@ -234,7 +234,7 @@ pub fn refusal(
 /// of what it pressed when it is stopped does not act in a session --
 /// invalid, made again.
 #[must_use]
-pub fn unprotected(claim: &str, taken: Result<(), Errno>) -> Option<Record> {
+pub fn unprotected(claim: &str, taken: Result<(), Errno>) -> Option<Conclusion> {
     taken.err().map(|error| {
         refused(
             claim,
@@ -250,7 +250,7 @@ pub fn unprotected(claim: &str, taken: Result<(), Errno>) -> Option<Record> {
 /// `claim` refused where `machine` carries no test machine's mark: unmet,
 /// saying what the claim would lose a person.
 #[must_use]
-pub fn unmarked(claim: &str, machine: &Machine) -> Option<Record> {
+pub fn unmarked(claim: &str, machine: &Machine) -> Option<Conclusion> {
     (!machine.path(MARK).exists()).then(|| {
         refused(
             claim,
@@ -271,7 +271,7 @@ pub fn unquiet(
     machine: &Machine,
     watching: &mut impl Watching,
     within: Duration,
-) -> Option<Record> {
+) -> Option<Conclusion> {
     let devices = people_s(machine);
     match watching.first_event(&devices, within) {
         Ok(None) => None,
@@ -303,11 +303,12 @@ pub fn unquiet(
 mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::Verdict;
+
     use super::{
         Device, Error, MARK, Nodes, QUIET, Watching, people_s, unmarked, unprotected, unquiet,
     };
     use crate::machine::Machine;
-    use crate::record::Verdict;
 
     /// A watch that answers as it is told, and notes what it was asked.
     struct Told {

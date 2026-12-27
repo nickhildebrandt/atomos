@@ -22,9 +22,10 @@
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use crate::command::Settings;
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::tpm::commands::{
     NIST_P256, NIST_P384, NULL_HIERARCHY, create_primary, ecc_asked, flushed, rsa_asked, sign,
     signing_key, test_parameters, verify_signature,
@@ -137,7 +138,7 @@ fn found(device: &mut (impl Read + Write + ?Sized)) -> Result<Found, Error> {
 
 /// The record of what the claim found.
 #[must_use]
-pub fn judged(found: &Found) -> Record {
+pub fn judged(found: &Found) -> Conclusion {
     let mut evidence = Vec::new();
     let mut measures = Vec::new();
     let mut largest = 0;
@@ -212,7 +213,7 @@ pub fn judged(found: &Found) -> Record {
         evidence.push("RSA-2048 is not made and signed with: no PCR policy key of decision 0065 can live in this TPM".to_owned());
         Verdict::Failed
     };
-    Record {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -223,7 +224,7 @@ pub fn judged(found: &Found) -> Record {
 
 /// The claim asked of the TPM `device`.
 #[must_use]
-pub fn asked(device: &mut (impl Read + Write + ?Sized)) -> Record {
+pub fn asked(device: &mut (impl Read + Write + ?Sized)) -> Conclusion {
     match found(device) {
         Ok(found) => judged(&found),
         Err(error) => unanswered(
@@ -240,8 +241,8 @@ pub fn asked(device: &mut (impl Read + Write + ?Sized)) -> Record {
 }
 
 /// A record of nothing asked, with `verdict` and why.
-fn unanswered(verdict: Verdict, why: String) -> Record {
-    Record {
+fn unanswered(verdict: Verdict, why: String) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -252,7 +253,7 @@ fn unanswered(verdict: Verdict, why: String) -> Record {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     match crate::tpm::open(&machine.path(DEVICE)) {
         Ok(mut device) => asked(&mut *device),
         Err(error) => unanswered(
@@ -266,14 +267,15 @@ pub fn run(machine: &Machine, _settings: &Settings) -> Record {
 mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::{Conclusion, Verdict};
+
     use super::{Found, NO_SIZE, Size, asked, judged, run};
     use crate::command::Settings;
     use crate::machine::Machine;
-    use crate::record::{Record, Verdict};
     use crate::tpm::commands::rsa_asked;
     use crate::tpm::tests::simulated::{self, Simulated};
 
-    fn measure(record: &Record, name: &str) -> i64 {
+    fn measure(record: &Conclusion, name: &str) -> i64 {
         record
             .measures
             .iter()
@@ -284,7 +286,7 @@ mod tests {
             )
     }
 
-    fn said(record: &Record, words: &[&str]) -> bool {
+    fn said(record: &Conclusion, words: &[&str]) -> bool {
         record
             .evidence
             .iter()

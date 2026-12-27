@@ -46,6 +46,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_output::{Outcome, Output, Route};
 use atomos_provider_simulator::Concentrator;
+use atomos_test_record::Verdict as Recorded;
 use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
 use atomos_test_world::steps::{Act, Step, Steps};
 
@@ -163,12 +164,12 @@ pub(super) fn run(test: &Steps, world: &mut dyn World) -> Ran {
         if let Some((at, _)) = &ended {
             ran.here.insert(
                 id.to_owned(),
-                Answer::Unasked(format!("step {at} before it did not hold")),
+                Answer::not_asked(format!("step {at} before it did not hold")),
             );
             continue;
         }
         let taken = taken(step, world).unwrap_or_else(|error| Taken {
-            answer: Answer::Failed(format!(
+            answer: Answer::failed(format!(
                 "it was not answered: {}",
                 atomos_error::said(error.as_ref())
             )),
@@ -184,19 +185,14 @@ pub(super) fn run(test: &Steps, world: &mut dyn World) -> Ran {
             ran.here.insert(id.to_owned(), taken.answer.clone());
         }
         let first = |why: &str| format!("step {number}, {id}: {why}");
-        ended = match &taken.answer {
-            Answer::Held => None,
-            Answer::Failed(why) => Some(Answer::Failed(first(why))),
-            Answer::Unbuilt(why) => Some(Answer::Unbuilt(first(why))),
-            Answer::Unasked(why) => Some(Answer::Unasked(first(why))),
-            Answer::Unjudged(why) => Some(Answer::Unjudged(first(why))),
-        }
-        .map(|answer| (number, answer));
+        ended = (taken.answer.verdict != Recorded::Held)
+            .then(|| Answer::new(taken.answer.verdict, first(&taken.answer.reason)))
+            .map(|answer| (number, answer));
     }
     let answer = match ended {
         None => {
             ran.last = last;
-            Answer::Held
+            Answer::held()
         }
         Some((_, answer)) => answer,
     };
@@ -219,10 +215,10 @@ fn taken(step: &Step, world: &mut dyn World) -> Result<Taken, Error> {
             world.mark()?;
             let line = world.ask(id)?;
             let answer = answer_of(&line);
-            let (answer, here) = if answer == Answer::Held {
+            let (answer, here) = if answer == Answer::held() {
                 match world.settle()? {
-                    lost if lost.is_empty() => (Answer::Held, false),
-                    lost => (Answer::Failed(unsettled(&lost)), true),
+                    lost if lost.is_empty() => (Answer::held(), false),
+                    lost => (Answer::failed(unsettled(&lost)), true),
                 }
             } else {
                 (answer, false)
@@ -239,7 +235,7 @@ fn taken(step: &Step, world: &mut dyn World) -> Result<Taken, Error> {
                 Act::Disturb(disturbance) => Doing::Disturb(disturbance),
                 Act::Unbuilt(why) => {
                     return Ok(Taken {
-                        answer: Answer::Unbuilt(why.clone()),
+                        answer: Answer::not_built(why.clone()),
                         line: None,
                         here: true,
                     });
@@ -247,12 +243,12 @@ fn taken(step: &Step, world: &mut dyn World) -> Result<Taken, Error> {
             };
             world.mark()?;
             let answer = match world.act(acting)? {
-                Done::Acted { settled: true } => Answer::Held,
+                Done::Acted { settled: true } => Answer::held(),
                 Done::Acted { settled: false } => match world.settle()? {
-                    lost if lost.is_empty() => Answer::Held,
-                    lost => Answer::Failed(unsettled(&lost)),
+                    lost if lost.is_empty() => Answer::held(),
+                    lost => Answer::failed(unsettled(&lost)),
                 },
-                Done::Refused(why) => Answer::Failed(why),
+                Done::Refused(why) => Answer::failed(why),
             };
             Taken {
                 answer,
@@ -267,18 +263,18 @@ fn taken(step: &Step, world: &mut dyn World) -> Result<Taken, Error> {
 fn answer_of(line: &str) -> Answer {
     match Line::read(line) {
         Some(said) => match said.verdict {
-            Verdict::Ok => Answer::Held,
-            Verdict::Failed => Answer::Failed(said.reason),
-            Verdict::Unbuilt => Answer::Unbuilt(said.reason),
-            Verdict::Unjudged => Answer::Unjudged(said.reason),
+            Verdict::Ok => Answer::held(),
+            Verdict::Failed => Answer::failed(said.reason),
+            Verdict::Unbuilt => Answer::not_built(said.reason),
+            Verdict::Unjudged => Answer::unjudged(said.reason),
             // Not asked: a case its suite skipped, by the suite's words, or
             // a suite whose report held no case (decision 0277 §5).
-            Verdict::Skipped => Answer::Unasked(report::unasked(&said)),
+            Verdict::Skipped => Answer::not_asked(report::unasked(&said)),
             Verdict::Elsewhere => {
-                Answer::Unasked(format!("{}, and the prober did not ask it", said.reason))
+                Answer::not_asked(format!("{}, and the prober did not ask it", said.reason))
             }
         },
-        None => Answer::Failed(format!("the machines said {line:?}")),
+        None => Answer::failed(format!("the machines said {line:?}")),
     }
 }
 
@@ -373,9 +369,9 @@ pub(super) fn each(
                 for step in &test.steps {
                     all.ran
                         .here
-                        .insert(step.id().to_owned(), Answer::Unasked(why.clone()));
+                        .insert(step.id().to_owned(), Answer::not_asked(why.clone()));
                 }
-                all.ran.here.insert(test.id.clone(), Answer::Failed(why));
+                all.ran.here.insert(test.id.clone(), Answer::failed(why));
             }
         }
     }
@@ -930,6 +926,7 @@ mod tests {
 
     use anyhow::{Error, anyhow};
     use atomos_output::{Outcome, Route};
+    use atomos_test_record::Verdict as Recorded;
     use atomos_test_world::answer::Speaker;
     use atomos_test_world::steps::{Act, Step, Steps};
     use proptest::prelude::*;
@@ -1054,7 +1051,7 @@ mod tests {
         // The checks are their lines' to answer; the test is the run's.
         assert_eq!(
             ran.here,
-            BTreeMap::from([("tests:t".to_owned(), Answer::Held)])
+            BTreeMap::from([("tests:t".to_owned(), Answer::held())])
         );
         // Its last check, and who answered it: the prober.
         assert_eq!(ran.last, Some(("tests:t/2".to_owned(), Speaker::Prober)));
@@ -1086,8 +1083,8 @@ mod tests {
                 "ask tests:t/2"
             ]
         );
-        assert_eq!(ran.here.get("tests:t/1"), Some(&Answer::Held));
-        assert_eq!(ran.here.get("tests:t"), Some(&Answer::Held));
+        assert_eq!(ran.here.get("tests:t/1"), Some(&Answer::held()));
+        assert_eq!(ran.here.get("tests:t"), Some(&Answer::held()));
     }
 
     /// Requirement decision 0277 §3 and F2 (b): state transition, a disturbance whose own round
@@ -1102,7 +1099,7 @@ mod tests {
             .insert("disturb dhcp".to_owned(), Done::Acted { settled: true });
         let ran = super::run(&test, &mut machine);
         assert_eq!(machine.told, ["mark", "disturb dhcp", "ask tests:t/2"]);
-        assert_eq!(ran.here.get("tests:t"), Some(&Answer::Held));
+        assert_eq!(ran.here.get("tests:t"), Some(&Answer::held()));
     }
 
     /// Requirement decision 0277 §3 and F2 (b): boundary of the settling, five minutes passed.
@@ -1124,18 +1121,20 @@ mod tests {
                    services:readings/health [services.readings:4] did not hold again";
         assert_eq!(
             ran.here.get("tests:t/1"),
-            Some(&Answer::Failed(why.to_owned()))
+            Some(&Answer::failed(why.to_owned()))
         );
         // The check after it is never asked, and the test is its first
         // failing step's.
         assert!(!machine.told.contains(&"ask tests:t/2".to_owned()));
         assert_eq!(
             ran.here.get("tests:t/2"),
-            Some(&Answer::Unasked("step 1 before it did not hold".to_owned()))
+            Some(&Answer::not_asked(
+                "step 1 before it did not hold".to_owned()
+            ))
         );
         assert_eq!(
             ran.here.get("tests:t"),
-            Some(&Answer::Failed(format!("step 1, tests:t/1: {why}")))
+            Some(&Answer::failed(format!("step 1, tests:t/1: {why}")))
         );
         assert_eq!(ran.last, None);
     }
@@ -1170,7 +1169,8 @@ mod tests {
         // own answer says so over the line's.
         assert!(matches!(
             ran.here.get("tests:t/2"),
-            Some(Answer::Failed(why)) if why.contains("dns:resolves/x [dns.upstream:3]")
+            Some(answer) if answer.verdict == Recorded::Failed
+                && answer.reason.contains("dns:resolves/x [dns.upstream:3]")
         ));
         assert!(ran.said.contains("TESTD ok tests:t/2"));
     }
@@ -1188,7 +1188,7 @@ mod tests {
         assert_eq!(machine.told, ["mark", "ask tests:t/1"]);
         assert_eq!(
             ran.here.get("tests:t"),
-            Some(&Answer::Failed("step 1, tests:t/1: why failed".to_owned()))
+            Some(&Answer::failed("step 1, tests:t/1: why failed".to_owned()))
         );
         let test = steps(vec![check(1), check(2)]);
         let mut machine =
@@ -1196,13 +1196,15 @@ mod tests {
         let ran = super::run(&test, &mut machine);
         assert_eq!(
             ran.here.get("tests:t"),
-            Some(&Answer::Unasked(
+            Some(&Answer::not_asked(
                 "step 1, tests:t/1: why elsewhere, and the prober did not ask it".to_owned()
             ))
         );
         assert_eq!(
             ran.here.get("tests:t/2"),
-            Some(&Answer::Unasked("step 1 before it did not hold".to_owned()))
+            Some(&Answer::not_asked(
+                "step 1 before it did not hold".to_owned()
+            ))
         );
     }
 
@@ -1220,11 +1222,13 @@ mod tests {
         assert_eq!(machine.told, ["ask tests:t/1", "ask tests:t/2"]);
         assert_eq!(
             ran.here.get("tests:t"),
-            Some(&Answer::Failed("step 2, tests:t/2: why failed".to_owned()))
+            Some(&Answer::failed("step 2, tests:t/2: why failed".to_owned()))
         );
         assert_eq!(
             ran.here.get("tests:t/3"),
-            Some(&Answer::Unasked("step 2 before it did not hold".to_owned()))
+            Some(&Answer::not_asked(
+                "step 2 before it did not hold".to_owned()
+            ))
         );
     }
 
@@ -1247,13 +1251,15 @@ mod tests {
         assert_eq!(machine.told, ["ask tests:t/1", "ask tests:t/2"]);
         assert_eq!(
             ran.here.get("tests:t"),
-            Some(&Answer::Unjudged(
+            Some(&Answer::unjudged(
                 "step 2, tests:t/2: why unjudged".to_owned()
             ))
         );
         assert_eq!(
             ran.here.get("tests:t/3"),
-            Some(&Answer::Unasked("step 2 before it did not hold".to_owned()))
+            Some(&Answer::not_asked(
+                "step 2 before it did not hold".to_owned()
+            ))
         );
         assert_eq!(
             super::tellings(&test, &ran, ""),
@@ -1287,11 +1293,13 @@ mod tests {
         let ran = super::run(&test, &mut machine);
         assert_eq!(
             ran.here.get("tests:t/1"),
-            Some(&Answer::Failed(
+            Some(&Answer::failed(
                 "it was not answered: nothing answered tests:t/1 within 11 minutes".to_owned()
             ))
         );
-        assert!(matches!(ran.here.get("tests:t"), Some(Answer::Failed(_))));
+        assert!(
+            matches!(ran.here.get("tests:t"), Some(answer) if answer.verdict == Recorded::Failed)
+        );
         assert_eq!(machine.told, ["ask tests:t/1"]);
     }
 
@@ -1309,7 +1317,7 @@ mod tests {
         ] {
             let (done, answer) = (
                 Done::Refused(why.to_owned()),
-                Answer::Failed(why.to_owned()),
+                Answer::failed(why.to_owned()),
             );
             let act = Step::Act(
                 "tests:t/1".to_owned(),
@@ -1323,11 +1331,13 @@ mod tests {
             assert_eq!(ran.here.get("tests:t/1"), Some(&answer));
             assert_eq!(
                 ran.here.get("tests:t/2"),
-                Some(&Answer::Unasked("step 1 before it did not hold".to_owned()))
+                Some(&Answer::not_asked(
+                    "step 1 before it did not hold".to_owned()
+                ))
             );
             assert_eq!(
                 ran.here.get("tests:t"),
-                Some(&Answer::Failed(format!("step 1, tests:t/1: {why}")))
+                Some(&Answer::failed(format!("step 1, tests:t/1: {why}")))
             );
             assert_eq!(machine.told, ["mark", "restart readings.service"]);
         }
@@ -1339,7 +1349,7 @@ mod tests {
         let ran = super::run(&steps(vec![unbuilt, check(2)]), &mut machine);
         assert_eq!(
             ran.here.get("tests:t"),
-            Some(&Answer::Unbuilt(
+            Some(&Answer::not_built(
                 "step 1, tests:t/1: roadmap M3.158".to_owned()
             ))
         );
@@ -1357,7 +1367,7 @@ mod tests {
         let stepped = super::Stepped {
             ran: Ran {
                 said: "TESTD probed failed tests:t/1 [o]\tclosed\n".to_owned(),
-                here: BTreeMap::from([("tests:t".to_owned(), Answer::Failed("step 1".to_owned()))]),
+                here: BTreeMap::from([("tests:t".to_owned(), Answer::failed("step 1".to_owned()))]),
                 last: None,
             },
             broken: Vec::new(),
@@ -1366,7 +1376,7 @@ mod tests {
                       tests:t/1\t3\to\tport\ttcp/22\nb:two\t3\to\tfile-exists\t/y\n\
                       c:three\t3\to\tfile-exists\t/z\n";
         let left = BTreeMap::from([("b:two".to_owned(), "--leave-out b:two".to_owned())]);
-        let here = BTreeMap::from([("c:three".to_owned(), Answer::Held)]);
+        let here = BTreeMap::from([("c:three".to_owned(), Answer::held())]);
         let answers: Vec<(String, Answer)> = stepped
             .answers(claims, ("TESTD ok a:one [o]\n", ""), (&left, here))
             .into_iter()
@@ -1375,14 +1385,14 @@ mod tests {
         assert_eq!(
             answers,
             [
-                ("a:one".to_owned(), Answer::Held),
-                ("tests:t".to_owned(), Answer::Failed("step 1".to_owned())),
-                ("tests:t/1".to_owned(), Answer::Failed("closed".to_owned())),
+                ("a:one".to_owned(), Answer::held()),
+                ("tests:t".to_owned(), Answer::failed("step 1".to_owned())),
+                ("tests:t/1".to_owned(), Answer::failed("closed".to_owned())),
                 (
                     "b:two".to_owned(),
-                    Answer::Unasked("--leave-out b:two".to_owned())
+                    Answer::not_asked("--leave-out b:two".to_owned())
                 ),
-                ("c:three".to_owned(), Answer::Held),
+                ("c:three".to_owned(), Answer::held()),
             ]
         );
     }
@@ -1392,22 +1402,22 @@ mod tests {
     #[test]
     fn a_line_answers_as_its_verdict_says() {
         for (line, answer) in [
-            ("TESTD ok tests:t/1 [o]", Answer::Held),
+            ("TESTD ok tests:t/1 [o]", Answer::held()),
             (
                 "TESTD failed tests:t/1 [o]\tno",
-                Answer::Failed("no".to_owned()),
+                Answer::failed("no".to_owned()),
             ),
             (
                 "TESTD unbuilt tests:t/1 [o]\tlater",
-                Answer::Unbuilt("later".to_owned()),
+                Answer::not_built("later".to_owned()),
             ),
             (
                 "TESTD elsewhere tests:t/1 [o]\tfrom lan",
-                Answer::Unasked("from lan, and the prober did not ask it".to_owned()),
+                Answer::not_asked("from lan, and the prober did not ask it".to_owned()),
             ),
             (
                 "garbled",
-                Answer::Failed("the machines said \"garbled\"".to_owned()),
+                Answer::failed("the machines said \"garbled\"".to_owned()),
             ),
         ] {
             assert_eq!(super::answer_of(line), answer, "{line}");
@@ -1433,22 +1443,22 @@ mod tests {
     fn each_step_is_answered_by_the_run_s_own_answer_over_its_line() {
         let ran = Ran {
             said: "TESTD ok tests:t/1 [o]\nTESTD failed tests:t/2 [o]\tno\n".to_owned(),
-            here: BTreeMap::from([("tests:t/2".to_owned(), Answer::Held)]),
+            here: BTreeMap::from([("tests:t/2".to_owned(), Answer::held())]),
             last: None,
         };
-        assert_eq!(super::answered(&ran, "tests:t/1"), Some(Answer::Held));
-        assert_eq!(super::answered(&ran, "tests:t/2"), Some(Answer::Held));
+        assert_eq!(super::answered(&ran, "tests:t/1"), Some(Answer::held()));
+        assert_eq!(super::answered(&ran, "tests:t/2"), Some(Answer::held()));
         assert_eq!(super::answered(&ran, "tests:t/3"), None);
         // Told: each step answered, then the test, as each came out, with
         // where it was written -- a step nothing answered is not told.
         let ran = Ran {
             here: BTreeMap::from([
-                ("tests:t/2".to_owned(), Answer::Held),
+                ("tests:t/2".to_owned(), Answer::held()),
                 (
                     "tests:t/3".to_owned(),
-                    Answer::Unasked("not asked".to_owned()),
+                    Answer::not_asked("not asked".to_owned()),
                 ),
-                ("tests:t".to_owned(), Answer::Unbuilt("no".to_owned())),
+                ("tests:t".to_owned(), Answer::not_built("no".to_owned())),
             ]),
             ..ran
         };
@@ -2070,10 +2080,14 @@ mod tests {
             taken_in(&disks, run.path(), false).ran.here
         };
         let (first, again) = (one(&claims), one(&reversed));
-        assert!(matches!(first.get("tests:t1"), Some(Answer::Failed(_))));
-        assert_eq!(first.get("tests:t0"), Some(&Answer::Held));
-        assert!(matches!(again.get("tests:t0"), Some(Answer::Failed(_))));
-        assert_eq!(again.get("tests:t1"), Some(&Answer::Held));
+        assert!(
+            matches!(first.get("tests:t1"), Some(answer) if answer.verdict == Recorded::Failed)
+        );
+        assert_eq!(first.get("tests:t0"), Some(&Answer::held()));
+        assert!(
+            matches!(again.get("tests:t0"), Some(answer) if answer.verdict == Recorded::Failed)
+        );
+        assert_eq!(again.get("tests:t1"), Some(&Answer::held()));
         let own = |claims: &str| {
             let run = tempfile::tempdir().expect("a run");
             let disks = Disks {
@@ -2104,11 +2118,11 @@ mod tests {
             let ran = taken_in(&disks, run.path(), false).ran;
             let why = "its world could not be taken: the machine did not start".to_owned();
             let test = format!("tests:{failing}");
-            assert_eq!(ran.here.get(&test), Some(&Answer::Failed(why.clone())));
+            assert_eq!(ran.here.get(&test), Some(&Answer::failed(why.clone())));
             for step in 1..=2 {
                 assert_eq!(
                     ran.here.get(&format!("{test}/{step}")),
-                    Some(&Answer::Unasked(why.clone()))
+                    Some(&Answer::not_asked(why.clone()))
                 );
             }
             let others: Vec<&str> = ["t0", "t1", "t2"]
@@ -2116,7 +2130,10 @@ mod tests {
                 .filter(|name| *name != failing)
                 .collect();
             for other in &others {
-                assert_eq!(ran.here.get(&format!("tests:{other}")), Some(&Answer::Held));
+                assert_eq!(
+                    ran.here.get(&format!("tests:{other}")),
+                    Some(&Answer::held())
+                );
                 assert!(
                     ran.said.contains(&format!("TESTD ok tests:{other}/2")),
                     "{}",
@@ -2280,7 +2297,7 @@ mod tests {
             ..Disks::default()
         };
         let stepped = taken_in(&disks, run.path(), true);
-        assert_eq!(stepped.ran.here.get("tests:t0"), Some(&Answer::Held));
+        assert_eq!(stepped.ran.here.get("tests:t0"), Some(&Answer::held()));
         assert_eq!(stepped.broken.len(), 1, "{:?}", stepped.broken);
         let broken = &stepped.broken[0];
         assert_eq!(
@@ -2313,16 +2330,19 @@ mod tests {
             ..Disks::default()
         };
         let ran = taken_in(&disks, run.path(), false).ran;
-        assert_eq!(ran.here.get("tests:w/1"), Some(&Answer::Held));
-        assert_eq!(ran.here.get("tests:w/2"), Some(&Answer::Held));
+        assert_eq!(ran.here.get("tests:w/1"), Some(&Answer::held()));
+        assert_eq!(ran.here.get("tests:w/2"), Some(&Answer::held()));
         // The world gives the machine no resolver to take away.
         assert!(
-            matches!(ran.here.get("tests:w/3"), Some(Answer::Failed(why)) if why.contains("nothing to do")),
+            matches!(ran.here.get("tests:w/3"), Some(answer) if answer.verdict == Recorded::Failed
+                && answer.reason.contains("nothing to do")),
             "{ran:?}"
         );
         assert_eq!(
             ran.here.get("tests:w/4"),
-            Some(&Answer::Unasked("step 3 before it did not hold".to_owned()))
+            Some(&Answer::not_asked(
+                "step 3 before it did not hold".to_owned()
+            ))
         );
     }
 
@@ -2370,7 +2390,7 @@ mod tests {
             prop_assert!(first
                 .iter()
                 .filter(|(id, _)| !id.contains('/'))
-                .all(|(_, answer)| *answer == Answer::Held));
+                .all(|(_, answer)| *answer == Answer::held()));
         }
     }
 }

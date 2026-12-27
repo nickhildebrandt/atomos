@@ -228,9 +228,6 @@ atomos-modules = { workspace = true }
 # hops and a lock let go, each waited for through one seam a test moves.
 atomos-monotonic = { workspace = true }
 atomos-mounts = { workspace = true }
-# The key of atomos's own fields in a CTRF record, built from atomos's
-# namespace (decision 0319).
-atomos-namespace = { workspace = true }
 # The country the atomos Network Manager's plan is written with, as the
 # configuration derives it (decision 0338); and, for the tests, the
 # methods a PPPoE session admits, which the configuration's session hands
@@ -300,6 +297,9 @@ atomos-terminal-text = { workspace = true }
 # The image a test boots, made from the image that ships with the test
 # fitting declared once (Q-184).
 atomos-test-image = { workspace = true }
+# The one record of a claim's verdict, its vocabulary and every form a
+# run's report is written in (decisions 0263 and 0277 §6).
+atomos-test-record = { workspace = true }
 # A field escaped as the line the prober reads it in: the public keys a
 # test hands it (§5d rule 28).
 atomos-test-world = { workspace = true }
@@ -401,6 +401,9 @@ atomos-metrics = { workspace = true }
 # The desktop's one duration (decision 0257) the handover frame's reveal
 # is held to on a booted desktop (decision 0269).
 atomos-motion = { workspace = true }
+# The Debian package's maintainer, the project at its one contact address,
+# held to the one namespace's (Q-420, decision 0319).
+atomos-namespace = { workspace = true }
 # The captures the connection and running tests hand the traffic's reading,
 # written in pcap's format by the one leaf that reads it (decision 0440).
 atomos-packet = { workspace = true }
@@ -421,9 +424,9 @@ atomos-pppoe = { workspace = true }
 # tests of enforced profiles and of k3s's containerd read them there.
 atomos-program-manifest = { workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
-# -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
-# tests of each writer and by the QEMU test of a project's run: a check,
-# a development dependency only (§5d rule 3).
+# -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the
+# tests of the event stream a run writes and by the QEMU test of a project's
+# run: a check, a development dependency only (§5d rule 3).
 atomos-report-oracles = { workspace = true }
 # The device signer's admissions and protocol, for the image a QEMU test
 # lays the signer in with its callers (roadmap M4.69).
@@ -437,10 +440,6 @@ atomos-statement = { workspace = true }
 # confidence sequence; and every other median and percentile its tests
 # say, by the one definition.
 atomos-statistics = { workspace = true }
-# A person's suite's report read as the test daemon reads it (decision 0277
-# §5): every report `atomos test` writes read back by it, a round trip of
-# the writers and the readers; a development dependency only (§5d rule 3).
-atomos-suite-report = { workspace = true }
 # The synthetic heavy user project, planned by atomos itself (decision
 # 0279 section 4).
 atomos-synthetic = { workspace = true }
@@ -477,8 +476,9 @@ atomos-wake-interface = { workspace = true }
 # to: the objects a client may hold, how often they are counted, and the
 # window a client's processor time is summed over (roadmap M22.8).
 atomos-wayland = { workspace = true }
-# The YAML blocks of the TAP report `atomos test` writes, read back by the
-# workspace's own YAML reader, which holds them to YAML 1.2.
+# The lines `atomos dns` proposes and an acknowledgement's fields, read back
+# by the workspace's own YAML reader as the project's reader reads them: a
+# development dependency only (§5d rule 3).
 atomos-yaml = { workspace = true }
 # The search of a booted machine's journal, its disk and its system for the
 # secrets of its vault, a substring search over gigabytes: the workspace's

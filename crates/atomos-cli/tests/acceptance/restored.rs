@@ -1009,7 +1009,7 @@ impl Site {
     /// the hub holds of `files` and the list of its datasets the last pull
     /// read, and prints a line of each -- said by the daemon by its length
     /// and SHA-256, as it says a command's output.
-    pub(crate) fn current(&mut self) -> Option<atomos_test_world::answer::Said> {
+    pub(crate) fn current(&mut self) -> Option<atomos_test_record::Said> {
         let answer = self.keeper.asked_once(
             &format!("backup:current/{FILES}"),
             Timeout::Scenario.duration(),
