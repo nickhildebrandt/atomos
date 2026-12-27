@@ -1062,18 +1062,16 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
 fn an_answer_the_cache_cannot_keep_is_said() {
     // A later build that cannot ask would have nothing to fall back on, and
     // that has a reason somebody should see (§6a).
-    use std::os::unix::fs::PermissionsExt as _;
-
     let workspace = common::directory("unkept-answer");
     let cache = common::cache(workspace.path());
     let steps = workspace.path().join("steps");
-    std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
-        .expect("a directory the cache cannot write into");
+    let read_only = atomos_testkit::read_only::ReadOnly::every_directory_of(&steps)
+        .expect("a store the cache cannot write into");
     let registry = registry_of(archive());
 
     let (asked, unkept) = ask(&registry, &cache, &MORNING_FILE);
-    std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))
-        .expect("and back, so the workspace can go");
+    // And back, so the workspace can go.
+    drop(read_only);
     assert!(matches!(asked, Asked::Answered { .. }), "{asked:?}");
     let unkept = unkept.expect("said");
     assert!(
