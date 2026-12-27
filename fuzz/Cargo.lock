@@ -552,6 +552,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-cyclonedx-form"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
@@ -674,6 +682,7 @@ dependencies = [
  "atomos-composition",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-cyclonedx-form",
  "atomos-dbus",
  "atomos-debian",
  "atomos-dns",
@@ -886,6 +895,7 @@ dependencies = [
  "atomos-crc",
  "atomos-cryptography",
  "atomos-cyclonedx",
+ "atomos-cyclonedx-form",
  "atomos-dbus",
  "atomos-debian",
  "atomos-dhcp",
@@ -1092,6 +1102,7 @@ dependencies = [
 name = "atomos-hardware"
 version = "0.1.0"
 dependencies = [
+ "atomos-cyclonedx-form",
  "hex",
  "serde",
  "thiserror",
@@ -2150,6 +2161,7 @@ name = "atomos-security-documents"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-cyclonedx-form",
  "atomos-error",
  "hex",
  "jiff",

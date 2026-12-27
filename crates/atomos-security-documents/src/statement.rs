@@ -18,7 +18,7 @@
 
 use std::fmt;
 
-use crate::cyclonedx::{Justification as Written, State};
+use atomos_cyclonedx_form::{Justification as Written, State};
 
 /// Whether a vulnerability affects a product, in CISA's words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -265,11 +265,12 @@ impl fmt::Display for Statement {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cyclonedx_form::{Justification as Written, State};
+
     use super::{
         JUSTIFICATIONS, Justification, STATES, Statement, Status, Unjustified, justification,
         status,
     };
-    use crate::cyclonedx::{Justification as Written, State};
 
     #[test]
     fn every_word_of_cyclonedx_has_exactly_one_reading_with_its_reason() {

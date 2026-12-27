@@ -14,105 +14,44 @@
 //! `atomos:hardware:<field>`, so that nothing the record says is lost; a
 //! value is the bytes the record stands for where they are UTF-8, and the
 //! record's own escaped form where they are not. The bill carries no time
-//! and no serial number of its own: the same parts make the same bill.
+//! and no serial number of its own: the same parts make the same bill. It is
+//! made of CycloneDX's form and written by its one writer,
+//! `atomos-cyclonedx-form` (roadmap M4.242), the image's bill's too.
 
-use serde::Serialize;
+use atomos_cyclonedx_form::{self as cyclonedx, Component, Document, Entity, Metadata, Property};
 
 use super::{Field, Kind, Part, Parts, SYSTEM};
 use crate::inventory::unescaped;
-
-/// A hardware bill of materials, as CycloneDX's JSON writes one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Bill {
-    /// `CycloneDX`.
-    pub bom_format: &'static str,
-    /// The specification's version: `1.7`.
-    pub spec_version: &'static str,
-    /// The bill's own version: 1.
-    pub version: u32,
-    /// What the bill is of.
-    pub metadata: Metadata,
-    /// The machine's parts.
-    pub components: Vec<Component>,
-}
-
-/// What a bill is of: the machine.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Metadata {
-    /// The machine.
-    pub component: Component,
-}
-
-/// One component: the machine, a part, or a firmware.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Component {
-    /// Its reference within the bill: `<kind>/<key>`, the machine's
-    /// `system`.
-    #[serde(rename = "bom-ref")]
-    pub reference: String,
-    /// `device` or `firmware`.
-    #[serde(rename = "type")]
-    pub kind: &'static str,
-    /// Who made it, where the record names a maker.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub manufacturer: Option<Entity>,
-    /// Its name: its model, brand or part number, else its kind and key.
-    pub name: String,
-    /// Its version, where it is a firmware.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
-    /// Every field the record has of it.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub properties: Vec<Property>,
-}
-
-/// An organisation, by name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Entity {
-    /// Its name.
-    pub name: String,
-}
-
-/// A name and its value.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Property {
-    /// `atomos:hardware:` and the field's word, or for the machine's
-    /// databases and settings, their kind and key before it.
-    pub name: String,
-    /// The value.
-    pub value: String,
-}
 
 /// The prefix of every property's name: CycloneDX reserves `cdx:` for its
 /// own taxonomy and asks others to name theirs.
 const NAMESPACE: &str = "atomos:hardware:";
 
 impl Parts {
-    /// The machine's hardware bill of materials.
+    /// The machine's hardware bill of materials, written by the one writer
+    /// of CycloneDX ([`Document::written`]).
     #[must_use]
-    pub fn bill(&self) -> Bill {
+    pub fn bill(&self) -> Document {
         let system = self.part(Kind::System, SYSTEM);
         let value = |field: Field| system.as_ref().and_then(|part| part.value(field));
         let mut machine = Component {
-            reference: SYSTEM.to_owned(),
-            kind: "device",
+            reference: Some(SYSTEM.to_owned()),
             manufacturer: value(Field::Vendor).map(entity),
-            name: value(Field::Product).map_or_else(|| "machine".to_owned(), text),
-            version: None,
             properties: system
                 .as_ref()
                 .map_or_default(|system| properties(system, NAMESPACE)),
+            ..Component::new(
+                cyclonedx::Kind::Device,
+                value(Field::Product).map_or_else(|| "machine".to_owned(), text),
+            )
         };
         let mut components = Vec::new();
         if let Some(version) = value(Field::BiosVersion) {
             components.push(Component {
-                reference: "system/firmware".to_owned(),
-                kind: "firmware",
+                reference: Some("system/firmware".to_owned()),
                 manufacturer: value(Field::BiosVendor).map(entity),
-                name: "system firmware".to_owned(),
                 version: Some(text(version)),
-                properties: Vec::new(),
+                ..Component::new(cyclonedx::Kind::Firmware, "system firmware")
             });
         }
         for part in self.iter() {
@@ -125,22 +64,23 @@ impl Parts {
                 _ => components.push(component(&part)),
             }
         }
-        Bill {
-            bom_format: "CycloneDX",
-            spec_version: "1.7",
-            version: 1,
-            metadata: Metadata { component: machine },
-            components,
-        }
+        let metadata = Metadata {
+            component: Some(machine),
+            ..Metadata::default()
+        };
+        Document::new(metadata, components)
     }
 }
 
 /// A part as a component of its own.
 fn component(part: &Part<'_>) -> Component {
     let firmware = part.kind == Kind::Firmware;
+    let name = [Field::Model, Field::Brand, Field::Part]
+        .into_iter()
+        .find_map(|field| part.value(field))
+        .map_or_else(|| format!("{} {}", part.kind, text(part.key)), text);
     Component {
-        reference: format!("{}/{}", part.kind, part.key),
-        kind: if firmware { "firmware" } else { "device" },
+        reference: Some(format!("{}/{}", part.kind, part.key)),
         manufacturer: part
             .value(Field::Manufacturer)
             .or_else(|| {
@@ -148,15 +88,19 @@ fn component(part: &Part<'_>) -> Component {
                     .filter(|_| part.kind == Kind::Processor)
             })
             .map(entity),
-        name: [Field::Model, Field::Brand, Field::Part]
-            .into_iter()
-            .find_map(|field| part.value(field))
-            .map_or_else(|| format!("{} {}", part.kind, text(part.key)), text),
         version: firmware
             .then(|| part.value(Field::Version))
             .flatten()
             .map(text),
         properties: properties(part, NAMESPACE),
+        ..Component::new(
+            if firmware {
+                cyclonedx::Kind::Firmware
+            } else {
+                cyclonedx::Kind::Device
+            },
+            name,
+        )
     }
 }
 
@@ -164,16 +108,13 @@ fn component(part: &Part<'_>) -> Component {
 fn properties(part: &Part<'_>, prefix: &str) -> Vec<Property> {
     part.fields
         .iter()
-        .map(|(field, value)| Property {
-            name: format!("{prefix}{field}"),
-            value: text(value),
-        })
+        .map(|(field, value)| Property::new(format!("{prefix}{field}"), text(value)))
         .collect()
 }
 
 /// An organisation named `value`.
 fn entity(value: &str) -> Entity {
-    Entity { name: text(value) }
+    Entity::named(text(value))
 }
 
 /// What `value`, as a record writes it, stands for, where it is UTF-8; the
@@ -195,7 +136,8 @@ mod tests {
     fn violations(parts: &Parts) -> Vec<String> {
         let schema = atomos_cyclonedx::published()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let document = serde_json::to_value(parts.bill()).expect("JSON");
+        let document: serde_json::Value =
+            serde_json::from_str(&parts.bill().written()).expect("JSON");
         schema
             .violations(&document)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -247,13 +189,16 @@ mod tests {
             .expect("short");
         let found = violations(&parts);
         assert!(found.is_empty(), "{found:#?}");
-        assert_eq!(atomos_cyclonedx::VERSION, parts.bill().spec_version);
-        let bill = serde_json::to_value(parts.bill()).expect("JSON");
+        assert_eq!(
+            Some(atomos_cyclonedx::VERSION),
+            parts.bill().spec_version.as_deref()
+        );
+        let bill: serde_json::Value = serde_json::from_str(&parts.bill().written()).expect("JSON");
         assert_eq!(
             bill["metadata"]["component"],
             serde_json::json!({
-                "bom-ref": "system",
                 "type": "device",
+                "bom-ref": "system",
                 "manufacturer": {"name": "LENOVO"},
                 "name": "21HM0042GE",
                 "properties": [
@@ -296,8 +241,11 @@ mod tests {
         // A machine of no SMBIOS: a machine, named so.
         let bare = Parts::default().bill();
         assert_eq!(
-            (bare.metadata.component.name.as_str(), bare.components.len()),
-            ("machine", 0)
+            (
+                bare.metadata.component.map(|machine| machine.name),
+                bare.components.len()
+            ),
+            (Some("machine".to_owned()), 0)
         );
     }
 
@@ -316,7 +264,7 @@ mod tests {
             let found = violations(&parts);
             prop_assert!(found.is_empty(), "{:#?}", found);
             let bill = parts.bill();
-            let named: usize = bill.metadata.component.properties.len()
+            let named: usize = bill.metadata.component.map_or(0, |machine| machine.properties.len())
                 + bill.components.iter().map(|component| component.properties.len()).sum::<usize>();
             prop_assert_eq!(named, parts.iter().map(|part| part.fields.len()).sum::<usize>());
         }

@@ -467,7 +467,7 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     let sbom: serde_json::Value =
         serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record())).expect("JSON");
     assert_eq!(sbom["bomFormat"], "CycloneDX");
-    assert_eq!(sbom["specVersion"], atomos_engine::sbom::SPEC_VERSION);
+    assert_eq!(sbom["specVersion"], atomos_cyclonedx_form::VERSION);
     assert_eq!(sbom["metadata"]["timestamp"], "2026-10-07T12:00:00Z");
     assert_eq!(
         sbom["serialNumber"], "urn:uuid:abababab-abab-8bab-abab-abababababab",
@@ -902,6 +902,31 @@ fn every_package_names_its_source_and_what_it_was_built_using_as_its_ancestors()
 }
 
 #[test]
+fn the_sbom_of_a_whole_record_is_its_golden() {
+    // Requirement: M4.242 -- the image's bill is written by the one writer
+    // of CycloneDX, byte for byte as the engine's own writer wrote it before
+    // it moved there; the same record is the same bytes. Technique: worked
+    // example of every member the engine writes -- an indexed package, an
+    // unindexed one, one atomos built, the initramfs's, what atomos laid
+    // with its crates and the tooling taken out. Oracle: approved (blessed
+    // from the engine's writer before M4.242, read in review).
+    let mut record = record();
+    record.laid = laid_by_atomos();
+    record.packages.push(tooling("dpkg"));
+    record.tooling.removed = vec!["dpkg".to_owned()];
+    let path: std::path::PathBuf = [
+        env!("CARGO_MANIFEST_DIR"),
+        "tests",
+        "golden",
+        "sbom",
+        "whole.cdx.json",
+    ]
+    .iter()
+    .collect();
+    atomos_testkit::golden::held(&path, atomos_engine::sbom::cyclonedx(&record));
+}
+
+#[test]
 fn the_sbom_is_valid_cyclonedx() {
     // CycloneDX's own schema, as published and pinned, read by the checker
     // whose one job that is (decisions 0046 and 0119).
@@ -909,7 +934,7 @@ fn the_sbom_is_valid_cyclonedx() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         atomos_cyclonedx::VERSION,
-        atomos_engine::sbom::SPEC_VERSION,
+        atomos_cyclonedx_form::VERSION,
         "the writer and the schema name one version"
     );
     let violations = |document: &serde_json::Value| -> Vec<String> {

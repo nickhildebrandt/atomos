@@ -21,123 +21,13 @@
 
 pub mod crates;
 
+use atomos_cyclonedx_form::{
+    Algorithm, Component, Dependency, Document, Entity, ExternalReference, Formula, Hash, Kind,
+    Lifecycle, Metadata, Pedigree, Property, Scope, Tools,
+};
 use atomos_security_documents::cyclonedx::{CRATES, PART, RELATION, Relation, UNKNOWN};
-use serde::Serialize;
 
-use crate::manifest::{Kind, Laid, Manifest};
-
-/// The version of the specification the document is written to, and the
-/// schema the tests hold it to.
-pub const SPEC_VERSION: &str = "1.7";
-
-/// The document.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Document {
-    bom_format: &'static str,
-    spec_version: &'static str,
-    serial_number: String,
-    version: u32,
-    metadata: Metadata,
-    components: Vec<Component>,
-    dependencies: Vec<Dependency>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    formulation: Vec<Formula>,
-}
-
-/// How the image was formed, beside what it holds: the package tooling the
-/// build installed and took out again.
-#[derive(Serialize)]
-struct Formula {
-    #[serde(rename = "bom-ref")]
-    reference: &'static str,
-    components: Vec<Component>,
-    properties: Vec<Property>,
-}
-
-#[derive(Serialize)]
-struct Metadata {
-    timestamp: String,
-    lifecycles: [Lifecycle; 1],
-    tools: Tools,
-    component: Component,
-}
-
-#[derive(Serialize)]
-struct Lifecycle {
-    phase: &'static str,
-}
-
-#[derive(Serialize)]
-struct Tools {
-    components: [Component; 1],
-}
-
-#[derive(Default, Serialize)]
-struct Component {
-    #[serde(rename = "type")]
-    kind: &'static str,
-    #[serde(rename = "bom-ref", skip_serializing_if = "String::is_empty")]
-    reference: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    supplier: Option<Supplier>,
-    name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    version: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    scope: Option<&'static str>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    hashes: Vec<Hash>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    purl: Option<String>,
-    #[serde(rename = "externalReferences", skip_serializing_if = "Vec::is_empty")]
-    external_references: Vec<ExternalReference>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pedigree: Option<Pedigree>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    properties: Vec<Property>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    components: Vec<Component>,
-}
-
-/// What a component was made from: a package's source packages, as
-/// CycloneDX's `ancestors`.
-#[derive(Serialize)]
-struct Pedigree {
-    ancestors: Vec<Component>,
-}
-
-#[derive(Serialize)]
-struct Supplier {
-    name: &'static str,
-}
-
-#[derive(Serialize)]
-struct Hash {
-    alg: &'static str,
-    content: String,
-}
-
-#[derive(Serialize)]
-struct ExternalReference {
-    #[serde(rename = "type")]
-    kind: &'static str,
-    url: String,
-}
-
-#[derive(Serialize)]
-struct Property {
-    name: &'static str,
-    value: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Dependency {
-    #[serde(rename = "ref")]
-    reference: String,
-    depends_on: Vec<String>,
-}
+use crate::manifest::{self, Laid, Manifest};
 
 /// The `bom-ref` of the image, which the document describes.
 const IMAGE: &str = "image";
@@ -172,11 +62,12 @@ pub fn cyclonedx(record: &Manifest) -> String {
     {
         let reference = format!("output-{}", identifier(output.format));
         components.push(Component {
-            kind: "file",
-            reference: reference.clone(),
-            name: format!("{} as {}", record.configuration, output.format),
+            reference: Some(reference.clone()),
             hashes: sha256(&output.sha256),
-            ..Component::default()
+            ..Component::new(
+                Kind::File,
+                format!("{} as {}", record.configuration, output.format),
+            )
         });
         dependencies.push(Dependency {
             reference,
@@ -207,11 +98,13 @@ pub fn cyclonedx(record: &Manifest) -> String {
             contained.push(reference);
         }
     }
-    // And what atomos laid itself.
+    // And what atomos laid itself, each by its kind too: the XDP object
+    // `atomos_ingress` and the program `atomos-ingress` that loads it are one
+    // identifier apart.
     for laid in &record.laid {
-        let component = own(laid, record);
-        contained.push(component.reference.clone());
-        components.push(component);
+        let reference = format!("laid-{}-{}", laid.kind.word(), identifier(&laid.name));
+        components.push(own(&reference, laid, record));
+        contained.push(reference);
     }
     dependencies.insert(
         0,
@@ -224,49 +117,40 @@ pub fn cyclonedx(record: &Manifest) -> String {
         Vec::new()
     } else {
         vec![Formula {
-            reference: TOOLING,
+            reference: Some(TOOLING.to_owned()),
             components: tooling,
-            properties: vec![Property {
-                name: FORMULA,
-                value: TOOLING.to_owned(),
-            }],
+            properties: vec![Property::new(FORMULA, TOOLING)],
         }]
     };
-    let bom = Document {
-        bom_format: "CycloneDX",
-        spec_version: SPEC_VERSION,
-        serial_number: serial_number(&record.image.sha256),
-        version: 1,
-        metadata: Metadata {
-            timestamp: record.built.clone(),
-            lifecycles: [Lifecycle { phase: "build" }],
-            tools: Tools {
-                components: [Component {
-                    kind: "application",
-                    name: "atomos".to_owned(),
-                    version: Some(record.atomos.to_owned()),
-                    // The commit it was built from, where it knew it
-                    // (decision 0068).
-                    properties: committed(record),
-                    ..Component::default()
-                }],
-            },
-            component: Component {
-                kind: "operating-system",
-                reference: IMAGE.to_owned(),
-                name: record.configuration.clone(),
-                hashes: sha256(&record.image.sha256),
-                ..Component::default()
-            },
-        },
-        components,
+    let tool = Component {
+        version: Some(record.atomos.to_owned()),
+        // The commit it was built from, where it knew it (decision 0068).
+        properties: committed(record),
+        ..Component::new(Kind::Application, "atomos")
+    };
+    let image = Component {
+        reference: Some(IMAGE.to_owned()),
+        hashes: sha256(&record.image.sha256),
+        ..Component::new(Kind::OperatingSystem, record.configuration.clone())
+    };
+    let metadata = Metadata {
+        timestamp: Some(record.built.clone()),
+        lifecycles: vec![Lifecycle::Phase {
+            phase: "build".to_owned(),
+        }],
+        tools: Some(Tools {
+            components: vec![tool],
+        }),
+        component: Some(image),
+        ..Metadata::default()
+    };
+    Document {
+        serial_number: Some(serial_number(&record.image.sha256)),
         dependencies,
         formulation,
-    };
-    // Strings, numbers and lists of them: nothing here can fail to serialise.
-    let mut text = serde_json::to_string_pretty(&bom).unwrap_or_default();
-    text.push('\n');
-    text
+        ..Document::new(metadata, components)
+    }
+    .written()
 }
 
 /// The commit the atomos that built the image was built from, as a
@@ -275,75 +159,62 @@ fn committed(record: &Manifest) -> Vec<Property> {
     record
         .commit
         .iter()
-        .map(|commit| Property {
-            name: COMMIT,
-            value: commit.clone(),
-        })
+        .map(|commit| Property::new(COMMIT, commit.clone()))
         .collect()
 }
 
-/// What atomos laid itself, as a component supplied by atomos at its
-/// version and commit -- the atomos that built the image laid what it was
-/// released with: a program, as an application of its file's SHA-256 and
-/// place, with the crates the list handed with it names within it
-/// ([`crates`]), or [`CRATES`] where none was; the
-/// object a step compiled from atomos's own source the same, of no crate;
-/// a tree, as data with each of its files within it. None has a package
-/// URL: atomos publishes them in no ecosystem a feed knows, and what a
-/// feed knows of them is the crates they are built from.
-fn own(laid: &Laid, record: &Manifest) -> Component {
+/// What atomos laid itself, as the component `reference`, supplied by
+/// atomos at its version and commit -- the atomos that built the image laid
+/// what it was released with: a program, as an application of its file's
+/// SHA-256 and place, with the crates the list handed with it names within
+/// it ([`crates`]), or [`CRATES`] where none was; the object a step
+/// compiled from atomos's own source the same, of no crate; a tree, as data
+/// with each of its files within it. None has a package URL: atomos
+/// publishes them in no ecosystem a feed knows, and what a feed knows of
+/// them is the crates they are built from.
+fn own(reference: &str, laid: &Laid, record: &Manifest) -> Component {
     let crates = laid.crates.iter().flatten().map(|linked| Component {
-        kind: "library",
-        name: linked.name.clone(),
         version: Some(linked.version.clone()),
-        scope: Some(linked.scope.word()),
+        scope: Some(match linked.scope {
+            manifest::Scope::Required => Scope::Required,
+            manifest::Scope::Excluded => Scope::Excluded,
+        }),
         hashes: sha256(&linked.sha256),
         purl: Some(format!(
             "pkg:cargo/{}@{}",
             encoded(&linked.name),
             encoded(&linked.version)
         )),
-        ..Component::default()
+        ..Component::new(Kind::Library, linked.name.clone())
     });
     // A program whose crates are not known says so.
-    let unknown = (laid.kind == Kind::Program && laid.crates.is_none()).then_some(Property {
-        name: CRATES,
-        value: UNKNOWN.to_owned(),
-    });
+    let unknown = (laid.kind == manifest::Kind::Program && laid.crates.is_none())
+        .then(|| Property::new(CRATES, UNKNOWN));
     // A program's or an object's one file is the component; a tree's are
     // within it.
-    let (kind, hashes, placed, files) = if laid.kind == Kind::Tree {
+    let (kind, hashes, placed, files) = if laid.kind == manifest::Kind::Tree {
         let files = laid.files.iter().map(|file| Component {
-            kind: "file",
-            name: file.path.clone(),
             hashes: sha256(&file.sha256),
-            ..Component::default()
+            ..Component::new(Kind::File, file.path.clone())
         });
-        ("data", Vec::new(), Vec::new(), files.collect())
+        (Kind::Data, Vec::new(), Vec::new(), files.collect())
     } else {
         let hashes = laid.files.iter().flat_map(|file| sha256(&file.sha256));
-        let placed = laid.files.iter().map(|file| Property {
-            name: PATH,
-            value: file.path.clone(),
-        });
+        let placed = laid
+            .files
+            .iter()
+            .map(|file| Property::new(PATH, file.path.clone()));
         (
-            "application",
+            Kind::Application,
             hashes.collect(),
             placed.collect(),
             Vec::new(),
         )
     };
-    let part = laid.part.map(|part| Property {
-        name: PART,
-        value: part.to_owned(),
-    });
+    let part = laid.part.map(|part| Property::new(PART, part));
     Component {
-        kind,
-        // By its kind too: the XDP object `atomos_ingress` and the program
-        // `atomos-ingress` that loads it are one identifier apart.
-        reference: format!("laid-{}-{}", laid.kind.word(), identifier(&laid.name)),
-        supplier: Some(Supplier { name: "atomos" }),
-        name: laid.name.clone(),
+        reference: Some(reference.to_owned()),
+        supplier: Some(Entity::named("atomos")),
         version: Some(record.atomos.to_owned()),
         hashes,
         properties: committed(record)
@@ -353,7 +224,7 @@ fn own(laid: &Laid, record: &Manifest) -> Component {
             .chain(unknown)
             .collect(),
         components: crates.chain(files).collect(),
-        ..Component::default()
+        ..Component::new(kind, laid.name.clone())
     }
 }
 
@@ -361,7 +232,7 @@ fn own(laid: &Laid, record: &Manifest) -> Component {
 /// lists none.
 fn sha256(hex: &str) -> Vec<Hash> {
     vec![Hash {
-        alg: "SHA-256",
+        algorithm: Algorithm::Sha256,
         content: hex.to_owned(),
     }]
 }
@@ -375,27 +246,27 @@ fn sha256(hex: &str) -> Vec<Hash> {
 /// vulnerability is filed against.
 fn installed(
     reference: &str,
-    package: &crate::manifest::Package,
+    package: &manifest::Package,
     release: &str,
     part: Option<&'static str>,
 ) -> Component {
     let (supplier, namespace) = match package.built_from {
         Some(_) => (None, "atomos"),
-        None => (Some(Supplier { name: "Debian" }), "debian"),
+        None => (Some(Entity::named("Debian")), "debian"),
     };
     let distribution = package.url.iter().map(|url| ExternalReference {
-        kind: "distribution",
+        kind: "distribution".to_owned(),
         url: url.clone(),
+        hashes: Vec::new(),
     });
     let source = package.built_from.iter().map(|url| ExternalReference {
-        kind: "source-distribution",
+        kind: "source-distribution".to_owned(),
         url: url.clone(),
+        hashes: Vec::new(),
     });
     Component {
-        kind: "library",
-        reference: reference.to_owned(),
+        reference: Some(reference.to_owned()),
         supplier,
-        name: package.name.clone(),
         version: Some(package.version.clone()),
         hashes: package.sha256.as_deref().map_or_default(sha256),
         purl: Some(format!(
@@ -408,13 +279,10 @@ fn installed(
         external_references: distribution.chain(source).collect(),
         pedigree: ancestors(package, release),
         properties: part
-            .map(|value| Property {
-                name: PART,
-                value: value.to_owned(),
-            })
+            .map(|value| Property::new(PART, value))
             .into_iter()
             .collect(),
-        ..Component::default()
+        ..Component::new(Kind::Library, package.name.clone())
     }
 }
 
@@ -423,7 +291,7 @@ fn installed(
 /// and none for a package atomos built, which is no Debian source package's
 /// and whose pedigree, the upstream source it was built from, is still to
 /// come (roadmap M15.25).
-fn ancestors(package: &crate::manifest::Package, release: &str) -> Option<Pedigree> {
+fn ancestors(package: &manifest::Package, release: &str) -> Option<Pedigree> {
     if package.built_from.is_some() {
         return None;
     }
@@ -444,9 +312,7 @@ fn ancestors(package: &crate::manifest::Package, release: &str) -> Option<Pedigr
     Some(Pedigree {
         ancestors: related
             .map(|(ancestor, relation)| Component {
-                kind: "library",
-                supplier: Some(Supplier { name: "Debian" }),
-                name: ancestor.name.clone(),
+                supplier: Some(Entity::named("Debian")),
                 version: Some(ancestor.version.clone()),
                 purl: Some(format!(
                     "pkg:deb/debian/{}@{}?arch=source&distro={}",
@@ -454,11 +320,8 @@ fn ancestors(package: &crate::manifest::Package, release: &str) -> Option<Pedigr
                     encoded(&ancestor.version),
                     encoded(release)
                 )),
-                properties: vec![Property {
-                    name: RELATION,
-                    value: relation.word().to_owned(),
-                }],
-                ..Component::default()
+                properties: vec![Property::new(RELATION, relation.word())],
+                ..Component::new(Kind::Library, ancestor.name.clone())
             })
             .collect(),
     })

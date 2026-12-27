@@ -1,0 +1,38 @@
+[package]
+name = "atomos-cyclonedx-form"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "CycloneDX's JSON form, once: the members of a document atomos writes or reads as types, six of CycloneDX's closed enumerations by one word each, and the one writer of CycloneDX (decision 0046, D-20261226-2153), which the one reader reads into (decision 0281) -- a leaf on serde alone"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The form's members, written and read by their derives.
+serde = { features = ["derive"], workspace = true }
+# A document written as JSON, and a rating's score kept as its number, read
+# to the double nearest it, so that a document written reads back as the one
+# it was.
+serde_json = { features = ["float_roundtrip"], workspace = true }
+
+[dev-dependencies]
+# Every document written held to CycloneDX's own published schema, by the
+# checker independent of this crate (decision 0119).
+atomos-cyclonedx = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Documents of every shape written, held to the schema and read back (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

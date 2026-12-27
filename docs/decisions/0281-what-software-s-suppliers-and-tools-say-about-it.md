@@ -59,6 +59,17 @@ extensions pass; atomos's own property namespace stripped and every
 foreign `bom-ref` re-namespaced by the document's digest. 0119's checker
 stays a development dependency.
 
+**R2 amended 2026-12-27** (cyclonedxone, roadmap M4.242; the
+coordinator's ruling of 2026-12-27 on the block's review, its option (a)):
+CycloneDX is read into the one form it is written from,
+`atomos-cyclonedx-form`, and every member that form names is held to
+CycloneDX's schema, used or not: an alias without its `source`, an
+ancestor without its `type`, refuses the document, where "strict on
+fields used" above would have read past it. Members the form does not
+name still pass. A refused document is never silent: the scan stops,
+naming the file, the member that is missing, and that none of the
+document's statements counted, a sentence a test of the scan holds.
+
 **R3 A document belongs to a subject of the project** by one key,
 `security_documents:`, attached to whatever brought a program in: a
 `files:` entry, a download, a build command, a workload's image (Q11 as

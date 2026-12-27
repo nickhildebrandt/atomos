@@ -15,11 +15,13 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A machine's hardware bill, CycloneDX's form written by its one writer
+# (roadmap M4.242): a leaf on serde alone, which reaches no cryptography.
+atomos-cyclonedx-form = { workspace = true }
 # The hardware's parts as their record writes identifiers and digests, in
 # lowercase hexadecimal (decision 0053: the one place).
 hex = { workspace = true }
-# The requirements in a build's record, which is JSON (§13), and a
-# machine's hardware bill in CycloneDX's JSON.
+# The requirements in a build's record, which is JSON (§13).
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 

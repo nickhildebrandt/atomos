@@ -18,6 +18,9 @@ kind = "own"
 # A document's SHA-256: what its integrity is judged by, and what holds a
 # third party's references to it (decision 0074).
 atomos-cryptography = { workspace = true }
+# CycloneDX's JSON form, which a document is read into before anything in
+# it is believed: the one the one writer of CycloneDX writes (M4.242).
+atomos-cyclonedx-form = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A digest written as hexadecimal (decision 0053).

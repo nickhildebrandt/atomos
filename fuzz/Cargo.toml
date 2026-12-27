@@ -126,6 +126,10 @@ atomos-cryptography = { path = "../crates/atomos-cryptography" }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
 atomos-cyclonedx = { path = "../crates/atomos-cyclonedx" }
+# CycloneDX's form, which the one reader reads a document into and the one
+# writer writes, held to read back what it writes (`read_cyclonedx_document`,
+# roadmap M4.242).
+atomos-cyclonedx-form = { path = "../crates/atomos-cyclonedx-form" }
 # The release document's model, read from its canonical JSON
 # (`read_doc_model`, decision 0314).
 atomos-doc-model = { path = "../crates/atomos-doc-model" }

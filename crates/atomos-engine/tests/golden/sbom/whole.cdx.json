@@ -1,0 +1,475 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:abababab-abab-8bab-abab-abababababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-10-07T12:00:00Z",
+    "lifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "atomos",
+          "version": "0.1.0",
+          "properties": [
+            {
+              "name": "atomos:commit",
+              "value": "0101010101010101010101010101010101010101-dirty"
+            }
+          ]
+        }
+      ]
+    },
+    "component": {
+      "type": "operating-system",
+      "bom-ref": "image",
+      "name": "office-gateway",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "abababababababababababababababababababababababababababababababab"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "output-root",
+      "name": "office-gateway as root",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-0-atomos-openzfs",
+      "name": "atomos-openzfs",
+      "version": "2.4.5",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebe"
+        }
+      ],
+      "purl": "pkg:deb/atomos/atomos-openzfs@2.4.5?arch=amd64&distro=trixie",
+      "externalReferences": [
+        {
+          "type": "source-distribution",
+          "url": "https://github.com/openzfs/zfs/releases/download/zfs-2.4.5/zfs-2.4.5.tar.gz"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-1-libstdc--6",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "libstdc++6",
+      "version": "14.2.0-19",
+      "purl": "pkg:deb/debian/libstdc%2B%2B6@14.2.0-19?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "gcc-14",
+            "version": "14.2.0-19",
+            "purl": "pkg:deb/debian/gcc-14@14.2.0-19?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          },
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "glibc",
+            "version": "2.41-12",
+            "purl": "pkg:deb/debian/glibc@2.41-12?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "built-using"
+              }
+            ]
+          },
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "rust-hashbrown",
+            "version": "0.15.2-1",
+            "purl": "pkg:deb/debian/rust-hashbrown@0.15.2-1?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "static-built-using"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-2-zlib1g",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "zlib1g",
+      "version": "1:1.3.dfsg+really1.3.1-1+b1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "015be740d6236ad114582dea500c1d907f29e16d6db00566378b3e0bb4b6ac3a"
+        }
+      ],
+      "purl": "pkg:deb/debian/zlib1g@1%3A1.3.dfsg%2Breally1.3.1-1%2Bb1?arch=amd64&distro=trixie",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "http://deb.debian.org/debian/pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+b1_amd64.deb"
+        }
+      ],
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "zlib1g",
+            "version": "1:1.3.dfsg+really1.3.1-1+b1",
+            "purl": "pkg:deb/debian/zlib1g@1%3A1.3.dfsg%2Breally1.3.1-1%2Bb1?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-4-busybox-static",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "busybox-static",
+      "version": "1:1.37.0-6+b9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        }
+      ],
+      "purl": "pkg:deb/debian/busybox-static@1%3A1.37.0-6%2Bb9?arch=amd64&distro=trixie",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "http://deb.debian.org/debian/pool/main/b/busybox/busybox-static.deb"
+        }
+      ],
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "busybox",
+            "version": "1:1.37.0-6+b9",
+            "purl": "pkg:deb/debian/busybox@1%3A1.37.0-6%2Bb9?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "atomos:part",
+          "value": "initramfs"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "laid-program-atomos-init",
+      "supplier": {
+        "name": "atomos"
+      },
+      "name": "atomos-init",
+      "version": "0.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        }
+      ],
+      "properties": [
+        {
+          "name": "atomos:commit",
+          "value": "0101010101010101010101010101010101010101-dirty"
+        },
+        {
+          "name": "atomos:path",
+          "value": "/init"
+        },
+        {
+          "name": "atomos:part",
+          "value": "initramfs"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "name": "libc",
+          "version": "0.2.177",
+          "scope": "required",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+            }
+          ],
+          "purl": "pkg:cargo/libc@0.2.177"
+        },
+        {
+          "type": "library",
+          "name": "semver-like",
+          "version": "1.0.0+build.7",
+          "scope": "required",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+            }
+          ],
+          "purl": "pkg:cargo/semver-like@1.0.0%2Bbuild.7"
+        },
+        {
+          "type": "library",
+          "name": "thiserror-impl",
+          "version": "2.0.17",
+          "scope": "excluded",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3"
+            }
+          ],
+          "purl": "pkg:cargo/thiserror-impl@2.0.17"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "laid-program-atomos-keyring",
+      "supplier": {
+        "name": "atomos"
+      },
+      "name": "atomos-keyring",
+      "version": "0.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+        }
+      ],
+      "properties": [
+        {
+          "name": "atomos:commit",
+          "value": "0101010101010101010101010101010101010101-dirty"
+        },
+        {
+          "name": "atomos:path",
+          "value": "/usr/lib/atomos/atomos-keyring"
+        },
+        {
+          "name": "atomos:crates",
+          "value": "unknown"
+        }
+      ]
+    },
+    {
+      "type": "data",
+      "bom-ref": "laid-tree-atomos-manual",
+      "supplier": {
+        "name": "atomos"
+      },
+      "name": "atomos-manual",
+      "version": "0.1.0",
+      "properties": [
+        {
+          "name": "atomos:commit",
+          "value": "0101010101010101010101010101010101010101-dirty"
+        }
+      ],
+      "components": [
+        {
+          "type": "file",
+          "name": "/usr/share/atomos/manual/index.html",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
+            }
+          ]
+        },
+        {
+          "type": "file",
+          "name": "/usr/share/atomos/manual/css/general.css",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "laid-program-atomos-ingress",
+      "supplier": {
+        "name": "atomos"
+      },
+      "name": "atomos-ingress",
+      "version": "0.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6"
+        }
+      ],
+      "properties": [
+        {
+          "name": "atomos:commit",
+          "value": "0101010101010101010101010101010101010101-dirty"
+        },
+        {
+          "name": "atomos:path",
+          "value": "/usr/lib/atomos/atomos-ingress"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "laid-object-atomos-ingress",
+      "supplier": {
+        "name": "atomos"
+      },
+      "name": "atomos_ingress",
+      "version": "0.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"
+        }
+      ],
+      "properties": [
+        {
+          "name": "atomos:commit",
+          "value": "0101010101010101010101010101010101010101-dirty"
+        },
+        {
+          "name": "atomos:path",
+          "value": "/usr/lib/atomos/xdp/ingress.o"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "image",
+      "dependsOn": [
+        "package-0-atomos-openzfs",
+        "package-1-libstdc--6",
+        "package-2-zlib1g",
+        "package-4-busybox-static",
+        "laid-program-atomos-init",
+        "laid-program-atomos-keyring",
+        "laid-tree-atomos-manual",
+        "laid-program-atomos-ingress",
+        "laid-object-atomos-ingress"
+      ]
+    },
+    {
+      "ref": "output-root",
+      "dependsOn": [
+        "image"
+      ]
+    }
+  ],
+  "formulation": [
+    {
+      "bom-ref": "package-tooling",
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "package-3-dpkg",
+          "supplier": {
+            "name": "Debian"
+          },
+          "name": "dpkg",
+          "version": "1.0",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+            }
+          ],
+          "purl": "pkg:deb/debian/dpkg@1.0?arch=amd64&distro=trixie",
+          "pedigree": {
+            "ancestors": [
+              {
+                "type": "library",
+                "supplier": {
+                  "name": "Debian"
+                },
+                "name": "dpkg",
+                "version": "1.0",
+                "purl": "pkg:deb/debian/dpkg@1.0?arch=source&distro=trixie",
+                "properties": [
+                  {
+                    "name": "atomos:relation",
+                    "value": "source"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "atomos:formula",
+          "value": "package-tooling"
+        }
+      ]
+    }
+  ]
+}

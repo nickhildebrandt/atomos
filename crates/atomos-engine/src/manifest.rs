@@ -330,7 +330,11 @@ pub enum Scope {
 }
 
 impl Scope {
-    /// The word the record, the list and the bill write it with.
+    /// Every scope.
+    pub const ALL: [Self; 2] = [Self::Required, Self::Excluded];
+
+    /// The word the record and the list write it with, and the list is read
+    /// by.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {

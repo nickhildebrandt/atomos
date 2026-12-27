@@ -1704,6 +1704,7 @@ can test.
 | `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, and Bluetooth hosted for Settings and the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, and the same part of 2020-12, the dialect of the release document's schema (decision 0314), every other keyword refused |
+| `atomos-cyclonedx-form` | CycloneDX's JSON form, once: the members of a document atomos writes or reads as types, six of CycloneDX's closed enumerations by one word each, and the one writer of CycloneDX (decision 0046, D-20261226-2153), which the one reader reads into (decision 0281) -- a leaf on serde alone |
 | `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
 | `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), and the locale's radix, digit group separator and first weekday read by nl_langinfo_l(3), behind a safe interface |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
@@ -2623,7 +2624,9 @@ inherited from the workspace, each by the crate it is:
   which is no atomos machine, and an operator's error message -- a list
   that only shrinks.
   The product holds it, and the harness uses it (§5d rule 3).
-- `atomos-hardware` depends on nothing of this project, and is handed the
+- `atomos-hardware` depends on nothing of this project but
+  `atomos-cyclonedx-form`, CycloneDX's form on serde alone, which a
+  machine's hardware bill is written in (roadmap M4.242), and is handed the
   one cryptography library's SHA-256 by the program that reads a machine's
   parts (decision 0308) rather than reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line
@@ -2712,8 +2715,10 @@ inherited from the workspace, each by the crate it is:
   images are built, never on a device (round 16), and nothing on the target
   reaches it. `atomos-cli` runs it as `atomos scan`.
 - `atomos-security-documents` depends on nothing of this project but
-  `atomos-cryptography`, whose SHA-256 a document is held to, and
-  `atomos-error`, whose one form its errors are said in. It is formats and
+  `atomos-cryptography`, whose SHA-256 a document is held to,
+  `atomos-cyclonedx-form`, CycloneDX's form, which a CycloneDX document is
+  read into before anything in it is believed, and `atomos-error`, whose
+  one form its errors are said in. It is formats and
   the evidence model, pure -- no input or output -- so that every reader of
   a security document, the scan, the engine that writes atomos's own
   namespace of a bill and the advisory step to come, reads each format the
@@ -3074,6 +3079,18 @@ inherited from the workspace, each by the crate it is:
   hold every bill of materials a build writes to CycloneDX's own schema
   through it (decision 0119). It is a check, not the product's, and the
   direction table names it on no crate's line.
+- `atomos-cyclonedx-form` depends on nothing of this project: it is
+  CycloneDX's JSON form, once, on serde alone, and its one writer
+  (D-20261226-2153; roadmap M4.242). `atomos-engine` writes the image's
+  bill of materials in it, `atomos-hardware` a machine's hardware bill --
+  a leaf that reaches no cryptography (decision 0308), which is why the
+  form is a leaf of its own and not the reader's -- and
+  `atomos-security-documents`, the one reader of CycloneDX (decision 0281,
+  R2), reads a document into it. Its tests hold what it writes to
+  CycloneDX's schema through `atomos-cyclonedx`, the check, which stays a
+  development dependency (decision 0119) and never depends on the form:
+  the judge shares no fault with what it judges (the coordinator,
+  2026-12-27; the direction table names no link of `atomos-cyclonedx`).
 - `atomos-report-oracles` depends on `atomos-error`, which says what a
   reader could not read, and on `atomos-yaml`, which reads a TAP test
   point's YAML block, and on nothing else of this project; nothing depends
@@ -3882,7 +3899,7 @@ it.
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
+    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, jinja,
     network-pppoe, output, provider-simulator, resample, settings, template, terminal-text. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its

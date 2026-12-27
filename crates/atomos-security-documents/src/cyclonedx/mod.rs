@@ -13,7 +13,8 @@
 //!   said to be within the outermost; one scoped `excluded` -- CycloneDX's
 //!   word for one that is no part of what runs -- is passed over with
 //!   everything within it; each component's package URL, hashes, scope,
-//!   properties, external references and `pedigree.ancestors`;
+//!   properties, external references and `pedigree.ancestors`, each
+//!   ancestor a component, as the specification has it;
 //! - `services`, depth-first as components; `dependencies`;
 //! - `formulation`: what formed the subject beside what it holds -- the
 //!   package tooling an image's build installed and took out again -- each
@@ -24,10 +25,17 @@
 //!   ([`crate::statement`]) -- and what it affects, by a reference within
 //!   the document or a BOM-Link ([`Link`]) to another's.
 //!
-//! Every other member is passed over: a later CycloneDX, or a document of
-//! another tool, still reads. What is read is held to what the
-//! specification requires of it, and a word of a closed enumeration atomos
-//! does not know refuses the document.
+//! The JSON is read into CycloneDX's form, `atomos-cyclonedx-form`'s --
+//! the types the one writer of CycloneDX writes too (roadmap M4.242) -- and
+//! nothing in it is believed until it is bounded and attributed here; the
+//! document read holds the form's own types where the two need the same
+//! (a hash, a property, an external reference, a version affected). Every
+//! member the form names is held to what CycloneDX's schema requires of
+//! its presence and type, used here or not (R2 as amended 2026-12-27): a
+//! document lacking one is refused, its refusal naming the member. Every
+//! other member is passed over: a later CycloneDX, or a document of
+//! another tool, still reads. A word of a closed enumeration the form
+//! holds by its words that atomos does not know refuses the document.
 //!
 //! **Who wrote it is not the document's to say** ([`Writer`]). [`read`]
 //! reads it bounded ([`BYTES`], [`DEPTH`], [`ENTRIES`]) into an
@@ -43,20 +51,19 @@
 //!   atomos's -- `image` among them; its ancestors are derived, by no
 //!   relation it may claim; and its authors are only declared.
 
-mod analysis;
-mod form;
 mod link;
 
 use std::borrow::Cow;
 use std::time::SystemTime;
 
-use serde::Deserialize;
+use atomos_cyclonedx_form::{
+    self as form, Algorithm, Analysis, ExternalReference, Hash, Kind, Property, Ranged, State,
+};
 
 use crate::evidence::{Authorship, Digest, Format, Origin, Reference, Writer};
 use crate::purl::{self, Purl};
 use crate::statement::{self, Statement, Unjustified};
 
-pub use analysis::{Analysis, Justification, Response, State};
 pub use link::{Link, Malformed};
 
 /// The namespace of the properties atomos writes: a property's name that
@@ -91,8 +98,9 @@ pub const JUSTIFICATION: &str = "atomos:justification";
 /// application a hundred.
 pub const BYTES: usize = 256 << 20;
 
-/// How deep components or services may be nested within each other: an
-/// image's bill nests two deep, and a supplier's rarely more than ten.
+/// How deep components or services may be nested within each other, an
+/// ancestor counted a level deeper than its component: an image's bill
+/// nests two deep, and a supplier's rarely more than ten.
 pub const DEPTH: usize = 32;
 
 /// How many entries a document may hold: every element of every list read
@@ -237,77 +245,6 @@ impl Component {
     }
 }
 
-/// What a component is: CycloneDX's closed enumeration of its types.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Kind {
-    /// A program.
-    Application,
-    /// A framework.
-    Framework,
-    /// A library.
-    Library,
-    /// A container image.
-    Container,
-    /// A platform software runs on.
-    Platform,
-    /// An operating system.
-    OperatingSystem,
-    /// A device.
-    Device,
-    /// A device's driver.
-    DeviceDriver,
-    /// Firmware.
-    Firmware,
-    /// A file.
-    File,
-    /// A model of machine learning.
-    MachineLearningModel,
-    /// Data.
-    Data,
-    /// A cryptographic asset.
-    CryptographicAsset,
-}
-
-impl Kind {
-    /// Every kind.
-    pub const ALL: [Self; 13] = [
-        Self::Application,
-        Self::Framework,
-        Self::Library,
-        Self::Container,
-        Self::Platform,
-        Self::OperatingSystem,
-        Self::Device,
-        Self::DeviceDriver,
-        Self::Firmware,
-        Self::File,
-        Self::MachineLearningModel,
-        Self::Data,
-        Self::CryptographicAsset,
-    ];
-
-    /// The word CycloneDX writes it with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Application => "application",
-            Self::Framework => "framework",
-            Self::Library => "library",
-            Self::Container => "container",
-            Self::Platform => "platform",
-            Self::OperatingSystem => "operating-system",
-            Self::Device => "device",
-            Self::DeviceDriver => "device-driver",
-            Self::Firmware => "firmware",
-            Self::File => "file",
-            Self::MachineLearningModel => "machine-learning-model",
-            Self::Data => "data",
-            Self::CryptographicAsset => "cryptographic-asset",
-        }
-    }
-}
-
 /// Whether a component is a part of what runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scope {
@@ -315,123 +252,6 @@ pub enum Scope {
     Required,
     /// It may be.
     Optional,
-}
-
-/// The algorithm of a hash: CycloneDX's closed enumeration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
-pub enum Algorithm {
-    /// MD5.
-    #[serde(rename = "MD5")]
-    Md5,
-    /// SHA-1.
-    #[serde(rename = "SHA-1")]
-    Sha1,
-    /// SHA-256.
-    #[serde(rename = "SHA-256")]
-    Sha256,
-    /// SHA-384.
-    #[serde(rename = "SHA-384")]
-    Sha384,
-    /// SHA-512.
-    #[serde(rename = "SHA-512")]
-    Sha512,
-    /// SHA3-256.
-    #[serde(rename = "SHA3-256")]
-    Sha3_256,
-    /// SHA3-384.
-    #[serde(rename = "SHA3-384")]
-    Sha3_384,
-    /// SHA3-512.
-    #[serde(rename = "SHA3-512")]
-    Sha3_512,
-    /// BLAKE2b-256.
-    #[serde(rename = "BLAKE2b-256")]
-    Blake2b256,
-    /// BLAKE2b-384.
-    #[serde(rename = "BLAKE2b-384")]
-    Blake2b384,
-    /// BLAKE2b-512.
-    #[serde(rename = "BLAKE2b-512")]
-    Blake2b512,
-    /// BLAKE3.
-    #[serde(rename = "BLAKE3")]
-    Blake3,
-    /// Streebog-256.
-    #[serde(rename = "Streebog-256")]
-    Streebog256,
-    /// Streebog-512.
-    #[serde(rename = "Streebog-512")]
-    Streebog512,
-}
-
-impl Algorithm {
-    /// Every algorithm.
-    pub const ALL: [Self; 14] = [
-        Self::Md5,
-        Self::Sha1,
-        Self::Sha256,
-        Self::Sha384,
-        Self::Sha512,
-        Self::Sha3_256,
-        Self::Sha3_384,
-        Self::Sha3_512,
-        Self::Blake2b256,
-        Self::Blake2b384,
-        Self::Blake2b512,
-        Self::Blake3,
-        Self::Streebog256,
-        Self::Streebog512,
-    ];
-
-    /// The word CycloneDX writes it with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Md5 => "MD5",
-            Self::Sha1 => "SHA-1",
-            Self::Sha256 => "SHA-256",
-            Self::Sha384 => "SHA-384",
-            Self::Sha512 => "SHA-512",
-            Self::Sha3_256 => "SHA3-256",
-            Self::Sha3_384 => "SHA3-384",
-            Self::Sha3_512 => "SHA3-512",
-            Self::Blake2b256 => "BLAKE2b-256",
-            Self::Blake2b384 => "BLAKE2b-384",
-            Self::Blake2b512 => "BLAKE2b-512",
-            Self::Blake3 => "BLAKE3",
-            Self::Streebog256 => "Streebog-256",
-            Self::Streebog512 => "Streebog-512",
-        }
-    }
-}
-
-/// A hash of a component or of what a reference names.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Hash {
-    /// Its algorithm.
-    pub algorithm: Algorithm,
-    /// Its value, in hexadecimal, as written.
-    pub content: String,
-}
-
-/// A property: a name and its value.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Property {
-    /// Its name.
-    pub name: String,
-    /// Its value, where it has one.
-    pub value: Option<String>,
-}
-
-/// A reference to something outside the document.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExternalReference {
-    /// What it refers to: `bom`, `vcs`, `source-distribution`.
-    pub kind: String,
-    /// Where.
-    pub url: String,
-    /// The hashes of what is there, where the document names them.
-    pub hashes: Vec<Hash>,
 }
 
 /// A package a component was made from.
@@ -554,7 +374,7 @@ pub struct Affect {
     /// It.
     pub target: Target,
     /// Which of its versions, and whether they are affected.
-    pub versions: Vec<Affected>,
+    pub versions: Vec<Ranged>,
 }
 
 /// What a vulnerability is said to affect.
@@ -564,18 +384,6 @@ pub enum Target {
     Local(Reference),
     /// An element of another document.
     Link(Link),
-}
-
-/// A version or a range of versions, and whether a vulnerability affects
-/// it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Affected {
-    /// The version.
-    pub version: Option<String>,
-    /// The range, in the package URL's version range form.
-    pub range: Option<String>,
-    /// `affected`, `unaffected` or `unknown`.
-    pub status: Option<String>,
 }
 
 /// Why a document is no CycloneDX atomos reads.
@@ -607,8 +415,8 @@ pub enum Error {
     /// Its moment is none RFC 3339 writes.
     #[error("its timestamp `{0}` is no moment as RFC 3339 writes one")]
     Moment(String),
-    /// It nests components or services deeper than read.
-    #[error("it nests components or services deeper than {limit}")]
+    /// It nests components, their ancestors or services deeper than read.
+    #[error("it nests components, their ancestors or services deeper than {limit}")]
     Deep {
         /// The deepest read.
         limit: usize,
@@ -688,7 +496,7 @@ fn within(input: &[u8], bounds: Bounds) -> Result<Unattributed, Error> {
         serde_json::from_slice::<form::Document>(input).map_err(|error| Error::Unread {
             why: atomos_error::said(&error),
         })?;
-    if document.bom_format != "CycloneDX" {
+    if document.bom_format != form::FORMAT {
         return Err(Error::Format(document.bom_format));
     }
     match document.spec_version.as_deref() {
@@ -768,14 +576,11 @@ fn measured(
                 .external_references
                 .iter()
                 .map(|reference| 1 + reference.hashes.len())
-                .sum::<usize>()
-            + component.pedigree.as_ref().map_or(0, |pedigree| {
-                pedigree
-                    .ancestors
-                    .iter()
-                    .map(|ancestor| 1 + ancestor.properties.len())
-                    .sum::<usize>()
-            });
+                .sum::<usize>();
+        // An ancestor is a component, counted as one, a level deeper.
+        if let Some(pedigree) = &component.pedigree {
+            measured(&pedigree.ancestors, depth + 1, bounds, entries)?;
+        }
         measured(&component.components, depth + 1, bounds, entries)?;
     }
     Ok(())
@@ -881,7 +686,10 @@ impl Unattributed {
             lifecycles: metadata
                 .lifecycles
                 .into_iter()
-                .filter_map(|lifecycle| lifecycle.phase.or(lifecycle.name))
+                .map(|lifecycle| match lifecycle {
+                    form::Lifecycle::Phase { phase } => phase,
+                    form::Lifecycle::Named { name } => name,
+                })
                 .collect(),
             subject: metadata
                 .component
@@ -925,15 +733,11 @@ impl Attribution {
     }
 
     /// `written`, of atomos's namespace only where atomos wrote it.
-    fn properties(self, written: Vec<form::Property>) -> Vec<Property> {
+    fn properties(self, written: Vec<Property>) -> Vec<Property> {
         written
             .into_iter()
             .filter(|property| {
                 self.writer == Writer::Atomos || !property.name.starts_with(NAMESPACE)
-            })
-            .map(|property| Property {
-                name: property.name,
-                value: property.value,
             })
             .collect()
     }
@@ -1016,20 +820,12 @@ impl Attribution {
                 Some(form::Scope::Optional) => Some(Scope::Optional),
                 Some(form::Scope::Excluded) | None => None,
             },
-            hashes: hashes(written.hashes),
+            hashes: written.hashes,
             part: value(PART),
             crates_unknown: value(CRATES).as_deref() == Some(UNKNOWN),
             properties,
             ancestors,
-            external_references: written
-                .external_references
-                .into_iter()
-                .map(|reference| ExternalReference {
-                    kind: reference.kind,
-                    url: reference.url,
-                    hashes: hashes(reference.hashes),
-                })
-                .collect(),
+            external_references: written.external_references,
             within: within.map(str::to_owned),
             name,
         })
@@ -1038,7 +834,7 @@ impl Attribution {
     /// How a component of `component`'s came from the ancestor of
     /// `properties`: as atomos wrote it, or derived where a third party
     /// says it.
-    fn relation(self, properties: &[form::Property], component: &str) -> Result<Relation, Error> {
+    fn relation(self, properties: &[Property], component: &str) -> Result<Relation, Error> {
         if self.writer == Writer::ThirdParty {
             return Ok(Relation::Derived);
         }
@@ -1083,12 +879,7 @@ impl Attribution {
             .or_else(|| written.reference.clone())
             .unwrap_or_default();
         let properties = self.properties(written.properties);
-        let analysis = written.analysis.map(|analysis| Analysis {
-            state: analysis.state,
-            justification: analysis.justification,
-            response: analysis.response,
-            detail: analysis.detail,
-        });
+        let analysis = written.analysis;
         let statement = analysis
             .as_ref()
             .and_then(|analysis| {
@@ -1117,15 +908,7 @@ impl Attribution {
                 };
                 Ok(Affect {
                     target,
-                    versions: affect
-                        .versions
-                        .into_iter()
-                        .map(|version| Affected {
-                            version: version.version,
-                            range: version.range,
-                            status: version.status,
-                        })
-                        .collect(),
+                    versions: affect.versions,
                 })
             })
             .collect::<Result<_, Error>>()?;
@@ -1188,17 +971,6 @@ fn justified(
     Ok(statement)
 }
 
-/// `written`, as atomos holds a hash.
-fn hashes(written: Vec<form::Hash>) -> Vec<Hash> {
-    written
-        .into_iter()
-        .map(|hash| Hash {
-            algorithm: hash.alg,
-            content: hash.content,
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     // The reader of CycloneDX held to the specification and to decision 0281:
@@ -1209,12 +981,13 @@ mod tests {
 
     use std::time::SystemTime;
 
+    use atomos_cyclonedx_form::{self as form, Ranged, Response};
     use proptest::prelude::{any, proptest};
     use serde_json::{Value, json};
 
     use super::{
-        Affected, Algorithm, Bounds, CRATES, Document, Error, JUSTIFICATION, Kind, Link, Malformed,
-        PART, RELATION, Relation, Response, Scope, State, Target, VERSIONS, read, within,
+        Algorithm, Bounds, CRATES, Document, Error, JUSTIFICATION, Kind, Link, Malformed, PART,
+        RELATION, Relation, Scope, State, Target, VERSIONS, read, within,
     };
     use crate::evidence::{Authorship, Digest, Format, Reference, Writer};
     use crate::statement::{Justification, Status};
@@ -1759,7 +1532,9 @@ mod tests {
         let analysis = vulnerability.analysis.as_ref().expect("an analysis");
         assert_eq!(analysis.state, Some(State::NotAffected));
         assert_eq!(
-            analysis.justification.map(super::Justification::word),
+            analysis
+                .justification
+                .map(atomos_cyclonedx_form::Justification::word),
             Some("protected_at_runtime")
         );
         assert_eq!(
@@ -1779,12 +1554,12 @@ mod tests {
         assert_eq!(
             vulnerability.affects[0].versions,
             [
-                Affected {
+                Ranged {
                     version: Some("3.5.1".to_owned()),
                     range: None,
                     status: Some("unaffected".to_owned())
                 },
-                Affected {
+                Ranged {
                     version: None,
                     range: Some("vers:generic/<3.5.0".to_owned()),
                     status: Some("affected".to_owned())
@@ -2252,6 +2027,23 @@ mod tests {
             document.insert(member.to_owned(), json!([inner]));
             Value::Object(document).to_string()
         };
+        // An ancestor is a component a level deeper than its own: at the
+        // bound beneath a component of the second level, past it beneath one
+        // of the third.
+        let ancestry = |depth: usize| {
+            let mut inner = json!({"type": "library", "name": "within",
+                                   "pedigree": {"ancestors": [{"type": "library", "name": "a"}]}});
+            for _ in 1..depth {
+                inner = json!({"type": "library", "name": "within", "components": [inner]});
+            }
+            json!({"bomFormat": "CycloneDX", "specVersion": "1.7", "components": [inner]})
+                .to_string()
+        };
+        assert!(within(conforming(&ancestry(2)).as_bytes(), bounds).is_ok());
+        assert!(matches!(
+            within(conforming(&ancestry(3)).as_bytes(), bounds),
+            Err(Error::Deep { limit: 3 })
+        ));
         for member in ["components", "services"] {
             assert!(
                 within(conforming(&nested(member, 3)).as_bytes(), bounds).is_ok(),
@@ -2278,7 +2070,7 @@ mod tests {
         ));
         assert_eq!(
             Error::Deep { limit: 3 }.to_string(),
-            "it nests components or services deeper than 3"
+            "it nests components, their ancestors or services deeper than 3"
         );
     }
 
@@ -2458,6 +2250,68 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn what_the_form_holds_a_document_read_holds_as_the_form_wrote_it() {
+        // Requirement: M4.242 -- the types the writer and the reader both
+        // need lie once: a component's hashes, properties and external
+        // references and the versions a vulnerability affects are read as
+        // the form's own, so that no member of theirs is dropped on the
+        // way. Technique: a document of each, written by the one writer and
+        // read back. Oracle: the form it was written from, held to
+        // CycloneDX's schema.
+        let hashes = vec![form::Hash {
+            algorithm: Algorithm::Sha256,
+            content: "ab".repeat(32),
+        }];
+        let mut component = form::Component::new(Kind::Library, "openssl");
+        component.reference = Some("openssl".to_owned());
+        component.hashes.clone_from(&hashes);
+        component.properties = vec![form::Property::new("x", "y")];
+        component.external_references = vec![form::ExternalReference {
+            kind: "vcs".to_owned(),
+            url: "https://example.invalid/openssl.git".to_owned(),
+            hashes,
+        }];
+        let versions = vec![
+            Ranged {
+                version: Some("3.5.1".to_owned()),
+                range: None,
+                status: Some("unaffected".to_owned()),
+            },
+            Ranged {
+                version: None,
+                range: Some("vers:generic/<3.5.0".to_owned()),
+                status: Some("affected".to_owned()),
+            },
+        ];
+        let mut written = form::Document::new(form::Metadata::default(), vec![component.clone()]);
+        written.vulnerabilities = vec![form::Vulnerability {
+            reference: None,
+            id: Some("CVE-2024-6387".to_owned()),
+            source: None,
+            references: Vec::new(),
+            ratings: Vec::new(),
+            analysis: None,
+            affects: vec![form::Affect {
+                reference: "openssl".to_owned(),
+                versions: versions.clone(),
+            }],
+            properties: Vec::new(),
+        }];
+        let text = written.written();
+        let read = attributed(conforming(&text).as_bytes(), Writer::ThirdParty).expect("read");
+        let one = &read.components[0];
+        assert_eq!(
+            (&one.hashes, &one.properties, &one.external_references),
+            (
+                &component.hashes,
+                &component.properties,
+                &component.external_references
+            )
+        );
+        assert_eq!(read.vulnerabilities[0].affects[0].versions, versions);
     }
 
     #[test]

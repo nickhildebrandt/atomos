@@ -38,8 +38,11 @@ pub struct Scanned {
 /// Why a bill of materials cannot be scanned.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It does not read.
-    #[error("{named} is no bill of materials a scan reads")]
+    /// It does not read: none of it counts, its statements on
+    /// vulnerabilities neither, and its reader's error names why -- a
+    /// member CycloneDX requires that it lacks among them (decision 0281,
+    /// R2 as amended).
+    #[error("{named} is no bill of materials a scan reads, and none of its statements counted")]
     Bill {
         /// The bill, as it was named.
         named: String,

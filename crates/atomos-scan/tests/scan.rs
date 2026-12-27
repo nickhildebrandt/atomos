@@ -503,7 +503,7 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
     assert!(matches!(refused, Error::Bill { .. }), "{refused:?}");
     assert_eq!(
         refused.to_string(),
-        "x.json is no bill of materials a scan reads"
+        "x.json is no bill of materials a scan reads, and none of its statements counted"
     );
     let bookworm = String::from_utf8(fixture("gw.cdx.json"))
         .expect("text")
@@ -511,4 +511,27 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
     let refused = Scanned::read("old.cdx.json", bookworm.as_bytes()).expect_err("bookworm");
     assert!(matches!(refused, Error::Matching { .. }), "{refused:?}");
     assert_eq!(refused.to_string(), "old.cdx.json cannot be scanned");
+}
+
+#[test]
+fn a_document_lacking_a_member_cyclonedx_requires_is_refused_aloud() {
+    // Requirement: a document lacking a member the form names and
+    // CycloneDX's schema requires is refused, and never silently: the scan
+    // names the file, the member, and that none of its statements counted
+    // (decision 0281, R2 as amended 2026-12-27, the coordinator's ruling).
+    // Technique: a statement on a vulnerability whose alias names no
+    // `source`. Oracle: CycloneDX 1.7's schema requires an alias's
+    // `source`.
+    let lacking = concat!(
+        r#"{"bomFormat": "CycloneDX", "specVersion": "1.7", "vulnerabilities": "#,
+        r#"[{"id": "CVE-2024-6387", "references": [{"id": "GHSA-xxxx"}], "#,
+        r#""analysis": {"state": "not_affected", "justification": "code_not_present"}}]}"#,
+    );
+    let refused = Scanned::read("vex.cdx.json", lacking.as_bytes()).expect_err("lacking a member");
+    assert!(matches!(refused, Error::Bill { .. }), "{refused:?}");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "vex.cdx.json is no bill of materials a scan reads, and none of its statements \
+         counted: it is no CycloneDX document: missing field `source` at line 1 column 127"
+    );
 }

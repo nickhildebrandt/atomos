@@ -121,6 +121,14 @@ the machine the bill's subject and each part a `device` or `firmware`
 component, every field a property `atomos:hardware:<field>`; it carries no
 time, so the same parts make the same bill.
 
+**Amended 2026-12-27** (cyclonedxone, roadmap M4.242; D-20261226-2153,
+each core technology once): the bill is made of CycloneDX's form,
+`atomos-cyclonedx-form`, and written by its one writer, the image's bill's
+too; `Parts::bill` returns that form's `Document`, and the crate's own
+types of a bill are gone. `atomos-hardware` links that leaf, on serde
+alone, and nothing else of the project: it still reaches no cryptography,
+which is what "stays a leaf" above keeps.
+
 ## Departures from the row
 
 Each departure says what the row says, what was built and why; the two

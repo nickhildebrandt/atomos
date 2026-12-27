@@ -241,6 +241,7 @@ members = [
     "crates/atomos-acme",
     "crates/atomos-doc-model",
     "crates/atomos-ecosystem",
+    "crates/atomos-cyclonedx-form",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -500,6 +501,7 @@ atomos-conformance = { path = "crates/atomos-conformance", version = "0.1.0" }
 atomos-cryptography = { path = "crates/atomos-cryptography", version = "0.1.0" }
 atomos-compositor = { path = "crates/atomos-compositor", version = "0.1.0" }
 atomos-cyclonedx = { path = "crates/atomos-cyclonedx", version = "0.1.0" }
+atomos-cyclonedx-form = { path = "crates/atomos-cyclonedx-form", version = "0.1.0" }
 atomos-debian = { path = "crates/atomos-debian", version = "0.1.0" }
 atomos-ecosystem = { path = "crates/atomos-ecosystem", version = "0.1.0" }
 atomos-device-simulator = { path = "crates/atomos-device-simulator", version = "0.1.0" }

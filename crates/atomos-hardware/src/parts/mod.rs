@@ -57,7 +57,6 @@ use std::collections::BTreeMap;
 
 use crate::inventory::{escaped, named, unescaped};
 
-pub use bill::{Bill, Component, Entity, Metadata, Property};
 pub use kernel::{Reading, Warning};
 
 /// What kind of part a line is of.
