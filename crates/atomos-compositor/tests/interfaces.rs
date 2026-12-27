@@ -21,7 +21,8 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use atomos_bus::broker::{Broker, Limits, Monitoring, Options, Ownership};
+use atomos_bus::broker::{Broker, Limits, Monitoring, Options};
+use atomos_bus_policy::Ownership;
 use atomos_compositor::capture;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::interfaces::callers::Callers;
