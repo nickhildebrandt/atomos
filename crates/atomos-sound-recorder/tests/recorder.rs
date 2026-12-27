@@ -688,7 +688,7 @@ const MONITOR: Plugged = Plugged {
 const CAPS_ONLY: Plugged = Plugged {
     channels: None,
     caps: &[1],
-    ..Plugged::microphone("bluez_input.phone", "Phone", "")
+    ..Plugged::microphone("alsa_input.usb.microphone", "USB Microphone", "")
 };
 
 /// A microphone whose channels its sound server writes as an integer.
@@ -750,11 +750,11 @@ fn the_microphones_follow_the_sound_server_or_leave_the_default() {
         };
         assert_eq!(channels(COUNTED.name), Some(2), "an integer count");
         assert_eq!(channels(UNCOUNTED.name), None, "caps of two counts");
-        let phone = found
+        let caps_only = found
             .iter()
-            .find(|source| source.name == "bluez_input.phone")
-            .unwrap_or_else(|| panic!("the phone is listed"));
-        assert_eq!(phone.channels, Some(1), "its caps say one channel");
+            .find(|source| source.name == CAPS_ONLY.name)
+            .unwrap_or_else(|| panic!("the USB microphone is listed"));
+        assert_eq!(caps_only.channels, Some(1), "its caps say one channel");
         let monitor = found
             .iter()
             .find(|source| source.monitor)
@@ -778,7 +778,7 @@ fn the_microphones_follow_the_sound_server_or_leave_the_default() {
                 "Built-in Audio",
                 "Headset",
                 "Microphone Array",
-                "Phone"
+                "USB Microphone"
             ]
         );
         assert_eq!(

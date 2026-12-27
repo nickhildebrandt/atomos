@@ -429,6 +429,7 @@ mod tests {
             (Errno::BADFD, kernel::EBADFD),
             (Errno::ADDRNOTAVAIL, kernel::EADDRNOTAVAIL),
             (Errno::ADDRINUSE, kernel::EADDRINUSE),
+            (Errno::AFNOSUPPORT, kernel::EAFNOSUPPORT),
             (Errno::AGAIN, kernel::EAGAIN),
             (Errno::BADF, kernel::EBADF),
             (Errno::BUSY, kernel::EBUSY),

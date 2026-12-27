@@ -7,8 +7,8 @@
 //! an atomos machine (decision 0274, point 1): what the person's
 //! surroundings tell -- where the machine is, what its camera sees and its
 //! microphone hears, what its screen shows --, what runs on the person's
-//! behalf unseen, what reaches the person unasked, the devices around and
-//! plugged in, the person's files and another app's secrets. Each resource
+//! behalf unseen, what reaches the person unasked, the devices plugged in,
+//! the person's files and another app's secrets. Each resource
 //! is reached through one mediator (decision 0274, point 1's table), which
 //! asks this crate's [`crate::decision`] whether a subject may, and never
 //! decides itself.
@@ -49,8 +49,6 @@ pub enum Resource {
     /// Telling the person something unasked, through the notification
     /// service (rulebook R21.2).
     Notifications,
-    /// The Bluetooth devices around: finding them and connecting to them.
-    Bluetooth,
     /// A device plugged in -- USB, HID -- named by the device, through the
     /// portal's `Usb`.
     Devices,
@@ -84,20 +82,19 @@ pub enum Access {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "{0:?} is no resource: location, camera, microphone, screen, background, notifications, \
-     bluetooth, devices, files, secrets or shortcuts"
+     devices, files, secrets or shortcuts"
 )]
 pub struct Unknown(pub String);
 
 impl Resource {
     /// Every resource, in the order the store sorts them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 10] = [
         Self::Location,
         Self::Camera,
         Self::Microphone,
         Self::Screen,
         Self::Background,
         Self::Notifications,
-        Self::Bluetooth,
         Self::Devices,
         Self::Files,
         Self::Secrets,
@@ -114,7 +111,6 @@ impl Resource {
             Self::Screen => "screen",
             Self::Background => "background",
             Self::Notifications => "notifications",
-            Self::Bluetooth => "bluetooth",
             Self::Devices => "devices",
             Self::Files => "files",
             Self::Secrets => "secrets",
