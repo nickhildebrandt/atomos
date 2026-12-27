@@ -2155,6 +2155,30 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
         "the desktop's boot never reached graphical.target:\n{}",
         tail(&said)
     );
+    // The person's session, what it asked the search feed, and the check
+    // of the boot, in the console's order: a session begun before the
+    // check holds the check to every instance its connections started
+    // (CONTRIBUTING §6, a peer's fault never fails the instance of its
+    // connection).
+    let order: Vec<&str> = said
+        .lines()
+        .filter(|line| {
+            [
+                "user@",
+                "session-",
+                "atomos-search-feed",
+                "systemd-boot-check-no-failures",
+                "boot-complete.target",
+            ]
+            .iter()
+            .any(|word| line.contains(word))
+        })
+        .collect();
+    eprintln!(
+        "the desktop's start offline, its person's session and the check of its boot, as the \
+         console said them:\n{}",
+        order.join("\n")
+    );
     marked_good_without_waiting_for_the_clock(
         &said,
         (&machine, port, &root),

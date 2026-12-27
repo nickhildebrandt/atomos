@@ -1371,6 +1371,7 @@ dependencies = [
 name = "atomos-metrics"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-namespace",
  "atomos-varlink",
  "serde_json",

@@ -416,7 +416,9 @@ fn reading_calls() -> Vec<u8> {
 /// `brake metrics` as its socket's instance runs it on `machine`: a
 /// reading's two calls answered over the connection it is handed -- read
 /// back by the one reader `atomos-node` reads every provider with -- the
-/// clock anchored; a connection that carries what is no call ended with 1.
+/// clock anchored; a connection that carries what is no call, its reader's
+/// doing, ended with 0, and one the provider cannot write to with 1
+/// (CONTRIBUTING §6).
 fn brake_metrics_published(machine: &Machine) {
     let calls = reading_calls();
     let arguments = ["atomos-update", "brake", "metrics"].map(OsString::from);
@@ -446,13 +448,25 @@ fn brake_metrics_published(machine: &Machine) {
         values.values().copied().collect::<Vec<_>>(),
         [atomos_metrics::Number::from(true)]
     );
-    // A connection that carries what is no call: ended, 1.
+    // A connection that carries what is no call: ended, 0.
+    assert_eq!(
+        run_with(
+            arguments.clone(),
+            &pushed_context(machine),
+            &mut &b"nothing\0"[..],
+            &mut Vec::new()
+        ),
+        0
+    );
+    // A stream the provider cannot write to, a file opened to read: its
+    // own fault, 1.
+    let mut unwritable = std::fs::File::open("/dev/null").expect("opened");
     assert_eq!(
         run_with(
             arguments,
             &pushed_context(machine),
-            &mut &b"nothing\0"[..],
-            &mut Vec::new()
+            &mut &calls[..],
+            &mut unwritable
         ),
         1
     );
@@ -817,12 +831,23 @@ fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() 
     );
     assert_eq!((status, output.len()), (1, 0));
     machine.says(&format!("IMAGE_VERSION={RUNNING}\n"));
-    // A connection that ended before the report was said: it fails.
+    // A connection that ended before the report was said, its reader's
+    // doing: it ends well (CONTRIBUTING §6).
     let status = run_with(
         ["atomos-update", "report"].map(OsString::from),
         &context,
         &mut &b""[..],
         &mut Closed,
+    );
+    assert_eq!(status, 0);
+    // A connection the reporter cannot write to, a file opened to read: its
+    // own fault, it fails.
+    let mut unwritable = std::fs::File::open("/dev/null").expect("opened");
+    let status = run_with(
+        ["atomos-update", "report"].map(OsString::from),
+        &context,
+        &mut &b""[..],
+        &mut unwritable,
     );
     assert_eq!(status, 1);
     // A machine whose settings are not there says nothing, and fails.

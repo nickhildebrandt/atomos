@@ -15,6 +15,10 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# On whose side a connection's fault lies (`Sided`), by which the program
+# that serves it ends its instance (CONTRIBUTING §6), and a problem's words,
+# as the shipper says them.
+atomos-error = { workspace = true }
 # An interface of atomos's own a family is named under, built from the one
 # namespace (decision 0319) by `metric_name!`, and systemd's own,
 # `io.systemd.Metrics`, named as its standard's.
@@ -27,8 +31,6 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# A problem's words, as the shipper says them.
-atomos-error = { workspace = true }
 # The property tests' one configuration, which keeps their failing cases
 # beside them (§5d rule 51).
 atomos-testkit = { workspace = true }

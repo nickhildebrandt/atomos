@@ -100,7 +100,7 @@ const FEED: &str = "/run/atomos-search-feed/de.ts13.atomos.SearchFeed";
 
 /// The claim: what any person may send the feed's socket -- a grant with
 /// no home, a method it does not serve, a question of what it is with the
-/// connection ended after it -- is answered, said to the journal at notice
+/// connection ended after it -- is answered, said to the journal at debug
 /// with its reason, and each instance it started ends successfully: an
 /// instance fails only for a fault of its own (CONTRIBUTING §6, "A peer's
 /// fault never fails the instance of its connection"; roadmap M22.627), so
@@ -135,7 +135,7 @@ pub(crate) fn what_anybody_sends_the_feed_ends_each_of_its_instances_successfull
         // The instance's line, with its unit's name in place of the
         // program's (`with-unit`).
         let line = desktop.line_of(
-            &format!("-t atomos-search-feed -p notice..notice --since @{since} -o with-unit"),
+            &format!("-t atomos-search-feed -p debug..debug --since @{since} -o with-unit"),
             |line| line.contains(said),
             Timeout::Answer.duration(),
         );

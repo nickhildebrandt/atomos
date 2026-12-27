@@ -2087,7 +2087,8 @@ inherited from the workspace, each by the crate it is:
   it speaks `io.systemd.Metrics` with; on `atomos-namespace`, from which
   `metric_name!` builds the interface of every family atomos names and by
   whose standard `io.systemd` systemd's interface is named (decision
-  0319); and on `serde_json`. Every program
+  0319); on `atomos-error`, whose `Sided` its server's error says on whose
+  side a connection's fault lies by (§6); and on `serde_json`. Every program
   that is a provider -- `atomos-update` for the brake (`atomos-brake` writes
   the brake's families with it), `atomos-feeds` for the firewall's sets --
   and `atomos-node`, the one reader, depend on it; `atomos-modules` reads
@@ -5586,7 +5587,10 @@ type -- `atomos_error::Sided`, each variant decided where it is declared,
 never by its text -- and the program ends as `atomos_journal::per_connection`
 decides: what the peer asked and was answered, sent wrongly or left unsent
 (a refusal, a call not known, a message that is none, a peer gone or silent)
-with success, said at notice with its reason; a fault of its own (its
+with success, said at debug with its reason -- the peer's doing, not the
+machine's state, beside an instance name that holds the peer's process and
+user, which a unit that keeps lines below notice out of the journal keeps
+out with it (decision 0369); a fault of its own (its
 connection not taken, a table it could not read, a step the kernel refused
 it) with failure, said at error. No unit lists an exit status as a success
 (`SuccessExitStatus=`) for it, and no check of the boot makes an exception.

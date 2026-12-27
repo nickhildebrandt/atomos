@@ -43,6 +43,19 @@ pub enum Error {
     Unexpected,
 }
 
+impl atomos_error::Sided for Error {
+    /// The reader's for what it sent -- a call too long, a message that is
+    /// none, a reply out of turn -- and for its stream where it ended the
+    /// connection under it or left a call cut; the provider's own where its
+    /// stream failed otherwise.
+    fn side(&self) -> atomos_error::Side {
+        match self {
+            Self::Io(failed) => atomos_error::Side::of_stream(failed),
+            Self::Long | Self::Message(_) | Self::Unexpected => atomos_error::Side::Peer,
+        }
+    }
+}
+
 /// The next call of `input`, read to its NUL; none where the reader ended
 /// the connection.
 fn call(input: &mut dyn BufRead) -> Result<Option<Call>, Error> {
@@ -138,10 +151,11 @@ pub fn serve(
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_error::{Side, Sided as _};
     use atomos_varlink::message::{Call, Message, Reply};
     use serde_json::{Map, Value, json};
 
-    use super::{CALL, SYSTEM, serve};
+    use super::{CALL, Error, SYSTEM, serve};
     use crate::family::{Family, Number, Subject};
     use crate::metric_name;
     use crate::wire::{DESCRIBE, DESCRIPTION, LIST, NO_SUCH_METRIC, Replies, read};
@@ -364,5 +378,36 @@ mod tests {
             ),
             Ok(())
         ));
+    }
+
+    /// What a reader sends or leaves unsent ends the connection on the
+    /// reader's side -- a call cut, a call too long, garbage, a reply, the
+    /// connection ended under an answer -- and a stream that is no
+    /// connection on the provider's own (CONTRIBUTING §6).
+    #[test]
+    fn what_a_reader_sends_is_its_own_side_and_a_stream_that_fails_the_provider_s() {
+        let mut long = vec![b' '; CALL + 1];
+        long.push(0);
+        let reply = {
+            let mut bytes = Reply::default().json();
+            bytes.push(0);
+            bytes
+        };
+        for sent in [&b"{\"method\":"[..], &long, b"garbage\0", &reply] {
+            let served = serve(
+                &mut &sent[..],
+                &mut Vec::new(),
+                "atomos-example",
+                &mut families,
+            );
+            let Err(ended) = served else {
+                panic!("served what is no call: {sent:?}")
+            };
+            assert_eq!(ended.side(), Side::Peer, "{}", atomos_error::said(&ended));
+        }
+        let gone = std::io::Error::from(std::io::ErrorKind::BrokenPipe);
+        assert_eq!(Error::Io(gone).side(), Side::Peer);
+        let none = std::io::Error::from_raw_os_error(88);
+        assert_eq!(Error::Io(none).side(), Side::Own);
     }
 }

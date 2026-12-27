@@ -71,7 +71,7 @@ fn a_home_it_refuses_is_said_to_the_peer_and_to_the_journal_and_ends_with_succes
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<5>atomos-search-feed: the feed was refused: the directory is no mount's root, so its \
+        "<7>atomos-search-feed: the feed was refused: the directory is no mount's root, so its \
          file system holds more than the home\n"
     );
 }
@@ -80,15 +80,15 @@ fn a_home_it_refuses_is_said_to_the_peer_and_to_the_journal_and_ends_with_succes
 // message, and a peer gone before it said anything, each over a real
 // connection. Oracle: the exit status and the line's priority.
 #[test]
-fn what_is_no_call_and_a_peer_gone_end_it_with_success_said_as_a_notice() {
+fn what_is_no_call_and_a_peer_gone_end_it_with_success_said_at_debug() {
     for (sent, said) in [
         (
             &b"garbage\0"[..],
-            "<5>atomos-search-feed: the Varlink exchange failed: a message could not be read",
+            "<7>atomos-search-feed: the Varlink exchange failed: a message could not be read",
         ),
         (
             b"",
-            "<5>atomos-search-feed: the Varlink exchange failed: the peer ended the connection\n",
+            "<7>atomos-search-feed: the Varlink exchange failed: the peer ended the connection\n",
         ),
     ] {
         let (mut ours, theirs) = UnixStream::pair().expect("a pair");
