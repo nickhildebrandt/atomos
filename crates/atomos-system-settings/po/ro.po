@@ -135,6 +135,15 @@ msgstr "Detalii despre aparat și versiuni ale programelor"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;dispozitiv;aparat;sistem;informații;detalii;nume gazdă;memorie;procesor;vesiune;prestabilit;implicit;aplicație;preferată;detașabil;"
 
+msgid "Appearance"
+msgstr "Aspect"
+
+msgid "Change your background image or the UI colors"
+msgstr "Schimbă imaginea fundalului sau culorile interfeței"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Fundal;Imagine de fundal;Ecran;Birou;Stil;Luminos;Întunecos;Întunecat;Aspect;"
+
 msgid "Battery Level"
 msgstr "Nivel baterie"
 
@@ -459,6 +468,40 @@ msgstr "Deconectat"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Neconfigurat"
+
+msgid "Style"
+msgstr "Stil"
+
+msgid "_Default"
+msgstr "_Prestabilit"
+
+msgid "Da_rk"
+msgstr "Întu_necos"
+
+msgid "Background"
+msgstr "Fundal"
+
+msgid "_Add Picture…"
+msgstr "_Adaugă fotografia…"
+
+msgid "Select Picture"
+msgstr "Alege o fotografie"
+
+msgid "Remove Background"
+msgstr "Elimină fundalul"
+
+msgid "Background removed"
+msgstr "Fundal eliminat"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d fundal eliminat"
+msgstr[1] "%d fundaluri eliminate"
+msgstr[2] "%d de fundaluri eliminate"
+
+msgid "_Undo"
+msgstr "An_ulează"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

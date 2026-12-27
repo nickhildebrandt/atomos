@@ -68,6 +68,7 @@ every reader a `read` with a fuzz target):
 | `panels/sound/cc-profile-combo-row.c`, `cc-balance-slider.c`, `cc-fade-slider.c`, `cc-subwoofer-slider.c`, `cc-level-bar.c`, `cc-output-test-window.c`, `cc-output-test-wheel.c`, `cc-speaker-test-button.c`, `cc-volume-levels-page.c`, `cc-stream-row.c` | the rest of the Sound page (roadmap M22.137): ports as devices, profiles, balance, fade and subwoofer, the level meters, the speaker test, the applications' volumes | `sound`, `atomos_pulseaudio::{cards, channels, streams}`, the program's `feeds::sound` and `speaker_test` | M22.137, 2026-12-25; the alert sounds and volume above 100 percent not built (section 9) |
 | `panels/system/users/cc-user-page.c` | the person's name and picture | `users` | second slice; read only, the person's own account |
 | `panels/bluetooth/cc-bluetooth-panel.c` with gnome-bluetooth's `bluetooth-settings-widget.c` | the radio's switch, the devices and their state, the search while the page is open | `bluetooth` | third slice (roadmap M22.106, decision 0226 as amended 2026-12-23): the settings daemon's `de.ts13.atomos.Bluetooth` in place of gnome-bluetooth's client of BlueZ; a device's row pairs, connects or disconnects; no pairing question here -- the protected dialog takes them |
+| `panels/background/cc-background-panel.c`, `.blp`, `cc-background-chooser.c`, `bg-recent-source.c`, `gnome-background-panel.desktop.in` | light or dark, the background picture's keys, the person's pictures and their removal, the panel's texts | `appearance`, `panel::messages::APPEARANCE` | the model alone (2026-12-26, decision 0340 as amended): its view and the panel's entry come with the desktop's own interface library; no accent colours (D-20261223-0251-3); 11.8 |
 | -- | a page that waits, a service that does not answer | `waiting` | new in the port |
 | -- | what a page shows: groups, rows and their kinds | `view`, `text` | new in the port (decision 0217, point 3) |
 
@@ -640,3 +641,66 @@ comments were not reachable without an account. Line numbers are
   does not hold stays English, a layout XKB does not know stays its
   identifier. *Done* (`keyboard::view`; the window test
   `the_keyboard_page_names_the_layouts_in_the_person_s_language`).
+
+### 11.8 Appearance (model, 2026-12-26)
+
+The page's model, without a view: the owner's order of 2026-12-26 12:11
+builds no new GTK page, and the view comes with the desktop's own
+interface library (brief uiportsettings3), the panel joining
+`panel::ALL` with it.
+
+- **D14** Light or dark is GNOME's style choice, "Default" or "Dark",
+  written to `org.gnome.desktop.interface color-scheme` as `default` or
+  `prefer-dark`, nothing written where the style is chosen already, as
+  `set_color_scheme` does; `prefer-light` shows neither toggle chosen, as
+  `reload_color_scheme` shows it (D-20261224-1421-2). *Done*
+  (`appearance::Style`, `Appearance::choose`).
+- **D15** A picture chosen is written to `picture-uri` and
+  `picture-uri-dark` alike, as `set_background` writes an item with no
+  dark form; every choice is a list of key changes, to be written as one
+  to the desktop's preferences file, and reads back as chosen. A picture
+  is only a `file:` URI with something after its scheme, so no choice
+  can name an empty one; a key holding nothing, or an empty value, names
+  the desktop's own background, as `reload_current_bg` reads an empty
+  one, and the picture keys' atomos default is `""`: the images carry no
+  pictures (the coordinator, 2026-12-27). *Done* (`appearance::Choice`,
+  `Change`, `Picture`; the property test
+  `every_choice_writes_its_own_keys_and_reads_back_as_chosen`). The keys'
+  one declaration in `atomos-programs` and the file's write wait for the
+  claimed brief 01-prefsdefinitions (M22.617); the portal, the compositor
+  and the settings daemon read dconf until the claimed brief
+  05-prefsdesktop (M22.618) moves them to the file, and until then a
+  choice reaches no app.
+- **F25** The chooser's first tile is the desktop's own background, the
+  palette's flat colour, which resets both keys, as upstream resets them
+  when the person goes back to the distribution's default
+  (`reset_settings_if_defaults`): an atomos image carries no pictures of
+  its own. *Done* (`Chooser::tiles`).
+- **F26** Only the two picture keys are written; upstream also writes the
+  placement, the colours, the shading and the lock screen's
+  `org.gnome.desktop.screensaver` keys, which nothing of atomos reads.
+  *Done* (`appearance::Key`).
+- **F27** A removal made final that takes a picture either picture key
+  names resets both keys, so that no key names a file that is gone --
+  also where the folder lost the file while the toast was shown;
+  upstream leaves the keys as they were. Removals are hidden until the
+  toast goes and its button takes them all back, as upstream's. *Done*
+  (`Chooser::remove`, `lost`, `undo`, `confirm`; the test
+  `removing_a_picture_a_key_names_takes_the_desktop_back_to_its_own_background`).
+- **F28** Pictures of one second of modification are listed by their
+  URIs, where upstream's order among them is the order found. *Done*
+  (`Chooser::gained`; the property test
+  `the_order_found_in_does_not_change_the_chooser`).
+- **F29** Only a picture of a format the decode helper decodes is listed,
+  told by its first bytes as the helper tells them (its protocol's
+  `Format`, declared once), where upstream lists every `image/*` file: a
+  picture no tile can show is one the shell cannot draw either. *Done*
+  (`appearance::Found::of`; the test
+  `only_a_picture_the_helper_decodes_is_found`).
+- *Waits for the view:* the copy of a picture the person adds into
+  `$XDG_DATA_HOME/backgrounds` (upstream's name, the local time and the
+  file's name), its decoding through the confined picture loader for the
+  thumbnails, the drop of files and of pictures, and the three messages of
+  upstream's chooser no catalogue of 52.alpha holds yet ("Could not add
+  picture", "“%s” is not a picture", "Pictures from the web cannot be
+  added").
