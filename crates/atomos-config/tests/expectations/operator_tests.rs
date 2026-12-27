@@ -230,8 +230,17 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
 
 #[test]
 fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise() {
+    // Technique: decision table -- the network asked at and from, served
+    // or not, and whether the name is to resolve. Oracle: Q-230 and the
+    // view a client of a served network is answered from first
+    // (unbound.md): broken in that network's view, through the control
+    // socket, and mended by taking the zone away. Whether the view
+    // holds the name is no input: a zone of the name's own answers it
+    // either way, which the oracle
+    // `the_names_a_router_answers_fail_from_the_network_while_their_breakers_hold`
+    // (atomos-modules) asserts against the pinned Unbound.
     let found = outside_claim(
-        "  - name: n\n    resolves: wiki.example.org\n    authenticated: true\n    network: lan\n    \
+        "  - name: n\n    resolves: wiki.example.org\n    authenticated: true\n    network: dmz\n    \
          from: dmz\n",
         "n",
     );
@@ -239,7 +248,7 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
         found.check,
         Check::Resolves(atomos_config::expectations::NameFrom {
             network: "dmz".to_owned(),
-            on: "lan".to_owned(),
+            on: "dmz".to_owned(),
             name: "wiki.example.org".to_owned(),
             address: None,
             dnssec: true,
@@ -247,21 +256,27 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
         })
     );
     assert_eq!(found.origin.field(), "tests.resolves");
-    // Broken by the resolver told the name is nowhere -- or, turned round,
-    // that it is at the address the test says it is not at.
-    let Breaker::Commands { breaks, mends } = &found.breaker else {
-        panic!("{found:?}");
-    };
+    // Asked at dmz's address from dmz, which it serves: told nowhere in
+    // dmz's view, which the asker is answered from.
     assert_eq!(
-        breaks,
-        "printf '%s\\n' 'server:' '    local-zone: \"wiki.example.org.\" always_nxdomain' > \
-         /etc/unbound/atomos.d/zz-atomos-broken.conf && chmod 0644 \
-         /etc/unbound/atomos.d/zz-atomos-broken.conf && systemctl reload unbound.service"
+        found.breaker,
+        Breaker::Commands {
+            breaks: "/usr/lib/atomos/atomos-testd view-local-zone 'dmz' 'wiki.example.org.' \
+                     always_nxdomain"
+                .to_owned(),
+            mends: "/usr/lib/atomos/atomos-testd view-local-zone-remove 'dmz' \
+                    'wiki.example.org.'"
+                .to_owned()
+        }
     );
-    assert_eq!(
-        mends,
-        "rm /etc/unbound/atomos.d/zz-atomos-broken.conf && systemctl reload unbound.service"
+    // Written whole, with the root's dot, the same name.
+    let whole = outside_claim(
+        "  - name: n\n    resolves: wiki.example.org.\n    from: dmz\n",
+        "n",
     );
+    assert_eq!(whole.breaker, found.breaker);
+    // Turned round, with the address it is not to resolve to: told it is
+    // there alone, in a zone of its own.
     let refused = outside_claim(
         "  - name: n\n    resolves: intranet.example.org\n    address: 192.168.50.5\n    \
          from: lan\n    holds: false\n",
@@ -272,27 +287,69 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
             if asked.address.as_deref() == Some("192.168.50.5") && !asked.answered),
         "{refused:?}"
     );
-    let Breaker::Commands { breaks, .. } = &refused.breaker else {
-        panic!("{refused:?}");
+    assert_eq!(
+        refused.breaker,
+        Breaker::Commands {
+            breaks: "/usr/lib/atomos/atomos-testd view-local-zone 'lan' 'intranet.example.org.' \
+                     static && /usr/lib/atomos/atomos-testd view-local-data 'lan' \
+                     'intranet.example.org.' '192.168.50.5'"
+                .to_owned(),
+            mends: "/usr/lib/atomos/atomos-testd view-local-zone-remove 'lan' \
+                    'intranet.example.org.'"
+                .to_owned()
+        }
+    );
+    // Turned round, with no address: at one of TEST-NET-1's.
+    let nowhere = outside_claim(
+        "  - name: n\n    resolves: intranet.example.org\n    from: lan\n    holds: false\n",
+        "n",
+    );
+    let Breaker::Commands { breaks, .. } = &nowhere.breaker else {
+        panic!("{nowhere:?}");
     };
     assert!(
-        breaks.contains("'    local-data: \"intranet.example.org. A 192.168.50.5\"'"),
+        breaks.ends_with(" view-local-data 'lan' 'intranet.example.org.' '192.0.2.53'"),
         "{breaks}"
     );
+}
+
+#[test]
+fn an_operators_name_on_a_network_its_resolver_does_not_serve_is_never_broken() {
+    use atomos_config::expectations::Why;
+
+    // Technique: decision table, the row of
+    // `an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise`
+    // where atomos's resolver answers nobody: asked at uplink's address
+    // from uplink, which the machine does not serve. Oracle: the networks
+    // Unbound serves (unbound.md): never broken, either way round. One asked
+    // at one network from another is refused when the file is read
+    // (`a_test_is_asked_at_the_machine_s_address_where_an_answer_can_come`).
+    for asked in ["    from: uplink\n", "    from: uplink\n    holds: false\n"] {
+        let unanswered = outside_claim(
+            &format!("  - name: n\n    resolves: intranet.example.org\n{asked}"),
+            "n",
+        );
+        assert!(
+            matches!(unanswered.breaker, Breaker::Unbreakable(Why::Operators, said)
+                if said.contains("a service of the operator's")),
+            "{asked}: {:?}",
+            unanswered.breaker
+        );
+    }
 }
 
 #[test]
 fn an_operators_page_is_asked_as_a_browser_asks_it() {
     let page = outside_claim(
         "  - name: p\n    http: https://wiki.example.org/health\n    contains: ok\n    \
-         timeout: 30s\n    network: lan\n    from: dmz\n",
+         timeout: 30s\n    network: dmz\n    from: dmz\n",
         "p",
     );
     assert_eq!(
         page.check,
         Check::Page(atomos_config::expectations::PageFrom {
             network: "dmz".to_owned(),
-            on: "lan".to_owned(),
+            on: "dmz".to_owned(),
             url: "https://wiki.example.org/health".to_owned(),
             method: "GET".to_owned(),
             body: None,
@@ -323,12 +380,12 @@ fn an_operators_page_is_asked_as_a_browser_asks_it() {
 fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
     let claim = |block: &str| outside_claim(block, "t");
     let site =
-        claim("  - name: t\n    tls: wiki.example.org:8443\n    network: lan\n    from: dmz\n");
+        claim("  - name: t\n    tls: wiki.example.org:8443\n    network: dmz\n    from: dmz\n");
     assert_eq!(
         site.check,
         Check::Certified(atomos_config::expectations::CertFrom {
             network: "dmz".to_owned(),
-            on: "lan".to_owned(),
+            on: "dmz".to_owned(),
             name: "wiki.example.org".to_owned(),
             port: 8443,
             valid_for: None,
@@ -564,12 +621,12 @@ fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
     assert!(matches!(clear.breaker, Breaker::Unbreakable(..)));
     // An SSH server's audit broken as its own claim's is: a weak MAC
     // offered first; a TLS server this file does not describe, not at all.
-    let ssh = claim("  - name: t\n    audit: ssh\n    network: lan\n    from: dmz\n");
+    let ssh = claim("  - name: t\n    audit: ssh\n    network: dmz\n    from: dmz\n");
     assert_eq!(
         ssh.check,
         Check::Audited {
             network: "dmz".to_owned(),
-            on: "lan".to_owned(),
+            on: "dmz".to_owned(),
             target: "ssh".to_owned(),
             answered: true
         }
