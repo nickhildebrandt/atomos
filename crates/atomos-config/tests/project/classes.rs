@@ -132,7 +132,7 @@ fn a_class_s_device_claims_to_be_told_apart_from_another_of_its_class() {
     assert_eq!(kiosk.len(), 1);
     assert_eq!(kiosk[0].id, "networks:apart/lan");
     assert_eq!(
-        (kiosk[0].origin.field.as_str(), kiosk[0].origin.line),
+        (kiosk[0].origin.field(), kiosk[0].origin.line()),
         ("machines.instances", Some(22))
     );
     assert_eq!(
@@ -253,7 +253,7 @@ fn a_class_s_vault_holds_only_what_every_device_shares() {
     let fields: Vec<(&str, String)> = class
         .references()
         .into_iter()
-        .map(|reference| (reference.field, reference.entry.into_owned()))
+        .map(|reference| (reference.field.path(), reference.entry.into_owned()))
         .collect();
     assert_eq!(
         fields,
@@ -271,16 +271,15 @@ fn a_class_is_refused_an_entry_the_build_keeps_for_one_machine() {
     // reference may name -- in the project's lines a class takes as much as
     // anywhere.
     for entry in ["ca_root", "wireguard_vpn", "ssh_host_authority"] {
-        let refused = super::refused(of_shared(
+        let Err(Error::Invalid(refused)) = of_shared(
             &SHARED.replace("vault:office-air", &format!("vault:{entry}")),
             "kiosk",
             &kiosk(""),
-        ));
-        assert_eq!(
-            (refused.field.as_str(), refused.problem.as_str()),
-            ("networks.wifi.passphrase", "not a usable entry name"),
-            "{entry}"
-        );
+        ) else {
+            panic!("{entry} taken");
+        };
+        assert_eq!(refused.path, project::FILE, "{entry}");
+        assert_eq!(refused.problem, "not a usable entry name", "{entry}");
     }
 }
 

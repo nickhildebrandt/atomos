@@ -20,6 +20,7 @@ use atomos_yaml::Spanned;
 use super::{Entry, Instances, Project, refused};
 use crate::error::{Error, Location};
 use crate::schema::backup::{Backup, Holding, Hub, Source, invalid, receive_account, scheduled};
+use crate::schema::secret_floor::SecretField;
 use crate::schema::storage::Holds;
 use crate::schema::units::Duration;
 use crate::schema::{Config, at};
@@ -64,7 +65,7 @@ pub(super) fn derived(
             keep_at: at(keep),
             to: None,
             holding: None,
-            entered: at(&entry.name),
+            entered: site_at(entry),
             signer: None,
             orders: Vec::new(),
         })
@@ -91,7 +92,7 @@ pub(super) fn derived(
             let Some((network, address, hub_address)) = shared(config, hub) else {
                 return Err(refused(
                     project_path,
-                    at(&entry.name),
+                    site_at(entry),
                     "machines.site",
                     (
                         "a machine its site's backup hub reaches on no network",
@@ -137,6 +138,7 @@ pub(super) fn derived(
                 to: Some(to),
                 ..backup
             });
+            entered_in_the_project(config, entry);
         }
         let (entry, _, hub) = &mut machines[found.index];
         let holding = Holding {
@@ -148,8 +150,29 @@ pub(super) fn derived(
             holding: Some(holding),
             ..backup
         });
+        entered_in_the_project(hub, entry);
     }
     Ok(())
+}
+
+/// Where `entry` says the site its backup's hub is of: its `site`, or --
+/// where it writes none, its site the project's one -- the entry itself, at
+/// its name.
+fn site_at(entry: &Entry) -> Location {
+    entry.site.as_ref().map_or_else(|| at(&entry.name), at)
+}
+
+/// That `config`'s backup is said of the place its machine is entered at in
+/// the project's file, where `entry` is: what its backup's keys are referred
+/// to by. Called beside a backup told: the project's `every` and `keep`
+/// are written wherever a pool holds backups (`crate::choices`), so a hub
+/// is never without them.
+fn entered_in_the_project(config: &mut Config, entry: &Entry) {
+    config.from_the_project.push(super::FromTheProject {
+        at: site_at(entry),
+        field: SecretField::MachinesSite.path(),
+        written: SecretField::MachinesSite.path(),
+    });
 }
 
 /// Settings of a backup nobody holds, which do nothing: refused where every

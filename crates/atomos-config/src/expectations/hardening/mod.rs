@@ -567,7 +567,7 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
          become whoever logs in, and separates its own privileges per connection",
     ),
     (
-        "dbus.service",
+        super::bus::BUS,
         "the bus every daemon talks over: reachable from no network, and what it lets through \
          is its policy, per name and per user",
     ),
@@ -623,7 +623,7 @@ pub const RESEARCHED: &[Researched] = &[
         until: "2027-04-18",
     },
     Researched {
-        unit: "dbus.service",
+        unit: super::bus::BUS,
         page: "docs/modules/hardening.md",
         checked: "2026-10-23",
         until: "2027-04-24",
@@ -1262,7 +1262,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("zfs-zed.service"),
     unprofiled(crate::schema::firewall::TABLE_UNIT),
     unprofiled(crate::schema::SSH_UNIT),
-    unprofiled("dbus.service"),
+    unprofiled(super::bus::BUS),
     unprofiled("systemd-journald.service"),
     unprofiled("systemd-logind.service"),
     unprofiled("systemd-udevd.service"),
@@ -1636,7 +1636,7 @@ fn confinement_of(units: Vec<String>) -> Vec<Expectation> {
             id: format!("hardening:running/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: running(unit),
+            check: Check::unit_active(unit),
         });
     }
     out
@@ -1713,13 +1713,6 @@ pub fn under_its_ceiling(unit: &str) -> Check {
             ),
             unit.to_owned(),
         ],
-    }
-}
-
-/// That `unit` is running.
-fn running(unit: &str) -> Check {
-    Check::UnitActive {
-        unit: unit.to_owned(),
     }
 }
 
@@ -2215,12 +2208,10 @@ fn forwarding(config: &Config, out: &mut Vec<Expectation>) {
     out.extend(setting_claimed(
         super::kernel_settings::forwarding(config.forwards()),
         &match (&config.cluster, router) {
-            (Some(cluster), None) => {
-                Origin::in_the_project("sites.cluster", Some(cluster.entered.line))
-            }
+            (Some(cluster), None) => Origin::in_the_project("sites.cluster", Some(cluster.entered)),
             _ => Origin::written(
                 "networks.role",
-                router.map(|network| network.role.defined.line()),
+                router.map(|network| crate::schema::at(&network.role)),
             ),
         },
     ));
@@ -2249,7 +2240,7 @@ fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
             level: Level::Three,
             origin: Origin::in_the_project(
                 "sites.cluster",
-                config.cluster.as_ref().map(|cluster| cluster.entered.line),
+                config.cluster.as_ref().map(|cluster| cluster.entered),
             ),
             check: super::answers(&format!("sysctl -n {key}"), value),
         });
@@ -2473,7 +2464,7 @@ fn udisks_udf_read_only(config: &Config) -> Option<Expectation> {
         breaker: Breaker::OfItsKind,
         id: "hardening:filesystems/udisks_udf_read_only".to_owned(),
         level: Level::Two,
-        origin: Origin::declared("packages", package.defined.line()),
+        origin: Origin::placed("packages", package),
         check: Check::FileEquals {
             path: UDISKS_MOUNT_OPTIONS.to_owned(),
             content: udisks_mount_options().trim().to_owned(),
