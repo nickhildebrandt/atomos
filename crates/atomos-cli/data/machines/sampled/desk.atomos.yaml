@@ -1,11 +1,10 @@
 # A desk of the class: its card in a slot every device has, as a hardware
 # address is one device's.
 
-acknowledge:
-  - warning: unbuilt-receiver
-    digest: 09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b
-    because: a test's machine, which takes its one build and no pushed version
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
 
 networks:
   - network: lan
@@ -13,6 +12,8 @@ networks:
     address: dhcp
     socket: pci-0000:00:10.0
     tagged: false
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
+
+acknowledge:
+  - warning: unbuilt-receiver
+    digest: 09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b
+    because: a test's machine, which takes its one build and no pushed version
