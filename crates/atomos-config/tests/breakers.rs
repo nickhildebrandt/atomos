@@ -128,7 +128,7 @@ fn a_kernel_setting_s_claim_is_broken_as_its_kind_is_or_not_at_all_with_why() {
         .collect();
     assert_eq!(
         shapes,
-        BTreeSet::from(["number", atomos_config::expectations::CRASH_HANDLER]),
+        BTreeSet::from(["number", "|/bin/false"]),
         "{held:?}"
     );
 }

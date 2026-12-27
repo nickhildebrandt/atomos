@@ -1100,6 +1100,7 @@ pub const LINKAGE: &[Linkage] = &[
     Linkage {
         program: "atomos",
         libraries: &[
+            "libbz2.so.1.0",
             "libc.so.6",
             "libcrypto.so.3",
             "libgcc_s.so.1",

@@ -62,13 +62,15 @@ fn every_library_a_shipped_program_needs_is_provided_by_the_base() {
             path.display(),
             crate::common::released::LAY
         );
-        let linked = atomos_testkit::linked::read(&path)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let unprovided = list.unprovided(linked.libraries.iter().map(String::as_str));
+        let bytes = std::fs::read(&path)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+        let linked = atomos_image::elf::read(&bytes)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+        let unprovided = list.unprovided(linked.needed.iter().map(String::as_str));
         if !unprovided.is_empty() {
             let _ = writeln!(lacking, "  {}: {}", program.name, unprovided.join(", "));
         }
-        let planned = list.unbuilt(linked.libraries.iter().map(String::as_str));
+        let planned = list.unbuilt(linked.needed.iter().map(String::as_str));
         if !planned.is_empty() {
             let _ = writeln!(only_planned, "  {}: {}", program.name, planned.join(", "));
             unbuilt.extend(planned.into_iter().map(str::to_owned));

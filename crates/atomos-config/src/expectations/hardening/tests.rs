@@ -112,9 +112,8 @@ fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
 /// pages themselves, CONTRIBUTING section 12e, and the calendar).
 ///
 /// Every packaged daemon's row cites its research by the page's own
-/// **Checked:** date -- or, a unit read on a day of its own, by its own
-/// **Checked for `<unit>`:** line -- and is due again half a year on, a day
-/// that has not passed.
+/// **Checked:** date, and is due again half a year on, a day that has not
+/// passed.
 #[test]
 fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
     let today = i64::try_from(
@@ -150,16 +149,10 @@ fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
             .take_while(|line| !line.starts_with("## "))
             .collect::<Vec<_>>()
             .join("\n");
-        // A unit read on a day of its own says so by name; every other
-        // row of the page by the page's own date.
-        let own = format!("**Checked for `{}`:** ", row.unit);
-        let date = |marker: &str| {
-            section
-                .match_indices(marker)
-                .filter_map(|(at, _)| section.get(at + marker.len()..at + marker.len() + 10))
-                .last()
-        };
-        let said = date(&own).or_else(|| date("**Checked:** "));
+        let said = section
+            .match_indices("**Checked:** ")
+            .filter_map(|(at, marker)| section.get(at + marker.len()..at + marker.len() + 10))
+            .last();
         assert_eq!(said, Some(row.checked), "{}: {}", row.unit, row.page);
         let checked = day(row.checked).unwrap_or_else(|| panic!("no day: {row:?}"));
         assert_eq!(day(row.until), Some(checked + 183), "{row:?}");

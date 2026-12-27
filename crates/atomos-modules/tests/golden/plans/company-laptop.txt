@@ -1,7 +1,6 @@
 apt	Lay the root filesystem: Debian's essential and required packages
 bus	Install the system bus (dbus)
 firewall	Configure firewall (nftables): deny everything
-hardening	Harden kernel settings
 health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, microcode and firmware
 manuals	Install manual page viewer (man-db)
@@ -21,4 +20,5 @@ setup	Write atomos Setup's target, which the UKI's Setup profile starts into
 hostname	Set hostname: laptop-????????
 identity	Write OS identification: laptop
 timezone	Set timezone: Europe/Berlin
+hardening	Harden kernel settings
 layers	Place the base and the workload in slices of their own

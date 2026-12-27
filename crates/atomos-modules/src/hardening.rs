@@ -85,12 +85,10 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    ADMISSION_UNIT, CORE_DUMP_SETTINGS, CORE_DUMP_SETTINGS_CONTENTS, CREDENTIAL_IMPORTS,
-    GENERATORS, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN, MASKED_GENERATORS, MASKED_UNITS,
-    OPENING_UNIT, UDISKS_MOUNT_OPTIONS, USB_HOLDING, VARLINK_FOR_ROOT, graphics_device_rules,
-    udisks_declared, udisks_mount_options,
+    ADMISSION_UNIT, CREDENTIAL_IMPORTS, GENERATORS, GRAPHICS_DEVICE_RULES, MASKED_GENERATORS,
+    MASKED_UNITS, OPENING_UNIT, UDISKS_MOUNT_OPTIONS, USB_HOLDING, VARLINK_FOR_ROOT,
+    graphics_device_rules, udisks_declared, udisks_mount_options,
 };
-use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -98,11 +96,10 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Kind, Network, Output, ProgramManifest, Restart, Root, Shown,
-    Stopped, User,
+    Kind, Network, Output, ProgramManifest, Restart, Root, Shown, Stopped, User,
 };
 
-use crate::apt::{self, Request};
+use crate::apt;
 use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
 
@@ -112,44 +109,6 @@ pub const ID: ModuleId = ModuleId::new("hardening");
 /// Where the settings go. The number puts them after a distribution's own,
 /// which is where a system's own answer belongs.
 const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
-
-/// systemd's own handler of a program that crashes, `systemd-coredump`: the
-/// kernel hands it every crash
-/// ([`CRASH_HANDLER`](atomos_config::expectations::CRASH_HANDLER), its package's
-/// `50-coredump.conf`), and it says each in the journal -- the program, its
-/// user, its signal -- and keeps no copy of its memory, as
-/// [`CORE_DUMP_SETTINGS`] tells it. Which other fields its journal entry
-/// carries is not yet proven (crashsecrets).
-const CRASH_HANDLER_PACKAGE: &str = "systemd-coredump";
-
-/// The service the kernel's helper hands each crash to, over its socket:
-/// a package's, run as root for the seconds a crash takes, laid under the
-/// baseline here as every packaged daemon is (Q-091).
-const CRASH_HANDLER_SERVICE: systemd::Daemon<'static> = systemd::Daemon {
-    unit: "systemd-coredump@.service",
-    // What looks after the machine: a crash of any service, the base's
-    // among them, said in the journal (decision 0152).
-    layer: Layer::Agent,
-    // One process a crash, done in the seconds the crash takes: no bound of
-    // its own, systemd's default.
-    tasks: None,
-    because: &[
-        "systemd-coredump takes a crash from the kernel's helper over its socket, says it in",
-        "the journal and keeps no core (Storage=none, ProcessSizeMax=0). It speaks only over",
-        "local sockets, opens no device, and keeps of root's power what dropping to the",
-        "crashed program's user takes, as it does before it says the crash: its user and",
-        "group, and its own bounding set emptied (measured by a crash in QEMU, 2026-12-25).",
-    ],
-    families: &[AddressFamily::Unix],
-    capabilities: &[Capability::SwitchUser, Capability::DropCapabilities],
-    writes: &[],
-    runtime: None,
-    state: None,
-    configuration_mode: None,
-    devices: &[],
-    system_calls: &[],
-    lifted: &[],
-};
 
 /// What a masked generator's link points at, in [`GENERATORS`]: a link there
 /// to `/dev/null` by a generator's name keeps that one from running, as
@@ -217,11 +176,9 @@ const ALWAYS: &[(&str, &str)] = &[
     ("kernel.yama.ptrace_scope", "2"),
     // A program that crashes leaves no copy of its memory behind: not a core
     // file beside it -- a file of its own (§12d), with whatever secret it
-    // held -- and not one of a program that changed its user. The kernel
-    // hands every crash to systemd's handler, as its package says
-    // (`50-coredump.conf`), which says it in the journal and keeps no copy
-    // of its memory ([`CORE_DUMP_SETTINGS`]); and of a program that changed its user it
-    // hands nothing at all -- read after that file, which says `2`.
+    // held -- and not one of a program that changed its user. The kernel says
+    // that it crashed, in the journal.
+    ("kernel.core_pattern", "|/bin/false"),
     ("fs.suid_dumpable", "0"),
     // What the Kernel Self-Protection Project recommends and nothing here
     // uses: no line discipline loaded for an account that asks, no other
@@ -307,25 +264,18 @@ impl Legacy for Hardening {
         // with a desktop session (decision 0310: every other is locked).
         let seated = config.desktop.is_some();
 
-        let step = apt::installing(
-            Step::new(
-                ID,
-                if routes {
-                    "Harden kernel settings, and enable IP forwarding"
-                } else {
-                    "Harden kernel settings"
-                },
-                crate::limits::INSTALLS,
-            ),
-            [CRASH_HANDLER_PACKAGE],
+        // Files and links alone: no package -- a setting is read back by the
+        // test daemon itself, and a crash goes to `/bin/false`.
+        let step = Step::new(
+            ID,
+            if routes {
+                "Harden kernel settings, and enable IP forwarding"
+            } else {
+                "Harden kernel settings"
+            },
+            crate::limits::WRITES,
         )
         .writes(Place::path(SYSCTL))
-        .writes(Place::path(CORE_DUMP_SETTINGS))
-        .writes(Place::path(format!(
-            "{}/{}.d/{HARDENING_DROP_IN}",
-            systemd::DIRECTORY,
-            CRASH_HANDLER_SERVICE.unit
-        )))
         .writes(Place::path(GRAPHICS_DEVICE_RULES));
         let step = if mounts {
             step.writes(Place::path(UDISKS_MOUNT_OPTIONS))
@@ -397,16 +347,6 @@ impl Legacy for Hardening {
             },
         )?;
 
-        systemfile::install(
-            image,
-            &SystemFile {
-                path: CORE_DUMP_SETTINGS.to_owned(),
-                contents: CORE_DUMP_SETTINGS_CONTENTS.to_owned(),
-                because: "§12: a crash leaves no copy of its memory, and is said in the journal"
-                    .to_owned(),
-            },
-        )?;
-
         // The text the claim holds the machine to, its header in it -- where
         // udisks is, which reads it.
         if mounts == "true" {
@@ -465,9 +405,7 @@ impl Legacy for Hardening {
             .get("seated")
             .is_some_and(|seated| seated == "true");
         systemd::install(image, ID, &admission(seated))?;
-        systemd::install(image, ID, &opening())?;
-        apt::install(build, &Request::of([CRASH_HANDLER_PACKAGE])?)?;
-        systemd::harden(build.image, &CRASH_HANDLER_SERVICE)
+        systemd::install(image, ID, &opening())
     }
 }
 

@@ -96,10 +96,7 @@ const ALWAYS: &[(&str, &str, &str)] = &[
         "1",
     ),
     ("ptrace", "kernel.yama.ptrace_scope", "2"),
-    // A crash handed to systemd's own handler, which keeps no copy of its
-    // memory (`hardening:core_dumps/kept`); and no crash of a program that
-    // changed its user handed to anything.
-    ("core_dumps", "kernel.core_pattern", CRASH_HANDLER),
+    ("core_dumps", "kernel.core_pattern", "|/bin/false"),
     ("core_dumps/setuid", "fs.suid_dumpable", "0"),
     ("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
     ("kexec", "kernel.kexec_load_disabled", "1"),
@@ -117,44 +114,6 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("tiocsti", "dev.tty.legacy_tiocsti", "0"),
     ("userfaultfd", "vm.unprivileged_userfaultfd", "0"),
 ];
-
-/// Where the kernel hands a program that crashed: to `systemd-coredump`, as
-/// its package's `50-coredump.conf` says (systemd 257) -- the process, its
-/// user and group, the signal, the time, its limit for a core, the host's
-/// name, whether it may be dumped and its descriptor (`core(5)`). A pipe,
-/// never a file: what a crash leaves is what systemd's handler keeps, and
-/// the hardening module tells it to keep no copy of the memory
-/// ([`CORE_DUMP_SETTINGS_CONTENTS`]). What the handler's entry in the
-/// journal carries beside its line is not yet proven (roadmap: crashsecrets).
-pub const CRASH_HANDLER: &str = "|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %d %F";
-
-/// Where the hardening module tells `systemd-coredump` what to keep of a
-/// crash.
-pub const CORE_DUMP_SETTINGS: &str = "/etc/systemd/coredump.conf.d/atomos.conf";
-
-/// The configuration `systemd-coredump` reads, as it is named under `/etc`,
-/// `/run`, `/usr/local/lib` and `/usr/lib`, with its drop-ins
-/// (`coredump.conf(5)`), and its one section.
-pub const CORE_DUMP_CONFIGURATION: (&str, &str) = ("systemd/coredump.conf", "Coredump");
-
-/// What the hardening module tells `systemd-coredump`, each with the facet
-/// it is claimed as: no copy of a crash's memory kept anywhere (`kept`),
-/// and none read either (`read`). Each a line of
-/// [`CORE_DUMP_SETTINGS_CONTENTS`].
-pub const CORE_DUMP_KEPT: [(&str, &str, &str); 2] =
-    [("kept", "Storage", "none"), ("read", "ProcessSizeMax", "0")];
-
-/// What it tells it: no copy of the crash's memory kept anywhere
-/// (`Storage=none`) and none read either (`ProcessSizeMax=0`): the crash is
-/// then said in the journal, by the program, its user and its signal, as
-/// `coredump.conf(5)` says. Which other fields that entry carries -- the
-/// handler gathers the process's metadata -- is not yet proven
-/// (crashsecrets).
-pub const CORE_DUMP_SETTINGS_CONTENTS: &str = "[Coredump]\n\
-     # No copy of a crash's memory: not on a disk, not in the journal.\n\
-     Storage=none\n\
-     # Nor read: what is left is the line in the journal that says it crashed.\n\
-     ProcessSizeMax=0\n";
 
 /// What the kernel's command line hardens, word by word: the three that
 /// decide which modules load (§12) -- only a signed one, and of those none
@@ -931,9 +890,8 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
 /// page whose "Cut to atomos" section reads the package's sources
 /// (CONTRIBUTING §12e), the day that research was last checked, and the day
 /// it is due again, half a year on (§12e's recheck of 183 days). This
-/// crate's tests hold each row to its page's own **Checked:** date -- or,
-/// for a unit read on a day of its own, its **Checked for `<unit>`:** line
-/// there -- and fail once the day due has passed.
+/// crate's tests hold each row to its page's own **Checked:** date, and fail
+/// once the day due has passed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Researched {
     /// The unit, or a `case` pattern of units, as [`AS_SHIPPED`] names it.
@@ -976,12 +934,6 @@ pub const RESEARCHED: &[Researched] = &[
         page: "docs/modules/hardening.md",
         checked: "2026-10-23",
         until: "2027-04-24",
-    },
-    Researched {
-        unit: "systemd-coredump@*.service",
-        page: "docs/modules/hardening.md",
-        checked: "2026-12-25",
-        until: "2027-06-26",
     },
     Researched {
         unit: "systemd-*.service",
@@ -2277,8 +2229,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
 
-    out.extend(crash_records());
-
     // Not settings either: the periodic jobs a machine built rather than
     // administered cannot use. Asked of the machine, because a link removed
     // from a `.wants` directory is exactly what `systemctl is-enabled` reads
@@ -2501,29 +2451,6 @@ fn set(key: &str) -> Breaker {
         );
     }
     Breaker::OfItsKind
-}
-
-/// That `systemd-coredump` keeps no copy of a crash's memory: what it reads of its configuration and its drop-ins says
-/// `Storage=none` and `ProcessSizeMax=0` last, as the test daemon reads
-/// them in systemd's order. Each broken as its kind is: a drop-in read after
-/// the hardening module's that says another value, taken away again.
-fn crash_records() -> Vec<Expectation> {
-    let (file, section) = CORE_DUMP_CONFIGURATION;
-    CORE_DUMP_KEPT
-        .iter()
-        .map(|(facet, key, value)| Expectation {
-            breaker: Breaker::OfItsKind,
-            id: format!("hardening:core_dumps/{facet}"),
-            level: Level::Two,
-            origin: Origin::defaulted("hardening"),
-            check: Check::SystemdSetting {
-                file: file.to_owned(),
-                section: section.to_owned(),
-                key: (*key).to_owned(),
-                value: (*value).to_owned(),
-            },
-        })
-        .collect()
 }
 
 /// Which kernel modules may load, asked of the kernel.

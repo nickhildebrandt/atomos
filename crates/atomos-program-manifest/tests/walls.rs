@@ -341,7 +341,6 @@ fn capabilities_are_bounded_and_given_once_each_in_one_order() {
         (Capability::RawSocket, "CAP_NET_RAW"),
         (Capability::ChangeOwner, "CAP_CHOWN"),
         (Capability::SwitchUser, "CAP_SETUID CAP_SETGID"),
-        (Capability::DropCapabilities, "CAP_SETPCAP"),
         (Capability::SetClock, "CAP_SYS_TIME"),
         (Capability::OverridePermissions, "CAP_DAC_OVERRIDE"),
         (Capability::SignalOthers, "CAP_KILL"),

@@ -138,12 +138,19 @@ fn what_the_bare_image_carries(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<
         .into_iter()
         .filter(|dependent| packages.contains(dependent))
         .collect();
+    let settings = String::from_utf8_lossy(
+        image
+            .read("/etc/sysctl.d/90-atomos.conf")
+            .unwrap_or_default(),
+    )
+    .into_owned();
     vec![
         (
-            // The scenario is the one meant: the hardening module ran, and
-            // its crash handler came with it.
-            "the hardening module's crash handler is installed".to_owned(),
-            packages.contains(&"systemd-coredump"),
+            // The scenario is the one meant: the hardening module ran.
+            "the hardening module's settings are written".to_owned(),
+            settings
+                .lines()
+                .any(|line| line == "kernel.core_pattern = |/bin/false"),
         ),
         (
             format!("none of procps's dependents is installed: {present:?}"),

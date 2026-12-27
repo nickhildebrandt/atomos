@@ -15,7 +15,7 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use common::build;
 use common::files::text;
-use common::sandboxes::{Nothing, Recording};
+use common::sandboxes::Nothing;
 
 /// A machine on a network it only uses.
 fn consumer() -> atomos_config::schema::Config {
@@ -274,36 +274,6 @@ fn sets(settings: &str, key: &str, value: &str) -> bool {
     })
 }
 
-/// The hardening module's drop-in for systemd's crash handler, `image`'s,
-/// read as the claim `hardening:<rest>` reads it: in the configuration and
-/// the section it names, assigning `key` its `value`.
-fn told_to_the_crash_handler(
-    image: &atomos_modulekit::rootfs::Rootfs,
-    rest: &str,
-    (file, section): (&str, &str),
-    (key, value): (&str, &str),
-) {
-    let told = text(image, expectations::CORE_DUMP_SETTINGS);
-    assert_eq!(
-        (file, section),
-        expectations::CORE_DUMP_CONFIGURATION,
-        "hardening:{rest}"
-    );
-    assert!(
-        expectations::CORE_DUMP_SETTINGS
-            .strip_prefix("/etc/")
-            .is_some_and(|path| path.starts_with(&format!("{file}.d/"))),
-        "hardening:{rest} reads {file}, and the module writes {}",
-        expectations::CORE_DUMP_SETTINGS
-    );
-    assert!(
-        told.ends_with(expectations::CORE_DUMP_SETTINGS_CONTENTS)
-            && told.contains(&format!("\n[{section}]\n"))
-            && told.lines().any(|line| line == format!("{key}={value}")),
-        "hardening:{rest} claims {key}={value}, and the image tells it:\n{told}"
-    );
-}
-
 /// Whether the claim `hardening:<rest>`, checking `check`, is one of the
 /// standing promises that are not settings: that no image carries private
 /// key material, that no snakeoil pair is there, that the kernel lays a
@@ -420,23 +390,6 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 );
                 continue;
             }
-            // What systemd's handler is told to keep of a crash: nothing,
-            // said by the module's drop-in in the section the claim reads.
-            if let Check::SystemdSetting {
-                file,
-                section,
-                key,
-                value,
-            } = &claim.check
-            {
-                told_to_the_crash_handler(
-                    &image,
-                    rest,
-                    (file.as_str(), section.as_str()),
-                    (key.as_str(), value.as_str()),
-                );
-                continue;
-            }
             let Check::KernelSetting {
                 name,
                 value,
@@ -445,12 +398,6 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             else {
                 panic!("{} is not a kernel setting's claim any more", claim.id);
             };
-            // Where a crash is handed: systemd's handler, as its package's
-            // own file says, which the module installs (below).
-            if name == "kernel.core_pattern" {
-                assert_eq!(value, expectations::CRASH_HANDLER, "hardening:{rest}");
-                continue;
-            }
             // Every interface's value too, by the line with its `*`.
             assert!(
                 sets(&settings, name, value),
@@ -462,34 +409,36 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
 }
 
 #[test]
-fn every_crash_is_handed_to_systemd_s_handler_which_is_installed_with_the_settings() {
-    // Requirement: a program that crashes leaves no copy of its memory, and
-    // is said in the journal (§12d; makeshift B3-30): the kernel hands it to
-    // systemd-coredump, as that package's own `50-coredump.conf` says, and
-    // the module installs the package, its one package, beside what tells
-    // the handler to keep nothing and the settings it reads after that file.
-    // Technique: a machine of each role, built with a sandbox that records
-    // what dpkg is handed. Oracle: the packages handed, exactly, and the
-    // files the module writes.
+fn a_crash_is_handed_to_bin_false_and_the_module_installs_no_package() {
+    // Requirement: a program that crashes leaves no copy of its memory
+    // (§12d), and nothing it held is written anywhere by a handler: the
+    // kernel hands every crash to `/bin/false` until atomos's own handler
+    // (00-crashsecrets2) -- systemd-coredump writes a crashed program's
+    // environment and arguments into the journal (measurement 0410; the
+    // coordinator's ruling of 2026-12-27). Nor does the module install a
+    // package to read a setting back: the test daemon reads `/proc/sys`
+    // itself (M4.133). Technique: a machine of each role. Oracle: the
+    // module's planned step, and the settings it writes.
+    let registry = atomos_modules::registry().expect("it registers");
     for config in [consumer(), provider()] {
-        let sandbox = Recording::default();
-        let image = common::build_config(&config, &sandbox);
-        let handed: Vec<String> = sandbox
-            .installs()
-            .into_iter()
-            .filter(|names| names.iter().any(|name| name == "systemd-coredump"))
-            .flatten()
-            .collect();
-        assert_eq!(handed, ["systemd-coredump"]);
-        assert!(text(&image, expectations::CORE_DUMP_SETTINGS).ends_with(
-            "[Coredump]\n# No copy of a crash's memory: not on a disk, not in the \
-                            journal.\nStorage=none\n# Nor read: what is left is the line in the \
-                            journal that says it crashed.\nProcessSizeMax=0\n"
-        ));
-        // Read after systemd's file, which says `2` -- `sysctl.d(5)` reads
-        // every directory's files in the order of their names.
-        let settings = text(&image, "/etc/sysctl.d/90-atomos.conf");
-        assert!(sets(&settings, "fs.suid_dumpable", "0"), "{settings}");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        for planned in plan::steps_of(&plan, atomos_modules::hardening::ID) {
+            assert!(
+                planned.step.installs.is_empty(),
+                "{}: {:?}",
+                planned.step.summary,
+                planned.step.installs
+            );
+        }
+        let settings = text(
+            &common::build_config(&config, &Nothing),
+            "/etc/sysctl.d/90-atomos.conf",
+        );
+        assert!(
+            sets(&settings, "kernel.core_pattern", "|/bin/false")
+                && sets(&settings, "fs.suid_dumpable", "0"),
+            "{settings}"
+        );
     }
 }
 

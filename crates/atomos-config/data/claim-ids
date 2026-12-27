@@ -20,11 +20,14 @@ base:{facet}
 boot:machine_id_kept
 bus:answers
 bus:running
+desktop:app/{}
 desktop:fonts/scripts
 desktop:manual/{page}
 desktop:no-kiosk
 desktop:opens/text/html
+desktop:power/answers
 desktop:screen/console
+desktop:session
 dhcp:failover/{network}
 dhcp:failover/{network}/handshakes
 dns:answers_for_the_world
@@ -112,7 +115,6 @@ hardening:blocked/not_squashfs
 hardening:confined/{unit}
 hardening:confined_helpers/{layer}
 hardening:confinement/{layer}
-hardening:core_dumps/{facet}
 hardening:credentials_refused/{}
 hardening:exposure/every_unit_held
 hardening:filesystems/udf_read_only
@@ -235,7 +237,6 @@ memory:zram/swap
 memory:zram/zstd
 mounts:confined{path}
 mounts:filesystem{path}
-mounts:home{path}
 mounts:mounted{path}
 mounts:subvolume{path}
 networks:address/{name}
@@ -341,6 +342,7 @@ storage:early_encrypted/{name}
 storage:early_key_sealed/{name}
 storage:early_order/{name}
 storage:encrypted/{name}
+storage:home{path}
 storage:hostid
 storage:imported/{name}
 storage:integrity/{name}

@@ -441,7 +441,7 @@ mod tests {
             ("10", "9"),
             ("432000", "431999"),
             ("-1", "0"),
-            ("|/usr/lib/systemd/systemd-coredump %P", "atomos-broken"),
+            ("|/bin/false", "atomos-broken"),
         ] {
             assert_eq!(another(value), other, "{value}");
         }

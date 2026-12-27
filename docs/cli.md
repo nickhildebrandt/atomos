@@ -659,7 +659,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  203                                                                                │
+│ Expectations  201                                                                                │
 │ Build steps   19                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   a literal                                                                              │
@@ -721,7 +721,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  445                                                                                │
+│ Expectations  443                                                                                │
 │ Build steps   37                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -905,8 +905,8 @@ $ atomos validate examples/ci --plan
 │                                       packages                                                   │
 │ 2.   bus        [..]          2 min   Install the system bus (dbus)                              │
 │ 3.   firewall   [..]          2 min   Configure firewall (nftables): deny everything             │
-│ 4.   hardening  [..]          2 min   Harden kernel settings                                     │
-│ 5.   health     [..]          2 min   Watch the hardware's health (smartmontools)                │
+│ 4.   health     [..]          2 min   Watch the hardware's health (smartmontools)                │
+│ 5.   kernel     [..]          2 min   Install Linux kernel                                       │
 ...
 ```
 
