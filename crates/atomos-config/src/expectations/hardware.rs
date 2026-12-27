@@ -25,13 +25,11 @@ use crate::schema::hardware::{Hardware, SUPPLICANT_BUS_NAME};
 /// What a category cannot work without, and would therefore be a lie
 /// without -- a graphics card's firmware, which every image carries where
 /// the category is written ([`crate::proprietary`]): the `GuC` an Intel GPU
-/// is wedged without, the firmware an AMD or a recent NVIDIA card does not
-/// come up without.
+/// is wedged without, the firmware an AMD card does not come up without.
 fn keystone(driver: Hardware) -> &'static str {
     match driver {
         Hardware::AmdGraphics => "firmware-amd-graphics",
         Hardware::IntelGraphics => "firmware-intel-graphics",
-        Hardware::NvidiaGraphics => "firmware-nvidia-graphics",
         // The routing a current laptop's sound card has none without; the
         // sound server is the media stack's (decision 0220).
         Hardware::Audio => "alsa-ucm-conf",
