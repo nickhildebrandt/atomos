@@ -1290,9 +1290,9 @@ stand-in `systemctl`, failing for each one out of its place or never reached;
 the dataset's whole name; and the host ID against this machine's own
 machine ID.
 
-The unit writer's tests (`crates/atomos-modules/tests/systemd.rs`) hold the
-names to systemd's escaping and refuse a path, a dataset's name, a unit it
-needs or an option a unit cannot say; an **oracle**,
+The unit writer's tests (`crates/atomos-modules/tests/systemd_mounts.rs`)
+hold the names to systemd's escaping and refuse a path, a dataset's name, a
+unit it needs or an option a unit cannot say; an **oracle**,
 `systemd_verifies_every_mount_under_the_name_it_insists_on`, has
 `systemd-analyze verify` load each.
 `systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive`
