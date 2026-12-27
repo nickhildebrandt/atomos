@@ -12,7 +12,8 @@
 use std::collections::BTreeSet;
 
 use atomos_ipp::client::Uri;
-use atomos_printd::directory::{self, MOST_PRINTERS, Transport};
+use atomos_printd::directory::{self, Transport};
+use atomos_printd_interface::MOST_PRINTERS;
 
 /// One run: the bytes as a file of the directory.
 fn exercise(data: &[u8]) {
