@@ -103,7 +103,8 @@ fn answered(config: &Config) -> Vec<Expectation> {
                         dnssec: false,
                         answered: true,
                     }),
-                    breaker: answered_nowhere_in_the_view(on, &name),
+                    // Told nowhere in the network's view, which holds it.
+                    breaker: super::told_the_view(on, &name, None),
                 });
             }
         }
@@ -195,27 +196,6 @@ fn named(config: &Config) -> Vec<Expectation> {
             }
         })
         .collect()
-}
-
-/// How a name this machine answers on `on` is broken: the running resolver
-/// told, through its control socket, that the name is nowhere in `on`'s
-/// view -- which answers whoever asks from `on` before the server does
-/// (`view-first`), and answers this name from a record of its own
-/// (`atomos_modules::unbound::serve` writes each record there as well as in
-/// the server), so a zone of the server's alone is never asked for it --
-/// and the zone taken away again, which leaves the view as it was written.
-/// Nothing is read again: the resolver answers throughout, and the service
-/// that tells it the leases' names, which tells the server alone, leaves
-/// the view as the breaker made it. Told by the test daemon, over the
-/// resolver's control socket by atomos's own client: no image carries
-/// Debian's `unbound-control` (decision 0313).
-fn answered_nowhere_in_the_view(on: &str, name: &str) -> Breaker {
-    let (view, zone) = (super::quoted(on), super::quoted(&format!("{name}.")));
-    let testd = super::reading::TESTD;
-    Breaker::Commands {
-        breaks: format!("{testd} view-local-zone {view} {zone} always_nxdomain"),
-        mends: format!("{testd} view-local-zone-remove {view} {zone}"),
-    }
 }
 
 /// Every name this machine asks on `on` dropped before it leaves: over

@@ -243,3 +243,24 @@ pub(crate) fn without(written: &str, needle: &str) -> String {
         .flat_map(|line| [line, "\n"])
         .collect()
 }
+
+/// `program` of atomos's laid in `at` where the image carries it -- the
+/// service that names the leases, the resolver's reload, the test daemon a
+/// breaker tells: built from this checkout as the oracle starts
+/// (`atomos_testkit::workspace`).
+pub(crate) fn program_laid(at: &std::path::Path, program: &atomos_programs::Program) {
+    let built = atomos_testkit::workspace::program(
+        program.package,
+        program.name,
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
+    );
+    let laid = at.join(program.path.trim_start_matches('/'));
+    std::fs::create_dir_all(laid.parent().expect("beneath the root")).expect("a directory");
+    std::fs::copy(&built, &laid).unwrap_or_else(|error| {
+        panic!(
+            "{} is the program cargo built: {}",
+            built.display(),
+            atomos_error::said(&error)
+        )
+    });
+}

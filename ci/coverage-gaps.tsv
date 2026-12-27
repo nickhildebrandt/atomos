@@ -89,7 +89,7 @@ crates/atomos-testd/src/probe/world.rs	190
 crates/atomos-testd/src/program.rs	7	open: M0.101, the daemon in a booted test image only: the breaking run after the round (185) breaks the units of the machine it runs on; the arms of the line from the host (259-361) run only once a command arrives on the image's serial line, and reboot, ask whether the cluster keeps its quorum, set radios, fill places, read routes, ask, break and mend claims of that machine, and print what asked.rs answers by one call; the failing exit (219) ends the image's round; ask-time's answer (1122-1129) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
 crates/atomos-testd/src/provider.rs	10
 crates/atomos-testd/src/radios.rs	129
-crates/atomos-testd/src/tls.rs	11
+crates/atomos-testd/src/tls.rs	2
 crates/atomos-testkit/src/qemu/mod.rs	20	open: M0.496, until 2027-01-31: the harness's boot of a machine under QEMU, which only the QEMU tests reach: measured by them, for the machines' list (Q-708)
 crates/atomos-tui/src/lib.rs	6	open: M0.383, until 2027-01-31: a confirmation on standard input itself, which only a person at a terminal answers, a read the kernel interrupts, and a test's arm
 crates/atomos-usb/src/device.rs	27	open: M22.260, an interface claimed and set, and its transfers and soft reset, which only a USB device reaches: the usbredir device in QEMU and the LiDE 400 on the test laptop run them; the node opened, a claim and a reset refused by the kernel, and everything the channel decides over a pipe are covered
