@@ -240,7 +240,7 @@ impl fmt::Display for Derived {
 
 /// What a recipe says of its release that a switch's value is taken from.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Release<'a> {
+pub(crate) struct ReleaseIdentity<'a> {
     /// The release's tag.
     pub(crate) tag: &'a Word,
     /// Its commit, where the recipe says it.
@@ -249,7 +249,7 @@ pub(crate) struct Release<'a> {
     pub(crate) date: Option<&'a Moment>,
 }
 
-impl Release<'_> {
+impl ReleaseIdentity<'_> {
     /// The value `derived` is of this release; none where the recipe does
     /// not say that part.
     fn value(&self, derived: Derived) -> Option<Word> {
@@ -2458,7 +2458,7 @@ impl Build {
     /// # Errors
     ///
     /// [`Unbuildable::Underived`]: a part the recipe does not say.
-    pub(crate) fn derive(&mut self, release: &Release<'_>) -> Result<(), Unbuildable> {
+    pub(crate) fn derive(&mut self, release: &ReleaseIdentity<'_>) -> Result<(), Unbuildable> {
         let Some(place) = self.switches_mut() else {
             return Ok(());
         };
