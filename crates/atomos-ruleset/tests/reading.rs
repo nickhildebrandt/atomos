@@ -86,7 +86,7 @@ const WHOLE: &str = "#!/usr/sbin/nft -f\nflush ruleset;\ninclude \"/etc/a.nft\"\
 
 /// What a set is read to: its name, line, key, whether it is constant
 /// and its elements.
-type Declared<'s> = (&'s str, usize, Key, bool, Option<Vec<Interval>>);
+type Declared<'s> = (&'s str, usize, Key, bool, Option<Values>);
 
 /// Verifies: REQ-FIREWALL-1. Technique: syntax, every declaration of a
 /// file once. Oracle: specification (nftables' grammar and atomos's
@@ -132,7 +132,7 @@ fn a_whole_file_reads_to_its_includes_sets_limits_and_counters() {
                 7,
                 Key::Ipv4,
                 true,
-                Some(vec![
+                Some(Values::Intervals(vec![
                     Interval {
                         first: 0x0a00_0000,
                         last: 0x0aff_ffff
@@ -142,17 +142,17 @@ fn a_whole_file_reads_to_its_includes_sets_limits_and_counters() {
                         last: 0xc000_0203
                     },
                     Interval::of(0xc633_6407),
-                ])
+                ]))
             ),
             (
                 "seen",
                 12,
                 Key::Ipv6,
                 false,
-                Some(vec![Interval {
+                Some(Values::Intervals(vec![Interval {
                     first: 0xfd00_u128 << 112,
                     last: (0xfe00_u128 << 112) - 1
-                }])
+                }]))
             ),
             ("clients", 20, Key::Ether, false, None),
             ("written", 21, Key::Ipv4, false, None),
@@ -166,6 +166,82 @@ fn a_whole_file_reads_to_its_includes_sets_limits_and_counters() {
     assert_eq!(limits, vec![("gentle", 22, true), ("kind", 25, false)]);
     assert_eq!(table.counters, vec!["dropped".to_owned()]);
     assert_eq!(table.timeouts, vec!["short".to_owned()]);
+}
+
+/// Verifies: REQ-FIREWALL-1, REQ-FIREWALL-159. Technique: syntax, a set
+/// of interfaces with its names, quoted or not, and one without, each
+/// looked up by either interface; the boundary's rule, the IPv6 fragment's
+/// test and the hop limit. Oracle: specification (nftables' grammar, the
+/// `firewall` module's golden rulesets).
+#[test]
+fn a_set_of_interfaces_reads_to_their_names() {
+    let ruleset = read(
+        "table inet atomos {\n\tset ipv6.links {\n\t\ttype ifname\n\t\telements = { \"home\", wan }\n\t}\n\
+         \tset none { type ifname; flags constant; }\n}\n",
+    )
+    .expect("the sets read");
+    let sets: Vec<Declared<'_>> = ruleset.tables[0]
+        .sets
+        .iter()
+        .map(|set| {
+            (
+                set.name.as_str(),
+                set.line,
+                set.key,
+                set.constant,
+                set.elements.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            (
+                "ipv6.links",
+                2,
+                Key::Interface,
+                false,
+                Some(names(&["home", "wan"]))
+            ),
+            ("none", 6, Key::Interface, true, None),
+        ]
+    );
+    assert_eq!(
+        terms("meta nfproto ipv6 iifname != @ipv6.links counter drop"),
+        vec![
+            field(Field::Family, false, numbers(&[(10, 10)])),
+            Term::Match(Match::Member {
+                field: Field::InputInterface,
+                negated: true,
+                set: "ipv6.links".to_owned(),
+            }),
+            Term::Statement(Statement::Counter),
+            DROP,
+        ]
+    );
+    assert_eq!(
+        terms("oifname @ipv6.links accept"),
+        vec![
+            Term::Match(Match::Member {
+                field: Field::OutputInterface,
+                negated: false,
+                set: "ipv6.links".to_owned(),
+            }),
+            ACCEPT,
+        ]
+    );
+    assert_eq!(
+        terms("iifname { \"home\" } exthdr frag exists fib daddr type local counter drop")[1],
+        Term::Match(Match::Ipv6Fragment)
+    );
+    assert_eq!(
+        terms("icmpv6 type nd-router-advert ip6 hoplimit 255 ip6 saddr fe80::/10 accept")[1],
+        field(Field::Ipv6HopLimit, false, numbers(&[(255, 255)]))
+    );
+    assert_eq!(
+        terms("ip6 hoplimit != 2-254 drop")[0],
+        field(Field::Ipv6HopLimit, true, numbers(&[(2, 254)]))
+    );
 }
 
 /// Verifies: REQ-FIREWALL-1. Technique: syntax, every chain's head and
@@ -682,6 +758,7 @@ fn every_field_spells_as_nftables_spells_it_and_reads_back() {
         (Field::Ipv4Destination, "10.0.0.1"),
         (Field::Ipv6Source, "::1"),
         (Field::Ipv6Destination, "::1"),
+        (Field::Ipv6HopLimit, "255"),
         (Field::TcpSourcePort, "1"),
         (Field::TcpDestinationPort, "1"),
         (Field::TcpWindow, "0"),
@@ -868,6 +945,19 @@ fn a_departure_in_a_table_s_sets_is_refused_at_its_line() {
             "line 2: `policy`, which the proof does not model",
         ),
         (
+            table("set s { type ifname; flags interval; elements = { \"veth*\" } }"),
+            "line 2: the interfaces' pattern `veth*` among a set's elements, which the proof \
+             does not model",
+        ),
+        (
+            table("set s { type ifname; elements = { \"a*b\" } }"),
+            "line 2: the interfaces' pattern `a*b`, which the proof does not model",
+        ),
+        (
+            table("set s { type ifname; elements = { { \"a\" } } }"),
+            "line 2: `{` where an interface's name belongs",
+        ),
+        (
             table("set s { flags interval; }"),
             "line 2: the set s without a type where `type` belongs",
         ),
@@ -1017,6 +1107,19 @@ fn a_departure_in_a_rule_s_terms_is_refused_at_its_line() {
             "line 3: `ct foo`, which the proof does not model",
         ),
         ("jump x", "line 3: `jump`, which the proof does not model"),
+        (
+            "exthdr hbh exists",
+            "line 3: `exthdr hbh`, which the proof does not model",
+        ),
+        (
+            "exthdr frag missing",
+            "line 3: `exthdr frag missing`, which the proof does not model",
+        ),
+        ("ip6 hoplimit 256", "line 3: \"256\" is no hop limit"),
+        (
+            "ip6 flowlabel 1",
+            "line 3: `ip6 flowlabel`, which the proof does not model",
+        ),
     ];
     for (rule, expected) in cases {
         assert_eq!(unread(&in_chain(rule)), expected, "{rule}");
