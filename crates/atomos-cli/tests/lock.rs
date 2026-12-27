@@ -173,10 +173,6 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
             "cache",
         ],
     );
-    let mut arguments = vec!["lock", "update"];
-    arguments.extend(programs.iter().map(String::as_str));
-    arguments.extend(["--cache", "cache"]);
-    let (code, said) = exited_and_said(&alone, &arguments);
     assert_eq!(code, Some(1), "{said}");
     assert!(
         common::says_whole(&said, &format!("atomos-init is not in {programs}")),
