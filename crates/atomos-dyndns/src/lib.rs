@@ -16,7 +16,7 @@ pub mod update;
 /// The credential the keyring gives its unit, in the directory systemd
 /// names in `$CREDENTIALS_DIRECTORY`: the password, or the key -- the
 /// interface's, which the build names too.
-pub use atomos_dyndns_interface::CREDENTIAL;
+pub const CREDENTIAL: &str = atomos_dyndns_interface::CREDENTIAL;
 
 /// How it introduces itself to a provider, which Dyn asks to name the maker,
 /// the client and its version.

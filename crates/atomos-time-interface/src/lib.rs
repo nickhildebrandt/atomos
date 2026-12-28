@@ -14,3 +14,26 @@
 
 /// Where the build writes the time service's configuration.
 pub const CONFIGURATION: &str = "/etc/atomos/time.yaml";
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Component, Path};
+
+    use super::CONFIGURATION;
+
+    #[test]
+    fn the_configuration_lies_in_atomos_s_own_directory_as_yaml() {
+        let path = Path::new(CONFIGURATION);
+        assert!(path.starts_with("/etc/atomos"), "{CONFIGURATION}");
+        assert!(
+            path.components()
+                .skip(1)
+                .all(|component| matches!(component, Component::Normal(_))),
+            "{CONFIGURATION}"
+        );
+        assert_eq!(
+            path.extension().and_then(|extension| extension.to_str()),
+            Some("yaml")
+        );
+    }
+}
