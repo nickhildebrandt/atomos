@@ -448,18 +448,9 @@ pub(crate) fn ten_scanners_behind(desktop: &Desktop) -> Network {
          address show dev {NEAR}"
     ));
     println!("{MEASURED} wire {}", made.trim());
-    let scanners: Vec<String> = (1..=COUNT)
-        .map(|index| {
-            let held = if index == HELD { ":held" } else { "" };
-            format!("{}/24{held}", address(index))
-        })
-        .collect();
     let mut program = desktop.started(
         "root",
-        &format!(
-            "exec ip netns exec {NAMESPACE} {TESTD} serve-scanners {FAR} {}",
-            scanners.join(" ")
-        ),
+        &format!("exec ip netns exec {NAMESPACE} {}", standing_the_scanners()),
     );
     let orders = program.stdin.take();
     let (program, heard) = Driven::from(program, "serve-scanners", "serve-scanners!");
@@ -486,7 +477,7 @@ pub(crate) fn ten_scanners_behind(desktop: &Desktop) -> Network {
 /// What `ada`'s app says of one call, `arguments` after the socket: each
 /// line read as JSON.
 fn scan_service_answers(desktop: &Desktop, arguments: &str) -> Vec<Value> {
-    let said = desktop.as_ada(&format!("{TESTD} ask-scanner {SCAND_SOCKET} {arguments}"));
+    let said = desktop.as_ada(&asking_the_service(arguments));
     println!("ask-scanner {arguments}:\n{said}");
     said.lines()
         .map(|line| {
@@ -555,8 +546,8 @@ fn median_tail_and_most(samples: &[u64]) -> (f64, f64, f64) {
 pub(crate) fn ten_scanners_are_listed(desktop: &Desktop, network: &Network) {
     let mark = network.heard.count();
     let said = desktop.as_ada(&format!(
-        "for i in $(seq {SAMPLES}); do {TESTD} ask-scanner {SCAND_SOCKET} ListScanners || exit \
-         1; sleep 1; done"
+        "for i in $(seq {SAMPLES}); do {} || exit 1; sleep 1; done",
+        asking_the_service("ListScanners")
     ));
     let lines: Vec<Value> = said
         .lines()
@@ -704,6 +695,24 @@ pub(crate) fn a_key_is_confirmed_as_the_scanner_shows_it(
     );
 }
 
+/// The command that stands the [`COUNT`] scanners up on [`FAR`], the one
+/// numbered [`HELD`] holding its pages in flight.
+fn standing_the_scanners() -> String {
+    let scanners: Vec<String> = (1..=COUNT)
+        .map(|index| {
+            let held = if index == HELD { ":held" } else { "" };
+            format!("{}/24{held}", address(index))
+        })
+        .collect();
+    format!("{TESTD} serve-scanners {FAR} {}", scanners.join(" "))
+}
+
+/// The command that asks the scan service at its socket, as an app asks
+/// it, `arguments` after the socket.
+fn asking_the_service(arguments: &str) -> String {
+    format!("{TESTD} ask-scanner {SCAND_SOCKET} {arguments}")
+}
+
 /// The parameters of a scan of the platen of the scanner numbered `index`.
 fn scan_of(index: usize) -> String {
     json!({ "scanner": id(index), "input": "platen" }).to_string()
@@ -808,8 +817,8 @@ pub(crate) fn a_network_lost_mid_page_ends_the_scan(desktop: &Desktop, network: 
     let app = desktop.started(
         "ada",
         &format!(
-            "exec {TESTD} ask-scanner {SCAND_SOCKET} --more Scan '{}'",
-            scan_of(HELD)
+            "exec {}",
+            asking_the_service(&format!("--more Scan '{}'", scan_of(HELD)))
         ),
     );
     let (mut app, said) = Driven::from(app, "ask-scanner", "ask-scanner!");
@@ -1237,4 +1246,40 @@ fn a_query_s_answerers_are_the_scanners_that_answered_it_at_its_source() {
     assert_eq!(asked, [&lines[0]], "the query about eSCL alone");
     assert_eq!(answered.len(), 4);
     assert_eq!(answerers(asked[0], &answered), BTreeSet::from([1, 2]));
+}
+
+/// Verifies: REQ-ARG-17. Technique: partition -- the scanners stood up,
+/// and the service asked with no parameters, with them, and with a scan's
+/// flags among them. Oracle: specification (the words the test writes;
+/// atomos-testd's own tests read the golden by its tree).
+#[test]
+fn every_start_of_the_daemon_is_held_for_its_tree() {
+    let scanner = json!({ "scanner": id(1) }).to_string();
+    let mut starts = Vec::new();
+    for (line, command) in [
+        (standing_the_scanners(), "serve-scanners"),
+        (asking_the_service("ListScanners"), "ask-scanner"),
+        (
+            asking_the_service(&format!("GetCapabilities '{scanner}'")),
+            "ask-scanner",
+        ),
+        (
+            asking_the_service(&format!(
+                "--more --close-after {GOING_AFTER} Scan '{}'",
+                scan_of(HELD)
+            )),
+            "ask-scanner",
+        ),
+    ] {
+        // The shell's words: a single-quoted word whole, as systemd reads it.
+        let commands =
+            atomos_testkit::command_line::unit_command(&line).unwrap_or_else(|why| panic!("{why}"));
+        let [(_, words)] = commands.as_slice() else {
+            panic!("one command: {line}");
+        };
+        let own = crate::acceptance::testd_held::testd_words(words);
+        assert_eq!(own.first().map(String::as_str), Some(command), "{line}");
+        starts.push(own);
+    }
+    crate::acceptance::testd_held::held_by_testd("scanners", &starts);
 }

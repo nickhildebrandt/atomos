@@ -409,11 +409,13 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
     // The drop-in of a run before taken away first, so that the command
     // read is the build's alone.
     let changed = days.map_or_else(String::new, |days| {
+        // The days are the first operand, after the options before the
+        // operands (`--optional` where the journal is on a pool).
         format!(
-            " && set -- $(systemctl cat {unit} | sed -n 's/^ExecStart=//p') && program=$1 \
-             role=$2 && shift 3 && mkdir -p $(dirname {dropped}) && printf \
-             '[Service]\\nExecStart=\\nExecStart=%s %s %s %s\\n' \"$program\" \"$role\" {days} \
-             \"$*\" > {dropped} && systemctl daemon-reload"
+            " && command=$(systemctl cat {unit} | sed -nE 's/^ExecStart=(.* retain-journal (-[^ ]+ \
+             )*)[0-9]+ /\\1{days} /p') && test -n \"$command\" && mkdir -p $(dirname {dropped}) \
+             && printf '[Service]\\nExecStart=\\nExecStart=%s\\n' \"$command\" > {dropped} && \
+             systemctl daemon-reload"
         )
     });
     // Started for a run of its own, begun after the drop-in -- a run its

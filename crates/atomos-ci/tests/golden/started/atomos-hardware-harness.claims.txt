@@ -22,6 +22,8 @@ app-motion
 click-after-drag
 lid
 camera
+camera-path
+camera-record
 sound
 wifi
 idle-memory

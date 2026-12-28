@@ -854,3 +854,33 @@ fn made_outside(name: &str, attributes: &str) -> String {
          -u {EXPORTED}/{name}.public -r {EXPORTED}/{name}.private"
     )
 }
+
+/// Verifies: REQ-ARG-17. Technique: partition -- each caller's unit, in the
+/// moment, after it and admitted to nothing. Oracle: specification (the
+/// units' words; atomos-testd's own tests read the golden by its tree).
+#[test]
+fn each_caller_s_unit_starts_the_daemon_as_held_for_its_tree() {
+    let started: Vec<Vec<String>> = callers()
+        .iter()
+        .flat_map(|(_, unit, _)| {
+            atomos_testkit::command_line::unit_commands(unit, "ExecStart")
+                .unwrap_or_else(|why| panic!("{why}"))
+        })
+        .filter(|(_, words)| {
+            words.first().map(String::as_str) == Some(atomos_config::expectations::reading::TESTD)
+        })
+        .map(|(_, words)| crate::acceptance::testd_held::testd_words(&words))
+        .collect();
+    assert_eq!(
+        started,
+        [
+            vec!["ask-signer", "early", KEPT_KEY],
+            vec!["ask-signer", "attesting", KEPT_ATTESTING],
+            vec!["ask-signer", "late", KEPT_KEY],
+            vec!["ask-signer", "stranger"],
+            vec!["ask-signer", "attest", KEPT_ATTESTING],
+            vec!["ask-signer", "exporter", EXPORTED],
+        ]
+    );
+    crate::acceptance::testd_held::held_by_testd("signer", &started);
+}

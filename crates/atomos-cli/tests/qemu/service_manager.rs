@@ -470,3 +470,27 @@ fn a_queued_start_is_waited_out_and_a_run_of_its_own_named(port: u16, root: &Pat
         "the step named other than a run begun after the queued start's"
     );
 }
+
+/// Verifies: REQ-ARG-17. Technique: partition -- every question the test
+/// asks the client, each as its script writes it after [`ASK`]. Oracle:
+/// specification (the words the scripts write; atomos-testd's own tests
+/// read the golden by its tree).
+#[test]
+fn every_question_is_asked_as_held_for_the_daemon_s_tree() {
+    let mut starts = Vec::new();
+    for (question, asked) in [
+        (format!("unit {PROBE}"), "unit"),
+        ("list active *.timer".to_owned(), "list"),
+        (format!("start {PROBE}"), "start"),
+        ("unit-of 812".to_owned(), "unit-of"),
+        (format!("freeze {PROBE}"), "freeze"),
+        (format!("thaw {PROBE}"), "thaw"),
+    ] {
+        let line = format!("{ASK} {question}");
+        let words: Vec<&str> = line.split(' ').collect();
+        let own = crate::acceptance::testd_held::testd_words(&words);
+        assert_eq!(own[..2], ["service-manager", asked], "{line}");
+        starts.push(own);
+    }
+    crate::acceptance::testd_held::held_by_testd("service-manager", &starts);
+}

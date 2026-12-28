@@ -280,6 +280,53 @@ fn a_router_whose_sets_are_filled_reports_what_they_hold() {
     }
 }
 
+/// Verifies: REQ-ARG-17. Technique: partition -- each start line the
+/// telemetry module writes for a program of atomos's that no golden copy
+/// holds: every provider's service (`PROVIDERS`: the sets' and the
+/// brake's, which reads its words by hand still) and the metrics
+/// shipper's unit. Oracle: specification (each
+/// program's own tree reads the words systemd hands it as the command the
+/// unit is for).
+#[test]
+fn every_metrics_start_line_is_read_by_its_program_s_tree() {
+    use atomos_config::schema::telemetry::{BRAKE, SETS};
+    use atomos_testkit::command_line::{started, unit_commands};
+    let started_by = |image: &Rootfs, unit: &str| {
+        let written = text(image, &format!("/etc/systemd/system/{unit}"));
+        let mut commands =
+            unit_commands(&written, "ExecStart").unwrap_or_else(|why| panic!("{why}:\n{written}"));
+        assert_eq!(commands.len(), 1, "{written}");
+        commands.remove(0).1
+    };
+    // The sets' provider: `atomos-feeds metrics`.
+    let filled = common::build_case(SETS_FILLED, &Recording::default());
+    let words = started_by(&filled, &format!("{}@.service", SETS.unit));
+    assert_eq!(words, SETS.command);
+    let invocation = started(&atomos_feeds::command_line::COMMAND_LINE, &words[1..])
+        .unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(
+        atomos_feeds::command_line::work(&invocation),
+        Some(atomos_feeds::command_line::Work::Metrics),
+        "{words:?}"
+    );
+    // The shipper: `atomos-node ship-metrics`.
+    let (project, machine) = pushed();
+    let image = common::build_case((project.as_str(), machine.as_str()), &Recording::default());
+    // The brake's provider, `atomos-update brake metrics`, reads its words
+    // by hand still (`tests/started.rs`, `BY_HAND`): its words as written.
+    let words = started_by(&image, &format!("{}@.service", BRAKE.unit));
+    assert_eq!(words, BRAKE.command);
+    let words = started_by(&image, METRICS_UNIT);
+    assert_eq!(words[0], PROGRAM);
+    let invocation = started(&atomos_node::command_line::COMMAND_LINE, &words[1..])
+        .unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(
+        atomos_node::command_line::role(&invocation),
+        Some(atomos_node::command_line::Role::ShipMetrics),
+        "{words:?}"
+    );
+}
+
 #[test]
 fn a_machine_with_a_provider_ships_its_metrics_by_a_unit_of_their_own() {
     // The velocity brake reports where versions are pushed (decision

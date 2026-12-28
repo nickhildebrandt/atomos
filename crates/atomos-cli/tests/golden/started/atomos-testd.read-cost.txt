@@ -1,0 +1,2 @@
+read-cost	/usr	2048	1	/dev/console
+read-cost	/usr	2048	1	/dev/console	/usr/bin/true	/usr/bin/env,--help

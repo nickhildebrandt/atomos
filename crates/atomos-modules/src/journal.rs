@@ -401,22 +401,34 @@ fn files_kept(days: u64) -> (u64, u64) {
 /// the directory of this machine's journal on the pool -- which must be
 /// there where the journal is kept on one (`pooled`), and is said where it
 /// is not -- and in memory, which journald empties once it moved the
-/// journal to the pool. journald gives its directories to root, so root
-/// removes the files (`Root::JournalRetention`), with no capability, no
-/// network and its own PIDs; it may write those two directories alone,
-/// and read the kernel's discipline of the clock. Run by its timer
-/// ([`RETAINED_EVERY`]).
+/// journal to the pool, and so is named by `--optional` there
+/// ([`atomos_time::command_line::OPTIONAL`]). journald gives its
+/// directories to root, so root removes the files
+/// (`Root::JournalRetention`), with no capability, no network and its own
+/// PIDs; it may write those two directories alone, and read the kernel's
+/// discipline of the clock. Run by its timer ([`RETAINED_EVERY`]).
 fn retention(days: &str, keeper: &str, pooled: bool) -> Service {
     let memory = if pooled {
-        format!("-{VOLATILE_DIRECTORY}")
+        format!(
+            "{}={VOLATILE_DIRECTORY}",
+            atomos_time::command_line::OPTIONAL.spelled()
+        )
     } else {
         VOLATILE_DIRECTORY.to_owned()
     };
-    let mut arguments = vec![atomos_time::program::RETAIN_JOURNAL, days, keeper];
-    if pooled {
-        arguments.push(DIRECTORY);
-    }
-    arguments.push(&memory);
+    // The option before the operands, as GNU reads it in either order: under
+    // `POSIXLY_CORRECT` the first operand ends the options.
+    let arguments = if pooled {
+        vec![
+            atomos_time::program::RETAIN_JOURNAL,
+            &memory,
+            days,
+            keeper,
+            DIRECTORY,
+        ]
+    } else {
+        vec![atomos_time::program::RETAIN_JOURNAL, days, keeper, &memory]
+    };
     let mut program = ProgramManifest::new(
         RETENTION,
         "Keep the journal for the security evidence's period by the clock the time service set",

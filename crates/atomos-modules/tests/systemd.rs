@@ -1655,7 +1655,7 @@ fn keygen_changed() -> Changed<'static> {
         bound_to: &["atomos-keyring.service"],
         wants: &["atomos-keyring.service"],
         part_of: &["atomos-keyring.service"],
-        start_before: &[&["/usr/lib/atomos/atomos-keyring", "ready", "k"]],
+        start_before: &[&["/usr/bin/test", "-e", "/run/k"]],
         start: MAKE,
         then: &[HAND_OVER],
         credentials: &[("k", "/run/atomos-keyring/give")],
@@ -1728,7 +1728,7 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "Slice=base-agent.slice",
             "OOMScoreAdjust=-999",
             // Each run before the command, which none resets.
-            "ExecStartPre=/usr/lib/atomos/atomos-keyring ready k",
+            "ExecStartPre=/usr/bin/test -e /run/k",
             // The package's command reset first: a drop-in's is otherwise
             // run after it.
             "ExecStart=",
