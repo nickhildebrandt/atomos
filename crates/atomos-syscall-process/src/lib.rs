@@ -24,7 +24,11 @@
 //! program does (decision 0200, its amendment of 2026-12-24); and secret
 //! memory, which the kernel itself does not map, with the size of a page
 //! ([`memory`]) -- beneath atomos-secret as well, which keeps every secret
-//! in it (decision 0156, its amendment of 2026-12-27).
+//! in it (decision 0156, its amendment of 2026-12-27). And what the
+//! kernel counts of a process's work and its waits ([`accounting`]): its
+//! processor time, each thread's wait for a processor, and its control
+//! group's pressure -- read here, once, for the build's stages, a test's
+//! bounds and the bench alike.
 //!
 //! It is the part of atomos-syscall that the CI's driver and atomos-output
 //! link, moved here with its raw module and SAFETY comments unchanged, so
@@ -41,6 +45,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod accounting;
 pub mod control_group;
 mod errno;
 pub mod file;

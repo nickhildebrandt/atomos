@@ -162,6 +162,8 @@ use atomos_syscall::fs::OFlags;
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::accounting;
+use atomos_syscall_process::proc_pid;
 use atomos_syscall_process::process::{Pid, Signal};
 
 use crate::bus;
@@ -1776,7 +1778,7 @@ fn killed(child: &Child) {
     crate::listening::stop(child.id());
     let leads = std::fs::read_to_string(format!("/proc/{}/stat", child.id()))
         .ok()
-        .and_then(|stat| stat_field(&stat, GROUP))
+        .and_then(|stat| proc_pid::stat_number(&stat, GROUP))
         == Some(u64::from(child.id()));
     if leads && let Some(group) = Pid::from_child(child.id()) {
         let _ = atomos_syscall_process::process::kill_process_group(group, Signal::KILL);
@@ -1997,7 +1999,7 @@ impl Account {
                     Some(before) if counts.follows(before.counts) => {
                         grown = grown
                             .saturating_add(counts.waited.saturating_sub(before.counts.waited));
-                        let moved = if counts.moved_from(before.counts) {
+                        let moved = if counts.moved_since(before.counts) {
                             at
                         } else {
                             before.moved
@@ -2042,43 +2044,9 @@ impl Account {
     }
 }
 
-/// What the kernel counts of a thread's scheduling (its `schedstat`, as
-/// the kernel's `sched-stats.rst` names its three fields).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct Counts {
-    /// Its time on a processor.
-    ran: Duration,
-    /// Its time waiting on a run queue, each wait added when it ends.
-    waited: Duration,
-    /// How many times it was given a processor.
-    turns: u64,
-}
-
-impl Counts {
-    /// What a `schedstat` line says, in nanoseconds but the turns: none
-    /// where it says not all three.
-    fn said(schedstat: &str) -> Option<Self> {
-        let mut fields = schedstat.split_whitespace();
-        let mut next = || fields.next()?.parse::<u64>().ok();
-        Some(Self {
-            ran: Duration::from_nanos(next()?),
-            waited: Duration::from_nanos(next()?),
-            turns: next()?,
-        })
-    }
-
-    /// Whether these are a later look at the thread `before` was of: no
-    /// count lower.
-    fn follows(self, before: Self) -> bool {
-        self.ran >= before.ran && self.waited >= before.waited && self.turns >= before.turns
-    }
-
-    /// Whether the thread was given a processor, or ran on longer, since
-    /// `before`.
-    fn moved_from(self, before: Self) -> bool {
-        self.ran != before.ran || self.turns != before.turns
-    }
-}
+/// What the kernel counts of a thread's scheduling: its `schedstat`, as
+/// the one reader of those counts reads it.
+type Counts = accounting::Scheduled;
 
 /// How the time went of a program that overran its bound: what it took by
 /// the clock, how much of that was its own, how long its threads waited for
@@ -2152,10 +2120,12 @@ impl Accounting {
     /// What `stat` and `status` say; nought for what they do not.
     fn said(stat: &str, status: &str) -> Self {
         Self {
-            major_faults: stat_field(stat, MAJOR_FAULTS).unwrap_or(0),
+            major_faults: proc_pid::stat_number(stat, MAJOR_FAULTS).unwrap_or(0),
             // USER_HZ, which /proc counts in, is 100 on every Linux ABI.
             block_io: Duration::from_millis(
-                stat_field(stat, BLOCK_IO).unwrap_or(0).saturating_mul(10),
+                proc_pid::stat_number(stat, BLOCK_IO)
+                    .unwrap_or(0)
+                    .saturating_mul(10),
             ),
             swapped_kib: status
                 .lines()
@@ -2177,64 +2147,24 @@ impl std::fmt::Display for Accounting {
     }
 }
 
-/// The field of `/proc/<pid>/stat` that names the state.
-const STATE: usize = 3;
-/// The field that names the process group.
+/// The field of `/proc/<pid>/stat` that names the process group.
 const GROUP: usize = 5;
 /// The field that counts the major page faults.
 const MAJOR_FAULTS: usize = 12;
 /// The field that counts the waits for block I/O.
 const BLOCK_IO: usize = 42;
 
-/// Field `field` of a `/proc/<pid>/stat` line, counted from one as
-/// `proc_pid_stat(5)` counts them, as a number; none where there is none.
-fn stat_field(stat: &str, field: usize) -> Option<u64> {
-    stat_word(stat, field)?.parse().ok()
-}
-
-/// Field `field` of a `/proc/<pid>/stat` line, counted from one as
-/// `proc_pid_stat(5)` counts them, from the third; none where there is
-/// none. The command's name, the second, may hold spaces and `)`: the
-/// fields are counted from its last `) `.
-fn stat_word(stat: &str, field: usize) -> Option<&str> {
-    stat.rsplit_once(") ")?
-        .1
-        .split_whitespace()
-        .nth(field.checked_sub(3)?)
-}
-
 /// Whether the thread `thread` of the process `pid` is runnable -- on a
 /// processor, or waiting for one: `R`, the state its `stat` says -- and
 /// not where it is not there.
 fn runnable(pid: u32, thread: u32) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/task/{thread}/stat"))
-        .is_ok_and(|stat| stat_word(&stat, STATE) == Some("R"))
+    accounting::Thread::state_of(pid, thread).as_deref() == Some("R")
 }
 
-/// What the kernel counts of each thread of the process `pid`, by its ID,
-/// as its `schedstat` says (`/proc/<pid>/task/<tid>/schedstat`): none
-/// where the process is not there. A thread that ended between the listing
-/// and its reading, or whose counts say nothing readable, is not among
-/// them.
+/// What the kernel counts of each thread of the process `pid`, by its ID:
+/// none where the process is not there.
 fn counts_of(pid: u32) -> BTreeMap<u32, Counts> {
-    let Ok(threads) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
-        return BTreeMap::new();
-    };
-    threads
-        .filter_map(Result::ok)
-        .filter_map(|thread| {
-            let id = thread.file_name().to_str()?.parse().ok()?;
-            let schedstat = std::fs::read_to_string(thread.path().join("schedstat")).ok()?;
-            Some((id, Counts::said(&schedstat)?))
-        })
-        .collect()
-}
-
-/// The run queue's wait a `schedstat` line says -- its second field, in
-/// nanoseconds, after the time on a processor and before the turns: none
-/// where it says not all three.
-pub(crate) fn waited_for_a_processor(schedstat: &str) -> Option<Duration> {
-    Counts::said(schedstat).map(|counts| counts.waited)
+    Counts::threads_of(pid)
 }
 
 #[cfg(test)]

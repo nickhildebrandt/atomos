@@ -536,10 +536,7 @@ fn alarmed(alarm: &OwnedFd, after: Option<Duration>) -> Result<(), Errno> {
 
 /// The processor time `clock` counted.
 pub(crate) fn used(clock: ClockId) -> Result<Duration, Errno> {
-    let read = time::clock_gettime(clock)?;
-    // A processor clock is never negative, nor its nanoseconds a second.
-    Ok(Duration::from_secs(read.tv_sec.unsigned_abs())
-        + Duration::from_nanos(read.tv_nsec.unsigned_abs()))
+    time::clock_elapsed(clock)
 }
 
 /// Reads `socket`, shut for reading, to its end, and discards what it
