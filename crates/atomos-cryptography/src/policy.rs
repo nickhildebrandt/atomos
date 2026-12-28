@@ -1429,7 +1429,8 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
                 HKDF-SHA-256, AES-128-CBC), NTS's time packets (AES-SIV-CMAC-512 and -256, keyed by TLS \
                 1.3's exporter), OpenSSL's hashed certificate directory (`X509_NAME_hash`, SHA-1 as \
                 the format's name for a certificate's subject), S3's checksums (MD5 and SHA-1 among \
-                them)",
+                them), Mozilla's content signatures (ECDSA P-384 over SHA-384, their chain \
+                under Mozilla's RSA-4096 root)",
         algorithm: "as the peer, never below the policy's floor per format",
         constraint: "the RFCs and the peers' deployments",
         ends: "per protocol",
