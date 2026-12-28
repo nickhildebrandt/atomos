@@ -1312,6 +1312,10 @@ name = "read_update_prefix"
 path = "targets/read_update_prefix.rs"
 
 [[bin]]
+name = "separate_signed_statement"
+path = "targets/separate_signed_statement.rs"
+
+[[bin]]
 name = "read_machine_report"
 path = "targets/read_machine_report.rs"
 
