@@ -12,7 +12,7 @@ use atomos_output::Output;
 
 use super::{
     Command, Error, Misused, NO_BUS, failures_of, fix, fixed, outcome_said, read_command,
-    read_setup, summarised, summary_of, unread_by_either, withheld_into, withhold,
+    read_setup, summarised, summary_of, unnamed_said, unread_by_either, withheld_into, withhold,
 };
 use crate::machine::Machine;
 use crate::model::{Stage, Tier};
@@ -1357,4 +1357,22 @@ fn the_fix_writes_beneath_no_linked_parent_of_a_tracked_file() {
             "nothing written beneath {link}"
         );
     }
+}
+
+/// Verifies: REQ-CI-6144. Technique: partition -- one entry that is no
+/// run's, and several. Oracle: specification -- each named, for its owner
+/// to remove.
+#[test]
+fn what_is_no_run_s_in_the_runs_directory_is_named_each() {
+    let runs = std::path::Path::new("/w/target/ci");
+    assert_eq!(
+        unnamed_said(runs, &[runs.join("1797700000-1")]),
+        "/w/target/ci holds one entry named as no run is, which no run removes: remove it by \
+         its name: 1797700000-1"
+    );
+    assert_eq!(
+        unnamed_said(runs, &[runs.join("1797700000-1"), runs.join("notes")]),
+        "/w/target/ci holds 2 entries named as no run is, which no run removes: remove each by \
+         its name: 1797700000-1, notes"
+    );
 }
