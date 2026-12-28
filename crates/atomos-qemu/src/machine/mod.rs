@@ -366,8 +366,8 @@ pub enum Error {
     },
     /// A serial number a disk could not answer with whole.
     #[error(
-        "{serial:?} is no disk's serial number: 1 to {SERIAL_NUMBER_LENGTH} printable ASCII \
-         characters, none of them a space"
+        "{serial:?} is no disk's serial number: 1 to {SERIAL_NUMBER_LENGTH} bytes, none of them \
+         a NUL"
     )]
     SerialNumber {
         /// What was given.
@@ -747,6 +747,14 @@ pub enum Bus {
     /// xHCI controller, whose disk the kernel counts only once its USB and
     /// SCSI drivers have found it, as a real stick's.
     Usb,
+    /// A SCSI disk -- QEMU's `scsi-hd` -- on a virtio-scsi controller of
+    /// its own, which answers pages 0x80 and 0x83 of vital product data as
+    /// a SAS disk does: its serial, its world-wide name `wwn` as an NAA
+    /// designator where one is given, and a vendor's own designator.
+    Scsi {
+        /// Its world-wide name, page 0x83's NAA designator.
+        wwn: Option<u64>,
+    },
 }
 
 /// Whether what a machine writes to a disk is kept.
@@ -760,9 +768,11 @@ pub enum Written {
 }
 
 /// The serial number a disk answers with: 1 to [`SERIAL_NUMBER_LENGTH`]
-/// printable ASCII characters and no space -- what virtio, ATA and `NVMe`
-/// each carry whole, and what none of them pads or a name made of it
-/// changes.
+/// bytes, none of them a NUL, which ends a string in C -- what virtio,
+/// ATA, `NVMe` and a USB stick each carry whole, ATA and `NVMe` padded with
+/// spaces after it. White space and characters beyond ASCII among them, as
+/// a disk may answer, are written by udev into a disk's links by its rules
+/// (roadmap M19.67), which a test of those rules gives a disk.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SerialNumber(String);
 
@@ -778,9 +788,7 @@ impl FromStr for SerialNumber {
     type Err = Error;
 
     fn from_str(serial: &str) -> Result<Self, Error> {
-        if (1..=SERIAL_NUMBER_LENGTH).contains(&serial.len())
-            && serial.bytes().all(|byte| byte.is_ascii_graphic())
-        {
+        if (1..=SERIAL_NUMBER_LENGTH).contains(&serial.len()) && !serial.contains('\0') {
             Ok(Self(serial.to_owned()))
         } else {
             Err(Error::SerialNumber {
