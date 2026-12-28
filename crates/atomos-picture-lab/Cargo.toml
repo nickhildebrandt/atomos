@@ -1,0 +1,59 @@
+[package]
+name = "atomos-picture-lab"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The picture library's reference lab (roadmap M22.685): the corpora pinned file by file with their sources and terms, surveyed and fetched into the PDF lab's store by their SHA-256, the reference engines pinned by release, a run's readings held to both, and the measures every codec is judged by against the fastest known engines -- processor time, megapixels a second, peak memory, SSIMULACRA2, a colour transform's deviation -- with each format's target; never shipped"
+
+[package.metadata.atomos]
+domain = "tools"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "v0.13.0"
+licence = "BSD-3-Clause"
+name = "libjxl"
+source = "git+https://github.com/libjxl/libjxl"
+version = "v0.13.0"
+
+[dependencies]
+# The workspace's one fetch scheduler, which the survey fetches every
+# listed file through (PF-3).
+atomos-oci = { workspace = true }
+# The PDF lab's store, its words and its listings: one store and one
+# fetcher of corpora for every lab (decision 0254 section 8).
+atomos-pdf-lab = { workspace = true }
+# The median and the 90th percentile of a run, by the one estimator
+# (decision 0343).
+atomos-statistics = { workspace = true }
+# Every table of the lab read and written by the one reader of
+# tab-separated values, its columns declared once (roadmap M0.296).
+atomos-tsv = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The ZIP and tar archives a survey's test serves, written by atomos's own
+# writers.
+atomos-archive = { workspace = true }
+# The tar archive a GitHub tree is served as, packed with gzip by the
+# one encoder.
+atomos-archive-encoder = { workspace = true }
+# The workspace's lock, read by its one reader, which atomos's own engines
+# are held to.
+atomos-cargo-workspace = { workspace = true }
+# A refusal said whole, with its causes, as every error is reported.
+atomos-error = { workspace = true }
+# Files hosted on the loopback, what the survey and the store fetch from
+# in their tests.
+atomos-testkit = { workspace = true }
+# The measures' properties over any runs and outputs.
+proptest = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
