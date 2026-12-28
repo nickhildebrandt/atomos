@@ -6,7 +6,6 @@
 //! placeholders, `@NAME@`, are filled by [`program`] from the schema's names.
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
-use atomos_config::expectations::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 use atomos_config::schema::backup::{
     ALLOWED_SIGNERS, BOOKMARK_DAYS, CONFIRMED, DATASETS, ENDPOINT_ACCOUNT, LOCAL_KEEP_DAYS,
     MARKED_MOMENT, MARKER_DIRECTORY, MOMENT, MOMENT_MARKER, NAMESPACE, NOTHING_TO_FETCH, ORDERED,
@@ -14,6 +13,7 @@ use atomos_config::schema::backup::{
     RESTORED, RESTORES, SENDS, SETTINGS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, STAGING,
     THIN_ACCOUNT, THINS,
 };
+use atomos_cryptography::policy::SSH;
 
 /// Where a hub keeps what it knows of each machine it pulls, a file each,
 /// named for the machine: its address, its pools and the account it is
@@ -85,15 +85,16 @@ pub const KEY: &str = "key";
 
 /// What every program of the backup's reaches an endpoint with: OpenSSH's
 /// client, told nothing but what this says -- the key, the one host key it
-/// accepts for the address, and no agent, no forwarding, no prompt -- and
-/// reading nothing of its own input (`-n`), which is the list a program's
-/// loop reads.
+/// accepts for the address, the cryptography register's key exchange,
+/// cipher, MAC and kind of host key, and no agent, no forwarding, no prompt
+/// -- and reading nothing of its own input (`-n`), which is the list a
+/// program's loop reads.
 const REACHED: &str = r#"reach() {
     ssh -n -T -F /dev/null -p @PORT@ -i "$CREDENTIALS_DIRECTORY/@KEY@" -o IdentitiesOnly=yes \
         -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=@KNOWN_HOSTS@ \
         -o GlobalKnownHostsFile=/dev/null -o ForwardAgent=no -o ForwardX11=no \
         -o ClearAllForwardings=yes -o ServerAliveInterval=30 -o KexAlgorithms=@KEX@ \
-        -o Ciphers=@CIPHERS@ -o MACs=@MACS@ -o HostKeyAlgorithms=ssh-ed25519 \
+        -o Ciphers=@CIPHERS@ -o MACs=@MACS@ -o HostKeyAlgorithms=@HOST_KEY@ \
         "@ENDPOINT_ACCOUNT@@$1" "$2"
 }"#;
 
@@ -932,9 +933,10 @@ pub fn program(text: &str) -> String {
         .replace("@LOCAL_KEEP@", &LOCAL_KEEP_DAYS.to_string())
         .replace("@BOOKMARK_KEEP@", &BOOKMARK_DAYS.to_string())
         .replace("@PORT@", &PORT.to_string())
-        .replace("@KEX@", SSH_KEX)
-        .replace("@CIPHERS@", SSH_CIPHERS)
-        .replace("@MACS@", SSH_MACS)
+        .replace("@KEX@", SSH.key_exchange)
+        .replace("@CIPHERS@", SSH.ciphers)
+        .replace("@MACS@", SSH.macs)
+        .replace("@HOST_KEY@", SSH.key)
         .replace("@KEY@", KEY)
         .replace(
             "@ACCOUNTS@",
@@ -2822,6 +2824,63 @@ mod tests {
             let check = machine.run("check-a-restore", &["data", "asked"], None);
             assert_eq!(check.status.code(), Some(1), "{}", told(&check));
             assert!(told(&check).contains("under no signature of this machine's"));
+        }
+    }
+
+    mod client {
+        use atomos_cryptography::policy::SSH;
+
+        use super::program;
+
+        /// Verifies: REQ-SEC-253. Technique: differential. Oracle:
+        /// specification (the cryptography register's SSH rows), read by
+        /// the image's own OpenSSH.
+        ///
+        /// What every program of the backup's asks an endpoint for, as the
+        /// image's OpenSSH -- Debian's, pinned (decision 0077) -- reads the
+        /// options it reaches one with (`ssh -G`): the register's key
+        /// exchange, cipher and MAC, each whole, and the one kind of key a
+        /// machine makes as the only host key it takes.
+        #[test]
+        #[ignore = "an oracle: needs the pinned ssh, and the mechanism stage runs it"]
+        fn the_image_s_openssh_reads_the_client_s_options_as_the_register_s_lists() {
+            let reach = program(super::super::REACHED);
+            let words: Vec<&str> = reach.split_whitespace().collect();
+            let options: Vec<&str> = words
+                .windows(2)
+                .filter(|pair| pair[0] == "-o")
+                .map(|pair| pair[1])
+                .collect();
+            assert!(
+                options
+                    .iter()
+                    .any(|option| option.starts_with("KexAlgorithms=")),
+                "{reach}"
+            );
+            let read = atomos_testkit::run::pinned("ssh")
+                .args(["-G", "-F", "/dev/null"])
+                .args(options.iter().flat_map(|option| ["-o", option]))
+                .arg("atomos-backup@192.0.2.1")
+                .output()
+                .expect("unshare runs");
+            let said = String::from_utf8_lossy(&read.stdout);
+            assert!(
+                read.status.success(),
+                "{said}{}",
+                String::from_utf8_lossy(&read.stderr)
+            );
+            for (keyword, list) in [
+                ("kexalgorithms", SSH.key_exchange),
+                ("ciphers", SSH.ciphers),
+                ("macs", SSH.macs),
+                ("hostkeyalgorithms", SSH.key),
+            ] {
+                let line = format!("{keyword} {list}");
+                assert!(
+                    said.lines().any(|read| read == line),
+                    "{line:?} in:\n{said}"
+                );
+            }
         }
     }
 }
