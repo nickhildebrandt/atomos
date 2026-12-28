@@ -146,6 +146,7 @@ impl Resolver for Numbers {
     fn chunk(&self, base: &[Element], ours: &[Element], theirs: &[Element]) -> Vec<Piece> {
         let texts = |side: &[Element]| side.iter().map(|element| element.text.clone()).collect();
         vec![Piece::Conflict(Conflict {
+            base: Vec::new(),
             ours: texts(ours),
             theirs: texts(theirs),
             why: format!(
