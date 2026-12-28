@@ -591,6 +591,10 @@ fn a_machine_that_asks_whoever_answers_is_refused_under_the_preview() {
 
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_atomos_network_manager_s_unit_under_its_ceiling() {
     // Technique: an independent oracle -- systemd's own scoring of the
     // unit as the build writes it. Oracle: the ceiling the booted machine
