@@ -43,8 +43,8 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{
     Anchor, ConstraintAdjustment, Gravity,
 };
-use wayland_server::Resource;
-use wayland_server::backend::ClientId;
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::Resource;
 
 use super::{Changed, Desktop};
 

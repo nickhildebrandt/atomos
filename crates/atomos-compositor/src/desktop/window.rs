@@ -26,8 +26,8 @@ use atomos_wayland::shell::Untold;
 use atomos_wayland::xdg::{ToplevelConfigure, ToplevelSurface};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
-use wayland_server::Resource;
-use wayland_server::backend::{ClientId, ObjectId};
+use atomos_wayland_server::Resource;
+use atomos_wayland_server::{ClientId, ObjectId};
 
 use super::occlusion::{ShownAgain, Suspension};
 use super::overview::Overview;
