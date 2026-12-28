@@ -528,6 +528,13 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
             crate::budgets::STEP.saturating_add(minutes(5)),
             crate::budgets::STEP.saturating_add(minutes(10)),
         ),
+        // The counted scenarios: the whole stage, both builds included,
+        // within its twenty minutes (crate::counts): a hang's deadline past
+        // it, and its own refusal said first.
+        Stage::Counts => Bounds::new(
+            crate::counts::STEP.saturating_add(minutes(10)),
+            crate::counts::STEP.saturating_add(minutes(30)),
+        ),
         // Two versions built as a release builds them, each project seeded
         // for each, and every scenario's rounds in turn: measurement
         // 0191's medians give some six hours for the scenarios and seeds

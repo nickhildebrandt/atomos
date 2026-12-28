@@ -139,6 +139,16 @@ atomos-ci	lib/atomos_ci	continuous::programs::tests::what_keeps_a_selection_from
 atomos-ci	lib/atomos_ci	continuous::tests::an_import_stands_on_the_fuzz_stage_s_tools_a_revision_and_the_build	-	starts cargo, edit, git, install, python3
 atomos-ci	lib/atomos_ci	continuous::tests::the_revision_is_head_s_abbreviated_and_none_outside_a_checkout	-	starts git
 atomos-ci	lib/atomos_ci	continuous::watch::tests::the_router_s_jobs_are_read_from_the_table_a_commit_holds	-	starts a fork of itself, never executing, git
+atomos-ci	lib/atomos_ci	counts::tests::a_change_that_moves_the_toolchain_is_not_compared	-	starts git
+atomos-ci	lib/atomos_ci	counts::tests::a_planted_slowdown_of_two_per_cent_fails_with_its_function_named	-	starts callgrind_annotate, cargo, git and rustc
+atomos-ci	lib/atomos_ci	counts::tests::a_scenario_the_change_brings_is_not_compared_and_one_never_run_fails	-	starts cargo, git and rustc
+atomos-ci	lib/atomos_ci	counts::tests::a_tree_holds_a_scenario_where_its_target_s_file_is	-	starts git
+atomos-ci	lib/atomos_ci	counts::tests::functions_that_cannot_be_annotated_are_said_so	-	starts callgrind_annotate
+atomos-ci	lib/atomos_ci	counts::tests::the_closure_is_the_affected_stage_s_rule_over_the_change	-	starts python3
+atomos-ci	lib/atomos_ci	counts::tests::the_feature_tier_counts_the_closure_and_a_scenario_not_built_fails	-	starts git
+atomos-ci	lib/atomos_ci	counts::tests::the_same_code_counts_the_same_but_for_its_paths_and_passes	-	starts cargo, git and rustc
+atomos-ci	lib/atomos_ci	counts::tests::the_stage_s_time_holds_both_builds_and_past_it_nothing_is_counted	-	starts git
+atomos-ci	lib/atomos_ci	counts::tests::the_stage_says_what_it_cannot_count_against	-	starts git
 atomos-ci	lib/atomos_ci	coverage::tests::a_change_with_nothing_before_it_is_judged_as_the_whole_tree	-	starts git
 atomos-ci	lib/atomos_ci	coverage::tests::the_driver_judges_a_repository_s_exports_as_asked	-	starts git
 atomos-ci	lib/atomos_ci	coverage::tests::the_driver_refuses_what_it_cannot_judge	-	starts git

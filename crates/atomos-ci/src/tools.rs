@@ -240,6 +240,7 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
+            Stage::Counts,
             Stage::Fuzz,
             Stage::Budgets,
             Stage::Mutation,
@@ -249,7 +250,8 @@ fn group(word: &str) -> Option<Vec<Stage>> {
         // `ci/host-setup.sh` installs it with every row.
         "by-hand" => Some(Vec::new()),
         // The stages that run the crates' tests, the oracles among them:
-        // the flakes stage runs the tests in rounds, the budgets stage the
+        // the flakes stage runs the tests in rounds, the counts stage the
+        // counted scenarios' programs under valgrind, the budgets stage the
         // absolute budgets' programs it builds as the flakes stage built
         // them, and the mutation stage once
         // on the unchanged workspace -- cargo-mutants' baseline, which
@@ -261,6 +263,7 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
+            Stage::Counts,
             Stage::Budgets,
             Stage::Mutation,
             Stage::Sanitizers,
@@ -978,6 +981,7 @@ mod tests {
                 Stage::Mechanism,
                 Stage::Coverage,
                 Stage::Flakes,
+                Stage::Counts,
                 Stage::Budgets,
                 Stage::Mutation,
                 Stage::Sanitizers
@@ -1146,6 +1150,7 @@ mod tests {
                 Stage::Mechanism,
                 Stage::Coverage,
                 Stage::Flakes,
+                Stage::Counts,
                 Stage::Budgets,
                 Stage::Mutation,
                 Stage::Sanitizers
@@ -1166,7 +1171,7 @@ mod tests {
     fn the_tests_group_holds_every_stage_that_runs_the_crates_tests() {
         assert_eq!(
             super::words(&super::group("tests").unwrap_or_default()),
-            "affected, mechanism, coverage, flakes, budgets, mutation and sanitizers"
+            "affected, mechanism, coverage, flakes, counts, budgets, mutation and sanitizers"
         );
     }
 
@@ -1648,6 +1653,7 @@ mod tests {
                 Stage::Mechanism,
                 Stage::Coverage,
                 Stage::Flakes,
+                Stage::Counts,
                 Stage::Budgets,
                 Stage::Mutation,
                 Stage::Sanitizers
