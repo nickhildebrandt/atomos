@@ -633,8 +633,10 @@ pub enum Check {
     /// is for: drops a martian source and TCP flags no stack sends, as the
     /// ruleset's early chain does; holds a client's DHCP messages to their
     /// budget per source and a flood of newcomers to theirs per port; lets
-    /// a frame with a VLAN tag and an ordinary one through -- and says what
-    /// a frame costs it.
+    /// a frame with a VLAN tag and an ordinary one through; lets an owner
+    /// whose address a flood borrowed through again within one of its
+    /// budget's intervals and a second time within two -- and says what a
+    /// frame costs it and when each owner was let through.
     IngressVerdicts,
     /// The XDP program the kernel runs on the port of `interface` -- the
     /// interface itself, or the one a VLAN's is on -- is the image's ingress
