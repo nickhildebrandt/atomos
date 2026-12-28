@@ -119,9 +119,56 @@ pub(crate) struct Raster {
     regions: Vec<usize>,
 }
 
+/// A row of a raster being made: its labels, appended to the raster's.
+#[derive(Debug)]
+pub(crate) struct Row<'a>(&'a mut Vec<u32>);
+
+impl Row<'_> {
+    /// The row's pixels from the left judged: black where `dark` holds
+    /// a luminance of `luminances` dark against its level in `levels`,
+    /// white otherwise -- as many as both give.
+    pub(crate) fn judge(
+        &mut self,
+        luminances: &[u8],
+        levels: &[u32],
+        dark: impl Fn(u8, u32) -> bool,
+    ) {
+        self.0
+            .extend(luminances.iter().zip(levels).map(|(luminance, level)| {
+                if dark(*luminance, *level) {
+                    Pixel::Black.label()
+                } else {
+                    Pixel::White.label()
+                }
+            }));
+    }
+}
+
 impl Raster {
+    /// A raster of `width` by `height` pixels, each row judged by `judged`,
+    /// shown the row's number: a pixel past what it judges of a row is
+    /// white, and what it judges past the row's width is not taken.
+    pub(crate) fn judged(
+        width: usize,
+        height: usize,
+        mut judged: impl FnMut(usize, &mut Row<'_>),
+    ) -> Self {
+        let mut labels = Vec::with_capacity(width.saturating_mul(height));
+        for y in 0..height {
+            judged(y, &mut Row(&mut labels));
+            labels.resize((y + 1) * width, Pixel::White.label());
+        }
+        Self {
+            width,
+            height,
+            labels,
+            regions: Vec::new(),
+        }
+    }
+
     /// A raster of `width` by `height` pixels, each black where `dark`
-    /// says so and white elsewhere.
+    /// says so and white elsewhere: a test's drawing.
+    #[cfg(test)]
     pub(crate) fn new(
         width: usize,
         height: usize,
@@ -406,6 +453,19 @@ mod tests {
         assert_eq!(raster.pixel(0, usize::MAX), Pixel::White);
         raster.set(0, 2, 3);
         assert_eq!(shown(&raster), ["##", "##"]);
+    }
+
+    /// Verifies: REQ-QR-4. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_row_judged_short_is_white_to_its_end_and_one_judged_long_is_cut() {
+        let luminances = [10, 200, 10, 200, 10];
+        let raster = Raster::judged(4, 3, |y, row| {
+            let length = [4, 2, 5][y];
+            row.judge(&luminances[..length], &[100; 5], |luminance, level| {
+                u32::from(luminance) < level
+            });
+        });
+        assert_eq!(shown(&raster), ["#.#.", "#...", "#.#."]);
     }
 
     /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition. Oracle: specification.
