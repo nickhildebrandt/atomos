@@ -5,32 +5,34 @@ type: explanation
 # Image projects and the atomos Management Plane
 
 A project is one of two kinds. An *image project* is laptops, desktops,
-kiosks or devices in the field, looked after by one administrator, who
-builds each version and pushes it to the machines or carries it to them on
-a stick. A *managed project* has machines that provide something to the
-others, or a team of administrators, and it runs one atomos Management
-Plane: the part of atomos that rolls versions out, keeps the project's
+kiosks or devices in the field, looked after by its administrators, who
+build each version and push it to the machines or carry it to them on a
+stick. A *managed project* has machines that provide something to the
+others, and it runs one atomos Management Plane: the part of atomos that rolls versions out, keeps the project's
 directory of persons and devices, issues its certificates and collects
 what its machines report. This page explains how atomos tells the two
-kinds apart, what the plane is, how a project writes where it runs, what
-its machine is held to, and how a very small team can stay an image
-project by sharing one key.
+kinds apart, what the plane is, how a project writes where it runs, and
+what its machine is held to.
 
 ## Two kinds of project
 
 atomos derives a project's kind from its files; nobody writes it. A
-project is managed as soon as one of these holds (Q-511, Q-515, Q-621):
+project is managed as soon as one of these holds (Q-511, Q-621):
 
 - **A machine serves a network to others.** A WireGuard access that
   devices reach the project through is a network served too.
 - **A machine offers a service.**
 - **A site link joins two of its machines.**
 - **A pool of a machine holds its site's backups.**
-- **The project has two administrators or more.** Each administrator the
-  project has admitted is one identity. A person who has only asked, with
-  `atomos admin init`, is none yet.
 
-Otherwise the project is an image project. The decisions name one more
+Otherwise the project is an image project. How many administrators it has
+is no reason: who is an administrator follows the project's groups, from
+atomos Identity where the plane runs it and from the project's file
+without it, several either way (the owner, 2026-12-27,
+D-20261227-1526-31). A team of administrators whose machines provide
+nothing to others is an image project, each person with an entry and a
+key of their own ([administrators and their
+rights](administrators-and-rights.md)). The decisions name one more
 reason, a cluster: "a cluster always has a plane" (Q-621). The
 configuration cannot write a cluster yet; the reason joins the list when
 the language can write one.
@@ -364,51 +366,6 @@ networks and the whole plane with a daily build. A machine smaller than
 the floor consumes the plane of another machine instead. The repository's
 `docs/requirements.md` lists the floor with every other requirement, in
 its section *What a machine is held to at least*.
-
-## The shared project key
-
-For a very small team, or a project that builds one image or a handful,
-the people may share one administrator identity instead of running a
-plane (Q-515, the owner's reconciliation of 2026-12-17). They share one
-entry of `administrators`: one key, which the list holds once, so the
-project counts one administrator. If nothing else makes it managed, it
-stays an image project. `atomos validate`'s refusal of a project that is
-managed by its administrators alone says so.
-
-What it costs, openly:
-
-- **No signature says who signed.** Every version is signed by the one
-  key, whoever of the people used it.
-- **No four eyes.** The velocity brake's approvals are one person's, and
-  `sole-owner-at-organisation-scale` stays a held finding where it
-  applies.
-- **The key is as safe as the least careful of its holders.**
-
-**Hand-over.** The key's private half and its passphrase reach a new
-person only by a channel the project trusts, never by mail or chat in
-the clear. The project's vault opens to that one key, so the new person
-holds what every other holder holds.
-
-**When a person leaves**, the shared identity is renewed with `atomos
-key rotate administrator`. It makes a new key, signed by the old one; the
-project file names the new key and keeps the old one only as the link
-that proves the chain. Every image built from then on carries the new key
-alone, so the old key signs nothing those machines take; a machine still
-running an image built before takes it until it runs a newer one. The
-vault is encrypted anew, to a new key of its own, and a copy of it kept
-with the old key opens nothing written after. The copy of the old key
-the person keeps is worthless to every machine on a newer image. Two
-things are left to the team:
-
-- `atomos key rotate administrator` makes the new key under the old key's
-  passphrase, which the person who left knows. No command changes a key's
-  passphrase yet, so the new key's file must never reach them.
-- What the vault held before the renewal is known to the person who
-  left. Change those secrets, as after removing any administrator.
-
-Where the team grows, or people leave often, give each person an
-identity of their own instead. Two identities make the project a managed
-one, with its plane.
 
 ## Caveats
 

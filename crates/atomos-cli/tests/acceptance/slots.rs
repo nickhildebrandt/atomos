@@ -48,8 +48,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{reported, tail};
 use super::building::{
     Starting, around, around_in, built_as, db_certificate, enrolled_firmware, installer_written,
-    listed_on, on_what_it_needs, output, plane_written, shipped, signed_as_built, signing_keys,
-    the_keys_of,
+    listed_on, on_what_it_needs, output, shipped, signed_as_built, signing_keys, the_keys_of,
 };
 use super::kept::vault_secret;
 use super::slotted::{FLIPPED, Fitted, Slotted};
@@ -650,11 +649,6 @@ fn version_built_braked(
                     ..*braking
                 },
             );
-            // The machine's file is the fixture's again: its plane's
-            // machine, handed over with the project, sleeps no more.
-            if braking.co_signer.is_some() {
-                plane_written(at, slotted.machine());
-            }
         } else {
             let declared = std::fs::read_to_string(&file).expect("the project");
             std::fs::write(
@@ -664,11 +658,6 @@ fn version_built_braked(
             .expect("the project, wired and braked");
             admitted(at.as_os_str());
             admitting(at, braking);
-            // With the co-signer, the project has two administrators: it is
-            // managed, and its plane runs on its one machine.
-            if braking.co_signer.is_some() {
-                plane_written(at, slotted.machine());
-            }
         }
     }
     if fitted.sealed {
@@ -677,6 +666,22 @@ fn version_built_braked(
             at,
             named.expect("the machine's file's name"),
             fixtures::SEALED_ACKNOWLEDGES,
+        );
+    }
+    // A burst of owners is the velocity brake's subject here: the tests'
+    // administrator, the co-signer and those granted, more than four
+    // holding `full` together, which the project acknowledges
+    // (`too-many-owners`).
+    let owners = 1 + usize::from(braking.co_signer.is_some()) + braking.granted;
+    if fitted.pushed && owners > atomos_config::project::administration::MOST_OWNERS {
+        let named = project.file_name().and_then(|name| name.to_str());
+        crate::common::administrator::acknowledging(
+            at,
+            named.expect("the machine's file's name"),
+            &[crate::common::administrator::Acknowledged {
+                warning: "too-many-owners",
+                because: "a test of the velocity brake grants a burst of owners",
+            }],
         );
     }
     // What its form raises, which its test builds anyway.
