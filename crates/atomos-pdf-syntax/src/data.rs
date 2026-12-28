@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `data` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md).
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/data.rs`; changed by atomos as the
+//! crate's `ATTRIBUTION.md` says file by file.
+//!
 //! A file's bytes, shared by every object read from them.
 
 use std::fmt::{Debug, Formatter};

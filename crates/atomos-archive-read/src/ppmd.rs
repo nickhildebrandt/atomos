@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From rar-reader 0.1.0, adopted and changed for atomos as decision 0339
-// records, which ported libarchive's archive_ppmd7.c, archive_ppmd7_private.h and archive_ppmd_private.h
-// (libarchive 3.8.11), whose headers read:
+// The headers of the libarchive files this module follows read:
 //
 //   Ppmd7.c -- PPMdH codec
 //   2010-03-12 : Igor Pavlov : Public domain
@@ -11,6 +9,12 @@
 // rar-reader's port is under its 2-clause BSD licence, Copyright (c) 2026
 // Josh Lambert; the notice is in this crate's ATTRIBUTION.md.
 
+//! Follows `rar-reader`: `src/ppmd7.rs`; `libarchive`:
+//! `libarchive/archive_ppmd7.c`, `libarchive/archive_ppmd7_private.h`,
+//! `libarchive/archive_ppmd_private.h`; a module of the crate rather than of
+//! `rar`, since 7z's PPMd is the same model, and every access to the model's
+//! memory checked.
+//!
 //! PPMd variant H with the range decoder RAR uses.
 //!
 //! The model lives in one byte array, as in the C code built for 64-bit targets: contexts,

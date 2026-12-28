@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s-sigv4`: `crates/s3s-sigv4/src/presigned_url.rs`; each refusal
+//! named, and the validity bounded to a week.
+//!
 //! A presigned URL's `SigV4` parameters, in its query: `X-Amz-Algorithm`,
 //! `X-Amz-Credential`, `X-Amz-Date`, `X-Amz-Expires`,
-//! `X-Amz-SignedHeaders` and `X-Amz-Signature`, each exactly once.
-//!
-//! Follows s3s-sigv4 0.17.0's `src/presigned_url.rs` and main 81dccd0's
-//! #906 (a validity bounded by the service): rewritten so that a parameter
-//! given twice is refused rather than one of its values taken, and the
-//! validity is read to `SigV4`'s own bound, a week, before anything else of
-//! the request is looked at.
+//! `X-Amz-SignedHeaders` and `X-Amz-Signature`, each exactly once, with
+//! the validity bounded as s3s pull request 906 bounds it: the validity is
+//! read to `SigV4`'s own bound, a week, and is never none, before anything
+//! else of the request is looked at; a parameter given twice, as in
+//! s3s-sigv4, is refused; and each refusal names the parameter it is
+//! about, where s3s-sigv4 answers one error for all.
 
 use crate::signature::canonical::{ALGORITHM, Query, SignedHeaders, Unlisted};
 use crate::signature::credential::{self, Credential};
@@ -183,7 +185,7 @@ mod tests {
     #[test]
     fn a_presigned_url_s_parameters_without_its_algorithm_are_refused() {
         // Partition: each other parameter alone, and all of them. Oracle:
-        // s3s main, which takes X-Amz-Signature as the mark of a presigned
+        // s3s, which takes X-Amz-Signature as the mark of a presigned
         // URL; S3 answers AuthorizationQueryParametersError.
         for text in [
             "X-Amz-Credential=a".to_owned(),

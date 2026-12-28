@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `lib.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the budget every decode draws on, the packed page with its reservation,
-// the globals decoded with a file and the code base's names are atomos's
-// own.
 
-//! The one decoder of JBIG2 (ITU-T T.88), adopted from hayro-jbig2 at
-//! upstream commit abc33a272 (ATTRIBUTION.md): the bilevel images of
-//! scanned pages that PDF's `JBIG2Decode` filter holds (ISO 32000-2
-//! section 7.4.7), and the files of T.88 Annex D.
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/lib.rs`; the budget every decode
+//! draws on, the packed page with its reservation, the globals decoded with a
+//! file and the code base's names are atomos's own.
+//!
+//! No product crate calls this crate yet: it is linked only through
+//! `atomos-pdf-image`, which no program but the fuzz targets links before
+//! roadmap M22.402 is done (its row in `ci/dependency-direction.tsv`), and the
+//! code that will call it is the PDF interpreter of roadmap M22.192.
+//!
+//! The one decoder of JBIG2 (ITU-T T.88), adopted from hayro-jbig2
+//! (ATTRIBUTION.md): the bilevel images of scanned pages that PDF's
+//! `JBIG2Decode` filter holds (ISO 32000-2 section 7.4.7), and the files
+//! of T.88 Annex D.
 //!
 //! - [`Globals`]: the segments a PDF stream's `/JBIG2Globals` holds,
 //!   decoded once and shared by the pages that refer to them.

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/cid_queue.rs, under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Changed for atomos as decision 0382 records: every test
-// names what it verifies.
 
+//! Follows `quinn-proto`: `src/cid_queue.rs`; each test renamed for what it
+//! verifies.
+//!
 //! The tests of the window of the peer's connection IDs: IDs handed out in
 //! order, gaps retired as the window moves past them, its ring wrapping,
 //! and the IDs it refuses.

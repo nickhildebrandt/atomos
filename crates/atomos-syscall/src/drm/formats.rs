@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, written from the kernel's UAPI header `drm/drm_mode.h`
-// (`struct drm_format_modifier_blob`, `struct drm_format_modifier`) and
-// its documentation of a plane's `IN_FORMATS` property (Linux 6.12).
 
+//! atomos's own.
+//!
+//! Written from the kernel's UAPI header `drm/drm_mode.h`
+//! (`struct drm_format_modifier_blob`, `struct drm_format_modifier`) and
+//! its documentation of a plane's `IN_FORMATS` property (Linux 6.12).
+//!
 //! The formats a plane scans out, each with the modifiers -- tilings and
 //! compressions -- it scans it out in: the blob of a plane's `IN_FORMATS`
 //! property read. What a compositor offers its clients for direct

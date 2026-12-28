@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/wavelet.rs` at upstream commit abc33a272
-// by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the reduction chosen exactly, the metamorphic
-// relation with the forward transform, the bytes of a reduced decode and
-// the trace lines are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/wavelet.rs`; the reduction
+//! chosen exactly, the metamorphic relation with the forward transform, the
+//! bytes of a reduced decode and the trace lines are atomos's own.
+//!
 //! Decoding at a reduced resolution (T.800 B.5 and F.3): upstream's
 //! reduced pictures as references, the choice of the reduction as the
 //! settings document it, and the relation the standard gives between a

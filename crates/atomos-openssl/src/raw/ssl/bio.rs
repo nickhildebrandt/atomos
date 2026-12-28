@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/ssl/bio.rs`; the stream's end answered to
+//! `BIO_CTRL_EOF`.
+//!
 //! The BIO a TLS session reads and writes through: a `BIO_METHOD` whose
 //! callbacks call a Rust stream (`Read + Write`), so that OpenSSL's record
 //! layer speaks over any stream -- a socket, a socket with deadlines, a

@@ -135,7 +135,7 @@ fn the_handler_qpdf_names_is_the_one_atomos_refuses_by() {
 }
 
 /// Verifies: REQ-PDF-2. Technique: differential testing (three damaged
-/// files of strand C). Oracle: reference implementation (where qpdf
+/// files of the pdf.js test suite). Oracle: reference implementation (where qpdf
 /// rebuilds the table and finds no page tree, the syntax rebuilds it and
 /// finds no page; where qpdf finds no trailer, the syntax finds no
 /// catalogue).

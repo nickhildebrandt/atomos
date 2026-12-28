@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Follows ntp-proto 1.9.0's src/source.rs by the ntpd-rs contributors
-// (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT
-// (ATTRIBUTION.md).
 
+//! Follows `ntp-proto`: `src/source.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! A source: an NTS server asked at its poll interval ([`NtpSource`]), or
 //! the hypervisor's clock read directly ([`OneWaySource`]). Neither has a
 //! socket or a clock of its own: the caller sends what a source says to,

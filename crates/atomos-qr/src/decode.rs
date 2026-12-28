@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rqrr 0.11.0's `decode` by WanzenBug, under the MIT licence, and
-// quirc's `quirc_decode` by Daniel Beer, under the ISC licence, whose
-// notices are in this crate's ATTRIBUTION.md: the steps and the mirror
-// image tried after the symbol are theirs; the version information asked
-// where both fail is atomos's own.
 
+//! Follows `quirc`: `lib/decode.c`; `rqrr`: `src/decode.rs`; the version
+//! information asked where both the symbol and its mirror image fail is
+//! atomos's own.
+//!
 //! A symbol's matrix read: its format, its codewords, corrected, and its
 //! segments; and its mirror image where the symbol itself does not read.
 

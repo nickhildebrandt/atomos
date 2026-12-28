@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The pre-filter's steps, each a rule of its decision table, and its
 //! budgets at their boundaries.
 

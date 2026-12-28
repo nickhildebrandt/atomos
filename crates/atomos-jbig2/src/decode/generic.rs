@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `decode/generic.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the contexts and the MMR rows held to the budget, the
-// fuel of every row, MMR through atomos-ccitt, the checked adaptive
-// pixels and the code base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/decode/generic.rs`; the contexts and
+//! the MMR rows held to the budget, the fuel of every row, MMR through
+//! atomos-ccitt, the checked adaptive pixels and the code base's names are
+//! atomos's own.
+//!
 //! Generic region decoding (T.88 section 6.2) and the generic region
 //! segment (section 7.4.6).
 //!

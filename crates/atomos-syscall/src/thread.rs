@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `thread` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/thread/id.rs`, `src/thread/libcap.rs`,
+//! `src/thread/prctl.rs`, `src/thread/sched.rs`; changed by atomos as the
+//! crate's `ATTRIBUTION.md` says file by file.
+//!
 //! The calling thread: its ID, the namespaces it leaves, its capabilities
 //! and their bounding set, its `no_new_privs` bit, its name and its groups.
 //! `unshare` and its flags are atomos-syscall-process's, beneath this crate,

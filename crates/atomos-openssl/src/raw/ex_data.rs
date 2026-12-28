@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/ex_data.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! The slots of an OpenSSL object's "extra data": a pointer OpenSSL keeps
 //! for each object of a class (`CRYPTO_EX_DATA`), under an index the
 //! program asked for once (`CRYPTO_get_ex_new_index`), through which a

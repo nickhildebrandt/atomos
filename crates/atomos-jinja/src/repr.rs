@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Text as Python's `repr()` writes it: how Jinja2 prints text inside a list
 //! or a table, and what `%r` writes -- and `%a`, Python's `ascii()`.
 

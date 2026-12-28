@@ -434,9 +434,10 @@ const NOT_PORTED: &[(&str, &str)] = &[
     ),
 ];
 
-/// Every input of `MiniJinja`'s tests at the commit 0030's reading followed
-/// is listed once, ported as the one case that names it or named a reason
-/// it is not: a list 06-originmanifest's watch reads again at each release.
+/// Every input of `MiniJinja`'s tests at the commit the crate follows is
+/// listed once, ported as the one case that names it or named a reason it
+/// is not: a list the upstream watch (roadmap M3.88) reads again at each
+/// change upstream.
 ///
 /// Verifies: REQ-TEMPLATE-8. Technique: partition. Oracle: specification.
 #[test]

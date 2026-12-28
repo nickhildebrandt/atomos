@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/tile_parts.rs` at upstream commit
-// abc33a272 by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR
-// MIT (ATTRIBUTION.md); the names as sentences and the trace lines are
-// atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/tile_parts.rs`; the names as
+//! sentences and the trace lines are atomos's own.
+//!
 //! Tile-parts, each stream against upstream's reference picture: a tile
 //! split by resolution, layer and component, tile-parts interleaved,
 //! `TNsot` and `Psot` of zero or wrong, and codestreams that end early, late

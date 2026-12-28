@@ -13,8 +13,8 @@
 //! fuzzer builds a program from nothing: archreview-r73 strand Q2 measured
 //! 39 % more edges in the same 270 seconds with four program seeds.
 //!
-//! Each seed's program is named by its source: the programs of strand C's
-//! fixtures, decoded by the engine itself, or the programs the tests write
+//! Each seed's program is named by its source: the programs of pdf.js's
+//! test files (`fixtures/pdfjs-fonts/`), decoded by the engine itself, or the programs the tests write
 //! (`common/sfnt.rs`, `common/cff.rs`).
 
 mod common;
@@ -144,7 +144,7 @@ fn seeds() -> Vec<Seed> {
             selector: FONT_FILE2,
             dictionary: TYPE0,
             program: embedded_program(
-                include_bytes!("fixtures/strand-c/issue11131_reduced.pdf"),
+                include_bytes!("fixtures/pdfjs-fonts/issue11131_reduced.pdf"),
                 "C2_0",
             ),
         },
@@ -152,7 +152,7 @@ fn seeds() -> Vec<Seed> {
             file: "true-type-loca-format-undefined",
             selector: FONT_FILE2,
             dictionary: TRUE_TYPE,
-            program: embedded_program(include_bytes!("fixtures/strand-c/issue2537r.pdf"), "F1"),
+            program: embedded_program(include_bytes!("fixtures/pdfjs-fonts/issue2537r.pdf"), "F1"),
         },
         Seed {
             file: "true-type-loca-descending",

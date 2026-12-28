@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/streams/send.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/streams/send.rs`; a write taking a
+//! slice in place of chunk sources, `stopped` and `priority` gone,
+//! `WriteError` and `FinishError` named `Unwritten` and `Unfinished`.
+//!
 //! The send half of a stream: the data written to it, its flow-control
 //! limit, and its states from open to finished or reset (RFC 9000 section
 //! 3.1).

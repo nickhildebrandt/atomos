@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/palette.rs` and `tests/errors.rs` at
-// upstream commit abc33a272 by Laurenz Stampfl and the hayro authors,
-// under Apache-2.0 OR MIT (ATTRIBUTION.md); the names as sentences, the
-// header of an image whose indices stay unresolved and the trace lines
-// are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/palette.rs`,
+//! `hayro-jpeg2000/tests/errors.rs`; the names as sentences, the header of an
+//! image whose indices stay unresolved and the trace lines are atomos's own.
+//!
 //! Palettes (T.800 I.5.3.4 and I.5.3.5), each against upstream's
 //! reference picture: resolved, tiled, small, of four-bit entries, with
 //! indices past its end, a channel definition, signed indices and a

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/outline.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); shared between threads (`Arc`), the synthesis of a
-// substitute and without the font data upstream hands its SVG and PDF
-// writers.
 
+//! Follows `hayro-font`: `hayro-font/src/outline.rs`; sharing between threads
+//! (`Arc`), the synthesis of a substitute and the absence of the font data
+//! upstream hands its SVG and PDF writers are atomos's own.
+//!
 //! The fonts whose glyphs are outlines -- Type 1, TrueType and composite
 //! -- behind one interface.
 

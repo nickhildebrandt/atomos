@@ -5,6 +5,8 @@
 // atomos-s3-generator's ATTRIBUTION.md. Never edited by hand:
 // ci/generated.tsv names the command that writes it.
 
+//! atomos's own.
+//!
 //! Each served operation's input members as AWS's Smithy model of S3 binds them to a
 //! request, each read or refused.
 

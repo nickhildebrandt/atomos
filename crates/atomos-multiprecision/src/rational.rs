@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//
-// From rug 1.28.1 (src/rational/big.rs, src/rational/arith.rs),
-// by Trevor Spiteri, under the LGPL-3.0-or-later, conveyed under the
-// GPL-3.0-or-later as section 7 of the GPL lets; the notice is in this
-// crate's ATTRIBUTION.md; changed for atomos as decision 0131 records.
 
+//! Follows `rug`: `src/rational/arith.rs`, `src/rational/big.rs`; a zero
+//! divisor is refused before GMP is called, as decision 0131 records.
+//!
 //! Exact fractions, GMP's `mpq_t`, always in their lowest terms with a
 //! positive denominator: their arithmetic is the four operators, and a
 //! division by zero, a zero denominator or the reciprocal of zero a panic,
