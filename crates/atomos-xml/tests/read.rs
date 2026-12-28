@@ -5,7 +5,8 @@
 
 use atomos_text_location::Location;
 use atomos_xml::{
-    Bounds, Element, Error, Invalid, LONGEST_NAMESPACE, Spaces, escaped, holds, read,
+    Bounds, Construct, Element, Error, Invalid, LONGEST_NAMESPACE, Malformed, Spaces, escaped,
+    holds, read,
 };
 use proptest::prelude::*;
 
@@ -321,7 +322,7 @@ fn what_is_no_single_well_formed_element_is_refused_and_said() {
     assert!(matches!(refused(b"<a/>\n<b/>", (2, 1)), Invalid::Roots));
     assert!(matches!(
         refused(b"<a>&#0;</a>", (1, 4)),
-        Invalid::Syntax(_)
+        Invalid::Character
     ));
     // An attribute that is no attribute: its start tag.
     assert!(matches!(refused(b"<a v/>", (1, 1)), Invalid::Syntax(_)));
@@ -767,21 +768,30 @@ fn a_document_type_is_read_by_its_external_identifier_alone_and_only_the_one_tak
         refused_declared(&format!("{POLKIT}\n  <busconfig/>"), "policyconfig", (2, 3)),
         Invalid::Rooted { .. }
     ));
+    // The type names the root element as written, its prefix too.
+    assert!(declared("<!DOCTYPE p:a><p:a xmlns:p='urn:p'/>", "p:a").is_ok());
+    assert!(matches!(
+        refused_declared("<!DOCTYPE a><p:a xmlns:p='urn:p'/>", "a", (1, 13)),
+        Invalid::Rooted { declared, found } if declared == "a" && found == "p:a"
+    ));
     // No declaration names no type: any root element reads.
     assert!(declared("<busconfig/>", "policyconfig").is_ok());
-    // Twice, and after the root element.
-    for text in [
-        format!("{POLKIT}{POLKIT}<policyconfig/>"),
-        format!("<policyconfig>{POLKIT}</policyconfig>"),
-        format!("<policyconfig/>{POLKIT}"),
+    // Twice, inside and after the root element: no XML (production 22, the
+    // prolog), though the type is the one taken, at the second declaration.
+    let second = u64::try_from(POLKIT.len()).unwrap_or(u64::MAX) + 1;
+    let inside = u64::try_from("<policyconfig>".len()).unwrap_or(u64::MAX) + 1;
+    let after_root = u64::try_from("<policyconfig/>".len()).unwrap_or(u64::MAX) + 1;
+    for (text, column) in [
+        (format!("{POLKIT}{POLKIT}<policyconfig/>"), second),
+        (format!("<policyconfig>{POLKIT}</policyconfig>"), inside),
+        (format!("<policyconfig/>{POLKIT}"), after_root),
     ] {
-        let error = declared(&text, "policyconfig")
-            .err()
-            .unwrap_or_else(|| panic!("{text} was read"));
         assert!(
-            matches!(error.why, Invalid::Declared | Invalid::Syntax(_)),
-            "{text}: {}",
-            atomos_error::said(&error)
+            matches!(
+                refused_declared(&text, "policyconfig", (1, column)),
+                Invalid::Syntax(Malformed::Written(Construct::DocumentType))
+            ),
+            "{text}"
         );
     }
     // The reader that takes none refuses the declaration it would take.
@@ -811,4 +821,167 @@ fn a_document_type_is_read_by_its_external_identifier_alone_and_only_the_one_tak
         .to_string(),
         "the document declares the document type `a` and its root element is `b`"
     );
+}
+
+/// Verifies: every refusal of XML's productions says what it refuses, by
+/// the construct it breaks. Technique: one case per kind and construct.
+/// Oracle: the sentences written here.
+#[test]
+fn every_malformation_says_its_construct_and_what_breaks_it() {
+    let constructs = [
+        (Construct::StartTag, "a start tag"),
+        (Construct::EndTag, "an end tag"),
+        (Construct::Comment, "a comment"),
+        (Construct::Section, "a CDATA section"),
+        (Construct::Instruction, "a processing instruction"),
+        (Construct::Declaration, "the XML declaration"),
+        (Construct::DocumentType, "a document type declaration"),
+        (Construct::Reference, "a reference"),
+    ];
+    for (construct, named) in constructs {
+        assert_eq!(
+            Malformed::Unclosed(construct).to_string(),
+            format!("{named} is not closed before the document ends")
+        );
+        assert_eq!(
+            Malformed::Written(construct).to_string(),
+            format!("{named} is not written as XML writes one")
+        );
+    }
+    let said = [
+        (
+            Malformed::Mismatched {
+                expected: "b".to_owned(),
+                found: "a".to_owned(),
+            },
+            "the end tag `</a>` stands where `</b>` is expected",
+        ),
+        (
+            Malformed::Unopened("a".to_owned()),
+            "the end tag `</a>` closes no element",
+        ),
+        (Malformed::Angle, "an attribute's value holds a `<`"),
+        (
+            Malformed::Section,
+            "the text holds `]]>`, which only ends a CDATA section",
+        ),
+        (
+            Malformed::Markup,
+            "a `<!` begins no comment, CDATA section or document type declaration",
+        ),
+        (
+            Malformed::Target("XML".to_owned()),
+            "a processing instruction's target is `XML`, which XML reserves or forbids",
+        ),
+        (
+            Malformed::Qualified("a:b:c".to_owned()),
+            "`a:b:c` is no qualified name: a prefix and a local name, each a name without a colon, joined by one colon",
+        ),
+    ];
+    for (malformed, text) in said {
+        assert_eq!(malformed.to_string(), text);
+    }
+    assert_eq!(
+        Invalid::Reserved("xmlns:xml".to_owned()).to_string(),
+        "the document uses `xmlns:xml` as Namespaces in XML forbids"
+    );
+}
+
+/// Verifies: XML 1.0's productions and Namespaces in XML 1.0's
+/// constraints, each refused at its place by the whole reader. Technique:
+/// one document per rule. Oracle: the specifications' productions and
+/// constraints, the place counted by hand.
+#[test]
+fn what_xml_and_its_namespaces_forbid_is_refused_where_it_stands() {
+    let syntax = |document: &[u8], at| matches!(refused(document, at), Invalid::Syntax(_));
+    for (document, at) in [
+        (b"<a b='1'c='2'/>" as &[u8], (1, 1)),
+        (b"<a b='<'/>", (1, 1)),
+        (b"<a>]]></a>", (1, 4)),
+        (b"<a></a b='1'>", (1, 4)),
+        (b"<1a/>", (1, 1)),
+        (b"<a><?XmL x?></a>", (1, 4)),
+        (b"<:a/>", (1, 1)),
+        (b"<a:b:c xmlns:a='urn:a'/>", (1, 1)),
+        (b"<a b:='1'/>", (1, 1)),
+        (b"<!ELEMENT a ANY><a/>", (1, 1)),
+        (b"<a>&#xD800;</a>", (1, 4)),
+        (b"</a>", (1, 1)),
+        (b"<a/>\n</a>", (2, 1)),
+    ] {
+        let refusal = refused(document, at);
+        assert!(
+            matches!(refusal, Invalid::Syntax(_) | Invalid::Character),
+            "{}: {refusal:?}",
+            String::from_utf8_lossy(document)
+        );
+    }
+    assert!(syntax(b"<a><!-- x", (1, 4)));
+    for (document, name) in [
+        (&b"<a xmlns:xmlns='urn:a'/>"[..], "xmlns:xmlns"),
+        (b"<a xmlns:xml='urn:a'/>", "xmlns:xml"),
+        (
+            b"<a xmlns:p='http://www.w3.org/XML/1998/namespace'/>",
+            "xmlns:p",
+        ),
+        (b"<a xmlns='http://www.w3.org/2000/xmlns/'/>", "xmlns"),
+        (b"<a xmlns:p=''/>", "xmlns:p"),
+        (b"<xmlns:a/>", "xmlns:"),
+    ] {
+        assert!(
+            matches!(refused(document, (1, 1)), Invalid::Reserved(found) if found == name),
+            "{}",
+            String::from_utf8_lossy(document)
+        );
+    }
+    // A declaration's namespace is its value, references resolved; the
+    // default one taken away is no namespace.
+    let read = root("<a xmlns='urn:&#100;efault'><b xmlns=''/></a>");
+    assert!(read.is(Space::Default, "a"));
+    assert!(read.children[0].is(Space::None, "b"));
+    assert!(matches!(
+        refused(b"<a xmlns:p='&x;'/>", (1, 1)),
+        Invalid::Entity(name) if name == "x"
+    ));
+    assert!(matches!(
+        refused(b"<a xmlns:p='\x01'/>", (1, 1)),
+        Invalid::Character
+    ));
+    // The prefix `xml` needs no declaration, and may be declared as itself.
+    let xml = root("<a xmlns:xml='http://www.w3.org/XML/1998/namespace' xml:lang='en'/>");
+    assert_eq!(xml.attributes[0].space, Space::Xml);
+}
+
+/// Verifies: a document type declared and read by its name, with the
+/// characters XML holds and a version of XML's declaration in its order.
+/// Technique: partition. Oracle: XML 1.0 section 2.8.
+#[test]
+fn a_declared_document_holds_only_what_xml_holds_and_declares_in_order() {
+    assert!(matches!(
+        refused_declared("<!DOCTYPE a SYSTEM '\u{1}'><a/>", "a", (1, 1)),
+        Invalid::Character
+    ));
+    assert!(matches!(
+        refused_declared("<!DOCTYPE a SYSTEM><a/>", "a", (1, 1)),
+        Invalid::Syntax(_)
+    ));
+    assert!(matches!(
+        refused(
+            b"<?xml version='1.0' standalone='yes' encoding='UTF-8'?><a/>",
+            (1, 1)
+        ),
+        Invalid::Syntax(_)
+    ));
+    assert_eq!(
+        root("<?xml version='1.0' encoding='UTF-8' standalone='no'?><a/>").name,
+        "a"
+    );
+    assert!(matches!(
+        refused(b"<a><?p \x01?></a>", (1, 4)),
+        Invalid::Character
+    ));
+    assert!(matches!(
+        refused(b"<a>\n<![CDATA[x</a>", (2, 1)),
+        Invalid::Syntax(_)
+    ));
 }

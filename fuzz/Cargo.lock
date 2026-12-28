@@ -3060,7 +3060,7 @@ name = "atomos-xml"
 version = "0.1.0"
 dependencies = [
  "atomos-text-location",
- "quick-xml",
+ "memchr",
  "thiserror",
 ]
 
