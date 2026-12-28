@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_roadmap::Debt;
 use proptest::prelude::*;
 
 use super::class::{Characteristic, Integrity, Requirement};
@@ -13,7 +14,6 @@ use super::{
     Decision, Entry, Facts, Left, Records, Refusal, Subject, Unread, entries, judged, leaves_out,
     left, read, skips,
 };
-use crate::lists::debt::Debt;
 use crate::lists::identity::{Target, TargetKind, TestIdentity};
 use crate::{Day, Tree};
 
@@ -205,7 +205,7 @@ fn entry(line: usize, kind: &str, name: &str, decision: &str, until: &str, row: 
         subject: Subject::of(kind, name).expect("a name"),
         decision: Decision::of(decision).expect("a decision"),
         debt: Debt {
-            until: day(until),
+            until: day(until).date(),
             row: row.to_owned(),
             granted: None,
         },
@@ -565,7 +565,7 @@ fn the_reader_types_every_row_and_refuses_each_malformed_column() {
     assert_eq!(entries[0].subject.to_string(), "a/lib/a/old::kept");
     assert_eq!(entries[0].subject.kind(), "test");
     assert_eq!(entries[0].decision.id(), "D-20261224-0210");
-    assert_eq!(entries[0].debt.until, day("2027-01-07"));
+    assert_eq!(entries[0].debt.until, day("2027-01-07").date());
     assert_eq!(entries[0].debt.row, "M0.1");
     assert_eq!(entries[0].debt.granted, None);
     assert_eq!(entries[0].why, "the owner took the old path away");

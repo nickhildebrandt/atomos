@@ -28,6 +28,10 @@ atomos-machine-ledger = { workspace = true }
 # A plan's steps are the module kit's declared migrations, its generations
 # and its limits those of decision 0051 (roadmap M16.1).
 atomos-modulekit = { workspace = true }
+# A text of the project's in the plan's one text, written in the one escape
+# of a table's column, as the declarations' canonical form writes one
+# (roadmap M0.296).
+atomos-tsv = { workspace = true }
 # A refusal said as every error of atomos is.
 thiserror = { workspace = true }
 

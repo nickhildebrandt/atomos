@@ -14,14 +14,32 @@
 //! [`crate::answer`]'s business, so a kind this daemon has never heard of
 //! arrives intact and is *reported* rather than dropped.
 
+use std::borrow::Cow;
+
 use atomos_test_world::steps::STEPS;
 
-/// One field, with the escapes taken back out, as the build escaped it.
+/// The fields of `line`, a tab between two, each read by [`field`].
 ///
-/// A backslash before anything else is left as it is, both characters of it: a
-/// field that arrived with an escape this side has never heard of is a field
-/// somebody should see, not one to quietly change.
-pub(crate) use atomos_test_world::unescape;
+/// # Errors
+///
+/// The first field whose escape is none of the four, said with it.
+pub(crate) fn fields(line: &str) -> Result<Vec<String>, String> {
+    line.split('\t').map(field).collect()
+}
+
+/// One field with the one escape of a table's column undone
+/// (`atomos_tsv::unescape`), as the build escaped it.
+///
+/// # Errors
+///
+/// An escape none of the four, said with the field: a field that arrived
+/// with an escape this side has never heard of is a field somebody should
+/// see, not one to quietly change or pass over.
+pub(crate) fn field(written: &str) -> Result<String, String> {
+    atomos_tsv::unescape(written)
+        .map(Cow::into_owned)
+        .map_err(|unknown| format!("{written:?} {}", atomos_error::said(&unknown)))
+}
 
 /// One claim, as far as reading it goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,7 +149,7 @@ pub(crate) fn read(contents: &str) -> (Vec<Claim>, Vec<Unreadable>) {
 
 /// One line.
 fn one(line: &str) -> Result<Claim, String> {
-    let fields: Vec<String> = line.split('\t').map(unescape).collect();
+    let fields = fields(line)?;
     let [id, level, origin, kind, rest @ ..] = &fields[..] else {
         return Err(format!(
             "{} field(s); a claim is an id, a level, an origin, a kind and what the kind needs",
@@ -164,7 +182,7 @@ pub(crate) fn by_id<'a>(claims: &'a [Claim], id: &str) -> Option<&'a Claim> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Claim, leave_out, read};
+    use super::{Claim, Unreadable, leave_out, read};
 
     #[test]
     fn a_test_s_steps_and_each_step_are_left_to_the_run_and_every_other_claim_to_a_round() {
@@ -275,10 +293,21 @@ mod tests {
     }
 
     #[test]
-    fn an_escape_this_side_has_never_heard_of_arrives_as_it_was_written() {
-        // Quietly turning `\q` into `q` would be this daemon editing a claim.
-        let (claims, _) = read("i\t2\tf:-\tfile-equals\t/etc/x\ta\\qb");
-        assert_eq!(claims[0].fields[1], "a\\qb");
+    fn an_escape_this_side_has_never_heard_of_makes_the_claim_unreadable_with_it() {
+        // Quietly turning `\q` into `q` would be this daemon editing a claim,
+        // and keeping both characters would be guessing what the build meant.
+        let (claims, unreadable) = read("i\t2\tf:-\tfile-equals\t/etc/x\ta\\qb");
+        assert_eq!(claims, []);
+        assert_eq!(
+            unreadable,
+            [Unreadable {
+                line: 1,
+                why: format!(
+                    "\"a\\\\qb\" {}",
+                    atomos_tsv::unescape("a\\qb").expect_err("no such escape")
+                ),
+            }]
+        );
     }
 
     #[test]
@@ -330,7 +359,7 @@ mod tests {
         /// says: a backslash, a tab, a newline and a carriage return escaped,
         /// and nothing else.
         fn written(field: &str) -> String {
-            atomos_test_world::escape(field)
+            atomos_tsv::escape(field).into_owned()
         }
 
         /// A field: anything at all, or often the characters a line is made of.
