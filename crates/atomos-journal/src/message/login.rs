@@ -108,20 +108,6 @@ messages! {
         finding: None,
     };
 
-    /// A connection is answered, said at the level of a trace.
-    LOGIN_CONNECTION_ANSWERED = Message {
-        id: 0x5cef_4821_8fa3_4d24_ba25_8cc7_e506_d901,
-        name: "login-connection-answered",
-        subject: "A connection to the login daemon is answered",
-        explanation: "The greeter, a lock screen or root connected to the login \
-                      daemon, was judged as the entry's caller says, and is \
-                      answered. Said once a connection at debug priority, as \
-                      the connections not answered are said: a trace of who \
-                      asks the daemon.",
-        remedy: "Nothing: the entry records a connection answered.",
-        finding: None,
-    };
-
     /// A connection was refused, every place being taken.
     LOGIN_CONNECTIONS_FULL = Message {
         id: 0xcd5c_b92b_47e4_494d_9a47_97ae_f6ca_9b10,

@@ -98,6 +98,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_ABSENT, NETWORK_MANAGER_BARRIER_UNACKNOWLEDGED, NETWORK_MANAGER_CARD_CAME,
@@ -365,9 +366,11 @@ pub fn say(
     fields: &[(FieldName, String)],
 ) {
     let text = text.to_string();
-    let fields: Vec<(FieldName, &str)> = fields
+    // Each a name of the plan, a number or a word of a closed set: nothing
+    // of a person's (decision 0352).
+    let fields: Vec<Field> = fields
         .iter()
-        .map(|(name, value)| (name.clone(), value.as_str()))
+        .map(|(name, value)| Field::new(name.clone(), &Technical(value)))
         .collect();
     // A journal that cannot be written to has nobody to tell.
     journal.record(&Entry::new(priority, message, &text).with(&fields));

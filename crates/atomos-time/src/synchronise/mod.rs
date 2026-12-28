@@ -40,6 +40,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_cryptography::tls::{Dates, NtsClient, Validity};
 use atomos_error::said;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
@@ -1109,7 +1110,7 @@ fn said_of_server(
     text: impl fmt::Display,
 ) {
     let text = text.to_string();
-    let fields = [(TIME_SERVER, server)];
+    let fields = [Field::new(TIME_SERVER, &Technical(server))];
     journal.record(&Entry::new(priority, message, &text).with(&fields));
 }
 

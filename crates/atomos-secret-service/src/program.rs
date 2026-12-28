@@ -63,7 +63,7 @@ use atomos_dbus::value::Value;
 use atomos_directories::{Base, Directories};
 use atomos_error::said;
 use atomos_event_loop::{Generic, LoopHandle, PostAction, RegistrationToken};
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::Entry;
 use atomos_journal::message::secret_service::{
     SECRET_SERVICE_CHANGE_UNDONE, SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED,
     SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED, SECRET_SERVICE_SERVING,
@@ -277,14 +277,9 @@ fn said_of(outcome: &Outcome, journal: &mut dyn Journal) {
         journal.say(Priority::Error, &SECRET_SERVICE_CHANGE_UNDONE, failed);
     }
     for audit in &outcome.said {
-        let fields: Vec<(FieldName, &str)> = audit
-            .fields
-            .iter()
-            .map(|(name, value)| (name.clone(), value.as_str()))
-            .collect();
         journal.record(
             &Entry::new(Priority::Info, audit.message, &audit.text)
-                .with(&fields)
+                .with(&audit.fields)
                 .audited(),
         );
     }

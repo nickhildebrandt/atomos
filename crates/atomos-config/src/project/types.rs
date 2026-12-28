@@ -1472,6 +1472,10 @@ pub struct ImageFile {
     /// Remote access by SSH.
     #[serde(default)]
     pub ssh: Option<crate::schema::Ssh>,
+    /// The components whose detail the image raises, and until when
+    /// (decision 0352).
+    #[serde(default)]
+    pub diagnostics: Option<Spanned<crate::schema::diagnostics::Diagnostics>>,
     /// The instance's domain kept pointing at the machine (Q-135).
     #[serde(default)]
     pub dyndns: Option<crate::schema::dyndns::Dyndns>,
@@ -1544,6 +1548,7 @@ impl Described for ImageFile {
             kiosk,
             desktop,
             ssh,
+            diagnostics,
             dyndns,
             postgres,
             services,
@@ -1575,6 +1580,7 @@ impl Described for ImageFile {
                 kiosk,
                 desktop,
                 ssh,
+                diagnostics,
                 dyndns,
                 postgres,
                 services,
@@ -1606,6 +1612,7 @@ impl Described for ImageFile {
                 Some(kiosk),
                 Some(desktop),
                 Some(ssh),
+                Some(diagnostics),
                 Some(dyndns),
                 Some(postgres),
                 Some(services),
@@ -1621,6 +1628,7 @@ impl Described for ImageFile {
             None => (
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None,
             ),
         };
         &Block {
@@ -1776,6 +1784,17 @@ impl Described for ImageFile {
                     Kind::Feature,
                     Absence::Nothing("none, and SSH off"),
                     "Remote access by SSH.",
+                ),
+                Field::of(
+                    diagnostics,
+                    "diagnostics",
+                    Kind::Feature,
+                    Absence::Nothing(
+                        "none: nothing debugs, the standard (CONTRIBUTING §12d, decision 0352): \
+                         every program says what somebody needs the morning after",
+                    ),
+                    "The components whose detail the image raises, and until when (decision \
+                     0352).",
                 ),
                 Field::of(
                     dyndns,

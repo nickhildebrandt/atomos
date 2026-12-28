@@ -42,6 +42,10 @@ exit: 0
 │                                               evidence, and the project's                        │
 │                                               `retention.security_evidence` says 90 days, line   │
 │                                               19 of its file                                     │
+│ detail       normal: every program says what  nothing debugs by default, the standard            │
+│              somebody needs the morning       (CONTRIBUTING §12d): debug detail is personal      │
+│              after, and none debugs           detail, written for a search in the image file's   │
+│                                               `diagnostics`                                      │
 │ proprietary  both vendors' processor          the project's `proprietary: true`, line 17 of its  │
 │              microcode, loaded early; the     file                                               │
 │              general firmware                                                                    │
