@@ -1,0 +1,13 @@
+# How far atomos's colour transforms lay from lcms2's in the picture lab's
+# run (roadmap M22.685), per depth, intent and source profile, in code
+# values: read by atomos_picture_lab::deviation.
+# kind: data
+# columns:	engine	version	reference	reference_version	depth	intent	source	picture	samples	max	mean	differing	over_one
+moxcms	0.9.3	lcms2	2.20	8	perceptual	p3	derived/A-24mp.png	72000000	1	0.019560	1408345	0
+moxcms	0.9.3	lcms2	2.20	8	perceptual	adobergb	derived/A-24mp.png	72000000	1	0.039002	2808162	0
+moxcms	0.9.3	lcms2	2.20	8	relative	p3	derived/A-24mp.png	72000000	1	0.019560	1408345	0
+moxcms	0.9.3	lcms2	2.20	8	relative	adobergb	derived/A-24mp.png	72000000	1	0.039002	2808162	0
+moxcms	0.9.3	lcms2	2.20	16	perceptual	p3	derived/A-24mp.png	72000000	1445	1.929138	57758514	25912875
+moxcms	0.9.3	lcms2	2.20	16	perceptual	adobergb	derived/A-24mp.png	72000000	1721	4.065939	64070010	33545524
+moxcms	0.9.3	lcms2	2.20	16	relative	p3	derived/A-24mp.png	72000000	1445	1.929138	57758514	25912875
+moxcms	0.9.3	lcms2	2.20	16	relative	adobergb	derived/A-24mp.png	72000000	1721	4.065939	64070010	33545524
