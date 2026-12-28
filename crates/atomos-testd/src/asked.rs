@@ -6,9 +6,11 @@
 //! everything else: a round of every claim again, the breaking run, one claim
 //! broken or mended, one claim asked. What it is for is the machine after
 //! something was done to it, and two machines taking turns: the prober asks
-//! what the machine broke.
+//! what the machine broke. A start whose round is deferred reads it first,
+//! until it asks that round: the machine's claims asked once another machine
+//! that answers for some of them stands ([`deferred`]).
 
-use std::io::BufRead as _;
+use std::io::BufRead;
 use std::time::Duration;
 
 /// The port the harness asks on: QEMU's `virtserialport` of this name, which
@@ -286,19 +288,67 @@ pub(crate) fn present() -> bool {
     std::fs::metadata(PORT).is_ok()
 }
 
-/// Hand every command read from the port to `handle`, for as long as the
-/// machine runs; at once, where there is no port.
+/// The daemon's end of its line: the port, read a whole line at a time.
 ///
 /// The port is opened once and kept open: closing the guest's end throws
 /// away what arrived in it meanwhile, and a harness that connects while it
 /// is closed again would lose its first line -- a breaking run waiting for
-/// an answer to a line nobody read.
-pub(crate) fn serve(mut handle: impl FnMut(Command)) {
-    if !present() {
-        return;
+/// an answer to a line nobody read. A start whose round is deferred
+/// ([`deferred`]) opens it before its round and hands it on to [`serve`].
+pub(crate) struct Line<R> {
+    /// The port, or a test's stand-in for it.
+    port: R,
+    /// What was read of a line not yet ended.
+    begun: String,
+}
+
+impl<R: BufRead> Line<R> {
+    /// A line read from `port`.
+    pub(crate) const fn over(port: R) -> Self {
+        Self {
+            port,
+            begun: String::new(),
+        }
+    }
+
+    /// The next whole line, without its end, once it has come -- a line
+    /// begun kept across a read that found the port ended, as a port with
+    /// nobody on the other end reads, or failed, after which `again` says
+    /// whether to read again: none once it says not to. The daemon's own
+    /// pause ([`pause`]) never says so, so on a machine a line is read for
+    /// as long as the machine runs; only a test's port is given up.
+    pub(crate) fn next(&mut self, again: impl Fn() -> bool) -> Option<String> {
+        loop {
+            match self.port.read_line(&mut self.begun) {
+                Ok(0) | Err(_) => {
+                    if !again() {
+                        return None;
+                    }
+                }
+                Ok(_) if self.begun.ends_with('\n') => {
+                    let line = self.begun.trim_end_matches('\n').to_owned();
+                    self.begun.clear();
+                    return Some(line);
+                }
+                Ok(_) => {}
+            }
+        }
+    }
+}
+
+/// The port of the line ([`PORT`]) opened, as soon as `virtio_console` lets
+/// it be; none where whoever runs the machine gave the daemon no line.
+pub(crate) fn opened() -> Option<Line<std::io::BufReader<std::fs::File>>> {
+    opened_at(std::path::Path::new(PORT))
+}
+
+/// The port at `port` opened, as [`opened`] opens the line's.
+fn opened_at(port: &std::path::Path) -> Option<Line<std::io::BufReader<std::fs::File>>> {
+    if std::fs::metadata(port).is_err() {
+        return None;
     }
     let port = loop {
-        if let Ok(port) = std::fs::File::open(PORT) {
+        if let Ok(port) = std::fs::File::open(port) {
             break port;
         }
         #[expect(
@@ -309,35 +359,282 @@ pub(crate) fn serve(mut handle: impl FnMut(Command)) {
         )]
         std::thread::sleep(AGAIN);
     };
-    let mut port = std::io::BufReader::new(port);
-    let mut line = String::new();
+    Some(Line::over(std::io::BufReader::new(port)))
+}
+
+/// What runs between two reads of a port found ended: a pause, so that the
+/// harness's end can come back, and then read again, for as long as the
+/// machine runs.
+pub(crate) fn pause() -> bool {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/polls.tsv): a poll of the harness's end of the port coming back; the event \
+                  would be the SIGIO virtio_console sends when the host opens its \
+                  end (F_SETOWN, O_ASYNC)"
+    )]
+    std::thread::sleep(AGAIN);
+    true
+}
+
+/// Whether the start's round was deferred until the line asked it
+/// (docs/boot/testd.md, "Asked on its line"), and the line it was asked
+/// on, to be served on: where `told` -- the test handed the machine under
+/// test the credential `atomos.deferred`, and its line, opened only then,
+/// is `line` -- the daemon says `TESTD deferred until asked` and reads it
+/// until `ask`, saying of each other line before it that it is not done,
+/// then `TESTD round 1`, which begins the start's round as `TESTD round 2`
+/// begins the next. Told with no line, it says that the round is made at
+/// once. Each line is said by `say`; `again` says whether to read again
+/// after a read that found the port ended ([`Line::next`]). A line given up
+/// before `ask` makes the round at once as well, and says so -- which only a
+/// test's port is: the daemon's own pause ([`pause`]) never gives its line
+/// up, so on a machine the deferral waits for `ask` as long as the machine
+/// runs.
+pub(crate) fn deferred<R: BufRead>(
+    told: bool,
+    line: Option<Line<R>>,
+    again: impl Fn() -> bool,
+    say: &dyn Fn(&str),
+) -> (bool, Option<Line<R>>) {
+    if !told {
+        return (false, line);
+    }
+    let Some(mut line) = line else {
+        say("TESTD deferred\tno line to be asked on: the round is made at once");
+        return (false, None);
+    };
+    say("TESTD deferred until asked");
     loop {
-        match port.read_line(&mut line) {
-            // A port with nobody on the other end reads as ended: read again
-            // once the harness's end is back, a line begun kept.
-            Ok(0) | Err(_) => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of the harness's end of the port coming back; the event \
-                              would be the SIGIO virtio_console sends when the host opens its \
-                              end (F_SETOWN, O_ASYNC)"
-                )]
-                std::thread::sleep(AGAIN);
-            }
-            Ok(_) if line.ends_with('\n') => {
-                if let Some(asked) = command(line.trim_end_matches('\n')) {
-                    handle(asked);
-                }
-                line.clear();
-            }
-            Ok(_) => {}
+        let Some(read) = line.next(&again) else {
+            say("TESTD deferred\tthe line ended before it asked: the round is made at once");
+            return (false, None);
+        };
+        if command(&read) == Some(Command::Round) {
+            break;
+        }
+        say(&format!(
+            "TESTD deferred\t{read:?} not done: the start's round is asked first"
+        ));
+    }
+    say("TESTD round 1");
+    (true, Some(line))
+}
+
+/// Hand every command read from `line` -- or from the port, opened here,
+/// where none is given ([`opened`]) -- to `handle`, for as long as the
+/// machine runs, a pause between reads of a port found ended ([`pause`]);
+/// at once, where there is no port.
+pub(crate) fn serve(
+    line: Option<Line<std::io::BufReader<std::fs::File>>>,
+    handle: impl FnMut(Command),
+) {
+    hand_on(line.or_else(opened), pause, handle);
+}
+
+/// Hand every command read from `line` to `handle`, for as long as it is
+/// read ([`Line::next`], `again` after a read of a port found ended); at
+/// once, where there is none.
+fn hand_on<R: BufRead>(
+    line: Option<Line<R>>,
+    again: impl Fn() -> bool,
+    mut handle: impl FnMut(Command),
+) {
+    let Some(mut line) = line else {
+        return;
+    };
+    while let Some(read) = line.next(&again) {
+        if let Some(asked) = command(&read) {
+            handle(asked);
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, ReadOut, Service, StepCommand, Stepping, command};
+    use super::{Command, Line, ReadOut, Service, StepCommand, Stepping, command, deferred};
+
+    /// A port as the harness's end makes it: each read answers the next of
+    /// what it was given -- bytes, nothing where the other end is gone, a
+    /// failure -- and nothing once all is read.
+    struct Port(std::collections::VecDeque<std::io::Result<&'static [u8]>>);
+
+    impl std::io::Read for Port {
+        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+            match self.0.pop_front() {
+                Some(Ok(bytes)) => {
+                    into[..bytes.len()].copy_from_slice(bytes);
+                    Ok(bytes.len())
+                }
+                Some(Err(why)) => Err(why),
+                None => Ok(0),
+            }
+        }
+    }
+
+    /// What a test's port says once it is found ended: give it up.
+    const fn never() -> bool {
+        false
+    }
+
+    /// A line over a port that answers `reads` one after another.
+    fn line_over(reads: Vec<std::io::Result<&'static [u8]>>) -> Line<std::io::BufReader<Port>> {
+        // Unbuffered beyond each read, so that every answer is a read.
+        Line::over(std::io::BufReader::with_capacity(64, Port(reads.into())))
+    }
+
+    #[test]
+    fn a_line_is_read_whole_across_ends_and_failures_of_the_port() {
+        // Technique: state transitions of the reader -- a line begun, the
+        // other end gone, a read failed, the line ended, the port given up
+        // -- each with a pause counted. Oracle: the protocol, a line ended
+        // by `\n`, with the part read before a pause kept; none once the
+        // pause says not to read again.
+        // A read of nothing after "as" ends that read with what it had; the
+        // next read of nothing is the port found ended.
+        let mut line = line_over(vec![
+            Ok(b"as"),
+            Ok(b""),
+            Ok(b""),
+            Err(std::io::Error::other("the port is reset")),
+            Ok(b"k\nbreak networks:up/private\n"),
+        ]);
+        let paused = std::cell::Cell::new(0);
+        let again = || {
+            paused.set(paused.get() + 1);
+            paused.get() < 3
+        };
+        assert_eq!(line.next(again).as_deref(), Some("ask"));
+        assert_eq!(paused.get(), 2, "a pause for the end, one for the failure");
+        assert_eq!(
+            line.next(again).as_deref(),
+            Some("break networks:up/private")
+        );
+        assert_eq!(paused.get(), 2, "a line already there is read at once");
+        assert_eq!(line.next(again), None, "given up at the third pause");
+        assert_eq!(paused.get(), 3);
+    }
+
+    #[test]
+    fn the_daemon_s_pause_never_gives_its_line_up() {
+        // Oracle: the protocol, the daemon's choice -- its port is read again
+        // whenever its harness's end comes back, for as long as the machine
+        // runs, never given up; only a test's port ends a line.
+        assert!(super::pause());
+    }
+
+    #[test]
+    fn a_port_is_opened_where_it_is_and_none_where_there_is_none() {
+        // Technique: the two partitions of the port, there and not. Oracle:
+        // what is written into the port is what the line reads; with no port
+        // there is no line, and this host, which has not the machine's port,
+        // has none.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-asked-")
+            .tempdir()
+            .expect("a temporary directory");
+        let port = temporary.path().join("port");
+        assert!(super::opened_at(&port).is_none());
+        assert!(!super::present() && super::opened().is_none());
+        std::fs::write(&port, "ask\n").expect("the port written");
+        let mut line = super::opened_at(&port).expect("the port that is there");
+        assert_eq!(line.next(never).as_deref(), Some("ask"));
+    }
+
+    #[test]
+    fn every_command_read_is_handed_on_and_nothing_else() {
+        // Technique: a line of commands and of what is none, served until
+        // the port is given up. Oracle: [`command`] -- each command handed
+        // on in its order, a line that asks nothing passed over; no line,
+        // nothing handed on, and this host has no port.
+        let mut handed = Vec::new();
+        let mut hand = |asked: Command| handed.push(asked);
+        let read = Some(line_over(vec![Ok(
+            b"ask\ntouch a\nbreak networks:up/private\n",
+        )]));
+        super::hand_on(read, never, &mut hand);
+        super::hand_on(None::<Line<std::io::BufReader<Port>>>, never, &mut hand);
+        super::serve(None, &mut hand);
+        assert_eq!(
+            handed,
+            [
+                Command::Round,
+                Command::Break("networks:up/private".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_deferred_start_waits_for_ask_and_says_each_other_line_not_done() {
+        // Technique: decision table of the deferral, told or not, with a
+        // line or without, and a line that ends before it asks. Oracle:
+        // docs/boot/testd.md, "Asked on its line": told with a line, `TESTD
+        // deferred until asked`, each line before `ask` said not done, and
+        // `TESTD round 1` once it came; told with none, or with one that
+        // ended first, the round at once and why; not told, nothing said
+        // and the line as it was given.
+        let said = std::cell::RefCell::new(Vec::new());
+        let say = |line: &str| said.borrow_mut().push(line.to_owned());
+        let paused = std::cell::Cell::new(0);
+        let again = || {
+            paused.set(paused.get() + 1);
+            true
+        };
+        let (asked, line) = deferred(
+            true,
+            Some(line_over(vec![
+                Ok(b"mend a\n\n"),
+                Ok(b""),
+                Ok(b"ask\nask\n"),
+            ])),
+            again,
+            &say,
+        );
+        assert!(asked);
+        assert_eq!(paused.get(), 1, "a pause while the harness's end was gone");
+        assert_eq!(
+            said.take(),
+            [
+                "TESTD deferred until asked",
+                "TESTD deferred\t\"mend a\" not done: the start's round is asked first",
+                "TESTD deferred\t\"\" not done: the start's round is asked first",
+                "TESTD round 1",
+            ]
+        );
+        // The line goes on to be served, what came after `ask` still in it.
+        let mut line = line.expect("the line it was asked on");
+        assert_eq!(
+            line.next(again).as_deref().and_then(command),
+            Some(Command::Round)
+        );
+
+        let (asked, line) = deferred(true, None::<Line<std::io::BufReader<Port>>>, again, &say);
+        assert!(!asked && line.is_none());
+        assert_eq!(
+            said.take(),
+            ["TESTD deferred\tno line to be asked on: the round is made at once"]
+        );
+
+        let (asked, line) = deferred(true, Some(line_over(vec![Ok(b"mend a\n")])), never, &say);
+        assert!(!asked && line.is_none());
+        assert_eq!(
+            said.take(),
+            [
+                "TESTD deferred until asked",
+                "TESTD deferred\t\"mend a\" not done: the start's round is asked first",
+                "TESTD deferred\tthe line ended before it asked: the round is made at once",
+            ]
+        );
+
+        // Not told: nothing said, the line as it was given.
+        let (asked, line) = deferred(false, Some(line_over(vec![Ok(b"ask\n")])), again, &say);
+        assert!(!asked);
+        assert_eq!(
+            line.and_then(|mut line| line.next(again)).as_deref(),
+            Some("ask")
+        );
+        assert_eq!(said.take(), Vec::<String>::new());
+        assert_eq!(paused.get(), 1);
+    }
 
     /// The lines the specification shows, read from it.
     fn documented() -> Vec<String> {
@@ -526,7 +823,7 @@ mod tests {
             !super::present(),
             "no machine the tests run on has the daemon's line"
         );
-        super::serve(|command| panic!("{command:?} asked on no line"));
+        super::serve(None, |command| panic!("{command:?} asked on no line"));
     }
 
     /// Requirement decision 0277 §3: state transition of the daemon's
