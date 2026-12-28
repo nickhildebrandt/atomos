@@ -1815,7 +1815,13 @@ mod tests {
         // it: the cause's own words, as its error says them.
         let refused = |journal: &Recording, interface: &str, why: &Unprotected<Refused>| {
             let said = only(journal, &NETWORK_NOT_ATTACHED, Priority::Error);
-            assert!(said.contains(&format!(" {interface}: {why}")), "{said}");
+            assert!(
+                said.contains(&format!(
+                    " {interface}, and its Kea does not serve it; the firewall still holds every \
+                     rule: {why}"
+                )),
+                "{said}"
+            );
         };
         let (code, journal) = ran(&["attach", "1:gone=early"], &context, &mut Stand::default());
         assert_eq!(code, 1);
