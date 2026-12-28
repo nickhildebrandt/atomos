@@ -699,7 +699,7 @@ mod tests {
         std::fs::write(&tests, format!("{header}\n{good}\n")).expect("written");
         assert_eq!(read(directory.path()).expect("read").tests.len(), 1);
         for (broken, said) in [
-            ("c1\tbroken", "line 4 has no column `outcome`"),
+            ("c1\tbroken", "line 4, column 10 has no column `outcome`"),
             (
                 "c1\ta/lib/u\tpassed\t-\tmany\t-\t100\tbuild5",
                 "line 4: the column `seconds` holds \"many\"",
