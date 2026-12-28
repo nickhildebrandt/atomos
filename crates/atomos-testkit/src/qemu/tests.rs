@@ -2649,8 +2649,10 @@ mod answers {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
             temporary.path(),
-            "[    0.000000] Secure boot enabled\n\
-             TESTD failed backup:pulled/files [-]\tan earlier ask\n",
+            &format!(
+                "{}TESTD failed backup:pulled/files [-]\tan earlier ask\n",
+                super::kernel_started("enabled")
+            ),
         );
         let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
@@ -2688,7 +2690,7 @@ mod answers {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
             temporary.path(),
-            "[    0.000000] Secure boot enabled\nTESTD mended a:b\n",
+            &format!("{}TESTD mended a:b\n", super::kernel_started("enabled")),
         );
         let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
