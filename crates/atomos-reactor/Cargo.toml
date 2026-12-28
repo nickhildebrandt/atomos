@@ -30,6 +30,9 @@ atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one definition of a median the measured rounds are said in
+# (decision 0343).
+atomos-statistics = { workspace = true }
 # The bounds a test waits by (§5d rule 35), and the oracles' environment.
 atomos-testkit = { workspace = true }
 # The wheel held to a sorted list, and the pool to its bound, over any

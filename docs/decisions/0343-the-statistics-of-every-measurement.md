@@ -1,16 +1,25 @@
 # 0343 -- The statistics of every measurement: one definition each, and a sequential judgement of a quantile
 
-**Date:** 2026-12-24 · **Status:** accepted 2026-12-24 by the coordinator;
-by block statistics (2026-12-24) · **Amends:**
+**Date:** 2026-12-24 · **Status:** amended; accepted 2026-12-24 by the
+coordinator; by block statistics (2026-12-24) · **Amends:**
 [0225](0225-the-fluidity-harness.md) (every percentile by the eighth
 definition; input to latch's interval a confidence sequence; the latency
 claims' recordings until decided, their budget, FL-22 per recording, the
 unanswered input; an undecided claim run said undecided and its runs
-combined -- points 2, 5, 7 and 8); [0263](0263-the-hardware-test-harness.md)
-(the verdict `undecided`, point 8) · **Paragraphs:** §5, §5d rule 11 · FL-22 ·
+combined -- points 2, 5, 7 and 8);
+[0263](0263-the-hardware-test-harness.md) (the verdict `undecided`, point
+8; the `app-memory` claim's starts judged by the median's sequence, the
+amendment of 2026-12-28) · **Paragraphs:** §5, §5d rule 11 · FL-22 ·
 roadmap M0.137, M15.49 · archreview-r20 R20-16, archreview-r22 R22-10 and
 its proposal P3 · **Measurement:**
-[0344](../measurements/0344-the-samples-a-sequential-judgement-needs.md)
+[0344](../measurements/0344-the-samples-a-sequential-judgement-needs.md),
+[0482](../measurements/0482-the-runs-a-median-held-to-its-bound-needs.md) ·
+**Amended by:** the coordinator's ruling of 2026-12-27 (block
+onesequentialrule, 2026-12-28, roadmap M0.540: runs held to a bound,
+CONTRIBUTING §5d rule 45, judged by point 5's sequence at their median,
+the sign test beside it gone) and the coordinator's ruling of 2026-12-28
+(review onesequentialrule-1: a fixed set of runs says whether the
+sequence decided its point) -- the amendment at the end
 
 ## Context
 
@@ -161,3 +170,68 @@ none keeps one of its own.
   compositor's pace of a passage, `atomos-testd`'s read costs, the desktop
   testkit's frames' work and three crates' speed tests -- are named in
   roadmap M0.137 for the block that moves them.
+
+## Amended 2026-12-28: one rule decides a measured figure against its limit
+
+*By the coordinator's ruling of 2026-12-27 (block onesequentialrule,
+roadmap M0.540; measurement 0482).* Point 6 said this sequence replaces
+the binomial interval of a fixed count for every quantile a measurement
+bounds; one stood after it all the same. CONTRIBUTING §5d rule 45's sign
+test -- from fifteen runs on, after each, the binomial 99 % interval of
+the runs' median, up to forty-five, whose median decided -- was a second
+copy of the replaced interval in `atomos-frametrace`, with a third
+definition of a quantile (the nearest rank), and judged the app-memory
+claim and the archive reader's shares. A fixed-count interval looked at
+up to 31 times errs more often than one look's half a per cent a side:
+worked exactly, 1.5 % a side at the bound itself (measurement 0482).
+
+1. **Runs held to a bound are judged by point 5's judgement at their
+   median and 99 %** (`atomos_statistics::BudgetSequence::median_of_runs`):
+   after each run, from the first, each wrong decision at most half a per
+   cent a side however many runs are looked at -- 0.19 % at the bound
+   with the most at forty-five, worked exactly. Ten runs on one side of
+   the bound are the fewest that decide (with one on the other side,
+   fifteen at the latest, with two nineteen), so that a run or two a load
+   moved never decide either way, as the sign test's first look was there
+   to ensure.
+2. **At the most runs, forty-five** (`MOST_RUNS`), a judgement still
+   undecided is judged by its median, Hyndman and Fan's, and says that it
+   was not decided -- "undecided at the most runs, judged by its median",
+   never as proven. The gates that hold runs to a bound need a verdict at
+   their end, as the sign test's did; decision 0343's point 8 -- an
+   undecided latency claim is `undecided`, never read by its point --
+   stays the latency claims'.
+3. **What it costs** (measurement 0482): where every run lies on one side
+   -- the common case, a budget kept with room, its breaker far past it --
+   ten runs where the sign test took fifteen; where a median lies within
+   a few spreads of its bound the sequence decides less often within the
+   most, and the median judges more of them, about as often rightly as
+   before. Never more than twice the sign test's runs in the common case,
+   which the ruling set as the bound for changing the callers.
+4. **One definition of a quantile:** the sign test's module,
+   `atomos-frametrace`'s `statistics`, is gone with its nearest rank;
+   `atomos_testkit::budget::Statistic::Percentile`, an absolute budget's
+   tail, is Hyndman and Fan's eighth quantile (`Sample::quantile`), its
+   share 1 to 99; the CI's history of test programs and the archive
+   reader's spread say their medians and quartiles by `Sample`.
+5. **A fixed set of runs says whether the sequence decided its point**
+   (the coordinator's ruling of 2026-12-28, review onesequentialrule-1,
+   option (b)). Point 5's last sentence holds for every gate that judges
+   a fixed set of runs against a bound once: an absolute budget
+   (`atomos_testkit::budget::Absolute`) and the budgets of a set count of
+   rounds -- argument reading, matching, the names index's search,
+   REQ-FIREWALL-6's proof, the picture loader's overhead. Each reads its
+   statistic by the one definition of a quantile, runs point 5's
+   sequence over the set at that statistic and 99 %
+   (`atomos_statistics::BudgetSequence::of_set`), at no run more, and
+   says "decided by its 99 % confidence sequence" where the sequence
+   decided the point, else "undecided, judged by its point"; it never
+   calls a set a pass without those words. A statistic no quantile's
+   sequence decides -- the least of the runs, which an absolute budget of
+   processor time holds as the work's own cost, or a mean -- is always so
+   said. Point 5 is not amended to exempt absolute budgets, although load
+   only adds to them (measurement 0427): a 95th percentile of forty runs
+   can never be decided at 99 %, and the verdict says so. Taking runs
+   until they decide -- some 140 at the 95th percentile, every one within
+   -- was not chosen, more than twice the runs such a budget takes.
+
