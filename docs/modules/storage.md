@@ -733,7 +733,7 @@ machine's hardware record:
 
 ```text
 disk sda 4000787030016 WD-WX12345 hdd 512/4096 write-back drive-managed-listed supported no-raid controller=0000:00:17.0 port=pci-0000:00:17.0-ata-1 model=WDC\x20WD40EFAX-68J
-disk nvme0n2 1000204886016 S64PNX0R123456 nvme 4096/4096 write-through not-reported not-reported no-raid namespace=0025385b21401235 controller=0000:01:00.0
+disk nvme0n2 1000204886016 S64PNX0R123456 nvme 4096/4096 write-through not-reported:the\x20disk\x20declares\x20no\x20zones\x2c\x20and\x20its\x20model\x20is\x20on\x20no\x20maker's\x20list not-reported:only\x20ATA's\x20IDENTIFY\x20says\x20it\x2c\x20and\x20the\x20disk\x20is\x20no\x20ATA\x20disk no-raid namespace=0025385b21401235 controller=0000:01:00.0
 disk vda 21474836480 vd-serial-1 virtual host host host host host controller=0000:00:05.0
 disk vdb 42949672960 [vdb] virtual host host host host host controller=0000:00:06.0
 ```
@@ -773,11 +773,14 @@ disk vdb 42949672960 [vdb] virtual host host host host host controller=0000:00:0
   a disk reached by several paths, a SAS disk on two ports, is one disk,
   its other names its paths.
 
-Each fact is known, or says why it is not: `not-reported` where nothing
-the kernel shows says it, `unread` where its file cannot be read or says
-what no kernel writes -- the rest of the disk read all the same -- and
-`host` for a virtual disk, whose sectors, cache, zones, error recovery
-and RAID are its host's -- its class stays `virtual`, and zones its
+Each fact is the one reading of a machine's facts
+(`atomos_hardware::fact::Reading`, decision 0099), known or saying why it
+is not, in the words every line of the record writes a state with:
+`not-reported:<why>` where nothing the kernel shows says it, `error:<why>`
+where its file cannot be read or says what no kernel writes -- the reason
+the file and its error, never what the file or another says, and the rest
+of the disk read all the same -- and `host` for a virtual disk, whose
+sectors, cache, zones, error recovery and RAID are its host's -- its class stays `virtual`, and zones its
 kernel enforces (`host-managed`) its own. A plan has no sector size of a
 virtual disk to lay its pool out by: the host's is unknown to the guest. Only what names a disk is required: a disk
 whose size or identity cannot be read refuses the reading. A namespace of

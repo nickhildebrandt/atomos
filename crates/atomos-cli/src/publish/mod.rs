@@ -910,8 +910,8 @@ mod tests {
             let minimum = &signed.manifest.requirements.minimum;
             let disk = |name: &str, bytes: u64, class: &str| {
                 atomos_hardware::disk::Disk::from_line(&format!(
-                    "{name} {bytes} [{name}] {class} 512/512 write-back not-reported \
-                     not-reported no-raid"
+                    "{name} {bytes} [{name}] {class} 512/512 write-back not-reported:none \
+                     not-reported:none no-raid"
                 ))
                 .expect("a plain disk's line")
             };
