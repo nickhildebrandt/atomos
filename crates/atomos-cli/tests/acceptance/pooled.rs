@@ -2024,6 +2024,7 @@ pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) 
         "the reboot was not done, or cloning is on after it:\n{}",
         tail(&again)
     );
+    super::connection::anew(port, super::connection::Again::Started);
     root_logs_in(&machine, port, &root);
     let freed = as_root(
         port,

@@ -21,6 +21,7 @@ pub(crate) mod caches;
 pub(crate) mod clicks;
 pub(crate) mod compositor;
 pub(crate) mod concordance;
+pub(crate) mod connection;
 pub(crate) mod console;
 pub(crate) mod crash_points;
 pub(crate) mod desktop;
