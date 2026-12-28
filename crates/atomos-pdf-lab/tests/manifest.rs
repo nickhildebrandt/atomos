@@ -290,6 +290,10 @@ fn malformed_sources_are_refused_at_their_line() {
             Why::Listing("hayro Corpus".to_owned()),
         ),
         (
+            source("files https://e.org/a.zip", "parse"),
+            Why::Listing("files https://e.org/a.zip".to_owned()),
+        ),
+        (
             source("crawl https://e.org", "parse"),
             Why::Listing("crawl https://e.org".to_owned()),
         ),
@@ -459,8 +463,10 @@ fn a_digest_is_sixty_four_lower_case_digits() {
 
 /// Verifies: REQ-PDF-26. Technique: equivalence partitioning.
 /// Oracle: the listing's definition ([`Listing`]): each kind with its
-/// argument, `.` for a whole repository; an HTTP origin read for a file,
-/// since the file is held to its digest; the sources without the corpus.
+/// argument, `.` for a whole repository; files at their URLs, each a PDF
+/// file's by its last segment and no name twice; an HTTP origin read for
+/// a file, since the file is held to its digest; the sources without the
+/// corpus.
 #[test]
 fn each_listing_and_an_http_origin_read() {
     assert_eq!(Listing::read("tree ."), Some(Listing::Tree(".".to_owned())));
@@ -476,6 +482,23 @@ fn each_listing_and_an_http_origin_read() {
         Listing::read("archive https://e.org/a.tar.gz"),
         Some(Listing::Archive("https://e.org/a.tar.gz".to_owned()))
     );
+    assert_eq!(
+        Listing::read("files https://e.org/x/a.pdf http://f.org/b.PDF"),
+        Some(Listing::Files(vec![
+            ("a.pdf".to_owned(), "https://e.org/x/a.pdf".to_owned()),
+            ("b.PDF".to_owned(), "http://f.org/b.PDF".to_owned())
+        ]))
+    );
+    for refused in [
+        "files https://e.org/a.zip",
+        "files https://e.org/",
+        "files https://e.org",
+        "files e.org/a.pdf",
+        "files https://e.org/a.pdf https://f.org/y/a.pdf",
+        "files https://e.org/a.pdf  https://e.org/b.pdf",
+    ] {
+        assert_eq!(Listing::read(refused), None, "{refused}");
+    }
     assert_eq!(Listing::read("tree"), None);
     let corpus =
         format!("one/a.pdf\t{DIGEST}\t3\thttp://e.org/a\t-\tparse\n") + &row("two/b.pdf", "parse");

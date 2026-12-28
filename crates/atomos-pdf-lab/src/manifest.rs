@@ -172,6 +172,11 @@ pub enum Listing {
     /// (`tests/manifest_<kind>.json` of its repository at the source's
     /// version), each fetched from hayro's asset host or its repository.
     Hayro(String),
+    /// `files <url> ...`: PDF files a publisher offers one by one on a page
+    /// of its own, each at its URL (HTTPS, or HTTP as a file's origin may
+    /// be), named by its URL's last segment -- at least one, and no name
+    /// twice --: each file's name and URL.
+    Files(Vec<(String, String)>),
 }
 
 impl Listing {
@@ -189,6 +194,18 @@ impl Listing {
             "archive" => (is_origin(argument) && Packing::of(argument).is_some())
                 .then(|| Self::Archive(argument.to_owned())),
             "hayro" => is_name(argument).then(|| Self::Hayro(argument.to_owned())),
+            "files" => {
+                let files: Vec<(String, String)> = argument
+                    .split(' ')
+                    .map(|url| {
+                        file_name(url)
+                            .filter(|name| is_origin(url) && is_pdf_name(name))
+                            .map(|name| (name.to_owned(), url.to_owned()))
+                    })
+                    .collect::<Option<_>>()?;
+                let names: BTreeSet<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+                (names.len() == files.len()).then_some(Self::Files(files))
+            }
             _ => None,
         }
     }
@@ -355,7 +372,9 @@ pub enum Why {
     #[error("{0:?} is not an HTTPS URL, nor for a file's origin an HTTP one")]
     Url(String),
     /// A listing the survey does not know.
-    #[error("{0:?} is no listing: tree <path>, links <path>, archive <url> or hayro <kind>")]
+    #[error(
+        "{0:?} is no listing: tree <path>, links <path>, archive <url>, hayro <kind> or files <url> ..."
+    )]
     Listing(String),
     /// Terms a source names that the terms table does not have.
     #[error("the terms {0:?} are not in terms.tsv")]
@@ -424,6 +443,18 @@ fn is_https(url: &str) -> bool {
     url.strip_prefix("https://").is_some_and(|rest| {
         !rest.is_empty() && !rest.starts_with('/') && rest.bytes().all(|b| b.is_ascii_graphic())
     })
+}
+
+/// The name of the file at `url`: its last segment, where it has one
+/// beyond the host.
+fn file_name(url: &str) -> Option<&str> {
+    let (_, path) = url.split_once("://")?.1.split_once('/')?;
+    path.rsplit('/').next().filter(|name| !name.is_empty())
+}
+
+/// Whether `name` is a PDF file's, by its suffix.
+pub(crate) fn is_pdf_name(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".pdf")
 }
 
 /// Whether `url` may be a file's origin: an HTTPS URL, or a plain-HTTP one
