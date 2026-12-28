@@ -13,6 +13,9 @@
 //! - [`machine`]: what the hardware lets them change, found under sysfs;
 //! - [`row`]: a profile's value of every knob, written and read back;
 //! - [`supply`]: the power supplies, read, and taken together;
+//! - [`gauge`]: the batteries' fuel gauge -- their charge limit, and the
+//!   time until they are empty and until full -- estimated from the
+//!   supplies' readings;
 //! - [`policy`]: which profile is in force -- choices, holds and the low
 //!   battery -- decided, nothing done;
 //! - [`critical`]: the empty battery's power-off -- held a moment, then
@@ -32,6 +35,7 @@
 #![forbid(unsafe_code)]
 
 pub mod critical;
+pub mod gauge;
 pub mod interface;
 pub mod machine;
 pub mod policy;
