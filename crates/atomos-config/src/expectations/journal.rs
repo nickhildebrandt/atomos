@@ -197,11 +197,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 fn kept_for(config: &Config) -> Expectation {
     let days = config.journal_keeps();
     let program = crate::schema::time::PROGRAM;
+    // The days are the command's first operand, after whatever options
+    // come before the operands, as GNU reads them.
     let held = format!(
-        "test \"$value\" = 0 && systemctl show -P ExecStart {RETENTION}.service | grep -qF \
+        "test \"$value\" = 0 && systemctl show -P ExecStart {RETENTION}.service | grep -qE \
          {} && systemctl is-active --quiet {RETENTION}.timer && cursor=$({}) && systemctl start \
          {RETENTION}.service && {}",
-        quoted(&format!("argv[]={program} retain-journal {days} ")),
+        quoted(&format!(
+            "argv\\[\\]={program} retain-journal (-[^ ]+ )*{days} "
+        )),
         reading::cursor(),
         reading::says_line(
             &format!(
