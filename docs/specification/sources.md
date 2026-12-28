@@ -372,7 +372,7 @@ entered by the block that adds it.
 | Q-116 | - | in force | owed: NET |
 | Q-117 | - | in force | owed: BUILD |
 | Q-118 | - | superseded by Q-370 | owed: STORAGE, VM, FORMAT |
-| Q-119 | amended 2026-12-20 | in force | REQ-CONFIG-709; owed: NET, INSTALL |
+| Q-119 | amended 2026-12-20 | in force | REQ-CONFIG-709, REQ-CONFIG-710; owed: NET, INSTALL |
 | Q-120 | amended 2026-12-20 | in force in part; superseded in part by [0041](../decisions/0041-libdbus.md), Q-405 | REQ-VAULT-135; owed: BUS, VM |
 | Q-121 | - | in force | owed: NET |
 | Q-122 | - | in force | REQ-VAULT-33, REQ-VAULT-248; owed: CONFIG, BUILD |
@@ -526,7 +526,7 @@ entered by the block that adds it.
 | Q-270 | - | in force | owed: CONFIG, DOCS |
 | Q-271 | - | in force | owed: CONFIG, CLI |
 | Q-272 | - | in force | REQ-FIREWALL-63, REQ-FIREWALL-92; owed: NET, CLUSTER |
-| Q-273 | - | in force in part; superseded in part by Q-380 | REQ-BOOT-78; owed: NET, CONFIG |
+| Q-273 | - | in force in part; superseded in part by Q-380 | REQ-BOOT-78, REQ-CONFIG-710; owed: NET, CONFIG |
 | Q-274 | - | in force | REQ-FIREWALL-3; owed: NET, CLUSTER |
 | Q-275 | - | in force | owed: NET, CONFIG |
 | Q-276 | amended 2026-12-16 | in force | none: moot since Q-314 removed the component it names |
@@ -1246,6 +1246,7 @@ entered by the block that adds it.
 | M3.133 | - | in force | REQ-CI-485, REQ-CI-572 |
 | M3.134 | - | in force | owed: MODULE |
 | M3.151 | - | in force | REQ-TESTIMAGE-6; owed: TEST, CONFIG |
+| M3.198 | - | in force | REQ-CONFIG-710 |
 | M3.228 | - | in force | REQ-CI-624 |
 | M3.253 | - | in force | REQ-ENGINE-5, REQ-ENGINE-7 |
 | M3.302 | - | in force | owed: TEST, CONTAINER |

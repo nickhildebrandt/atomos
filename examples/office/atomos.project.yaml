@@ -67,3 +67,20 @@ emergency_contacts:
   - duty: IT service desk
     phone: +49 30 5550100
     mail: desk@example.org
+
+# Tested as its operator tests it, each machine bound to its cards by a
+# settings file of its own, which the example does not ship: the operator
+# writes one for each machine (docs/settings.md for the file's form). Each
+# holds the machine's `hostname` and, under `networks`, an entry with the
+# `socket:` for each network the machine is on -- gw01.settings.yaml binds
+# gw01's `private`, `admin` and `external`, files.settings.yaml the file
+# server's `private`:
+#   hostname: files
+#   networks:
+#     - network: private
+#       socket: pci-0000:00:12.0
+#       tagged: false
+# Then
+#   atomos test gw01 --settings gw01.settings.yaml --settings files.settings.yaml
+# builds both machines and boots the file server beside the gateway, each
+# bound by its own file (docs/cli.md, "Each machine its own settings").

@@ -437,8 +437,10 @@ fn file(pin: &Pin) -> String {
 /// What stopped it.
 pub(crate) fn command(what: &Pins, yes: bool, output: &Output) -> Result<ExitCode, Error> {
     raise(what, yes, output, |place, asked, inputs, asking| {
+        // A raise binds no machine to its sockets: what it installs is the
+        // same either way.
         crate::build::build(
-            place,
+            crate::assignment::Assigned::unbound(place),
             asked,
             inputs,
             Wanted::WhatShips,
@@ -503,7 +505,6 @@ fn raise(
                         cache: Some(&root),
                         cache_size: *cache_size,
                         keys: None,
-                        settings: None,
                     },
                     command,
                 ),

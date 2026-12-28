@@ -84,6 +84,19 @@ machines. The installer always asks for one, and there is deliberately no option
 to take it from DHCP: every machine boots from its own disk, installed, and
 none is named by the network (Q-404).
 
+The name is also how a file finds its machine where several are built: `atomos
+build`, `atomos test` and `atomos validate` take `--settings` once for each
+machine, and give each file to the machine of the project whose name its
+`hostname` is -- matched once, before anything is built, so that each machine
+is bound by its own file and never by another's (roadmap M3.198,
+[the command line](cli.md#each-machine-its-own-settings)). A file naming no
+machine the command builds, two files for one machine, and a file without a
+name where several machines are built are refused. A class's device's
+settings carry no name ([below](#what-the-file-cannot-say)): such a file
+goes to the one machine a command builds, and where several are built, the
+class's networks are bound by the `socket:` its own file names, alike for
+every device (Q-119).
+
 **The wiring**, network by network: the socket it is on, by the **hardware
 address** of the interface or by the **PCI slot** it is in, as udev writes the
 device's `ID_PATH` (`pci-0000:03:00.0`, Q-119). Not `enp3s0` — that is a name

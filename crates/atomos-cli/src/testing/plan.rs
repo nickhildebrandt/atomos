@@ -44,6 +44,15 @@ pub(crate) fn networks(wires: &[Wire]) -> usize {
     wires.iter().map(|wire| wire.carries.len()).sum()
 }
 
+/// What binds a network an image was built without the socket of, as a
+/// refusal of [`wires`] and [`radios`] names it: the machine built again with
+/// its settings file, the one whose `hostname` is its name, whose `networks`
+/// bind each to its socket -- or with a `socket:` at the network's entry in
+/// its configuration (roadmap M3.198).
+const REBUILT: &str = "build it again with `--settings` naming the settings file whose \
+                       `hostname` is the machine's name, whose `networks` bind each to its \
+                       socket, or with a `socket:` at the network's entry in its configuration";
+
 /// The wires for these bindings: one per socket, with every network the
 /// socket carries on it.
 ///
@@ -80,8 +89,7 @@ pub(crate) fn wires_beside(
         let Some(socket) = &binding.socket else {
             return Err(format!(
                 "the network {network} is bound to no socket, so the image does not know which \
-                 card it is on: build it with --settings for this machine, or name the network's \
-                 port in the configuration"
+                 card it is on, and the test does not boot it: {REBUILT}"
             ));
         };
         // A second network on a socket: a trunk, on the wire the first made.
@@ -270,8 +278,7 @@ pub(crate) fn radios(
                 .ok_or_else(|| {
                     format!(
                         "the WLAN {network} is bound to no radio, so the image does not know \
-                         which one it joins on: build it with --settings for this machine, or \
-                         name the network's port in the configuration"
+                         which one it joins on, and the test does not boot it: {REBUILT}"
                     )
                 })?;
             if !hardware(&port) {
@@ -906,9 +913,12 @@ mod tests {
     #[test]
     fn what_a_virtual_machine_cannot_be_given_is_refused_naming_the_network() {
         let refused = |bindings: &[Binding]| wires(bindings).expect_err("refused");
-        assert!(
-            refused(&[bound("lan", None, false)])
-                .starts_with("the network lan is bound to no socket")
+        assert_eq!(
+            refused(&[bound("lan", None, false)]),
+            "the network lan is bound to no socket, so the image does not know which card it is \
+             on, and the test does not boot it: build it again with `--settings` naming the \
+             settings file whose `hostname` is the machine's name, whose `networks` bind each to \
+             its socket, or with a `socket:` at the network's entry in its configuration"
         );
         for socket in [
             "pci-0000:03:00.0",

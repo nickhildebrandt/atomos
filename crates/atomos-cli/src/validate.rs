@@ -47,7 +47,9 @@ fn needs_judged(places: &[Place]) -> Result<Option<Error>, Error> {
     }
 }
 
-/// Check every machine `config` names -- one, or a project's -- and, for
+/// Check every machine `config` names -- one, or a project's -- each bound
+/// by the settings file of `settings` that names it
+/// ([`crate::assignment::assigned`]), and, for
 /// more than one, what the internet reaches of them all, in one place; and,
 /// for every machine of a project, each of the project's acknowledgements
 /// none of them answered, refused (decision 0154). A machine held by its
@@ -56,7 +58,7 @@ fn needs_judged(places: &[Place]) -> Result<Option<Error>, Error> {
 pub(crate) fn every(
     config: Option<&std::path::Path>,
     (show_expectations, show_plan): (bool, bool),
-    settings: Option<&std::path::PathBuf>,
+    settings: &[std::path::PathBuf],
     output: &Output,
 ) -> Result<(), Error> {
     let crate::reading::Located {
@@ -65,19 +67,14 @@ pub(crate) fn every(
         acknowledged,
         project,
     } = crate::reading::located(config)?;
+    let assignment = crate::assignment::assigned(&places, settings)?;
     let unread = needs_judged(&places)?;
     let mut public = Vec::new();
     let mut answered = std::collections::BTreeSet::new();
     let mut held = Vec::new();
     let mut once = Once::new();
-    for place in &places {
-        match validate(
-            place,
-            (show_expectations, show_plan),
-            settings,
-            output,
-            &mut once,
-        ) {
+    for machine in assignment.each() {
+        match validate(machine, (show_expectations, show_plan), output, &mut once) {
             Ok(validated) => {
                 public.extend(validated.exposure);
                 answered.extend(validated.answered);
@@ -199,17 +196,17 @@ pub(crate) struct Validated {
 }
 
 /// Check a configuration, and say what it is and what a build of it would
-/// do -- bound as the build binds it, by the settings at `settings` where
-/// they are named ([`crate::claiming::bound`]).
+/// do -- bound as the build binds it, by the settings file given for the
+/// machine where there is one ([`crate::claiming::bound`]).
 ///
 /// Answers what of it is said of the project ([`Validated`]).
 pub(crate) fn validate(
-    place: &Place,
+    machine: crate::assignment::Assigned<'_>,
     (show_expectations, show_plan): (bool, bool),
-    settings: Option<&std::path::PathBuf>,
     output: &Output,
     once: &mut Once,
 ) -> Result<Validated, Error> {
+    let place = machine.place();
     let route = output.route(format!("Validate {}", place.file().display()));
     let reading = Reading::on(&route);
     let gathering = route.add("Gather the files and values the build reads");
@@ -227,7 +224,7 @@ pub(crate) fn validate(
     let (claimed, ()) = crate::claiming::bound(
         &display,
         &mut read,
-        &crate::claiming::Binding::beside(place, settings),
+        &crate::claiming::Binding::beside(place, machine.settings()),
         |_| Ok(()),
     )?;
     let config = &read.config;

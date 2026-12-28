@@ -871,14 +871,18 @@ anything is built, and without a VM.
 | --- | --- |
 | `--expectations` | List the claims, each with its level and the declaration it came from |
 | `--plan` | List the steps a build would take, in order, with the beginning of the key each one's result is cached under — enough to find the whole key in a build's manifest — and the limit each declares ([decision 0051](decisions/0051-every-step-has-a-time-limit.md)) |
-| `--settings <file>` | The settings of the one machine the image is for: with a configuration, bound as [`atomos build --settings`](#atomos-build-config) binds them, its networks to their sockets; alone, the file checked by itself ([below](#atomos-validate---settings-file)) |
+| `--settings <file>` | A machine's settings, given again for each machine: with a configuration, each file bound to the machine its `hostname` names, as [`atomos build --settings`](#atomos-build-config) binds them, its networks to their sockets; alone, each file checked by itself ([below](#atomos-validate---settings-file)) |
 
 A machine is bound to its sockets here as its build binds it, by the one
-function: what its file names itself, and the settings where `--settings`
-names them. So what a build of the same files would refuse is refused here,
-at the line: a **stateless** image -- one without a pool, which nothing
-installs -- whose network neither its file nor the settings bind,
-`the network staff is bound to no socket, and this image is stateless`. A
+function: what its file names itself, and the settings file `--settings`
+gives for it -- each file to the machine its `hostname` names, as
+[`atomos build`](#atomos-build-config) matches them. So what a build of the
+same files would refuse is refused here, at the line: a **stateless** image
+-- one without a pool, which nothing installs -- whose network neither its
+file nor its settings bind,
+`the network staff is bound to no socket, and this image is stateless`,
+naming the settings file -- by its `hostname` -- and the field that would
+bind it. A
 class binds its networks by the PCI slot its cards are in, as udev names it
 (`pci-0000:00:10.0`), which every device of the class has alike -- never by a
 card's hardware address, which is one device's
@@ -1124,10 +1128,12 @@ configuration expects and does, are refused with it. Named with a
 configuration, `atomos validate gw01.atomos.yaml --settings
 gw01.settings.yaml`, the configuration is bound by the file as
 [`atomos build --settings`](#atomos-build-config) binds it, by the same
-function: whatever that build refuses of the two files is refused here in
-the same words -- the file naming another machine, a network the
-configuration does not declare, a stateless image's network bound nowhere --
-and the expectations and the plan listed are those of the machine as bound.
+functions: whatever that build refuses of the files is refused here in
+the same words -- a file naming a machine the command does not read, a
+network the configuration does not declare, a stateless image's network
+bound nowhere -- and the expectations and the plan listed are those of the
+machine as bound. Given again, each file is checked by itself, or, with a
+project, each machine bound by the file that names it.
 
 ```
 $ atomos validate --settings gw01.settings.yaml
@@ -1843,7 +1849,7 @@ stops the build before it starts.
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The command prunes the cache once it ends, whatever became of its builds, and its `Cache pruned` summary says what that freed and under which cap; where a cap is set it makes room once more, as its first build begins: never between two of its machines, and what its project's earlier builds reached is held until it ends |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
-| `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a virtual machine's, a test's: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
+| `--settings <file>` | Build a machine's image for the machine its [settings file](settings.md) describes, whose wiring is known when it is built — a virtual machine's, a test's: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). Given again for each machine the command builds: each file goes to the machine its `hostname` names -- its name in the project -- matched once, before anything is built, and each machine is built with its own file or with none, never with another's ([each machine its own settings](#each-machine-its-own-settings)). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
 | `--fresh` | Do every step again, and nothing more (Q-307): no step's result, recipe's result or table read from an index is taken from the cache, and what the steps produce is kept, so the next build is warm. The downloads still come from the cache -- every package, index and pinned file -- each held to the checksum its signed list or pin names on this read as on every read, and fetched again where it does not hold ([the cache](build/cache.md#a-download-is-held-on-every-read)) |
 | `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). A record whose atomos did not know its commit is refused, as is a build by an atomos that does not know its own; one of a tree that was not its commit (`-dirty`) is taken with a warning (decision 0068); one of another compiler is refused. A variable a command fills, of any file of the project, is taken from the record, its command not run; one a file fills reads the file, held to the SHA-256 the record names. With `--test`, the image built from the record is tested as `atomos build --test` tests any build, alone: the test of it beside the project's other machines is roadmap M2.34. One machine at a time |
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
@@ -2032,6 +2038,42 @@ A step that has been done before is not done again: its result is put back from
 the [cache](build/cache.md) and the module is never called. Such a step says
 `cached` where its time would be. A build from a full cache and a build from an
 empty one produce the same image.
+
+### Each machine its own settings
+
+A settings file describes exactly one machine, and names it: its `hostname`
+is the machine's name in the project. So `--settings` is given once for each
+machine to be bound, and `atomos build`, `atomos test` and `atomos validate`
+give each file to the machine of those they build whose name it is, before
+the first machine is built or bound (roadmap M3.198):
+
+```
+$ atomos build office --settings gw01.settings.yaml --settings files.settings.yaml
+$ atomos test office/gw01.atomos.yaml --settings gw01.settings.yaml --settings files.settings.yaml
+```
+
+The second tests the gateway with the file server booted beside it, each
+bound by its own file. A machine given none is built as its file is written:
+a stateless one whose network nothing binds is refused, naming the settings
+file -- by its `hostname` -- and the field, `networks`, that would bind it;
+an installed one is built with its networks left to its installer. A test
+boots a machine only with each network on the card or radio that carries it,
+so `atomos test` refuses an installed machine with a network on no socket
+before it is built, with the same words. Refused, in a sentence that names
+the files, before anything is built:
+
+- a file whose `hostname` names a machine of the project that the command
+  does not build: `atomos build gw01` takes the gateway's file alone, and the
+  file server's is refused, naming the file server -- a file given for
+  nothing is a file given by mistake;
+- a file whose `hostname` names no machine of the project;
+- two files for one machine;
+- a file without a `hostname` where the command builds several machines. A
+  class's device's settings name no machine -- its image names it at boot
+  (Q-273) -- so such a file goes to the one machine a command builds; where
+  several are built, a class's networks are bound by the `socket:` its own
+  file names, the PCI slot every device of it has alike (Q-119);
+- any file for an image built already, which its build's settings bound.
 
 ### While it runs
 
@@ -2439,7 +2481,10 @@ One machine of such a project -- `atomos test desk`, or the file that
 describes it -- is tested alone, and the others are built and booted beside
 it as in the project's test: what it asks of them -- a router's clock over
 NTS, by its name and its certificate, the project's own tests -- is there to
-be asked.
+be asked. Each machine built, the one tested and those beside it, is bound
+by the settings file `--settings` gives for it, the one whose `hostname`
+names it ([each machine its own settings](#each-machine-its-own-settings)),
+or by none.
 
 A class -- a machine entered `instances: many` -- is tested as a sample of
 two: another device of its image is booted before the one under test, so
@@ -3136,7 +3181,7 @@ that is removed.
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a machine of a project, the one its build keeps its material in, `atomos.project.keys/<machine>/` unless said; for an image, the one it was built with, which an image's test is refused without. Its db key's certificate is what the firmware enrols ([under Secure Boot](#atomos-test-file)). The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |
-| `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes it for |
+| `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes it for: given again for each machine, each file to the machine its `hostname` names -- the machines booted beside the one tested among them, each bound by its own ([each machine its own settings](#each-machine-its-own-settings)); refused for an image built already |
 
 **What it needs** is QEMU, Debian's OVMF firmware, swtpm for every machine's
 TPM and swtpm-tools' `swtpm_setup`, which manufactures it as a PC's TPM is,
@@ -3455,8 +3500,7 @@ atomos installer write <destination> [config] [--images DIR] [--keys DIR] [--set
 ```
 
 ```text
-$ atomos build office/gw01.atomos.yaml --settings gw01.yaml
-$ atomos build office/files.atomos.yaml --settings files.yaml
+$ atomos build office --settings gw01.yaml --settings files.yaml
 $ sudo atomos installer write /dev/sdb office/atomos.project.yaml --settings gw01=gw01.yaml --settings files=files.yaml
 $ atomos installer write office-medium.img office --settings gw01=gw01.yaml --settings files=files.yaml --sector-size 4096
 $ atomos installer write runner.img examples/ci/runner.atomos.yaml --images build
@@ -3974,7 +4018,7 @@ before anything is asked: update them by their installer stick.
 | `--at <address>` | The machine's address or name, on a network its receiver answers on (`updates.reachable_from`) |
 | `--port <port>` | The port its receiver is reached on, 7443 by default -- its own, or one a forwarding between answers on |
 | `--image <uki>` | A finished build's UKI, `<machine>.efi`, its record, its system and its verity partition beside it, as `atomos build` wrote them, rather than a build made here |
-| `--settings <file>` | The settings file of the computer that builds, as for [`atomos install`](#atomos-install-config---settings-file); required without `--image` |
+| `--settings <file>` | The settings file of the machine published to, which names it by its `hostname`, as for [`atomos install`](#atomos-install-config---settings-file); required without `--image`, and refused with it: a finished build was bound by its own |
 | `--program <name>=<path>` | Where a program of atomos's own is, for a build made here, as [`atomos build`](#atomos-build-config) takes it -- every one but `atomos-testd`, which no machine that ships carries. Each one not given is the one beside this program |
 | `--cache <dir>` | Where results are kept between builds, for a build made here. Defaults to the user cache |
 | `--keys <dir>` | The keys directory the db certificate is in, and where the versions published are kept, where it is not the machine's |

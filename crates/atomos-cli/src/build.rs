@@ -19,6 +19,7 @@ use atomos_engine::upstream::Asked;
 use atomos_output::timeline::Timed;
 use atomos_output::{Output, Route, Summary, size};
 
+use crate::assignment::Assigned;
 use crate::cache::Caching;
 use crate::program::{Inputs, Wanted, Where};
 use crate::reading::{self, Place, Read, Reading};
@@ -324,7 +325,7 @@ fn key_material(
 
 /// The steps before the route is known.
 fn ready(
-    place: &Place,
+    machine: Assigned<'_>,
     (asked, command): (&Where<'_>, &crate::cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted<'_>,
@@ -335,12 +336,12 @@ fn ready(
         record,
         lock,
     } = inputs;
+    let place = machine.place();
     // A record is read before the project is ([`recorded_from`]), and every
     // file of it is resolved as the record names its variables
     // ([`reading::located_from`]); its lock list is not taken.
     let taking = crate::lock::taken(place, lock, record.is_some())?;
-    let reading = Reading::on(route);
-    let (display, mut read) = reading::checked(place, route, &reading)?;
+    let (display, mut read) = reading::checked(place, route, &Reading::on(route))?;
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
     crate::module::needs_met_in(read.resolution.as_deref())??;
@@ -364,7 +365,7 @@ fn ready(
     // The instance's public halves -- its root, its SSH host authority, a
     // link's other end, the backup's -- from where the build keeps the rest
     // of the keys when it is told, then beside the project; the machine's
-    // own where the build keeps them; and its settings file.
+    // own where the build keeps them; and the settings file given for it.
     let binding = crate::claiming::Binding {
         keys: asked
             .keys
@@ -373,7 +374,7 @@ fn ready(
             .chain([place.shared_keys()])
             .collect(),
         machine_keys: kept_in.clone(),
-        settings: asked.settings,
+        settings: machine.settings(),
     };
     let given: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
     reading::linking(&display, &mut read.config, &given, reading::Absent::Refused)?;
@@ -410,6 +411,7 @@ fn ready(
             Ok((wants, made, handed))
         })?;
     let config = &read.config;
+    unbound_refused(wanted, (&display, config))?;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
     if let Some(made) = own.as_ref().and_then(|own| own.pair_made(place.home())) {
         output.note(&made);
@@ -475,6 +477,20 @@ fn ready(
         prepared,
         taking,
     })
+}
+
+/// A build for a test, as `wanted` asks, of a machine a network of which
+/// is bound to no socket, refused before anything is built: its test would
+/// not boot it ([`crate::machine::unbound_for_a_test`]). A build of what
+/// ships goes on, its networks left to its installer.
+fn unbound_refused(
+    wanted: Wanted<'_>,
+    (display, config): (&str, &atomos_config::schema::Config),
+) -> Result<(), Error> {
+    match wanted {
+        Wanted::ATest(_) => crate::machine::unbound_for_a_test(display, config),
+        Wanted::WhatShips => Ok(()),
+    }
 }
 
 /// What a build says once its route is walked.
@@ -690,10 +706,12 @@ fn delivery<'a>(
     }
 }
 
-/// Build the image a configuration describes, in the cache `command` holds
-/// -- which the command collects once it ends ([`crate::cache::Commanding`]).
+/// Build the image a configuration describes -- `machine`, bound by the
+/// settings file the command gave it ([`crate::assignment`]) -- in the cache
+/// `command` holds, which the command collects once it ends
+/// ([`crate::cache::Commanding`]).
 pub(crate) fn build(
-    place: &Place,
+    machine: Assigned<'_>,
     (asked, command): (&Where<'_>, &crate::cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted<'_>,
@@ -703,6 +721,7 @@ pub(crate) fn build(
     // A version asked of the build is the person's to have written right:
     // refused before anything is read, fetched or made.
     let version = version_asked(std::env::var_os(VERSION_ASKED))?;
+    let place = machine.place();
     let route = output.route(format!("Build {}", place.file().display()));
     let Ready {
         display,
@@ -726,7 +745,7 @@ pub(crate) fn build(
         prepared,
         taking,
     } = ready(
-        place,
+        machine,
         (asked, command),
         inputs,
         wanted,
@@ -1642,6 +1661,47 @@ mod tests {
         // Its daemon there -- any ELF program stands for it here.
         let daemon = std::env::current_exe().expect("this test's own program");
         assert!(testable(Wanted::ATest(Some(&daemon))).is_ok());
+    }
+
+    /// Verifies: REQ-CONFIG-710. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn a_build_for_a_test_of_a_machine_with_a_network_on_no_socket_is_refused_before_it() {
+        // The table: a build for a test or of what ships, by a machine with
+        // a network left to its installer or with every one bound. Refused
+        // only where both hold: its test would not boot it, as no card is
+        // known to carry the network.
+        use crate::program::Wanted;
+        let assembled = |machine: &str| {
+            atomos_config::recommended::machine(
+                "name: office\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: \
+                 lan\n    internet: none\nmachines:\n  - name: gw\n    instances: one\n",
+                "gw",
+                machine,
+            )
+            .expect("it assembles")
+        };
+        let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      \
+                    - name: srv\n        path: /srv\n";
+        let mut left = assembled(&format!("networks:\n  - network: lan\n{pool}"));
+        crate::machine::bound("gw.yaml", &mut left, None).expect("left to its installer");
+        let mut bound = assembled(&format!(
+            "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: false\n{pool}"
+        ));
+        crate::machine::bound("gw.yaml", &mut bound, None).expect("bound by its own socket");
+        let refused = super::unbound_refused(Wanted::ATest(None), ("gw.yaml", &left))
+            .expect_err("its test would not boot it");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with(
+                "gw.yaml: the network lan is bound to no socket -- on the machine its installer \
+                 binds it -- and a test boots a machine only with each network on the card or \
+                 radio that carries it, so it would not boot this one"
+            ),
+            "{said}"
+        );
+        assert!(super::unbound_refused(Wanted::WhatShips, ("gw.yaml", &left)).is_ok());
+        assert!(super::unbound_refused(Wanted::ATest(None), ("gw.yaml", &bound)).is_ok());
+        assert!(super::unbound_refused(Wanted::WhatShips, ("gw.yaml", &bound)).is_ok());
     }
 
     /// The programs [`super::shipped_programs`] reads for `config`, each

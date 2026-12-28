@@ -447,7 +447,7 @@ fn a_failed_candidate_fails_and_a_failed_before_or_an_outstanding_scenario_is_sa
     assert_eq!(file("left-out.tsv"), "scenario\tcause\n");
     assert!(
         file("outstanding.tsv").starts_with(
-            "scenario\tcarrier\twhy\noffice-test\tM3.198\tthe office's machines name no socket"
+            "scenario\tcarrier\twhy\noffice-test\tM15.145\tthe office's machines name no socket"
         ),
         "{}",
         file("outstanding.tsv")
@@ -1050,7 +1050,7 @@ fn every_comparison_of_every_scenario_says_the_images_quantities_still_awaited()
         );
     }
     assert!(
-        outstanding.contains("office-test\tM3.198\t"),
+        outstanding.contains("office-test\tM15.145\t"),
         "{outstanding}"
     );
     assert!(
@@ -1400,7 +1400,7 @@ fn the_command_line_reads_as_its_usage_says() {
         "{listed}"
     );
     assert!(
-        listed.contains("not measured until M3.198: the office's machines"),
+        listed.contains("not measured until M15.145: the office's machines"),
         "{listed}"
     );
     assert!(listed.contains(" --locked "), "{listed}");
