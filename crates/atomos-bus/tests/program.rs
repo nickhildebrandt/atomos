@@ -32,7 +32,7 @@ use std::process::{Child, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use atomos_bus::broker::{Limits, Monitoring, RESERVED_DESCRIPTORS};
+use atomos_bus::broker::{CONNECTION_DESCRIPTORS, Limits, Monitoring, RESERVED_DESCRIPTORS};
 use atomos_bus::controller::{Command, Configuration, Report};
 use atomos_bus::identity::Identity;
 use atomos_bus::program;
@@ -85,16 +85,15 @@ const LIMITED: u64 = 1774;
 const SHARED: usize = 1516;
 
 /// The connections the limited broker's one user holds: two descriptors
-/// each, and four reads of as many as a message carries fill [`SHARED`];
-/// half of it is one user's share alone, which admits the last of them
-/// and its read, and no connection more.
-const HELD: usize = 252;
+/// each -- its socket and its process's pidfd -- and its user's reserve,
+/// which two reads of as many as a message carries fill, fill [`SHARED`]
+/// to the descriptor, and no connection more fits.
+const HELD: usize = 505;
 
 const _: () = assert!(
     SHARED as u64 + RESERVED_DESCRIPTORS as u64 == LIMITED
-        && 2 * HELD + 4 * MAX_DESCRIPTORS == SHARED
-        && 2 * (HELD - 1) + 2 + MAX_DESCRIPTORS <= SHARED / 2
-        && 2 * HELD + 2 + MAX_DESCRIPTORS > SHARED / 2
+        && 2 * HELD + CONNECTION_DESCRIPTORS == SHARED
+        && CONNECTION_DESCRIPTORS == 2 * MAX_DESCRIPTORS
 );
 
 /// The variable that makes this binary play a part.
@@ -1721,16 +1720,18 @@ fn a_connection_beyond_its_user_s_cap_is_refused_and_said() -> Result<(), Failed
 
 /// Requirement: under the kernel's own limit of descriptors, what one
 /// user's connections hold and pass never brings the bus to it: a
-/// connection beyond the user's share is refused by the bus's count and
-/// said, not by the kernel (`EMFILE`); no connection is ended for
+/// connection beyond what the users share is refused by the bus's count
+/// and said, not by the kernel (`EMFILE`); no connection is ended for
 /// descriptors the kernel cut (`MSG_CTRUNC`); the listening socket accepts
-/// throughout, and once descriptors are let go, connections are admitted
-/// again; and with what the users share held whole, the launcher's message
-/// carrying as many descriptors as one can is still read whole (decision
-/// 0240, amended 2026-12-26; review of block busquotas, finding 3).
-/// Technique: breaker -- the broker's `RLIMIT_NOFILE` lowered to
-/// [`LIMITED`] and filled, twice, to what its users share. Oracle: the
-/// kernel's limit; the journal's lines.
+/// throughout; the user's holder is read within its user's reserve where
+/// its other connections hold the rest, and once it lets go, the others
+/// are read and connections admitted again; and with what the users share
+/// held whole, the launcher's message carrying as many descriptors as one
+/// can is still read whole (decision 0240, amended 2026-12-26 and
+/// 2026-12-28; review of block busquotas, finding 3). Technique: breaker --
+/// the broker's `RLIMIT_NOFILE` lowered to [`LIMITED`] and filled, twice,
+/// to what its users share. Oracle: the kernel's limit; the journal's
+/// lines.
 fn under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_count()
 -> Result<(), Failed> {
     let journal = kept_journal();
@@ -1738,8 +1739,9 @@ fn under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_coun
     let mut watcher = played.joined("atomos-watcher.service");
     let mut clients: Vec<UnixStream> = (1..HELD).map(|_| played.greeted()).collect();
     filled(&played, &journal, &mut clients, 1)?;
-    // The two that passed descriptors hang up: let go, as the watcher --
-    // read only once the bus's count admits a read -- is answered.
+    // The holder, which passed descriptors, hangs up with another: let go,
+    // as the watcher -- read only once its user's holder let go -- is
+    // answered.
     clients.drain(..2);
     watcher
         .name_owner(":1.1", PATIENCE)
@@ -1767,21 +1769,23 @@ fn under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_coun
     )
 }
 
-/// The first two of `clients` each pass two reads' descriptors, which
-/// fills what the limited broker's users share: connections are then
-/// refused, by the bus's count, until the `times`-th refusal says so --
-/// and every one of `clients` is still connected.
+/// The first of `clients` passes two reads' descriptors, which its user's
+/// reserve holds: the broker's process then holds as many descriptors as
+/// its users share, and what is charged to them -- [`HELD`] connections and
+/// the reserve -- is all of it. Connections are refused, by the bus's
+/// count, until the `times`-th refusal says so -- and every one of
+/// `clients` is still connected.
 fn filled(
     played: &Played,
     journal: &Journal,
     clients: &mut [UnixStream],
     times: usize,
 ) -> Result<(), Failed> {
-    flooded(clients.get(..2).ok_or("two clients")?)?;
+    flooded(clients.get(..1).ok_or("a client")?)?;
     let user = atomos_syscall::process::getuid().as_raw();
     let whole = format!(
-        "the bus refused a connection: its user {user} holds {SHARED} of the bus's \
-         descriptors, its share of them"
+        "the bus refused a connection: its user {user} would take 2 of the bus's descriptors, \
+         and its users are charged {SHARED} of the {SHARED} they share"
     );
     refused_holding(played, journal, &whole, times)?;
     for client in clients {
