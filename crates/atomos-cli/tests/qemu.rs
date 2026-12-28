@@ -87,6 +87,9 @@ mod made_up;
 // (REQ-OBSERVE-391).
 #[path = "qemu/stop_kept.rs"]
 mod stop_kept;
+// A hung service restarted and said; a slower start named by its unit (D-20261224-1434-20).
+#[path = "qemu/services.rs"]
+mod services;
 // A person's desktop session: its start from power-on (decision 0269), a timer
 // waking the suspended machine (0138), sound through a card (0220), no app
 // running until it is opened and every app, opened, drawing (M12.1) and its

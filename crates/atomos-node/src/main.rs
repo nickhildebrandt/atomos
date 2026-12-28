@@ -96,6 +96,7 @@ fn run(invocation: &Invocation) -> ExitCode {
             &group,
             &logs,
             &mut atomos_journal::Process,
+            &mut Systemd::of_the_process(),
         )),
         Some(Role::SitesAnchor) => sites_anchor(),
         Some(Role::SitesStep(words)) => sites_step(&words),

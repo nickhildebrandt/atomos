@@ -601,6 +601,10 @@ fn steerer(places: &Context) -> Service {
     let mut service = Service::declared(
         TpmRole::ClockFloor.granted(ProgramManifest {
             kind: Kind::Exec,
+            // Told it is alive while it waits for a connection and between
+            // requests: a steerer that hangs is said and stays down, as it is
+            // started once a boot.
+            watchdog: Some(systemd::WATCHDOG.to_owned()),
             capabilities: vec![Capability::SetClock],
             restart: Restart::OnceABoot,
             readable: vec![places.configuration.display().to_string()],
@@ -658,6 +662,8 @@ fn synchroniser(places: &Context, guest: bool, root: Option<&str>) -> Service {
     }
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Exec,
+        // Told it is alive at every round, which waits no longer.
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         user: User::Fixed(ACCOUNT.to_owned()),
         clock: ClockAccess::Read,
         directories: Directories {
@@ -821,6 +827,8 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
     };
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Exec,
+        // Told it is alive by the loop that watches its servers.
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         user: User::Fixed(SERVER_ACCOUNT.to_owned()),
         private_devices: true,
         credentials,
