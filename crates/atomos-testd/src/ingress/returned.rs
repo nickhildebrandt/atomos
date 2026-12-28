@@ -1010,6 +1010,10 @@ mod tests {
             self.machine.card(socket)
         }
 
+        fn upheld(&mut self, interface: &str) -> Result<Option<BTreeSet<String>>, String> {
+            self.machine.upheld(interface)
+        }
+
         fn unplug(&mut self, interface: &str) -> Result<(), String> {
             self.machine.unplug(interface)
         }
