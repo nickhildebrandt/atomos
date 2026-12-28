@@ -4,11 +4,12 @@
 //! started again under memcheck as a worker that, for each line it is
 //! sent, keeps the line's text, a descriptor or a thread -- or keeps
 //! nothing, the text made and dropped -- and says the line back once it is
-//! done. What it keeps is found where it was allocated, in every round;
-//! what it keeps not, nowhere -- and so where the worker made itself
-//! undumpable first, as the compositor does, which the kernel then guards
-//! from its parent's `ptrace(2)` and the parent's reading of its
-//! descriptors.
+//! done. What it keeps for each line is found where it was allocated,
+//! grown in every round -- a collection that only grows, by doubling, is
+//! said and not kept --; what it keeps not, nowhere -- and so where the
+//! worker made itself undumpable first, as the compositor does, which the
+//! kernel then guards from its parent's `ptrace(2)` and the parent's
+//! reading of its descriptors.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::fd::AsFd as _;
@@ -16,7 +17,7 @@ use std::process::{ChildStdout, Stdio};
 
 use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::retained::{Kept, LEAST_WARM_UP, Memcheck, Retention};
+use atomos_testkit::retained::{Kept, LEAST_WARM_UP, Memcheck, ROUND, ROUNDS, Retention};
 use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;
 
@@ -170,18 +171,26 @@ fn text_kept_for_each_line_is_found_where_the_worker_allocated_it() {
         places.iter().any(|frames| the_worker_s(frames)),
         "{retention}{log}"
     );
-    // 2 repetitions of warm-up asked, 8 done -- the least -- then 8, 16 and
-    // 32.
+    // 2 repetitions of warm-up asked, 8 done -- the least -- then the
+    // rounds.
     let repetitions: Vec<u32> = retention
         .checkpoints
         .iter()
         .map(|checkpoint| checkpoint.repetitions)
         .collect();
-    assert_eq!(repetitions, [8, 16, 32, 64]);
+    assert_eq!(repetitions, after_each_round(|done| done));
     assert!(
         retention.slope().is_some_and(|slope| slope > 0.0),
         "{retention}"
     );
+}
+
+/// What `counted` makes of the repetitions done after the least warm-up and
+/// after each round.
+fn after_each_round<T>(counted: impl Fn(u32) -> T) -> Vec<T> {
+    (0..=ROUNDS)
+        .map(|round| counted(LEAST_WARM_UP + round * ROUND))
+        .collect()
 }
 
 /// Whether `frames` name the worker's part.
@@ -204,7 +213,7 @@ fn a_descriptor_and_a_thread_kept_for_each_line_are_counted_dumpable_or_not() {
                     if the_worker_s(&opening.frames)
                         && opening.kind == "file descriptor"
                         && opening.on == "/dev/null"
-                        && opening.counts == [8, 16, 32, 64]
+                        && opening.counts == after_each_round(|done| usize::try_from(done).expect("a count"))
             )),
             "{undumpable}{descriptors}{log}"
         );
@@ -222,16 +231,25 @@ fn a_descriptor_and_a_thread_kept_for_each_line_are_counted_dumpable_or_not() {
 #[test]
 fn a_descriptor_kept_in_the_first_and_the_last_round_alone_is_counted() {
     // A breaker of the later lists held to the first: a leak in some rounds
-    // only, as on an error or a race. Of the warm-up's 8 lines and the
-    // rounds' 8, 16 and 32, a descriptor is kept for the first line of the
-    // first round and of the last: one more in the first round, none in the
-    // second, one in the third -- no growth in every round.
-    let (retention, log) = retained(&format!("{DESCRIPTOR_AT}9 33"), LEAST_WARM_UP);
+    // only, as on an error or a race. After the warm-up's 8 lines, a
+    // descriptor is kept for the first line of the first round and of the
+    // last: one more after the first round, none until the last, one after
+    // it -- grown in two rounds alone.
+    let last = LEAST_WARM_UP + (ROUNDS - 1) * ROUND + 1;
+    let (retention, log) = retained(
+        &format!("{DESCRIPTOR_AT}{} {last}", LEAST_WARM_UP + 1),
+        LEAST_WARM_UP,
+    );
+    let counts: Vec<usize> = after_each_round(|done| match done {
+        done if done == LEAST_WARM_UP => 0,
+        done if done < last => 1,
+        _ => 2,
+    });
     assert!(
         retention.kept.iter().any(|kept| matches!(
             kept,
             Kept::Descriptors(opening)
-                if the_worker_s(&opening.frames) && opening.counts == [0, 1, 1, 2]
+                if the_worker_s(&opening.frames) && opening.counts == counts
         )),
         "{retention}{log}"
     );
@@ -269,16 +287,26 @@ fn a_worker_that_keeps_nothing_is_found_to_keep_nothing_dumpable_or_not() {
 }
 
 #[test]
-fn a_collection_of_bytes_that_gains_one_for_each_line_is_kept_however_short_the_warm_up_asked() {
-    // A breaker at the edge of the doubling: a `Vec<u8>` begins at eight
-    // bytes, so that from a warm-up of four lines it is not reallocated in
-    // the first round. The warm-up is never shorter than eight.
+fn a_collection_of_bytes_that_gains_one_for_each_line_is_said_and_not_kept() {
+    // The edge of what the instrument finds (the module's words): a
+    // `Vec<u8>` that gains a byte for each line is reallocated as its
+    // length doubles -- at the 9th, 17th, 33rd, 65th, 129th and 257th line,
+    // in rounds 1, 2, 4, 8 and 16 of sixteen lines after a warm-up of eight
+    // -- so its stack grows in fewer than half of the rounds: said with its
+    // count, never judged.
     let (retention, log) = retained("byte", 4);
     assert!(
-        retention.kept.iter().any(|kept| match kept {
+        !retention.kept.iter().any(|kept| match kept {
             Kept::Memory(site) => the_worker_s(&site.frames),
             _ => false,
         }),
+        "{retention}{log}"
+    );
+    assert!(
+        retention
+            .grew
+            .iter()
+            .any(|site| the_worker_s(&site.frames) && site.grown() == 5),
         "{retention}{log}"
     );
 }
