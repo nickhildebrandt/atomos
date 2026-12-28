@@ -16,7 +16,12 @@
 //!
 //! What QEMU is told of a machine is [`atomos_qemu::machine`]'s to say, from
 //! the description [`Machine::described`] makes: this file says which
-//! machine, and starts it.
+//! machine, and starts it -- every machine of a run through one
+//! [`Launcher`], [`Qemu`], which a test of the harness replaces by machines
+//! standing in on their lines. In a measured run each machine is given a
+//! share of its own for its programs' coverage counters, a copy of the blank
+//! the run that measures laid ([`atomos_qemu::share`]): a file copied, no
+//! program of the host's started for it.
 //!
 //! Nothing the image is given is written back to it: its disk is attached
 //! with `snapshot=on`, so what the machine writes goes to a file QEMU throws
@@ -443,17 +448,26 @@ impl Machine<'_> {
     /// Start it in `directory`, the run's, which every socket of its is below
     /// -- its wires, its switches' and its providers' ends among them -- with
     /// its files in `at`, `directory` itself or a directory below it: its
-    /// TPM first, a fresh one, then the machine.
+    /// TPM first, a fresh one, then the machine, given `share` to keep its
+    /// programs' coverage counters on, in a measured run ([`share_in`]).
     ///
     /// # Errors
     ///
     /// The firmware's variables could not be written, or its TPM or QEMU
     /// not started.
-    pub(crate) fn start(&self, directory: &Path, at: &Path) -> Result<Running, Error> {
+    pub(crate) fn start(
+        &self,
+        directory: &Path,
+        at: &Path,
+        share: Option<machine::Measurement>,
+    ) -> Result<Running, Error> {
         let opened = Directory::open(directory)
             .with_context(|| format!("opening {}", directory.display()))?;
         let readied = self.readied(at)?;
-        let described = self.described(directory, at, &readied.variables, &readied.emulator.tpm);
+        let described = machine::Machine {
+            measurement: share,
+            ..self.described(directory, at, &readied.variables, &readied.emulator.tpm)
+        };
         let errors = at.join(format!("{}.qemu.log", self.name));
         let log =
             File::create(&errors).with_context(|| format!("creating {}", errors.display()))?;
@@ -676,6 +690,60 @@ impl Machine<'_> {
             sound: Sound::None,
         }
     }
+}
+
+/// How a run starts its machines: under QEMU ([`Qemu`]), as every run of
+/// `atomos test` does, and, in the harness's own tests, by machines standing
+/// in on their lines -- so that what a run asks of its machines and makes of
+/// their answers is tested without a hypervisor. Every machine a run starts,
+/// the image, the prober and the project's others, is started through one,
+/// shared by the machines a run tests beside each other.
+pub(crate) trait Launcher: Sync {
+    /// `machine` started in `directory`, the run's, its files in `at`
+    /// ([`Machine::start`]).
+    ///
+    /// # Errors
+    ///
+    /// It cannot be started.
+    fn started(&self, machine: &Machine<'_>, directory: &Path, at: &Path)
+    -> Result<Running, Error>;
+}
+
+/// The launcher of every run of `atomos test`: each machine under QEMU, by
+/// [`Machine::start`] and nothing else -- given a share of its own where
+/// the run is measured ([`share_in`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Qemu;
+
+impl Launcher for Qemu {
+    fn started(
+        &self,
+        machine: &Machine<'_>,
+        directory: &Path,
+        at: &Path,
+    ) -> Result<Running, Error> {
+        let share = share_in(atomos_qemu::share::measurement().as_deref(), machine.name)?;
+        machine.start(directory, at, share)
+    }
+}
+
+/// The share the machine `name` keeps its programs' coverage counters on,
+/// in a run measured at `measurement` (roadmap M0.101, M0.496): a copy of
+/// the blank share the run that measures laid there
+/// ([`atomos_qemu::share::made`]) -- a measured machine without one keeps
+/// them in its own memory until that is full, and its claims fail with
+/// it. None in a run that is not measured, as every run of an operator's
+/// is.
+///
+/// # Errors
+///
+/// The share cannot be made: the machine is not started unmeasured.
+fn share_in(measurement: Option<&Path>, name: &str) -> Result<Option<machine::Measurement>, Error> {
+    let Some(measurement) = measurement else {
+        return Ok(None);
+    };
+    let made = atomos_qemu::share::made(measurement);
+    Ok(Some(made.map_err(|why| anyhow!("{name}: {}", said(&why)))?))
 }
 
 impl Running {

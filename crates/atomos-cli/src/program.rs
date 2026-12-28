@@ -551,8 +551,6 @@ impl Testing<'_> {
                     root: Some(&root),
                     project_keys: Some(&place.shared_keys()),
                     asking,
-                    breaking: !left_out
-                        .contains(&crate::command_line::arguments::LeftOut::Breaking),
                     left_out,
                     unbroken: &[],
                     // `build --test` borrows no device: its devices are the
@@ -567,6 +565,7 @@ impl Testing<'_> {
                     sources: Some(&made.sources),
                     coverage: false,
                     measured: None,
+                    launcher: &testing::Qemu,
                 },
                 output,
             ),
@@ -640,7 +639,6 @@ fn tested(
         field_version,
         ..
     } = arguments;
-    let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
     let recording = testing::recording(report, *coverage)?;
     let project_keys = testing::image_s_project_keys(keys.as_ref());
     let asked = testing::Asked {
@@ -656,7 +654,6 @@ fn tested(
         // (`testing::Built::tested`).
         project_keys: project_keys.as_deref(),
         asking,
-        breaking,
         left_out: leave_out,
         unbroken,
         borrowed: peer,
@@ -675,6 +672,7 @@ fn tested(
         sources: None,
         coverage: *coverage,
         measured: None,
+        launcher: &testing::Qemu,
     };
     let tested = if *field_version {
         at_their_field_versions(places, (&asked, settings), output)

@@ -360,7 +360,7 @@ fn handed_tests(at: &Path, package: &str, target: &[&str], name: &str) -> Handed
         .args(target)
         .args(["--no-run", "--message-format=json"])
         .current_dir(env!("CARGO_MANIFEST_DIR"));
-    let measurement = atomos_testkit::measured::measurement();
+    let measurement = atomos_qemu::share::measurement();
     let environment = if let Some(measured) = &measurement {
         let written = std::fs::read(measured.join("environment"))
             .expect("the measurement's environment, which the coverage stage writes");

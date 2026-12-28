@@ -999,6 +999,20 @@ the test takes the consoles from there. Without the variable nothing is
 copied; an empty value names no directory, and a console that cannot be
 copied fails the test.
 
+## The machines' shares in a measured run
+
+With the environment variable `ATOMOS_MEASUREMENT` set to a directory,
+`atomos test` gives each machine it starts a share of its own for its
+programs' coverage counters, as the release tier's coverage of the
+machines measures them: a copy of the blank share `<directory>/blank.ext4`,
+which the run that measures lays -- an ext4 file system without a journal
+-- under `<directory>/shares/`, its holes kept holes. `atomos test` makes no
+file system itself and starts no program of this machine's for it: where
+the blank is not there, or is no whole number of mebibytes, the machine is
+not started, and the run says which and why. Without the variable, or with
+an empty value, no machine is given a share, as in every run an operator
+starts.
+
 ## Caveats
 
 - **Some projects cannot be booted together yet.** Machines on a bond, and
