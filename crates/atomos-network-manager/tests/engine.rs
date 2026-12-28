@@ -36,8 +36,7 @@ use std::time::{Duration, Instant};
 use atomos_confinement::layers::{self, Confinement};
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
-use atomos_netlink::OperationalState;
-use atomos_netlink::route::{KernelKind, KernelLink, Observed};
+use atomos_netlink::route::{KernelKind, KernelLink, Observed, OperationalState};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::engine::confinement::{LIMITS, allow_list, restrictions};
 use atomos_network_manager::engine::confinement::{START_SYSTEM_CALLS, SYSTEM_CALLS};
@@ -1064,6 +1063,9 @@ fn kernel_of(cards: &[&str]) -> Observed {
                 multicast: true,
                 inet: None,
                 port: None,
+                address: None,
+                permanent_address: None,
+                bond_address: None,
             })
             .collect(),
         ..Observed::default()
