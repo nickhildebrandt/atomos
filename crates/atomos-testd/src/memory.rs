@@ -96,7 +96,9 @@ fn peak(showing: &[&str], groups: &Path, unit: &str, subgroup: Option<&str>, mos
     let shown = match output_within(&asked, PATIENCE) {
         Ok(ran) if ran.worked => ran.printed,
         Ok(ran) => return Answer::Failed(format!("{}: {}", asked.join(" "), ran.said.trim())),
-        Err(why) => return Answer::Failed(format!("{}: {why}", asked.join(" "))),
+        Err(why) => {
+            return Answer::from(why).reworded(|why| format!("{}: {why}", asked.join(" ")));
+        }
     };
     let (bytes, unit) = match subgroup {
         None => {

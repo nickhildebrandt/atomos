@@ -12,7 +12,22 @@ use std::path::Path;
 use atomos_config::expectations::{Breaker, Check, derive};
 use atomos_config::project::Trust;
 use atomos_modules::trust::bundle::{self, Bundle};
+use atomos_test_world::answer::Outcome;
 use atomos_testkit::timeout::Timeout;
+
+/// A claim's module commands, `breaker`, which break it and mend it, the
+/// fault they plant making another answer of the claim (M3.226).
+fn otherwise(breaker: &Breaker) -> (&str, &str) {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome: Outcome::Otherwise,
+    } = breaker
+    else {
+        panic!("broken by commands that make another answer: {breaker:?}");
+    };
+    (breaks, mends)
+}
 
 /// What a script says and whether it worked, run as root of a user and mount
 /// namespace with the pinned environment laid over the machine's (decision
@@ -282,9 +297,7 @@ fn broken_and_mended(at: &Path, config: &atomos_config::schema::Config, written:
     let Check::CommandSucceeds { argv } = &trusted.check else {
         panic!("a command: {:?}", trusted.check);
     };
-    let Breaker::Commands { breaks, mends } = &trusted.breaker else {
-        panic!("broken by commands: {:?}", trusted.breaker);
-    };
+    let (breaks, mends) = otherwise(&trusted.breaker);
     let asked = argv.join(" ");
     // It holds; broken, it does not, with the root's file still there;
     // mended, it holds again, the bundle and the link as they were.
@@ -376,9 +389,7 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("a command: {:?}", claim.check);
         };
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
-            panic!("broken by commands: {:?}", claim.breaker);
-        };
+        let (breaks, mends) = otherwise(&claim.breaker);
         let check = argv
             .iter()
             .map(|word| format!("'{}'", word.replace('\'', "'\\''")))

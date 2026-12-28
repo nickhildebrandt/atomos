@@ -15,6 +15,8 @@ use std::time::Duration;
 
 use atomos_peer::unit::Placement;
 
+use crate::answer::{Answer, Failing, Outcome};
+
 /// A network's Kea, as it runs now.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Kea {
@@ -64,15 +66,15 @@ pub(crate) trait Units {
     ///
     /// # Errors
     ///
-    /// Why it did not run, or failed.
-    fn run(&mut self, script: &str) -> Result<(), String>;
+    /// Why it did not run, failed, or did not end in its time.
+    fn run(&mut self, script: &str) -> Result<(), Failing>;
 
     /// Each network's Kea that runs now, by its network.
     ///
     /// # Errors
     ///
     /// Why they were not seen.
-    fn keas(&mut self) -> Result<BTreeMap<String, Kea>, String>;
+    fn keas(&mut self) -> Result<BTreeMap<String, Kea>, Failing>;
 
     /// The statement of the network of `interface` that the program
     /// protects it: none where there is none.
@@ -87,7 +89,7 @@ pub(crate) trait Units {
     /// # Errors
     ///
     /// Why the journal was not read.
-    fn said(&mut self) -> Result<Vec<String>, String>;
+    fn said(&mut self) -> Result<Vec<String>, Failing>;
 
     /// When `unit` last became active, in the machine's monotonic
     /// microseconds: none where it is not active.
@@ -95,7 +97,7 @@ pub(crate) trait Units {
     /// # Errors
     ///
     /// Why it was not asked.
-    fn active_since(&mut self, unit: &str) -> Result<Option<u64>, String>;
+    fn active_since(&mut self, unit: &str) -> Result<Option<u64>, Failing>;
 
     /// The run of `unit` that ended and left it active: none where it is
     /// not so.
@@ -269,15 +271,20 @@ pub(crate) const PACE: Pace = Pace {
 /// What the last look said, where none answered in time.
 pub(crate) fn within<T>(
     pace: &Pace,
-    mut look: impl FnMut() -> Result<Option<T>, String>,
-) -> Result<T, String> {
+    mut look: impl FnMut() -> Result<Option<T>, Failing>,
+) -> Result<T, Failing> {
     let started = std::time::Instant::now();
     loop {
         match look() {
             Ok(Some(answer)) => return Ok(answer),
             Err(why) => return Err(why),
+            // Each look answered, and with something else: what the last
+            // found, which its caller says.
             Ok(None) if started.elapsed() >= pace.patience => {
-                return Err(format!("not within {} s", pace.patience.as_secs()));
+                return Err(Failing::new(
+                    Outcome::Otherwise,
+                    format!("not within {} s", pace.patience.as_secs()),
+                ));
             }
             Ok(None) => {
                 #[expect(
@@ -297,7 +304,7 @@ pub(crate) fn within<T>(
 /// # Errors
 ///
 /// Why it was not seen.
-pub(crate) fn kea_of(units: &mut dyn Units, network: &str) -> Result<Option<Kea>, String> {
+pub(crate) fn kea_of(units: &mut dyn Units, network: &str) -> Result<Option<Kea>, Failing> {
     Ok(units.keas()?.remove(network))
 }
 
@@ -306,12 +313,13 @@ pub(crate) fn kea_of(units: &mut dyn Units, network: &str) -> Result<Option<Kea>
 ///
 /// # Errors
 ///
-/// The first that does not, or why they were not seen.
+/// The first that does not -- stopped, where it runs no more --, or why
+/// they were not seen.
 pub(crate) fn undisturbed(
     units: &mut dyn Units,
     before: &BTreeMap<String, Kea>,
     left: &[&str],
-) -> Result<(), String> {
+) -> Result<(), Failing> {
     let now = units.keas()?;
     for (network, kea) in before {
         if left.contains(&network.as_str()) {
@@ -320,13 +328,15 @@ pub(crate) fn undisturbed(
         match now.get(network) {
             Some(running) if running.invocation == kea.invocation => {}
             Some(_) => {
-                return Err(format!(
-                    "the Kea of {network} was started again: another network's stopped it"
+                return Err(Failing::new(
+                    Outcome::Otherwise,
+                    format!("the Kea of {network} was started again: another network's stopped it"),
                 ));
             }
             None => {
-                return Err(format!(
-                    "the Kea of {network} stopped: another network's stopped it"
+                return Err(Failing::new(
+                    Outcome::Stopped,
+                    format!("the Kea of {network} stopped: another network's stopped it"),
                 ));
             }
         }
@@ -335,11 +345,15 @@ pub(crate) fn undisturbed(
 }
 
 /// A check's answer: held where it came to nothing wrong, with what it
-/// observed as its raw answer, else failed, saying why.
-pub(crate) fn answered(checked: Result<String, String>) -> crate::answer::Answer {
+/// observed as its raw answer, else failed, saying why -- as it came to it
+/// ([`Failing`]).
+pub(crate) fn answered(checked: Result<String, impl Into<Failing>>) -> Answer {
     match checked {
-        Ok(observed) => crate::answer::Answer::Ok(crate::answer::value(observed)),
-        Err(why) => crate::answer::Answer::Failed(why),
+        Ok(observed) => Answer::Ok(crate::answer::value(observed)),
+        Err(why) => {
+            let unmet: Failing = why.into();
+            unmet.into()
+        }
     }
 }
 
@@ -348,7 +362,7 @@ pub(crate) mod tests {
     use std::collections::BTreeMap;
 
     use super::{Held, Units, answered, kea_of, machine_s_unit, undisturbed, within};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, Failing, Outcome, Unran};
     use stand::{AT_ONCE, Looks, Machine, PATIENT};
 
     pub(crate) mod stand {
@@ -359,6 +373,7 @@ pub(crate) mod tests {
         use std::collections::{BTreeMap, VecDeque};
         use std::time::Duration;
 
+        use crate::answer::{Failing, Outcome};
         use crate::ingress::units::{Ended, Held, Kea, Pace, Process, Units};
 
         /// Looks that end at once: what is not so at the first look fails.
@@ -464,30 +479,41 @@ pub(crate) mod tests {
                 self.ports.get(interface).copied()
             }
 
-            fn run(&mut self, script: &str) -> Result<(), String> {
+            fn run(&mut self, script: &str) -> Result<(), Failing> {
                 self.asked.push(script.to_owned());
                 if self.refusing == Some(script) {
-                    return Err(format!("{script} refused"));
+                    return Err(Failing::new(
+                        Outcome::Otherwise,
+                        format!("{script} refused"),
+                    ));
                 }
                 Ok(())
             }
 
-            fn keas(&mut self) -> Result<BTreeMap<String, Kea>, String> {
+            fn keas(&mut self) -> Result<BTreeMap<String, Kea>, Failing> {
                 self.keas
                     .next()
                     .unwrap_or_else(|| Err("Kea is not looked at".to_owned()))
+                    .map_err(Failing::from)
             }
 
             fn statement(&mut self, interface: &str) -> Result<Option<String>, String> {
                 self.statements.get(interface).cloned().unwrap_or(Ok(None))
             }
 
-            fn said(&mut self) -> Result<Vec<String>, String> {
-                self.said.clone().unwrap_or_else(|| Ok(Vec::new()))
+            fn said(&mut self) -> Result<Vec<String>, Failing> {
+                self.said
+                    .clone()
+                    .unwrap_or_else(|| Ok(Vec::new()))
+                    .map_err(Failing::from)
             }
 
-            fn active_since(&mut self, unit: &str) -> Result<Option<u64>, String> {
-                self.active.get(unit).cloned().unwrap_or(Ok(None))
+            fn active_since(&mut self, unit: &str) -> Result<Option<u64>, Failing> {
+                self.active
+                    .get(unit)
+                    .cloned()
+                    .unwrap_or(Ok(None))
+                    .map_err(Failing::from)
             }
 
             fn ended(&mut self, unit: &str) -> Result<Option<Ended>, String> {
@@ -513,6 +539,7 @@ pub(crate) mod tests {
 
             fn refusing(&mut self, refused: bool) -> Result<(), String> {
                 self.run(if refused { "refuse" } else { "accept" })
+                    .map_err(String::from)
             }
 
             fn card(&mut self, socket: &str) -> Option<(String, u32)> {
@@ -521,10 +548,11 @@ pub(crate) mod tests {
 
             fn unplug(&mut self, interface: &str) -> Result<(), String> {
                 self.run(&format!("unplug {interface}"))
+                    .map_err(String::from)
             }
 
             fn rescan(&mut self) -> Result<(), String> {
-                self.run("rescan")
+                self.run("rescan").map_err(String::from)
             }
 
             fn processes(&mut self) -> Result<Vec<Process>, String> {
@@ -532,7 +560,9 @@ pub(crate) mod tests {
             }
 
             fn hold(&mut self, address: &str) -> Result<Held, String> {
-                self.run(&format!("hold {address}")).map(|()| Held(None))
+                self.run(&format!("hold {address}"))
+                    .map(|()| Held(None))
+                    .map_err(String::from)
             }
 
             fn release(&mut self, held: Held) {
@@ -593,24 +623,73 @@ pub(crate) mod tests {
         assert_eq!(undisturbed(&mut machine, &before, &["lan"]), Ok(()));
         assert_eq!(
             undisturbed(&mut machine, &before, &["guests"]),
-            Err("the Kea of lan was started again: another network's stopped it".to_owned())
+            Err(Failing::new(
+                Outcome::Otherwise,
+                "the Kea of lan was started again: another network's stopped it".to_owned()
+            ))
         );
+        // Its own read of the unit found it not running: a stopped unit
+        // (M3.226).
         assert_eq!(
             undisturbed(&mut machine, &before, &[]),
-            Err("the Kea of guests stopped: another network's stopped it".to_owned())
+            Err(Failing::new(
+                Outcome::Stopped,
+                "the Kea of guests stopped: another network's stopped it".to_owned()
+            ))
         );
-        assert_eq!(kea_of(&mut machine, "lan"), Err("unseen".to_owned()));
+        assert_eq!(
+            kea_of(&mut machine, "lan"),
+            Err(Failing::new(Outcome::Otherwise, "unseen".to_owned()))
+        );
     }
 
     #[test]
     fn a_check_that_came_to_nothing_wrong_holds_and_one_that_did_says_why() {
         assert_eq!(
-            answered(Ok("2 frames passed".to_owned())),
+            answered(Ok::<String, String>("2 frames passed".to_owned())),
             Answer::Ok(crate::answer::value("2 frames passed"))
         );
         assert_eq!(
             answered(Err("why".to_owned())),
             Answer::Failed("why".to_owned())
+        );
+    }
+
+    /// Requirement: M3.226 -- a check's failure is answered as it
+    /// came about: a unit it read not running is a stopped unit, a program
+    /// it asked that never ended no answer, anything else another answer.
+    /// Technique: equivalence partitioning over how a check came to fail.
+    /// Oracle: the outcome each variant names.
+    #[test]
+    fn a_check_s_failure_is_answered_as_it_came_about() {
+        let failed = |unmet: Failing| answered(Err(unmet));
+        assert_eq!(
+            failed(Failing::new(Outcome::Stopped, "gone".to_owned())),
+            Answer::Stopped("gone".to_owned())
+        );
+        assert_eq!(
+            failed(Failing::new(Outcome::Silent, "waited".to_owned())),
+            Answer::Silent("waited".to_owned())
+        );
+        assert_eq!(
+            failed(Failing::new(Outcome::Otherwise, "other".to_owned())),
+            Answer::Failed("other".to_owned())
+        );
+        assert_eq!(
+            Failing::from(Unran::Unanswered("systemctl did not answer".to_owned())),
+            Failing::new(Outcome::Silent, "systemctl did not answer".to_owned())
+        );
+        assert_eq!(
+            Failing::from(Unran::Unstarted("no systemctl".to_owned())),
+            Failing::new(Outcome::Otherwise, "no systemctl".to_owned())
+        );
+        assert_eq!(
+            Failing::new(Outcome::Stopped, "gone".to_owned()).reworded(|why| format!("lan: {why}")),
+            Failing::new(Outcome::Stopped, "lan: gone".to_owned())
+        );
+        assert_eq!(
+            Failing::new(Outcome::Silent, "waited".to_owned()).to_string(),
+            "waited"
         );
     }
 
@@ -620,11 +699,17 @@ pub(crate) mod tests {
         assert_eq!(within(&PATIENT, || looks.next().unwrap_or(Ok(None))), Ok(3));
         assert_eq!(
             within::<u8>(&AT_ONCE, || Ok(None)),
-            Err("not within 0 s".to_owned())
+            Err(Failing::new(
+                Outcome::Otherwise,
+                "not within 0 s".to_owned()
+            ))
         );
         assert_eq!(
-            within::<u8>(&PATIENT, || Err("unseen".to_owned())),
-            Err("unseen".to_owned())
+            within::<u8>(&PATIENT, || Err(Failing::new(
+                Outcome::Stopped,
+                "unseen".to_owned()
+            ))),
+            Err(Failing::new(Outcome::Stopped, "unseen".to_owned()))
         );
     }
 

@@ -11,7 +11,7 @@
 //! a boot (the owner's decision of 2026-12-16).
 
 use super::units::{Units, kea_of};
-use crate::answer::{Answer, Said, content, value};
+use crate::answer::{Answer, Failing, Outcome, Said, content, value};
 
 /// The kind it answers.
 pub(crate) const KIND: &str = "xdp-served";
@@ -22,7 +22,7 @@ pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
     match fields {
         [interface] => Some(match served(interface, units) {
             Ok(observed) => Answer::Ok(observed),
-            Err(why) => Answer::Failed(why),
+            Err(why) => why.into(),
         }),
         _ => None,
     }
@@ -31,13 +31,15 @@ pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
 /// The Kea of `interface` serving it as the program protects it -- and,
 /// where it held, what was observed: the socket and the port stated, or the
 /// assessment's line that said the interface missing, by its digest, as a
-/// line of the journal is content.
-fn served(interface: &str, units: &mut dyn Units) -> Result<Said, String> {
+/// line of the journal is content; a stopped unit where the interface is
+/// there and its Kea does not run.
+fn served(interface: &str, units: &mut dyn Units) -> Result<Said, Failing> {
     let kea = kea_of(units, interface)?;
     let Some(index) = units.index(interface) else {
         if kea.is_some() {
-            return Err(format!(
-                "{interface} is not there, and its Kea runs: bound to nothing that is"
+            return Err(Failing::new(
+                Outcome::Otherwise,
+                format!("{interface} is not there, and its Kea runs: bound to nothing that is"),
             ));
         }
         // Found by the message's name and the interface the entry begins
@@ -49,34 +51,47 @@ fn served(interface: &str, units: &mut dyn Units) -> Result<Said, String> {
             .find(|said| said.starts_with(&missing))
             .map(content)
             .ok_or_else(|| {
-                format!(
-                    "{interface} is not there, and the boot's assessment did not say so as a \
-                     fault of the hardware"
+                Failing::new(
+                    Outcome::Otherwise,
+                    format!(
+                        "{interface} is not there, and the boot's assessment did not say so as \
+                         a fault of the hardware"
+                    ),
                 )
             });
     };
     let Some(kea) = kea else {
-        return Err(format!("no Kea runs for {interface}, which is there"));
+        return Err(Failing::new(
+            Outcome::Stopped,
+            format!("no Kea runs for {interface}, which is there"),
+        ));
     };
     let port = units.port(interface).unwrap_or(index);
     let stated = match units.statement(interface)? {
         None => {
-            return Err(format!(
-                "nothing states that the program protects {interface}"
+            return Err(Failing::new(
+                Outcome::Otherwise,
+                format!("nothing states that the program protects {interface}"),
             ));
         }
         Some(text) => atomos_ingress_definition::protected::read(&text)
             .map_err(|error| format!("{interface}'s statement: {}", atomos_error::said(&error)))?,
     };
     if stated != port {
-        return Err(format!(
-            "{interface}'s statement names the port {stated}, where its port is {port} now"
+        return Err(Failing::new(
+            Outcome::Otherwise,
+            format!(
+                "{interface}'s statement names the port {stated}, where its port is {port} now"
+            ),
         ));
     }
     if !kea.sockets.contains(&index) {
-        return Err(format!(
-            "the Kea of {interface} holds no packet socket on it (index {index}), which the \
+        return Err(Failing::new(
+            Outcome::Otherwise,
+            format!(
+                "the Kea of {interface} holds no packet socket on it (index {index}), which the \
              program protects on the port {port}"
+            ),
         ));
     }
     Ok(value(format!(
@@ -112,6 +127,22 @@ mod tests {
             Some(Answer::Failed(why)) => why,
             other => format!("{other:?}"),
         }
+    }
+
+    /// Requirement: M3.226 -- the claim's own read of the network's
+    /// Kea finding it not running, where the interface is there, is a
+    /// stopped unit. Technique: equivalence partitioning (another
+    /// network's Kea alone runs). Oracle: the outcome the answer names.
+    #[test]
+    fn a_network_there_whose_kea_does_not_run_meets_a_stopped_unit() {
+        let mut stopped = machine(Some(3));
+        stopped.keas = Looks::of([Ok(running(&[("guests", kea("b", 1, &[3]))]))]);
+        assert_eq!(
+            about(&["lan"], &mut stopped),
+            Some(Answer::Stopped(
+                "no Kea runs for lan, which is there".to_owned()
+            ))
+        );
     }
 
     #[test]
@@ -163,10 +194,6 @@ mod tests {
             .statements
             .insert("lan".to_owned(), Err("refused".to_owned()));
         assert_eq!(asked(&mut unread), "refused");
-        // Another network's Kea serves nothing of lan's.
-        let mut stopped = machine(Some(3));
-        stopped.keas = Looks::of([Ok(running(&[("guests", kea("b", 1, &[3]))]))]);
-        assert_eq!(asked(&mut stopped), "no Kea runs for lan, which is there");
         let mut unseen = machine(Some(3));
         unseen.keas = Looks::of([Err("no manager".to_owned())]);
         assert_eq!(asked(&mut unseen), "no manager");

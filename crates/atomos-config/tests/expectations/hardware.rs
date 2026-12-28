@@ -199,6 +199,7 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
             mends: "rm /etc/dbus-1/system.d/zz-atomos-broken.conf && systemctl reload \
                     dbus.service"
                 .to_owned(),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         }
     );
 }
