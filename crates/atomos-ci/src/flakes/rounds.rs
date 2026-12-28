@@ -675,16 +675,14 @@ fn start(
         network: own_network.then_some(OWN_PORTS),
         zone: Some(condition.zone.to_owned()),
     };
-    let mut entering = Program::new(&setting.enter)
-        .args(conditions.words())
-        .arg(&of.program)
-        .args(&given)
-        .current_dir(&of.directory)
-        .env("CARGO_MANIFEST_DIR", &of.directory)
-        .env("CARGO_PKG_NAME", &of.krate);
-    for (name, value) in &setting.placed {
-        entering = entering.env(name, value);
-    }
+    let entering = crate::admission::as_cargo_runs(
+        Program::new(&setting.enter)
+            .args(conditions.words())
+            .arg(&of.program)
+            .args(&given),
+        &of.directory,
+        &setting.placed,
+    );
     let child = entering.start(&file, None)?;
     Ok(Running {
         unit,

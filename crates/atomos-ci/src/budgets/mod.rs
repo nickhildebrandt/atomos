@@ -312,18 +312,13 @@ fn ran(
 }
 
 /// The test `test` of `unit`'s program, to run alone on a machine
-/// reserved for it, in its crate's directory, handed what every test
-/// program the driver starts itself is handed (`placed`,
-/// [`crate::admission::placed`]).
+/// reserved for it, started as every test program the driver starts
+/// itself is ([`crate::admission::as_cargo_runs`]), handed `placed`.
 fn alone(unit: &Unit, test: &str, placed: &[(&'static str, std::ffi::OsString)]) -> Program {
-    placed
-        .iter()
-        .fold(Program::new(&unit.program), |program, (name, value)| {
-            program.env(name, value)
-        })
+    let program = Program::new(&unit.program)
         .args(["--exact", test, "--nocapture", "--test-threads=1"])
-        .env(RESERVED_MACHINE, "1")
-        .current_dir(&unit.directory)
+        .env(RESERVED_MACHINE, "1");
+    crate::admission::as_cargo_runs(program, &unit.directory, placed)
 }
 
 /// The test programs of the workspace at `root`, built by `cargo` as the
