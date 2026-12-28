@@ -89,6 +89,7 @@ is reached by naming the network it reaches into (Q-336).
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the application protocols it `speaks` ([the catalogue](protocols.md)) with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`graphical`, the default, or `text`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `desktop` | map | A desktop session on the machine's screen: `users`, the people who sit at it, persons' accounts `users` declares; every application of the atomos Desktop, or those `applications` names alone, or every one but those `without` names. The browser comes with it, Chromium, the default for web pages, and the atomos Manual, whose pages every app's Help opens in it, offline. Refused beside a `kiosk`. Absent means nothing graphical of its own ([a desktop session](#a-desktop-session-is-for-the-people-it-names)) |
+| `diagnostics` | map | The machine's one switch for detail ([decision 0352](../decisions/0352-one-switch-for-a-machine-s-diagnostic-detail.md)): `debug`, `[everything]` or a list of the components whose programs say their debug entries -- each named as the section that configures it, and `system` for the service manager, the kernel's core and atomos's programs no section configures -- and `expires`, required and written as it is, never by a variable, the day the raised detail ends, after the build's and at most 90 days on, judged by the build: debug detail is personal detail, and ends. The entries go to the diagnostic record, a journal of its own beside the machine's journal, never shipped. Absent, nothing debugs -- the standard, not a choice (§12d). No debug build exists and nothing raises the detail while the machine runs: a debug image is built, tested and rolled out like any other; on the day it expires atomos's programs say their normal detail again, every command says the block is past its day, and a build refuses it until it goes. Shown here alone, never in the reference's files: it is no setting of an ordinary machine ([detail for a search](#detail-for-a-search)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- or `steps`, each a kind or an act -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). A choice written on every machine, `installation` the recommendation and `vm` for a virtual machine's disk; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
 | `updates` | block | How a new version reaches the machine, where its project admits an administrator: `reachable_from`, the networks the machine's receiver answers on, where the administrator's `atomos publish` pushes it over mutual TLS -- the receiver needs a vault that opens at boot (`unbuilt-receiver` where there is none). A choice, written on a single machine on the project's networks where the project admits an administrator ([decision 0100](../decisions/0100-no-implicit-choices.md)): what decision 0098 derived -- the networks the project runs that the machine is on, but one the internet reaches into, one whose DHCP pool hands an address to any device -- a network for guests, until `for: guests` names one -- and one kept apart that the machine takes its address on by DHCP or from a session -- is its recommendation. `reachable_from: []`: by its installer stick alone, nothing listening for a push -- the warning `updates-by-stick-alone`, acknowledged with why. A class runs no receiver (`unbuilt-receiver`) and refuses the field; so does a project with no administrator ([updates](../modules/updates.md#parameters)) |
@@ -2656,6 +2657,45 @@ most 64 MiB.
 The build looks through what is installed before it packs anything, and a log
 daemon or `logrotate` — brought by a package somebody asked for — stops it,
 naming that package ([the journal module](../modules/journal.md)).
+
+### Detail for a search
+
+What a program says at its usual level is what somebody needs the morning
+after, and nothing debugs by default. Where a fault is to be found, the
+image file raises the detail of the components it is looked for in -- a
+build's own setting, so the image says it as it was tested ([decision
+0352](../decisions/0352-one-switch-for-a-machine-s-diagnostic-detail.md)):
+
+```yaml
+# laptop.atomos.yaml
+diagnostics:
+  debug: [desktop, networks]   # or [everything]
+  expires: 2027-01-31
+```
+
+A component is named as the section that configures it -- `desktop`,
+`networks`, `pools`, `time` -- and `system` is the service manager, the
+kernel's core and every program of atomos's no section configures. Each
+program of a component named says its debug entries, through systemd's
+own signal (`DEBUG_INVOCATION`, `systemd.exec(5)`), into the diagnostic
+record: a journal of its own beside the machine's journal, journald's
+namespace `atomos-record`, so that the security evidence is never pushed
+out by detail. It is never shipped to the receiver; it leaves the machine
+only in a diagnostics bundle somebody makes. What the kernel and systemd's
+own daemons say at debug the namespace cannot take: it goes to the
+machine's journal.
+
+`expires` is required: debug detail is personal detail -- it records more
+of what the machine's people do -- and ends. It is written as it is, never
+by a variable, and the build judges it against its own day: after it, and
+at most 90 days later; the detail is raised until the day before. Nothing
+raises it while a machine runs (D-20261224-1421), and on the day it ends:
+every program of atomos's says its normal detail from then on. A command
+that reads the file afterwards never refuses it for the day, and says the
+detail is past its date (`diagnostic-detail-past-its-date`); an image
+without the block, or with a later day, is rolled out -- the service
+manager and the foreign daemons stay raised until it is. Secrets, keystrokes and what a document says are in no
+entry at any detail: atomos's programs cannot write them into one.
 
 ### And shipped to the project's receiver
 

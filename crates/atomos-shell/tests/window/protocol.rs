@@ -733,16 +733,21 @@ fn a_component_process_on_a_display_that_grants_no_role_ends() {
     said.read_to_string(&mut text)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(status, ChildStatus::Exited(1), "{text}");
-    let lost = format!(
-        "<{}>[{}] ",
-        Priority::Error.level(),
-        SHELL_COMPOSITOR_CONNECTION_LOST.name
-    );
-    assert!(
-        text.lines().any(|line| line.starts_with(&lost)
-            && line.contains("granted this process no role of the desktop shell's")),
-        "{text}"
-    );
+    // An entry of the message at error, as the journal writes it on a
+    // stream.
+    let lost = |line: &str| {
+        line.split_once("] ").is_some_and(|(_, said)| {
+            said.contains("granted this process no role of the desktop shell's")
+                && atomos_journal::entry::Entry::new(
+                    Priority::Error,
+                    &SHELL_COMPOSITOR_CONNECTION_LOST,
+                    said,
+                )
+                .text()
+                    == format!("{line}\n")
+        })
+    };
+    assert!(text.lines().any(lost), "{text}");
 }
 
 /// Requirement: a component whose connection to the compositor ended ends

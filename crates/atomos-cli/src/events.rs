@@ -44,7 +44,7 @@ impl Listener for Shown {
     /// Every line: the running step shows what is said below an error
     /// whatever is asked for.
     fn hears(&self) -> Priority {
-        Priority::Debug
+        atomos_journal::event::EVERY
     }
 
     fn said(&self, entry: &Entry<'_>, module: &'static str) {
@@ -78,7 +78,7 @@ fn level(priority: Priority) -> Level {
             Level::Error
         }
         Priority::Warning | Priority::Notice | Priority::Info => Level::Info,
-        Priority::Debug => Level::Debug,
+        Priority::Debug(_) => Level::Debug,
     }
 }
 
@@ -88,7 +88,7 @@ fn fields<'a>(entry: &'a Entry<'_>) -> Vec<(&'a str, &'a str)> {
     entry
         .fields
         .iter()
-        .map(|(name, value)| (name.word(), *value))
+        .map(|field| (field.name().word(), field.value()))
         .collect()
 }
 
@@ -106,6 +106,7 @@ mod tests {
     use atomos_journal::Priority;
     use atomos_journal::entry::{Entry, FieldName, LibraryPlace};
     use atomos_journal::event::Listener as _;
+    use atomos_journal::field::{Field, Technical};
     use atomos_journal::message::build::{PROGRAM_WROTE, STAGE_OVERRAN};
     use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
     use atomos_output::Output;
@@ -123,11 +124,14 @@ mod tests {
     /// and one of no catalogue's, a library's.
     #[test]
     fn an_entry_the_display_shows_is_the_one_the_journal_keeps() {
-        for priority in Priority::ALL {
+        // Each priority's syslog level is its place in `Priority::ALL`,
+        // which lists them from 0: the number is the journal's own to write
+        // (decision 0352).
+        for (level, priority) in Priority::ALL.into_iter().enumerate() {
             let entry = Entry::new(priority, &ENTRIES_LEFT_OUT, "3 entries were left out");
             let streamed = entry.text();
             let said = streamed
-                .strip_prefix(&format!("<{}>", priority.level()))
+                .strip_prefix(&format!("<{level}>"))
                 .expect("the stream's priority")
                 .trim_end();
             assert_eq!(said, "[entries-left-out] 3 entries were left out");
@@ -136,7 +140,7 @@ mod tests {
             let shown = kept.status();
             assert!(shown.trim_end().ends_with(&format!(" {said}")), "{shown}");
             let native = String::from_utf8(entry.native("atomos")).expect("text");
-            assert!(native.contains(&format!("\nPRIORITY={}\n", priority.level())));
+            assert!(native.contains(&format!("\nPRIORITY={level}\n")));
             assert!(native.contains(&format!("\nMESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
             assert!(native.ends_with("\nMESSAGE=3 entries were left out\n"));
         }
@@ -222,11 +226,14 @@ mod tests {
         const CAUSE: FieldName = FieldName::new("ATOMOS_CAUSE");
         let none = Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "none");
         assert_eq!(super::fields(&none), Vec::<(&str, &str)>::new());
-        let one = [(STEP, "apt")];
+        let one = [Field::new(STEP, &Technical("apt"))];
         let one = Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "one").with(&one);
         assert_eq!(super::fields(&one), [("ATOMOS_STEP", "apt")]);
-        let two = [(STEP, "apt"), (CAUSE, "a lock")];
-        let two = Entry::new(Priority::Debug, &ENTRIES_LEFT_OUT, "two").with(&two);
+        let two = [
+            Field::new(STEP, &Technical("apt")),
+            Field::new(CAUSE, &Technical("a lock")),
+        ];
+        let two = Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "two").with(&two);
         assert_eq!(
             super::fields(&two),
             [("ATOMOS_STEP", "apt"), ("ATOMOS_CAUSE", "a lock")]

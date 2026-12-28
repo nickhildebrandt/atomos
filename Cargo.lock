@@ -2601,6 +2601,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-programs",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-testkit",
  "hex",

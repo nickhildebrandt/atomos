@@ -2,11 +2,11 @@
 
 //! The session's part of the attribution of frames ([`crate::attribution`],
 //! roadmap M22.426): switched on and off with the compositor's debug
-//! detail ([`Session::set_debug_detail`]), its summaries kept until the loop takes them, and each recorded in the journal as an
-//! entry of the catalogue's `frames-attributed`.
+//! detail ([`Session::set_debug_detail`]), its summaries kept until the
+//! loop takes them, and each said in the journal at debug: its text a
+//! constant ([`ATTRIBUTED`]), the summary in its fields (decision 0352).
 
-use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::compositor::{COMPOSITOR_FRAME_ATTRIBUTION, FRAMES_ATTRIBUTED};
+use atomos_journal::message::compositor::COMPOSITOR_FRAME_ATTRIBUTION;
 use atomos_journal::{Journal, Priority};
 
 use super::{Screen, Session};
@@ -27,7 +27,7 @@ impl<S: Screen> Session<S> {
     }
 
     /// The attribution's summaries said since the last call, taken: each
-    /// an entry of the catalogue's `frames-attributed`.
+    /// an entry of the journal at debug.
     pub fn take_attributed(&mut self) -> Vec<Summary> {
         std::mem::take(&mut self.attributed)
     }
@@ -40,47 +40,37 @@ impl<S: Screen> Session<S> {
     }
 }
 
-/// `summary` said in `journal`: an entry of the catalogue's
-/// `frames-attributed`, at debug priority, its counts in its fields.
+/// What an entry of the attribution says, at debug, its counts in its
+/// fields: the constant a reader of the diagnostic record finds it by
+/// (`MESSAGE=`).
+const ATTRIBUTED: &str = "frames attributed to whom they are for";
+
+/// `summary` said in `journal`: an entry of [`ATTRIBUTED`], at debug where
+/// the journal's detail is debug, its counts in its fields
+/// ([`Summary::fields`]).
 fn record(journal: &mut dyn Journal, summary: &Summary) {
-    let message = summary.said();
-    let fields = summary.fields();
-    let fields: Vec<(FieldName, &str)> = fields
-        .iter()
-        .map(|(name, value)| (name.clone(), value.as_str()))
-        .collect();
-    journal.record(&Entry::new(Priority::Debug, &FRAMES_ATTRIBUTED, &message).with(&fields));
+    atomos_journal::debug_to(journal, ATTRIBUTED, || summary.fields());
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
-    use atomos_journal::Journal;
-    use atomos_journal::entry::Entry;
+    use atomos_journal::detail::Detail;
+    use atomos_journal::{Detailed, Recording};
     use atomos_wayland::naming::{ClientName, ForeignName};
     use atomos_wayland_protocols::role::ShellRole;
 
-    use super::record;
+    use super::{ATTRIBUTED, record};
     use crate::attribution::{Cause, Counted, Counts, Summary, Surface};
 
-    /// A journal that keeps each entry as journald's native protocol takes
-    /// it.
-    struct Datagrams(Vec<String>);
-
-    impl Journal for Datagrams {
-        fn record(&mut self, entry: &Entry<'_>) {
-            self.0
-                .push(String::from_utf8_lossy(&entry.native("atomos-compositor")).into_owned());
-        }
-    }
-
-    /// Verifies: M22.426, REQ-COMPOSITOR-4. Technique: example, a part of
-    /// the shell and an app whose claim holds a line break and a forged
-    /// field. Oracle: specification (the catalogue's message and the
-    /// native protocol: a value with no line feed of its own is sent as
-    /// `NAME=value` and a line feed, so that a line feed of a claim would
-    /// end the field and begin another).
+    /// Verifies: M22.426, REQ-COMPOSITOR-4, decision 0352. Technique:
+    /// example, a part of the shell and an app whose claim holds a line
+    /// break and a forged field, at debug and at the normal detail.
+    /// Oracle: specification (a debug line of no catalogue's message, its text a constant
+    /// and the summary in its fields, each surface's line personal detail
+    /// and escaped, so that a line feed of a claim never begins a field of
+    /// its own; nothing at the normal detail).
     #[test]
     fn a_summary_is_said_as_an_entry_of_frames_attributed_at_debug_with_its_fields() {
         let summary = Summary {
@@ -111,27 +101,53 @@ mod tests {
             ],
             own: BTreeMap::from([(Cause::Scene, 2)]),
         };
-        let mut journal = Datagrams(Vec::new());
-        record(&mut journal, &summary);
-        let [datagram] = journal.0.as_slice() else {
-            panic!("one entry: {:?}", journal.0);
+        let mut quiet = Detailed {
+            journal: Recording::default(),
+            detail: Detail::Normal,
         };
-        for field in [
-            "PRIORITY=7\n".to_owned(),
-            "MESSAGE_ID=996d947018984783ae239a1c3580746d\n".to_owned(),
-            format!("MESSAGE={}\n", summary.said()),
-            "ATOMOS_FRAMES_DRAWN=3\n".to_owned(),
-            "ATOMOS_COMPOSITOR_SCENE=2\n".to_owned(),
-            "ATOMOS_FRAME_SOURCE=surface=xdg_toplevel_wl_surface@3 seen=1 commits=1 \
-             damage-drawn=1 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 \
-             role=panel\n"
-                .to_owned(),
-            "ATOMOS_FRAME_SOURCE=surface=xdg_toplevel_wl_surface@4 seen=0 commits=0 \
-             damage-drawn=0 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 \
-             claimed=\"a\\nATOMOS_FORGED=1\"\n"
-                .to_owned(),
+        record(&mut quiet, &summary);
+        assert!(
+            quiet.journal.entries.is_empty(),
+            "nothing at the normal detail"
+        );
+        let mut journal = Detailed {
+            journal: Recording::default(),
+            detail: Detail::Debug,
+        };
+        record(&mut journal, &summary);
+        let [entry] = journal.journal.entries.as_slice() else {
+            panic!("one entry: {:?}", journal.journal.entries);
+        };
+        assert_eq!(
+            (
+                entry.priority.word(),
+                entry.message.map(|message| message.id),
+                entry.text.as_str()
+            ),
+            ("debug", None, ATTRIBUTED)
+        );
+        let sources = [
+            "surface=xdg_toplevel_wl_surface@3 seen=1 commits=1 damage-drawn=1 \
+             damage-unchanged=0 callback-drawn=0 callback-unchanged=0 role=panel",
+            "surface=xdg_toplevel_wl_surface@4 seen=0 commits=0 damage-drawn=0 \
+             damage-unchanged=0 callback-drawn=0 callback-unchanged=0 \
+             claimed=\"a\\nATOMOS_FORGED=1\"",
+        ];
+        for (name, value) in [
+            ("ATOMOS_FRAMES_DRAWN", "3"),
+            ("ATOMOS_COMPOSITOR_SCENE", "2"),
+            ("ATOMOS_FRAME_SOURCE", sources[0]),
+            ("ATOMOS_FRAME_SOURCE", sources[1]),
         ] {
-            assert!(datagram.contains(&field), "{field} in {datagram}");
+            assert!(
+                entry.fields.contains(&(name.to_owned(), value.to_owned())),
+                "{name}={value} in {:?}",
+                entry.fields
+            );
         }
+        assert_eq!(
+            entry.personal,
+            ["ATOMOS_FRAME_SOURCE", "ATOMOS_FRAME_SOURCE"]
+        );
     }
 }

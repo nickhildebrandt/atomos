@@ -74,10 +74,12 @@ fn refused_on(bus: &str, arguments: &[&str]) -> (Option<i32>, String) {
 }
 
 /// How the program's line of an entry of `message` at `priority` starts:
-/// its level, then the message's name, as `atomos_journal::Entry::text`
-/// writes it.
-fn opening(priority: Priority, message: &atomos_journal::message::Message) -> String {
-    format!("<{}>[{}] ", priority.level(), message.name)
+/// its level, then the message's name -- read off the form
+/// `atomos_journal::entry::Entry::text` writes, whose priority's number is
+/// the journal's own.
+fn opening(priority: Priority, message: &'static atomos_journal::message::Message) -> String {
+    let text = atomos_journal::entry::Entry::new(priority, message, "-").text();
+    text.strip_suffix("-\n").unwrap_or(&text).to_owned()
 }
 
 /// The text of the program's `line`: what follows its level and the name
@@ -160,8 +162,8 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(
         said,
         format!(
-            "{}unknown argument \"--fullscreen\"; known: --check-every-frame, --frame-records, \
-             --headless, --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
+            "{}unknown argument \"--fullscreen\"; known: --check-every-frame, --headless, \
+             --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
              --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, --drawing PATH\n",
             opening(Priority::Error, &COMPOSITOR_FAILED)
         )
@@ -592,8 +594,8 @@ fn it_binds_in_the_runtime_directory_systemd_names_not_in_the_session_s() {
 }
 
 /// The program's first word in `said` that is no record it was asked for:
-/// with `records`, what `--frame-records` asks to be said at the journal's
-/// debug priority -- a frame drawn, its record, a client's end -- passed
+/// with `records`, what a start at debug detail (decision 0352) says at
+/// the journal's debug priority -- a frame drawn, its record, a client's end -- passed
 /// over, since a frame drawn between SIGTERM's sending and its handling is
 /// said before the stop; every other line counts, a switch's among them.
 fn first_word_but_the_records(said: &str, records: bool) -> Option<&str> {
@@ -621,15 +623,19 @@ fn a_switch_said_after_a_frame_s_record_is_the_first_word_and_no_stop() {
 }
 
 /// Verifies: the coordinator's ruling of 2026-12-27 (D-20261224-1421: no
-/// signal turns work on while a program runs). Technique: decision table
-/// -- each test ask by its word at the start, then every signal that once
-/// switched something sent. Oracle: the ruling: the ask holds, no signal
-/// switches it, and the program runs on until SIGTERM stops it.
+/// signal turns work on while a program runs), and decision 0352 (the
+/// records asked by the detail the program starts at). Technique: decision
+/// table -- the check asked by its word at the start, the records by
+/// systemd's `DEBUG_INVOCATION`, then every signal that once switched
+/// something sent. Oracle: the ruling: the ask holds, no signal switches
+/// it, and the program runs on until SIGTERM stops it.
 #[test]
 fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_them() {
-    for (ask, said, records) in [
+    let debug = std::ffi::OsStr::new("1");
+    for (ask, variables, said, records) in [
         (
-            "--check-every-frame",
+            Some("--check-every-frame"),
+            &[][..],
             format!(
                 "{}the check of every frame against it drawn whole is on",
                 opening(Priority::Notice, &COMPOSITOR_DAMAGE_CHECK)
@@ -637,7 +643,8 @@ fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_the
             false,
         ),
         (
-            "--frame-records",
+            None,
+            &[(atomos_journal::detail::SIGNAL, debug)][..],
             format!(
                 "{}each frame's record and each client's end are said at debug priority",
                 opening(Priority::Notice, &COMPOSITOR_DIAGNOSIS)
@@ -646,8 +653,8 @@ fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_the
         ),
     ] {
         let mut command = atomos_testkit::run::command(PROGRAM);
-        command.arg(ask);
-        let mut program = started_by(command, Timeout::Start, &[], &[]);
+        command.args(ask);
+        let mut program = started_by(command, Timeout::Start, &[], variables);
         assert_eq!(line_after(&mut program.lines, &said), said);
         let pid =
             Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
@@ -700,17 +707,21 @@ fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_the
     }
 }
 
-/// `--frame-records` switches the attribution of frames on with the rest
-/// of the compositor's debug detail; the program's stop switches it off,
-/// so that what it counted last is said.
+/// A start at debug detail switches the attribution of frames on with the
+/// rest of the compositor's debug detail; the program's stop switches it
+/// off, so that what it counted last is said.
 ///
-/// Verifies: M22.426. Technique: scenario. Oracle: the program's own
-/// lines.
+/// Verifies: M22.426, decision 0352. Technique: scenario. Oracle: the
+/// program's own lines.
 #[test]
-fn the_frame_records_switch_the_attribution_on_and_the_stop_switches_it_off() {
-    let mut command = atomos_testkit::run::command(PROGRAM);
-    command.arg("--frame-records");
-    let mut program = started_by(command, Timeout::Start, &[], &[]);
+fn a_start_at_debug_switches_the_attribution_on_and_the_stop_switches_it_off() {
+    let command = atomos_testkit::run::command(PROGRAM);
+    let mut program = started_by(
+        command,
+        Timeout::Start,
+        &[],
+        &[(atomos_journal::detail::SIGNAL, std::ffi::OsStr::new("1"))],
+    );
     let on = format!(
         "{}the attribution of frames to whom they are for is on",
         opening(Priority::Notice, &COMPOSITOR_FRAME_ATTRIBUTION)
@@ -925,7 +936,7 @@ fn without_a_session_bus_the_interfaces_are_not_served_and_that_is_said() {
 /// at its priority, the lines before it skipped, without its line end.
 fn entry_after(
     lines: &mut BufReader<ChildStderr>,
-    messages: &[(Priority, &atomos_journal::message::Message)],
+    messages: &[(Priority, &'static atomos_journal::message::Message)],
 ) -> String {
     let openings: Vec<String> = messages
         .iter()

@@ -1339,7 +1339,8 @@ impl super::Config {
     /// Every place atomos keeps this machine's state at, in the order
     /// [`Self::datasets`] mounts them where the machine has a pool -- each
     /// a dataset of the pool that holds the state ([`Self::state_holder`])
-    /// -- and whatever holds it: the journal's (Q-136), a cluster member's
+    /// -- and whatever holds it: the journal's (Q-136), the diagnostic
+    /// record's where the image raises detail (decision 0352), a cluster member's
     /// k3s's (decision 0148), each place the machine's services keep state
     /// in (decision 0094), and each service of the project's (M3.22). The
     /// one list both the datasets and the check of a service's state
@@ -1347,6 +1348,9 @@ impl super::Config {
     #[must_use]
     pub fn kept(&self) -> Vec<Kept<'_>> {
         let mut out = vec![Kept::Journal];
+        if self.diagnostics.is_some() {
+            out.push(Kept::Record);
+        }
         if let Some(cluster) = &self.cluster {
             out.push(Kept::Cluster(&cluster.name));
         }
@@ -1393,6 +1397,9 @@ impl super::Config {
 pub enum Kept<'a> {
     /// The journal's (Q-136).
     Journal,
+    /// The diagnostic record's, journald's namespace `atomos-record`, where
+    /// the image raises detail (decision 0352).
+    Record,
     /// A cluster member's k3s's (decision 0148), of the cluster named.
     Cluster(&'a str),
     /// A place the machine's services keep state in (decision 0094).
@@ -1407,6 +1414,7 @@ impl<'a> Kept<'a> {
     pub fn path(self) -> Cow<'a, str> {
         match self {
             Self::Journal => Cow::Borrowed(super::journal::DIRECTORY),
+            Self::Record => Cow::Borrowed(super::journal::RECORD_DIRECTORY),
             Self::Cluster(_) => Cow::Borrowed(crate::project::CLUSTER_DATA),
             Self::Place(place) => Cow::Borrowed(place.path),
             Self::Service(name) => Cow::Owned(super::services::state_of(name)),
@@ -1428,8 +1436,10 @@ impl<'a> Kept<'a> {
             // synchronised time, the bonds, the scanners' pins, the leases
             // -- is never sent: taken back, a copy would roll that state
             // back, which is an attack, and a machine made anew makes its
-            // own.
-            Self::Place(_) => false,
+            // own. The diagnostic record is personal detail, kept on the
+            // machine for its days alone (decision 0352): a backup would
+            // keep it for the backups'.
+            Self::Place(_) | Self::Record => false,
         }
     }
 
@@ -1449,6 +1459,21 @@ impl<'a> Kept<'a> {
                     mode: 0o2755,
                 },
                 format!("The journal, in a dataset of its own on the pool {on}"),
+            ),
+            Self::Record => (
+                super::journal::RECORD_DATASET,
+                true,
+                // Its journald listens from the start, as the journal's.
+                Key::Early,
+                Owner {
+                    user: "root",
+                    group: super::journal::GROUP,
+                    mode: 0o2755,
+                },
+                format!(
+                    "The diagnostic record, in a dataset of its own on the pool {on} (decision \
+                     0352)"
+                ),
             ),
             Self::Cluster(cluster) => (
                 crate::project::CLUSTER_DATASET,
@@ -1580,7 +1605,8 @@ impl super::Config {
     /// The datasets of the state pool that keep room of their own (Q-287),
     /// as ZFS names them, and how much: the journal's, none of its own here,
     /// which the machine sizes by the pool, [`atomos_journal::room::reservation`]
-    /// (decision 0100: no field) -- the
+    /// (decision 0100: no field) -- the diagnostic record's where the image
+    /// raises detail, [`super::journal::RECORD_ROOM`] (decision 0352), the
     /// device vault's where the machine keeps one, [`KEYRING_RESERVATION`],
     /// and each place the services keep state in,
     /// its own ([`crate::state::Place::reservation`], decision 0094). None
@@ -1592,6 +1618,12 @@ impl super::Config {
         };
         let name = &pool.name.value;
         let mut out = vec![(dataset(name, super::journal::DATASET), None)];
+        if self.diagnostics.is_some() {
+            out.push((
+                dataset(name, super::journal::RECORD_DATASET),
+                Some(super::journal::RECORD_ROOM),
+            ));
+        }
         if self.device_vault_pool().is_some() {
             out.push((
                 dataset(name, super::vault::DEVICE_VAULT_DATASET),
@@ -1612,6 +1644,24 @@ impl super::Config {
             ));
         }
         out
+    }
+
+    /// The datasets of the state pool bounded by a quota of their own, as
+    /// ZFS names them, and how much: the diagnostic record's, where the
+    /// image raises detail (decision 0352), at its room. None without a
+    /// pool.
+    #[must_use]
+    pub fn bounded(&self) -> Vec<(String, u64)> {
+        self.journal_pool()
+            .filter(|_| self.diagnostics.is_some())
+            .map(|pool| {
+                (
+                    dataset(&pool.name.value, super::journal::RECORD_DATASET),
+                    super::journal::RECORD_ROOM,
+                )
+            })
+            .into_iter()
+            .collect()
     }
 
     /// How many write in `place` at once on this machine: Kea's leases one
@@ -1690,7 +1740,8 @@ impl super::Config {
     }
 
     /// The datasets the early key opens (Q-399), as ZFS names them: the
-    /// journal's, each place the services keep state in (decision 0094), and the
+    /// journal's, the diagnostic record's where the image raises detail,
+    /// each place the services keep state in (decision 0094), and the
     /// device vault's, which a machine with an encrypted pool always keeps,
     /// as only a vault gives a pool its keys (`coherence::vault`), and a
     /// cluster member's k3s's (decision 0148), which keeps room of its own as
@@ -1703,6 +1754,9 @@ impl super::Config {
         };
         let name = &pool.name.value;
         let mut out = vec![dataset(name, super::journal::DATASET)];
+        if self.diagnostics.is_some() {
+            out.push(dataset(name, super::journal::RECORD_DATASET));
+        }
         out.extend(
             self.state_places()
                 .into_iter()

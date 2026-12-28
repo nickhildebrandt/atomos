@@ -824,6 +824,13 @@ pub struct Changed<'a> {
     /// the package's own: a reload of nftables' ruleset, which empties the
     /// firewall's sets, has them filled again.
     pub reloaded: &'a [&'a [&'a str]],
+    /// The directory under `/var/log` systemd gives the service in place of
+    /// the package's (`LogsDirectory=`, its list emptied first) and its
+    /// mode (`LogsDirectoryMode=`, which the emptied list takes back to
+    /// systemd's `0755`): its name, one word, never a path -- a dataset's
+    /// mountpoint, which systemd mounts first and gives the unit's group.
+    /// `None` keeps the package's.
+    pub logs: Option<(&'a str, u32)>,
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -898,6 +905,7 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
             environment: &[],
             groups: &[],
             reloaded: &[],
+            logs: None,
         },
     )
 }
@@ -956,6 +964,12 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
         return Some(format!(
             "the group {group:?} is not a group's name: a lower-case letter or `_` first, then \
              lower-case letters, digits, `_` and `-`"
+        ));
+    }
+    if let Some((logs, _)) = changed.logs.filter(|(logs, _)| !group_name(logs)) {
+        return Some(format!(
+            "the directory of its logs {logs:?} is not one name under /var/log: a lower-case \
+             letter or `_` first, then lower-case letters, digits, `_` and `-`"
         ));
     }
     unloadable(changed.credentials.iter().copied())
@@ -1297,6 +1311,75 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     for line in changed.because {
         drop_in.opening(*line);
     }
+    unit_section(&mut drop_in, changed);
+    if changed.slice.is_some()
+        || !changed.start.is_empty()
+        || !changed.start_before.is_empty()
+        || !changed.then.is_empty()
+        || !changed.credentials.is_empty()
+        || !changed.environment.is_empty()
+        || !changed.groups.is_empty()
+        || !changed.reloaded.is_empty()
+        || changed.logs.is_some()
+    {
+        let mut service = Part::new("Service");
+        if let Some(layer) = changed.slice {
+            service.directive("Slice", layer.slice());
+        }
+        for before in changed.start_before {
+            service.directive("ExecStartPre", command(before));
+        }
+        if !changed.start.is_empty() {
+            service
+                .directive("ExecStart", "")
+                .directive("ExecStart", command(changed.start));
+        }
+        for then in changed.then {
+            service.directive("ExecStartPost", command(then));
+        }
+        for (name, source) in changed.credentials {
+            service.directive("LoadCredential", format!("{name}:{}", literal(source)));
+        }
+        for (name, value) in changed.environment {
+            service.directive("Environment", format!("{name}={value}"));
+        }
+        if !changed.groups.is_empty() {
+            service.directive("SupplementaryGroups", changed.groups.join(" "));
+        }
+        for reloaded in changed.reloaded {
+            service.directive("ExecReload", command(reloaded));
+        }
+        if let Some((logs, mode)) = changed.logs {
+            service
+                .directive("LogsDirectory", "")
+                .directive("LogsDirectory", logs)
+                .directive("LogsDirectoryMode", format!("{:04o}", mode & 0o7777));
+        }
+        if !changed.start_before.is_empty()
+            || !changed.then.is_empty()
+            || !changed.reloaded.is_empty()
+        {
+            // Each command it adds ends by itself, and systemd gives the
+            // unit's every process one environment (`super::by_the_stream`).
+            super::ByTheStream::ACommandBesideEnds.said(&mut service);
+        }
+        drop_in.push(service);
+    }
+    let out = text_or_refusal(&drop_in, &format!("the change of {}", changed.unit))?;
+
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{}.d/{}.conf", changed.unit, changed.name),
+            contents: out,
+            because: format!("what this image changes of {}", changed.unit),
+        },
+    )
+}
+
+/// The `[Unit]` section of `changed`'s drop-in, where it changes
+/// anything of it, added to `drop_in`.
+fn unit_section(drop_in: &mut Unit, changed: &Changed<'_>) {
     let vault = needs_the_vault(changed);
     if changed.description.is_some()
         || !changed.requires.is_empty()
@@ -1326,62 +1409,6 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         drop_in.push(unit);
     }
-    if changed.slice.is_some()
-        || !changed.start.is_empty()
-        || !changed.start_before.is_empty()
-        || !changed.then.is_empty()
-        || !changed.credentials.is_empty()
-        || !changed.environment.is_empty()
-        || !changed.groups.is_empty()
-        || !changed.reloaded.is_empty()
-    {
-        let mut service = Part::new("Service");
-        if let Some(layer) = changed.slice {
-            service.directive("Slice", layer.slice());
-        }
-        for before in changed.start_before {
-            service.directive("ExecStartPre", command(before));
-        }
-        if !changed.start.is_empty() {
-            service
-                .directive("ExecStart", "")
-                .directive("ExecStart", command(changed.start));
-        }
-        for then in changed.then {
-            service.directive("ExecStartPost", command(then));
-        }
-        for (name, source) in changed.credentials {
-            service.directive("LoadCredential", format!("{name}:{}", literal(source)));
-        }
-        for (name, value) in changed.environment {
-            service.directive("Environment", format!("{name}={value}"));
-        }
-        if !changed.groups.is_empty() {
-            service.directive("SupplementaryGroups", changed.groups.join(" "));
-        }
-        for reloaded in changed.reloaded {
-            service.directive("ExecReload", command(reloaded));
-        }
-        if !changed.start_before.is_empty()
-            || !changed.then.is_empty()
-            || !changed.reloaded.is_empty()
-        {
-            // Each command it adds ends by itself, and systemd gives the
-            // unit's every process one environment (`super::by_the_stream`).
-            super::ByTheStream::ACommandBesideEnds.said(&mut service);
-        }
-        drop_in.push(service);
-    }
-    let out = text_or_refusal(&drop_in, &format!("the change of {}", changed.unit))?;
-
-    super::write_unit(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{}.d/{}.conf", changed.unit, changed.name),
-            contents: out,
-            because: format!("what this image changes of {}", changed.unit),
-        },
-    )
 }
 
 /// What everything in a slice, a scope or a service may hold of the

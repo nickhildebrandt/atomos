@@ -4,7 +4,9 @@
 //! of its format -- the shipper's, `atomos_node::journal` -- from both
 //! places journald keeps it: what the compositors said
 //! ([`crate::claims::renderer`]), and the devices a compositor took
-//! ([`crate::injection`]).
+//! ([`crate::injection`]) -- and, for a claim that reads a component's
+//! debug lines, from journald's namespace of the diagnostic record beside
+//! them ([`Journals::from_now_and_the_record`], decision 0352).
 //!
 //! [`Journals`] holds where it read to in each directory, so that each
 //! read hands over only what journald wrote since the one before -- from
@@ -41,6 +43,12 @@ pub const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
 /// until the storage is there, or where the journal is kept in memory
 /// alone.
 pub const JOURNALS: [&str; 2] = ["/var/log/journal", "/run/log/journal"];
+
+/// journald's namespace of the diagnostic record (decision 0352), where a
+/// machine whose image raises a component's detail keeps its debug lines:
+/// in each of [`JOURNALS`], the directory named by the machine's identity
+/// and it (`<machine-id>.atomos-record`), where it keeps one.
+pub const RECORD: &str = "atomos-record";
 
 /// The most entries one batch of the reader hands over: the compositor's
 /// lines, a few dozen a start, fit in the first.
@@ -107,12 +115,30 @@ impl Journals {
     /// [`Error`] where the machine's or the boot's identity does not read,
     /// or it keeps no journal directory at all.
     pub fn of(machine: &Machine) -> Result<Self, Error> {
+        Self::kept(machine, false)
+    }
+
+    /// The journal of `machine` in this boot, and its diagnostic record
+    /// ([`RECORD`]) where `record` and it keeps one, nothing of them read
+    /// yet.
+    fn kept(machine: &Machine, record: bool) -> Result<Self, Error> {
         let machine_id = machine.text(MACHINE_ID)?;
+        let machine_id = machine_id.trim();
         let boot = machine.text(BOOT_ID)?;
         let boot = identity(&boot).ok_or_else(|| Error::NoBoot(boot.trim().to_owned()))?;
-        let directories: Vec<(String, PathBuf, Journal, Cursor)> = JOURNALS
+        let mut kept: Vec<String> = JOURNALS
             .iter()
-            .map(|journals| format!("{journals}/{}", machine_id.trim()))
+            .map(|journals| format!("{journals}/{machine_id}"))
+            .collect();
+        if record {
+            kept.extend(
+                JOURNALS
+                    .iter()
+                    .map(|journals| format!("{journals}/{machine_id}.{RECORD}")),
+            );
+        }
+        let directories: Vec<(String, PathBuf, Journal, Cursor)> = kept
+            .into_iter()
             .filter_map(|directory| {
                 let path = machine.path(&directory);
                 let journal = Journal::of(&path);
@@ -154,13 +180,31 @@ impl Journals {
     ///
     /// As [`Journals::of`].
     pub fn since(machine: &Machine, since_us: u64) -> Result<Self, Error> {
-        let mut journals = Self::of(machine)?;
-        journals.since_us = since_us;
-        for (_, _, journal, cursor) in &mut journals.directories {
-            journals.unread.extend(journal.looked_at());
+        Ok(Self::of(machine)?.listened_from(since_us))
+    }
+
+    /// The journal of `machine` and its diagnostic record ([`RECORD`]),
+    /// where it keeps one, from now on, as [`Journals::from_now`] takes the
+    /// journal: the debug lines of a component whose detail its image
+    /// raises, read beside the journal's entries.
+    ///
+    /// # Errors
+    ///
+    /// As [`Journals::from_now`].
+    pub fn from_now_and_the_record(machine: &Machine) -> Result<Self, Error> {
+        let now = clock_gettime(ClockId::Monotonic).map_err(Error::Waited)?;
+        Ok(Self::kept(machine, true)?.listened_from(microseconds(now)))
+    }
+
+    /// These journals from the boot's moment `since_us` on, each
+    /// directory's files looked at and every entry they hold passed.
+    fn listened_from(mut self, since_us: u64) -> Self {
+        self.since_us = since_us;
+        for (_, _, journal, cursor) in &mut self.directories {
+            self.unread.extend(journal.looked_at());
             *cursor = journal.end();
         }
-        Ok(journals)
+        self
     }
 
     /// The entries of this boot `wanted` selects that journald wrote since

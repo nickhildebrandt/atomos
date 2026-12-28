@@ -4,7 +4,7 @@
 //! share.
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, First, Service, Timer};
+use atomos_modules::systemd::{self, First, Mount, Service, Timer};
 use atomos_program_manifest::{Kind, ProgramManifest, Restart, Variable};
 
 /// The directives of a rendered unit, by name, with the last value winning —
@@ -103,5 +103,16 @@ pub(crate) fn monthly(service: &Service) -> Timer<'_> {
         calendar: "monthly",
         spread: "1d",
         first: First::AtItsDate,
+    }
+}
+
+/// A mount of the pool `system`'s dataset `srv` at this path.
+pub(crate) fn mount_at(path: &str) -> Mount {
+    Mount {
+        what: "/dev/disk/by-label/system".to_owned(),
+        path: path.to_owned(),
+        kind: "btrfs".to_owned(),
+        options: vec!["subvol=/srv".to_owned()],
+        because: "The dataset srv of the pool system".to_owned(),
     }
 }
