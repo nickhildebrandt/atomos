@@ -5,6 +5,8 @@
 //! signal to whom it goes, every call that is not one answered with the
 //! bus's error, and the shell's interface answered to the shell alone.
 
+mod common;
+
 use std::num::NonZeroU32;
 
 use atomos_dbus::message::{Flags, Kind, Message};
@@ -18,6 +20,8 @@ use atomos_notifications::service::{
     SHELL,
 };
 use atomos_notifications::store::{Store, Urgency};
+
+use common::{TOKEN, carried};
 
 /// `member` of `interface` at `path` with `body`, as the daemon receives it
 /// from `sender`.
@@ -326,7 +330,11 @@ fn what_the_shell_does_with_one_is_told_to_its_sender() {
     let actions = &["default", "Open", "reply", "Reply"];
     let _ = answered(&mut store, &notify_call(":1.5", 0, actions, Vec::new()));
     let _ = answered(&mut store, &notify_call(":1.5", 0, &[], Vec::new()));
-    let invoked = shell(&mut store, "Invoke", vec![1_u32.into(), "reply".into()]);
+    let invoked = shell(
+        &mut store,
+        "Invoke",
+        vec![1_u32.into(), "reply".into(), "".into()],
+    );
     assert_eq!(
         lines(&invoked)[1..3],
         [
@@ -335,19 +343,31 @@ fn what_the_shell_does_with_one_is_told_to_its_sender() {
         ]
     );
     // Its default action, where it has none: no signal but its closing.
-    let opened = shell(&mut store, "Invoke", vec![2_u32.into(), "".into()]);
+    let opened = shell(
+        &mut store,
+        "Invoke",
+        vec![2_u32.into(), "".into(), "".into()],
+    );
     assert_eq!(
         lines(&opened)[1],
         "signal NotificationClosed >:1.5 [Uint32(2), Uint32(2)]"
     );
     // An action it does not have: no signal but its closing.
     let _ = answered(&mut store, &notify_call(":1.5", 0, &[], Vec::new()));
-    let unknown = shell(&mut store, "Invoke", vec![3_u32.into(), "forward".into()]);
+    let unknown = shell(
+        &mut store,
+        "Invoke",
+        vec![3_u32.into(), "forward".into(), "".into()],
+    );
     assert_eq!(
         lines(&unknown)[1],
         "signal NotificationClosed >:1.5 [Uint32(3), Uint32(2)]"
     );
-    let gone = shell(&mut store, "Invoke", vec![2_u32.into(), "".into()]);
+    let gone = shell(
+        &mut store,
+        "Invoke",
+        vec![2_u32.into(), "".into(), "".into()],
+    );
     assert_eq!(lines(&gone), ["method_return  >:1.9 []"]);
     let transient = vec![("transient", true.into())];
     let _ = answered(&mut store, &notify_call(":1.5", 0, &[], transient));
@@ -362,6 +382,228 @@ fn what_the_shell_does_with_one_is_told_to_its_sender() {
         lines(&dismissed)[1],
         "signal NotificationClosed >:1.5 [Uint32(5), Uint32(2)]"
     );
+}
+
+#[test]
+fn the_token_of_the_person_s_act_goes_to_the_sender_alone_right_before_the_action() {
+    let mut store = Store::default();
+    let actions = &["default", "Open", "reply", "Reply"];
+    let _ = answered(&mut store, &notify_call(":1.5", 0, actions, Vec::new()));
+    let _ = answered(&mut store, &notify_call(":1.5", 0, actions, Vec::new()));
+    let invoked = shell(
+        &mut store,
+        "Invoke",
+        vec![1_u32.into(), "reply".into(), TOKEN.into()],
+    );
+    assert_eq!(
+        lines(&invoked)[..4],
+        [
+            "method_return  >:1.9 []".to_owned(),
+            format!("signal ActivationToken >:1.5 [Uint32(1), String(\"{TOKEN}\")]"),
+            "signal ActionInvoked >:1.5 [Uint32(1), String(\"reply\")]".to_owned(),
+            "signal NotificationClosed >:1.5 [Uint32(1), Uint32(2)]".to_owned(),
+        ]
+    );
+    // The default action, named by the specification's own key.
+    let opened = shell(
+        &mut store,
+        "Invoke",
+        vec![2_u32.into(), "".into(), TOKEN.into()],
+    );
+    assert_eq!(
+        lines(&opened)[1..3],
+        [
+            format!("signal ActivationToken >:1.5 [Uint32(2), String(\"{TOKEN}\")]"),
+            "signal ActionInvoked >:1.5 [Uint32(2), String(\"default\")]".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn the_token_s_signal_is_the_specification_s() {
+    let mut store = Store::default();
+    let _ = answered(
+        &mut store,
+        &notify_call(":1.5", 0, &["reply", "Reply"], Vec::new()),
+    );
+    let invoked = shell(
+        &mut store,
+        "Invoke",
+        vec![1_u32.into(), "reply".into(), TOKEN.into()],
+    );
+    // Desktop Notifications 1.2: `org.freedesktop.Notifications.
+    // ActivationToken (UINT32 id, STRING activation_token)`, on the
+    // specification's object.
+    let signal = carried(&invoked.messages[1]);
+    assert_eq!(signal.kind(), Kind::Signal);
+    assert_eq!(
+        signal.path().map(ToString::to_string).as_deref(),
+        Some(FREEDESKTOP_PATH)
+    );
+    assert_eq!(
+        signal.interface().map(ToString::to_string).as_deref(),
+        Some(FREEDESKTOP.word())
+    );
+    assert_eq!(
+        signal.member().map(ToString::to_string).as_deref(),
+        Some("ActivationToken")
+    );
+    assert_eq!(signal.signature().to_string(), "us");
+    assert_eq!(
+        signal.destination().map(ToString::to_string).as_deref(),
+        Some(":1.5")
+    );
+    assert_eq!(
+        signal.body().expect("a body"),
+        [Value::Uint32(1), Value::from(TOKEN)]
+    );
+}
+
+#[test]
+fn an_action_without_a_token_or_what_is_no_action_sends_no_token() {
+    let mut store = Store::default();
+    let actions = &["default", "Open", "reply", "Reply"];
+    let _ = answered(&mut store, &notify_call(":1.5", 0, actions, Vec::new()));
+    // The shell had no token: the action alone.
+    let untokened = shell(
+        &mut store,
+        "Invoke",
+        vec![1_u32.into(), "reply".into(), "".into()],
+    );
+    assert_eq!(
+        lines(&untokened)[..3],
+        [
+            "method_return  >:1.9 []",
+            "signal ActionInvoked >:1.5 [Uint32(1), String(\"reply\")]",
+            "signal NotificationClosed >:1.5 [Uint32(1), Uint32(2)]",
+        ]
+    );
+    // Opened without a default action, and an action it does not have:
+    // no action is invoked, and the token goes nowhere.
+    let _ = answered(&mut store, &notify_call(":1.5", 0, &[], Vec::new()));
+    let opened = shell(
+        &mut store,
+        "Invoke",
+        vec![2_u32.into(), "".into(), TOKEN.into()],
+    );
+    assert_eq!(
+        lines(&opened)[..2],
+        [
+            "method_return  >:1.9 []",
+            "signal NotificationClosed >:1.5 [Uint32(2), Uint32(2)]",
+        ]
+    );
+    let _ = answered(&mut store, &notify_call(":1.5", 0, &[], Vec::new()));
+    let unknown = shell(
+        &mut store,
+        "Invoke",
+        vec![3_u32.into(), "forward".into(), TOKEN.into()],
+    );
+    assert_eq!(
+        lines(&unknown)[..2],
+        [
+            "method_return  >:1.9 []",
+            "signal NotificationClosed >:1.5 [Uint32(3), Uint32(2)]",
+        ]
+    );
+}
+
+#[test]
+fn a_gtk_notification_s_application_is_handed_the_token_in_its_platform_data() {
+    let mut store = Store::default();
+    let snooze = buttons(vec![("Snooze", Some("app.snooze"), Some("10".into()))]);
+    let _ = added(&mut store, "Alarm", vec![("buttons", snooze)]);
+    let action = shell(
+        &mut store,
+        "Invoke",
+        vec![1_u32.into(), "app.snooze::10".into(), TOKEN.into()],
+    );
+    // Under the specification's key and the startup identifier's, as GIO
+    // writes both (decision 0238).
+    let platform_data = dictionary(vec![
+        ("activation-token", TOKEN.into()),
+        ("desktop-startup-id", TOKEN.into()),
+    ]);
+    let activated = carried(&action.messages[1]);
+    assert_eq!(
+        activated.member().map(ToString::to_string).as_deref(),
+        Some("ActivateAction")
+    );
+    assert_eq!(activated.body().expect("a body")[2], platform_data);
+    // Opened without a default action: the application itself, with the
+    // same.
+    let _ = added(&mut store, "Nothing", Vec::new());
+    let opened = shell(
+        &mut store,
+        "Invoke",
+        vec![2_u32.into(), "".into(), TOKEN.into()],
+    );
+    let activated = carried(&opened.messages[1]);
+    assert_eq!(
+        activated.member().map(ToString::to_string).as_deref(),
+        Some("Activate")
+    );
+    assert_eq!(activated.body().expect("a body"), [platform_data]);
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Whatever token the shell hands and whichever of its actions the
+    /// person invokes, the sender is told exactly the token, then the
+    /// action, and no other connection is told anything of the
+    /// specification's.
+    #[test]
+    fn the_sender_hears_the_token_unchanged_then_the_action(
+        token in "[^\\x00]{1,64}",
+        which in 0_usize..3,
+    ) {
+        let mut store = Store::default();
+        let actions = &["default", "Open", "reply", "Reply", "archive", "Archive"];
+        let _ = answered(&mut store, &notify_call(":1.5", 0, actions, Vec::new()));
+        let action = ["", "reply", "archive"][which];
+        let invoked = shell(
+            &mut store,
+            "Invoke",
+            vec![1_u32.into(), action.into(), token.as_str().into()],
+        );
+        // The specification's signals: each its member, to whom, and what.
+        let told: Vec<(String, String, Vec<Value>)> = invoked
+            .messages
+            .iter()
+            .map(carried)
+            .filter(|message| {
+                message
+                    .interface()
+                    .is_some_and(|interface| *interface == FREEDESKTOP)
+            })
+            .map(|message| {
+                (
+                    message.member().map_or_default(ToString::to_string),
+                    message.destination().map_or_default(ToString::to_string),
+                    message.body().expect("a body").to_vec(),
+                )
+            })
+            .collect();
+        let key = if action.is_empty() { "default" } else { action };
+        let sender = ":1.5".to_owned();
+        proptest::prop_assert_eq!(
+            &told[..2],
+            [
+                (
+                    "ActivationToken".to_owned(),
+                    sender.clone(),
+                    vec![Value::Uint32(1), Value::from(token.as_str())]
+                ),
+                (
+                    "ActionInvoked".to_owned(),
+                    sender.clone(),
+                    vec![Value::Uint32(1), Value::from(key)]
+                ),
+            ]
+        );
+        // The rest, its closing, to the sender alone too.
+        proptest::prop_assert!(told.iter().all(|(_, to, _)| *to == sender));
+    }
 }
 
 #[test]
@@ -460,7 +702,7 @@ fn a_gtk_notification_invoked_activates_its_application() {
     let action = shell(
         &mut store,
         "Invoke",
-        vec![1_u32.into(), "app.snooze::10".into()],
+        vec![1_u32.into(), "app.snooze::10".into(), "".into()],
     );
     assert_eq!(
         lines(&action)[1],
@@ -480,14 +722,22 @@ fn a_gtk_notification_invoked_activates_its_application() {
         "Default",
         vec![("default-action", "show".into())],
     );
-    let shown = shell(&mut store, "Invoke", vec![2_u32.into(), "".into()]);
+    let shown = shell(
+        &mut store,
+        "Invoke",
+        vec![2_u32.into(), "".into(), "".into()],
+    );
     assert!(lines(&shown)[1].starts_with(
         "method_call ActivateAction >de.ts13.atomos.Clocks \
          [String(\"show\"), Array(Array { element: Variant, items: [] })"
     ));
     // None at all: the application itself.
     let _ = added(&mut store, "Nothing", Vec::new());
-    let opened = shell(&mut store, "Invoke", vec![3_u32.into(), "".into()]);
+    let opened = shell(
+        &mut store,
+        "Invoke",
+        vec![3_u32.into(), "".into(), "".into()],
+    );
     assert!(lines(&opened)[1].starts_with("method_call Activate >de.ts13.atomos.Clocks"));
     // An application whose identifier makes no bus name: no call.
     let _ = answered(
@@ -500,7 +750,11 @@ fn a_gtk_notification_invoked_activates_its_application() {
             vec!["not a name".into(), "x".into(), dictionary(Vec::new())],
         ),
     );
-    let nowhere = shell(&mut store, "Invoke", vec![4_u32.into(), "".into()]);
+    let nowhere = shell(
+        &mut store,
+        "Invoke",
+        vec![4_u32.into(), "".into(), "".into()],
+    );
     assert_eq!(lines(&nowhere)[1], "signal Removed >:1.9 [Uint32(4)]");
 }
 
@@ -524,6 +778,8 @@ fn a_call_that_is_none_or_has_wrong_arguments_is_refused() {
         (GTK_PATH, GTK, "AddNotification", Vec::new()),
         (GTK_PATH, GTK, "RemoveNotification", Vec::new()),
         (PATH, INTERFACE, "Invoke", Vec::new()),
+        // Short of the activation token its signature ends with.
+        (PATH, INTERFACE, "Invoke", vec![1_u32.into(), "".into()]),
         (PATH, INTERFACE, "SetDoNotDisturb", Vec::new()),
     ] {
         // The shell's interface called by the shell, the others by an app.
@@ -572,7 +828,7 @@ fn shell_calls() -> Vec<(&'static str, Vec<Value>)> {
     vec![
         ("List", Vec::new()),
         ("State", Vec::new()),
-        ("Invoke", vec![1_u32.into(), "reply".into()]),
+        ("Invoke", vec![1_u32.into(), "reply".into(), TOKEN.into()]),
         ("Dismiss", vec![1_u32.into()]),
         ("BannerDone", vec![1_u32.into()]),
         ("SetDoNotDisturb", vec![true.into()]),
@@ -738,8 +994,13 @@ fn a_notification_restored_from_disk_belongs_to_no_sender() {
     );
     assert!(!removed.changed);
     assert_eq!(store.notifications().len(), 3);
-    // The person acts on it through the shell, and no sender is told.
-    let invoked = shell(&mut store, "Invoke", vec![1_u32.into(), "reply".into()]);
+    // The person acts on it through the shell, and no sender is told: not
+    // of the action, not the token of the press.
+    let invoked = shell(
+        &mut store,
+        "Invoke",
+        vec![1_u32.into(), "reply".into(), TOKEN.into()],
+    );
     assert_eq!(
         lines(&invoked),
         [
@@ -749,11 +1010,32 @@ fn a_notification_restored_from_disk_belongs_to_no_sender() {
         ]
     );
     let _ = shell(&mut store, "Dismiss", vec![3_u32.into()]);
-    let dismissed = shell(&mut store, "Dismiss", vec![2_u32.into()]);
+    // A GLib one's application is still activated by its own name, and
+    // handed the token of the press.
+    let opened = shell(
+        &mut store,
+        "Invoke",
+        vec![2_u32.into(), "".into(), TOKEN.into()],
+    );
+    let activated = carried(&opened.messages[1]);
     assert_eq!(
-        lines(&dismissed),
+        activated.member().map(ToString::to_string).as_deref(),
+        Some("Activate")
+    );
+    assert_eq!(
+        activated.destination().map(ToString::to_string).as_deref(),
+        Some("de.ts13.atomos.Clocks")
+    );
+    assert_eq!(
+        activated.body().expect("a body"),
+        [dictionary(vec![
+            ("activation-token", TOKEN.into()),
+            ("desktop-startup-id", TOKEN.into()),
+        ])]
+    );
+    assert_eq!(
+        lines(&opened)[2..],
         [
-            "method_return  >:1.9 []",
             "signal Removed >:1.9 [Uint32(2)]",
             "signal StateChanged >:1.9 [Boolean(false), Uint32(0)]",
         ]
