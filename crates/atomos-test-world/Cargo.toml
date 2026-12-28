@@ -24,6 +24,10 @@ atomos-archive-decoder = { features = ["zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+# A field of the world, of an answer and of a coverage line written in the
+# one escape of a table's column, and read back by it, the claims file's
+# too (roadmap M0.296).
+atomos-tsv = { workspace = true }
 hex = { workspace = true }
 thiserror = { workspace = true }
 

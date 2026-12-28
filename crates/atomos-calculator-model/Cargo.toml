@@ -41,6 +41,9 @@ atomos-syscall = { workspace = true }
 # The file of kept windows replaced whole, the one way
 # (atomos_syscall_process::replacement::replace).
 atomos-syscall-process = { workspace = true }
+# A worksheet's fields written in the one escape of a table's column, and
+# read back by it (roadmap M0.296).
+atomos-tsv = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

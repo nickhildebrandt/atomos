@@ -152,7 +152,10 @@ fn way_out(networks: &str, network: &str) -> Result<Option<String>, Error> {
             } if *name == network && address.parse() != Ok(Addressing::Pppoe)
         )
     });
-    Ok(found.map(|it| NETWORKS.write(it.columns())).transpose()?)
+    // Its columns as written, already in the one escape: written again as
+    // they are, by the form beneath the escaping one.
+    let written = found.map(|it| NETWORKS.form().write(it.columns()));
+    Ok(written.transpose()?)
 }
 
 /// What a booted image's test is handed beside the machines: the providers
@@ -1735,12 +1738,21 @@ mod tests {
         assert!(out("lte").is_some());
         assert_eq!(out("dsl"), None);
         assert_eq!(out("lan"), None);
+        // A column in the one escape is handed on as written, never
+        // escaped twice (the review of tsvkinded1, finding 5).
+        let escaped = "a\\\\b\tconsumer\t192.0.2.2/24\t-\texposed\t-\tpci\\t0\t-\t-\t-\n";
+        assert_eq!(
+            super::way_out(escaped, "a\\\\b")
+                .expect("networks")
+                .as_deref(),
+            Some(escaped.trim_end())
+        );
         // A line of another form is said by its number, never passed over.
         let refused =
             super::way_out(&format!("{networks}lan\tprovider\n"), "fibre").expect_err("no network");
         assert_eq!(
             atomos_error::said(&*refused),
-            "line 4 has no column `address`: write it, a tab before it"
+            "line 4, column 13 has no column `address`: write it, a tab before it"
         );
     }
 
@@ -2516,7 +2528,7 @@ mod tests {
             super::run_beside(std::slice::from_ref(&neighbour)).expect_err("a wrong line");
         assert_eq!(
             refused.to_string(),
-            "db2: its networks, line 3 has no column `vlan`: write it, a tab before it"
+            "db2: its networks, line 3, column 18 has no column `vlan`: write it, a tab before it"
         );
     }
 

@@ -459,7 +459,7 @@ pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
     let mut tools: Vec<Tool> = Vec::new();
     for row in TOOLS_FORM.rows(text) {
         let row = row.map_err(|refused| Malformed {
-            line: refused.line,
+            line: refused.line(),
             why: atomos_error::said(&refused.misfit),
         })?;
         let wrong = |why: String| Malformed {

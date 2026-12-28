@@ -25,7 +25,7 @@
 //! length and SHA-256 ([`Said`]): a file's contents or a command's output
 //! by those alone, since they may hold a secret beside what was sought.
 //! The reason and every value are escaped as a field of the claims file is
-//! ([`crate::escape`]), so that no output of the machine's -- a file's
+//! ([`atomos_tsv::escape`]), so that no output of the machine's -- a file's
 //! contents, a page's body -- breaks the line or reads as a field of its own.
 //!
 //! ```text
@@ -533,10 +533,10 @@ impl Answer {
             return out;
         }
         out.push('\t');
-        out.push_str(&crate::escape(&self.reason));
+        out.push_str(&atomos_tsv::escape(&self.reason));
         for (key, value) in values {
             // Into a string, which cannot fail to be written to.
-            let _ = write!(out, "\t{}={}", key.word(), crate::escape(&value));
+            let _ = write!(out, "\t{}={}", key.word(), atomos_tsv::escape(&value));
         }
         out
     }
@@ -612,7 +612,9 @@ impl Answer {
             None => return None,
         };
         let mut fields = after.split('\t');
-        answer.reason = crate::unescape(fields.next().unwrap_or_default());
+        answer.reason = atomos_tsv::unescape(fields.next().unwrap_or_default())
+            .ok()?
+            .into_owned();
         let mut keys = Key::ALL.into_iter();
         for field in fields {
             match answer.valued(&mut keys, field) {
@@ -629,7 +631,7 @@ impl Answer {
     fn valued(&mut self, keys: &mut impl Iterator<Item = Key>, field: &str) -> Option<()> {
         let (word, value) = field.split_once('=')?;
         let key = keys.find(|key| key.word() == word)?;
-        let value = crate::unescape(value);
+        let value = atomos_tsv::unescape(value).ok()?.into_owned();
         match key {
             Key::From => self.from = Some(value),
             Key::Took => self.took = Some(decimal(&value)?),
@@ -782,6 +784,10 @@ mod tests {
             "TESTD ok a:b [x]\twhy\ttook=",
             "TESTD ok a:b [x]\twhy\ttook=99999999999999999999",
             "TESTD ok a:b [x]\twhy\tfound",
+            // An escape none of the one escape's four, in the reason or a
+            // value: garbled, never guessed at.
+            "TESTD failed a:b [x]\twh\\qy",
+            "TESTD failed a:b [x]\twhy\tfound=\\q",
             "TESTD ok a:\u{1b}b [x]",
             "TESTD ok a:b [x\ny]",
             "Welcome to gw!",

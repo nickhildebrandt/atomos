@@ -181,7 +181,7 @@ fn a_machine_tested_alone_depends_on_the_world_on_each_network_it_is_wired_to() 
     let refused = alone(&format!("{networks}wan\tconsumer\n"), "wan").expect_err("a wrong line");
     assert_eq!(
         refused.to_string(),
-        "its networks, line 3 has no column `address`: write it, a tab before it"
+        "its networks, line 3, column 13 has no column `address`: write it, a tab before it"
     );
 }
 

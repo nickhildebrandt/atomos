@@ -44,10 +44,13 @@ signed base-line index (M24.7) as they are keyed by the lock now.
 ## The facts
 
 Every row is `package`, `version`, `program`, `fact`, `value` and `run`,
-tab-separated. The run names a run line of the table's header: its
-identifier, its date, the archive state, the settle on an idle machine (the
-load lengthens it, below), the generator's measurement and the generator's
-SHA-256 (its first 16 digits). The facts:
+tab-separated, each field in the one escape of a table's column
+(atomos-tsv's): a backslash, a tab, a line feed and a carriage return as
+`\\`, `\t`, `\n` and `\r`, every other character as itself, in UTF-8. The
+run names a run line of the table's header: its identifier, its date, the
+archive state, the settle on an idle machine (the load lengthens it, below),
+the generator's measurement and the generator's SHA-256 (its first 16
+digits). The facts:
 
 | Fact | Value | Example |
 | --- | --- | --- |
