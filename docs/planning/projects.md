@@ -115,7 +115,7 @@ tests:
 | `backups` | Where the machines back up, each target once: `name`, `url` (`sftp://user@host/path`), `host_key` -- a machine's `backup.to` names one, and is that name and nothing else: an address or a host key in a machine's `backup` is refused ([the backup](backup.md), Q-297, Q-271) |
 | `tests` | Tests between machines ([below](#testing-a-project)) |
 | `variables` | Entries as a machine's -- each a `name` and one of `value`, `file` or `command` -- looked up once before anything is built, and known as `${name}` in the project's file and in every machine file of the project; a name a machine file declares too is refused ([one thing a configuration may look up](../schema/README.md#one-thing-a-configuration-may-look-up)) |
-| `acknowledge` | What the project knows it is warned of: a warning raised at a line of the project's file, for any machine of it -- held to a machine's rules, and one no machine raises said by `atomos validate` of the whole project ([acknowledging a finding](../warnings/README.md#acknowledging-a-finding)) |
+| `acknowledge` | What the project knows it is warned of: a warning raised at a line of the project's file, for any machine of it -- held to a machine's rules, and one no machine raises said by `atomos validate` of the whole project ([acknowledging a finding](../findings.md#acknowledging-a-finding)) |
 
 `site` on a machine is derived where the project has one site, and required
 where it has several. `sites` may be left out: a project without a site

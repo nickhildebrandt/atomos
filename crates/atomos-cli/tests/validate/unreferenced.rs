@@ -46,7 +46,7 @@ pub(super) fn the_files_of_a_project_nothing_reads_are_said_once_as_a_note() {
                     .map(str::to_owned)
                     .collect::<Vec<_>>()
             })
-            .filter(|line| line.contains("project-file-unreferenced"))
+            .filter(|line| line.contains("[project-file-unreferenced]"))
             .collect::<Vec<_>>()
     };
     assert_eq!(notes(at), Vec::<String>::new(), "every file is read");
@@ -176,7 +176,7 @@ pub(super) fn an_example_s_readme_is_never_unread_and_a_settings_file_is_given()
             .flat_map(|said| {
                 String::from_utf8_lossy(said)
                     .lines()
-                    .filter(|line| line.contains("project-file-unreferenced"))
+                    .filter(|line| line.contains("[project-file-unreferenced]"))
                     .map(str::to_owned)
                     .collect::<Vec<_>>()
             })
