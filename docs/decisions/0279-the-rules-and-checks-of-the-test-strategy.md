@@ -549,3 +549,5 @@ it reads, why no construction reaches it -- data no type reaches; and no
 rule is exempt by its name. Section 7's pipeline rules are held to the
 same rule at the pipeline's intake. The registry's check of what a rule
 says of its class is the block ruleclasses.
+
+Amended 2026-12-28 (the coordinator, D-20261228-1905): where no release exists, the version before is the pinned commit of ci/bench-base.tsv
