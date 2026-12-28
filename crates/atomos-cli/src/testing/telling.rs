@@ -501,16 +501,16 @@ mod tests {
         let streamed_before = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
         let (mut prober, heard) = {
             let (file, streamed_before) = (file.clone(), streamed_before.clone());
-            super::super::qemu::tests::answering_on_a_stand_in(at.path(), move |line| {
+            super::super::qemu::tests::answering_as(at.path(), ("prober", &[]), move |line| {
                 if line == "ask tests:page" {
-                    return "TESTD probed ok tests:page [tests.page:15]".to_owned();
+                    return vec!["TESTD probed ok tests:page [tests.page:15]".to_owned()];
                 }
                 *streamed_before.lock().expect("unpoisoned") =
                     std::fs::read_to_string(&file).expect("written");
-                format!(
+                vec![format!(
                     "TESTD probed failed {} [tests.scan:20]\tport 22 is open",
                     line.trim_start_matches("ask ")
-                )
+                )]
             })
         };
         let image_said = "TESTD elsewhere tests:page [tests.page:15]\tthe prober asks it\n\

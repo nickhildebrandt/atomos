@@ -46,7 +46,7 @@
 # among them. A product's own way to start a program -- the CI's driver, the
 # engine's sandbox, the tester's machine, the in-image daemon -- is a granted
 # exception of §15 and says why in an `expect`, where it is the one (§3).
-method	std::process::Command::new	crates/atomos-ci/src/process.rs,crates/atomos-cli/src/testing/qemu.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run.rs	everywhere	a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)
+method	std::process::Command::new	crates/atomos-ci/src/process.rs,crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run.rs	everywhere	a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)
 # §3: everything atomos does, it does inside its own binary. The C library's
 # ways to start a program or to become one -- a shell's `system` and
 # `popen`, the `exec` family, `posix_spawn`, and `fork` and `clone`, which
