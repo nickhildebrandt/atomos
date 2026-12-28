@@ -20,3 +20,4 @@ error[schema-mismatch]: networks: unknown field `adress`, expected one of networ
    |     ^^^^^^
    = help: did you mean `address`?
 error: refused: 3 refusals above, each of them to mend
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/schema-mismatch.html
