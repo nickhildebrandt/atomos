@@ -30,7 +30,8 @@ fn of(site: &str, machine: &str) -> country::Country {
 fn the_timezone_says_where_the_machine_is() {
     let vienna = of("    timezone: Europe/Vienna\n", "");
     assert_eq!(vienna.code, "AT");
-    assert!(vienna.because.contains("Europe/Vienna"), "{vienna:?}");
+    assert_eq!(vienna.because, "the timezone Europe/Vienna is its alone");
+    assert_eq!(vienna.line, None, "no line writes it");
 }
 
 #[test]
@@ -103,7 +104,10 @@ fn the_override_is_for_the_case_the_derivation_cannot_settle() {
     // keeps that clock: the override is how it says where it is.
     let vaduz = of("    timezone: Europe/Zurich\n    country: LI\n", "");
     assert_eq!(vaduz.code, "LI");
-    assert!(vaduz.because.contains("country"), "{vaduz:?}");
+    // The reason names no line, as it goes into the image and its step's
+    // key; the line is said beside it, for the build log.
+    assert_eq!(vaduz.because, "its site's `country`");
+    assert_eq!(vaduz.line, Some(4), "{vaduz:?}");
 }
 
 #[test]

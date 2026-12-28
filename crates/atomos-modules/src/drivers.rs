@@ -91,6 +91,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use atomos_composition::ResourceKind;
+use atomos_config::country::Country;
 use atomos_config::layers::Layer;
 use atomos_config::proprietary::Parts;
 use atomos_config::schema::hardware::{
@@ -116,6 +117,14 @@ pub const ID: ModuleId = ModuleId::new("drivers");
 /// consent takes, and of one it does not.
 const TAKEN: &str = "taken";
 const LEFT_OUT: &str = "left out";
+
+/// The step's input that is the wireless country's code, where the machine
+/// has a wireless card.
+const COUNTRY: &str = "country";
+
+/// The step's input that is why the country is the one it is, as
+/// [`atomos_config::country::of`] says it.
+const COUNTRY_BECAUSE: &str = "country_because";
 
 /// What separates the categories in the step's inputs. A category name is
 /// `snake_case`, so a space cannot collide with one.
@@ -572,7 +581,8 @@ const INTEL_VIDEO: &[&str] = &[
 
 /// Install and configure what a category needs: with its firmware and its
 /// video decoding where the project's consent takes them (Q-521), and
-/// without where it does not.
+/// without where it does not; a wireless card told `country`, which it
+/// needs and nothing else does.
 ///
 /// The interface other modules call (§5a), though nothing does yet: the
 /// hardware a machine has is something a configuration says, not something
@@ -580,21 +590,35 @@ const INTEL_VIDEO: &[&str] = &[
 ///
 /// # Errors
 ///
-/// Whatever the package step, or writing a file of this module's, said.
+/// Whatever the package step, or writing a file of this module's, said; and
+/// [`Error::Unsupported`] for a wireless card with no country, before
+/// anything is installed.
 pub fn support(
     build: &mut Build<'_>,
     hardware: &[Hardware],
     taken: Parts,
-    country: &str,
+    country: Option<&Country>,
 ) -> Result<(), Error> {
     if hardware.is_empty() {
         return Ok(());
     }
+    let country = if hardware.contains(&Hardware::Wifi) {
+        Some(country.ok_or_else(|| {
+            Error::Unsupported {
+                module: ID,
+                problem: "a wireless card with no country to be told, which the planner never \
+                      leaves out of a step that has one"
+                    .to_owned(),
+            }
+        })?)
+    } else {
+        None
+    };
     apt::install(build, &Request::of(packages(hardware, taken))?)?;
     if hardware.contains(&Hardware::Audio) {
         audio(build)?;
     }
-    if hardware.contains(&Hardware::Wifi) {
+    if let Some(country) = country {
         wireless(build, country)?;
     }
     if hardware.contains(&Hardware::Bluetooth) {
@@ -631,17 +655,23 @@ fn audio(build: &mut Build<'_>) -> Result<(), Error> {
 }
 
 /// A wireless card's country, and its supplicant started and confined.
-fn wireless(build: &mut Build<'_>, country: &str) -> Result<(), Error> {
+///
+/// The file says why the country is the one it is in the words that
+/// derived it ([`atomos_config::country::of`]), so that what the image says
+/// and what the build did cannot part.
+fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
     systemfile::install_kernel(
         build.image,
         ID,
         (ResourceKind::KernelModule, REGULATORY),
-        "the country a wireless card may transmit in, derived from the timezone and the locale \
-         unless country says otherwise (Q-067)",
+        &format!(
+            "the country a wireless card may transmit in -- {} (Q-067, Q-518)",
+            country.because
+        ),
         &[systemfile::options(
             ID,
             "cfg80211",
-            &format!("ieee80211_regdom={country}"),
+            &format!("ieee80211_regdom={}", country.code),
         )?],
     )?;
     // Started at every boot, a network to join or not, and by its name on
@@ -944,15 +974,19 @@ impl Legacy for Drivers {
 
         // The country is an input only where it decides something, so that a
         // machine without a wireless card is not rebuilt because its timezone
-        // moved (§13).
+        // moved (§13); and with it the reason the image's file says, which
+        // names no line, so that a line moved in the project file rebuilds
+        // nothing.
         if categories.contains(&Hardware::Wifi) {
             // The four account files it reads to choose the supplicant's
             // ids and writes its lines into.
             let step = account::DATABASES.iter().fold(step, |step, file| {
                 step.reads(Place::path(file)).writes(Place::path(file))
             });
+            let country = atomos_config::country::of(config);
             return Ok(vec![
-                step.with("country", atomos_config::country::of(config).code),
+                step.with(COUNTRY, country.code)
+                    .with(COUNTRY_BECAUSE, country.because),
             ]);
         }
         Ok(vec![step])
@@ -978,17 +1012,23 @@ impl Legacy for Drivers {
                 ),
             })?);
         }
-        let country = step
-            .inputs
-            .get("country")
-            .map_or(atomos_config::country::WORLD, String::as_str);
+        // Both or neither: the planner gives a step its country with the
+        // reason for it, and a step without a wireless card neither.
+        let country = match (step.inputs.get(COUNTRY), step.inputs.get(COUNTRY_BECAUSE)) {
+            (Some(code), Some(because)) => Some(Country {
+                code: code.clone(),
+                because: because.clone(),
+                line: None,
+            }),
+            _ => None,
+        };
         let input = |part: &str| step.inputs.get(part).map(String::as_str) == Some(TAKEN);
         let taken = Parts {
             microcode_and_firmware: false,
             firmware: input("firmware"),
             codecs: input("codecs"),
         };
-        support(build, &drivers, taken, country)
+        support(build, &drivers, taken, country.as_ref())
     }
 }
 

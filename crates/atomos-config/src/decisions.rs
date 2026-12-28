@@ -695,7 +695,10 @@ fn wireless_country(config: &Config) -> Option<Decision> {
     Some(Decision {
         about: "wireless country",
         decided: country.code,
-        because: country.because,
+        because: match country.line {
+            Some(line) => format!("{}, line {line} of the project file", country.because),
+            None => country.because,
+        },
     })
 }
 

@@ -49,6 +49,15 @@ fn sited_in(zone: &str) -> String {
     format!("sites:\n  - name: here\n    timezone: {zone}\n")
 }
 
+/// Germany, as a site that writes it is told it.
+fn germany() -> atomos_config::country::Country {
+    atomos_config::country::Country {
+        code: "DE".to_owned(),
+        because: "its site's `country`".to_owned(),
+        line: None,
+    }
+}
+
 /// Every part of what is proprietary taken.
 const TAKEN: atomos_config::proprietary::Parts = atomos_config::proprietary::Parts {
     microcode_and_firmware: true,
@@ -410,7 +419,7 @@ fn asking_for_nothing_directly_is_not_an_error() {
         },
         &[],
         TAKEN,
-        "DE",
+        None,
     )
     .expect("nothing to do");
     assert!(!image.exists(MODULES_LOAD));
@@ -448,7 +457,7 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
         },
         &[atomos_config::schema::hardware::Hardware::Wifi],
         TAKEN,
-        "DE",
+        Some(&germany()),
     ) else {
         panic!("no file is written over a directory");
     };
@@ -499,7 +508,7 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
         },
         &[atomos_config::schema::hardware::Hardware::AmdGraphics],
         TAKEN,
-        "DE",
+        None,
     ) else {
         panic!("nothing can be written through a link");
     };
@@ -536,6 +545,91 @@ fn nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card() {
     assert!(!image.exists(REGULATORY));
 }
 
+/// What the wireless file's header says the country was derived from:
+/// the words between what it is and the questions it answers.
+fn reason_written(file: &str) -> Option<&str> {
+    file.lines()
+        .next()?
+        .strip_prefix("# Written by atomos: the country a wireless card may transmit in -- ")?
+        .strip_suffix(" (Q-067, Q-518).")
+}
+
+/// The wireless file a drivers step carrying `country`'s inputs writes, as
+/// the planner would make the step.
+fn run_with(country: &atomos_config::country::Country) -> String {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_modulekit::step::Step;
+
+    let mut image = common::image();
+    if let Err(error) = atomos_modules::drivers::Drivers.run(
+        &Step::new(
+            atomos_modules::drivers::ID,
+            "install and configure the drivers for wifi",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("categories", "wifi")
+        .with("country", country.code.as_str())
+        .with("country_because", country.because.as_str()),
+        &mut Build {
+            image: &mut image,
+            sources: &common::nothing_to_read(),
+            sandbox: &Recording::default(),
+            written: &atomos_modulekit::written::Written::default(),
+        },
+    ) {
+        panic!("it installs: {}", atomos_error::said(&error));
+    }
+    String::from_utf8(image.read(REGULATORY).expect("the file").to_vec()).expect("text")
+}
+
+#[test]
+fn the_file_says_why_in_the_words_that_derived_the_country() {
+    // The image's file and the build log say one reason, `country::of`'s,
+    // so that the two cannot part: a site that writes its country, and a
+    // zone one country keeps, through the plan the build runs.
+    let vienna = sited_in("Europe/Vienna");
+    for (blocks, code) in [
+        (
+            "sites:\n  - name: here\n    timezone: Europe/Berlin\n    country: DE\n",
+            "DE",
+        ),
+        (vienna.as_str(), "AT"),
+    ] {
+        let derived = atomos_config::country::of(&common::on(blocks, "hardware: [wifi]\n"));
+        assert_eq!(derived.code, code);
+        let (image, _) = build_asking_on(blocks, "hardware: [wifi]\n");
+        let written =
+            String::from_utf8(image.read(REGULATORY).expect("the file").to_vec()).expect("text");
+        assert_eq!(
+            reason_written(&written),
+            Some(derived.because.as_str()),
+            "{written}"
+        );
+        assert!(
+            written.ends_with(&format!("options cfg80211 ieee80211_regdom={code}\n")),
+            "{written}"
+        );
+    }
+
+    // A zone several countries keep: a radio there is refused before any
+    // plan (atomos-config's `tests/country.rs`), so the world domain's
+    // reason is carried by a step as the planner makes one, and written as
+    // carried.
+    let several = atomos_config::country::of(&common::on(
+        &sited_in("Europe/Berlin"),
+        "hardware: [audio]\n",
+    ));
+    assert_eq!(several.code, atomos_config::country::WORLD);
+    let written = run_with(&several);
+    assert_eq!(
+        reason_written(&written),
+        Some(several.because.as_str()),
+        "{written}"
+    );
+    assert!(written.ends_with("ieee80211_regdom=00\n"), "{written}");
+}
+
 #[test]
 fn the_country_reaches_the_key_only_where_it_decides_something() {
     // §13: a machine whose timezone moved has a different wireless file, so
@@ -556,37 +650,62 @@ fn the_country_reaches_the_key_only_where_it_decides_something() {
 
     assert_ne!(key((&brazil, wifi)), key((&austria, wifi)));
     assert_eq!(key((&brazil, audio)), key((&austria, audio)));
+
+    // The reason is in the file, so in the key: Austria written is another
+    // file than Austria by its zone. A line moved in the project file is
+    // the same file, and the same step.
+    let written = "sites:\n  - name: here\n    timezone: Europe/Vienna\n    country: AT\n";
+    let moved = "sites:\n  - name: here\n    country: AT\n    timezone: Europe/Vienna\n";
+    assert_ne!(key((&austria, wifi)), key((written, wifi)));
+    assert_eq!(key((written, wifi)), key((moved, wifi)));
 }
 
 #[test]
-fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
-    // The planner always gives a wireless step its country. A step without one
-    // is refused nothing: the world domain is legal everywhere, which is the
-    // one safe answer to "nobody said".
+fn a_step_that_lost_its_country_is_refused() {
+    // The planner gives a wireless step its country and the reason for it,
+    // always. A step without either was not made by it, and is refused
+    // before anything is installed, as a step without its categories is,
+    // rather than a reason invented for a radio.
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
-    let mut image = common::image();
-    atomos_modules::drivers::Drivers
-        .run(
-            &Step::new(
-                atomos_modules::drivers::ID,
-                "install and configure the drivers for wifi",
-                atomos_modulekit::limit::Limit::minutes(1),
-            )
-            .with("categories", "wifi"),
+    let wireless = || {
+        Step::new(
+            atomos_modules::drivers::ID,
+            "install and configure the drivers for wifi",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("categories", "wifi")
+    };
+    for step in [
+        wireless(),
+        wireless().with("country", "AT"),
+        wireless().with("country_because", "the timezone Europe/Vienna is its alone"),
+    ] {
+        let mut image = common::image();
+        let sandbox = Recording::default();
+        let Err(error) = atomos_modules::drivers::Drivers.run(
+            &step,
             &mut Build {
                 image: &mut image,
                 sources: &common::nothing_to_read(),
-                sandbox: &Recording::default(),
+                sandbox: &sandbox,
                 written: &atomos_modulekit::written::Written::default(),
             },
-        )
-        .expect("it installs");
-    let written =
-        String::from_utf8(image.read(REGULATORY).expect("the file").to_vec()).expect("text");
-    assert!(written.contains("ieee80211_regdom=00"), "{written}");
+        ) else {
+            panic!("a wireless step without its country should be refused: {step:?}");
+        };
+        assert!(
+            error
+                .to_string()
+                .contains("a wireless card with no country to be told"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(sandbox.installed().is_empty(), "nothing installed");
+        assert!(!image.exists(REGULATORY));
+    }
 }
 
 #[test]
@@ -1183,7 +1302,7 @@ fn a_tree_that_will_not_take_bluez_s_policy_says_which_file() {
         },
         &[atomos_config::schema::hardware::Hardware::Bluetooth],
         TAKEN,
-        "DE",
+        None,
     ) else {
         panic!("nothing can be written through a link");
     };
