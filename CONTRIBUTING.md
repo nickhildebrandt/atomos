@@ -9390,7 +9390,14 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     quarantined test runs several times in every gate, its outcomes
     counted and shown, which only classifies it: failing each time it is
     broken and fails the gate at once; failing sometimes it makes the run
-    exit 2, never 0. After its expiry it fails every gate again. It leaves
+    exit 2, never 0 -- and 2 says that alone: a run that also skipped a
+    check exits 4 (decision 0424). ~~After its expiry it fails every gate
+    again.~~ *(Amended 2026-12-28, [decision
+    0424](docs/decisions/0424-how-a-change-lands.md) point 5: after its
+    expiry it holds the landings that change its test program's own crate,
+    never its owner's mend nor a revert, and is never extended; the
+    landing honours the list through its one verdict, `cargo xtask ci
+    land-verdict`, on which a run that exits 2 lands.)* It leaves
     when it has passed 300 times in a row under the condition it failed
     under, which bounds its failures below one in a hundred at 95 % (the
     rule of three). The driver runs every failed test five times in all,
@@ -10157,7 +10164,9 @@ as authors, a checkable format is the only way to keep the history legible.
   `develop` is where finished work meets: it moves forward to a finished
   feature once stage 2 passed on it. Stage 3 names, as
   skips, what it asks for and is not built yet (§10); `main` moves on such a
-  run, which ends with exit 2, when every other stage passed and the only
+  run, which ends with exit 4 (a skip's own code since 2026-12-28,
+  [decision 0424](docs/decisions/0424-how-a-change-lands.md); exit 2
+  before), when every other stage passed and the only
   skips are the named ones of `outstanding` -- a list that only shrinks, any
   further skipped check needing the owner's consent, and every release
   naming its gaps in its release notes (Q-322, answered b by the owner on
@@ -10849,16 +10858,17 @@ measured times, `ci/effect-times.tsv` -- which `cargo xtask parts times`
 writes from a machine's history, never read from the machine a part runs
 on -- so that two machines reach the same division without asking each
 other, each test in exactly one part, checked before a part runs any. A
-part's run opens its events with its part, its revision, the index Git
-names and whether its working tree is that index, its tier, its strictness
-and its jobs, writes the whole division and the tests it ran into them, and
-closes them with its tree read again; the stage is passed
+part's run opens its events as every run does -- the tree it gates by
+Git's name for it, its tier, its part, its revision, its machine, its
+strictness and its jobs -- writes the whole division and the tests it ran
+into them, and closes them with its tree read again; the stage is passed
 only by the one verdict over every part's events (`cargo xtask parts
 verdict <run>...`, asked in the checkout that lands), which ends as one run
-of the whole stage would -- 0, 2 with its skips said, 1 -- and fails a part
-missing or twice, runs of two trees, tiers or divisions, a tree other than
-the checkout's or staged anew beneath a run, a part that ran other tests
-than its share, a run cut short and any job not passed. A landing
+of the whole stage would -- 0, 2 with its classified failures named, 4
+with its skips said, 1 -- and fails a part missing or twice, runs of two
+trees, revisions, tiers or divisions, a tree other than the checkout's or
+changed beneath a run, a part that ran other tests than its share, a run
+cut short and any job not passed. A landing
 lands on that one exit code, never on a part's
 ([docs/ci.md](docs/ci.md#the-effect-stage-in-parts)).
 Every stage says what it took, and a whole run too — a merge that took longer
@@ -11305,6 +11315,28 @@ is stopped by what the block did, never by what another left
 owner's of 2026-12-25; [`docs/ci.md`](docs/ci.md#what-stops-a-landing)
 says how each is run). New work goes on however many blocks wait.
 
+**What lands is what was proven** ([decision
+0424](docs/decisions/0424-how-a-change-lands.md) point 1, amended
+2026-12-28): develop moves only to a tree one verdict proved, `cargo xtask
+ci land-verdict <tree> <onto> <run>...` on the name Git gives the candidate's
+tree. Every run of the driver opens its events with that name, its tier,
+whether it is the tier's whole run, its part, its machine, its jobs, its
+tier's plan there and what narrows it, closes them with its tree read
+again and ends them with its exit code; the verdict holds every run
+handed to the tree and to the feature tier -- stages named without
+`--tier` are the commit tier's and prove nothing of it --, every run to
+the tree it opened on, to an exit of 0, 2 or 4, to no narrowing (no
+stage handed arguments, no input that makes a check do less) and to a
+base -- the commit its checks judged the change against -- that is the
+commit the tree lands onto or one before it, and the
+jobs the runs ended, put together, to the feature tier's own plan on each
+machine they name (`plan::plan`, what `--plan` says, as the tree's own
+driver makes it), each job passed or failed by failures its run
+classified, each named, a job two runs ended accepted by both or by
+neither, a check that did not run a red. It exits 0 proven, 2 proven with every
+failure classified, 1 not proven, each red named: a landing moves
+develop on 0 or 2 alone.
+
 - **Coverage judges the change's own lines.** Every line the change adds
   or alters against its base is covered, or granted by an exception of the
   owner's or by the machines' list; a row of `ci/coverage-gaps.tsv` grants
@@ -11318,7 +11350,16 @@ says how each is run). New work goes on however many blocks wait.
   reaches unseen at its landing -- they are no lines it adds or alters --
   and leaves them to the daily run, a day later. The lists are held in
   both: one a change wrote wrong stops it.
-- **Slowness is proven twice.** A test's time stops a landing only where
+- ~~**Slowness is proven twice.** A test's time stops a landing only where~~
+  *(Amended 2026-12-28: D-20261226-1633 and [decision
+  0424](docs/decisions/0424-how-a-change-lands.md) point 4 -- what
+  follows defines a slowness, which stops no landing by itself; a red by
+  time alone lands with a `time` row of `ci/quarantine.tsv` only where
+  develop's own record shows the test slow too, and a slowdown the change
+  alone brings is a red by function, 01-redcourse; until it lands, a
+  stage slow again still fails its run, and the landing's verdict with
+  it.)* **A slowness** is a
+  test's time where
   it took more than twice its level in two runs of the same tree, whatever
   its spread -- below a second, also more than its margin above it, three
   of its runs' spreads in seconds, at least three tenths and at most a
@@ -11337,7 +11378,11 @@ says how each is run). New work goes on however many blocks wait.
   cause as far as known, on a commit of the base's history, a tree without
   the change -- its owner, the day it entered and its last day, seven days
   later. A listed red is run again and named, its run exiting 2, never
-  counted silently green; past its last day it stops landings again. A
+  counted silently green; ~~past its last day it stops landings again~~
+  past its last day it holds the landings that change its test program's
+  own crate, never its owner's mend nor a revert (amended 2026-12-28,
+  decision 0424 point 5, 01-redcourse; until it lands, a row past its last
+  day fails every run). A
   test of a security property is never on it, refused by its registry
   class. No other list of known reds is honoured by a gate.
 
@@ -11542,12 +11587,16 @@ goes into the quarantine, with its proof and its last day (below).
 
 A stage that cannot run — no QEMU, no `/dev/kvm`, a tool not installed — reports
 `SKIP`, is counted, and appears by name in the summary. **A run with skips never
-reports itself as green.** The exit code says which of the three outcomes it was:
+reports itself as green.** The exit code says which outcome it was, each
+code one meaning ([decision 0424](docs/decisions/0424-how-a-change-lands.md)
+point 4, amended 2026-12-28: before, 2 meant both a skip and a failure in
+quarantine, and a reader took it for green):
 
 | Exit | Meaning |
 | --- | --- |
 | `0` | everything ran and passed |
-| `2` | every executed stage passed, but something was skipped |
+| `2` | every job ran, and every failure was classified by its run -- a test in quarantine failing sometimes -- each named |
+| `4` | every job that ran passed, or failed by classified failures alone, but something was skipped: incomplete, whatever else it holds |
 | `1` | a stage failed, or the machine lacks a tool a planned stage needs |
 | `3` | usage error |
 | `128 + n` | the run was ended by signal `n`, every job's process group with it |
@@ -11565,7 +11614,7 @@ skip and is not counted as one.
 reason with why: stage 3's outstanding checks, another's service out of
 reach, §12e's pages due again. A tool missing on a machine that gates is no
 such reason: the machine is set up wrong, and says so. An allowed skip still makes the
-run exit 2, never 0, and `--strict` fails it too. Before, any skip was an
+run exit 4, never 0 (2 until 2026-12-28, decision 0424), and `--strict` fails it too. Before, any skip was an
 exit 2 that every run showed and nobody read: fifty checks stop at once on a
 machine without Python, and the run looked as it always did (the CI research
 of 2026-12-20, D8).
