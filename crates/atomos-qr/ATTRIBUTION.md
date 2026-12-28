@@ -156,6 +156,24 @@ rqrr and quirc it follows and what is atomos's own.
   back to is atomos's own, after the diagnosis of rqrr's issue 57; no code
   of it is taken.
 
+## Since 2026-12-28 (block qrspeed)
+
+- **The threshold's work a frame cut, its raster the same.** The blocks'
+  statistics -- each block's sum, pixel count, darkest and lightest
+  luminance -- are taken once a frame, each pixel read once from its row,
+  and read by each of the four readings, light on dark by the statistics
+  reversed, exactly: the sum 255 times the count less the sum, the darkest
+  255 less the lightest, the lightest 255 less the darkest. Each row of
+  blocks lays its row of levels once, each block's five by five
+  neighbourhood taken down each column once and across five of those
+  rather than block by block. A pixel is held to the level of the block
+  its column and row, divided by eight, fall in: the last block along a
+  side, shifted inward over the one before it, has that one's
+  neighbourhood and so its level, so that a pixel of both is dark where
+  either finds it so, as before. Each row of the raster is judged in one
+  pass against its row of levels and written as its labels, with no frame
+  of marks between (measurement 0331, amended 2026-12-28).
+
 ## The photographs the tests read
 
 `tests/fixtures/photographs` holds pictures of QR codes from two projects,
