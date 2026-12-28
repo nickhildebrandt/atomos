@@ -1,16 +1,18 @@
 # The toolchain of the base line
 
-The C library and the compiler's runtime libraries every image of the base
-line ships, and the root every other recipe of the line is compiled
-against, are built by atomos from their projects' releases ([the
+The C library and the compiler's runtime every image of the base line
+ships, and the root every other recipe of the line is compiled against,
+are built by atomos from their projects' releases ([the
 recipes](recipes.md); decision 0300, roadmap M24.5): Linux 7.3.10's
 headers, GNU binutils 2.47, GCC 16.2.0 with GMP 6.3.0, MPFR 4.2.2 and MPC
-1.3.1 beside it, and the GNU C library 2.44 from its maintained branch
-`release/2.44/master` at a pinned commit (the owner, D-20261224-0130). The
-passes run in the Debian stable build environment (D-20261224-0205); the
-tools are built by the official LLVM release, taken finished
-(D-20261224-0014), and glibc by GCC (D-20261224-0016). No image carries a
-compiler: what ships is glibc, `libgcc_s`, `libstdc++` and `libatomic`.
+1.3.1 beside it, the GNU C library 2.44 from its maintained branch
+`release/2.44/master` at a pinned commit (the owner, D-20261224-0130), and
+the runtime of LLVM 23.1.8 -- compiler-rt, libunwind as `libgcc_s.so.1`,
+libc++ (D-20261227-0946). The passes run in the Debian stable build
+environment (D-20261224-0205); the tools and the runtime are built by the
+official LLVM release, taken finished (D-20261224-0014), and glibc by GCC
+(D-20261224-0016). No image carries a compiler: what ships is glibc,
+`libgcc_s.so.1` (LLVM's libunwind) and `libc++.so.1`.
 
 The toolchain is a recipe of its own kind,
 `crates/atomos-base-line/data/toolchain.yaml`, read and held to the line's
@@ -20,8 +22,8 @@ for the line's own):
 | Field | What it is |
 | --- | --- |
 | `environment` | The Debian stable packages laid besides Debian's required set -- tools, and the development files the official Clang compiles the tools against, never the line's root -- and `requires`: each least version of a tool a release's own installation notes ask, with the package that brings it and where the release says it. |
-| `compiler` | The official LLVM release, pinned by its SHA-256 and size, unpacked into `/opt/llvm`: its Clang builds the tools and proves the root. |
-| `passes` | Each pass a recipe of the line built for a place -- `tools`, `sysroot` or `destination` -- with `because`, why the line needs it, and its own switches after the recipe's, each cited at the release and with its reason; a pass may leave the recipe's own switches out (`own: false`) and name the Makefile's targets it makes and installs by. |
+| `compiler` | The official LLVM release, pinned by its SHA-256 and size, unpacked into `/opt/llvm`: its Clang builds the tools and the root's runtime, and proves the root; and `comments`, what its Clang and its LLD write into a file's `.comment`, which the leak check takes as the line's own. |
+| `passes` | Each pass a recipe of the line built for a place -- `tools`, `sysroot` or `destination` -- with `because`, why the line needs it, and its own switches after the recipe's, each cited at the release and with its reason; a pass may leave the recipe's own switches out (`own: false`) and name the Makefile's targets it makes and installs by. A `cmake` pass -- the runtime's -- is built into the destination alone, against the root, by `CMake`'s own build and install (no make targets), and may say that nothing links against the root yet (`links: false`). A recipe built in several passes into the destination declares its outputs with its last. |
 
 `Toolchain::plan` prints every pass's plan, each titled with its reason,
 which the golden `crates/atomos-base-line/tests/fixtures/plans/toolchain.txt`
@@ -58,18 +60,26 @@ Debian stable environment + official LLVM 23.1.8 (/opt/llvm)
   4 glibc ------------------> /sysroot      the first C library, by that GCC
   5 gcc --------------------> /tools        the whole cross GCC, C and C++
   6 linux-headers ----------> /destination  \
-  7 glibc ------------------> /destination   | the line's root: what ships and
-  8 gcc (runtime libraries) -> /destination  /  what every recipe compiles against
-  probe: a C and a C++ program, built by the official Clang against the
-         root (--sysroot), run under the root's own loader
+  7 glibc ------------------> /destination   |
+  8 llvm-runtimes ----------> /destination   | the line's root: what ships and
+    (compiler-rt: builtins, start files)     | what every recipe compiles against;
+  9 llvm-runtimes ----------> /destination   | 8 to 11 by the official Clang
+    (llvm-libgcc: libgcc_s.so.1)             | against the root
+ 10 llvm-runtimes ----------> /destination   |
+    (libc++, libc++abi linked in)            |
+ 11 llvm-runtimes ----------> /destination  /
+    (Clang's own headers, nothing built)
+  probe: a C and a C++ program, each compiled and linked in one command by
+         the official Clang against the root (--sysroot), run under the
+         root's own loader; and their breakers
 ```
 
-Eight passes, from toolchainboot's ten ([measurement 0355](../measurements/0355-the-base-s-gnu-part-built-pass-by-pass.md)):
-glibc built a second time into the sysroot by the whole GCC is not needed
--- the runtime libraries of pass 8 link against the first glibc, whose
-interface is the same release's -- and binutils in the destination is
-not, since no image carries a linker. Each pass's `because` says what the
-line would lack without it.
+Eleven passes, from toolchainboot's ten ([measurement 0355](../measurements/0355-the-base-s-gnu-part-built-pass-by-pass.md)),
+with GCC's runtime pass replaced by the runtime's four (decision 0300
+point 2, as amended 2026-12-28): glibc built a second time into the
+sysroot by the whole GCC is not needed, and binutils in the destination
+is not, since no image carries a linker. Each pass's `because` says what
+the line would lack without it.
 
 - **Nothing is built for the machine it is built on.** The build machine
   is named `x86_64-build-linux-gnu` in every pass, a name of no
@@ -90,15 +100,16 @@ line would lack without it.
 - **The environment lends its tools and nothing else.** Its make, shell,
   Python, Perl, bison and gawk run the passes, and the official Clang
   compiles the tools against the environment's C library -- tools only.
-  The sysroot's and the destination's passes are compiled by the line's
-  own GCC against the line's own glibc.
+  The sysroot's passes and glibc's in the destination are compiled by the
+  line's own GCC against the line's own glibc; the runtime's by the
+  official Clang against the root alone ([the runtime](#the-runtime)).
 - **The links of the merged layout** come first: `/lib` and `/lib64` to
   `usr/lib` in the sysroot and the destination, and in the destination
-  `/sbin` to `usr/sbin` and `/usr/lib64` to `lib`. GCC puts its runtime
-  libraries in x86-64's `../lib64` even without multilib, and glibc puts
-  `ldconfig` in `/sbin` whatever its switches say; neither can be changed
-  without a patch, and through the links they lie in `/usr/lib` and
-  `/usr/sbin`. The line's image lays the same links.
+  `/sbin` to `usr/sbin` and `/usr/lib64` to `lib`. glibc puts `ldconfig`
+  in `/sbin` whatever its switches say, which cannot be changed without a
+  patch, and through the link it lies in `/usr/sbin`; Clang's driver
+  finds glibc's start files through `/lib/../lib64` (the runtime's link
+  maps). The line's image lays the same links.
 
 ## What the toolchain sets, and what it does not
 
@@ -121,13 +132,98 @@ constraints its recipe cites:
   (`libc_cv_slibdir`, `libc_cv_rtlddir`, autoconf cache values on its
   configure line). Both of its passes take the kernel's headers from the
   sysroot (`--with-headers`), the same release the destination lays.
-- **GCC** takes `-ftrivial-auto-var-init=zero` away from its C runtime
-  libraries alone (`only: CFLAGS_FOR_TARGET`): zeroing the unwinder's
-  context at the line's level asks for a stack aligned to 32 bytes, which a
-  function returning by `__builtin_eh_return` cannot realign. Its defaults
-  make the profile's protections hold for what any recipe compiles:
-  `--enable-default-pie`, `--enable-default-ssp`, `--enable-cet`,
-  `--with-linker-hash-style=gnu`, `--enable-linker-build-id`.
+- **GCC**'s defaults make the profile's protections hold for what it
+  compiles -- glibc: `--enable-default-pie`, `--enable-default-ssp`,
+  `--enable-cet`, `--with-linker-hash-style=gnu`,
+  `--enable-linker-build-id`.
+- **The runtime** takes the line's compile line whole, the assembler's
+  too (`ASMFLAGS`, CMake's own), and the line's link line followed by the
+  root's ([the runtime](#the-runtime)). LLVM's libunwind throws with
+  `-ftrivial-auto-var-init=zero` as it is: what made libgcc's unwinder
+  refuse it does not hold for it (the probe throws a thousand times).
+
+## The runtime
+
+Every program of the line links the compiler's runtime: its builtins
+(`libgcc.a`'s part), the unwinder of C++ exceptions, Rust panics and
+glibc's thread cancellation and `backtrace()`, which glibc loads by the
+name `libgcc_s.so.1` -- and C++ programs a C++ library. The line's are
+LLVM's own, built from the release its compiler is
+(`crates/atomos-base-line/data/recipes/llvm-runtimes.yaml`,
+D-20261227-0946): no file of any GCC is compiled or linked into them, and
+none of the official archive's runtime is taken.
+
+- **Four passes, by the official Clang against the root.** The first
+  three are CMake builds of the release's `runtimes` directory, for
+  `x86_64-pc-linux-gnu` with the root as its sysroot (`CMAKE_SYSROOT`,
+  `CMAKE_<LANG>_COMPILER_TARGET`), the line's profile, and the line's link
+  line followed by the root's (`Toolchain::link`): LLD, and compiler-rt
+  as the runtime of every link, from the resource directory the root
+  itself holds, `/usr/lib/clang/23` (`-resource-dir=/destination/usr/lib/clang/23`
+  -- on their link line alone: the root's resource directory holds no
+  headers until the fourth pass lays them, so the runtime's own compiles
+  take the official Clang's, the same release's files). The plan tells
+  CMake the compilers work
+  (`CMAKE_<LANG>_COMPILER_WORKS`), as LLVM's own build of its runtimes
+  does (`llvm/runtimes/CMakeLists.txt:152-154@llvmorg-23.1.8`): the
+  runtimes' own checks say which flags each part takes.
+- **Pass 8 builds compiler-rt's builtins and start files alone**
+  (`clang_rt.crtbegin-x86_64.o`, `crtend`, `libclang_rt.builtins-x86_64.a`)
+  into `/usr/lib/clang/23/lib/linux`, where the driver looks for them,
+  every other part of compiler-rt off. Nothing can be linked against the
+  root before they exist, so the pass says so (`links: false`) and its
+  configuration's checks compile and never link
+  (`CMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`).
+- **Pass 9 builds llvm-libgcc** (`llvm-libgcc/docs/LLVMLibgcc.rst:27-35@llvmorg-23.1.8`):
+  libunwind, marked for the shadow stack and indirect branch tracking
+  (`LIBUNWIND_ENABLE_CET`), and compiler-rt's builtins again, unhidden, as
+  libgcc's are -- linked into `libunwind.so.1`, which exports them with
+  GCC's symbol versions. Its project lays `libgcc_s.so.1` as a link to it
+  (`libgcc_s.so.1` -> `libgcc_s.so.1.0` -> `libunwind.so` ->
+  `libunwind.so.1` -> `libunwind.so.1.0`), `libgcc_s.so` and the static
+  `libgcc.a` and `libgcc_eh.a`. A program linked against the root names
+  `libunwind.so.1` -- the soname of the file `-lgcc_s` reaches -- and
+  glibc's `dlopen("libgcc_s.so.1")` finds the same object: one unwinder
+  in a process (the loader's trace in [measurement 0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)).
+- **Pass 10 builds libc++** with libc++abi linked into it
+  (`LIBCXX_ENABLE_STATIC_ABI_LIBRARY`) and unwinding through
+  `libgcc_s.so.1` (`LIBCXXABI_USE_LLVM_UNWINDER=OFF`): `libc++.so.1`
+  needs `libunwind.so.1`, `libc.so.6` and the loader. Its hardening mode,
+  the checks built into the library and the default of every program
+  compiled against its headers, is `extensive`, the brief's choice unless
+  it costs more than 3 %: by instructions, which load does not move, it
+  costs LLVM's `opt` and `llc` 0.25 % and 0.15 % over `fast`, and a C++
+  benchmark of twelve kernels none ([measurement 0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)).
+- **Pass 11 lays Clang's own headers** -- `stddef.h`, `stdarg.h`, the x86
+  intrinsics -- from the release's `clang/lib/Headers` into the root's
+  resource directory, `/usr/lib/clang/23/include`, beside the runtime
+  (the coordinator's ruling of 2026-12-28 under M24.89). It configures the
+  LLVM project's top (`directory: llvm`) with clang, its C++ checked
+  against the root's libc++ (`cxx: true`: `Toolchain::cxx`, as
+  `CheckCompilerVersion.cmake` asks for a C++ library), builds nothing,
+  and lays the three install components of the line's target alone
+  (`components`: `core-resource-headers`, `x86-resource-headers`,
+  `utility-resource-headers`). So the root's line
+  (`-resource-dir=/destination/usr/lib/clang/23`) serves a compile and a
+  link alike, in one command, as autoconf's `ac_link` and meson's link
+  checks run; the probe compiles and links that way. The root's consumer
+  line -- `--target`, `--sysroot`, the root's link line,
+  `--unwindlib=libgcc`, and for C++ `Toolchain::cxx` -- is told once, in
+  `atomos_recipe::toolchain`; the line's recipes take it when they are
+  built against the root (basesdk2).
+- **What ships**: `libgcc_s.so.1` and the links to `libunwind.so.1.0`,
+  and `libc++.so.1`. Never: `libc++abi.so.1` (not built), and no static
+  library -- the builtins, `libgcc.a`, `libgcc_eh.a`, `libunwind.a`,
+  `libc++experimental.a` are the root's development files, as the
+  headers are.
+- **The shadow stack.** Every file the runtime ships carries the marks of
+  indirect branch tracking and the shadow stack, BIND_NOW, RELRO and a
+  stack that is not executable. The build VMs grant a process the shadow
+  stack when it asks the kernel itself (`arch_prctl`), but glibc's loader
+  did not turn it on for a fully marked program there, so that glibc
+  refuses an unmarked `libgcc_s.so.1` under a shadow stack (its
+  `INSTALL:150-151`) is cited, not shown ([measurement
+  0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)).
 
 ## What the root is held to
 
@@ -146,11 +242,27 @@ constraints its recipe cites:
   the suite then exits 0: 7266 PASS, no FAIL (measurement 0355's second
   run). That the facility gives `test-wrapper` a runner into a guest is
   M24.4's, with the rest of its run of these plans.
-- **A program of each language.** The probe compiles a C and a C++
-  program with the official Clang against the root alone (`--sysroot`,
-  LLD) and runs each under the root's own loader: the C one says it runs
-  on glibc 2.44, the C++ one throws and catches through `libstdc++` and
-  `libgcc_s`.
+- **A program of each language.** The probe compiles and links a C and a
+  C++ program in one command each with the official Clang against the
+  root alone (`--target`, `--sysroot`; the root's resource directory and
+  libc++'s headers in the root), with the line's compile line, the
+  profile's link line and the root's after it, and the root's unwinder
+  (`--unwindlib=libgcc`), so both are marked as the line's programs are;
+  and runs each under the root's own loader, its cache not read
+  (`--inhibit-cache`). The C one says it runs on glibc 2.44, cancels a
+  thread and walks its stack back -- glibc loads `libgcc_s.so.1` for both
+  -- and whether the kernel holds it to a shadow stack
+  (`x86_Thread_features`), the control a machine whose loader turns it on
+  is read by. The C++ one throws through twenty frames a thousand times,
+  leaves a thread by `pthread_exit` with a live destructor, cancels a
+  `std::thread` sleeping in `sleep_for` and joins it
+  (llvm/llvm-project#90041), and finds `libgcc_s.so.1` and
+  `libunwind.so.1` one object -- through `libc++.so.1` and the one
+  unwinder. Their breakers, a third program, run both again under the
+  root's loader with the root's libraries but `libgcc_s.so.1`, and but
+  the unwinder's files as well, and hold each run to failing as it should:
+  glibc ending the program ("libgcc_s.so.1 must be installed"), the C++
+  one not starting without `libunwind.so.1`.
 - **Nothing of the environment.** `atomos_engine::contamination` holds
   every file the toolchain makes to the line's own, positively, by the
   one reader of ELF (`atomos_elf`): its interpreter is the psABI's
@@ -159,7 +271,8 @@ constraints its recipe cites:
   `/usr/lib/ld-linux-x86-64.so.2` (`Makeconfig:581`) -- each library it needs is one the line
   ships, it searches for libraries only beside itself (`$ORIGIN` in
   `DT_RUNPATH` or `DT_RPATH`, as glibc's gconv modules do), each string
-  of its `.comment` section is the line's GCC's (`GCC: (GNU) 16.2.0`), and
+  of its `.comment` section is the line's GCC's (`GCC: (GNU) 16.2.0`) or
+  the official Clang's or LLD's, as `toolchain.yaml` names them, and
   its bytes name no directory of the environment -- Debian's multiarch
   `/x86_64-linux-gnu`, `/tools/`, `/sysroot/`, `/opt/llvm/`. An object
   file -- a start file such as `crt1.o` -- is held by its `.comment` and
@@ -201,9 +314,8 @@ fault that makes GCC build itself differently, and the second builder
 that would have checked further is struck (D-20261224-0010); what holds
 the code's behaviour is glibc's suite and the probe.
 
-GCC is built three times: pass 3 without a C library, pass 5 whole, and
-pass 8, whose top-level Makefile makes a compiler before the runtime
-libraries (caveats). Passes 3 and 5 stay two builds: GCC's installation
+GCC is built twice: pass 3 without a C library and pass 5 whole. They
+stay two builds: GCC's installation
 manual gives no way to build the whole cross compiler once before its C
 library exists. It asks for the target's C library and headers before
 configuring (`gcc/doc/install.texi:243-247`, `:3438-3442`), and says that
@@ -211,14 +323,16 @@ without them libgcc's exception handling cannot be built for GNU/Linux
 (`--without-headers`, `:2814-2817`); the C-library-less first GCC is
 glibc's procedure (`scripts/build-many-glibcs.py:1569-1591`), not the
 manual's. What they cost, from measurement 0355: pass 3 about 2.8 minutes
-(170 s), pass 5 about 4.2 minutes (253 s), pass 8 about 6 minutes (362
-s), of the passes' 26.
+(170 s) and pass 5 about 4.2 minutes (253 s); GCC's runtime pass, about
+6 minutes (362 s), is gone.
 
 ## Where it runs
 
-On the build VMs only: the eight passes take about 26 minutes of wall time
-on 48 jobs of a build VM of 64 vCPUs, ten of them glibc's suite, and
-the most of the rest GCC (measurement 0355). Every pass runs in a
+On the build VMs only: the passes took about 26 minutes of wall time on 48
+jobs of a build VM of 64 vCPUs with GCC's runtime pass, ten of them
+glibc's suite, and the most of the rest GCC (measurement 0355); the
+runtime's four passes take about a minute and a half where GCC's took six
+([measurement 0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)). Every pass runs in a
 sandbox over the Debian environment with the fixed places `/source`,
 `/build`, `/tools`, `/sysroot`, `/destination` and `/opt/llvm`, a clean
 environment, `PATH=/tools/bin:/opt/llvm/bin:/usr/bin` and
@@ -242,10 +356,6 @@ otherwise take as `gcc` from `PATH` (glibc's `configure.ac:54-56`, GCC's
   the archive. That `release/2.44/master` on sourceware holds the commit
   was verified there once (2026-12-24, its tip then); the facility runs no
   git client.
-- **Pass 8 builds a compiler it does not use** -- GCC's top-level
-  Makefile makes `all-gcc` before a target library -- and libstdc++'s
-  C++ module does not compile there, as the tools' compiler searches its
-  own libstdc++ headers; `libstdc++.modules.json` is installed regardless.
 - **The minimum versions have no caller yet.** The line's run
   (`atomos_engine::line`, M24.4) keys the toolchain by `Toolchain::key` and
   holds its root to the leak check
@@ -254,9 +364,13 @@ otherwise take as `gcc` from `PATH` (glibc's `configure.ac:54-56`, GCC's
   which the run's grounds are to be laid from (the line's command, its
   second part).
 - **Clang searches its own directories first.** The official Clang puts
-  `/opt/llvm/include/x86_64-unknown-linux-gnu` and
-  `/opt/llvm/lib/x86_64-unknown-linux-gnu` before the sysroot; the probe
-  took nothing from there, and the leak check holds what a recipe makes.
+  `/opt/llvm/include/x86_64-unknown-linux-gnu`,
+  `/opt/llvm/lib/x86_64-unknown-linux-gnu` and its own libc++'s headers,
+  `/opt/llvm/include/c++/v1`, before the sysroot. Against the root it is
+  told the target `x86_64-pc-linux-gnu`, whose directories the archive
+  does not have, and libc++'s headers in the root by name
+  (`-stdlib++-isystem`); the runtime's link maps name no file of
+  `/opt/llvm`, and the leak check holds what a recipe makes.
 - **The effective switches of GCC and binutils are not held.** Their
   top-level configure hands each switch to the configure of every
   directory, each of which writes a config.log of its own, and their
