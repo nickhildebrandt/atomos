@@ -17,6 +17,7 @@
 //! context set up as a connection over the open Internet wants one; a
 //! context made by hand starts from OpenSSL's defaults.
 
+use core::ffi::{c_char, c_int, c_long, c_uint, c_void};
 use std::ffi::{CStr, CString};
 use std::fmt;
 use std::io::{self, Read, Write};
@@ -29,10 +30,9 @@ use std::ptr;
 use std::sync::{Arc, OnceLock};
 
 use bitflags::bitflags;
-use libc::{c_char, c_int, c_long, c_uint, c_void};
 
 use self::callbacks::{CallbackPanic, Greeter, Selector, Verifier, VerifyCallback};
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::ex_data::Index;
 use crate::pkey::{HasPrivate, PKeyRef};
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, Opaque, foreign_type_and_impl_send_sync};
@@ -111,7 +111,9 @@ bitflags! {
 pub struct SslMethod(*const ffi::SSL_METHOD);
 
 impl SslMethod {
-    /// TLS as a client (`TLS_client_method`).
+    /// `TLS_client_method()` (`openssl/ssl.h`): TLS as a client
+    /// (`TLS_client_method`).
+    #[doc(alias = "TLS_client_method")]
     #[must_use]
     pub fn tls_client() -> SslMethod {
         // SAFETY: OS-1: the function takes nothing and returns a constant of
@@ -119,7 +121,9 @@ impl SslMethod {
         SslMethod(unsafe { ffi::TLS_client_method() })
     }
 
-    /// TLS as a server (`TLS_server_method`).
+    /// `TLS_server_method()` (`openssl/ssl.h`): TLS as a server
+    /// (`TLS_server_method`).
+    #[doc(alias = "TLS_server_method")]
     #[must_use]
     pub fn tls_server() -> SslMethod {
         // SAFETY: OS-1: as `tls_client`.
@@ -171,7 +175,7 @@ bitflags! {
 
 /// A version of TLS, as a context's bounds and a session's protocol name
 /// it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct SslVersion(c_int);
 
 impl SslVersion {
@@ -188,16 +192,41 @@ impl SslVersion {
     pub const TLS1_3: SslVersion = SslVersion(ffi::TLS1_3_VERSION);
 }
 
+impl fmt::Debug for SslVersion {
+    /// The name the crate gives the value (`SslVersion::TLS1`), or the
+    /// number OpenSSL gives one the crate names not.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::TLS1 => f.write_str("SslVersion::TLS1"),
+            Self::TLS1_1 => f.write_str("SslVersion::TLS1_1"),
+            Self::TLS1_2 => f.write_str("SslVersion::TLS1_2"),
+            Self::TLS1_3 => f.write_str("SslVersion::TLS1_3"),
+            Self(other) => f.debug_tuple("SslVersion").field(&other).finish(),
+        }
+    }
+}
+
 /// Why a server's choice among the protocols a client offered by ALPN
 /// (RFC 7301) chose none: the handshake ends with the fatal alert
 /// `no_application_protocol`, as RFC 7301 section 3.2 asks of a server that
 /// supports none of them -- never by going on with no protocol agreed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Unagreed(c_int);
 
 impl Unagreed {
     /// The handshake ended with the fatal alert.
     pub const ALERT_FATAL: Unagreed = Unagreed(ffi::SSL_TLSEXT_ERR_ALERT_FATAL);
+}
+
+impl fmt::Debug for Unagreed {
+    /// The name the crate gives the value (`Unagreed::ALERT_FATAL`), or the
+    /// number OpenSSL gives one the crate names not.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::ALERT_FATAL => f.write_str("Unagreed::ALERT_FATAL"),
+            Self(other) => f.debug_tuple("Unagreed").field(&other).finish(),
+        }
+    }
 }
 
 /// The index of the slot a session keeps its verification callback in,
@@ -219,11 +248,12 @@ fn verify_callback_index() -> Result<Index<Ssl, VerifyCallback>, ErrorStack> {
     Ok(*VERIFY_CALLBACK.get_or_init(|| made))
 }
 
-/// The protocol a server chooses by ALPN (RFC 7301) from the list a
-/// client offered, `client`, among its own, `server` -- both in the wire's
-/// form, each protocol after its length -- in the server's order of
-/// preference (`SSL_select_next_proto`): the client's own entry of it, or
-/// `None` where the two lists share none.
+/// `SSL_select_next_proto()` (`openssl/ssl.h`): the protocol a server chooses
+/// by ALPN (RFC 7301) from the list a client offered, `client`, among its own,
+/// `server` -- both in the wire's form, each protocol after its length -- in
+/// the server's order of preference (`SSL_select_next_proto`): the client's own
+/// entry of it, or `None` where the two lists share none.
+#[doc(alias = "SSL_select_next_proto")]
 #[must_use]
 pub fn select_next_proto<'a>(server: &[u8], client: &'a [u8]) -> Option<&'a [u8]> {
     let mut out = ptr::null_mut();
@@ -259,9 +289,10 @@ pub fn select_next_proto<'a>(server: &[u8], client: &'a [u8]) -> Option<&'a [u8]
 /// in, made once for the program.
 static ALPN_SELECTOR: OnceLock<Index<SslContext, Selector>> = OnceLock::new();
 
-/// The index of the slot a session keeps the panic of its context's choice
-/// of a protocol or reading of a client's hello in, until its handshake
-/// resumes it, made once for the program.
+/// The index of the slot a session keeps the panic of a callback in -- its
+/// context's choice of a protocol or reading of a client's hello, QUIC's
+/// pre-shared key's --, until the call into OpenSSL returns and resumes it,
+/// made once for the program.
 static CALLBACK_PANIC: OnceLock<Index<Ssl, CallbackPanic>> = OnceLock::new();
 
 /// The index of the slot a context keeps its reading of a client's hello
@@ -295,7 +326,7 @@ fn alpn_selector_index() -> Result<Index<SslContext, Selector>, ErrorStack> {
     Ok(*ALPN_SELECTOR.get_or_init(|| made))
 }
 
-/// The index of the slot a session keeps a context's callback's panic in.
+/// The index of the slot a session keeps a callback's panic in.
 ///
 /// # Errors
 ///
@@ -379,8 +410,11 @@ fn succeeded(answer: c_long) -> Result<(), ErrorStack> {
 ///
 /// Where `text` holds a NUL, which would cut it short.
 fn c_string(text: impl Into<Vec<u8>>) -> Result<CString, ErrorStack> {
-    CString::new(text)
-        .map_err(|_| ErrorStack::internal_error("a string given to OpenSSL holds a NUL byte"))
+    CString::new(text).map_err(|_| {
+        ErrorStack::refused(Refusal::InteriorNul(
+            "a string given to OpenSSL holds a NUL byte",
+        ))
+    })
 }
 
 /// A string OpenSSL keeps for the life of the program -- a name in one of
@@ -408,7 +442,7 @@ impl SslContextBuilder {
     /// # Errors
     ///
     /// OpenSSL's, where it refuses to make the context.
-    pub fn new(method: SslMethod) -> Result<SslContextBuilder, ErrorStack> {
+    pub(crate) fn new(method: SslMethod) -> Result<SslContextBuilder, ErrorStack> {
         init();
         // SAFETY: OS-2: OpenSSL is initialised, and the method is one of
         // libssl's constants.
@@ -431,19 +465,23 @@ impl SslContextBuilder {
         self.0.as_ptr()
     }
 
-    /// What the context's sessions verify of their peer's certificate,
-    /// by OpenSSL's checks alone (`SSL_CTX_set_verify`).
+    /// `SSL_CTX_set_verify()` (`openssl/ssl.h`): what the context's sessions
+    /// verify of their peer's certificate, by OpenSSL's checks alone
+    /// (`SSL_CTX_set_verify`).
+    #[doc(alias = "SSL_CTX_set_verify")]
     pub fn set_verify(&mut self, mode: SslVerifyMode) {
         // SAFETY: OS-3: the context is live and ours; no callback is given.
         unsafe { ffi::SSL_CTX_set_verify(self.as_ptr(), mode.bits(), None) };
     }
 
-    /// The certificates a session trusts in verifying its peer's chain,
-    /// in place of the context's store (`SSL_CTX_set0_verify_cert_store`).
+    /// `SSL_CTX_set0_verify_cert_store()` (`openssl/ssl.h`): the certificates a
+    /// session trusts in verifying its peer's chain, in place of the context's
+    /// store (`SSL_CTX_set0_verify_cert_store`).
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses the store.
+    #[doc(alias = "SSL_CTX_set0_verify_cert_store")]
     pub fn set_verify_cert_store(&mut self, cert_store: X509Store) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the context and the store are live; OS-5: the context
         // takes the store's reference only on success, so the Rust owner is
@@ -455,8 +493,9 @@ impl SslContextBuilder {
         Ok(())
     }
 
-    /// The context's certificate store, replaced by `cert_store`
-    /// (`SSL_CTX_set_cert_store`).
+    /// `SSL_CTX_set_cert_store()` (`openssl/ssl.h`): the context's certificate
+    /// store, replaced by `cert_store` (`SSL_CTX_set_cert_store`).
+    #[doc(alias = "SSL_CTX_set_cert_store")]
     pub fn set_cert_store(&mut self, cert_store: X509Store) {
         // SAFETY: OS-3: both are live; OS-5: the context takes the store's
         // one reference, freeing the store it had, and the Rust owner is
@@ -483,24 +522,27 @@ impl SslContextBuilder {
         cvt(unsafe { ffi::SSL_CTX_set_default_verify_paths(self.as_ptr()) }).map(drop)
     }
 
-    /// Adds the certificates of the PEM file `file` to the trusted ones.
+    /// `SSL_CTX_load_verify_locations()` (`openssl/ssl.h`): adds the
+    /// certificates of the PEM file `file` to the trusted ones.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where the file cannot be read or holds no certificate;
     /// and where the path holds a NUL.
+    #[doc(alias = "SSL_CTX_load_verify_locations")]
     pub fn set_ca_file<P: AsRef<Path>>(&mut self, file: P) -> Result<(), ErrorStack> {
         self.load_verify_locations(Some(file.as_ref()), None)
     }
 
-    /// Adds the certificates of a PEM file and of a directory of hashed
-    /// names, either or both, to the trusted ones
-    /// (`SSL_CTX_load_verify_locations`).
+    /// `SSL_CTX_load_verify_locations()` (`openssl/ssl.h`): adds the
+    /// certificates of a PEM file and of a directory of hashed names, either or
+    /// both, to the trusted ones (`SSL_CTX_load_verify_locations`).
     ///
     /// # Errors
     ///
     /// OpenSSL's, where a file cannot be read or holds no certificate; and
     /// where a path holds a NUL.
+    #[doc(alias = "SSL_CTX_load_verify_locations")]
     pub fn load_verify_locations(
         &mut self,
         ca_file: Option<&Path>,
@@ -523,26 +565,29 @@ impl SslContextBuilder {
         .map(drop)
     }
 
-    /// The certificate the context's sessions present
-    /// (`SSL_CTX_use_certificate`); the context takes a reference of its
-    /// own.
+    /// `SSL_CTX_use_certificate()` (`openssl/ssl.h`): the certificate the
+    /// context's sessions present (`SSL_CTX_use_certificate`); the context
+    /// takes a reference of its own.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses the certificate (a key too weak for the
     /// security level).
+    #[doc(alias = "SSL_CTX_use_certificate")]
     pub fn set_certificate(&mut self, cert: &X509Ref) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: both are live for the call; OpenSSL takes its own
         // reference to the certificate.
         cvt(unsafe { ffi::SSL_CTX_use_certificate(self.as_ptr(), cert.as_ptr()) }).map(drop)
     }
 
-    /// Adds `cert` to the chain the context's sessions present after their
-    /// certificate (`SSL_CTX_add_extra_chain_cert`).
+    /// `SSL_CTX_add_extra_chain_cert()` (`openssl/ssl.h`): adds `cert` to the
+    /// chain the context's sessions present after their certificate
+    /// (`SSL_CTX_add_extra_chain_cert`).
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses the certificate.
+    #[doc(alias = "SSL_CTX_add_extra_chain_cert")]
     pub fn add_extra_chain_cert(&mut self, cert: X509) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: both are live; OS-5: the context takes the
         // certificate's reference only on success, so the Rust owner is
@@ -552,13 +597,14 @@ impl SslContextBuilder {
         Ok(())
     }
 
-    /// The private key of the certificate the context's sessions present
-    /// (`SSL_CTX_use_PrivateKey`); the context takes a reference of its
-    /// own.
+    /// `SSL_CTX_use_PrivateKey()` (`openssl/ssl.h`): the private key of the
+    /// certificate the context's sessions present (`SSL_CTX_use_PrivateKey`);
+    /// the context takes a reference of its own.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses the key.
+    #[doc(alias = "SSL_CTX_use_PrivateKey")]
     pub fn set_private_key<T>(&mut self, key: &PKeyRef<T>) -> Result<(), ErrorStack>
     where
         T: HasPrivate,
@@ -568,14 +614,16 @@ impl SslContextBuilder {
         cvt(unsafe { ffi::SSL_CTX_use_PrivateKey(self.as_ptr(), key.as_ptr()) }).map(drop)
     }
 
-    /// The ciphers the context's sessions offer below TLS 1.3, in OpenSSL's
-    /// cipher-list syntax (`SSL_CTX_set_cipher_list`); TLS 1.3's are
+    /// `SSL_CTX_set_cipher_list()` (`openssl/ssl.h`): the ciphers the context's
+    /// sessions offer below TLS 1.3, in OpenSSL's cipher-list syntax
+    /// (`SSL_CTX_set_cipher_list`); TLS 1.3's are
     /// [`set_ciphersuites`](Self::set_ciphersuites).
     ///
     /// # Errors
     ///
     /// OpenSSL's, where the list names no cipher it has; and where it holds
     /// a NUL.
+    #[doc(alias = "SSL_CTX_set_cipher_list")]
     pub fn set_cipher_list(&mut self, cipher_list: &str) -> Result<(), ErrorStack> {
         let list = c_string(cipher_list)?;
         // SAFETY: OS-3, OS-7: the context is live, the list a C string
@@ -583,14 +631,15 @@ impl SslContextBuilder {
         cvt(unsafe { ffi::SSL_CTX_set_cipher_list(self.as_ptr(), list.as_ptr()) }).map(drop)
     }
 
-    /// The cipher suites the context's sessions offer in TLS 1.3, their
-    /// names joined by `:` in the order of preference
-    /// (`SSL_CTX_set_ciphersuites`).
+    /// `SSL_CTX_set_ciphersuites()` (`openssl/ssl.h`): the cipher suites the
+    /// context's sessions offer in TLS 1.3, their names joined by `:` in the
+    /// order of preference (`SSL_CTX_set_ciphersuites`).
     ///
     /// # Errors
     ///
     /// OpenSSL's, where a name is no suite it has; and where the list holds
     /// a NUL.
+    #[doc(alias = "SSL_CTX_set_ciphersuites")]
     pub fn set_ciphersuites(&mut self, cipher_list: &str) -> Result<(), ErrorStack> {
         let list = c_string(cipher_list)?;
         // SAFETY: OS-3, OS-7: the context is live, the list a C string
@@ -598,12 +647,13 @@ impl SslContextBuilder {
         cvt(unsafe { ffi::SSL_CTX_set_ciphersuites(self.as_ptr(), list.as_ptr()) }).map(drop)
     }
 
-    /// Adds `option` to the context's options (`SSL_CTX_set_options`), and
-    /// answers the options now set; none is cleared. OpenSSL's
-    /// `SSL_OP_IGNORE_UNEXPECTED_EOF` is never added, whatever bits
-    /// `option` holds: a stream ends only with the peer's `close_notify`
-    /// (decision 0261, amended 2026-12-23), as [`SslContextBuilder::new`]
-    /// sets it.
+    /// `SSL_CTX_set_options()` (`openssl/ssl.h`): adds `option` to the
+    /// context's options (`SSL_CTX_set_options`), and answers the options now
+    /// set; none is cleared. OpenSSL's `SSL_OP_IGNORE_UNEXPECTED_EOF` is never
+    /// added, whatever bits `option` holds: a stream ends only with the peer's
+    /// `close_notify` (decision 0261, amended 2026-12-23), as
+    /// `SslContextBuilder::new` sets it.
+    #[doc(alias = "SSL_CTX_set_options")]
     pub fn set_options(&mut self, option: SslOptions) -> SslOptions {
         let bits = option.bits() & !ffi::SSL_OP_IGNORE_UNEXPECTED_EOF;
         // SAFETY: OS-3: the context is live and ours.
@@ -611,12 +661,14 @@ impl SslContextBuilder {
         SslOptions::from_bits_retain(options)
     }
 
-    /// The oldest version of TLS the context's sessions speak; `None` for
-    /// the oldest OpenSSL speaks (`SSL_CTX_set_min_proto_version`).
+    /// `SSL_CTX_set_min_proto_version()` (`openssl/ssl.h`): the oldest version
+    /// of TLS the context's sessions speak; `None` for the oldest OpenSSL
+    /// speaks (`SSL_CTX_set_min_proto_version`).
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses the version.
+    #[doc(alias = "SSL_CTX_set_min_proto_version")]
     pub fn set_min_proto_version(&mut self, version: Option<SslVersion>) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the context is live and ours.
         cvt(unsafe {
@@ -628,12 +680,14 @@ impl SslContextBuilder {
         .map(drop)
     }
 
-    /// The newest version of TLS the context's sessions speak; `None` for
-    /// the newest OpenSSL speaks (`SSL_CTX_set_max_proto_version`).
+    /// `SSL_CTX_set_max_proto_version()` (`openssl/ssl.h`): the newest version
+    /// of TLS the context's sessions speak; `None` for the newest OpenSSL
+    /// speaks (`SSL_CTX_set_max_proto_version`).
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses the version.
+    #[doc(alias = "SSL_CTX_set_max_proto_version")]
     pub fn set_max_proto_version(&mut self, version: Option<SslVersion>) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the context is live and ours.
         cvt(unsafe {
@@ -645,34 +699,39 @@ impl SslContextBuilder {
         .map(drop)
     }
 
-    /// Whether the private key is the one of the certificate the context
-    /// presents (`SSL_CTX_check_private_key`).
+    /// `SSL_CTX_check_private_key()` (`openssl/ssl.h`): whether the private key
+    /// is the one of the certificate the context presents
+    /// (`SSL_CTX_check_private_key`).
     ///
     /// # Errors
     ///
     /// OpenSSL's, where the key is not the certificate's, or either is
     /// missing.
+    #[doc(alias = "SSL_CTX_check_private_key")]
     pub fn check_private_key(&self) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the context is live; the check only reads it.
         cvt(unsafe { ffi::SSL_CTX_check_private_key(self.as_ptr()) }).map(drop)
     }
 
-    /// How the context keeps sessions for resumption
-    /// (`SSL_CTX_set_session_cache_mode`); answers the mode it had.
+    /// `SSL_CTX_set_session_cache_mode()` (`openssl/ssl.h`): how the context
+    /// keeps sessions for resumption (`SSL_CTX_set_session_cache_mode`);
+    /// answers the mode it had.
+    #[doc(alias = "SSL_CTX_set_session_cache_mode")]
     pub fn set_session_cache_mode(&mut self, mode: SslSessionCacheMode) -> SslSessionCacheMode {
         // SAFETY: OS-3: the context is live and ours.
         let before = unsafe { ffi::SSL_CTX_set_session_cache_mode(self.as_ptr(), mode.bits()) };
         SslSessionCacheMode::from_bits_retain(before)
     }
 
-    /// The groups of a key exchange the context's sessions offer, their
-    /// names joined by `:` in the order of preference
-    /// (`SSL_CTX_set1_groups_list`).
+    /// `SSL_CTX_set1_groups_list()` (`openssl/ssl.h`): the groups of a key
+    /// exchange the context's sessions offer, their names joined by `:` in the
+    /// order of preference (`SSL_CTX_set1_groups_list`).
     ///
     /// # Errors
     ///
     /// OpenSSL's, where a name is no group it has; and where the list holds
     /// a NUL.
+    #[doc(alias = "SSL_CTX_set1_groups_list")]
     pub fn set_groups_list(&mut self, groups: &str) -> Result<(), ErrorStack> {
         let list = c_string(groups)?;
         // SAFETY: OS-3, OS-7: the context is live, the list a C string
@@ -680,25 +739,28 @@ impl SslContextBuilder {
         cvt(unsafe { ffi::SSL_CTX_set1_groups_list(self.as_ptr(), list.as_ptr()) }).map(drop)
     }
 
-    /// The number of TLS 1.3 session tickets a server sends after a full
-    /// handshake (`SSL_CTX_set_num_tickets`).
+    /// `SSL_CTX_set_num_tickets()` (`openssl/ssl.h`): the number of TLS 1.3
+    /// session tickets a server sends after a full handshake
+    /// (`SSL_CTX_set_num_tickets`).
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses the number.
+    #[doc(alias = "SSL_CTX_set_num_tickets")]
     pub fn set_num_tickets(&mut self, num_tickets: usize) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the context is live and ours.
         cvt(unsafe { ffi::SSL_CTX_set_num_tickets(self.as_ptr(), num_tickets) }).map(drop)
     }
 
-    /// The protocols a client offers by ALPN (RFC 7301), in the wire's
-    /// form -- each a length byte and its name, `\x07ntske/1`
-    /// (`SSL_CTX_set_alpn_protos`).
+    /// `SSL_CTX_set_alpn_protos()` (`openssl/ssl.h`): the protocols a client
+    /// offers by ALPN (RFC 7301), in the wire's form -- each a length byte and
+    /// its name, `\x07ntske/1` (`SSL_CTX_set_alpn_protos`).
     ///
     /// # Errors
     ///
     /// OpenSSL's, where the list is not of that form: empty, or a length
     /// of 0 or beyond what is left.
+    #[doc(alias = "SSL_CTX_set_alpn_protos")]
     pub fn set_alpn_protos(&mut self, protocols: &[u8]) -> Result<(), ErrorStack> {
         // A list longer than a `c_uint` counts is handed as its first part,
         // which OpenSSL refuses as cut short.
@@ -715,10 +777,11 @@ impl SslContextBuilder {
         }
     }
 
-    /// The choice a server makes among the protocols a client offered by
-    /// ALPN (`SSL_CTX_set_alpn_select_cb`): `select` is handed the
-    /// session and the offered list in the wire's form, borrowed for the
-    /// call alone, and answers one of them, or [`Unagreed`].
+    /// `SSL_CTX_set_alpn_select_cb()` and `SSL_CTX_set_ex_data()`
+    /// (`openssl/ssl.h`): the choice a server makes among the protocols a
+    /// client offered by ALPN (`SSL_CTX_set_alpn_select_cb`): `select` is
+    /// handed the session and the offered list in the wire's form, borrowed for
+    /// the call alone, and answers one of them, or [`Unagreed`].
     ///
     /// A client that offers no list is never asked of, and agrees none. A
     /// protocol that is not one the client offered, an [`Unagreed`], and
@@ -726,6 +789,8 @@ impl SslContextBuilder {
     /// section 3.2 asks for; the panic is resumed once the handshake has
     /// returned. Should OpenSSL fail to keep `select` (out of memory),
     /// every list is refused so.
+    #[doc(alias = "SSL_CTX_set_alpn_select_cb")]
+    #[doc(alias = "SSL_CTX_set_ex_data")]
     pub fn set_alpn_select_callback<F>(&mut self, select: F)
     where
         F: for<'a> Fn(&mut SslRef, &'a [u8]) -> Result<&'a [u8], Unagreed> + 'static + Sync + Send,
@@ -749,8 +814,9 @@ impl SslContextBuilder {
         }
     }
 
-    /// What a server does with a client's hello before it reads the hello's
-    /// version, groups and shares (`SSL_CTX_set_client_hello_cb`): `greet`
+    /// `SSL_CTX_set_client_hello_cb()` (`openssl/ssl.h`): what a server does
+    /// with a client's hello before it reads the hello's version, groups and
+    /// shares: `greet`
     /// is handed the session, whose [`SslRef::client_hello_server_name`]
     /// is the host name the client asked for, and sets what the session
     /// agrees with that client -- [`SslRef::set_groups_list`] -- or answers
@@ -759,6 +825,7 @@ impl SslContextBuilder {
     /// A panic of `greet` ends the handshake so too, and is resumed once
     /// the handshake has returned. Should OpenSSL fail to keep `greet` (out
     /// of memory), every hello is refused so.
+    #[doc(alias = "SSL_CTX_set_client_hello_cb")]
     pub fn set_client_hello_callback<F>(&mut self, greet: F)
     where
         F: Fn(&mut SslRef) -> Result<(), ErrorStack> + 'static + Sync + Send,
@@ -815,10 +882,11 @@ impl SslContextBuilder {
         }
     }
 
-    /// The context's security level, from 0 (anything goes) to 5
-    /// (`SSL_CTX_set_security_level`): the bits of security a key, a group
-    /// or a digest must give; level 0 is for a test of what a peer still
-    /// speaks.
+    /// `SSL_CTX_set_security_level()` (`openssl/ssl.h`): the context's security
+    /// level, from 0 (anything goes) to 5 (`SSL_CTX_set_security_level`): the
+    /// bits of security a key, a group or a digest must give; level 0 is for a
+    /// test of what a peer still speaks.
+    #[doc(alias = "SSL_CTX_set_security_level")]
     pub fn set_security_level(&mut self, level: u8) {
         // SAFETY: OS-3: the context is live and ours.
         unsafe { ffi::SSL_CTX_set_security_level(self.as_ptr(), c_int::from(level)) };
@@ -826,7 +894,7 @@ impl SslContextBuilder {
 
     /// The context, set up.
     #[must_use]
-    pub fn build(self) -> SslContext {
+    pub(crate) fn build(self) -> SslContext {
         self.0
     }
 }
@@ -858,7 +926,9 @@ impl fmt::Debug for SslContextRef {
 }
 
 impl SslContextRef {
-    /// The certificates the context trusts (`SSL_CTX_get_cert_store`).
+    /// `SSL_CTX_get_cert_store()` (`openssl/ssl.h`): the certificates the
+    /// context trusts (`SSL_CTX_get_cert_store`).
+    #[doc(alias = "SSL_CTX_get_cert_store")]
     #[must_use]
     pub fn cert_store(&self) -> &X509StoreRef {
         // SAFETY: OS-3, OS-4: the context is live; `SSL_CTX_new` made it a
@@ -876,8 +946,9 @@ impl ForeignTypeRef for SslCipherRef {
 }
 
 impl SslCipherRef {
-    /// The cipher's name, as OpenSSL writes it
-    /// (`TLS_AES_256_GCM_SHA384`, `ECDHE-RSA-AES128-GCM-SHA256`).
+    /// `SSL_CIPHER_get_name()` (`openssl/ssl.h`): the cipher's name, as OpenSSL
+    /// writes it (`TLS_AES_256_GCM_SHA384`, `ECDHE-RSA-AES128-GCM-SHA256`).
+    #[doc(alias = "SSL_CIPHER_get_name")]
     #[must_use]
     pub fn name(&self) -> &'static str {
         // SAFETY: OS-3, OS-7: the cipher is an entry of libssl's static
@@ -911,12 +982,13 @@ impl fmt::Debug for Ssl {
 }
 
 impl Ssl {
-    /// A session of `context`'s settings (`SSL_new`); the session holds a
-    /// reference to the context of its own.
+    /// `SSL_new()` (`openssl/ssl.h`): a session of `context`'s settings
+    /// (`SSL_new`); the session holds a reference to the context of its own.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses to make the session.
+    #[doc(alias = "SSL_new")]
     pub fn new(context: &SslContextRef) -> Result<Ssl, ErrorStack> {
         // SAFETY: OS-3: the context is live for the call, and `SSL_new` takes
         // a reference to it of its own.
@@ -925,13 +997,15 @@ impl Ssl {
         Ok(unsafe { Ssl::from_ptr(ssl) })
     }
 
-    /// A new slot of every session's extra data, for a `T`, whose value
-    /// OpenSSL frees with its session ([`SslRef::set_ex_data`]): what a
-    /// callback notes of a handshake for its caller to read after it.
+    /// `CRYPTO_get_ex_new_index()` (`openssl/crypto.h`): a new slot of every
+    /// session's extra data, for a `T`, whose value OpenSSL frees with its
+    /// session ([`SslRef::set_ex_data`]): what a callback notes of a
+    /// handshake for its caller to read after it.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it cannot make the index (out of memory).
+    #[doc(alias = "CRYPTO_get_ex_new_index")]
     pub fn new_ex_index<T: Send + Sync + 'static>() -> Result<Index<Ssl, T>, ErrorStack> {
         new_ex_index()
     }
@@ -942,19 +1016,23 @@ impl Ssl {
     ///
     /// [`Unfinished`], where the stream's BIO could not be made or the
     /// handshake did not finish.
-    pub fn connect<S>(self, stream: S) -> Result<SslStream<S>, Unfinished<S>>
+    pub(crate) fn connect<S>(self, stream: S) -> Result<SslStream<S>, Unfinished<S>>
     where
         S: Read + Write,
     {
         SslStream::new(self, stream)?.handshake(SslStream::connect)
     }
 
-    /// The session as a server over `stream`, its handshake made.
+    /// `SSL_set_bio()`, `SSL_accept()` and `SSL_get_error()` (`openssl/ssl.h`):
+    /// the session as a server over `stream`, its handshake made.
     ///
     /// # Errors
     ///
     /// [`Unfinished`], where the stream's BIO could not be made or the
     /// handshake did not finish.
+    #[doc(alias = "SSL_set_bio")]
+    #[doc(alias = "SSL_accept")]
+    #[doc(alias = "SSL_get_error")]
     pub fn accept<S>(self, stream: S) -> Result<SslStream<S>, Unfinished<S>>
     where
         S: Read + Write,
@@ -974,13 +1052,22 @@ impl fmt::Debug for SslRef {
 }
 
 impl SslRef {
-    /// The panic the session's verification, its choice of a protocol or
-    /// its reading of a client's hello raised during the call into OpenSSL
-    /// that has just returned, taken:
+    /// The panic the session's verification, its choice of a protocol, its
+    /// reading of a client's hello or QUIC's pre-shared key's callbacks
+    /// raised during the call into OpenSSL that has just returned, taken:
     /// for a caller that drives the handshake itself (`quic::QuicTls`) to
     /// resume, as a stream's handshake does.
     pub(crate) fn take_callback_panic(&self) -> Option<Box<dyn std::any::Any + Send>> {
         callbacks::take_panic(self)
+    }
+
+    /// Keeps `panic`, which a callback of the session raised and caught
+    /// before it reached OpenSSL, for [`SslRef::take_callback_panic`] to
+    /// hand the caller of the call into OpenSSL once it has returned
+    /// (OS-8): for a callback of a layer that drives the session itself
+    /// (`quic`'s pre-shared key).
+    pub(crate) fn keep_callback_panic(&mut self, panic: Box<dyn std::any::Any + Send>) {
+        callbacks::keep_panic(self, panic);
     }
 
     /// The session's BIO, which `SslStream::new` set.
@@ -989,16 +1076,19 @@ impl SslRef {
         unsafe { ffi::SSL_get_rbio(self.as_ptr()) }
     }
 
-    /// Verifies the peer's certificates by `verify` as well as OpenSSL's
-    /// checks, in the way `mode` says (`SSL_set_verify`): `verify` is told,
-    /// for each certificate of the chain, whether OpenSSL's checks passed,
-    /// and answers whether it is accepted.
+    /// `SSL_set_verify()` and `SSL_set_ex_data()` (`openssl/ssl.h`): verifies
+    /// the peer's certificates by `verify` as well as OpenSSL's checks, in the
+    /// way `mode` says (`SSL_set_verify`): `verify` is told, for each
+    /// certificate of the chain, whether OpenSSL's checks passed, and answers
+    /// whether it is accepted.
     ///
     /// The session keeps `verify` as long as it lives. Should OpenSSL fail
     /// to keep it (out of memory), every certificate is refused: a
     /// verification asked for and not made is a refusal, never a pass. A
     /// panic of `verify` refuses the certificate, and is resumed once the
     /// handshake has returned.
+    #[doc(alias = "SSL_set_verify")]
+    #[doc(alias = "SSL_set_ex_data")]
     pub fn set_verify_callback<F>(&mut self, mode: SslVerifyMode, verify: F)
     where
         F: Fn(bool, &mut X509StoreContextRef) -> bool + 'static + Sync + Send,
@@ -1012,11 +1102,13 @@ impl SslRef {
         unsafe { ffi::SSL_set_verify(self.as_ptr(), mode.bits(), Some(callbacks::verify)) };
     }
 
-    /// The host name a client's hello asks for, by its `server_name`
-    /// extension (RFC 6066 section 3), read while the server reads the hello
-    /// ([`SslContextBuilder::set_client_hello_callback`],
-    /// `SSL_client_hello_get0_ext`): none at any other time, where the hello
-    /// names none, and where its list is malformed or the name is not ASCII.
+    /// `SSL_client_hello_get0_ext()` (`openssl/ssl.h`): the host name a
+    /// client's hello asks for, by its `server_name` extension (RFC 6066
+    /// section 3), read while the server reads the hello
+    /// ([`SslContextBuilder::set_client_hello_callback`]): none at any other
+    /// time, where the hello names none, and where its list is malformed or
+    /// the name is not ASCII.
+    #[doc(alias = "SSL_client_hello_get0_ext")]
     #[must_use]
     pub fn client_hello_server_name(&self) -> Option<&str> {
         let mut extension = ptr::null();
@@ -1042,14 +1134,16 @@ impl SslRef {
         callbacks::server_name(extension)
     }
 
-    /// The groups of a key exchange the session agrees, their names joined
-    /// by `:` in the order of preference (`SSL_set1_groups_list`): a
-    /// server's, set as it reads a client's hello, for that client alone.
+    /// `SSL_set1_groups_list()` (`openssl/ssl.h`): the groups of a key
+    /// exchange the session agrees, their names joined by `:` in the order
+    /// of preference: a server's, set as it reads a client's hello, for that
+    /// client alone.
     ///
     /// # Errors
     ///
-    /// OpenSSL's, where a name is no group it has; and where the list holds
-    /// a NUL.
+    /// OpenSSL's, where a name is no group it has; and
+    /// [`Refusal::InteriorNul`] where the list holds a NUL.
+    #[doc(alias = "SSL_set1_groups_list")]
     pub fn set_groups_list(&mut self, groups: &str) -> Result<(), ErrorStack> {
         let list = c_string(groups)?;
         // SAFETY: OS-3, OS-7: the session is live, the list a C string
@@ -1057,8 +1151,9 @@ impl SslRef {
         cvt(unsafe { ffi::SSL_set1_groups_list(self.as_ptr(), list.as_ptr()) }).map(drop)
     }
 
-    /// The cipher of the session, once it has one
-    /// (`SSL_get_current_cipher`).
+    /// `SSL_get_current_cipher()` (`openssl/ssl.h`): the cipher of the session,
+    /// once it has one (`SSL_get_current_cipher`).
+    #[doc(alias = "SSL_get_current_cipher")]
     #[must_use]
     pub fn current_cipher(&self) -> Option<&SslCipherRef> {
         // SAFETY: OS-3, OS-4: the session is live; the cipher, null before a
@@ -1087,8 +1182,9 @@ impl SslRef {
         succeeded(unsafe { ffi::SSL_set_tlsext_host_name(self.as_ptr(), name.as_ptr().cast_mut()) })
     }
 
-    /// The peer's certificate, once the handshake has it
-    /// (`SSL_get1_peer_certificate`).
+    /// `SSL_get1_peer_certificate()` (`openssl/ssl.h`): the peer's certificate,
+    /// once the handshake has it (`SSL_get1_peer_certificate`).
+    #[doc(alias = "SSL_get1_peer_certificate")]
     #[must_use]
     pub fn peer_certificate(&self) -> Option<X509> {
         // SAFETY: OS-3, OS-4: the session is live; the certificate, null
@@ -1096,9 +1192,11 @@ impl SslRef {
         unsafe { X509::from_ptr_opt(ffi::SSL_get1_peer_certificate(self.as_ptr())) }
     }
 
-    /// The chain of certificates the peer presented
-    /// (`SSL_get_peer_cert_chain`): on a client, the server's certificate
-    /// and those after it; on a server, the client's after its own.
+    /// `SSL_get_peer_cert_chain()` (`openssl/ssl.h`): the chain of certificates
+    /// the peer presented (`SSL_get_peer_cert_chain`): on a client, the
+    /// server's certificate and those after it; on a server, the client's after
+    /// its own.
+    #[doc(alias = "SSL_get_peer_cert_chain")]
     #[must_use]
     pub fn peer_cert_chain(&self) -> Option<&StackRef<X509>> {
         // SAFETY: OS-3, OS-4: the session is live; the chain, null where
@@ -1106,16 +1204,9 @@ impl SslRef {
         unsafe { StackRef::from_const_ptr_opt(ffi::SSL_get_peer_cert_chain(self.as_ptr())) }
     }
 
-    /// The version of TLS the session speaks (`SSL_version`).
-    #[must_use]
-    pub fn version2(&self) -> Option<SslVersion> {
-        // SAFETY: OS-3: the session is live; the version is only read.
-        let version = unsafe { ffi::SSL_version(self.as_ptr()) };
-        (version != 0).then_some(SslVersion(version))
-    }
-
-    /// The version of TLS the session speaks, by name (`TLSv1.3`;
-    /// `SSL_get_version`).
+    /// `SSL_get_version()` (`openssl/ssl.h`): the version of TLS the session
+    /// speaks, by name (`TLSv1.3`; `SSL_get_version`).
+    #[doc(alias = "SSL_get_version")]
     #[must_use]
     pub fn version_str(&self) -> &'static str {
         // SAFETY: OS-3, OS-7: the session is live; the name is a constant of
@@ -1123,11 +1214,14 @@ impl SslRef {
         unsafe { constant_text(ffi::SSL_get_version(self.as_ptr())) }
     }
 
-    /// The group the session's key was agreed in, by OpenSSL's name for it
-    /// (`X25519MLKEM768`; `SSL_get0_group_name`): TLS 1.3's key share, or
-    /// the curve of TLS 1.2's ephemeral exchange. None before a handshake
-    /// began, where the key was agreed in no group, and where OpenSSL has
-    /// no name for the group.
+    /// `SSL_get_session()` and `SSL_get0_group_name()` (`openssl/ssl.h`): the
+    /// group the session's key was agreed in, by OpenSSL's name for it
+    /// (`X25519MLKEM768`; `SSL_get0_group_name`): TLS 1.3's key share, or the
+    /// curve of TLS 1.2's ephemeral exchange. None before a handshake began,
+    /// where the key was agreed in no group, and where OpenSSL has no name for
+    /// the group.
+    #[doc(alias = "SSL_get_session")]
+    #[doc(alias = "SSL_get0_group_name")]
     #[must_use]
     pub fn group_name(&self) -> Option<&str> {
         // SAFETY: OS-3: the session is live; its `SSL_SESSION` is only asked
@@ -1152,20 +1246,23 @@ impl SslRef {
         unsafe { CStr::from_ptr(name) }.to_str().ok()
     }
 
-    /// Whether the handshake resumed a session rather than agreeing a key
-    /// anew (`SSL_session_reused`).
+    /// `SSL_session_reused()` (`openssl/ssl.h`): whether the handshake resumed
+    /// a session rather than agreeing a key anew (`SSL_session_reused`).
+    #[doc(alias = "SSL_session_reused")]
     #[must_use]
     pub fn session_reused(&self) -> bool {
         // SAFETY: OS-3: the session is live; the flag is only read.
         unsafe { ffi::SSL_session_reused(self.as_ptr()) != 0 }
     }
 
-    /// The protocols a client offers by ALPN on this connection, in the
-    /// wire's form (`SSL_set_alpn_protos`), in place of its context's.
+    /// `SSL_set_alpn_protos()` (`openssl/ssl.h`): the protocols a client offers
+    /// by ALPN on this connection, in the wire's form (`SSL_set_alpn_protos`),
+    /// in place of its context's.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where the list is not of that form.
+    #[doc(alias = "SSL_set_alpn_protos")]
     pub fn set_alpn_protos(&mut self, protocols: &[u8]) -> Result<(), ErrorStack> {
         // A list longer than a `c_uint` counts is handed as its first part,
         // which OpenSSL refuses as cut short.
@@ -1181,17 +1278,20 @@ impl SslRef {
         }
     }
 
-    /// The session's parameters of verification (`SSL_get0_param`): its
-    /// name, its address and the moment its peer's certificates are
-    /// verified at.
+    /// `SSL_get0_param()` (`openssl/ssl.h`): the session's parameters of
+    /// verification (`SSL_get0_param`): its name, its address and the moment
+    /// its peer's certificates are verified at.
+    #[doc(alias = "SSL_get0_param")]
     pub fn param_mut(&mut self) -> &mut X509VerifyParamRef {
         // SAFETY: OS-3, OS-4: the session is live and borrowed mutably; its
         // parameters, made with it, are never null and are borrowed with it.
         unsafe { X509VerifyParamRef::from_ptr_mut(ffi::SSL_get0_param(self.as_ptr())) }
     }
 
-    /// The protocol the handshake agreed by ALPN (RFC 7301), where it
-    /// agreed one (`SSL_get0_alpn_selected`).
+    /// `SSL_get0_alpn_selected()` (`openssl/ssl.h`): the protocol the handshake
+    /// agreed by ALPN (RFC 7301), where it agreed one
+    /// (`SSL_get0_alpn_selected`).
+    #[doc(alias = "SSL_get0_alpn_selected")]
     #[must_use]
     pub fn selected_alpn_protocol(&self) -> Option<&[u8]> {
         let mut data = ptr::null();
@@ -1208,14 +1308,16 @@ impl SslRef {
         Some(unsafe { util::from_raw_parts(data, usize::try_from(length).unwrap_or(0)) })
     }
 
-    /// Fills `out` with keys from the connection's exporter, under `label`
-    /// and, where one is given, `context` (`SSL_export_keying_material`;
-    /// RFC 8446 section 7.5, RFC 5705): the same bytes at both ends of the
-    /// connection and nowhere else.
+    /// `SSL_export_keying_material()` (`openssl/tls1.h`): fills `out` with keys
+    /// from the connection's exporter, under `label` and, where one is given,
+    /// `context` (`SSL_export_keying_material`; RFC 8446 section 7.5,
+    /// RFC 5705): the same bytes at both ends of the connection and nowhere
+    /// else.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it exports none: the handshake is not complete.
+    #[doc(alias = "SSL_export_keying_material")]
     pub fn export_keying_material(
         &self,
         out: &mut [u8],
@@ -1245,8 +1347,9 @@ impl SslRef {
         .map(drop)
     }
 
-    /// The verdict of the verification of the peer's certificate
-    /// (`SSL_get_verify_result`).
+    /// `SSL_get_verify_result()` (`openssl/ssl.h`): the verdict of the
+    /// verification of the peer's certificate (`SSL_get_verify_result`).
+    #[doc(alias = "SSL_get_verify_result")]
     #[must_use]
     pub fn verify_result(&self) -> X509VerifyResult {
         // SAFETY: OS-3: the session is live; the verdict is only read.
@@ -1259,8 +1362,9 @@ impl SslRef {
         X509VerifyResult::from_raw(verdict)
     }
 
-    /// The value of the slot `index` of the session's extra data, if one
-    /// was put there.
+    /// `SSL_get_ex_data()` (`openssl/ssl.h`): the value of the slot `index`
+    /// of the session's extra data, if one was put there.
+    #[doc(alias = "SSL_get_ex_data")]
     #[must_use]
     pub fn ex_data<T>(&self, index: Index<Ssl, T>) -> Option<&T> {
         // SAFETY: OS-3: the session is live; the slot is null or the
@@ -1273,13 +1377,15 @@ impl SslRef {
         }
     }
 
-    /// Puts `data` in the slot `index` of the session's extra data, which
-    /// keeps it until it is replaced or the session is freed.
+    /// `SSL_set_ex_data()` (`openssl/ssl.h`): puts `data` in the slot `index`
+    /// of the session's extra data, which keeps it until it is replaced or
+    /// the session is freed.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it cannot keep the value (out of memory, or an
     /// index no slot has); the value is then dropped.
+    #[doc(alias = "SSL_set_ex_data")]
     pub fn set_ex_data<T>(&mut self, index: Index<Ssl, T>, data: T) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the session is live and borrowed mutably; the slot is
         // null or the `Box<T>` of this index's `T`, which is replaced in place.
@@ -1372,15 +1478,19 @@ where
 }
 
 impl<S: Read + Write> SslStream<S> {
-    /// `ssl` over `stream`, no handshake made yet: a BIO of the stream set
-    /// as the session's to read and write (`SSL_set_bio`). The handshake is
-    /// then made a step at a time over a stream that does not wait
-    /// ([`SslStream::accept`], [`SslStream::connect`]), as rust-openssl
-    /// lets a caller make it.
+    /// `BIO_meth_new()`, `BIO_new()` (`openssl/bio.h`) and `SSL_set_bio()`
+    /// (`openssl/ssl.h`): `ssl` over `stream`, no handshake made yet: a BIO of
+    /// the stream set as the session's to read and write (`SSL_set_bio`). The
+    /// handshake is then made a step at a time over a stream that does not wait
+    /// ([`SslStream::accept`], [`SslStream::connect`]), as rust-openssl lets a
+    /// caller make it.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it cannot make the BIO.
+    #[doc(alias = "BIO_meth_new")]
+    #[doc(alias = "BIO_new")]
+    #[doc(alias = "SSL_set_bio")]
     pub fn new(ssl: Ssl, stream: S) -> Result<Self, ErrorStack> {
         let (bio, method) = bio::new(stream)?;
         // SAFETY: OS-3, OS-5: the session and the BIO are live; the session
@@ -1421,16 +1531,18 @@ impl<S: Read + Write> SslStream<S> {
         }
     }
 
-    /// The client's handshake (`SSL_connect`), as far as the stream lets
-    /// it go: done, or [`Error::WantRead`] or [`Error::WantWrite`] where a
-    /// stream that does not wait would have waited, and the call is made
-    /// again once it is ready (`SSL_connect(3)`). A panic of the
-    /// verification callback, which refused the certificate it was called
-    /// for, is resumed here.
+    /// `SSL_connect()` and `SSL_get_error()` (`openssl/ssl.h`): the client's
+    /// handshake (`SSL_connect`), as far as the stream lets it go: done, or
+    /// [`Error::WantRead`] or [`Error::WantWrite`] where a stream that does not
+    /// wait would have waited, and the call is made again once it is ready
+    /// (`SSL_connect(3)`). A panic of the verification callback, which refused
+    /// the certificate it was called for, is resumed here.
     ///
     /// # Errors
     ///
     /// [`Error`]: the handshake waits for its stream, or failed.
+    #[doc(alias = "SSL_connect")]
+    #[doc(alias = "SSL_get_error")]
     pub fn connect(&mut self) -> Result<(), Error> {
         emptied_queue();
         // SAFETY: OS-3: the session is live and has its BIO.
@@ -1445,12 +1557,15 @@ impl<S: Read + Write> SslStream<S> {
         }
     }
 
-    /// The server's handshake (`SSL_accept`), as far as the stream lets it
-    /// go, as [`SslStream::connect`] makes a client's.
+    /// `SSL_accept()` and `SSL_get_error()` (`openssl/ssl.h`): the server's
+    /// handshake (`SSL_accept`), as far as the stream lets it go, as
+    /// [`SslStream::connect`] makes a client's.
     ///
     /// # Errors
     ///
     /// [`Error`]: the handshake waits for its stream, or failed.
+    #[doc(alias = "SSL_accept")]
+    #[doc(alias = "SSL_get_error")]
     pub fn accept(&mut self) -> Result<(), Error> {
         emptied_queue();
         // SAFETY: OS-3: the session is live and has its BIO.
@@ -1465,14 +1580,17 @@ impl<S: Read + Write> SslStream<S> {
         }
     }
 
-    /// Reads the session's data into `bytes`, answering how many came
-    /// (`SSL_read_ex`): over a stream that does not wait,
-    /// [`Error::WantRead`] -- or [`Error::WantWrite`] -- where it would have
-    /// waited, [`Error::Closed`] at the peer's close.
+    /// `SSL_read_ex()` and `SSL_get_error()` (`openssl/ssl.h`): reads the
+    /// session's data into `bytes`, answering how many came (`SSL_read_ex`):
+    /// over a stream that does not wait, [`Error::WantRead`] -- or
+    /// [`Error::WantWrite`] -- where it would have waited, [`Error::Closed`] at
+    /// the peer's close.
     ///
     /// # Errors
     ///
     /// [`Error`], as `SSL_get_error(3)` says the call ended.
+    #[doc(alias = "SSL_read_ex")]
+    #[doc(alias = "SSL_get_error")]
     pub fn ssl_read(&mut self, bytes: &mut [u8]) -> Result<usize, Error> {
         if bytes.is_empty() {
             return Ok(0);
@@ -1496,14 +1614,17 @@ impl<S: Read + Write> SslStream<S> {
         }
     }
 
-    /// Writes `bytes` as the session's data, answering how many went
-    /// (`SSL_write_ex`): over a stream that does not wait,
-    /// [`Error::WantWrite`] -- or [`Error::WantRead`] -- where it would have
-    /// waited, and the same bytes are offered again once it is ready.
+    /// `SSL_write_ex()` and `SSL_get_error()` (`openssl/ssl.h`): writes `bytes`
+    /// as the session's data, answering how many went (`SSL_write_ex`): over a
+    /// stream that does not wait, [`Error::WantWrite`] -- or
+    /// [`Error::WantRead`] -- where it would have waited, and the same bytes
+    /// are offered again once it is ready.
     ///
     /// # Errors
     ///
     /// [`Error`], as `SSL_get_error(3)` says the call ended.
+    #[doc(alias = "SSL_write_ex")]
+    #[doc(alias = "SSL_get_error")]
     pub fn ssl_write(&mut self, bytes: &[u8]) -> Result<usize, Error> {
         if bytes.is_empty() {
             return Ok(0);
@@ -1527,15 +1648,17 @@ impl<S: Read + Write> SslStream<S> {
         }
     }
 
-    /// Shuts the session down (`SSL_shutdown`): the first call sends the
-    /// peer the close (`close_notify`) and answers
-    /// [`ShutdownResult::Sent`]; one after the peer's close has come
-    /// answers [`ShutdownResult::Received`].
+    /// `SSL_shutdown()` and `SSL_get_error()` (`openssl/ssl.h`): shuts the
+    /// session down (`SSL_shutdown`): the first call sends the peer the close
+    /// (`close_notify`) and answers [`ShutdownResult::Sent`]; one after the
+    /// peer's close has come answers [`ShutdownResult::Received`].
     ///
     /// # Errors
     ///
     /// [`Error`], where the close cannot be sent, or the handshake has not
     /// finished.
+    #[doc(alias = "SSL_shutdown")]
+    #[doc(alias = "SSL_get_error")]
     pub fn shutdown(&mut self) -> Result<ShutdownResult, Error> {
         emptied_queue();
         // SAFETY: OS-3: the session is live and has its BIO.
@@ -1569,7 +1692,10 @@ impl<S> SslStream<S> {
         error::outcome(code, stream, ErrorStack::get())
     }
 
-    /// The stream, borrowed.
+    /// `SSL_get_rbio()` (`openssl/ssl.h`) and `BIO_get_data()`
+    /// (`openssl/bio.h`): the stream, borrowed.
+    #[doc(alias = "SSL_get_rbio")]
+    #[doc(alias = "BIO_get_data")]
     #[must_use]
     pub fn get_ref(&self) -> &S {
         // SAFETY: OS-3: the BIO is the live one `new` made for this `S`, and
@@ -1577,8 +1703,11 @@ impl<S> SslStream<S> {
         unsafe { bio::stream(self.ssl.get_raw_rbio()) }
     }
 
-    /// The stream, borrowed mutably: read from or written to past the
-    /// session, it breaks the session.
+    /// `SSL_get_rbio()` (`openssl/ssl.h`) and `BIO_get_data()`
+    /// (`openssl/bio.h`): the stream, borrowed mutably: read from or written to
+    /// past the session, it breaks the session.
+    #[doc(alias = "SSL_get_rbio")]
+    #[doc(alias = "BIO_get_data")]
     pub fn get_mut(&mut self) -> &mut S {
         // SAFETY: OS-3: as `get_ref`, the session borrowed mutably.
         unsafe { bio::stream_mut(self.ssl.get_raw_rbio()) }
@@ -1596,7 +1725,7 @@ impl<S> SslStream<S> {
 /// be taken for this one's -- a close read as a refusal, an alert as the
 /// stream's end. `SSL_get_error(3)`: the queue "must be empty before the
 /// TLS/SSL I/O operation is attempted".
-fn emptied_queue() {
+pub(crate) fn emptied_queue() {
     drop(ErrorStack::get());
 }
 

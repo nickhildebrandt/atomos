@@ -8,12 +8,11 @@
 //! (`BN_bn2hex`, `BN_bn2dec`), read as a `str` and given back to OpenSSL
 //! (`OPENSSL_free`) when it is dropped.
 
+use core::ffi::{c_char, c_void};
 use std::ffi::CStr;
 use std::fmt;
 use std::ops::Deref;
 use std::str;
-
-use libc::{c_char, c_void};
 
 use crate::raw::foreign::{ForeignTypeRef, foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
@@ -26,8 +25,7 @@ foreign_type_and_impl_send_sync! {
     /// is dropped.
     ///
     /// It holds the ASCII text of a big number, made by `BN_bn2hex` or
-    /// `BN_bn2dec` ([`BigNumRef::to_hex_str`](crate::bn::BigNumRef::to_hex_str),
-    /// [`BigNumRef::to_dec_str`](crate::bn::BigNumRef::to_dec_str)), the
+    /// `BN_bn2dec` (`BigNumRef::to_hex_str`, `BigNumRef::to_dec_str`), the
     /// only calls this crate makes one from; it dereferences to that text.
     pub struct OpensslString;
     /// A borrowed [`OpensslString`], which dereferences to its text.
@@ -81,6 +79,7 @@ mod tests {
 
     use crate::bn::BigNum;
 
+    /// Verifies: OS-7, REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn a_number_s_text_reads_as_the_string_and_prints_quoted() {
         let number = BigNum::from_dec_str("-4095").expect("a number");
@@ -95,6 +94,8 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: OS-7, REQ-CRYPTO-268. Technique: property, differential. Oracle: reference.
+        ///
         /// Pins OS-7 for `Deref`: every number's text, either base, is
         /// ASCII, and it is the number written in that base.
         #[test]

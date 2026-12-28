@@ -523,6 +523,7 @@ mod tests {
         SSL_OP_IGNORE_UNEXPECTED_EOF, SSL_OP_NO_COMPRESSION, SSL_OP_NO_TICKET,
     };
 
+    /// Verifies: OS-1. Technique: partition. Oracle: specification.
     #[test]
     fn a_system_error_code_names_the_system_library_and_its_errno() {
         let code = ERR_SYSTEM_FLAG | 2;
@@ -530,6 +531,7 @@ mod tests {
         assert_eq!(ERR_GET_REASON(code), 2);
     }
 
+    /// Verifies: OS-1. Technique: partition. Oracle: specification.
     #[test]
     fn a_library_error_code_splits_at_the_header_s_offset() {
         // ERR_PACK(lib, 0, reason) of err.h.
@@ -538,6 +540,7 @@ mod tests {
         assert_eq!(ERR_GET_REASON(code), 0x41);
     }
 
+    /// Verifies: OS-1. Technique: partition. Oracle: specification.
     #[test]
     fn the_options_are_the_header_s_bits() {
         assert_eq!(SSL_OP_ALL, 0x8000_0850);

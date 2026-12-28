@@ -10,7 +10,7 @@
 use std::ffi::c_int;
 
 use crate::cvt_n;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::sys as ffi;
 
 /// The most input bytes one `EVP_EncodeBlock` call takes here: a multiple
@@ -25,7 +25,8 @@ fn encoded_length(length: usize) -> usize {
     length.div_ceil(3) * 4
 }
 
-/// `bytes` in base64, padded.
+/// `EVP_EncodeBlock()` (`openssl/evp.h`): `bytes` in base64, padded.
+#[doc(alias = "EVP_EncodeBlock")]
 #[must_use]
 pub fn encode_block(bytes: &[u8]) -> String {
     let mut out: Vec<u8> = Vec::with_capacity(encoded_length(bytes.len()) + 1);
@@ -58,13 +59,15 @@ pub fn encode_block(bytes: &[u8]) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// The bytes the base64 of `text` writes, padded or not, after white space
-/// at its ends is trimmed; an empty text is no bytes.
+/// `EVP_DecodeBlock()` (`openssl/evp.h`): the bytes the base64 of `text`
+/// writes, padded or not, after white space at its ends is trimmed; an empty
+/// text is no bytes.
 ///
 /// # Errors
 ///
 /// Where `text` is no base64 OpenSSL reads, or longer than it counts in a C
 /// `int`.
+#[doc(alias = "EVP_DecodeBlock")]
 pub fn decode_block(text: &str) -> Result<Vec<u8>, ErrorStack> {
     let text = text.trim();
     // OpenSSL answers an error for an empty text (OpenSSL issue 12143).
@@ -72,9 +75,9 @@ pub fn decode_block(text: &str) -> Result<Vec<u8>, ErrorStack> {
         return Ok(vec![]);
     }
     let Ok(length) = c_int::try_from(text.len()) else {
-        return Err(ErrorStack::internal_error(
+        return Err(ErrorStack::refused(Refusal::TooLong(
             "a base64 text longer than OpenSSL counts in a C int",
-        ));
+        )));
     };
     let mut out = Vec::with_capacity(text.len().div_ceil(4) * 3);
     // SAFETY: OS-6: OpenSSL reads the text as its length, and writes 3
@@ -101,6 +104,7 @@ mod tests {
     use std::ffi::c_int;
 
     use super::{PIECE, decode_block, encode_block};
+    use crate::error::Refusal;
 
     /// RFC 4648's test vectors, section 10.
     const VECTORS: [(&str, &str); 7] = [
@@ -113,6 +117,7 @@ mod tests {
         ("foobar", "Zm9vYmFy"),
     ];
 
+    /// Verifies: REQ-CRYPTO-268. Technique: boundary. Oracle: specification.
     #[test]
     fn rfc_4648_s_vectors_encode_and_decode() {
         for (bytes, text) in VECTORS {
@@ -125,6 +130,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: syntax. Oracle: specification.
     #[test]
     fn white_space_at_the_ends_is_trimmed_before_decoding() {
         assert_eq!(decode_block(" Zm9vYmFy\n").expect("decoded"), b"foobar");
@@ -132,12 +138,14 @@ mod tests {
         assert_eq!(decode_block(" \n").expect("decoded"), b"");
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: syntax. Oracle: specification.
     #[test]
     fn what_is_no_base64_is_refused() {
         assert!(decode_block("Zm9v!").is_err());
         assert!(decode_block("Zm9 vYmFy").is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-268, OS-6. Technique: boundary. Oracle: relation.
     #[test]
     fn an_input_of_several_pieces_encodes_as_one() {
         let bytes: Vec<u8> = (0..=u8::MAX).cycle().take(PIECE + 2).collect();
@@ -147,6 +155,7 @@ mod tests {
         assert_eq!(decode_block(&text).expect("decoded"), bytes);
     }
 
+    /// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
     #[test]
     fn a_text_longer_than_a_c_int_counts_is_refused() {
         let length = usize::try_from(c_int::MAX).expect("a C int") + 1;
@@ -154,7 +163,7 @@ mod tests {
         let text = String::from_utf8(vec![0; length]).expect("ASCII");
         let refused = decode_block(&text).expect_err("refused");
         assert!(
-            refused.to_string().contains("longer than OpenSSL counts"),
+            matches!(refused.refusal(), Some(Refusal::TooLong(_))),
             "{}",
             atomos_error::said(&refused)
         );

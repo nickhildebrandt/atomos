@@ -25,12 +25,11 @@
 //! `SSL_get_error(3)`). A BIO that does not answer would leave every end of
 //! its stream reading as a failure with no cause.
 
+use core::ffi::{c_char, c_int, c_long, c_void};
 use std::any::Any;
 use std::io::{self, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
-
-use libc::{c_char, c_int, c_long, c_void};
 
 use crate::error::ErrorStack;
 use crate::raw::foreign::{ForeignType, foreign_type_and_impl_send_sync};
@@ -367,6 +366,7 @@ mod tests {
         }
     }
 
+    /// Verifies: OS-8. Technique: partition. Oracle: specification.
     #[test]
     fn would_block_and_not_connected_are_retried_and_others_given_up() {
         assert!(retriable(&io::Error::from(io::ErrorKind::WouldBlock)));
@@ -375,6 +375,7 @@ mod tests {
         assert!(!retriable(&io::Error::from(io::ErrorKind::UnexpectedEof)));
     }
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
     #[test]
     fn a_count_within_the_buffer_is_answered_as_it_is() {
         let mut state = fresh();
@@ -385,6 +386,7 @@ mod tests {
         assert!(state.error.is_none() && state.panic.is_none());
     }
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
     #[test]
     fn a_count_beyond_the_buffer_is_refused_and_kept_as_invalid_data() {
         let mut state = fresh();
@@ -397,6 +399,7 @@ mod tests {
         );
     }
 
+    /// Verifies: OS-8. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_retriable_error_marks_the_bio_and_another_does_not() {
         let mut state = fresh();
@@ -418,6 +421,7 @@ mod tests {
         );
     }
 
+    /// Verifies: OS-8, REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_panic_is_kept_for_the_session_and_answered_as_a_failure() {
         let mut state = fresh();

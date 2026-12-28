@@ -12,7 +12,7 @@
 //! certificate's builder appends.
 
 use crate::asn1::Asn1Object;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::nid::Nid;
 use crate::raw::foreign::ForeignType;
 use crate::x509::{GeneralName, Stack, X509Extension, X509v3Context};
@@ -51,11 +51,12 @@ impl BasicConstraints {
         self
     }
 
-    /// The extension.
+    /// `X509V3_EXT_nconf_nid()` (`openssl/x509v3.h`): the extension.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot make it.
+    #[doc(alias = "X509V3_EXT_nconf_nid")]
     pub fn build(&self) -> Result<X509Extension, ErrorStack> {
         let mut value = Vec::new();
         if self.critical {
@@ -107,11 +108,12 @@ impl KeyUsage {
         self
     }
 
-    /// The extension.
+    /// `X509V3_EXT_nconf_nid()` (`openssl/x509v3.h`): the extension.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot make it, or no usage is allowed.
+    #[doc(alias = "X509V3_EXT_nconf_nid")]
     pub fn build(&self) -> Result<X509Extension, ErrorStack> {
         let critical = self.critical.then_some("critical");
         let value: Vec<&str> = critical
@@ -153,11 +155,12 @@ impl ExtendedKeyUsage {
         self
     }
 
-    /// The extension.
+    /// `X509V3_EXT_i2d()` (`openssl/x509v3.h`): the extension.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot make it.
+    #[doc(alias = "X509V3_EXT_i2d")]
     pub fn build(&self) -> Result<X509Extension, ErrorStack> {
         let mut purposes = Stack::new()?;
         for purpose in &self.purposes {
@@ -181,11 +184,13 @@ impl SubjectKeyIdentifier {
         SubjectKeyIdentifier
     }
 
-    /// The extension of the subject `context` names.
+    /// `X509V3_EXT_nconf_nid()` (`openssl/x509v3.h`): the extension of the
+    /// subject `context` names.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where the subject has no public key yet.
+    #[doc(alias = "X509V3_EXT_nconf_nid")]
     pub fn build(self, context: &X509v3Context<'_>) -> Result<X509Extension, ErrorStack> {
         X509Extension::from_configuration(Some(context), Nid::SUBJECT_KEY_IDENTIFIER, "hash")
     }
@@ -212,12 +217,14 @@ impl AuthorityKeyIdentifier {
         self
     }
 
-    /// The extension of the issuer `context` names.
+    /// `X509V3_EXT_nconf_nid()` (`openssl/x509v3.h`): the extension of the
+    /// issuer `context` names.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot make it, or the issuer has no key
     /// identifier and one is asked for always.
+    #[doc(alias = "X509V3_EXT_nconf_nid")]
     pub fn build(&self, context: &X509v3Context<'_>) -> Result<X509Extension, ErrorStack> {
         let value = match self.keyid {
             Some(true) => "keyid:always",
@@ -277,13 +284,16 @@ impl SubjectAlternativeName {
         self
     }
 
-    /// The extension: it names its own subject's names alone, so, unlike
-    /// the key identifiers, it needs no certificate's context.
+    /// `GENERAL_NAME_new()` and `X509V3_EXT_i2d()` (`openssl/x509v3.h`): the
+    /// extension: it names its own subject's names alone, so, unlike the key
+    /// identifiers, it needs no certificate's context.
     ///
     /// # Errors
     ///
     /// An error where an address is no address, and OpenSSL's where it
     /// cannot make the extension.
+    #[doc(alias = "GENERAL_NAME_new")]
+    #[doc(alias = "X509V3_EXT_i2d")]
     pub fn build(&self) -> Result<X509Extension, ErrorStack> {
         let mut names = Stack::new()?;
         for entry in &self.entries {
@@ -291,7 +301,9 @@ impl SubjectAlternativeName {
                 Entry::Dns(dns) => GeneralName::new_dns(dns.as_bytes())?,
                 Entry::Uri(uri) => GeneralName::new_uri(uri.as_bytes())?,
                 Entry::Ip(ip) => GeneralName::new_ip(ip.parse().map_err(|_| {
-                    ErrorStack::internal_error("an alternative name's address is no address")
+                    ErrorStack::refused(Refusal::Malformed(
+                        "an alternative name's address is no address",
+                    ))
                 })?)?,
             };
             names.push(name)?;

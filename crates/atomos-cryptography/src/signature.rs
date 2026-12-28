@@ -60,8 +60,8 @@ use std::fmt;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use atomos_openssl::bn::{BigNumContext, BigNumContextRef, BigNumRef};
-use atomos_openssl::ec::{EcGroup, EcGroupRef, EcKey, EcPoint, PointConversionForm};
+use atomos_openssl::bn::{BigNumContext, BigNumRef};
+use atomos_openssl::ec::{EcGroup, EcGroupRef, EcPoint};
 use atomos_openssl::error::ErrorStack;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
@@ -352,9 +352,8 @@ impl SigningKey {
                 xi.expose_secret_mut(),
             )?;
             let group = EcGroup::from_curve_name(Nid::SECP384R1)?;
-            let mut context = BigNumContext::new_secure()?;
             let scalar = derive::p384_scalar(seed.expose_secret(), ECDSA_SCALAR)?;
-            Self::of(xi.expose_secret(), &group, &scalar, &mut context)
+            Self::of(xi.expose_secret(), &group, &scalar)
         })();
         made.map_err(|why| Unmade { why: why.into() })
     }
@@ -362,24 +361,11 @@ impl SigningKey {
     /// The composite key of ML-DSA-87's seed `xi` and the P-384 scalar
     /// `scalar` of `group`: RFC 10073's private key, a seed and a scalar,
     /// with the public point the scalar gives.
-    fn of(
-        xi: &[u8],
-        group: &EcGroupRef,
-        scalar: &BigNumRef,
-        context: &mut BigNumContextRef,
-    ) -> Result<Self, ErrorStack> {
-        let mut point = EcPoint::new(group)?;
-        point.mul_generator(group, scalar, context)?;
-        let ecdsa = PKey::from_ec_key(EcKey::from_private_components(group, scalar, &point)?)?;
+    fn of(xi: &[u8], group: &EcGroupRef, scalar: &BigNumRef) -> Result<Self, ErrorStack> {
+        let ecdsa = PKey::private_key_from_ec_scalar(group, scalar)?;
         let ml_dsa = PKey::private_key_from_seed(KeyType::ML_DSA_87, xi)?;
         let mut written = ml_dsa.raw_public_key()?;
-        let point = ecdsa.ec_key()?;
-        let mut context = BigNumContext::new()?;
-        written.extend(point.public_key().to_bytes(
-            point.group(),
-            PointConversionForm::UNCOMPRESSED,
-            &mut context,
-        )?);
+        written.extend(ecdsa.ec_public_point()?);
         let public = PublicKey::of_halves(written.into_boxed_slice())?;
         Ok(Self {
             ml_dsa,
@@ -494,7 +480,7 @@ impl PublicKey {
         let group = EcGroup::from_curve_name(Nid::SECP384R1)?;
         let mut context = BigNumContext::new()?;
         let point = EcPoint::from_bytes(&group, point, &mut context)?;
-        let ecdsa = PKey::from_ec_key(EcKey::from_public_key(&group, &point)?)?;
+        let ecdsa = PKey::public_key_from_ec_point(&group, &point)?;
         Ok(Self {
             bytes,
             ml_dsa,
@@ -887,8 +873,7 @@ mod tests {
         assert_eq!(hex::encode(&ecdsa[55..]), "a00706052b81040022");
         let scalar = BigNum::from_slice(&ecdsa[7..55]).expect("a number");
         let group = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
-        let mut context = BigNumContext::new().expect("a context");
-        let signing = SigningKey::of(xi, &group, &scalar, &mut context).expect("the RFC's key");
+        let signing = SigningKey::of(xi, &group, &scalar).expect("the RFC's key");
         assert_eq!(signing.public().to_bytes(), known["pk"]);
         let public = PublicKey::from_bytes(&known["pk"]).expect("the RFC's key");
         let signature = signing
@@ -1454,8 +1439,7 @@ mod tests {
         )
         .expect("x");
         let group = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
-        let mut context = BigNumContext::new().expect("a context");
-        let signing = SigningKey::of(&[0; 32], &group, &scalar, &mut context).expect("a key");
+        let signing = SigningKey::of(&[0; 32], &group, &scalar).expect("a key");
         assert_eq!(
             hex::encode_upper(&signing.public().to_bytes()[ML_DSA_PUBLIC..]),
             "04EC3A4E415B4E19A4568618029F427FA5DA9A8BC4AE92E02E06AAE5286B300C64\
@@ -1609,6 +1593,12 @@ mod tests {
             "the P-384 point of a composite public key is written uncompressed, beginning with \
              0x04, and this one begins with 0x06"
         );
+        // Below the composite's own check, the binding refuses the same
+        // point in its hybrid form too: SEC 1 section 2.3.3's 0x06 or 0x07,
+        // the parity of y in the tag, a point on the curve all the same.
+        let mut hybrid = written.clone();
+        hybrid[2592] = 0x06 | (written[PUBLIC_KEY_LEN - 1] & 1);
+        assert!(PublicKey::of_halves(hybrid.into()).is_err());
         let mut off = written.clone();
         off[PUBLIC_KEY_LEN - 1] ^= 0x01;
         let said = PublicKey::from_bytes(&off).expect_err("refused");

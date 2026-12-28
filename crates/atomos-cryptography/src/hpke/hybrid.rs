@@ -17,7 +17,7 @@
 
 use atomos_openssl::bn::BigNumContext;
 use atomos_openssl::derive::Deriver;
-use atomos_openssl::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
+use atomos_openssl::ec::{EcGroup, EcPoint};
 use atomos_openssl::hash::{Hasher, MessageDigest};
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, Private, Public};
@@ -232,14 +232,9 @@ impl PublicKey {
     ) -> Result<(SecretBox<[u8; SHARED_SECRET]>, EncapsulatedKey), Refused> {
         let (ciphertext, ml_kem) = self.ml_kem.encapsulate()?;
         let group = EcGroup::from_curve_name(Nid::SECP384R1)?;
-        let ephemeral = EcKey::generate(&group)?;
-        let mut context = BigNumContext::new()?;
-        let point = ephemeral.public_key().to_bytes(
-            &group,
-            PointConversionForm::UNCOMPRESSED,
-            &mut context,
-        )?;
-        let p384 = agreed(&PKey::from_ec_key(ephemeral)?, &self.p384)?;
+        let ephemeral = PKey::generate_ec(&group)?;
+        let point = ephemeral.ec_public_point()?;
+        let p384 = agreed(&ephemeral, &self.p384)?;
         let secret = combined(&ml_kem, &p384, &point, self.point())?;
         let encapsulated = EncapsulatedKey::read(&[ciphertext.as_slice(), &point].concat())?;
         Ok((secret, encapsulated))
@@ -281,7 +276,7 @@ fn point_key(bytes: &[u8]) -> Result<PKey<Public>, Refused> {
     let group = EcGroup::from_curve_name(Nid::SECP384R1)?;
     let mut context = BigNumContext::new()?;
     let point = EcPoint::from_bytes(&group, bytes, &mut context)?;
-    Ok(PKey::from_ec_key(EcKey::from_public_key(&group, &point)?)?)
+    Ok(PKey::public_key_from_ec_point(&group, &point)?)
 }
 
 /// The suite's P-384 key of `scalar` and its point in SEC 1's uncompressed
@@ -294,12 +289,9 @@ pub(super) fn p384_pair(
     scalar: &derive::SampledScalar,
 ) -> Result<(PKey<Private>, Vec<u8>), Refused> {
     let group = EcGroup::from_curve_name(Nid::SECP384R1)?;
-    let mut context = BigNumContext::new_secure()?;
-    let mut point = EcPoint::new(&group)?;
-    point.mul_generator(&group, scalar.number(), &mut context)?;
-    let encoded = point.to_bytes(&group, PointConversionForm::UNCOMPRESSED, &mut context)?;
-    let key = EcKey::from_private_components(&group, scalar.number(), &point)?;
-    Ok((PKey::from_ec_key(key)?, encoded))
+    let key = PKey::private_key_from_ec_scalar(&group, scalar.number())?;
+    let encoded = key.ec_public_point()?;
+    Ok((key, encoded))
 }
 
 /// P-384's shared secret, `ElementToSharedSecret(Exp(theirs, own))`: the x

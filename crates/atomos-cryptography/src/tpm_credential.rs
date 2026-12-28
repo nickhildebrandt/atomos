@@ -34,7 +34,7 @@
 
 use atomos_openssl::bn::BigNumContext;
 use atomos_openssl::derive::Deriver;
-use atomos_openssl::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
+use atomos_openssl::ec::{EcGroup, EcPoint};
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::tpm_credential::{Key, encrypt};
 use atomos_secret::Zeroize;
@@ -159,19 +159,16 @@ fn agreed(
     let group = EcGroup::from_curve_name(endorsement.curve.nid())?;
     let mut context = BigNumContext::new()?;
     let point = EcPoint::from_bytes(&group, &[&[0x04][..], &x, &y].concat(), &mut context)?;
-    let theirs = PKey::from_ec_key(EcKey::from_public_key(&group, &point)?)?;
-    let ours = PKey::from_ec_key(EcKey::generate(&group)?)?;
+    let theirs = PKey::public_key_from_ec_point(&group, &point)?;
+    let ours = PKey::generate_ec(&group)?;
     let mut deriver = Deriver::new(&ours)?;
     deriver.set_peer(&theirs)?;
     // ECDH's secret is the shared point's `x`, as long as the curve's field
-    // (SEC 1, section 3.3.1): derived straight into secret memory.
-    let mut shared = atomos_secret::bytes(&vec![0; deriver.len()?]);
+    // (SEC 1, section 3.3.1): derived straight into secret memory, written
+    // whole -- OpenSSL pads the x coordinate, and refuses a shorter room.
+    let mut shared = atomos_secret::bytes(&vec![0; length]);
     deriver.derive(shared.expose_secret_mut())?;
-    let uncompressed = ours.ec_key()?.public_key().to_bytes(
-        &group,
-        PointConversionForm::UNCOMPRESSED,
-        &mut context,
-    )?;
+    let uncompressed = ours.ec_public_point()?;
     // 0x04 and the two coordinates, each as long as the curve's.
     let coordinates = uncompressed.get(1..).unwrap_or_default();
     let (ephemeral_x, ephemeral_y) = coordinates.split_at(coordinates.len() / 2);

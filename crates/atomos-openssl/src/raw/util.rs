@@ -252,7 +252,7 @@ mod tests {
     };
     use crate::cipher::{Cipher, CipherRef};
     use crate::cipher_ctx::CipherCtx;
-    use crate::error::ErrorStack;
+    use crate::error::{ErrorStack, Refusal};
     use crate::raw::foreign::{ForeignType, ForeignTypeRef};
 
     /// A callback as a function pointer, a type a test can name for the
@@ -282,6 +282,7 @@ mod tests {
         (answer, buffer)
     }
 
+    /// Verifies: OS-8, OS-6. Technique: partition. Oracle: specification.
     #[test]
     fn the_callback_sees_a_zeroed_buffer_and_its_length_is_answered() {
         let (answer, buffer) = answered(
@@ -296,6 +297,11 @@ mod tests {
         assert_eq!(&buffer[..6], b"secret");
     }
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
+    ///
+    /// A passphrase's length beyond the buffer OpenSSL handed over is no
+    /// passphrase: OpenSSL is never told it wrote more than the buffer
+    /// holds. Inputs: boundary values (the buffer's length, one more).
     #[test]
     fn a_length_beyond_the_buffer_is_refused() {
         let (answer, _) = answered(|_: &mut [u8]| Ok(17), 16);
@@ -304,15 +310,21 @@ mod tests {
         assert_eq!(answer, 16, "the whole buffer is within it");
     }
 
+    /// Verifies: OS-8. Technique: fault-injection. Oracle: specification.
     #[test]
     fn an_error_of_the_callback_is_refused() {
         let (answer, _) = answered(
-            |_: &mut [u8]| Err(ErrorStack::internal_error("no passphrase to hand")),
+            |_: &mut [u8]| {
+                Err(ErrorStack::refused(Refusal::Unsupported(
+                    "no passphrase to hand",
+                )))
+            },
             16,
         );
         assert_eq!(answer, -1);
     }
 
+    /// Verifies: OS-8. Technique: partition. Oracle: specification.
     #[test]
     fn the_reader_handed_no_passphrase_refuses_whatever_it_is_asked() {
         let mut buffer = [0_u8; 8];
@@ -322,6 +334,7 @@ mod tests {
         assert_eq!(buffer, [0; 8], "nothing written");
     }
 
+    /// Verifies: OS-8. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_second_call_is_refused() {
         let mut buffer = [0_u8; 8];
@@ -343,6 +356,7 @@ mod tests {
         assert_eq!(call(), -1);
     }
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
     #[test]
     fn a_negative_size_is_an_empty_buffer() {
         let callback: Callback = |passphrase| Ok(passphrase.len());
@@ -360,6 +374,11 @@ mod tests {
         assert_eq!(answer, 0);
     }
 
+    /// Verifies: OS-8, REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A panic of the callback never unwinds into OpenSSL: it is caught,
+    /// kept in the callback's state, and resumed once the state goes, after
+    /// OpenSSL returned.
     #[test]
     fn a_panic_of_the_callback_is_kept_and_resumed_when_its_state_goes() {
         let resumed = std::panic::catch_unwind(|| {
@@ -373,6 +392,7 @@ mod tests {
         );
     }
 
+    /// Verifies: OS-4. Technique: partition. Oracle: specification.
     #[test]
     fn a_null_pointer_is_no_owner_and_no_borrowed_form() {
         // SAFETY: OS-4: null, which the functions check for.
@@ -381,6 +401,7 @@ mod tests {
         assert!(unsafe { CipherRef::from_const_ptr_opt(ptr::null()) }.is_none());
     }
 
+    /// Verifies: OS-4, OS-5. Technique: partition. Oracle: specification.
     #[test]
     fn a_pointer_that_is_not_null_is_owned_or_borrowed() {
         let context = CipherCtx::new().expect("a cipher context");
@@ -396,6 +417,7 @@ mod tests {
         assert_eq!(borrowed.map(ForeignTypeRef::as_ptr), Some(cipher.as_ptr()));
     }
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
     #[test]
     fn an_empty_buffer_may_be_null_and_any_other_is_its_bytes() {
         // SAFETY: OS-6: a length of 0, for which null is allowed.
@@ -416,6 +438,7 @@ mod tests {
         assert_eq!(bytes, [9, 2, 3]);
     }
 
+    /// Verifies: OS-5. Technique: partition. Oracle: specification.
     #[test]
     fn a_reference_taken_is_let_pass() {
         check_up_ref(1);
@@ -425,6 +448,8 @@ mod tests {
     /// process whose reference count overflowed.
     const OVERFLOWED: &str = "ATOMOS_OPENSSL_TEST_UP_REF_OVERFLOWED";
 
+    /// Verifies: OS-5. Technique: fault-injection. Oracle: observation.
+    ///
     /// OS-5: a reference count that overflowed ends the process at once,
     /// by `SIGABRT`, never a panic a caller could catch and go on from. The
     /// process is one of its own, the test program started again; the

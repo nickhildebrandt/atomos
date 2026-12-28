@@ -47,23 +47,25 @@ fn filled(buffer: &mut [u8], draw: Draw) -> Result<(), ErrorStack> {
     Ok(())
 }
 
-/// Fills `buffer` with random bytes of OpenSSL's public DRBG
-/// (`RAND_bytes`), for values that are not secret.
+/// `RAND_bytes()` (`openssl/rand.h`): fills `buffer` with random bytes of
+/// OpenSSL's public DRBG, for values that are not secret.
 ///
 /// # Errors
 ///
 /// Where OpenSSL's DRBG cannot draw, as when it has no entropy.
+#[doc(alias = "RAND_bytes")]
 pub fn rand_bytes(buffer: &mut [u8]) -> Result<(), ErrorStack> {
     filled(buffer, ffi::RAND_bytes)
 }
 
-/// Fills `buffer` with random bytes of OpenSSL's private DRBG
-/// (`RAND_priv_bytes`), for secrets: kept apart from the public one, so
-/// that no value it gives away is a neighbour of a secret.
+/// `RAND_priv_bytes()` (`openssl/rand.h`): fills `buffer` with random bytes of
+/// OpenSSL's private DRBG, for secrets: kept apart from the public one, so that
+/// no value it gives away is a neighbour of a secret.
 ///
 /// # Errors
 ///
 /// Where OpenSSL's DRBG cannot draw, as when it has no entropy.
+#[doc(alias = "RAND_priv_bytes")]
 pub fn rand_priv_bytes(buffer: &mut [u8]) -> Result<(), ErrorStack> {
     filled(buffer, ffi::RAND_priv_bytes)
 }
@@ -72,6 +74,7 @@ pub fn rand_priv_bytes(buffer: &mut [u8]) -> Result<(), ErrorStack> {
 mod tests {
     use super::{PIECE, rand_bytes, rand_priv_bytes};
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: invariant.
     #[test]
     fn two_draws_differ_and_fill_their_buffers() {
         for draw in [rand_bytes, rand_priv_bytes] {
@@ -83,6 +86,7 @@ mod tests {
         }
     }
 
+    /// Verifies: OS-6, REQ-CRYPTO-268. Technique: boundary. Oracle: invariant.
     #[test]
     fn a_buffer_of_several_pieces_is_filled_to_its_end() {
         let mut buffer = vec![0_u8; PIECE + 64];
@@ -90,6 +94,7 @@ mod tests {
         assert_ne!(&buffer[PIECE..], &[0; 64][..], "the last piece drawn too");
     }
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
     #[test]
     fn an_empty_buffer_is_filled_by_drawing_nothing() {
         rand_priv_bytes(&mut []).expect("nothing to draw");

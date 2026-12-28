@@ -75,7 +75,7 @@ pub fn wrap(recipient: &PublicKey, label: &[u8], plain: &[u8]) -> Result<Stanza,
     let wrapping = wrapping_key(&blob, label, &shared, &share, &point)?;
     let mut tag = [0u8; TAG];
     let mut body = atomos_openssl::symm::encrypt_aead(
-        Cipher::chacha20_poly1305(),
+        Cipher::chacha20_poly1305().map_err(Refused::from)?,
         wrapping.expose_secret(),
         Some(&NONCE),
         &[],
@@ -103,7 +103,7 @@ pub fn unwrap(holder: &PrivateKey, label: &[u8], stanza: &Stanza) -> Option<Buff
     let wrapping = wrapping_key(&blob, label, &shared, &stanza.share, &point).ok()?;
     // Opened straight into secret memory, room made first for the body and
     // a block of the cipher's.
-    let cipher = Cipher::chacha20_poly1305();
+    let cipher = Cipher::chacha20_poly1305().ok()?;
     let mut opened = Buffer::new();
     opened.resize(body.len() + cipher.block_size());
     let length = atomos_openssl::symm::decrypt_aead(
@@ -162,7 +162,7 @@ fn wrapping_key(
 
 #[cfg(test)]
 mod tests {
-    use atomos_openssl::ec::{EcGroup, EcKey};
+    use atomos_openssl::ec::EcGroup;
     use atomos_openssl::nid::Nid;
     use atomos_openssl::pkey::{Id, PKey};
 
@@ -280,8 +280,7 @@ mod tests {
     #[test]
     fn nothing_is_wrapped_to_a_key_of_another_kind_or_to_no_point() {
         let p384 = EcGroup::from_curve_name(Nid::SECP384R1)
-            .and_then(|group| EcKey::generate(&group))
-            .and_then(PKey::from_ec_key)
+            .and_then(|group| PKey::generate_ec(&group))
             .expect("a P-384 key");
         let p384 = PrivateKey { key: p384 };
         let refused = wrap(&public_of(&p384), LABEL, b"plain").expect_err("refused");

@@ -3226,6 +3226,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-elf",
  "atomos-error",
+ "atomos-secret",
  "atomos-testkit",
  "bitflags",
  "hex",

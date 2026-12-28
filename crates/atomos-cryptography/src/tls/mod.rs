@@ -40,7 +40,9 @@
 //! keeps HTTP. The
 //! checker's own handshake, which offers what the policy refuses, is
 //! `tls::audit`, compiled only with the feature `audit`, which the test daemon
-//! alone enables (decision 0074, amended by 0261).
+//! alone enables (decision 0074, amended by 0261). The fuzz targets' look at
+//! OpenSSL's error queue is `tls::harness`, behind the feature `harness`,
+//! which no build of the workspace turns on (`fuzzing-only`, C-CRYPTO-3).
 
 pub mod admission;
 #[cfg(feature = "audit")]
@@ -48,6 +50,8 @@ pub mod audit;
 mod certified;
 mod device;
 mod exceptions;
+#[cfg(feature = "harness")]
+pub mod harness;
 mod mutual;
 pub mod nonblocking;
 mod nts;

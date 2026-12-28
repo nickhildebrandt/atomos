@@ -5,18 +5,19 @@
 //! to the other in the order they were written, as a QUIC stack hands them
 //! on once it has decrypted them.
 
+use core::ffi::c_uchar;
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
 
-use libc::c_uchar;
 use proptest::prelude::*;
 
 use super::{
-    CipherSuite, Direction, Exchange, HandshakeFailed, HeaderProtection, Level, Progress,
-    QuicContext, QuicTls, Role, SecretLevel, borrowed, crypto_receive, crypto_release, crypto_send,
-    offered_protocol, with_exchange, yield_secret,
+    CipherSuite, Direction, Exchange, HandshakeFailed, HeaderProtection, Level, PANIC_IN_KEY,
+    Progress, QuicContext, QuicTls, Role, SecretLevel, borrowed, crypto_receive, crypto_release,
+    crypto_send, offered_protocol, with_exchange, yield_secret,
 };
+use crate::error::Refusal;
 use crate::pkey::PKey;
 use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
@@ -112,6 +113,7 @@ fn levels(flights: &Flights) -> Vec<Level> {
     levels
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: specification.
 #[test]
 fn the_link_s_handshake_is_psk_dhe_with_the_hybrid_group_and_no_certificate() {
     let run = run(&link(Role::Client), &link(Role::Server));
@@ -175,6 +177,7 @@ fn the_link_s_handshake_is_psk_dhe_with_the_hybrid_group_and_no_certificate() {
     assert_ne!(one, [0; 32]);
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: relation.
 #[test]
 fn each_side_s_write_secret_is_the_other_s_read_secret_at_each_level() {
     let mut run = run(&link(Role::Client), &link(Role::Server));
@@ -203,6 +206,7 @@ fn each_side_s_write_secret_is_the_other_s_read_secret_at_each_level() {
     assert!(run.client.secret().is_none(), "each secret is taken once");
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_completed_handshake_reads_on_without_a_change() {
     let mut run = run(&link(Role::Client), &link(Role::Server));
@@ -217,6 +221,7 @@ fn a_completed_handshake_reads_on_without_a_change() {
     assert!(run.server.outgoing().is_none(), "no session ticket is sent");
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
 #[test]
 fn a_key_not_the_server_s_fails_its_binder_with_decrypt_error() {
     let client = context(Role::Client, PROTOCOL, IDENTITY, &[8; 48]);
@@ -235,6 +240,7 @@ fn a_key_not_the_server_s_fails_its_binder_with_decrypt_error() {
     assert!(!run.server.is_complete());
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
 #[test]
 fn an_identity_the_server_does_not_know_gets_no_handshake() {
     let client = context(Role::Client, PROTOCOL, b"another", &KEY);
@@ -243,6 +249,7 @@ fn an_identity_the_server_does_not_know_gets_no_handshake() {
     assert!(failed.alert.is_some(), "an alert is sent");
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
 #[test]
 fn a_protocol_the_server_does_not_speak_ends_with_no_application_protocol() {
     let client = context(Role::Client, b"h3", IDENTITY, &KEY);
@@ -255,6 +262,7 @@ fn a_protocol_the_server_does_not_speak_ends_with_no_application_protocol() {
     );
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_mode_without_key_exchange_would_show_as_no_group() {
     // The breaker of the group check: ends that allow and prefer `psk_ke`
@@ -275,14 +283,28 @@ fn a_mode_without_key_exchange_would_show_as_no_group() {
     assert_eq!(run.server.ssl().group_name(), None);
 }
 
+/// Verifies: REQ-CRYPTO-271, REQ-CRYPTO-275, REQ-CRYPTO-278. Technique: boundary, partition.
+/// Oracle: specification.
 #[test]
 fn a_context_refuses_a_key_of_another_length_and_an_empty_protocol_or_identity() {
-    for (protocol, identity, key) in [
-        (PROTOCOL, IDENTITY, &[7; 32][..]),
-        (&b""[..], IDENTITY, &KEY[..]),
-        (&[b'a'; 256][..], IDENTITY, &KEY[..]),
-        (PROTOCOL, &b""[..], &KEY[..]),
-    ] {
+    /// A case: the protocol, the identity and the key a context is made
+    /// with, and what its refusal is held to, its kind.
+    type Case<'a> = (
+        &'a [u8],
+        &'a [u8],
+        &'a [u8],
+        &'a dyn Fn(Option<Refusal>) -> bool,
+    );
+    let wrong_length = |r: Option<Refusal>| matches!(r, Some(Refusal::WrongLength(_)));
+    let out_of_range = |r: Option<Refusal>| matches!(r, Some(Refusal::OutOfRange(_)));
+    let malformed = |r: Option<Refusal>| matches!(r, Some(Refusal::Malformed(_)));
+    let cases: [Case<'_>; 4] = [
+        (PROTOCOL, IDENTITY, &[7; 32][..], &wrong_length),
+        (&b""[..], IDENTITY, &KEY[..], &out_of_range),
+        (&[b'a'; 256][..], IDENTITY, &KEY[..], &out_of_range),
+        (PROTOCOL, &b""[..], &KEY[..], &malformed),
+    ];
+    for (protocol, identity, key, kind) in cases {
         let refused = QuicContext::new(
             Role::Server,
             CipherSuite::Aes256GcmSha384,
@@ -290,8 +312,9 @@ fn a_context_refuses_a_key_of_another_length_and_an_empty_protocol_or_identity()
             protocol,
             identity,
             key,
-        );
-        assert!(refused.is_err());
+        )
+        .expect_err("refused");
+        assert!(kind(refused.refusal()), "{}", atomos_error::said(&refused));
     }
     assert!(
         QuicContext::new(
@@ -308,6 +331,7 @@ fn a_context_refuses_a_key_of_another_length_and_an_empty_protocol_or_identity()
     assert!(format!("{:?}", link(Role::Client)).contains("Client"));
 }
 
+/// Verifies: REQ-CRYPTO-274. Technique: partition. Oracle: specification.
 #[test]
 fn a_secret_is_never_printed() {
     let mut run = run(&link(Role::Client), &link(Role::Server));
@@ -330,6 +354,7 @@ fn argument(exchange: &mut Exchange) -> *mut c_void {
     ptr::from_mut(exchange).cast()
 }
 
+/// Verifies: OS-8, REQ-CRYPTO-278. Technique: state-transition. Oracle: specification.
 #[test]
 fn bytes_sent_go_to_the_level_of_the_newest_write_secret() {
     let mut exchange = exchange();
@@ -374,15 +399,14 @@ fn bytes_sent_go_to_the_level_of_the_newest_write_secret() {
     assert_eq!(exchange.write_level, Some(Level::Handshake));
 }
 
+/// Verifies: REQ-CRYPTO-278, OS-8. Technique: partition. Oracle: specification.
 #[test]
 fn a_secret_of_no_level_or_of_early_data_is_refused() {
     let mut exchange = exchange();
     let secret = [1; 48];
-    let refused = [
-        ffi::OSSL_RECORD_PROTECTION_LEVEL_NONE,
-        ffi::OSSL_RECORD_PROTECTION_LEVEL_EARLY,
-        ffi::OSSL_RECORD_PROTECTION_LEVEL_APPLICATION + 1,
-    ];
+    // ssl.h's `OSSL_RECORD_PROTECTION_LEVEL_NONE` and `_EARLY`, levels the
+    // binding names nowhere else, and one past the last.
+    let refused = [0, 1, ffi::OSSL_RECORD_PROTECTION_LEVEL_APPLICATION + 1];
     for level in refused.map(|level| u32::try_from(level).expect("a level")) {
         // SAFETY: OS-8: a live exchange; a secret of its length.
         let yielded = unsafe {
@@ -400,6 +424,7 @@ fn a_secret_of_no_level_or_of_early_data_is_refused() {
     assert!(exchange.secrets.is_empty());
 }
 
+/// Verifies: OS-6, OS-8. Technique: state-transition. Oracle: specification.
 #[test]
 fn one_record_is_lent_at_a_time_and_released_whole() {
     let mut exchange = exchange();
@@ -470,6 +495,7 @@ fn one_record_is_lent_at_a_time_and_released_whole() {
     );
 }
 
+/// Verifies: OS-8, REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_panic_in_a_callback_answers_zero_and_is_kept_for_the_caller() {
     let mut exchange = exchange();
@@ -480,6 +506,7 @@ fn a_panic_in_a_callback_answers_zero_and_is_kept_for_the_caller() {
     assert_eq!(panic.downcast_ref::<&str>(), Some(&"a callback's own"));
 }
 
+/// Verifies: OS-8, REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_kept_panic_is_resumed_once_openssl_returned() {
     let mut run = run(&link(Role::Client), &link(Role::Server));
@@ -489,6 +516,7 @@ fn a_kept_panic_is_resumed_once_openssl_returned() {
     assert_eq!(resumed.downcast_ref::<&str>(), Some(&"kept"));
 }
 
+/// Verifies: REQ-CRYPTO-277, REQ-CRYPTO-278. Technique: syntax, boundary. Oracle: specification.
 #[test]
 fn the_offered_protocol_is_found_by_its_length_byte() {
     assert_eq!(
@@ -510,6 +538,7 @@ fn the_offered_protocol_is_found_by_its_length_byte() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-CRYPTO-277. Technique: property. Oracle: invariant.
     #[test]
     fn any_list_of_protocols_is_read_without_a_panic(list in proptest::collection::vec(any::<u8>(), 0..64)) {
         if let Some(name) = offered_protocol(&list, PROTOCOL) {
@@ -518,6 +547,7 @@ proptest! {
     }
 }
 
+/// Verifies: REQ-CRYPTO-268, REQ-CRYPTO-271. Technique: partition. Oracle: specification.
 #[test]
 fn the_header_mask_is_aes_of_the_sample() {
     // RFC 9001 appendix A.2 and A.3: the client's and the server's Initial
@@ -558,11 +588,16 @@ fn the_header_mask_is_aes_of_the_sample() {
         hex("8ea2b7ca516745bfeafc49904b496089")[..]
     );
     assert!(
-        aes.mask(&key[..16], &block).is_err(),
+        matches!(
+            aes.mask(&key[..16], &block)
+                .map_err(|error| error.refusal()),
+            Err(Some(Refusal::WrongLength(_)))
+        ),
         "a key of the other cipher's length"
     );
 }
 
+/// Verifies: OS-8. Technique: state-transition. Oracle: invariant.
 #[test]
 fn the_profile_index_is_made_once() {
     let one = super::profile_index().expect("made");
@@ -570,6 +605,7 @@ fn the_profile_index_is_made_once() {
     assert_eq!(one.as_raw(), other.as_raw());
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: specification.
 #[test]
 fn a_hello_retried_for_the_hybrid_group_keeps_the_pre_shared_key() {
     // A client whose first key share is P-384's: the server, of the hybrid
@@ -595,6 +631,7 @@ fn bare(context: &QuicContext) -> crate::ssl::Ssl {
     crate::ssl::Ssl::new(&context.context).expect("a session")
 }
 
+/// Verifies: OS-8, REQ-CRYPTO-278. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_session_without_its_profile_offers_and_finds_no_key() {
     let context = link(Role::Server);
@@ -626,6 +663,7 @@ fn a_session_without_its_profile_offers_and_finds_no_key() {
     assert_eq!((used, session), (1, ptr::null_mut()));
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
 #[test]
 fn a_hash_not_the_suite_s_gets_no_key() {
     let context = link(Role::Client);
@@ -642,7 +680,7 @@ fn a_hash_not_the_suite_s_gets_no_key() {
     let used = unsafe {
         super::use_session(
             ssl.as_ptr(),
-            ffi::EVP_sha256(),
+            crate::md::Algorithm::Sha256.offered(),
             &raw mut identity,
             &raw mut length,
             &raw mut session,
@@ -651,6 +689,7 @@ fn a_hash_not_the_suite_s_gets_no_key() {
     assert_eq!((used, session), (1, ptr::null_mut()));
 }
 
+/// Verifies: REQ-CRYPTO-271. Technique: boundary. Oracle: specification.
 #[test]
 fn a_key_longer_than_a_master_key_makes_no_session() {
     let context = link(Role::Client);
@@ -671,15 +710,26 @@ fn a_key_longer_than_a_master_key_makes_no_session() {
     unsafe { ffi::SSL_SESSION_free(made) };
 }
 
+/// Verifies: OS-8, REQ-CRYPTO-276. Technique: partition, fault-injection. Oracle: specification.
+///
+/// A callback's panic never unwinds into OpenSSL, and is kept for the
+/// caller: a body that panics, one that answers; OS-8's text, as `raw`'s
+/// module documentation states it, decides.
 #[test]
-fn a_panic_of_a_context_s_callback_is_its_refusal() {
+fn a_panic_of_a_context_s_callback_is_its_refusal_and_kept_in_its_session() {
+    let context = link(Role::Client);
+    let mut ssl = bare(&context);
     assert_eq!(
-        super::contained(0, || -> i32 { panic!("a callback's own") }),
+        super::contained(&mut ssl, 0, || -> i32 { panic!("a callback's own") }),
         0
     );
-    assert_eq!(super::contained(0, || 1), 1);
+    let kept = ssl.take_callback_panic().expect("kept");
+    assert_eq!(kept.downcast_ref::<&str>(), Some(&"a callback's own"));
+    assert_eq!(super::contained(&mut ssl, 0, || 1), 1);
+    assert!(ssl.take_callback_panic().is_none());
 }
 
+/// Verifies: REQ-CRYPTO-278, OS-4. Technique: state-transition. Oracle: specification.
 #[test]
 fn before_its_handshake_a_session_has_no_protocol_group_or_peer_parameters() {
     let server = QuicTls::new(&link(Role::Server), Vec::new()).expect("a server");
@@ -708,6 +758,7 @@ fn presenting() -> QuicContext {
     server
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
 #[test]
 fn a_server_that_answers_with_a_certificate_is_refused_by_the_client() {
     // A server that does not know the client's identity, and has a
@@ -733,6 +784,7 @@ fn a_server_that_answers_with_a_certificate_is_refused_by_the_client() {
     assert!(control.client.ssl().peer_certificate().is_some());
 }
 
+/// Verifies: OS-8, REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_panic_inside_a_handshake_is_contained_and_resumed_after_it() {
     let (client, server) = (link(Role::Client), link(Role::Server));
@@ -754,6 +806,93 @@ fn a_panic_inside_a_handshake_is_contained_and_resumed_after_it() {
     assert!(!server.is_complete());
 }
 
+/// Verifies: OS-8, REQ-CRYPTO-276. Technique: state-transition, fault-injection. Oracle:
+/// specification.
+///
+/// A callback's panic is kept and resumed once OpenSSL returned
+/// (archreview-r75 R75-13): each side's pre-shared key callback panicking
+/// during its handshake; OS-8's text, as `raw`'s module documentation
+/// states it, decides.
+#[test]
+fn a_panic_of_either_pre_shared_key_callback_is_resumed_once_openssl_returned() {
+    // The client's `use_session` runs as it writes its hello.
+    let client = link(Role::Client);
+    PANIC_IN_KEY.set(true);
+    let started = catch_unwind(AssertUnwindSafe(|| {
+        QuicTls::new(&client, b"client".to_vec())
+    }));
+    PANIC_IN_KEY.set(false);
+    let resumed = started.expect_err("the client's panic resumed");
+    assert_eq!(
+        resumed.downcast_ref::<&str>(),
+        Some(&"a pre-shared key's panic inside OpenSSL")
+    );
+    // The server's `find_session` runs as it reads the client's hello.
+    let server = link(Role::Server);
+    let mut client = QuicTls::new(&client, b"client".to_vec()).expect("a client starts");
+    let mut server = QuicTls::new(&server, b"server".to_vec()).expect("a server starts");
+    let hello = written(&mut client);
+    PANIC_IN_KEY.set(true);
+    let read = catch_unwind(AssertUnwindSafe(|| {
+        for (_, bytes) in &hello {
+            let _ = server.read(bytes);
+        }
+    }));
+    PANIC_IN_KEY.set(false);
+    let resumed = read.expect_err("the server's panic resumed");
+    assert_eq!(
+        resumed.downcast_ref::<&str>(),
+        Some(&"a pre-shared key's panic inside OpenSSL")
+    );
+    assert!(!server.is_complete());
+}
+
+/// Verifies: REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
+///
+/// Every TLS call of the crate is made on an empty error queue
+/// (ATTRIBUTION.md; archreview-r75 R75-13): an error an earlier call left on
+/// the thread's queue is planted; `SSL_get_error(3)` decides: the queue
+/// "must be empty before the TLS/SSL I/O operation is attempted", else its
+/// answer is `SSL_ERROR_SSL`. During the handshake OpenSSL's state machine
+/// empties the queue itself before it reads; once the handshake is
+/// complete, `SSL_read_ex` does not, and the planted error would end a
+/// session that has nothing new to read.
+#[test]
+fn an_error_left_on_the_queue_is_not_taken_for_the_session_s() {
+    // An error of an earlier call, left on this thread's queue: a fetch of
+    // a cipher OpenSSL does not have.
+    let plant = || {
+        // SAFETY: OS-2: OpenSSL is initialised, as the contexts exist.
+        // OS-7: the name is a C string; null asks for the default library
+        // context and properties. Nothing is fetched, the answer null.
+        let fetched = unsafe {
+            ffi::EVP_CIPHER_fetch(ptr::null_mut(), c"NO-SUCH-CIPHER".as_ptr(), ptr::null())
+        };
+        assert!(fetched.is_null());
+    };
+    let (client, server) = (link(Role::Client), link(Role::Server));
+    plant();
+    assert!(
+        !crate::error::ErrorStack::get().errors().is_empty(),
+        "the plant leaves an error"
+    );
+    let mut client = QuicTls::new(&client, b"client".to_vec()).expect("a client starts");
+    let mut server = QuicTls::new(&server, b"server".to_vec()).expect("a server starts");
+    for (_, bytes) in &written(&mut client) {
+        plant();
+        assert_eq!(server.read(bytes).expect("read"), Progress::Handshaking);
+    }
+    let mut run = run(&link(Role::Client), &link(Role::Server));
+    for tls in [&mut run.client, &mut run.server] {
+        plant();
+        assert_eq!(
+            tls.read(&[]).expect("nothing new to read"),
+            Progress::Complete
+        );
+    }
+}
+
+/// Verifies: OS-6, OS-8. Technique: boundary. Oracle: specification.
 #[test]
 fn bytes_openssl_gives_without_a_pointer_are_none_unless_there_are_none() {
     // SAFETY: OS-6: no pointer, read for no byte or refused.
@@ -795,19 +934,31 @@ fn bytes_openssl_gives_without_a_pointer_are_none_unless_there_are_none() {
     assert_eq!(got, 0, "no parameters");
     assert_eq!(exchange.peer_parameters, None);
     let mut session = ptr::NonNull::<ffi::SSL_SESSION>::dangling().as_ptr();
-    // SAFETY: OS-8: as above; no session is reached before the refusal.
-    let found = unsafe { super::find_session(ptr::null_mut(), ptr::null(), 3, &raw mut session) };
+    let context = link(Role::Server);
+    let ssl = bare(&context);
+    // SAFETY: OS-8: as above, with the live session OpenSSL always names;
+    // nothing of it is read before the refusal.
+    let found = unsafe { super::find_session(ssl.as_ptr(), ptr::null(), 3, &raw mut session) };
     assert_eq!(found, 0, "no identity");
 }
 
+/// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
 #[test]
 fn a_mask_is_the_one_block_an_encryption_wrote() {
     let out = [7; 32];
     assert_eq!(super::handed_on(&out, 16).expect("a block"), [7; 16]);
-    assert!(super::handed_on(&out, 0).is_err(), "nothing written");
-    assert!(super::handed_on(&out, 32).is_err(), "two blocks");
+    for (written, what) in [(0, "nothing written"), (32, "two blocks")] {
+        assert!(
+            matches!(
+                super::handed_on(&out, written).map_err(|error| error.refusal()),
+                Err(Some(Refusal::ShortBuffer(_)))
+            ),
+            "{what}"
+        );
+    }
 }
 
+/// Verifies: REQ-CRYPTO-278, REQ-CRYPTO-275. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_server_exports_nothing_before_the_client_s_finished_was_read() {
     // OpenSSL lets a server export once its own Finished is written; the
@@ -825,7 +976,13 @@ fn a_server_exports_nothing_before_the_client_s_finished_was_read() {
     );
     let mut out = [0; 32];
     let early = server.export("EXPORTER-atomos", b"", &mut out);
-    assert!(early.is_err(), "refused before the client's Finished");
+    assert!(
+        matches!(
+            early.map_err(|error| error.refusal()),
+            Err(Some(Refusal::Premature(_)))
+        ),
+        "refused before the client's Finished"
+    );
     assert_eq!(out, [0; 32], "nothing written");
     let mut direct = [0; 32];
     assert!(
@@ -847,6 +1004,7 @@ fn a_server_exports_nothing_before_the_client_s_finished_was_read() {
     assert!(server.export("EXPORTER-atomos", b"", &mut out).is_ok());
 }
 
+/// Verifies: OS-8, REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_panic_of_a_session_s_own_callback_is_resumed_once_openssl_returned() {
     // `raw/ssl`'s callbacks -- the verification, the choice of a protocol --

@@ -15,12 +15,12 @@
 //! refused here whether or not the algorithm's provider bounds its writes
 //! by the length it is given.
 
+use core::ffi::c_uint;
 use std::fmt;
 use std::ptr;
 
-use libc::c_uint;
-
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
+use crate::ossl_param::OsslParamArrayRef;
 use crate::pkey::{HasPrivate, HasPublic, Id, PKey, PKeyRef, Private};
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, generic_foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
@@ -28,7 +28,7 @@ use crate::{cvt, cvt_p};
 
 /// How ECDSA chooses the nonce k of a signature (the parameter
 /// `nonce-type`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct NonceType(c_uint);
 
 impl NonceType {
@@ -40,6 +40,17 @@ impl NonceType {
     /// The value OpenSSL's parameter takes.
     pub(crate) fn as_raw(self) -> c_uint {
         self.0
+    }
+}
+
+impl fmt::Debug for NonceType {
+    /// The name the crate gives the value (`NonceType::DETERMINISTIC_K`), or the
+    /// number OpenSSL gives one the crate names not.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::DETERMINISTIC_K => f.write_str("NonceType::DETERMINISTIC_K"),
+            Self(other) => f.debug_tuple("NonceType").field(&other).finish(),
+        }
     }
 }
 
@@ -67,12 +78,13 @@ impl<T> fmt::Debug for PkeyCtx<T> {
 }
 
 impl<T> PkeyCtx<T> {
-    /// A context for an operation with `pkey` (`EVP_PKEY_CTX_new`), which
-    /// takes a reference of its own to the key.
+    /// `EVP_PKEY_CTX_new()` (`openssl/evp.h`): a context for an operation with
+    /// `pkey`, which takes a reference of its own to the key.
     ///
     /// # Errors
     ///
     /// If OpenSSL cannot make the context.
+    #[doc(alias = "EVP_PKEY_CTX_new")]
     #[inline]
     pub fn new(pkey: &PKeyRef<T>) -> Result<Self, ErrorStack> {
         // SAFETY: OS-3: the key is live for the call, and the context takes
@@ -93,7 +105,7 @@ impl PkeyCtx<()> {
     ///
     /// If OpenSSL knows no such kind.
     #[inline]
-    pub fn new_id(id: Id) -> Result<Self, ErrorStack> {
+    pub(crate) fn new_id(id: Id) -> Result<Self, ErrorStack> {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
@@ -108,12 +120,13 @@ impl<T> PkeyCtxRef<T>
 where
     T: HasPublic,
 {
-    /// Prepares the context to encapsulate a secret to its public key
-    /// (`EVP_PKEY_encapsulate_init`).
+    /// `EVP_PKEY_encapsulate_init()` (`openssl/evp.h`): prepares the context to
+    /// encapsulate a secret to its public key.
     ///
     /// # Errors
     ///
     /// If the key's algorithm is no KEM, or needs an operation set first.
+    #[doc(alias = "EVP_PKEY_encapsulate_init")]
     #[inline]
     pub fn encapsulate_init(&mut self) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the context is live and reached through `&mut`; no
@@ -122,8 +135,8 @@ where
         Ok(())
     }
 
-    /// Makes a shared secret and encapsulates it to the public key
-    /// (`EVP_PKEY_encapsulate`).
+    /// `EVP_PKEY_encapsulate()` (`openssl/evp.h`): makes a shared secret and
+    /// encapsulates it to the public key.
     ///
     /// With `out` set to `(wrapped_key, secret)`, the encapsulated key is
     /// written to `wrapped_key` and the shared secret to `secret`, and the
@@ -134,6 +147,7 @@ where
     ///
     /// If either buffer is shorter than OpenSSL asks for, the context was
     /// not prepared, or OpenSSL cannot encapsulate.
+    #[doc(alias = "EVP_PKEY_encapsulate")]
     pub fn encapsulate(
         &mut self,
         out: Option<(&mut [u8], &mut [u8])>,
@@ -155,9 +169,9 @@ where
             return Ok((wrapped_length, secret_length));
         };
         if wrapped_key.len() < wrapped_length || secret.len() < secret_length {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::ShortBuffer(
                 "an encapsulation's output buffer is shorter than OpenSSL asks for",
-            ));
+            )));
         }
         let (mut wrapped_length, mut secret_length) = (wrapped_key.len(), secret.len());
         // SAFETY: OS-3: as above. OS-6: each buffer is passed with its own
@@ -180,12 +194,13 @@ impl<T> PkeyCtxRef<T>
 where
     T: HasPrivate,
 {
-    /// Prepares the context to decapsulate a secret with its private key
-    /// (`EVP_PKEY_decapsulate_init`).
+    /// `EVP_PKEY_decapsulate_init()` (`openssl/evp.h`): prepares the context to
+    /// decapsulate a secret with its private key.
     ///
     /// # Errors
     ///
     /// If the key's algorithm is no KEM, or needs an operation set first.
+    #[doc(alias = "EVP_PKEY_decapsulate_init")]
     #[inline]
     pub fn decapsulate_init(&mut self) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the context is live and reached through `&mut`; no
@@ -194,9 +209,9 @@ where
         Ok(())
     }
 
-    /// Recovers the shared secret of the encapsulated key `wrapped_key`
-    /// with the private key (`EVP_PKEY_decapsulate`), writing it to
-    /// `secret` and returning its length; with `secret` `None`, the length
+    /// `EVP_PKEY_decapsulate()` (`openssl/evp.h`): recovers the shared secret
+    /// of the encapsulated key `wrapped_key` with the private key, writing it
+    /// to `secret` and returning its length; with `secret` `None`, the length
     /// the buffer needs is returned instead.
     ///
     /// A KEM with implicit rejection, such as ML-KEM, answers an altered
@@ -206,6 +221,7 @@ where
     ///
     /// If `secret` is shorter than OpenSSL asks for, `wrapped_key` is not
     /// of the algorithm's length, or the context was not prepared.
+    #[doc(alias = "EVP_PKEY_decapsulate")]
     pub fn decapsulate(
         &mut self,
         wrapped_key: &[u8],
@@ -229,9 +245,9 @@ where
             return Ok(needed);
         };
         if secret.len() < needed {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::ShortBuffer(
                 "a decapsulation's output buffer is shorter than OpenSSL asks for",
-            ));
+            )));
         }
         let mut written = secret.len();
         // SAFETY: OS-3: as above. OS-6: the buffer is passed with its own
@@ -251,13 +267,27 @@ where
 }
 
 impl<T> PkeyCtxRef<T> {
+    /// Sets the parameters `params` on the context
+    /// (`EVP_PKEY_CTX_set_params`): a key generation's curve or size.
+    ///
+    /// # Errors
+    ///
+    /// If the context's operation takes none of them, or refuses a value.
+    pub(crate) fn set_params(&mut self, params: &OsslParamArrayRef) -> Result<(), ErrorStack> {
+        // SAFETY: OS-3: the context is live and reached through `&mut`; the
+        // parameters are live for the call, and OpenSSL copies what it
+        // keeps of them.
+        cvt(unsafe { ffi::EVP_PKEY_CTX_set_params(self.as_ptr(), params.as_ptr()) })?;
+        Ok(())
+    }
+
     /// Prepares the context to generate a key (`EVP_PKEY_keygen_init`).
     ///
     /// # Errors
     ///
     /// If the context's kind cannot generate a key.
     #[inline]
-    pub fn keygen_init(&mut self) -> Result<(), ErrorStack> {
+    pub(crate) fn keygen_init(&mut self) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the context is live and reached through `&mut`.
         cvt(unsafe { ffi::EVP_PKEY_keygen_init(self.as_ptr()) })?;
         Ok(())
@@ -269,7 +299,7 @@ impl<T> PkeyCtxRef<T> {
     ///
     /// If the context was not prepared, or OpenSSL cannot generate the key.
     #[inline]
-    pub fn keygen(&mut self) -> Result<PKey<Private>, ErrorStack> {
+    pub(crate) fn keygen(&mut self) -> Result<PKey<Private>, ErrorStack> {
         let mut key = ptr::null_mut();
         // SAFETY: OS-3: the context is live and reached through `&mut`;
         // OpenSSL writes the key it made to `key`.
@@ -283,9 +313,7 @@ impl<T> PkeyCtxRef<T> {
 #[cfg(test)]
 mod tests {
     use super::PkeyCtx;
-    use crate::bn::BigNum;
     use crate::pkey::{HasPublic, Id, KeyType, PKey};
-    use crate::rsa::Rsa;
 
     /// draft-ietf-hpke-pq-05, appendix A.3 (ML-KEM-1024): the 64-byte seed
     /// (skRm).
@@ -404,6 +432,7 @@ mod tests {
     /// that derives, and generates no key.
     const HKDF: Id = Id::from_raw(1036);
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: relation.
     #[test]
     fn a_secret_encapsulated_to_an_ml_kem_key_is_decapsulated_by_its_holder() {
         let key = PKey::private_key_from_seed(KeyType::ML_KEM_1024, &[7; 64]).expect("ML-KEM");
@@ -474,6 +503,7 @@ mod tests {
         assert!(wrapped.iter().chain(&secret).all(|byte| *byte == 0xaa));
     }
 
+    /// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
     #[test]
     fn a_buffer_shorter_than_openssl_asks_for_is_refused_and_not_written_past() {
         let key = PKey::private_key_from_seed(KeyType::ML_KEM_1024, &[9; 64]).expect("ML-KEM");
@@ -526,6 +556,7 @@ mod tests {
         assert_eq!(recovered, secret);
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn the_ml_kem_1024_known_answer_of_the_hpke_draft_is_decapsulated() {
         let seed = hex::decode(KNOWN_SEED).expect("hex");
@@ -547,17 +578,16 @@ mod tests {
         assert_eq!(hex::encode(secret), KNOWN_SECRET);
     }
 
+    /// Verifies: REQ-CRYPTO-268, OS-6. Technique: fault-injection. Oracle: specification.
     #[test]
     fn an_encapsulation_openssl_refuses_after_giving_its_lengths_is_an_error() {
         // An RSA key whose public exponent is its modulus: RSASVE gives the
         // lengths, and its RSA operation refuses the exponent.
-        let modulus = Rsa::generate(2048).expect("a key").modulus().to_vec();
-        let public = Rsa::from_public_components(
-            BigNum::from_slice(&modulus).expect("n"),
-            BigNum::from_slice(&modulus).expect("e"),
-        )
-        .expect("a public key");
-        let key = PKey::from_rsa(public).expect("a PKey");
+        let modulus = PKey::generate_rsa(2048)
+            .expect("a key")
+            .rsa_modulus()
+            .expect("n");
+        let key = PKey::public_key_from_rsa_components(&modulus, &modulus).expect("a public key");
         let mut context = PkeyCtx::new(&key).expect("a context");
         context.encapsulate_init().expect("prepared");
         assert_eq!(context.encapsulate(None).expect("lengths"), (256, 256));
@@ -569,6 +599,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-273. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_of_no_kem_cannot_be_prepared_to_encapsulate_or_decapsulate() {
         let key = PKey::generate_ed25519().expect("Ed25519");
@@ -584,6 +615,7 @@ mod tests {
         assert!(context.encapsulate(None).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_key_is_generated_only_by_a_prepared_context_of_a_kind_that_can() {
         let mut context = PkeyCtx::new_id(Id::ED25519).expect("a context");
@@ -596,10 +628,21 @@ mod tests {
         assert!(PkeyCtx::new_id(Id::from_raw(0)).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-274. Technique: partition. Oracle: specification.
     #[test]
     fn debug_shows_nothing_of_the_key() {
         let key = PKey::hmac(b"a secret").expect("HMAC");
         let context = PkeyCtx::new(&key).expect("a context");
         assert_eq!(format!("{context:?}"), "PkeyCtx { .. }");
+    }
+
+    /// Verifies: REQ-CRYPTO-275. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_nonce_type_shows_its_name() {
+        assert_eq!(
+            format!("{:?}", super::NonceType::DETERMINISTIC_K),
+            "NonceType::DETERMINISTIC_K"
+        );
+        assert_eq!(format!("{:?}", super::NonceType(0)), "NonceType(0)");
     }
 }

@@ -17,7 +17,7 @@
 //! written before opens as it did, and the same salt and IV write the same
 //! bytes.
 
-use atomos_secret::{Bytes, SecretBox, SecretString};
+use atomos_secret::{SecretBox, SecretString};
 
 use super::PrivateKey;
 use crate::Refused;
@@ -113,7 +113,7 @@ impl PrivateKey {
             SCRYPT_MEMORY,
             derived.expose_secret_mut(),
         )?;
-        let plain = Bytes::from(self.key.private_key_to_pkcs8()?);
+        let plain = self.key.private_key_to_pkcs8()?;
         let encrypted = atomos_openssl::symm::encrypt_pbes2(
             derived.expose_secret(),
             iv,
@@ -198,7 +198,7 @@ Kn2u5pFSV5LdgA5hqWQ=
         let key =
             PrivateKey::read_encrypted_pem(PINNED, &phrase(PINNED_PASSPHRASE)).expect("it opens");
         assert_eq!(
-            hex::encode(key.key.raw_private_key().expect("the seed")),
+            hex::encode(key.key.raw_private_key().expect("the seed").expose_secret()),
             PINNED_SEED
         );
         let written = key
@@ -231,8 +231,16 @@ Kn2u5pFSV5LdgA5hqWQ=
         )
         .expect("it opens");
         assert_eq!(
-            read.key.raw_private_key().expect("seed"),
-            key.key.raw_private_key().expect("seed")
+            read.key
+                .raw_private_key()
+                .expect("seed")
+                .expose_secret()
+                .to_vec(),
+            key.key
+                .raw_private_key()
+                .expect("seed")
+                .expose_secret()
+                .to_vec()
         );
         let refused = PrivateKey::read_encrypted_pem(written.expose_secret(), &phrase("another"))
             .expect_err("refused");
@@ -253,7 +261,7 @@ Kn2u5pFSV5LdgA5hqWQ=
             .and_then(|key| key.private_key_to_pem_pkcs8())
             .expect("a key in the clear");
         let refused = PrivateKey::read_encrypted_pem(
-            &String::from_utf8(clear).expect("text"),
+            std::str::from_utf8(clear.expose_secret()).expect("text"),
             &phrase("anything"),
         )
         .expect_err("refused");
@@ -277,7 +285,7 @@ Kn2u5pFSV5LdgA5hqWQ=
         let x25519 = PKey::generate_x25519()
             .and_then(|key| {
                 key.private_key_to_pem_pkcs8_passphrase(
-                    atomos_openssl::symm::Cipher::aes_256_cbc(),
+                    atomos_openssl::symm::Cipher::aes_256_cbc()?,
                     b"a passphrase",
                 )
             })
