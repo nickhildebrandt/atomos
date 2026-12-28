@@ -158,13 +158,14 @@ Group=root
 PrivatePIDs=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-brake
+BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 ReadWritePaths=/efi
 TimeoutStartSec=10min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -177,7 +178,7 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
-# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectClock=yes
 ProtectHostname=yes
 RestrictSUIDSGID=yes
 RemoveIPC=yes
@@ -186,7 +187,6 @@ RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
