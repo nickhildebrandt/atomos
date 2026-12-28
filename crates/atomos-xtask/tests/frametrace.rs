@@ -6,9 +6,10 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_compositor_interface::frame_record::{Presented, Record};
+use atomos_compositor_interface::frame_record::{self, Presented, Record};
 use atomos_frametrace::scene::{CURSOR, FIRST, PRIMARY, Scene};
 use atomos_frametrace::tracefs::{EVENTS, PROBES};
+use atomos_json::{Map, Value};
 use atomos_testkit::run::Run;
 
 /// The program cargo built for these tests.
@@ -841,8 +842,22 @@ fn the_compositor_s_records_are_held_to_the_trace() {
         rejected: Some(Vec::new()),
         profile: None,
     };
+    // The compositor's entry as `journalctl --namespace=atomos-record
+    // --output=json --all` writes it, its records in its field, a line each
+    // (decision 0352).
+    let entry = |records: &str| -> String {
+        let mut entry = Map::new();
+        entry.insert("MESSAGE".to_owned(), Value::from(frame_record::MESSAGE));
+        entry.insert(frame_record::FIELD.to_owned(), Value::from(records));
+        Value::Object(entry).to_string() + "\n"
+    };
     let lines = |records: &[Record]| -> String {
-        records.iter().map(|record| record.json() + "\n").collect()
+        entry(
+            &records
+                .iter()
+                .map(|record| record.json() + "\n")
+                .collect::<String>(),
+        )
     };
     let agreeing = written(
         directory.path(),
@@ -854,7 +869,11 @@ fn the_compositor_s_records_are_held_to_the_trace() {
         "disagreeing.jsonl",
         &lines(&[record(3, Scene::blank_us(3)), record(5, Scene::blank_us(5))]),
     );
-    let malformed = written(directory.path(), "malformed.jsonl", "{\"frame\": 1}\n");
+    let malformed = written(
+        directory.path(),
+        "malformed.jsonl",
+        &entry("{\"frame\": 1}\n"),
+    );
     let trace = trace.to_str().expect("UTF-8");
     let agreed = harness(["compare", trace, agreeing.to_str().expect("UTF-8")]);
     assert_eq!(agreed.code, Some(0), "{}", agreed.stderr);

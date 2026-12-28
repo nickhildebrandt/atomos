@@ -134,7 +134,14 @@ fn a_mediator_s_record_reads_back_as_itself() {
         ]
     );
     assert_eq!(&names[5..11], FIELDS);
-    assert_eq!(names[11], "MESSAGE");
+    // Who asked and what for name a person or a client: the record says
+    // so, for whoever takes it off the machine (decision 0352).
+    assert_eq!(names[11], "ATOMOS_PERSONAL_FIELDS");
+    assert_eq!(
+        value(&entry, "ATOMOS_PERSONAL_FIELDS"),
+        b"ATOMOS_ACCESS_SUBJECT ATOMOS_ACCESS_OBJECT"
+    );
+    assert_eq!(names[12], "MESSAGE");
     // The catalogue's message, by the identifier the record's kind was
     // given once (decision 0297 point 6).
     assert_eq!(
