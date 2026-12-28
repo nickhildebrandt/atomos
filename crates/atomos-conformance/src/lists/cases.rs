@@ -133,6 +133,49 @@ const OBSOLETE: (&str, &str) = (
      test\ta/lib/a/x\tQ-1\tuntil: 2027-01-03\trow: M0.8\tgranted: Q-7\twhy\n",
 );
 
+/// A record in force that decides `x`.
+const X_DECIDED: (&str, &str) = (
+    "docs/decisions/0001-x.md",
+    "# 0001 -- x\n\n**Date:** 2026-12-24 \u{b7} **Status:** accepted\n",
+);
+
+/// A record of `x` still proposed, which decides nothing.
+const X_PROPOSED: (&str, &str) = (
+    "docs/decisions/0002-x.md",
+    "# 0002 -- x\n\n**Date:** 2026-12-24 \u{b7} **Status:** proposed\n",
+);
+
+/// The judgement of `x`, a debt while the record it cites is proposed.
+const X_DEBT: (&str, &str) = (
+    "ci/dependencies.tsv",
+    concat!(
+        "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+        "x\t2\t0002\tits use\tnone\tlittle\tgood\t1\tkeep\tuntil: 2027-01-31\trow: M0.8\tno record in force yet\n",
+    ),
+);
+
+/// The owner's questions with standing grants ([`super::STANDING`]): of
+/// two lists' debts widened too, Q-715; of a list of exceptions' debts
+/// added, Q-713; and of a list of figures' rows added, Q-708.
+const STANDING_GRANTED: (&str, &str) = (
+    "docs/QUESTIONS.md",
+    "| ID | Answer |\n|---|---|\n| Q-715 | the doubles of `ci/dependencies.tsv` and \
+     `ci/owners.tsv`, each dated |\n| Q-713 | the kept waits of `ci/pauses.tsv`, each dated |\n\
+     | Q-708 | the lines only a machine reaches, in `ci/coverage-machines.tsv` |\n",
+);
+
+/// A kept wait, a debt, as the base has it without a grant.
+const PAUSE: (&str, &str) = (
+    "ci/pauses.tsv",
+    "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n",
+);
+
+/// A file only a machine reaches, granted by Q-708 on the base.
+const MACHINES: (&str, &str) = (
+    "ci/coverage-machines.tsv",
+    "# kind: data\n# columns:\tpath\t#lines\twhy\ncrates/a/src/x.rs\t3\tgranted: Q-708\twhy\n",
+);
+
 /// The breakers of [`super::ROWS`].
 pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
@@ -802,6 +845,314 @@ const LANGUAGES_MARKED_LATE: (&str, &str) = (
 
 /// The breakers of [`super::BASE`].
 pub(super) const BASE_BREAKERS: &[Pair] = &[
+    Pair {
+        name: "a judgement's debt made data while the record it cites is proposed",
+        says: "drops the last day of x 2 0002",
+        base: &[X_DEBT, X_PROPOSED],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tnone\tlittle\tgood\t1\tkeep\tdecided\n",
+                ),
+            ),
+            X_PROPOSED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a judgement's debt made data, a record it cites not there",
+        says: "drops the last day of x 2 0001, 0003",
+        base: &[X_DEBT, X_DECIDED, X_PROPOSED],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0001, 0003\tits use\tnone\tlittle\tgood\t1\tkeep\tdecided\n",
+                ),
+            ),
+            X_DECIDED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a double's debt made data while it is judged to be replaced, its record in force",
+        says: "drops the last day of x 2 0001",
+        base: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0001\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\trow: M0.8\ta double\n",
+                ),
+            ),
+            X_DECIDED,
+        ],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0001\tits use\tours\tlittle\tgood\t1\treplace M0.8\ta double\n",
+                ),
+            ),
+            X_DECIDED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a judgement's debt moved later while its judgement is written anew",
+        says: "moves the last day of x 2 0002 its use ours little good 1 replace M0.8 from 2027-01-31 to \
+               2027-02-01",
+        base: &[X_DEBT, X_PROPOSED],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-02-01\trow: M0.8\ta double\n",
+                ),
+            ),
+            X_PROPOSED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a judgement's debt dropped while the record it cites was in force before",
+        says: "drops the last day of x 2 0001",
+        base: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0001\tits use\tnone\tlittle\tgood\t1\tkeep\tuntil: 2027-01-31\trow: M0.8\tkept a debt\n",
+                ),
+            ),
+            X_DECIDED,
+        ],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0001\tits use\tnone\tlittle\tgood\t1\tkeep\tdecided\n",
+                ),
+            ),
+            X_DECIDED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a double's debt dropped with its judgement turned from a replacement to keep",
+        says: "drops the last day of x 2 0001",
+        base: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0001\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\trow: M0.8\ta double\n",
+                ),
+            ),
+            X_DECIDED,
+        ],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0001\tits use\tnone\tlittle\tgood\t1\tkeep\tdecided\n",
+                ),
+            ),
+            X_DECIDED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a judgement's debt dropped by the record it cites accepted in the change",
+        says: "drops the last day of x 2 0002",
+        base: &[X_DEBT, X_PROPOSED],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tnone\tlittle\tgood\t1\tkeep\tdecided\n",
+                ),
+            ),
+            (
+                "docs/decisions/0002-x.md",
+                "# 0002 -- x\n\n**Date:** 2026-12-24 \u{b7} **Status:** accepted\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a list of kept waits declared data by the standing grant of its rows",
+        says: "declares itself data, which the list before held as exceptions",
+        base: &[
+            (
+                "ci/pauses.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\n\
+                 a.rs\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-713\twhy\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        tree: &[
+            (
+                "ci/pauses.tsv",
+                "# kind: data\n# columns:\tpath\twhy\n\
+                 a.rs\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-713\twhy\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a kept wait's last day moved later under the standing grant of rows added alone",
+        says: "moves the last day of a.rs from 2027-01-31 to 2027-02-01",
+        base: &[
+            (
+                "ci/pauses.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\n\
+                 a.rs\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-713\twhy\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        tree: &[
+            (
+                "ci/pauses.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\n\
+                 a.rs\tuntil: 2027-02-01\trow: M0.8\tgranted: Q-713\twhy\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a double's debt dropped under the standing grant of its rows",
+        says: "drops the last day of x 2 0001",
+        base: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0001\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_DECIDED,
+            STANDING_GRANTED,
+        ],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0001\tits use\tours\tlittle\tgood\t1\treplace M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_DECIDED,
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a list of kept waits declared data by the standing grant of its rows, first cited",
+        says: "declares itself data, which the list before held as exceptions",
+        base: &[PAUSE, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/pauses.tsv",
+                "# kind: data\n# columns:\tpath\twhy\n\
+                 a.rs\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-713\twhy\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a kept wait added under the standing grant of debts without its day",
+        says: "b.rs is a breach the list before had not",
+        base: &[PAUSE, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/pauses.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\n\
+                 a.rs\tuntil: 2027-01-31\trow: M0.8\twhy\nb.rs\tgranted: Q-713\twhy\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a machine's lines risen under the standing grant of rows added",
+        says: "raises the lines of crates/a from 3 to 4 against the tree before",
+        base: &[MACHINES, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/coverage-machines.tsv",
+                "# kind: data\n# columns:\tpath\t#lines\twhy\ncrates/a/src/x.rs\t4\tgranted: Q-708\twhy\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a double's day moved past the last day of the standing grant of doubles",
+        says: "moves the last day of x 2 0002 its use ours little good 1 replace M0.8 from 2027-01-31 to 2027-03-27",
+        base: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_PROPOSED,
+            STANDING_GRANTED,
+        ],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-03-27\trow: M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_PROPOSED,
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a double added under the standing grant of doubles past its last day",
+        says: "y 2 0002 its use ours little good 1 replace M0.8 is a breach the list before had not",
+        base: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_PROPOSED,
+            STANDING_GRANTED,
+        ],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-715\ta double\n",
+                    "y\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-03-27\trow: M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_PROPOSED,
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "a debt of the registry made data while its file carries no mark",
         says: "drops the last day of crates/atomos-a/po/LINGUAS",
@@ -1672,6 +2023,131 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
                  a.rs\tuntil: 2027-01-31\trow: M0.11\tgranted: Q-1\twhy\n",
             ),
             QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a judgement's debt paid by a record in force that names its crate, its row written anew",
+        says: "",
+        base: &[X_DEBT, X_DECIDED, X_PROPOSED],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0001, 0002\tits use\tnone\tlittle\tgood\t1\tkeep\tdecided by 0001\n",
+                ),
+            ),
+            X_DECIDED,
+            X_PROPOSED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a judgement turned to a replacement, its debt kept and its reason written anew",
+        says: "",
+        base: &[X_DEBT, X_PROPOSED],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\trow: M0.8\ta double of ours\n",
+                ),
+            ),
+            X_PROPOSED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a double's debt moved later and a double added under the standing grant its base cites",
+        says: "",
+        base: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_PROPOSED,
+            STANDING_GRANTED,
+        ],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-02-15\trow: M0.8\tgranted: Q-715\ta double\n",
+                    "y\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-02-15\trow: M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_PROPOSED,
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a kept wait added under the standing grant its base cites",
+        says: "",
+        base: &[
+            (
+                "ci/pauses.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\n\
+                 a.rs\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-713\twhy\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        tree: &[
+            (
+                "ci/pauses.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\n\
+                 a.rs\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-713\twhy\n\
+                 b.rs\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-713\twhy\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a machine's file added under the standing grant its base cites",
+        says: "",
+        base: &[MACHINES, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/coverage-machines.tsv",
+                "# kind: data\n# columns:\tpath\t#lines\twhy\ncrates/a/src/x.rs\t3\tgranted: Q-708\twhy\n\
+                 crates/a/src/y.rs\t2\tgranted: Q-708\twhy\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a double's day moved to the last day of the standing grant of doubles and one added there",
+        says: "",
+        base: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_PROPOSED,
+            STANDING_GRANTED,
+        ],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-03-26\trow: M0.8\tgranted: Q-715\ta double\n",
+                    "y\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-03-26\trow: M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_PROPOSED,
+            STANDING_GRANTED,
         ],
         today: TODAY,
     },

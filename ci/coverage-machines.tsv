@@ -18,7 +18,8 @@
 # fall against the change's base (CONTRIBUTING §10, rule C-LISTS-2), unless
 # the owner granted the rise: a column `granted: Q-<n>` before the why, a
 # settled question that names this list and that the base's list cites on
-# no row (roadmap M0.124, M0.161).
+# no row -- or, for a row added, the owner's standing grant of this list's
+# rows, Q-708 (roadmap M0.124, M0.161).
 # Data: each row is code only a running machine reaches, measured in it -- a
 # fact; its figure, the lines even its machines leave, only falls in its crate
 # together with the gaps' (C-LISTS-2).
