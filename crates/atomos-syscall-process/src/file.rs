@@ -101,6 +101,32 @@ impl OpenHow {
         mode: 0,
         resolve: BENEATH,
     };
+
+    /// A pipe's or a FIFO's reading end, opened anew by its path -- a
+    /// FIFO's name, or `/proc/self/fd/<n>` of a pipe the process holds,
+    /// which gives a description of its own -- for reading without
+    /// waiting: a read of an empty pipe answers `EAGAIN` (pipe(7)), as GNU
+    /// make's jobserver clients read its tokens. Closed when the process
+    /// executes a program.
+    pub const READ_WITHOUT_WAITING: Self = Self {
+        flags: (libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC | libc::O_NOCTTY)
+            .cast_unsigned(),
+        mode: 0,
+        resolve: 0,
+    };
+
+    /// A pipe's or a FIFO's writing end, opened anew by its path as
+    /// [`OpenHow::READ_WITHOUT_WAITING`] opens the reading one, for writing
+    /// without waiting: an open of a FIFO nobody reads answers `ENXIO`
+    /// rather than waiting for a reader (fifo(7)), a write to a full pipe
+    /// `EAGAIN`, and one to a pipe nobody reads `EPIPE`. Closed when the
+    /// process executes a program.
+    pub const WRITE_WITHOUT_WAITING: Self = Self {
+        flags: (libc::O_WRONLY | libc::O_NONBLOCK | libc::O_CLOEXEC | libc::O_NOCTTY)
+            .cast_unsigned(),
+        mode: 0,
+        resolve: 0,
+    };
 }
 
 /// `openat2(2)`: `path` opened in `directory` as `how` says.
@@ -274,6 +300,76 @@ mod tests {
                 resolve: beneath,
             }
         );
+        assert_eq!(
+            OpenHow::READ_WITHOUT_WAITING,
+            OpenHow {
+                flags: kernel::O_RDONLY | kernel::O_NONBLOCK | kernel::O_CLOEXEC | kernel::O_NOCTTY,
+                mode: 0,
+                resolve: 0,
+            }
+        );
+        assert_eq!(
+            OpenHow::WRITE_WITHOUT_WAITING,
+            OpenHow {
+                flags: kernel::O_WRONLY | kernel::O_NONBLOCK | kernel::O_CLOEXEC | kernel::O_NOCTTY,
+                mode: 0,
+                resolve: 0,
+            }
+        );
+    }
+
+    /// Technique: state transition of a pipe's ends opened anew -- empty, a
+    /// byte written, read, empty again, nobody reading. Oracle: pipe(7) and
+    /// proc(5) -- `/proc/self/fd/<n>` of a pipe opens a description of its
+    /// own, which `O_NONBLOCK` makes answer `EAGAIN` while the pipe is
+    /// empty; its writing end opens at once even where nobody reads (the
+    /// kernel's `ENXIO` is a named FIFO's alone), and a write to it then
+    /// answers `EPIPE`.
+    ///
+    /// Verifies: SC-1, SC-5
+    #[test]
+    fn a_pipe_s_end_opened_anew_reads_without_waiting() {
+        use std::os::fd::AsRawFd as _;
+        let (reading, mut writing) = std::io::pipe().expect("a pipe");
+        let path = CString::new(format!("/proc/self/fd/{}", reading.as_raw_fd())).expect("no NUL");
+        let mut anew = std::fs::File::from(
+            openat2(At::WorkingDirectory, &path, OpenHow::READ_WITHOUT_WAITING)
+                .expect("opened anew"),
+        );
+        let mut byte = [0_u8; 1];
+        let empty = anew.read(&mut byte).expect_err("an empty pipe");
+        assert_eq!(Errno::from_io_error(&empty), Some(Errno::AGAIN));
+        writing.write_all(b"+").expect("written");
+        assert_eq!(anew.read(&mut byte).expect("read"), 1);
+        assert_eq!(&byte, b"+");
+        let empty = anew.read(&mut byte).expect_err("empty again");
+        assert_eq!(Errno::from_io_error(&empty), Some(Errno::AGAIN));
+        let writing_path =
+            CString::new(format!("/proc/self/fd/{}", writing.as_raw_fd())).expect("no NUL");
+        let mut written = std::fs::File::from(
+            openat2(
+                At::WorkingDirectory,
+                &writing_path,
+                OpenHow::WRITE_WITHOUT_WAITING,
+            )
+            .expect("opened anew"),
+        );
+        written.write_all(b"-").expect("written");
+        assert_eq!(anew.read(&mut byte).expect("read"), 1);
+        assert_eq!(&byte, b"-");
+        // A pipe nobody reads any more: its writing end opens, and a write
+        // is refused at once rather than waiting.
+        drop((anew, reading));
+        let mut unread = std::fs::File::from(
+            openat2(
+                At::WorkingDirectory,
+                &writing_path,
+                OpenHow::WRITE_WITHOUT_WAITING,
+            )
+            .expect("opened anew"),
+        );
+        let refused = unread.write(b"+").expect_err("nobody reads");
+        assert_eq!(Errno::from_io_error(&refused), Some(Errno::PIPE));
     }
 
     /// Technique: equivalence partitioning over where the file stands to

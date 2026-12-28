@@ -17,7 +17,10 @@
 //! need -- or else the threads the whole machine ran or waited for in the
 //! last half second, where those were more -- leave room for it, and while
 //! fewer than `jobs` run; one always runs ([`admitted`]).
-//! So the programs never ask more of the machine than it has, as `make -l`
+//! Where the run's jobserver is the runner's, each starts too only once
+//! the runner holds its tokens for it, the one admission pool every test
+//! job's programs and every cargo of the run share ([`super::pool`]). So
+//! the programs never ask more of the machine than it has, as `make -l`
 //! keeps a build, and no test -- a window's least of all -- waits long for
 //! a core. The machine's load is looked at on a clock, every [`TICK`] --
 //! the kernel says no event when it changes -- and the deadlines and a
@@ -73,6 +76,7 @@ use atomos_syscall_process::process::{
 use super::bound::{MachineBound, Network};
 use super::kept::{self, Measured};
 use super::network;
+use super::pool::{self, Admission};
 use super::recorded::{self, Recorded};
 use super::stage::NOT_STARTED;
 use crate::deadline::{Basis, Deadline};
@@ -172,6 +176,9 @@ pub enum Error {
     /// A program's end could not be asked of the kernel.
     #[error("a program's end could not be asked of the kernel")]
     Waited(#[source] std::io::Error),
+    /// The run's jobserver could not be drawn on.
+    #[error(transparent)]
+    Pool(#[from] pool::Error),
 }
 
 /// The steps `text` names, a line each: `<number> <deadline> <recording>
@@ -437,10 +444,18 @@ impl Planned {
                 &self.recorded.program,
                 &self.arguments,
             );
+            // The jobserver's variables name the runner's descriptors,
+            // which no program is handed: kept from it with them, and the
+            // driver's word that a job draws on it.
             let program = Program::new(&words[0])
                 .args(&words[1..])
                 .current_dir(&self.recorded.directory)
-                .environment(&self.recorded.environment);
+                .environment(
+                    self.recorded
+                        .environment
+                        .iter()
+                        .filter(|(name, _)| !pool::withheld(name)),
+                );
             match program.start(&log, None) {
                 Ok(started) => {
                     self.state = State::Running(Box::new(started), Instant::now());
@@ -568,17 +583,19 @@ fn watched(pid: Option<Pid>, index: usize, ended: &mpsc::Sender<usize>) -> Resul
         .map_err(Error::Watched)
 }
 
-/// Every program of `steps`, run as the module says with `setting`; the
-/// run's status: 0 where every program ran, 128 and the signal's number
-/// where one ended the run.
+/// Every program of `steps`, run as the module says with `setting`, each
+/// admitted by `admission`, from the run's jobserver too where the runner
+/// draws on it ([`Admission`]);
+/// the run's status: 0 where every program ran, 128 and the signal's
+/// number where one ended the run.
 ///
 /// # Errors
 ///
 /// Where a recording cannot be read, the run's signals cannot be noted
-/// or its programs supervised, or a step's files cannot be written. A
-/// history is never the run's error: one that cannot be read or kept is
-/// said.
-pub fn run(setting: &Setting, steps: &[StepLine]) -> Result<u8, Error> {
+/// or its programs supervised, a step's files cannot be written, or the
+/// jobserver cannot be read or written. A history is never the run's
+/// error: one that cannot be read or kept is said.
+pub fn run(setting: &Setting, steps: &[StepLine], admission: &mut Admission) -> Result<u8, Error> {
     let output = atomos_output::Output::new(false);
     // A history that cannot be read is said, and read as none: times order
     // and bound the programs, and are no test.
@@ -605,7 +622,7 @@ pub fn run(setting: &Setting, steps: &[StepLine]) -> Result<u8, Error> {
         .iter()
         .map(|program| known.get(&program.key).and_then(Measured::median))
         .collect();
-    let signal = supervised(setting, &mut programs, ordered(&medians), cores)?;
+    let signal = supervised(setting, &mut programs, ordered(&medians), cores, admission)?;
     for (number, step) in steps.iter().enumerate() {
         written(
             &setting.results,
@@ -776,22 +793,24 @@ fn history_lines(
 }
 
 /// `programs` run in `order` until all have ended or a signal came, which
-/// it returns.
+/// it returns; each admitted by `admission` ([`Admission::starting`]),
+/// which gives back every token it holds as the loop ends.
 ///
 /// # Errors
 ///
-/// Where a program's log could not be written, or its end could not be
-/// asked of the kernel: the programs it started are ended with their
-/// groups and reaped as they are dropped.
+/// Where a program's log could not be written, its end could not be asked
+/// of the kernel, or the jobserver could not be read or written: the
+/// programs it started are ended with their groups and reaped as they are
+/// dropped.
 fn supervised(
     setting: &Setting,
     programs: &mut [Planned],
     order: Vec<usize>,
     cores: f64,
+    admission: &mut Admission,
 ) -> Result<Option<Signal>, Error> {
     let (ended, heard) = mpsc::channel();
     let mut pending = order;
-    let mut looks: Vec<(Instant, usize)> = Vec::new();
     // The program never measured started last, which the next waits for.
     let mut unmeasured: Option<usize> = None;
     let mut signal = None;
@@ -800,10 +819,6 @@ fn supervised(
             signal = Some(noted);
             break;
         }
-        let now = Instant::now();
-        looks.push((now, runnable_now()));
-        looks.retain(|(when, _)| now.duration_since(*when) <= ROOM);
-        let samples: Vec<usize> = looks.iter().map(|(_, threads)| *threads).collect();
         let waiting: Vec<Pending> = pending
             .iter()
             .map(|index| Pending {
@@ -820,7 +835,7 @@ fn supervised(
             State::Running(_, began) => Some(began.elapsed()),
             _ => None,
         });
-        let chosen = admitted(&waiting, &held, &samples, cores, setting.jobs, settled(ran));
+        let chosen = admission.starting(&waiting, &held, (cores, setting.jobs), settled(ran))?;
         let starting: Vec<usize> = chosen.iter().map(|position| pending[*position]).collect();
         pending.retain(|index| !starting.contains(index));
         for index in starting {
@@ -856,6 +871,10 @@ fn supervised(
             }
         }
     }
+    // Every token given back as the loop ends, before the programs a
+    // signal cut short are ended and waited for: a runner killed within
+    // their grace keeps none from the run.
+    admission.ended()?;
     // However the loop ended, no program it started outlives it: each
     // group asked to end, then every one left killed, and none waited for
     // without a bound -- a process the kernel holds (state D) ends when it
