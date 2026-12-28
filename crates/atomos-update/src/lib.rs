@@ -45,6 +45,7 @@ pub mod judged;
 pub mod ledger;
 pub mod machine;
 pub mod manifest;
+pub mod networks;
 pub mod prefix;
 pub mod program;
 pub mod push;
