@@ -761,6 +761,9 @@ msgstr "Glavni izbornik"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "Radni list sadrži najviše %s funkcija: najprije obrišite jednu"
@@ -799,6 +802,12 @@ msgstr "Avogadrov broj"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bars"
 msgstr "Bari"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "Bitovi"
@@ -889,6 +898,12 @@ msgstr "Usporedba (Kroneckerova delta)"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Complex"
 msgstr "Kompleksni brojevi"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "Kubični metri"
@@ -1019,6 +1034,9 @@ msgstr "Zaokruživanje naniže definirano je samo za realne brojeve"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Foot-Pounds"
 msgstr "Stopa-funte"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "Učestalost"
@@ -1624,6 +1642,9 @@ msgstr "Nulti korijen broja je neodređen"
 msgid "Thermodynamics"
 msgstr "Termodinamika"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Tone"
 
@@ -1660,6 +1681,9 @@ msgstr "Nepoznata jedinica “%s”"
 
 msgid "Unknown variable “%s”"
 msgstr "Nepoznata varijabla “%s”"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Volumen"
@@ -2758,6 +2782,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"
