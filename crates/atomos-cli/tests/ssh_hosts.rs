@@ -18,7 +18,7 @@ use std::path::Path;
 
 use atomos_vault::ssh::HostCertificate;
 
-use common::{PHRASE, Workspace, built_until_it_stops, run, run_as};
+use common::{PHRASE, Workspace, built_until_it_stops, commanded, run, run_as};
 
 /// The project of one machine, `gw`, which SSH answers on, with a domain.
 const PROJECT: &str = "name: office
@@ -568,9 +568,11 @@ fn a_rotation_trusts_the_authority_it_replaced_until_retired_or_at_once_not_at_a
         &["--yes", "key", "rotate", "ssh-host-authority"],
         &[PHRASE],
     );
+    // Each command a block of its own, a step in under the line that says
+    // what it does: whole, to be copied (decision 0028, 2026-12-28).
     assert!(
-        ok && said.contains("atomos ssh trust")
-            && said.contains("atomos key retire ssh-host-authority"),
+        ok && commanded(&said, "atomos ssh trust")
+            && commanded(&said, "atomos key retire ssh-host-authority"),
         "{said}"
     );
     let second = authority(&at);

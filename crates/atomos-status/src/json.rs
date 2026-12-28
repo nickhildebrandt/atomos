@@ -96,6 +96,10 @@ struct ItemView<'a> {
     absent: Option<AbsentView<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     remedy: Option<&'static str>,
+    /// The command the remedy names to run, apart from its text: a line to
+    /// copy (decision 0028, 2026-12-28).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remedy_command: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     entry: Option<&'static str>,
     /// Its details the tier sees, where it sees the item.
@@ -185,6 +189,7 @@ impl<'a> ItemView<'a> {
             unknown: None,
             absent: None,
             remedy: None,
+            remedy_command: None,
             entry: item.judged().entry().map(|entry| entry.id),
             details: None,
             details_withheld: None,
@@ -215,7 +220,9 @@ impl<'a> ItemView<'a> {
         if !seen {
             return view;
         }
-        view.remedy = item.judged().remedy();
+        let remedy = item.judged().remedy();
+        view.remedy = remedy.map(|action| action.text);
+        view.remedy_command = remedy.and_then(|action| action.run);
         match item.judged().assessment() {
             Assessment::Judged {
                 facts, at, as_of, ..

@@ -11,7 +11,14 @@
 //! - **One line per running step**, with the activity indicator and its place
 //!   on the route on it; **a finished step is a line of its own with a check
 //!   mark**.
-//! - **The summary at the end is laid out**, in a frame: [`Summary`].
+//! - **The summary at the end is laid out**, in a frame: [`Summary`]; a
+//!   table in it names its columns.
+//! - **A message keeps its shape.** A label's text continues a fixed step
+//!   in (`look::STEP`, two columns), never at the label's width; a
+//!   paragraph keeps its own indentation; a diagnostic is laid out as a
+//!   compiler lays one out
+//!   ([`Diagnostic`]); and a text to copy ([`Verbatim`]) is never wrapped or
+//!   re-indented.
 //! - **One answer of `--json`**, in one envelope: [`envelope`].
 //! - **One switch for detail.** Without it, the steps, the warnings and the
 //!   summary; with it, everything every part of atomos logs, between the
@@ -34,6 +41,7 @@
 #![forbid(unsafe_code)]
 
 mod board;
+mod diagnostic;
 pub mod envelope;
 mod log;
 mod look;
@@ -46,13 +54,15 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Instant;
 
+use atomos_terminal_text::{Margins, wrap};
 use tracing::Level;
 
 use timeline::Timed;
 
+pub use diagnostic::{Diagnostic, Excerpt, Verbatim};
 pub use look::{Look, duration, size, span};
 pub use route::{Ended, Route, Timing};
-pub use summary::Summary;
+pub use summary::{Summary, Table};
 
 /// How one thing a command checked came out ([`Output::outcome`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +112,9 @@ struct Shared {
     /// Where every line of status goes: above the running steps' lines,
     /// where they are drawn.
     board: board::Board,
+    /// How wide the terminal is now, where it is drawn: asked at each line,
+    /// so that a terminal resized is laid out to at once.
+    columns: Arc<dyn Fn() -> usize + Send + Sync>,
     started: Instant,
     /// The route being walked, which a log line is about.
     following: Mutex<Weak<route::Shared>>,
@@ -129,14 +142,27 @@ impl Output {
     )]
     pub fn new(verbose: bool) -> Self {
         let drawn = std::io::stderr().is_terminal() && !dumb();
-        Self::with(verbose, drawn, drawn && coloured(), &Sink::Error)
+        Self::with(
+            verbose,
+            drawn,
+            drawn && coloured(),
+            &Sink::Error,
+            Arc::new(|| terminal_width(&std::io::stderr())),
+        )
     }
 
+    /// A display on `sink`, `columns()` wide where it is `drawn`.
     #[expect(
         clippy::disallowed_methods,
         reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
     )]
-    fn with(verbose: bool, drawn: bool, colour: bool, sink: &Sink) -> Self {
+    fn with(
+        verbose: bool,
+        drawn: bool,
+        colour: bool,
+        sink: &Sink,
+        columns: Arc<dyn Fn() -> usize + Send + Sync>,
+    ) -> Self {
         let look = look::Look::new(colour);
         let out: Box<dyn std::io::Write + Send> = match sink {
             Sink::Error => Box::new(std::io::stderr()),
@@ -144,7 +170,8 @@ impl Output {
             Sink::Kept(kept) => Box::new(board::tests::Kept(Arc::clone(kept))),
         };
         let width: Box<dyn Fn() -> usize + Send> = if drawn {
-            Box::new(|| terminal_width(&std::io::stderr()))
+            let columns = Arc::clone(&columns);
+            Box::new(move || columns())
         } else {
             Box::new(|| look::PLAIN_WIDTH)
         };
@@ -154,6 +181,7 @@ impl Output {
                 drawn,
                 look,
                 board: board::Board::new(drawn, look, out, width),
+                columns,
                 started: Instant::now(),
                 following: Mutex::new(Weak::new()),
                 timeline: OnceLock::new(),
@@ -269,32 +297,34 @@ impl Output {
     /// no diagnostic is said without its identifier, or under another kind's
     /// label.
     pub fn finding(&self, entry: &'static atomos_catalogue::Entry, text: &str) {
+        self.labelled(&self.label(entry), &escaped(text));
+    }
+
+    /// The label of a finding of `entry`, in the colour of its kind.
+    fn label(&self, entry: &'static atomos_catalogue::Entry) -> String {
         let label = format!("{}:", entry.label());
-        let label = match entry.kind {
+        match entry.kind {
             atomos_catalogue::Kind::Held | atomos_catalogue::Kind::Operational => {
                 self.shared.look.warn(&label)
             }
             atomos_catalogue::Kind::Information => self.shared.look.strong(&label),
             atomos_catalogue::Kind::Refused => self.shared.look.bad(&label),
-        };
-        self.labelled(&label, &escaped(text));
+        }
     }
 
-    /// A diagnostic as a compiler shows one: the entry's label and the
-    /// header on its line, the header's later lines under its first; then
-    /// `body`, each line as it is -- never wrapped, so that a mark stays
-    /// under what it marks -- but escaped where it enters, as every foreign
-    /// text is: a file's name or a key a person wrote can hold a control
-    /// sequence, which is shown, never obeyed.
-    pub fn diagnostic(
-        &self,
-        entry: &'static atomos_catalogue::Entry,
-        header: &str,
-        body: &[String],
-    ) {
-        self.finding(entry, header);
-        for line in body {
-            self.emit(&escaped(line));
+    /// A diagnostic as a compiler shows one ([`Diagnostic`]): the entry's
+    /// label and its header, the header's later lines the hanging step in;
+    /// then its parts, the marks of its gutter at that step -- what it says
+    /// wrapped where it is drawn, a file's lines and a block to copy never,
+    /// so that a mark stays under what it marks. Every text of it is escaped
+    /// where it enters, as every foreign text is: a file's name or a key a
+    /// person wrote can hold a control sequence, which is shown, never
+    /// obeyed.
+    pub fn diagnostic(&self, entry: &'static atomos_catalogue::Entry, diagnostic: &Diagnostic) {
+        let diagnostic = diagnostic.escaped();
+        self.labelled(&self.label(entry), diagnostic.header());
+        for line in diagnostic.laid_out(self.drawn_width()) {
+            self.emit(&line);
         }
     }
 
@@ -303,18 +333,13 @@ impl Output {
     /// that it does not stand where what is not stands (round 16).
     pub fn acknowledged(&self, entry: &'static atomos_catalogue::Entry, because: &str) {
         let label = format!("{} acknowledged:", entry.label());
-        let indent = look::width(&label) + 1;
         let look = self.shared.look;
         let text: Vec<String> = self
-            .lines(&escaped(because), indent)
+            .lines(&escaped(because), look::width(&label) + 1)
             .iter()
             .map(|line| look.dim(line))
             .collect();
-        self.emit(&format!(
-            "{} {}",
-            look.dim(&label),
-            text.join(&format!("\n{}", " ".repeat(indent)))
-        ));
+        self.emit(&format!("{} {}", look.dim(&label), text.join("\n")));
     }
 
     /// One thing a command checked, said as soon as it is known -- a test's
@@ -345,14 +370,35 @@ impl Output {
             Outcome::Held | Outcome::Unbuilt | Outcome::Unchecked => look.dim(rest),
         };
         let indent = OUTCOME_INDENT + 2;
+        let width = self.drawn_width();
+        let margins = Margins {
+            first: indent,
+            indent,
+            hang: 0,
+        };
         let mut read = 0;
-        let lines: Vec<String> = self
-            .lines(&plain, indent)
+        let lines: Vec<String> = wrap(&plain, width.unwrap_or(usize::MAX), margins)
             .iter()
-            .map(|line| {
-                let at = read + plain[read..].find(line.as_str()).unwrap_or(0);
-                read = at + line.len();
-                let (own, rest) = line.split_at(what.len().saturating_sub(at).min(line.len()));
+            .enumerate()
+            .map(|(number, line)| {
+                // Every line but the first stands at the indent, which the
+                // join below writes.
+                let line = if number == 0 {
+                    line.as_str()
+                } else {
+                    line.get(indent..).unwrap_or(line)
+                };
+                // A paragraph's own leading spaces stand before its text,
+                // which is what is found in what was said.
+                let text = line.trim_start_matches(' ');
+                let lead = line.len() - text.len();
+                let at = plain
+                    .get(read..)
+                    .and_then(|rest| rest.find(text))
+                    .map_or(read, |found| read + found);
+                read = at + text.len();
+                let split = lead + what.len().saturating_sub(at).min(text.len());
+                let (own, rest) = line.split_at_checked(split).unwrap_or((line, ""));
                 if rest.is_empty() {
                     own.to_owned()
                 } else {
@@ -404,25 +450,34 @@ impl Output {
         self.labelled(&self.shared.look.bad("error:"), &escaped(text));
     }
 
-    /// A label and a text, escaped both, the text's later lines under its
-    /// first -- and on a terminal broken to its width, so that a line is
-    /// never cut where the terminal ends.
+    /// A label and a text, escaped both: the text's first line beside the
+    /// label, its later lines the hanging step in ([`look::STEP`]), never at
+    /// the label's width, each paragraph keeping its own indentation -- and
+    /// on a terminal broken to its width, so that a line is never cut where
+    /// the terminal ends.
     fn labelled(&self, label: &str, text: &str) {
-        let indent = look::width(label) + 1;
-        let text = self
-            .lines(text, indent)
-            .join(&format!("\n{}", " ".repeat(indent)));
+        let text = self.lines(text, look::width(label) + 1).join("\n");
         self.emit(&format!("{label} {text}"));
     }
 
-    /// `text` in the lines it is said in after a label `indent` wide: wrapped
-    /// where it is drawn, as it is where not.
-    fn lines(&self, text: &str, indent: usize) -> Vec<String> {
-        if self.shared.drawn {
-            look::wrap(text, self.width().saturating_sub(indent))
+    /// `text` in the lines it is said in after a label `first` wide, its
+    /// later lines with the hanging step before them: wrapped where it is
+    /// drawn, at its line feeds alone where not.
+    fn lines(&self, text: &str, first: usize) -> Vec<String> {
+        let width = if self.shared.drawn {
+            self.width()
         } else {
-            text.split('\n').map(str::to_owned).collect()
-        }
+            usize::MAX
+        };
+        wrap(
+            text,
+            width,
+            Margins {
+                first,
+                indent: look::STEP,
+                hang: 0,
+            },
+        )
     }
 
     /// A line of status, above whatever is drawn.
@@ -496,16 +551,17 @@ impl Output {
     }
 
     /// How wide a status line is.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
-    )]
     pub(crate) fn width(&self) -> usize {
         if self.shared.drawn {
-            terminal_width(&std::io::stderr())
+            (self.shared.columns)()
         } else {
             look::PLAIN_WIDTH
         }
+    }
+
+    /// How wide a status line is where it is drawn; none where it is not.
+    pub(crate) fn drawn_width(&self) -> Option<usize> {
+        self.shared.drawn.then(|| self.width())
     }
 
     /// A display that draws nothing and keeps what it says, for a test.
@@ -513,7 +569,13 @@ impl Output {
     pub(crate) fn kept(verbose: bool) -> (Self, Arc<Mutex<Vec<u8>>>) {
         let kept = Arc::new(Mutex::new(Vec::new()));
         (
-            Self::with(verbose, false, false, &Sink::Kept(Arc::clone(&kept))),
+            Self::with(
+                verbose,
+                false,
+                false,
+                &Sink::Kept(Arc::clone(&kept)),
+                Arc::new(|| look::PLAIN_WIDTH),
+            ),
             kept,
         )
     }
@@ -616,6 +678,11 @@ mod tests {
     use tracing_subscriber::layer::SubscriberExt as _;
 
     use crate::{Ended, Outcome, Output, Summary};
+
+    /// A terminal `width` columns wide, for a display drawn in a test.
+    pub(crate) fn columns(width: usize) -> Arc<dyn Fn() -> usize + Send + Sync> {
+        Arc::new(move || width)
+    }
 
     /// What was said, as text.
     fn said(kept: &Arc<Mutex<Vec<u8>>>) -> String {
@@ -789,10 +856,12 @@ mod tests {
         summary
             .row(["Configuration", "gw.atomos.yaml"])
             .row(["Steps", "21 run, 0 cached"])
-            .section("Files")
+            .section("Files");
+        summary
+            .table(["File", "Format", "Size"])
             .row(["gw.efi", "UKI", "93.7 MiB"])
-            .row(["gw.qcow2", "qcow2", "120.1 MiB"])
-            .section("Empty");
+            .row(["gw.qcow2", "qcow2", "120.1 MiB"]);
+        summary.section("Empty");
         // Eighty wide, as every line is on an eighty-column terminal: the
         // frame's right edge where the steps' times end.
         let framed = summary.framed(crate::look::Look::new(false), 80);
@@ -803,8 +872,9 @@ mod tests {
             row("Configuration  gw.atomos.yaml"),
             row("Steps          21 run, 0 cached"),
             format!("\u{251c}\u{2500} Files {}\u{2524}", across(70)),
-            row("gw.efi    UKI    93.7 MiB"),
-            row("gw.qcow2  qcow2  120.1 MiB"),
+            row("File      Format  Size"),
+            row("gw.efi    UKI     93.7 MiB"),
+            row("gw.qcow2  qcow2   120.1 MiB"),
             format!("\u{251c}\u{2500} Empty {}\u{2524}", across(70)),
             format!("\u{2514}{}\u{2518}", across(78)),
         ];
@@ -814,10 +884,12 @@ mod tests {
 
     #[test]
     fn a_crowded_table_gives_its_last_column_the_room() {
-        // Three columns in forty: a fair share is twelve, a third of the
-        // room after the gaps, and the last has the rest.
+        // Three columns in forty: the last needs more than a third of the
+        // room after the gaps, so the two before it share the rest by need
+        // -- the choice whole, the name no more than a third -- and the last
+        // has what is left.
         let mut summary = Summary::new("Decided");
-        summary.row([
+        summary.table(["What", "Choice", "Why"]).row([
             "a name far wider than a third",
             "a choice",
             "and a reason that has to wrap",
@@ -829,8 +901,9 @@ mod tests {
             "{framed}"
         );
         assert_eq!(
-            lines[1..4],
+            lines[1..5],
             [
+                inside("What          Choice    Why", 44),
                 inside("a name far    a choice  and a reason", 44),
                 inside(
                     &format!("wider than a{}that has to wrap", " ".repeat(12)),
@@ -851,7 +924,7 @@ mod tests {
                 "a long reason that does not fit on one line of this",
             ])
             .section("Second")
-            .row(["only"]);
+            .line("only");
         let framed = summary.framed(crate::look::Look::new(false), 32);
         let lines: Vec<&str> = framed.lines().collect();
         assert!(
@@ -874,7 +947,9 @@ mod tests {
         let mut summary = Summary::new("Build complete");
         summary
             .row(["Configuration", "runner.atomos.yaml"])
-            .section("Files")
+            .section("Files");
+        summary
+            .table(["File", "Size", "Path"])
             .row(["uki", "201.7 MiB (211534336 bytes)", "/srv/image.efi"])
             .row(["verity", "4.5 MiB (4759552 bytes)", path])
             .row(["record", "", "/srv/image.manifest.json"]);
@@ -958,12 +1033,15 @@ mod tests {
 
     #[test]
     fn a_long_name_before_the_last_column_takes_a_line_and_widens_no_column() {
-        // A table of claims, crowded at a hundred columns: a fair share is
-        // thirty, a third of the room. The one name wider than that
-        // is on a line of its own; the rows around it keep their columns,
-        // as wide as what they hold, and the reasons stay on one line.
+        // A table of claims, crowded at eighty columns: the reasons need
+        // more than a third of the room, so the names and levels share the
+        // rest by need, the levels whole and the names a third at most. The
+        // one name wider than that is on a line of its own; the rows around
+        // it keep their columns, as wide as what they hold, and the reasons
+        // stay on one line.
         let mut summary = Summary::new("Expectations");
         summary
+            .table(["Claim", "Level", "From"])
             .row([
                 "identity:image_id",
                 "level One",
@@ -979,27 +1057,32 @@ mod tests {
                 "level Three",
                 "from atomos.project.yaml: domain:9",
             ]);
-        let framed = summary.framed(crate::look::Look::new(false), 100);
+        let framed = summary.framed(crate::look::Look::new(false), 80);
         let lines: Vec<&str> = framed.lines().collect();
         assert_eq!(
-            lines[1..5],
+            lines[1..6],
             [
+                inside("Claim              Level        From", 80),
                 inside(
                     "identity:image_id  level One    from atomos.project.yaml: machines.name:32",
-                    100
+                    80
                 ),
-                inside("kiosk:shows/an-application-by-its-command", 100),
+                inside("kiosk:shows/an-application-by-its-command", 80),
                 inside(
                     &format!("{}level Three  from kiosk.command:12", " ".repeat(19)),
-                    100
+                    80
                 ),
                 inside(
                     "system:fqdn        level Three  from atomos.project.yaml: domain:9",
-                    100
+                    80
                 ),
             ],
             "{framed}"
         );
+        // Where the row fits -- at a hundred and twenty -- each column is
+        // as wide as its widest cell, and a row is a line.
+        let framed = summary.framed(crate::look::Look::new(false), 120);
+        assert_eq!(framed.lines().count(), 6, "{framed}");
     }
 
     #[test]
@@ -1009,6 +1092,7 @@ mod tests {
         // frame where it has words to wrap at.
         let mut summary = Summary::new("Ordered");
         summary
+            .table(["One", "Two", "Three"])
             .row(["first", "short", "the last of a wide row"])
             .row([
                 "second",
@@ -1018,7 +1102,7 @@ mod tests {
         let framed = summary.framed(crate::look::Look::new(false), 44);
         let lines: Vec<&str> = framed.lines().collect();
         assert_eq!(
-            lines[1..5],
+            lines[2..6],
             [
                 inside("first   short  the last of a wide row", 44),
                 inside("second", 44),
@@ -1028,7 +1112,7 @@ mod tests {
             "{framed}"
         );
         assert_eq!(
-            lines[5],
+            lines[6],
             inside(&format!("{}after", " ".repeat(15)), 44),
             "{framed}"
         );
@@ -1070,16 +1154,16 @@ mod tests {
         /// word wider than the frame has room for, which runs past its edge.
         #[test]
         fn a_summary_cuts_no_word(
-            rows in proptest::collection::vec(
-                proptest::collection::vec("[a-z/.-]{0,24}( {1,2}[a-z/.-]{1,24}){0,4}", 1..4),
+            rows in (1_usize..5).prop_flat_map(|columns| proptest::collection::vec(
+                proptest::collection::vec(
+                    "[a-z/.-]{0,24}( {1,2}[a-z/.-]{1,24}){0,4}",
+                    columns..=columns,
+                ),
                 1..6,
-            ),
+            )),
             width in 20_usize..120,
         ) {
-            let mut summary = Summary::new("Laid out");
-            for row in &rows {
-                summary.row(row.iter().map(String::as_str));
-            }
+            let summary = Summary::laid("Laid out", &rows);
             let framed = summary.framed(crate::look::Look::new(false), width);
             let said: std::collections::BTreeSet<&str> = framed
                 .lines()
@@ -1122,7 +1206,13 @@ mod tests {
     #[test]
     fn an_outcome_wraps_where_the_terminal_ends_whole_and_coloured_after() {
         let kept = Arc::new(Mutex::new(Vec::new()));
-        let output = Output::with(false, true, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let output = Output::with(
+            false,
+            true,
+            true,
+            &crate::Sink::Kept(Arc::clone(&kept)),
+            columns(80),
+        );
         let path = format!("/var/tmp/{}/image.root-verity.raw", "deep".repeat(20));
         output.outcome(
             Outcome::Failed,
@@ -1167,7 +1257,13 @@ mod tests {
     #[test]
     fn a_claim_wider_than_its_line_keeps_its_own_colour_across_the_break() {
         let kept = Arc::new(Mutex::new(Vec::new()));
-        let output = Output::with(false, true, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let output = Output::with(
+            false,
+            true,
+            true,
+            &crate::Sink::Kept(Arc::clone(&kept)),
+            columns(80),
+        );
         let claim = "a claim of many words ".repeat(6);
         output.outcome(Outcome::Held, claim.trim_end(), "");
         let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
@@ -1190,7 +1286,13 @@ mod tests {
         // the claim ends four bytes into the next line, before a reason
         // whose first character is two bytes long.
         let kept = Arc::new(Mutex::new(Vec::new()));
-        let output = Output::with(false, true, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let output = Output::with(
+            false,
+            true,
+            true,
+            &crate::Sink::Kept(Arc::clone(&kept)),
+            columns(80),
+        );
         let claim = format!("{}{}tail", "w".repeat(70), " ".repeat(7));
         output.outcome(Outcome::Failed, &claim, "\u{e9}t\u{e9} gone");
         let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
@@ -1236,25 +1338,150 @@ mod tests {
         output.acknowledged(&HELD, "the console\nis remote");
         assert_eq!(
             said(&kept),
-            "warning[root-over-ssh] acknowledged: the console\n\
-             \x20                                    is remote\n"
+            "warning[root-over-ssh] acknowledged: the console\n  is remote\n"
         );
     }
 
     #[test]
     fn a_diagnostic_s_body_is_said_line_by_line_as_it_is() {
         // Requirement: a refusal's excerpt keeps its mark under what it
-        // marks (D-20261225-0413-6). Oracle: the lines handed in, whole.
+        // marks (D-20261225-0413-6). Oracle: rustc's layout.
         let (output, kept) = Output::kept(false);
-        output.diagnostic(
-            &REFUSED,
-            "a: refused",
-            &[" --> f.yaml:1:4".to_owned(), "1 | a: *".to_owned()],
-        );
+        let mut refused = crate::Diagnostic::new("a: refused");
+        refused.place("f.yaml:1:4").excerpt(crate::Excerpt {
+            number: 1,
+            text: "a: *".to_owned(),
+            marked: 3..4,
+            primary: true,
+            note: None,
+        });
+        output.diagnostic(&REFUSED, &refused);
         assert_eq!(
             said(&kept),
-            "error[below-image-minimum]: a: refused\n --> f.yaml:1:4\n1 | a: *\n"
+            "error[below-image-minimum]: a: refused\n --> f.yaml:1:4\n  |\n1 | a: *\n  |    ^\n"
         );
+    }
+
+    #[test]
+    fn a_drawn_diagnostic_wraps_what_it_says_and_never_its_block() {
+        // Requirement: a text to copy is never wrapped or re-indented, and
+        // what a diagnostic says keeps its marks at its lines' start (the
+        // brief's items 1 and 2). Technique: boundary (forty columns, the
+        // narrowest). Oracle: the block's lines, whole, at one indent.
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let output = Output::with(
+            false,
+            true,
+            false,
+            &crate::Sink::Kept(Arc::clone(&kept)),
+            columns(80),
+        );
+        let mut held = crate::Diagnostic::new(
+            "web.atomos.yaml: warning[reached-from-the-internet] holds the build",
+        );
+        held.place("web.atomos.yaml, line 20, services.speaks")
+            .said("mend it -- docs/warnings/reached-from-the-internet.md says how -- or acknowledge it")
+            .block(crate::Verbatim::new(
+                "acknowledge:\n  - warning: reached-from-the-internet\n    subject: service console\n",
+            ));
+        output.diagnostic(&HELD, &held);
+        let screen =
+            crate::board::tests::screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
+        let lines: Vec<&str> = screen
+            .iter()
+            .map(|line| line.trim_end())
+            .filter(|line| !line.is_empty())
+            .collect();
+        assert!(
+            lines.iter().any(|line| line.starts_with(" --> ")),
+            "{lines:#?}"
+        );
+        assert!(
+            lines.iter().any(|line| line.starts_with("  = mend it")),
+            "{lines:#?}"
+        );
+        let at = lines
+            .iter()
+            .position(|line| line.trim() == "acknowledge:")
+            .expect("the block");
+        assert_eq!(
+            lines[at..at + 3],
+            [
+                "      acknowledge:",
+                "        - warning: reached-from-the-internet",
+                "          subject: service console",
+            ],
+            "the block as given, a step in from the text before it: {lines:#?}"
+        );
+        assert!(
+            lines[..at]
+                .iter()
+                .all(|line| crate::look::width(line) <= output.width()),
+            "what is said wrapped at the terminal: {lines:#?}"
+        );
+        assert!(
+            lines[1..at]
+                .iter()
+                .all(|line| line.starts_with("  ") || line.starts_with(" -->")),
+            "every later line the step in: {lines:#?}"
+        );
+    }
+
+    #[test]
+    fn a_block_to_copy_is_whole_at_forty_eighty_and_a_hundred_and_twenty_columns() {
+        // Requirement: the review of outputforms, finding 1 -- a refusal's
+        // lines to copy, a machine's hardware held until acknowledged, are
+        // a block laid out as written, never broken where the terminal
+        // ends; what is said around them is. Technique: boundary -- the
+        // narrowest terminal, the usual, a wide one. Oracle: the block's
+        // lines, whole and in order, and every other line inside the
+        // terminal.
+        let block = [
+            "acknowledge:",
+            "  - warning: below-recommended-capabilities",
+            "    because: <why this machine is right anyway>",
+        ];
+        for width in [40, 80, 120] {
+            let kept = Arc::new(Mutex::new(Vec::new()));
+            let output = Output::with(
+                false,
+                true,
+                false,
+                &crate::Sink::Kept(Arc::clone(&kept)),
+                columns(width),
+            );
+            let mut held = crate::Diagnostic::new(
+                "the machine's hardware raises what the configuration does not acknowledge -- \
+                 the processor lacks aes -- mend it, or acknowledge in the machine's file, each \
+                 with why this machine is right anyway: below-recommended-capabilities",
+            );
+            held.said("in the machine's file, each with its reason:")
+                .block(crate::Verbatim::new(&block.join("\n")));
+            output.diagnostic(&HELD, &held);
+            let screen =
+                crate::board::tests::screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
+            let lines: Vec<&str> = screen
+                .iter()
+                .map(|line| line.trim_end())
+                .filter(|line| !line.is_empty())
+                .collect();
+            let at = lines
+                .iter()
+                .position(|line| line.trim() == "acknowledge:")
+                .expect("the block");
+            let indent = " ".repeat(6);
+            assert_eq!(
+                lines[at..],
+                block.map(|line| [indent.as_str(), line].concat()),
+                "{width} columns, the block as given at one indent: {lines:#?}"
+            );
+            assert!(
+                lines[..at]
+                    .iter()
+                    .all(|line| crate::look::width(line) <= width),
+                "{width} columns, what is said wrapped: {lines:#?}"
+            );
+        }
     }
 
     #[test]
@@ -1264,19 +1491,75 @@ mod tests {
         // Technique: error guessing -- an escape that clears the screen in a
         // file's name. Oracle: the escaped form the finding's text takes.
         let (output, kept) = Output::kept(false);
-        output.diagnostic(
-            &REFUSED,
-            "a: refused",
-            &[" --> f\u{1b}[2J.yaml:1:4".to_owned(), "1 | a: *".to_owned()],
+        let mut refused = crate::Diagnostic::new("a\u{1b}[2J: refused");
+        refused
+            .place("f\u{1b}[2J.yaml:1:4")
+            .excerpt(crate::Excerpt {
+                number: 1,
+                text: "a\u{1b}[2J: *".to_owned(),
+                marked: 0..1,
+                primary: true,
+                note: Some("\u{1b}[2J".to_owned()),
+            })
+            .said("found \u{1b}[2J")
+            .block(crate::Verbatim::new("key: \u{1b}[2J"));
+        output.diagnostic(&REFUSED, &refused);
+        let said = said(&kept);
+        assert!(!said.contains('\u{1b}'), "{said:?}");
+        assert_eq!(said.matches("\\x1b[2J").count(), 6, "{said}");
+    }
+
+    #[test]
+    fn a_label_s_text_continues_the_step_in_and_a_paragraph_keeps_its_indentation() {
+        // Requirement: a continuation of a labelled text hangs a fixed step,
+        // never the label's width, and a paragraph keeps its own leading
+        // spaces (the brief's item 2). Technique: boundary (a terminal of
+        // eighty columns, the default where it says none; a label of
+        // thirty-three). Oracle: the step's column.
+        static LONG: atomos_catalogue::Entry =
+            of("finding-not-acknowledged", atomos_catalogue::Kind::Refused);
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let output = Output::with(
+            false,
+            true,
+            false,
+            &crate::Sink::Kept(Arc::clone(&kept)),
+            columns(80),
+        );
+        output.finding(
+            &LONG,
+            &format!(
+                "{}\n  - an item of its own, indented as written",
+                "word ".repeat(30)
+            ),
+        );
+        let screen =
+            crate::board::tests::screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
+        let lines: Vec<&str> = screen
+            .iter()
+            .map(|line| line.trim_end())
+            .filter(|line| !line.is_empty())
+            .collect();
+        assert!(
+            lines[0].starts_with("error[finding-not-acknowledged]: word word"),
+            "{lines:#?}"
+        );
+        assert!(lines[0].len() <= 80, "{lines:#?}");
+        assert!(
+            lines[1..lines.len() - 1]
+                .iter()
+                .all(|line| line.starts_with("  word")),
+            "the later lines two in, not thirty-three: {lines:#?}"
         );
         assert_eq!(
-            said(&kept),
-            "error[below-image-minimum]: a: refused\n --> f\\x1b[2J.yaml:1:4\n1 | a: *\n"
+            lines.last().copied(),
+            Some("    - an item of its own, indented as written"),
+            "its own two spaces after the step: {lines:#?}"
         );
     }
 
     #[test]
-    fn a_warning_keeps_its_later_lines_under_its_first() {
+    fn a_warning_s_later_lines_stand_the_step_in() {
         let (output, kept) = Output::kept(false);
         output.finding(&MET, "first\nsecond");
         output.note("a fact");
@@ -1287,11 +1570,11 @@ mod tests {
         output.alert("blocked\nuntil approved");
         assert_eq!(
             said(&kept),
-            "warning[not-kept]: first\n                   second\nnote: a fact\n\
-             note[package-unit-disabled]: one\n                             two\n\
-             error[below-image-minimum]: memory\n                            short\n\
+            "warning[not-kept]: first\n  second\nnote: a fact\n\
+             note[package-unit-disabled]: one\n  two\n\
+             error[below-image-minimum]: memory\n  short\n\
              warning[root-over-ssh]: root\nerror: why\n\
-             ALERT: blocked\n       until approved\n"
+             ALERT: blocked\n  until approved\n"
         );
     }
 
@@ -1456,7 +1739,13 @@ mod tests {
     #[test]
     fn a_sandboxed_program_s_sequences_are_shown_and_the_display_s_own_colour_drawn() {
         let kept = Arc::new(Mutex::new(Vec::new()));
-        let output = Output::with(true, false, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let output = Output::with(
+            true,
+            false,
+            true,
+            &crate::Sink::Kept(Arc::clone(&kept)),
+            columns(80),
+        );
         let subscriber = tracing_subscriber::registry().with(crate::log::Log::new(output));
         tracing::subscriber::with_default(subscriber, || {
             tracing::debug!(
@@ -1534,7 +1823,7 @@ mod tests {
             ).prop_map(|pieces: Vec<String>| pieces.concat()),
         ) {
             let kept = Arc::new(Mutex::new(Vec::new()));
-            let output = Output::with(false, false, true, &crate::Sink::Kept(Arc::clone(&kept)));
+            let output = Output::with(false, false, true, &crate::Sink::Kept(Arc::clone(&kept)), columns(80));
             for entry in [&HELD, &MET, &INFORMATION, &REFUSED] {
                 output.finding(entry, &text);
             }

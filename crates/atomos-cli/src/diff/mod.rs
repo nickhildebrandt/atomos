@@ -351,8 +351,9 @@ fn summary(changes: &Changes) -> Summary {
     decided(&mut summary, changes);
     if !changes.openings.is_empty() {
         summary.section("Openings");
+        let mut table = summary.table(["Change", "Opening", "Why", "From"]);
         for opening in &changes.openings {
-            summary.row([
+            table.row([
                 opening.change.word().to_owned(),
                 format!(
                     "{}/{} from {}",
@@ -367,9 +368,10 @@ fn summary(changes: &Changes) -> Summary {
     summary
 }
 
-/// Where `written` is, as a cell: `from <place>`, or nothing.
+/// Where `written` is, as a cell of the column `From`: its place, or
+/// nothing.
 fn from(written: Option<&compared::Written>) -> String {
-    written.map_or_else(String::new, |written| format!("from {written}"))
+    written.map_or_else(String::new, ToString::to_string)
 }
 
 /// The summary's sections of the build: the steps that run anew or are
@@ -377,8 +379,9 @@ fn from(written: Option<&compared::Written>) -> String {
 fn built(summary: &mut Summary, changes: &Changes) {
     if !changes.steps.is_empty() {
         summary.section("Build");
+        let mut table = summary.table(["Step", "Does", "Why", "From"]);
         for step in &changes.steps {
-            summary.row([
+            table.row([
                 step.position
                     .map_or_else(|| "-".to_owned(), |position| format!("{position}.")),
                 step.summary.clone(),
@@ -392,8 +395,9 @@ fn built(summary: &mut Summary, changes: &Changes) {
     }
     if !changes.packages.is_empty() {
         summary.section("Packages");
+        let mut table = summary.table(["Change", "Package", "From"]);
         for package in &changes.packages {
-            summary.row([
+            table.row([
                 package.change.word().to_owned(),
                 package.name.clone(),
                 from(package.from.as_ref()),
@@ -408,15 +412,13 @@ fn decided(summary: &mut Summary, changes: &Changes) {
         return;
     }
     summary.section("Decisions");
+    let mut table = summary.table(["Decision", "Decided", "Before", "Why"]);
     for decision in &changes.decisions {
-        summary.row([
+        table.row([
             decision.about.to_owned(),
             decision.now.clone().unwrap_or_else(|| "gone".to_owned()),
-            decision
-                .was
-                .as_ref()
-                .map_or_else(|| "new".to_owned(), |was| format!("was {was}")),
-            format!("because {}", decision.because),
+            decision.was.clone().unwrap_or_else(|| "new".to_owned()),
+            decision.because.clone(),
         ]);
     }
 }
@@ -425,8 +427,9 @@ fn decided(summary: &mut Summary, changes: &Changes) {
 fn claimed(summary: &mut Summary, changes: &Changes) {
     if !changes.claims.is_empty() {
         summary.section("Claims");
+        let mut table = summary.table(["Change", "Claim", "From"]);
         for claim in &changes.claims {
-            summary.row([
+            table.row([
                 claim.change.word().to_owned(),
                 claim.id.clone(),
                 from(Some(&claim.from)),
@@ -435,12 +438,13 @@ fn claimed(summary: &mut Summary, changes: &Changes) {
     }
     if !changes.findings.is_empty() {
         summary.section("Findings");
+        let mut table = summary.table(["Change", "Finding", "Says", "From"]);
         for finding in &changes.findings {
             let named = finding.subject.as_ref().map_or_else(
                 || finding.id.to_owned(),
                 |subject| format!("{} ({subject})", finding.id),
             );
-            summary.row([
+            table.row([
                 finding.change.word().to_owned(),
                 named,
                 finding.text.clone(),
@@ -617,11 +621,12 @@ mod tests {
             ])
             .row(["Risk", "low, was none"])
             .section("Openings")
+            .table(["Change", "Opening", "Why", "From"])
             .row([
                 "added",
                 "tcp/22 from lan",
                 "ssh, which this file asked for",
-                "from ssh.reachable_from:12",
+                "ssh.reachable_from:12",
             ]);
         assert_eq!(
             summary(&compared::compared("gw", &compared::Image::default(), &new)),
@@ -728,32 +733,41 @@ mod tests {
                  from the cache where it holds them",
             ])
             .section("Build")
-            .row(["1.", "Write files", "the step changed", "from files:3"])
+            .table(["Step", "Does", "Why", "From"])
+            .row(["1.", "Write files", "the step changed", "files:3"])
             .row([
                 "2.",
                 "Configure the journal: 30 days",
                 "the step changed; was \"Configure the journal: 90 days\"",
-                "from files:3",
+                "files:3",
             ])
-            .row(["3.", "Write motd", "a new step", "from files:3"])
-            .row(["-", "Lay keys", "gone", "from files:3"])
+            .row(["3.", "Write motd", "a new step", "files:3"])
+            .row(["-", "Lay keys", "gone", "files:3"]);
+        expected
             .section("Packages")
-            .row(["added", "tcpdump", "from packages:7"])
-            .row(["removed", "vim", "from packages:7"])
+            .table(["Change", "Package", "From"])
+            .row(["added", "tcpdump", "packages:7"])
+            .row(["removed", "vim", "packages:7"]);
+        expected
             .section("Decisions")
-            .row(["journal", "30 days", "was 90 days", "because line 9"])
-            .row(["forwarding", "on", "new", "because line 9"])
-            .row(["timezone", "gone", "was UTC", "because line 9"])
+            .table(["Decision", "Decided", "Before", "Why"])
+            .row(["journal", "30 days", "90 days", "line 9"])
+            .row(["forwarding", "on", "new", "line 9"])
+            .row(["timezone", "gone", "UTC", "line 9"]);
+        expected
             .section("Claims")
-            .row(["removed", "files:a", "from files:4"])
-            .row(["added", "files:b", "from files:4"])
+            .table(["Change", "Claim", "From"])
+            .row(["removed", "files:a", "files:4"])
+            .row(["added", "files:b", "files:4"]);
+        expected
             .section("Findings")
+            .table(["Change", "Finding", "Says", "From"])
             .row(["added", "data-without-backup", "no hub", ""])
             .row([
                 "removed",
                 "data-without-backup (tank)",
                 "no hub",
-                "from backup:2",
+                "backup:2",
             ]);
         assert_eq!(
             summary(&compared::compared("gw", &baseline, &project)),

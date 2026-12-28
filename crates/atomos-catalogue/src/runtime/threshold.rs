@@ -3,7 +3,7 @@
 //! How a reading is judged: a row of the one table of thresholds, a list
 //! of a source's states, or the marks a source states itself.
 
-use super::{Exact, Measure};
+use super::{Action, Exact, Measure};
 use crate::status::Verdict;
 
 /// Which way a quantity is worse.
@@ -21,8 +21,8 @@ pub struct Bound {
     /// The quantity at which the verdict begins: a reading at it, or past
     /// it the worse way, is given the verdict.
     pub at: Exact,
-    /// What to do from there, in English.
-    pub remedy: &'static str,
+    /// What to do from there.
+    pub remedy: Action,
 }
 
 /// A row of the one table of thresholds: where a quantity in its base unit
@@ -106,7 +106,7 @@ pub struct State {
     /// Its verdict.
     pub verdict: Verdict,
     /// What to do in it: none where it is fine.
-    pub remedy: Option<&'static str>,
+    pub remedy: Option<Action>,
 }
 
 /// A check's states: the source's words, each with its verdict.
@@ -118,7 +118,7 @@ pub struct States {
     pub states: &'static [State],
     /// What to do where the source said a word the list does not name:
     /// unknown, though it was read.
-    pub unlisted: &'static str,
+    pub unlisted: Action,
     /// Words with the verdict each must be given, a word the list does not
     /// name among them.
     pub vectors: &'static [(&'static str, Verdict)],
@@ -137,7 +137,7 @@ impl States {
     /// needs nothing done, and [`States::unlisted`] for a word the list
     /// does not name.
     #[must_use]
-    pub fn remedy(&self, word: &str) -> Option<&'static str> {
+    pub fn remedy(&self, word: &str) -> Option<Action> {
         self.state(word)
             .map_or(Some(self.unlisted), |state| state.remedy)
     }
@@ -218,10 +218,10 @@ impl Marks {
 
     /// What to do at `verdict`: the warning's and the fault's.
     #[must_use]
-    pub fn remedy(&self, verdict: Verdict) -> Option<&'static str> {
+    pub fn remedy(&self, verdict: Verdict) -> Option<Action> {
         match verdict {
-            Verdict::Warning => Some(self.warning),
-            Verdict::Fault => Some(self.fault),
+            Verdict::Warning => Some(Action::said(self.warning)),
+            Verdict::Fault => Some(Action::said(self.fault)),
             Verdict::Fine | Verdict::Notice | Verdict::Unknown => None,
         }
     }

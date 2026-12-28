@@ -1784,7 +1784,7 @@ can test.
 | `atomos-code-coverage` | Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML |
 | `atomos-grafana` | Grafana's formats as atomos writes and reads them (roadmap M5.167): the uids atomos gives, file provisioning of data sources and dashboards, the settings people's dashboards rely on, dashboards of schema v2 written as Grafana 13's resource files, and a person's dashboard file of the classic model or of schema v2 read as hostile input, checked against what it may name and rewritten -- the one generator of Grafana's formats, which the plane's pages (M7.23) extend |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
-| `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, and the columns every character takes, from a table generated from the Unicode Character Database |
+| `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, the columns every character takes, from a table generated from the Unicode Character Database, and the one word wrap |
 | `atomos-catalogue` | The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts and categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client: the one client's driver over this crate's TCP step and atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237), through the proxies it is handed -- what every program of atomos asks the network over, each by its policy in the register of them all |
@@ -6969,6 +6969,43 @@ journal of the process, whose one file writes text on standard error where
 no journald listens (decision 0256), and answers on its command line
 through GApplication's own `print_literal`, which the session's terminal
 shows.
+
+**A message keeps its shape** (the clarity review's round 6, 2026-12-28).
+Wherever it is said -- a pipe, a log, a terminal of forty columns or of
+two hundred:
+
+- **A label's text continues a fixed step in**, `atomos-output`'s one
+  hanging step of two columns, never at the label's width; a paragraph
+  keeps its own leading spaces, and its continuation stands under them.
+- **A refusal is laid out as a compiler lays one out**, by
+  `atomos-output`'s typed `Diagnostic`: its `-->` place, the file's lines
+  in the gutter with what is refused marked beneath, its `=` lines, the
+  gutter's `|` and `=` at the hanging step. A mark keeps its first word on
+  its line; what is said wraps under its text; the file's lines never wrap.
+  The layout is `atomos-output`'s alone: a producer hands over the parts,
+  never lines indented by hand.
+- **What a person copies is a block, `Verbatim`** -- a configuration
+  snippet, a command line, a key or a digest: never wrapped and never
+  re-indented, in a pipe as on a terminal; on a narrow terminal a line of
+  it runs past the edge whole, as a word too long for its line does.
+- **A table names its columns**, in sentence case as every title, from the
+  moment it is begun (`Summary::table`); a summary's list is a name and its
+  value a row.
+- **One word wrap**, `atomos-terminal-text`'s `wrap`: at spaces only, never
+  inside a word or at a no-break space, its margins -- the first line's
+  room, every later line's indentation, a continuation's hanging step --
+  its caller's to say.
+
+**Enforcement:** construction. `Summary::row` takes a name and its value,
+and a row of more cells compiles only in a `Summary::table`, begun with
+its columns' names (`atomos-output`'s `compile_fail` doc test and its
+compiling twin); `Output::diagnostic` takes a `Diagnostic`, whose block to
+copy is a `Verbatim`; `atomos-terminal-text` and `atomos-output` keep no
+other wrap. Their property tests hold a block byte for byte at forty, eighty
+and a hundred and twenty columns, drawn and in a log, every word of a
+wrapped text whole and in its place, and a finished step's line inside the
+terminal; `atomos-config`'s test reads the acknowledgement a refusal shows
+back as the same YAML at every width.
 
 ### Another's text is shown escaped, and measured by one table
 

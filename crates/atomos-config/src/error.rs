@@ -180,14 +180,12 @@ impl Error {
             Self::Unwritten(unwritten) => unwritten
                 .missing
                 .iter()
-                .map(|missing| {
-                    Diagnostic::new(&crate::warnings::CHOICE_NOT_WRITTEN, missing.to_string())
-                })
+                .map(crate::choices::Missing::diagnostic)
                 .collect(),
             Self::Unacknowledged(unacknowledged) => unacknowledged
                 .findings
                 .iter()
-                .map(|stopped| Diagnostic::new(stopped.entry(), stopped.to_string()))
+                .map(crate::warnings::Stopped::diagnostic)
                 .collect(),
             Self::Refusals(refusals) => {
                 let mut said: Vec<Diagnostic> =
@@ -488,7 +486,10 @@ mod tests {
         assert_eq!(said.len(), 1);
         assert_eq!(said[0].entry.id, "schema-mismatch");
         assert_eq!(said[0].message, "not YAML");
-        assert_eq!(said[0].rendered(&|_: &str| None).body, [" --> gw.yaml"]);
+        assert_eq!(
+            said[0].rendered(&|_: &str| None).laid_out(None),
+            [" --> gw.yaml"]
+        );
         assert_eq!(error.field(), "syntax");
         assert_eq!(error.entry().id, "schema-mismatch");
     }
@@ -699,7 +700,7 @@ mod tests {
         );
         let said = both.diagnostics();
         let source = |path: &str| (path == "gw.yaml").then(|| text.to_owned());
-        let user = said[0].rendered(&source).body.join("\n");
+        let user = said[0].rendered(&source).laid_out(None).join("\n");
         let whole = "*".repeat(atomos_yaml::excerpt::WHOLE);
         // The closing brace too: what follows a secret on its line is drawn
         // with it.
