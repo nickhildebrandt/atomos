@@ -19,7 +19,11 @@
 //! the character set the code designates, and shows the text with every
 //! character that hides or reorders it replaced, asking GLib for each
 //! character's general category (`atomos-camera`'s `codes`). What is
-//! copied is the text as it is.
+//! copied is the text as it is -- copied as a secret where the code's
+//! format carries one ([`Content::holds_secret`]: a Wi-Fi network's
+//! password, a one-time password's key), so that the desktop's clipboard
+//! history never keeps it (decision 0303, item 7, as amended on
+//! 2026-12-26).
 
 /// What a code says.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -44,7 +48,41 @@ impl Content {
     pub const fn opens(&self) -> bool {
         matches!(self, Self::Link(_))
     }
+
+    /// Whether it is copied as a secret: text whose format carries one,
+    /// which begins with a prefix of [`SECRET_FORMATS`] in any case. A
+    /// Wi-Fi network's code that names no password is copied so too: an
+    /// open network's code is rare, and kept out of the history it costs
+    /// nothing.
+    #[must_use]
+    pub fn holds_secret(&self) -> bool {
+        let Self::Text(text) = self else {
+            return false;
+        };
+        SECRET_FORMATS.iter().any(|prefix| {
+            text.get(..prefix.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+        })
+    }
 }
+
+/// The beginnings of a code's text whose format carries a secret: a
+/// Wi-Fi network's (`WIFI:`, the format Android and `ZXing` read and write,
+/// its password in the field `P:`); a one-time password's key (`otpauth:`,
+/// the Key Uri Format, its key in `secret=`) and several such keys at once
+/// (`otpauth-migration:`, an authenticator's export); a `WireGuard`
+/// tunnel's configuration (`[Interface]`, its `PrivateKey`), as its apps
+/// scan it; and a smart home device's pairing code (`MT:`, Matter's
+/// onboarding payload, and `X-HM://`, `HomeKit`'s setup code, each with its
+/// passcode).
+pub const SECRET_FORMATS: [&str; 6] = [
+    "WIFI:",
+    "otpauth:",
+    "otpauth-migration:",
+    "[Interface]",
+    "MT:",
+    "X-HM://",
+];
 
 /// The schemes a link from a code may be opened with.
 pub const SCHEMES: [&str; 2] = ["http", "https"];
