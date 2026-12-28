@@ -229,6 +229,9 @@ atomos-test-world = { workspace = true }
 # its one definition, a leaf, as a program's library is no other
 # program's dependency (§5d rule 4).
 atomos-time-record = { workspace = true }
+# A field of the claims file and of every list the build hands the prober,
+# read back by the one escape of a table's column (roadmap M0.296).
+atomos-tsv = { workspace = true }
 # A page's URL, a request's target and `Host`, a provider's query and a TLS
 # server's `host:port`, read by the one reader of URI references and of an
 # authority (RFC 3986).

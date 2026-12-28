@@ -35,6 +35,7 @@
 //! start's. The test's own parts, laid over the root before systemd starts,
 //! are said by the image at [`TEST_PARTS`].
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -81,7 +82,7 @@ impl Kind {
         match self {
             Self::Written => String::new(),
             Self::Copied => "copied".to_owned(),
-            Self::Unread(why) => format!("unread: {}", atomos_test_world::escape(why)),
+            Self::Unread(why) => format!("unread: {}", atomos_tsv::escape(why)),
         }
     }
 
@@ -90,9 +91,18 @@ impl Kind {
         match field {
             "" => Self::Written,
             "copied" => Self::Copied,
-            other => Self::Unread(atomos_test_world::unescape(
-                other.strip_prefix("unread: ").unwrap_or(other),
-            )),
+            other => {
+                let why = other.strip_prefix("unread: ").unwrap_or(other);
+                Self::Unread(atomos_tsv::unescape(why).map_or_else(
+                    |unknown| {
+                        format!(
+                            "a reason {why:?} the record holds, which {}",
+                            atomos_error::said(&unknown)
+                        )
+                    },
+                    Cow::into_owned,
+                ))
+            }
         }
     }
 }
@@ -170,7 +180,7 @@ fn answered(record: &Path, parts: &Path, declared: &[&str], unrecorded: Option<&
 
 /// The layer whose `upper` directory is `layer`, read and written to
 /// `record` -- a path a line, escaped as the test world's fields are
-/// ([`atomos_test_world::escape`]: a backslash, a tab, a line feed and a
+/// ([`atomos_tsv::escape`]: a backslash, a tab, a line feed and a
 /// carriage return), so that each is one line and no two paths are
 /// written alike; after a tab, where `when` knows it, how far into the
 /// start it came into the layer ([`into_the_start`]); and after another,
@@ -185,7 +195,7 @@ fn record(
     use std::fmt::Write as _;
     let mut written = String::new();
     for (path, kind) in held(layer, copied)? {
-        let line = atomos_test_world::escape(&path);
+        let line = atomos_tsv::escape(&path);
         let seconds = when(&path).map_or_else(String::new, |seconds| seconds.to_string());
         let _ = match kind {
             Kind::Written if seconds.is_empty() => writeln!(written, "{line}"),
@@ -302,7 +312,10 @@ fn judged(written: &str, declared: &[&str], parts: &str) -> Answer {
             (path, seconds, Kind::read(fields.next().unwrap_or_default()))
         })
         .filter(|(escaped, _, kind)| {
-            let path = atomos_test_world::unescape(escaped);
+            // A path whose escape does not read is none foreseen: said.
+            let Ok(path) = atomos_tsv::unescape(escaped) else {
+                return true;
+            };
             let foreseen = at_or_below(&path, WRITTEN)
                 || declared.iter().any(|place| at_or_below(&path, place))
                 || parts.lines().any(|part| path == part);
@@ -460,6 +473,17 @@ mod tests {
             judged("/etc/back\\\\slash\n", &["/etc/back\\slash"], ""),
             Answer::Ok(_)
         ));
+        // A path, or a reason, whose escape is none of the one escape's
+        // four: no path foreseen, said as recorded, the reason's fault with
+        // it -- never read as some other path that might be declared.
+        let unknown = atomos_error::said(&atomos_tsv::unescape("\\q").expect_err("no such escape"));
+        assert_eq!(
+            judged("/var/a\\qb\n/etc/x\t\tunread: \\q\n", &declared, ""),
+            Answer::Failed(format!(
+                "the start wrote 2 beside /var and its declared paths: /var/a\\qb \
+                 /etc/x (a reason \"\\\\q\" the record holds, which {unknown})"
+            ))
+        );
     }
 
     /// Requirement: STD-STRUCT-27 -- a directory of the image's that a
@@ -608,7 +632,7 @@ mod tests {
     /// backslash in a name each escaped as the test world's fields are.
     /// Technique: equivalence partitioning of the name -- a tab, a line
     /// break, a backslash before `t`, and a plain name beside them. Oracle:
-    /// `atomos_test_world::escape`, and the record read back unescaped.
+    /// `atomos_tsv::escape`, and the record read back unescaped.
     #[test]
     fn the_record_writes_every_name_on_one_line_and_no_two_alike() {
         let place = tempfile::tempdir().expect("a place");
@@ -624,7 +648,11 @@ mod tests {
             written,
             "/etc/hostid\\n1\n/etc/machine-id\\tx\n/etc/machine-id\\\\tx\n/etc/plain\n"
         );
-        let read: Vec<String> = written.lines().map(atomos_test_world::unescape).collect();
+        let read: Vec<String> = written
+            .lines()
+            .map(|line| atomos_tsv::unescape(line).map(std::borrow::Cow::into_owned))
+            .collect::<Result<_, _>>()
+            .expect("the one escape");
         assert_eq!(
             read,
             [
