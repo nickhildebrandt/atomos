@@ -1470,12 +1470,24 @@ mod tests {
 
     /// Whether `command` stops, starts again, freezes or kills k3s's unit:
     /// systemctl with such a verb (systemctl(1)), after a `timeout` and its
-    /// bound where one is first, and the unit among its words.
+    /// bound where one is first, and the unit among its words; or the
+    /// layers' one way to freeze a unit, `freeze_unit` (the shell function
+    /// of `expectations::layers`, which freezes with `systemctl freeze`),
+    /// given k3s's.
     fn takes_k3s(command: &[String]) -> bool {
         let command = match command {
             [timeout, _, rest @ ..] if timeout == "timeout" => rest,
             whole => whole,
         };
+        let is_k3s = |unit: &String| {
+            unit == crate::project::K3S_UNIT
+                || crate::project::K3S_UNIT.strip_suffix(".service") == Some(unit.as_str())
+        };
+        if let [function, unit, ..] = command
+            && function == "freeze_unit"
+        {
+            return is_k3s(unit);
+        }
         let mut words = command.iter().filter(|word| !word.starts_with('-'));
         words.next().is_some_and(|program| program == "systemctl")
             && words.next().is_some_and(|verb| {
@@ -1490,10 +1502,7 @@ mod tests {
                 ]
                 .contains(&verb.as_str())
             })
-            && words.any(|unit| {
-                unit == crate::project::K3S_UNIT
-                    || crate::project::K3S_UNIT.strip_suffix(".service") == Some(unit.as_str())
-            })
+            && words.any(is_k3s)
     }
 
     /// Whether `claim` takes k3s away unsaid: a plain check, or a plain
