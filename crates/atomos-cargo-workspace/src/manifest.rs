@@ -357,14 +357,13 @@ fn program(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<
         return;
     };
     let Some((facts, _)) = facts(text, root) else {
-        // The crate's origin declared alone, without a fact beside it.
-        let origin_alone = match atomos.get_ref() {
-            DeValue::Table(within) => within
-                .iter()
-                .all(|(name, value)| name.get_ref() == "origin" && has_header(text, value)),
+        // Tables of their own beneath it alone -- the crate's origin, or one
+        // [`headers`] refuses by its own line -- and no fact beside them.
+        let headed_alone = match atomos.get_ref() {
+            DeValue::Table(within) => within.iter().all(|(_, value)| has_header(text, value)),
             _ => false,
         };
-        if !origin_alone {
+        if !headed_alone {
             refusals.refuse(key.span().start, FACTS_ELSEWHERE);
         }
         return;
@@ -945,10 +944,33 @@ mod tests {
                 2,
                 "a path or a package that is no string",
             ),
+        ] {
+            assert_eq!(
+                read(text),
+                Err(Error::Line {
+                    line,
+                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
+                    form,
+                }),
+                "{text:?}"
+            );
+        }
+    }
+
+    /// Requirement: the workspace's members and what it excludes are each a
+    /// list of strings, or the manifest is refused by its line.
+    #[test]
+    fn a_workspace_s_members_or_exclude_of_another_form_is_refused() {
+        for (text, line, form) in [
             (
                 "[workspace]\nresolver = \"3\"\nmembers = \"crates/a\"\n",
                 3,
                 "members that are no list of strings",
+            ),
+            (
+                "[workspace]\nmembers = [\"crates/*\"]\nexclude = \"fuzz\"\n",
+                3,
+                "an exclude that is no list of strings",
             ),
         ] {
             assert_eq!(
