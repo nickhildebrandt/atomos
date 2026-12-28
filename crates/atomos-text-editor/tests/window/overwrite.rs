@@ -947,10 +947,7 @@ fn reload_asked() {
         question.heading().as_deref(),
         Some("Discard Changes to \u{201c}brief.txt\u{201d}?")
     );
-    assert_eq!(
-        question.body().as_str(),
-        "Unsaved changes will be permanently lost."
-    );
+    assert_eq!(question.body().as_str(), "This cannot be undone.");
     assert_eq!(question.default_response().as_deref(), Some("cancel"));
     // No save while the person is asked: past twice the automatic save's
     // pause, the file holds the other program's bytes still -- held by the

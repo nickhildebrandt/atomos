@@ -18,6 +18,7 @@
 
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::translation::SECTION_GENERAL;
+use atomos_desktop_vocabulary::acts;
 
 use crate::messages;
 
@@ -28,12 +29,12 @@ pub const TABLE: [Shortcut; 2] = [
         SECTION_GENERAL,
         messages::REFRESH,
         "win.refresh",
-        &["F5", "<Control>r"],
+        acts::REFRESH.keys,
     ),
     Shortcut::action(
         SECTION_GENERAL,
-        messages::SEARCH_CITY,
+        messages::SEARCH,
         "win.search",
-        &["<Control>f"],
+        acts::SEARCH.keys,
     ),
 ];
