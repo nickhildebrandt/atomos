@@ -336,8 +336,9 @@ pub enum Error {
     /// The build runs as the machine's root.
     #[error(
         "atomos runs as root: the programs are compiled as root of a user namespace of their \
-         own and never as the machine's. Build as a person with a range of subordinate ids \
-         (/etc/subuid, /etc/subgid)"
+         own and never as the machine's. Build as a person with a range of subordinate ids: a \
+         line of /etc/subuid and /etc/subgid, or a directory's range through the `subid:` \
+         source of /etc/nsswitch.conf"
     )]
     AsRoot,
     /// The environment could not be laid, or taken from the store.
@@ -381,8 +382,9 @@ pub enum Error {
     #[error(
         "the build sandbox maps the machine's root into the environment ({map}: {mapped:?}): \
          the programs are compiled as root of a user namespace of their own and never as the \
-         machine's. Build as a person with a range of subordinate ids (/etc/subuid, /etc/subgid) \
-         that does not hold 0"
+         machine's. Build as a person with a range of subordinate ids that does not hold 0: a \
+         line of /etc/subuid and /etc/subgid, or a directory's range through the `subid:` \
+         source of /etc/nsswitch.conf"
     )]
     Root {
         /// Which map: `uid_map` or `gid_map`.

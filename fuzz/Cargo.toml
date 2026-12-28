@@ -3080,3 +3080,11 @@ path = "targets/read_meminfo.rs"
 [[bin]]
 name = "read_setting_lines"
 path = "targets/read_setting_lines.rs"
+
+[[bin]]
+name = "read_subordinate_ids"
+path = "targets/read_subordinate_ids.rs"
+
+[[bin]]
+name = "read_sssd_reply"
+path = "targets/read_sssd_reply.rs"
