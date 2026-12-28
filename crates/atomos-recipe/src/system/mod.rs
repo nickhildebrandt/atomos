@@ -65,9 +65,6 @@
 //!   ([`super::effective::Unheld`]). Such a build's switches name no symbol
 //!   and are held by nothing; the field says so in the recipe, and the
 //!   golden of its plans shows it;
-//! - **`for_target`**: that it builds libraries for its target, linked by
-//!   `LDFLAGS_FOR_TARGET`, which the plan gives the line's link line (GCC's
-//!   runtime libraries);
 //! - **`dickey`**: that its `configure` is made by Thomas Dickey's autoconf
 //!   (ncurses's), which refuses no unknown option and logs no output
 //!   variables: the plan holds the script to taking every switch before it
@@ -79,6 +76,17 @@
 //!   and the release lacks;
 //! - **`install`**: the Makefile's targets that install what is shipped,
 //!   where they are not `install` (jemalloc's).
+//!
+//! A `cmake` build also takes:
+//!
+//! - **a `variable`**, spelled `-DN=V`: a plain variable of the project's
+//!   `CMakeLists.txt`, no option or cache entry of it, which the project's
+//!   own documentation names to be given on the command line (llvm-libgcc's
+//!   `LLVM_LIBGCC_EXPLICIT_OPT_IN`); `CMake`'s cache records it `UNINITIALIZED`,
+//!   which the record holds as given and never declared;
+//! - **its `directory`**: the directory of the release its project is
+//!   configured in, where it is not the release's top (LLVM's runtimes,
+//!   `runtimes`: libcxx/docs/VendorDocumentation.rst:27-37@llvmorg-23.1.8).
 
 use std::fmt;
 
@@ -1057,8 +1065,9 @@ pub enum Build {
     Autotools(Autotools),
     /// `meson setup`, `meson compile`, `meson install`.
     Meson(Switches),
-    /// `cmake`, `cmake --build`, `cmake --install`.
-    Cmake(Switches),
+    /// `cmake`, `cmake --build`, `cmake --install`: of the release's top,
+    /// or of the directory of it its project configures ([`Cmake`]).
+    Cmake(Cmake),
     /// A Makefile configured by the project's own script.
     Make(Make),
     /// A Makefile configured by the variables on make's command line
@@ -1086,7 +1095,6 @@ pub struct Autotools {
     beside: Vec<Beside>,
     autoconf: Option<Autoconf>,
     unread: Option<String>,
-    for_target: Option<Citations>,
     dickey: Option<Citations>,
     builddir: Option<Citations>,
     bootstrap: Option<Bootstrap>,
@@ -1094,16 +1102,6 @@ pub struct Autotools {
 }
 
 impl Autotools {
-    /// Where its project says it builds libraries for its target too,
-    /// linked by `LDFLAGS_FOR_TARGET`, which its `configure` takes from
-    /// nothing of `LDFLAGS` (GCC's `configure.ac:3040`, `Makefile.tpl:332`):
-    /// the plan gives it the line's link line as well; none for a build of
-    /// no such libraries.
-    #[must_use]
-    pub fn for_target(&self) -> Option<&Citations> {
-        self.for_target.as_ref()
-    }
-
     /// Where its project demands it be built apart from its source; none
     /// where it is built in it.
     #[must_use]
@@ -1181,8 +1179,6 @@ struct RawAutotools {
     autoconf: Option<Autoconf>,
     #[serde(default)]
     unread: Option<String>,
-    #[serde(default)]
-    for_target: Option<Said>,
     #[serde(default)]
     dickey: Option<Said>,
     #[serde(default)]
@@ -1333,6 +1329,44 @@ pub struct Headers {}
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Switches {
     switches: Vec<Switch>,
+}
+
+/// A `CMake` build: its switches, in the order passed
+/// ([`Build::switches`]), and the directory of the release whose
+/// `CMakeLists.txt` its project configures, where that is not the
+/// release's top -- LLVM's runtimes, `runtimes` of llvm-project's tree,
+/// which has none at its top (`libcxx/docs/VendorDocumentation.rst:27-37@llvmorg-23.1.8`).
+///
+/// Beside a switch's `enable`, `disable`, `set` and `clear`, which are
+/// held to the entry of the project's cache they decide, a `CMake` build
+/// takes a **`variable`**, spelled `-DN=V`: a variable the project reads
+/// but declares no cache entry for (llvm-libgcc's
+/// `LLVM_LIBGCC_EXPLICIT_OPT_IN`, read by `if(NOT ...)`), which `CMake`
+/// keeps in its cache as given, of type `UNINITIALIZED`; it is held to
+/// that entry ([`super::effective`]). A `set` on such a name is refused
+/// by its record as ever, so that no option the project does not declare
+/// passes for one it does.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Cmake {
+    switches: Vec<Switch>,
+    directory: Option<ReleasePath>,
+}
+
+impl Cmake {
+    /// The directory of the release `CMake` configures; none for its top.
+    #[must_use]
+    pub fn directory(&self) -> Option<&ReleasePath> {
+        self.directory.as_ref()
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCmake {
+    #[serde(default)]
+    directory: Option<ReleasePath>,
+    #[serde(default)]
+    switches: Vec<Written>,
 }
 
 #[derive(Deserialize)]
@@ -1767,7 +1801,7 @@ struct RawBuild {
     #[serde(default)]
     meson: Option<RawSwitches>,
     #[serde(default)]
-    cmake: Option<RawSwitches>,
+    cmake: Option<RawCmake>,
     #[serde(default)]
     make: Option<RawMake>,
     #[serde(default)]
@@ -1799,7 +1833,6 @@ impl TryFrom<RawBuild> for Build {
                     beside: raw.beside,
                     autoconf: raw.autoconf,
                     unread: raw.unread,
-                    for_target: raw.for_target.map(|said| said.verified_in),
                     dickey: raw.dickey.map(|said| said.verified_in),
                     builddir: raw.builddir.map(|said| said.verified_in),
                     bootstrap: raw.bootstrap,
@@ -1808,7 +1841,13 @@ impl TryFrom<RawBuild> for Build {
                 (Self::Autotools(autotools), raw.switches)
             }),
             raw.meson.map(|raw| (Self::Meson(empty()), raw.switches)),
-            raw.cmake.map(|raw| (Self::Cmake(empty()), raw.switches)),
+            raw.cmake.map(|raw| {
+                let cmake = Cmake {
+                    switches: Vec::new(),
+                    directory: raw.directory,
+                };
+                (Self::Cmake(cmake), raw.switches)
+            }),
             raw.make.map(|raw| {
                 let make = Make {
                     configure: raw.configure,
@@ -1949,7 +1988,8 @@ impl Build {
     pub fn switches(&self) -> &[Switch] {
         match self {
             Self::Autotools(autotools) => &autotools.switches,
-            Self::Meson(switches) | Self::Cmake(switches) => &switches.switches,
+            Self::Meson(switches) => &switches.switches,
+            Self::Cmake(cmake) => &cmake.switches,
             Self::Kernel(kernel) => &kernel.switches,
             Self::Make(make) => &make.switches,
             Self::Makefile(makefile) => &makefile.switches,
@@ -1961,7 +2001,8 @@ impl Build {
     fn switches_mut(&mut self) -> Option<&mut Vec<Switch>> {
         match self {
             Self::Autotools(autotools) => Some(&mut autotools.switches),
-            Self::Meson(switches) | Self::Cmake(switches) => Some(&mut switches.switches),
+            Self::Meson(switches) => Some(&mut switches.switches),
+            Self::Cmake(cmake) => Some(&mut cmake.switches),
             Self::Kernel(kernel) => Some(&mut kernel.switches),
             Self::Make(make) => Some(&mut make.switches),
             Self::Makefile(makefile) => Some(&mut makefile.switches),
@@ -2105,6 +2146,7 @@ impl Build {
                 Some(format!("--{name}={value}"))
             }
             (Self::Make(_), Toggle::Set(name, value)) => Some(format!("--{name}={value}")),
+            (Self::Cmake(_), Toggle::Variable(name, value)) => Some(format!("-D{name}={value}")),
             (Self::Autotools(_) | Self::Makefile(_), Toggle::Variable(name, value)) => {
                 Some(format!("{name}={value}"))
             }
