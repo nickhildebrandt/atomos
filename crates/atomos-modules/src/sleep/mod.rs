@@ -24,8 +24,21 @@
 //!   program of a package -- is told it is not available, rather than the
 //!   machine going to sleep.
 //!
-//! A machine that may sleep, the default, gets neither file: it behaves as
-//! the system it is built from does, and nothing of atomos's says otherwise.
+//! Only `sleep: allowed` lets a machine sleep ([`Config::may_sleep`]); every
+//! other machine gets both files. `sleep` is a choice on a machine that
+//! provides nothing, refused there unwritten (`choice-not-written`); on one
+//! that provides anything -- a network, a service of its own, a link's end,
+//! its site's backups, SSH it serves to a person it holds no desktop session
+//! for -- the machine never sleeps, which follows, and `sleep` written is
+//! refused ([`atomos_config::choices`], decision 0100). So an absent `sleep`,
+//! which only a machine that provides something builds with, gives both
+//! files, as `sleep: never` does. The owner's answer to decision 0282's
+//! section 9, F1 (2026-12-22), makes `sleep` a choice only where a person
+//! sits at the machine; roadmap M3.180 is to build it, and until then it is
+//! the choice of every machine that provides nothing.
+//!
+//! A machine with `sleep: allowed` gets neither file: it behaves as the system
+//! it is built from does, and nothing of atomos's says otherwise.
 
 use atomos_config::expectations::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
 use atomos_config::schema::{Config, at};
