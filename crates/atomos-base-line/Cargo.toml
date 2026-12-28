@@ -24,6 +24,9 @@ atomos-hardware = { workspace = true }
 # The format the line's files are written in, read by its one reader, and
 # the line's toolchain held to its recipes (roadmap M24.2, M24.5).
 atomos-recipe = { workspace = true }
+# The OpenZFS release atomos pins, written once (decision 0054): the pin of
+# the module's recipe the list's `module` entry names.
+atomos-zfs-model = { workspace = true }
 
 [dev-dependencies]
 # What a linker reads of a shared library and what a plan made, read back
@@ -39,6 +42,9 @@ atomos-json = { workspace = true }
 # version are held to (roadmap M24.7): a development dependency only, as
 # the index knows no recipe.
 atomos-release-index = { workspace = true }
+# The sysroot's pins, read by their one reader: what a module's recipe
+# ships, which its entry in the list is held to.
+atomos-sysroot = { workspace = true }
 # Whether a run writes the fuzz seeds and the recipes' goldens, read as
 # every golden test reads it (§5d rule 32); and pkg-config asked, as the
 # one way to start a program, where a plan's search finds libraries (an
