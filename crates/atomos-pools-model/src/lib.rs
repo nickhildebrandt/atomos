@@ -516,7 +516,7 @@ pub struct Machine {
     /// machine's ID, and which ZFS writes into every label of a pool the
     /// machine creates or imports.
     pub hostid: PathBuf,
-    /// [`arc::SHARE`].
+    /// [`atomos_hardware::memory::ARC_SHARE`].
     pub arc_share: PathBuf,
     /// [`arc::PARAMETER`].
     pub arc_parameter: PathBuf,
@@ -529,7 +529,7 @@ impl Machine {
         Self {
             places: Places::this(),
             hostid: PathBuf::from("/etc/hostid"),
-            arc_share: PathBuf::from(arc::SHARE),
+            arc_share: PathBuf::from(atomos_hardware::memory::ARC_SHARE),
             arc_parameter: PathBuf::from(arc::PARAMETER),
         }
     }
