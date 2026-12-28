@@ -20,8 +20,7 @@ use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{Appointment, PublicKey};
 
 use super::{Recipient, Undoing, acting, read, recipients, same_recipients, together};
-use crate::command_line::arguments::Rehearsal;
-use crate::vault::{self, Asking};
+use crate::vault::{self, Performance};
 
 /// What an appointment that fails says.
 const APPOINTING: Undoing = Undoing {
@@ -117,9 +116,9 @@ pub(crate) fn said(appointment: &Appointment) -> String {
 /// admission signed again over it. The vault follows `full`: encrypted to
 /// their key as well where they gain it, and anew, to a new key for those
 /// who keep it, where they lose it, every secret they could read said to be
-/// changed -- and its anchor keeps the appointment as it is now. Rehearsed,
-/// every check made by the public half of the key at the keyboard, what
-/// would change said, and nothing written or asked.
+/// changed -- and its anchor keeps the appointment as it is now. Rehearsed
+/// (`performance`), every check made by the public half of the key at the
+/// keyboard, what would change said, and nothing written, signed or asked.
 ///
 /// # Errors
 ///
@@ -130,31 +129,12 @@ pub(crate) fn rights(
     project: &Path,
     name: &str,
     (specs, external): (&[String], Option<bool>),
-    (rehearsal, asking): (Rehearsal, &Asking),
+    performance: &Performance,
     output: &Output,
 ) -> Result<(), Error> {
     let display = project.display().to_string();
     let before = read(project)?;
-    let entry = before
-        .administrators
-        .iter()
-        .find(|entry| entry.name.value == name)
-        .with_context(|| format!("{display} lists nobody called {name:?}"))?;
-    anyhow::ensure!(
-        entry.admitted.is_some(),
-        "{name} asks to be admitted, and holds no right yet: `atomos admin add {name} --right …` \
-         admits them"
-    );
-    let was = before.appointment(&display, entry)?;
-    let appointment = Appointment {
-        rights: grants(specs)?,
-        external: external.unwrap_or(was.external),
-        ..was.clone()
-    };
-    anyhow::ensure!(
-        appointment != was,
-        "{name} is appointed so already: nothing was changed"
-    );
+    let (entry, was, appointment) = anew(&before, &display, name, (specs, external))?;
     let record = atomos_config::schema::administrators::read(&display, entry)?;
     let first = atomos_config::schema::administrators::renewed(&display, entry)?
         .into_iter()
@@ -168,16 +148,19 @@ pub(crate) fn rights(
         }
         _ => None,
     };
-    if rehearsal.dry_run {
-        return rehearsed(project, name, (&was, &appointment), vaulted, output);
-    }
+    performance.ready(&vault::opening_asks(project))?;
+    let asking = match performance {
+        Performance::Rehearsed { .. } => {
+            return rehearsed(project, name, (&was, &appointment), vaulted, output);
+        }
+        Performance::Performed(asking) => asking,
+    };
     // How what they could read is made anew, read before anything is asked:
     // said where they lose the vault.
     let rotations = match vaulted {
         Some(Vault::Lost) => crate::derived::rotations(project),
         _ => crate::derived::Rotations::Read(std::collections::BTreeMap::new()),
     };
-    asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
     let owner = acting(project, &own)?;
@@ -242,6 +225,50 @@ pub(crate) fn rights(
     Ok(())
 }
 
+/// The administrator `name` of `before`, the project file read as
+/// `display`, appointed anew to the rights `specs` and, where it says,
+/// `external`: their entry, their appointment as it is, and the new one.
+///
+/// # Errors
+///
+/// Nobody of that name or one who asks, grants the catalogue refuses, a
+/// record that does not read, or an appointment that changes nothing.
+fn anew<'a>(
+    before: &'a atomos_config::project::Project,
+    display: &str,
+    name: &str,
+    (specs, external): (&[String], Option<bool>),
+) -> Result<
+    (
+        &'a atomos_config::schema::administrators::Administrator,
+        Appointment,
+        Appointment,
+    ),
+    Error,
+> {
+    let entry = before
+        .administrators
+        .iter()
+        .find(|entry| entry.name.value == name)
+        .with_context(|| format!("{display} lists nobody called {name:?}"))?;
+    anyhow::ensure!(
+        entry.admitted.is_some(),
+        "{name} asks to be admitted, and holds no right yet: `atomos admin add {name} --right …` \
+         admits them"
+    );
+    let was = before.appointment(display, entry)?;
+    let appointment = Appointment {
+        rights: grants(specs)?,
+        external: external.unwrap_or(was.external),
+        ..was.clone()
+    };
+    anyhow::ensure!(
+        appointment != was,
+        "{name} is appointed so already: nothing was changed"
+    );
+    Ok((entry, was, appointment))
+}
+
 /// Whether `name` may lose `full` in the project `read`: not where an
 /// admission of the list stands on it -- theirs of themselves as its first,
 /// or another's they made -- which would admit nobody any more.
@@ -296,7 +323,7 @@ fn rehearsed(
     summary.row(["Name", name]);
     summary.row(["Was", &said(was)]);
     summary.row(["Is", &said(is)]);
-    summary.row(["Signed by", &owner.name]);
+    summary.row(["Would be signed by", &super::signer(&owner)]);
     summary.row([
         "Vault",
         &match vaulted {
