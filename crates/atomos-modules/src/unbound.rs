@@ -523,7 +523,11 @@ pub fn front_unit(listener: &Listener) -> systemd::Service {
         .chain(listener.networks.iter().map(String::as_str))
         .collect();
     let mut service = systemd::Service::declared(ProgramManifest {
-        kind: Kind::Exec,
+        // Ready once it accepts, and watched for a sign of life, which its
+        // loop tells at each half of the watchdog's time: a hang is said
+        // and the service started again (D-20261224-1434-20).
+        kind: Kind::Notify,
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         user: User::Fixed(FRONT_ACCOUNT.to_owned()),
         private_devices: true,
         // The kernel's sockets' diagnostics (`NETLINK_SOCK_DIAG`), asked

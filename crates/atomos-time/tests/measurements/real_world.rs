@@ -15,6 +15,7 @@ use std::time::{Instant, SystemTime};
 use atomos_cryptography::tls::revocation::{
     Checked, Description, Digest, Judgement, Reason, Revocation, Verdict,
 };
+use atomos_journal::notify::Systemd;
 use atomos_testkit::timeout::Timeout;
 use atomos_time::configuration::{Configuration, Server};
 use atomos_time::hypervisor::{CLOCKS, DEVICE, Device};
@@ -110,8 +111,7 @@ fn the_recommended_time_servers_answer_the_time_service_s_own_client() {
     // out; the moment each first gave a proven time is said.
     let mut answered_at: Vec<Option<std::time::Duration>> = vec![None; configuration.servers.len()];
     let recorded = std::thread::scope(|scope| {
-        let served =
-            scope.spawn(|| program::steer(&listener, owner, &mut steerer, &mut steerer_said));
+        let served = scope.spawn(|| steered(&listener, owner, &mut steerer, &mut steerer_said));
         let recorded = loop {
             synchroniser.round(&mut unread, Timeout::Answer.duration() / 100, &mut journal);
             let record =
@@ -171,6 +171,18 @@ fn the_recommended_time_servers_answer_the_time_service_s_own_client() {
         unanswered.join("\n"),
         String::from_utf8_lossy(&journal)
     );
+}
+
+/// The steerer served on `listener` for `owner` until the socket closes,
+/// what it says written to `said`, and its beat told to nobody: a
+/// measurement's steerer runs without a watchdog.
+fn steered(
+    listener: &OwnedFd,
+    owner: u32,
+    steerer: &mut Steerer<Model>,
+    said: &mut Vec<u8>,
+) -> std::process::ExitCode {
+    program::steer(listener, owner, steerer, (said, &mut Systemd::default()))
 }
 
 /// The steerer's socket at `context`'s, the owner it answers, and a

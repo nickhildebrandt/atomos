@@ -214,6 +214,9 @@ profile "atomos-resolver-tls" {
   /etc/ssl/openssl.cnf r,
   /etc/ssl/openssl.cnf/ r,
   /etc/ssl/openssl.cnf/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -224,7 +227,6 @@ profile "atomos-resolver-tls" {
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
-  network unix dgram,
   network unix seqpacket,
   network inet stream,
   network inet dgram,
@@ -540,6 +542,7 @@ Slice=base-network.slice
 OOMScoreAdjust=-999
 ExecStart=/usr/sbin/kea-dhcp4 -c /etc/kea/kea-dhcp4-private.conf
 Restart=on-failure
+RestartMode=debug
 RestartSec=1s
 RestartSteps=2
 RestartMaxDelaySec=5s
@@ -602,9 +605,11 @@ Slice=base-network.slice
 OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-lease-names private
 Restart=on-failure
+RestartMode=debug
 RestartSec=1s
 RestartSteps=6
 RestartMaxDelaySec=1min
+WatchdogSec=2min
 DynamicUser=yes
 SupplementaryGroups=_kea unbound
 StateDirectory=atomos-lease-names
@@ -661,11 +666,13 @@ Wants=atomos-apparmor-profiles.service
 After=atomos-apparmor-profiles.service
 
 [Service]
-Type=exec
+Type=notify
 Slice=base-network.slice
 OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-resolver-tls 127.0.0.1:8853 unbound 256 192.168.10.0/24 192.168.11.0/28
 Restart=on-failure
+RestartMode=debug
+WatchdogSec=2min
 User=atomos-resolver-tls
 Group=atomos-resolver-tls
 Environment=GLIBC_TUNABLES=glibc.malloc.arena_max=8
@@ -754,6 +761,7 @@ UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/sbin/unbound -d -p
 ExecReload=/usr/lib/atomos/atomos-unbound-reload
 Restart=on-failure
+RestartMode=debug
 RestartSec=1s
 RestartSteps=6
 RestartMaxDelaySec=1min

@@ -121,11 +121,15 @@ const HELD: &str = "held";
 /// coordinator's rule that a new unit brings its own profile): it reads
 /// its list and the files it names -- the image's programs, libraries and
 /// units under `/usr`, and the sleep's settings, units and hooks under
-/// `/etc/systemd` ([`RESIDENT_READS`]) -- and nothing else.
+/// `/etc/systemd` ([`RESIDENT_READS`]) -- and nothing else. Watched for a
+/// sign of life, which its wait for the stop tells at each half of the
+/// watchdog's time: a hang is said and the service started again
+/// (D-20261224-1434-20).
 #[must_use]
 pub fn resident() -> Service {
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Notify,
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         limits: Limits {
             // What it locks, and room for the program beside it.
             memory: Some(format!(

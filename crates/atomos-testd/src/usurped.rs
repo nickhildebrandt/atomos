@@ -102,6 +102,7 @@ mod tests {
     use std::process::ExitCode;
 
     use atomos_journal::Recording;
+    use atomos_journal::notify::Systemd;
     use atomos_syscall::net::{
         AddressFamily, Shutdown, SocketAddrUnix, SocketType, bind, listen, shutdown, socket,
     };
@@ -191,7 +192,12 @@ mod tests {
         let mut out = Vec::new();
         let came = std::thread::scope(|scope| {
             let answering = scope.spawn(|| {
-                atomos_time::program::steer(&listener, owner, &mut steerer, &mut journal)
+                atomos_time::program::steer(
+                    &listener,
+                    owner,
+                    &mut steerer,
+                    (&mut journal, &mut Systemd::default()),
+                )
             });
             let came = asked(&["86400".to_owned()], &path, &mut out);
             shutdown(&listener, Shutdown::Both).expect("shut");

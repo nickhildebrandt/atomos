@@ -18,19 +18,25 @@
 //! lock, a new copy, a secret's mark -- is written no further than the
 //! chunk of the turn that hears it. What cannot fail but by a fault of the
 //! machine -- a pipe not made, a pipe `poll(2)` said was readable not read
-//! -- ends the program, whose unit starts it again.
+//! -- ends the program, whose unit starts it again. Each turn waits no
+//! longer than half its watchdog's time (`atomos_journal::notify::Watch`),
+//! whose sign of life the loop tells; a wait a signal's handler interrupts
+//! goes on with the time left to the beat, never the whole of it.
 
 use std::convert::Infallible;
 use std::fs::File;
 use std::io::{ErrorKind, PipeReader, Read as _, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
+use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
 use atomos_journal::message::clipboard_history::{
     CLIPBOARD_HISTORY_COPY_GIVEN, CLIPBOARD_HISTORY_COPY_NOT_KEPT, CLIPBOARD_HISTORY_PASTE_REFUSED,
 };
+use atomos_journal::notify::{Supervisor, Watch};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
+use atomos_syscall::time::Timespec;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_clipboard_history::client::atomos_clipboard_history_v1::{
     self, AtomosClipboardHistoryV1,
@@ -217,20 +223,25 @@ impl Holder {
         })
     }
 
-    /// Serves until the connection ends, or the holder cannot go on.
+    /// Serves until the connection ends, or the holder cannot go on,
+    /// telling `supervisor` it is alive at every beat of its watchdog
+    /// (D-20261224-1434-20).
     ///
     /// # Errors
     ///
     /// As [`Self::turn`]: the only way it returns.
-    pub fn run(&mut self) -> Result<Infallible, Error> {
+    pub fn run(&mut self, supervisor: &mut dyn Supervisor) -> Result<Infallible, Error> {
+        let mut watch = Watch::of(&*supervisor, Instant::now());
         loop {
-            self.turn()?;
+            let now = Instant::now();
+            let until = watch.until(supervisor, now, None);
+            self.turn(until.map(|until| until.saturating_duration_since(now)))?;
         }
     }
 
     /// One turn: what was told acted on, the requests sent, and the
     /// connection and the pipes waited on until one of them can be read or
-    /// written, which is then.
+    /// written, which is then -- or `within` has passed, where it is given.
     ///
     /// # Errors
     ///
@@ -238,21 +249,22 @@ impl Holder {
     /// fails, [`Error::Finished`] where the seat went, [`Error::Pipe`] or
     /// [`Error::Copy`] where a copy's pipe cannot be made or read,
     /// [`Error::Poll`] where nothing can be waited on.
-    pub fn turn(&mut self) -> Result<(), Error> {
+    pub fn turn(&mut self, within: Option<Duration>) -> Result<(), Error> {
         self.acted()?;
         // Nothing is queued once acted on, so a read is always prepared.
         self.queue
             .prepare_read()
-            .map_or(Ok(()), |guard| self.waited(guard))
+            .map_or(Ok(()), |guard| self.waited(guard, within))
     }
 
     /// The rest of a turn: the connection, read under `guard`, and the
-    /// pipes waited on, and what is ready read or written.
+    /// pipes waited on, `within` at most, and what is ready read or
+    /// written.
     #[expect(
         clippy::disallowed_methods,
         reason = "a wait of its own over poll(2), standing when the row came, granted until 04-servingusers4 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
     )]
-    fn waited(&mut self, guard: ReadEventsGuard) -> Result<(), Error> {
+    fn waited(&mut self, guard: ReadEventsGuard, within: Option<Duration>) -> Result<(), Error> {
         let (connection_ready, reader_ready, writable) = {
             let connection = guard.connection_fd();
             let mut wanted = PollFlags::IN;
@@ -264,7 +276,10 @@ impl Holder {
             for write in &self.state.writes {
                 asked.push(PollFd::new(&write.to, PollFlags::OUT));
             }
-            poll(&mut asked, None).map_err(Error::Poll)?;
+            // A wait a signal's handler interrupts goes on with what is
+            // left of the bound (`atomos_syscall::event::poll`).
+            let bound = within.map(Timespec::from);
+            poll(&mut asked, bound.as_ref()).map_err(Error::Poll)?;
             let ready: Vec<PollFlags> = asked.iter().map(PollFd::revents).collect();
             let reader = usize::from(self.state.reader.is_some());
             (
