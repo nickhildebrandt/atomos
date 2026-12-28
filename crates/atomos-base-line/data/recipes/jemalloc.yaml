@@ -140,8 +140,6 @@ profile:
   release:
     flags: [-O3, -funroll-loops]
     verified_in: ["configure.ac:31-43", "configure.ac:1456-1462"]
-check:
-  command: [make, check]
 outputs:
   runtime:
     - file: /usr/lib/libjemalloc.so.2

@@ -91,8 +91,8 @@ use super::options;
 use super::outputs::{Kind, Outputs};
 use super::profile::{CMAKE_RELEASE, Language, MESON_RELEASE, Phase};
 use super::system::{
-    Autotools, Build, Check, Configuration, DirectoryVariable, GoTests, Kernel, Makefile,
-    ReleasePath, SetApart, Switch, Targets, Toggle,
+    Autotools, Build, Configuration, DirectoryVariable, Kernel, Makefile, ReleasePath, Switch,
+    Targets, Toggle,
 };
 use super::value::Word;
 use super::{Line, Recipe};
@@ -160,14 +160,6 @@ pub struct Plan {
     /// requirements, the program manifest's compiler). None for a build
     /// whose record nothing reads ([`Build::read`]).
     pub effective: Option<Record>,
-    /// The release's own tests, run in its build's tree once the build is
-    /// done and installed: none where the recipe runs none, or where the
-    /// build places nothing into [`DESTINATION`] (a pass of the toolchain
-    /// for its tools or its sysroot). Apart from the build, so that what is
-    /// installed never depends on whether they ran, and under a key of its
-    /// own ([`super::key::Keyed::check`]), so that they run again where
-    /// what they load changed and the build did not.
-    pub check: Vec<Step>,
 }
 
 /// The record a build system writes of the switches a build took: where
@@ -306,20 +298,6 @@ pub enum Step {
         /// The directory.
         into: String,
     },
-    /// A program run in a directory, as [`Step::Run`] runs one, each
-    /// program it builds and starts run instead in a guest of the facility's
-    /// -- a QEMU machine, as root, at niceness 0, the source and the build
-    /// at the same places -- through the program the make variable
-    /// `wrapper` names, which the facility gives: a test of a suite the
-    /// sandbox cannot run as it asks ([`crate::system::SetApart`]).
-    Guest {
-        /// The directory it runs in.
-        directory: String,
-        /// The program and its arguments.
-        command: Vec<String>,
-        /// The make variable the facility's guest runner is given in.
-        wrapper: String,
-    },
     /// A configuring script held to taking every option asked, read from
     /// its own text before it runs ([`super::options::taken`]): for one
     /// that refuses no unknown option.
@@ -358,25 +336,8 @@ pub enum Step {
         /// The switches, as Kconfig spells each.
         lines: Vec<String>,
     },
-    /// A Go build's tests ([`super::system::GoTests`]): `list` run in a
-    /// directory, the packages it prints held to holding each excepted one
-    /// -- the build fails naming one it does not, so that no exception
-    /// outlives its package -- and `test` run there with every other one
-    /// after it, so that a package the release adds is tested by itself.
-    /// Where none is left, the build fails rather than run `test` alone,
-    /// which would test the directory's own package.
-    GoTests {
-        /// The directory both run in.
-        directory: String,
-        /// `go list` of the pattern, with the build's tags.
-        list: Vec<String>,
-        /// `go test`, with the build's tags, before the packages.
-        test: Vec<String>,
-        /// The import paths of the packages not tested.
-        except: Vec<String>,
-    },
     /// A file written with these lines: a build's own file of make
-    /// variables, a check's list of the tests it sets apart, a probe.
+    /// variables, a probe.
     Write {
         /// The file.
         path: String,
@@ -432,19 +393,6 @@ impl fmt::Display for Step {
                 symbols,
                 asked,
             } => write_hold(formatter, record, *format, log.as_ref(), symbols, asked),
-            Self::Guest {
-                directory,
-                command,
-                wrapper,
-            } => {
-                let words: Vec<String> = command.iter().map(|word| quoted(word)).collect();
-                write!(
-                    formatter,
-                    "run in {directory}, what it starts in a guest as root at niceness 0 \
-                     ({wrapper}= the facility's runner): {}",
-                    words.join(" ")
-                )
-            }
             Self::Accepts { script, options } => {
                 write!(formatter, "hold {script} to taking every option asked:")?;
                 for option in options {
@@ -477,12 +425,6 @@ impl fmt::Display for Step {
                 }
                 Ok(())
             }
-            Self::GoTests {
-                directory,
-                list,
-                test,
-                except,
-            } => write_go_tests(formatter, directory, list, test, except),
             Self::Write { path, lines } => {
                 write!(formatter, "write {path}:")?;
                 for line in lines {
@@ -533,40 +475,11 @@ fn write_hold(
     Ok(())
 }
 
-/// Writes a [`Step::GoTests`] as a plan prints it: `test` run in
-/// `directory` with each package `list` prints, held to printing each of
-/// `except`, which follow a line each. Returns what the formatter returns.
-fn write_go_tests(
-    formatter: &mut fmt::Formatter<'_>,
-    directory: &str,
-    list: &[String],
-    test: &[String],
-    except: &[String],
-) -> Result<(), fmt::Error> {
-    let list: Vec<String> = list.iter().map(|word| quoted(word)).collect();
-    let test: Vec<String> = test.iter().map(|word| quoted(word)).collect();
-    let each = format!(
-        "test in {directory}: {} with each package {} prints",
-        test.join(" "),
-        list.join(" ")
-    );
-    formatter.write_str(&each)?;
-    if !except.is_empty() {
-        let held = ", held to print each of these, which it leaves out:";
-        formatter.write_str(held)?;
-    }
-    for package in except {
-        write!(formatter, "\n    {package}")?;
-    }
-    Ok(())
-}
-
 impl Plan {
     /// The plan's build, printed: every variable, every step, every output
     /// as its build installs it ([`Outputs::built`]: not its part, owner or
     /// licence, which no build reads) and where its effective switches are
-    /// read from, never its check -- what a recipe's key holds of it
-    /// ([`super::key`]).
+    /// read from -- what a recipe's key holds of it ([`super::key`]).
     #[must_use]
     pub fn build_text(&self) -> String {
         let mut text = String::new();
@@ -580,17 +493,6 @@ impl Plan {
             let _ = writeln!(text, "output {output}");
         }
         let _ = writeln!(text, "{}", Effective(self.effective.as_ref()));
-        text
-    }
-
-    /// The plan's check, printed: a step a line -- what the key of a
-    /// check holds of it ([`super::key::Keyed::check`]).
-    #[must_use]
-    pub fn check_text(&self) -> String {
-        let mut text = String::new();
-        for step in &self.check {
-            let _ = writeln!(text, "{step}");
-        }
         text
     }
 }
@@ -613,8 +515,8 @@ impl fmt::Display for Effective<'_> {
 
 impl fmt::Display for Plan {
     /// Every variable, every step, every output with its part, owner and
-    /// licence ([`Outputs::lines`]), where its effective switches are read
-    /// from, and then its check, a step a line, where it has one.
+    /// licence ([`Outputs::lines`]), and where its effective switches are
+    /// read from.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         for (name, value) in &self.environment {
             writeln!(formatter, "environment {name}={value}")?;
@@ -625,11 +527,7 @@ impl fmt::Display for Plan {
         for output in &self.outputs.lines() {
             writeln!(formatter, "output {output}")?;
         }
-        writeln!(formatter, "{}", Effective(self.effective.as_ref()))?;
-        for step in &self.check {
-            writeln!(formatter, "check: {step}")?;
-        }
-        Ok(())
+        writeln!(formatter, "{}", Effective(self.effective.as_ref()))
     }
 }
 
@@ -757,7 +655,7 @@ impl Placement<'_> {
     };
 
     /// Whether what it builds goes into [`DESTINATION`]: what a recipe's
-    /// outputs declare, and where its check runs.
+    /// outputs declare.
     fn shipped(&self) -> bool {
         self.destination == Some(DESTINATION)
     }
@@ -862,7 +760,6 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         } else {
             Outputs::default()
         },
-        check: checked_in(&recipe.build).map_or_else(Vec::new, |directory| given.check(&directory)),
         effective: given.record,
     }
 }
@@ -951,22 +848,6 @@ fn searched(line: &Line, places: &[String]) -> Vec<(String, String)> {
     environment
 }
 
-/// Where a build of `build`'s kind runs its release's tests: where it was
-/// built -- its source for the kinds that build in it, its build directory
-/// for those that build apart, the crate's directory for cargo and the
-/// main module's for Go; none for the kernel's headers, of which nothing
-/// is compiled.
-fn checked_in(build: &Build) -> Option<String> {
-    match build {
-        Build::Autotools(autotools) => Some(configured_in(autotools).to_owned()),
-        Build::Meson(_) | Build::Cmake(_) => Some(BUILD.to_owned()),
-        Build::Cargo(cargo) => Some(within(Some(cargo.directory()))),
-        Build::Go(go) => Some(within(go.directory())),
-        Build::Make(_) | Build::Makefile(_) | Build::Kernel(_) => Some(SOURCE.to_owned()),
-        Build::Headers(_) => None,
-    }
-}
-
 /// The line's compile line for a C recipe, `applied` its profile as the
 /// recipe takes it: the compile and link variables -- the link line
 /// followed by the root's where the placement names one -- and `CMake`'s
@@ -1030,74 +911,6 @@ struct Given<'a> {
 }
 
 impl Given<'_> {
-    /// The recipe's check, run in `directory`; none where it declares none,
-    /// or where the build places nothing into the destination (a pass of
-    /// the toolchain for its tools or its sysroot).
-    fn check(&self, directory: &str) -> Vec<Step> {
-        if !self.placement.shipped() {
-            return Vec::new();
-        }
-        match (&self.recipe.check, &self.recipe.build) {
-            (Check::Command(command, apart), _) => commanded(directory, command, apart.as_ref()),
-            (
-                Check::Targets {
-                    directory: checked,
-                    targets,
-                },
-                Build::Makefile(makefile),
-            ) => vec![Step::Run {
-                directory: directory.to_owned(),
-                // In a directory of its own, the check's Makefile is
-                // another, which may read a directory variable's name as
-                // something else (lz4's `tests/Makefile`: `LIBDIR :=
-                // ../lib`, its library's sources): it is given the compiler
-                // and the switches, the build's variables, alone.
-                command: match checked {
-                    Some(checked) => make_line(self, Some(checked), &[], words(targets)),
-                    None => make_line(
-                        self,
-                        makefile.directory(),
-                        makefile.directories(),
-                        words(targets),
-                    ),
-                },
-            }],
-            (Check::Go(tests), _) => vec![self.go_tests(directory, tests)],
-            // A check by targets of another kind is refused as the recipe
-            // is read (`Contradiction::CheckTargets`).
-            (Check::Targets { .. } | Check::None(_), _) => Vec::new(),
-        }
-    }
-
-    /// A Go build's tests, run in `directory`: built as the programs are,
-    /// with the profile's flags and the build's tags, so that what is tested
-    /// is what is built; the packages are listed with the tags, which alone
-    /// choose their files.
-    fn go_tests(&self, directory: &str, tests: &GoTests) -> Step {
-        let tags = go_tags(&self.recipe.build);
-        let mut list = vec!["go".to_owned(), "list".to_owned()];
-        list.extend(tags.clone());
-        list.push(tests.packages.to_string());
-        let mut test = vec!["go".to_owned(), "test".to_owned()];
-        test.extend(
-            self.applied
-                .iter()
-                .filter(|(phase, _)| *phase == Phase::Go)
-                .map(|(_, setting)| setting.clone()),
-        );
-        test.extend(tags);
-        Step::GoTests {
-            directory: directory.to_owned(),
-            list,
-            test,
-            except: tests
-                .except
-                .iter()
-                .map(|exception| exception.package.to_string())
-                .collect(),
-        }
-    }
-
     /// The step that holds the build's record to every switch the recipe
     /// asks -- its own where they are passed, and the placement's after
     /// them; none where nothing reads its record ([`Build::read`]).
@@ -1245,36 +1058,6 @@ fn configured(given: &Given<'_>, autotools: &Autotools) -> Vec<Step> {
         Some("install"),
         given.destdir(),
     ));
-    steps
-}
-
-/// A check by its command, run in `directory`: the tests it sets apart
-/// first, each alone in a guest; then the file that leaves them out of the
-/// suite is written, and the suite runs.
-fn commanded(directory: &str, command: &[Word], apart: Option<&SetApart>) -> Vec<Step> {
-    let mut steps = Vec::new();
-    if let Some(apart) = apart {
-        for each in &apart.tests {
-            let mut run: Vec<String> = apart.run.iter().map(ToString::to_string).collect();
-            run.push(format!("{}={}", apart.named, each.test));
-            steps.push(Step::Guest {
-                directory: directory.to_owned(),
-                command: run,
-                wrapper: apart.wrapper.to_string(),
-            });
-        }
-        let names: Vec<&str> = (apart.tests.iter())
-            .filter_map(|each| each.test.as_str().rsplit('/').next())
-            .collect();
-        steps.push(Step::Write {
-            path: format!("{directory}/{}", apart.file),
-            lines: vec![format!("{} += {}", apart.variable, names.join(" "))],
-        });
-    }
-    steps.push(Step::Run {
-        directory: directory.to_owned(),
-        command: command.iter().map(ToString::to_string).collect(),
-    });
     steps
 }
 
@@ -1735,7 +1518,7 @@ fn go_tags(build: &Build) -> Option<String> {
 
 /// Each program built, with the profile's flags, the build tags and the
 /// strings the link sets, into the release's `bin`; Go's record of each
-/// captured and held; the check.
+/// captured and held.
 fn go_steps(given: &Given<'_>, go: &super::system::Go) -> Vec<Step> {
     let directory = within(go.directory());
     let switches = given.recipe.build.switches();

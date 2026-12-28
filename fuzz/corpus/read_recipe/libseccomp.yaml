@@ -21,11 +21,6 @@
 # generated and the build did not run gperf (evidence). gperf belongs in
 # the line's toolchain (M24.5); the evidence build used GNU gperf 3.3,
 # signature verified, built into the scratch directory.
-# Check: `make check` runs the release's regression suite in C mode
-# (tests/regression); with every type named (below) the live tests too,
-# unprivileged: 8027 passed, 0 failed, 35 skipped ("architecture
-# difference"). The bpf-valgrind tests need valgrind on the build host
-# (else they are skipped): a check-time host tool, like gperf.
 name: libseccomp
 version: 2.6.2
 tag: v2.6.2
@@ -61,9 +56,6 @@ build:
         reason: {row: M24.18}
         checked: whether to build static libraries
         records: "no"
-# The regression suite skips its live tests (real filters loaded into the
-# test process) unless a test type is named (tests/regression:895-902,
-# 1188); naming every type the release has runs them all.
 profile:
   # Tuning row (M24.55): basebuildplan section 5.2 names no measurement
   # for it.
@@ -73,8 +65,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure:4148,4154"]
-check:
-  command: [make, check, "LIBSECCOMP_TSTCFG_TYPE=basic,bpf-sim,bpf-sim-fuzz,bpf-valgrind,live"]
 outputs:
   runtime:
     - file: /usr/lib/libseccomp.so.2.6.2

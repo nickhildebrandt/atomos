@@ -67,7 +67,6 @@ Enabled features:
     ssl-trace
     static-engine
     stdio
-    tests
     thread-pool
     threads
     tls
@@ -137,6 +136,7 @@ Disabled features:
     sm4                    [option]               OPENSSL_NO_SM4 (skip crypto/sm4)
     srp                    [option]               OPENSSL_NO_SRP (skip crypto/srp)
     sslkeylog              [default]              OPENSSL_NO_SSLKEYLOG
+    tests                  [option]               OPENSSL_NO_TESTS
     tfo                    [default]              OPENSSL_NO_TFO
     trace                  [default]              OPENSSL_NO_TRACE
     ubsan                  [default]              OPENSSL_NO_UBSAN

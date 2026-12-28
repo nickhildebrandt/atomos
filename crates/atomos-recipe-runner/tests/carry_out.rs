@@ -504,8 +504,7 @@ fn the_first_failed_step_ends_the_build() {
 /// Requirement: the steps carried out in Rust do as the plan says -- a
 /// file made empty where the release has none and refused where it has
 /// one, a file written with its lines, a file installed with its mode, a
-/// link made -- and a mode that is none, or a guest's step, is refused
-/// (roadmap M24.4; D-20261225-0414-8: no check runs in a build).
+/// link made -- and a mode that is none is refused (roadmap M24.4).
 /// Technique: equivalence partitioning, each kind of step once taken and
 /// once refused where it refuses. Oracle: the file system, and the cause.
 #[test]
@@ -549,7 +548,7 @@ fn the_runners_own_steps_do_as_the_plan_says() {
         PathBuf::from("tool")
     );
 
-    let refused: [Refusing; 5] = [
+    let refused: [Refusing; 3] = [
         (
             Step::Create {
                 path: "/source/ChangeLog".to_owned(),
@@ -571,23 +570,6 @@ fn the_runners_own_steps_do_as_the_plan_says() {
                 mode: "rwx".to_owned(),
             },
             |cause| matches!(cause, Cause::Mode(_)),
-        ),
-        (
-            Step::Guest {
-                directory: "/build".to_owned(),
-                command: words(&["make", "check"]),
-                wrapper: "LOG_COMPILER".to_owned(),
-            },
-            |cause| matches!(cause, Cause::Guest),
-        ),
-        (
-            Step::GoTests {
-                directory: "/source".to_owned(),
-                list: words(&["go", "list", "./..."]),
-                test: words(&["go", "test"]),
-                except: Vec::new(),
-            },
-            |cause| matches!(cause, Cause::GoTests),
         ),
     ];
     for (step, expected) in refused {
