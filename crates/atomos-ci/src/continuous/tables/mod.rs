@@ -36,6 +36,7 @@ pub mod sanitizers;
 pub mod survivors;
 
 use std::fmt;
+use std::time::SystemTime;
 
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime};
@@ -145,22 +146,27 @@ fn time(text: &str, line: usize) -> Result<Second, Misread> {
     })
 }
 
-/// How a [`Second`] is written and read: `YYYY-MM-DDTHH:MM:SSZ`.
-const SECOND: &str = "%Y-%m-%dT%H:%M:%SZ";
-
 /// A second of UTC: an instant to the whole second, the one precision a
 /// time of the tables and of the campaigns' record holds
-/// ([`super::campaigns`]), written `YYYY-MM-DDTHH:MM:SSZ` and read only as
-/// it is written -- a fraction, an offset or another of ISO 8601's forms is
-/// refused, never rounded. A time that comes finer, cargo-mutants' end of a
-/// run or the clock's, becomes a second where it enters
+/// ([`super::campaigns`]), and of the CI's other records of when a thing
+/// happened -- a hardware run's end in its machine's trend, a release
+/// build's start and end in its provenance. Written as jiff writes an
+/// instant to the second, RFC 3339's `YYYY-MM-DDTHH:MM:SSZ`, and read only
+/// as it is written -- a fraction, an offset or another of ISO 8601's forms
+/// is refused, never rounded. A time that comes finer, cargo-mutants' end
+/// of a run or the clock's, becomes a second where it enters
 /// ([`Second::containing`]), so that a row holds what its line says and
 /// reads back as itself. Its years are jiff's, -9999 to 9999; one before
-/// 0000, which no table holds, is written and read with its sign
-/// (`-001-06-01T00:00:00Z`), the one exception REQ-CI-6082 and docs/ci.md
+/// 0000, which no table holds and RFC 3339 has no form for, is written and
+/// read as jiff writes it, with its sign and six digits
+/// (`-000001-06-01T00:00:00Z`), the one exception REQ-CI-6082 and docs/ci.md
 /// name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Second(Timestamp);
+
+/// The first moment RFC 3339 writes, the year 0000's first: four digits of
+/// a year write none before it.
+const FIRST_OF_RFC_3339: DateTime = jiff::civil::date(0, 1, 1).at(0, 0, 0, 0);
 
 impl Second {
     /// The second `instant` falls in: its fraction dropped, toward the
@@ -174,12 +180,42 @@ impl Second {
         Self(Timestamp::from_second(whole).unwrap_or(Timestamp::MIN))
     }
 
+    /// The second the system's clock is in now ([`Second::of_clock`]).
+    #[must_use]
+    pub fn now() -> Self {
+        Self::of_clock(SystemTime::now())
+    }
+
+    /// The second a reading `clock` of the system's clock falls in, held
+    /// within the seconds RFC 3339 writes, from 0000-01-01T00:00:00Z to
+    /// jiff's last instant, 9999-12-30T22:00:00Z: a reading before the first
+    /// is held at the first, and one after the last at the last. So a record
+    /// of when a thing happened -- a release's provenance, a hardware run's
+    /// end, a campaign's -- is written in RFC 3339's four digits of a year
+    /// whatever the clock says, never the panic jiff's own `Timestamp::now`
+    /// answers a clock beyond its instants with.
+    #[must_use]
+    pub fn of_clock(clock: SystemTime) -> Self {
+        // The year 0000 is one of jiff's instants: the fallback is never taken.
+        let first = Offset::UTC
+            .to_timestamp(FIRST_OF_RFC_3339)
+            .unwrap_or(Timestamp::MIN);
+        let beyond = if clock < SystemTime::UNIX_EPOCH {
+            first
+        } else {
+            Timestamp::MAX
+        };
+        let instant = Timestamp::try_from(clock).unwrap_or(beyond);
+        Self::containing(instant.clamp(first, Timestamp::MAX))
+    }
+
     /// The second `text` is, where it is written as a second is written
-    /// and in no other spelling; or none.
+    /// and in no other spelling; or none. Read by jiff's reader of an
+    /// instant, the writer's own grammar, and held to the very text the
+    /// writer writes of what it read.
     #[must_use]
     pub fn read(text: &str) -> Option<Self> {
-        let civil = DateTime::strptime(SECOND, text).ok()?;
-        let second = Self::containing(Offset::UTC.to_timestamp(civil).ok()?);
+        let second = Self::containing(text.parse().ok()?);
         (second.to_string() == text).then_some(second)
     }
 
@@ -192,7 +228,8 @@ impl Second {
 
 impl fmt::Display for Second {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.0.strftime(SECOND), formatter)
+        // jiff's instant to the precision of a second: no fraction.
+        write!(formatter, "{:.0}", self.0)
     }
 }
 
@@ -211,6 +248,8 @@ fn revision(text: &str, line: usize) -> Result<String, Misread> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::SystemTime;
+
     use jiff::Timestamp;
     use proptest::prelude::*;
 
@@ -361,7 +400,7 @@ mod tests {
         assert_eq!(second("1969-12-31T23:59:59.5Z"), "1969-12-31T23:59:59Z");
         let first = Second::containing(Timestamp::MIN);
         assert_eq!(first.instant(), Timestamp::MIN);
-        assert_eq!(first.to_string(), "-9999-01-02T01:59:59Z");
+        assert_eq!(first.to_string(), "-009999-01-02T01:59:59Z");
         assert_eq!(Second::read(&first.to_string()), Some(first));
         let last = Second::containing(Timestamp::MAX);
         assert_eq!(last.to_string(), "9999-12-30T22:00:00Z");
@@ -372,21 +411,126 @@ mod tests {
     /// Verifies: REQ-CI-6082. Technique: boundary. Oracle: specification.
     /// A year before 0000, the one exception the requirement names, is
     /// written and read with its sign as jiff writes it -- a time and a day
-    /// in the year 1 BCE, the time's year four characters wide with its
-    /// sign -- and nothing else of it reads: neither four digits after the
-    /// sign nor the time in the day's expanded spelling.
+    /// in the year 1 BCE, each year six digits wide after its sign -- and
+    /// nothing else of it reads: neither three nor four digits after the
+    /// sign.
     #[test]
     fn a_year_before_0000_is_written_and_read_with_its_sign() {
-        let second = time("-001-06-01T00:00:00Z", 1).expect("a signed year");
-        assert_eq!(second.to_string(), "-001-06-01T00:00:00Z");
+        let second = time("-000001-06-01T00:00:00Z", 1).expect("a signed year");
+        assert_eq!(second.to_string(), "-000001-06-01T00:00:00Z");
         assert_eq!(second.instant(), at("-000001-06-01T00:00:00Z"));
+        assert!(time("-001-06-01T00:00:00Z", 1).is_err());
         assert!(time("-0001-06-01T00:00:00Z", 1).is_err());
-        assert!(time("-000001-06-01T00:00:00Z", 1).is_err());
         assert_eq!(
             day("-000001-06-01", 1).expect("a signed year").to_string(),
             "-000001-06-01"
         );
         assert!(day("-0001-06-01", 1).is_err());
+    }
+
+    /// The first second of the year 0, the first four digits of a year
+    /// write.
+    const FIRST: i64 = -62_167_219_200;
+
+    /// The last second a [`Timestamp`] holds: 9999-12-30T22:00:00Z.
+    const LAST: i64 = 253_402_207_200;
+
+    /// The second `seconds` after the epoch.
+    fn second_at(seconds: i64) -> Second {
+        Second::containing(Timestamp::from_second(seconds).expect("a moment jiff holds"))
+    }
+
+    /// The seconds since 1970 RFC 3339's text `text` names in UTC, read by
+    /// jiff's parser of RFC 3339 (its Temporal grammar, of which RFC 3339
+    /// is a part) into its date, its time and its offset and counted from
+    /// the civil epoch -- not through the instant the writer writes; none
+    /// for a text it refuses, or one whose offset is not `Z`.
+    fn rfc_3339(text: &str) -> Option<i64> {
+        let pieces = jiff::fmt::temporal::Pieces::parse(text).ok()?;
+        if !matches!(
+            pieces.offset(),
+            Some(jiff::fmt::temporal::PiecesOffset::Zulu)
+        ) {
+            return None;
+        }
+        let civil = pieces.date().to_datetime(pieces.time()?);
+        let epoch = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
+        Some(civil.duration_since(epoch).as_secs())
+    }
+
+    /// Verifies: REQ-CI-6090. Technique: boundary. Oracle: specification
+    /// (RFC 3339's years, 0000 to 9999, of which jiff's instants hold all
+    /// but the last day's last hours; the clock's epoch). A reading of the
+    /// clock is the second it is in; one beyond jiff's instants on either
+    /// side, and one of jiff's before the year 0000, is held at the nearer
+    /// end RFC 3339 writes; and the clock read now is a second between the
+    /// readings around it.
+    #[test]
+    fn a_clock_is_held_within_the_seconds_rfc_3339_writes() {
+        let epoch = SystemTime::UNIX_EPOCH;
+        let far = std::time::Duration::MAX / 4;
+        let held = |clock: SystemTime| Second::of_clock(clock).to_string();
+        let clock = |instant: Timestamp| SystemTime::try_from(instant).expect("a clock's reading");
+        assert_eq!(held(epoch), "1970-01-01T00:00:00Z");
+        assert_eq!(
+            held(epoch.checked_add(far).expect("a clock far ahead")),
+            "9999-12-30T22:00:00Z"
+        );
+        assert_eq!(
+            held(epoch.checked_sub(far).expect("a clock far behind")),
+            "0000-01-01T00:00:00Z"
+        );
+        assert_eq!(held(clock(Timestamp::MIN)), "0000-01-01T00:00:00Z");
+        let first = at("0000-01-01T00:00:00Z");
+        assert_eq!(held(clock(first)), "0000-01-01T00:00:00Z");
+        assert_eq!(
+            held(clock(first - jiff::SignedDuration::from_nanos(1))),
+            "0000-01-01T00:00:00Z"
+        );
+        assert_eq!(held(clock(Timestamp::MAX)), "9999-12-30T22:00:00Z");
+        let before = Second::containing(Timestamp::now());
+        let now = Second::now();
+        let after = Second::containing(Timestamp::now());
+        assert!(before <= now && now <= after, "{now}");
+    }
+
+    /// Verifies: REQ-CI-6090. Technique: boundary. Oracle: specification
+    /// (RFC 3339's form, which writes four digits of a year and a second
+    /// without its fraction where none is asked; POSIX time: the epoch, the
+    /// leap days of the rules of 4 and 400 and the day a century's rule of
+    /// 100 ends February on, the last second a signed 32-bit count holds
+    /// and the one after, the turn of a year, the first second four digits
+    /// of a year write, and the last second a `Timestamp` holds; `date -u
+    /// -d @<seconds>`). What the hardware trend and a release's provenance
+    /// write.
+    #[test]
+    fn the_calendar_s_edges_are_written_as_rfc_3339_names_them() {
+        for (seconds, text) in [
+            (FIRST, "0000-01-01T00:00:00Z"),
+            (0, "1970-01-01T00:00:00Z"),
+            (951_782_400, "2000-02-29T00:00:00Z"),
+            (951_868_799, "2000-02-29T23:59:59Z"),
+            (1_709_208_000, "2024-02-29T12:00:00Z"),
+            (1_797_914_383, "2026-12-22T04:39:43Z"),
+            (1_798_761_599, "2026-12-31T23:59:59Z"),
+            (1_798_761_600, "2027-01-01T00:00:00Z"),
+            (2_147_483_647, "2038-01-19T03:14:07Z"),
+            (2_147_483_648, "2038-01-19T03:14:08Z"),
+            (4_107_542_399, "2100-02-28T23:59:59Z"),
+            (4_107_542_400, "2100-03-01T00:00:00Z"),
+            (LAST, "9999-12-30T22:00:00Z"),
+        ] {
+            assert_eq!(second_at(seconds).to_string(), text, "{seconds}");
+            assert_eq!(rfc_3339(text), Some(seconds), "{text}");
+        }
+        // A second is written whole, its fraction left out.
+        assert_eq!(
+            Second::containing(Timestamp::new(0, 999_999_999).expect("a moment")).to_string(),
+            "1970-01-01T00:00:00Z"
+        );
+        assert_eq!(Timestamp::MAX.as_second(), LAST);
+        // The oracle reads UTC alone.
+        assert_eq!(rfc_3339("1970-01-01T01:00:00+01:00"), None);
     }
 
     proptest! {
@@ -489,6 +633,22 @@ mod tests {
                 day(&text, 1).map(|read| read.to_string()).ok(),
                 spelt_as_written.then(|| text.clone())
             );
+        }
+
+        /// Verifies: REQ-CI-6090. Technique: property, metamorphic. Oracle:
+        /// specification (RFC 3339: the text written is read by jiff's
+        /// parser of RFC 3339 as the very second, counted from the civil
+        /// epoch, over every second from the year 0 to the last a
+        /// `Timestamp` holds; each in the one width, its seconds the
+        /// instant's) and relation (the next second, the same day's next or
+        /// the next day's first, is written after it).
+        #[test]
+        fn every_second_written_is_read_by_rfc_3339_as_itself(seconds in FIRST..LAST) {
+            let written = second_at(seconds).to_string();
+            prop_assert_eq!(written.len(), 20);
+            prop_assert_eq!(&written[17..19], format!("{:02}", seconds.rem_euclid(60)));
+            prop_assert_eq!(rfc_3339(&written), Some(seconds));
+            prop_assert!(written < second_at(seconds + 1).to_string());
         }
     }
 }

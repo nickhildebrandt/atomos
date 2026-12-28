@@ -202,7 +202,8 @@ pub fn read(said: &str) -> Result<Record, Error> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Row {
-    /// When the run ended, in UTC, as RFC 3339 writes it.
+    /// When the run ended: the CI's one whole second of UTC
+    /// ([`crate::continuous::tables::Second`]), as RFC 3339 writes it.
     pub time: String,
     /// The machine, as SSH reaches it.
     pub machine: String,
@@ -415,15 +416,6 @@ pub fn trend(state_home: &Path, host: &str) -> PathBuf {
     machine_state(state_home, host).join("trend.jsonl")
 }
 
-/// `moment` in UTC to its second, as RFC 3339 writes it:
-/// `2026-12-22T05:48:06Z`, by jiff, the workspace's one calendar (decision
-/// 0107). A [`jiff::Timestamp`] ends on 9999-12-30, so that no moment past
-/// the last year RFC 3339's four digits write can be handed in.
-#[must_use]
-pub fn utc(moment: jiff::Timestamp) -> String {
-    moment.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -432,7 +424,7 @@ mod tests {
 
     use super::{
         Drawn, Error, Record, Row, UNKNOWN, Unit, Verdict, append, drawn, judged, read, renderer,
-        trend, utc,
+        trend,
     };
 
     /// The records the harness wrote on the test laptop, one of each verdict, a
@@ -688,7 +680,7 @@ mod tests {
 
     fn row() -> Row {
         Row {
-            time: utc(at(1_797_914_383)),
+            time: "2026-12-22T04:39:43Z".to_owned(),
             machine: "root@192.0.2.7".to_owned(),
             boot: "0f6e0c1a-2b3c-4d5e-8f90-a1b2c3d4e5f6".to_owned(),
             image: Some("5ad98194".to_owned()),
@@ -752,92 +744,8 @@ mod tests {
         assert_eq!(of(None, None), None);
     }
 
-    /// The first second of the year 0, the first four digits of a year
-    /// write.
-    const FIRST: i64 = -62_167_219_200;
-
-    /// The last second a [`jiff::Timestamp`] holds: 9999-12-30T22:00:00Z.
-    const LAST: i64 = 253_402_207_200;
-
-    /// The moment `seconds` after the epoch.
-    fn at(seconds: i64) -> jiff::Timestamp {
-        jiff::Timestamp::from_second(seconds).expect("a moment jiff holds")
-    }
-
-    /// The seconds since 1970 RFC 3339's text `text` names in UTC, read by
-    /// jiff's parser of RFC 3339 (its Temporal grammar, of which RFC 3339
-    /// is a part) into its date, its time and its offset; none for a text
-    /// it refuses, or one whose offset is not `Z`.
-    fn rfc_3339(text: &str) -> Option<i64> {
-        let pieces = jiff::fmt::temporal::Pieces::parse(text).ok()?;
-        if !matches!(
-            pieces.offset(),
-            Some(jiff::fmt::temporal::PiecesOffset::Zulu)
-        ) {
-            return None;
-        }
-        let civil = pieces.date().to_datetime(pieces.time()?);
-        let epoch = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
-        Some(civil.duration_since(epoch).as_secs())
-    }
-
-    #[test]
-    fn a_time_is_written_as_rfc_3339_writes_it_in_utc() {
-        assert_eq!(utc(at(0)), "1970-01-01T00:00:00Z");
-        assert_eq!(utc(at(951_782_400)), "2000-02-29T00:00:00Z");
-        assert_eq!(utc(at(1_797_914_383)), "2026-12-22T04:39:43Z");
-        assert_eq!(utc(at(4_107_542_399)), "2100-02-28T23:59:59Z");
-    }
-
-    /// Verifies: REQ-CI-6090. Technique: boundary. Oracle: specification
-    /// (RFC 3339's form, which writes four digits of a year and a second
-    /// without its fraction where none is asked; POSIX time: the epoch, the
-    /// last second a signed 32-bit count holds and the one after, the
-    /// proleptic Gregorian calendar's leap day of a year divisible by 400,
-    /// the first second four digits of a year write, and the last second a
-    /// `Timestamp` holds).
-    #[test]
-    fn the_calendar_s_edges_are_written_as_rfc_3339_names_them() {
-        for (seconds, text) in [
-            (FIRST, "0000-01-01T00:00:00Z"),
-            (0, "1970-01-01T00:00:00Z"),
-            (951_868_799, "2000-02-29T23:59:59Z"),
-            (2_147_483_647, "2038-01-19T03:14:07Z"),
-            (2_147_483_648, "2038-01-19T03:14:08Z"),
-            (LAST, "9999-12-30T22:00:00Z"),
-        ] {
-            assert_eq!(utc(at(seconds)), text, "{seconds}");
-            assert_eq!(rfc_3339(text), Some(seconds), "{text}");
-        }
-        // A second is written whole, its fraction left out.
-        assert_eq!(
-            utc(jiff::Timestamp::new(0, 999_999_999).expect("a moment")),
-            "1970-01-01T00:00:00Z"
-        );
-        assert_eq!(jiff::Timestamp::MAX.as_second(), LAST);
-        // The oracle reads UTC alone.
-        assert_eq!(rfc_3339("1970-01-01T01:00:00+01:00"), None);
-    }
-
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        #[test]
-        fn a_time_written_has_its_form_and_its_seconds(seconds in FIRST..=LAST) {
-            let written = utc(at(seconds));
-            prop_assert_eq!(written.len(), 20);
-            prop_assert!(written.ends_with('Z'));
-            prop_assert_eq!(&written[17..19], format!("{:02}", seconds.rem_euclid(60)));
-        }
-
-        /// Verifies: REQ-CI-6090. Technique: property. Oracle:
-        /// specification (RFC 3339: the text written is read by jiff's
-        /// parser of RFC 3339 as the very second, over every second from
-        /// the year 0 to the last a `Timestamp` holds).
-        #[test]
-        fn every_time_written_is_read_by_rfc_3339_as_its_second(seconds in FIRST..=LAST) {
-            prop_assert_eq!(rfc_3339(&utc(at(seconds))), Some(seconds));
-        }
-
         #[test]
         fn a_record_read_from_any_text_was_written_in_its_last_line(text in "[\\PC\n]{0,200}") {
             if let Ok(record) = read(&text) {

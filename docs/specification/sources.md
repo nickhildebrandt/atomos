@@ -1120,6 +1120,7 @@ entered by the block that adds it.
 | M0.548 | - | in force | REQ-CI-509 |
 | M0.552 | - | in force | owed: CI |
 | M0.577 | - | in force | REQ-CI-6144 |
+| M0.578 | - | in force | REQ-FORMAT-278 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |
 | M1.3 | 2026-12-22 | in force | none: writing rules into CONTRIBUTING, bookkeeping |

@@ -525,7 +525,7 @@ fn file_header(
     // records': it stands over a time record's.
     let [record_modified, created, accessed] = extras.times;
     let modified = match unix_time {
-        Some(seconds) => Time::from_unix(i64::from(seconds), 0, true),
+        Some(seconds) => Time::from_unix(i64::from(seconds), 0),
         None => record_modified,
     };
     let default_kind = if directory {
@@ -748,7 +748,7 @@ fn times(mut record: Fields<'_>, extras: &mut Extras) -> Result<(), Error> {
                 // UNIX seconds of four bytes: within i64.
                 i64::try_from(value)
                     .ok()
-                    .and_then(|seconds| Time::from_unix(seconds, nanosecond, true))
+                    .and_then(|seconds| Time::from_unix(seconds, nanosecond))
             } else {
                 Time::from_filetime(value)
             };
@@ -1070,8 +1070,8 @@ mod tests {
         );
         // The header's time stands over the record's, as libarchive sets
         // it after the records.
-        assert_eq!(entry.modified, Time::from_unix(1_000_000_000, 0, true));
-        assert_eq!(entry.created, Time::from_unix(1_700_000_000, 123, true));
+        assert_eq!(entry.modified, Time::from_unix(1_000_000_000, 0));
+        assert_eq!(entry.created, Time::from_unix(1_700_000_000, 123));
         assert_eq!(entry.accessed, None);
         assert_eq!((entry.attributes, entry.system), (0x81a4, System::Unix));
         assert_eq!((entry.method, entry.dictionary), (Method::Normal, 0x8_0000));
