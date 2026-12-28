@@ -110,6 +110,9 @@ pub enum Claim {
     /// Each app of the kit, alone in the person's session on the GPU,
     /// holds no more memory than its budget.
     AppMemory,
+    /// What the kernel's delay accounting costs its scheduler: a hand-over
+    /// between two threads timed with it off and on.
+    DelayAccounting,
 }
 
 impl Claim {
@@ -139,6 +142,7 @@ impl Claim {
         Self::IdleBlanked,
         Self::AttackSurface,
         Self::AppMemory,
+        Self::DelayAccounting,
     ];
 
     /// The word the claim is asked by.
@@ -169,6 +173,7 @@ impl Claim {
             Self::IdleBlanked => "idle-blanked",
             Self::AttackSurface => "attack-surface",
             Self::AppMemory => "app-memory",
+            Self::DelayAccounting => "delay-accounting",
         }
     }
 }
@@ -201,6 +206,7 @@ impl Claim {
             Self::Rollback => &["tries-done"],
             Self::AttackSurface => &["person-processes"],
             Self::AppMemory => &["pss-largest"],
+            Self::DelayAccounting => &["hand-over-cost-per-mille"],
         }
     }
 }
@@ -225,7 +231,8 @@ impl FromStr for Claim {
 /// it was not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Settings {
-    /// How many times to repeat what the claim does: sleep cycles.
+    /// How many times to repeat what the claim does: sleep cycles, or
+    /// `delay-accounting`'s rounds a setting.
     pub cycles: Option<u32>,
     /// How long to measure, in seconds: a sleep, an idle or a load.
     pub seconds: Option<u32>,
