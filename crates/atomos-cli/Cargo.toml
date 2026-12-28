@@ -20,7 +20,7 @@ kind = "own"
 
 # The Debian package a release is (decision 0069), made by cargo-deb through
 # ci/release-package.sh, which writes what is generated -- the copyright file
-# from the lock, the changelog, the manual pages and the completion scripts --
+# from the lock, the changelog and the completion scripts --
 # under target/release/package first. The command line lives in
 # /usr/lib/atomos with the programs it puts into images beside it, where it
 # finds them (Q-042), and /usr/bin/atomos points to it. Those programs are files for
@@ -52,7 +52,6 @@ assets = [
     { dest = "usr/bin/atomos", link_name = "../lib/atomos/atomos" },
     ["target/release/package/copyright", "usr/share/doc/atomos/copyright", "644"],
     ["target/release/package/changelog.Debian.gz", "usr/share/doc/atomos/changelog.Debian.gz", "644"],
-    ["target/release/package/man/*.1.gz", "usr/share/man/man1/", "644"],
     ["target/release/package/atomos.bash", "usr/share/bash-completion/completions/atomos", "644"],
     ["target/release/package/_atomos", "usr/share/zsh/vendor-completions/", "644"],
     ["target/release/package/atomos.fish", "usr/share/fish/vendor_completions.d/", "644"],
@@ -286,14 +285,9 @@ clap = { features = ["derive"], workspace = true }
 # Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
 # parser itself: decision 0023.
 clap_complete = { workspace = true }
-# The manual pages, one a command, from the parser itself as the completion
-# scripts are, with `roff` for the sections it does not write: what
-# `atomos __manual` writes for the Debian package (decision 0071).
-clap_mangen = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
-roff = { workspace = true }
 # `atomos doctor --json`: the answer's envelope, the command's own, around
 # what atomos-hardware says of the machine (decision 0099).
 serde = { features = ["derive"], workspace = true }
