@@ -91,16 +91,16 @@ atomos-image = { workspace = true }
 # expectations are derived as: its definition, a leaf that links none of
 # the loader and reaches nothing of the build.
 atomos-ingress-definition = { workspace = true }
-# An address's prefix and scope, by the one vocabulary every reader of an
-# address shares (decision 0364): the firewall's bogons and martians, a
-# resolver's and a host's refusals.
-atomos-ip-address = { workspace = true }
 # Decision 0152's one arithmetic of the base's floor and the workload's
 # bounds and the slices' names, the one the layers' generator lays at every
 # start: the claims work them out on a machine from its constants, and the
 # build reckons an image's least machine by it (`requirements`), never by a
 # copy (§5d rule 4).
 atomos-init-interface = { workspace = true }
+# An address's prefix and scope, by the one vocabulary every reader of an
+# address shares (decision 0364): the firewall's bogons and martians, a
+# resolver's and a host's refusals.
+atomos-ip-address = { workspace = true }
 # A journal line's severity, by the name a test's `severity` writes and the
 # level the test daemon reads it at: one definition both sides reach (§5d
 # rule 28).
