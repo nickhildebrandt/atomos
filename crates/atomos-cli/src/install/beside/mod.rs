@@ -91,8 +91,8 @@ use atomos_installer::installation::{Image, hardware_held};
 use atomos_output::{Output, Summary};
 
 use super::firmware::{self, SecureBoot};
+use crate::assignment::Assigned;
 use crate::program::Where;
-use crate::reading;
 use kernel::{esp_device, esp_known};
 use starting::{Entry, Starting};
 
@@ -194,19 +194,15 @@ impl Machine {
 /// cannot take or would never start ([`starting::of`]), or nobody there to
 /// confirm.
 pub(super) fn prepared(
-    place: &reading::Place,
+    assigned: Assigned<'_>,
     asked: &Where<'_>,
     (at, files): (&Path, Option<atomos_image::sector::Size>),
     (yes, machine_here): (bool, &Machine),
 ) -> Result<Prepared, Error> {
-    let reading::Place::Machine { project, name, .. } = place else {
-        anyhow::bail!(
-            "{} is no machine of a project: an installation is of a project's machine",
-            place.file().display()
-        );
-    };
-    let settings_at = asked
-        .settings
+    let place = assigned.place();
+    let (project, name) = super::of_a_project(place)?;
+    let settings_at = assigned
+        .settings()
         .context("an installation is of one machine: --settings names its file")?;
     let (selected, machine) = crate::machine::installed(settings_at, name)?;
     let config = project.machine(name)?.config.clone();
@@ -1029,6 +1025,7 @@ pub(crate) mod tests {
         Entry, Files, Ours, Plan, Starting, esp_read_back, finished, installed, prepared,
         slots_read_back, table_read_back, told, written,
     };
+    use crate::assignment::Assigned;
     use crate::program::Where;
     use crate::reading;
     use crate::slot::tests::a_uki_of;
@@ -1169,20 +1166,33 @@ pub(crate) mod tests {
     /// names no disk: confirmed, and ready.
     fn prepared_here(place: &reading::Place, settings: &PathBuf, disk: &Path) -> super::Prepared {
         prepared(
-            place,
-            &asked(settings),
+            assigned(place, settings),
+            &Where::default(),
             (disk, None),
             (true, &no_firmware()),
         )
         .expect("prepared")
     }
 
-    /// What `atomos install --beside` is asked, with `settings`.
-    fn asked(settings: &PathBuf) -> Where<'_> {
-        Where {
-            settings: Some(settings),
-            ..Where::default()
-        }
+    /// What [`prepared`] refuses of `machine` onto the disk that is the file
+    /// `disk`, on a machine whose firmware names no disk, said whole.
+    fn refusal(machine: Assigned<'_>, disk: &Path) -> String {
+        format!(
+            "{:#}",
+            prepared(
+                machine,
+                &Where::default(),
+                (disk, None),
+                (true, &no_firmware())
+            )
+            .expect_err("refused")
+        )
+    }
+
+    /// The machine `place` with its settings `settings`, as `atomos install
+    /// --beside` holds them to it.
+    fn assigned<'a>(place: &'a reading::Place, settings: &'a PathBuf) -> Assigned<'a> {
+        crate::assignment::alone(place, Some(settings)).expect("its settings name it")
     }
 
     /// The ESP of the disk `file` after an installation beside another
@@ -1237,8 +1247,8 @@ pub(crate) mod tests {
         );
         let (uki_at, uki, image, _) = built(directory.path());
         let ready = prepared(
-            &place,
-            &asked(&settings),
+            assigned(&place, &settings),
+            &Where::default(),
             (&disk, Some(large)),
             (true, &no_firmware()),
         )
@@ -2260,13 +2270,8 @@ pub(crate) mod tests {
         );
         let disk = directory.path().join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
-        let refused = |place: &reading::Place, asked: &Where<'_>| {
-            format!(
-                "{:#}",
-                prepared(place, asked, (&disk, None), (true, &no_firmware())).expect_err("refused")
-            )
-        };
-        let pool = refused(&place, &asked(&settings));
+        let refused = |machine: Assigned<'_>| refusal(machine, &disk);
+        let pool = refused(assigned(&place, &settings));
         assert!(
             pool.starts_with("the configuration declares the pool data"),
             "{pool}"
@@ -2275,13 +2280,13 @@ pub(crate) mod tests {
             directory.path(),
             "users:\n  - name: nick\n    service: false\n",
         );
-        let unsettled = refused(&place, &Where::default());
+        let unsettled = refused(Assigned::unbound(&place));
         assert!(
             unsettled.contains("--settings names its file"),
             "{unsettled}"
         );
         let file = reading::Place::File(disk.clone());
-        assert!(refused(&file, &asked(&settings)).contains("is no machine of a project"));
+        assert!(refused(Assigned::unbound(&file)).contains("is no machine of a project"));
         // A backup that is not the table's.
         let opened = std::fs::OpenOptions::new()
             .write(true)
@@ -2290,11 +2295,11 @@ pub(crate) mod tests {
         opened
             .write_all_at(&[0xAB; 512], (SECTORS - 1) * 512)
             .expect("written");
-        let backup = refused(&place, &asked(&settings));
+        let backup = refused(assigned(&place, &settings));
         assert!(backup.contains("does not agree with it"), "{backup}");
         // No table at all, and a disk too small.
         opened.write_all_at(&[0; 1024], 0).expect("written");
-        let none = refused(&place, &asked(&settings));
+        let none = refused(assigned(&place, &settings));
         assert!(none.contains("no GUID partition table"), "{none}");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
         opened.set_len((SECTORS - 8192) * 512).expect("shrunk");
@@ -2315,7 +2320,7 @@ pub(crate) mod tests {
         opened
             .write_all_at(&table.back, (SECTORS - 8192 - 33) * 512)
             .expect("written");
-        let room = refused(&place, &asked(&settings));
+        let room = refused(assigned(&place, &settings));
         assert!(
             room.contains("the slots need 16896 MiB in one piece"),
             "{room}"
@@ -2328,8 +2333,8 @@ pub(crate) mod tests {
         let unwritable = format!(
             "{:#}",
             prepared(
-                &place,
-                &asked(&settings),
+                assigned(&place, &settings),
+                &Where::default(),
                 (&fixed, None),
                 (true, &no_firmware())
             )
@@ -2342,8 +2347,8 @@ pub(crate) mod tests {
         let missing = directory.path().join("missing.raw");
         assert!(
             prepared(
-                &place,
-                &asked(&settings),
+                assigned(&place, &settings),
+                &Where::default(),
                 (&missing, None),
                 (true, &no_firmware())
             )
@@ -2365,8 +2370,8 @@ pub(crate) mod tests {
             format!(
                 "{:#}",
                 prepared(
-                    &place,
-                    &asked(&settings),
+                    assigned(&place, &settings),
+                    &Where::default(),
                     (&disk, None),
                     (true, &no_firmware())
                 )
@@ -2429,8 +2434,8 @@ pub(crate) mod tests {
         std::fs::remove_file(&disk).expect("removed");
         a_disk_beside_another_system(&disk, &[], "runner-a");
         prepared(
-            &place,
-            &asked(&settings),
+            assigned(&place, &settings),
+            &Where::default(),
             (&disk, None),
             (true, &no_firmware()),
         )
