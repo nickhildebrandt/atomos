@@ -11,8 +11,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::{
     Bounds, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
-    begin_timed, cased, end, export_entries, heard, journal_masked, phase, placed, program,
-    reset, shutting_down, started, swept, told, waiting,
+    begin_timed, cased, end, export_entries, heard, journal_masked, phase, placed, program, reset,
+    shutting_down, started, swept, told, waiting,
 };
 use crate::contention::{Beside, Contention, Pressure};
 use crate::run::Run;
@@ -144,8 +144,7 @@ fn later(milliseconds: u64) {
 /// microsecond.
 fn following(read: &[atomos_json::Value], test: &str) -> Vec<(String, String, u64)> {
     let spans = own(read, test);
-    let (whole, parts): (Vec<_>, Vec<_>) =
-        spans.iter().partition(|event| event["cat"] == "route");
+    let (whole, parts): (Vec<_>, Vec<_>) = spans.iter().partition(|event| event["cat"] == "route");
     assert_eq!(whole.len(), 1, "{read:?}");
     let mut after = number(whole[0], "ts");
     for part in &parts {
@@ -470,8 +469,7 @@ fn atomos_is_a_phase_by_its_command_and_every_other_program_one_of_its_own() {
     // Oracle: the phases the module names, and their words as a
     // timeline's phases are written: lower case, joined by hyphens.
     let of = |program: &str, arguments: &[&str]| {
-        let arguments: Vec<&std::ffi::OsStr> =
-            arguments.iter().map(std::ffi::OsStr::new).collect();
+        let arguments: Vec<&std::ffi::OsStr> = arguments.iter().map(std::ffi::OsStr::new).collect();
         Phase::of_program(std::ffi::OsStr::new(program), &arguments)
     };
     assert_eq!(
@@ -794,11 +792,9 @@ fn a_failed_test_keeps_every_machine_s_journal_and_a_passed_one_none() {
         );
         let bytes = |name: &str| {
             let mut kept = Vec::new();
-            flate2::read::GzDecoder::new(
-                std::fs::File::open(journals.join(name)).expect("kept"),
-            )
-            .read_to_end(&mut kept)
-            .expect("gzip");
+            flate2::read::GzDecoder::new(std::fs::File::open(journals.join(name)).expect("kept"))
+                .read_to_end(&mut kept)
+                .expect("gzip");
             kept
         };
         assert_eq!(bytes("1-cache-test-a1b2-gw.journal.export.gz"), tested);
@@ -863,8 +859,7 @@ fn a_journal_entry_that_holds_a_secret_is_written_again_without_it() {
         );
         if number == 0 {
             // Another program's line inside the armour: not its writer's.
-            export
-                .extend_from_slice(b"MESSAGE=another program's line\n_PID=10\n_BOOT_ID=b\n\n");
+            export.extend_from_slice(b"MESSAGE=another program's line\n_PID=10\n_BOOT_ID=b\n\n");
         }
     }
     export.extend_from_slice(b"MESSAGE=after the key\n_PID=9\n\n");
