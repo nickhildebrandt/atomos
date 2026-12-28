@@ -305,16 +305,19 @@ mod tests {
     /// The test world's certificate for the loopback with its key, and
     /// its authority: what a test that has no project of its own has.
     fn world() -> (String, String, String) {
-        let world =
-            atomos_engine::world::signed(std::time::SystemTime::now(), &["127.0.0.1".to_owned()])
-                .expect("the world");
-        let roots = atomos_engine::world::authority().expect("its authority");
-        let at = world
-            .clock
-            .find("-----BEGIN PRIVATE KEY-----")
-            .expect("its key");
-        let (certificate, key) = world.clock.split_at(at);
-        (certificate.to_owned(), key.to_owned(), roots)
+        let certified = atomos_test_image::world::signed(
+            std::time::SystemTime::now(),
+            &["127.0.0.1".to_owned()],
+        )
+        .expect("the world, signed")
+        .certified
+        .expect("its certificate");
+        let roots = atomos_test_image::world::authority().expect("its authority");
+        (
+            certified.certificate,
+            certified.key.expose_secret().to_owned(),
+            roots,
+        )
     }
 
     /// A receiver's server, showing the world's certificate, answering
