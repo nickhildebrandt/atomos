@@ -29,6 +29,7 @@ use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, wi
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::pooled::{
+    a_move_s_place_taken_between_is_refused_on_openzfs,
     answers_the_backup_s_calls_as_openzfs_was_recorded, attacks_asked_again_measured,
     copies_measured, journal_at_its_largest_measured, journal_rooms_measured,
     keeps_its_journal_on_the_pool_across_a_restart,
@@ -167,6 +168,15 @@ fn a_machine_with_a_pool_answers_the_backup_s_calls_as_openzfs_was_recorded() {
     // below a dataset of their own, answered as recorded; and once below
     // an encrypted parent, which answers otherwise, named by its line.
     answers_the_backup_s_calls_as_openzfs_was_recorded(&workspace());
+}
+
+#[test]
+fn a_move_onto_a_place_another_writer_filled_is_refused_on_a_machine_s_pool() {
+    // The fallback of a move that replaces nothing (replacement.rs, the
+    // file systems without RENAME_NOREPLACE) held on OpenZFS, where
+    // atomos's own data lies: a directory filled meanwhile is a name
+    // taken, as a person's replace says it, whatever rename(2) answers.
+    a_move_s_place_taken_between_is_refused_on_openzfs(&workspace());
 }
 
 #[test]
