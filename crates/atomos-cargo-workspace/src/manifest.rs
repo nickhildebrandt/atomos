@@ -281,7 +281,11 @@ pub fn renamed(text: &str) -> Result<BTreeMap<String, String>, Error> {
     if let Some(targets) = table_at(root, "target") {
         for (_, target) in targets {
             if let DeValue::Table(target) = target.get_ref() {
-                tables.extend(DEPENDENCY_TABLES.iter().filter_map(|name| table_at(target, name)));
+                tables.extend(
+                    DEPENDENCY_TABLES
+                        .iter()
+                        .filter_map(|name| table_at(target, name)),
+                );
             }
         }
     }
