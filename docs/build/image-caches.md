@@ -34,33 +34,32 @@ cache is made over the finished tree, once.
 
 Each cache has one maker, in this order:
 
-1. **The image's own seven cache builders** (CONTRIBUTING §15.18, Q-664,
-   D-20261224-1427): `ldconfig`, `fc-cache`, the icon cache's builder,
-   `glib-compile-schemas`, `gio-querymodules`, `update-mime-database` and
-   `gdk-pixbuf-query-loaders`, each by its path in the image with the
-   arguments its type fixes, in the build sandbox under their grant, over
-   the tree at the times it ships with. The tree is compared before and
-   after: a path none of those that ran declares stops the build, naming
-   it. Which builder writes what, and how it runs, is on [the build
-   sandbox's page](sandbox.md). The linker's auxiliary cache, which records
-   the sandbox's inode numbers, is taken out again; a file or a link in the
+1. **The image's own nine cache builders** (CONTRIBUTING §15.18, Q-664,
+   D-20261224-1427 and D-20261227-1526-2): `ldconfig`, `fc-cache`, the icon
+   cache's builder, `glib-compile-schemas`, `gio-querymodules`,
+   `update-mime-database`, `gdk-pixbuf-query-loaders`, and systemd's two:
+   `systemd-hwdb --usr --strict update`, which compiles udev's hardware
+   database into `/usr/lib/udev/hwdb.bin`, and `journalctl
+   --update-catalog`, which makes the journal's catalogue,
+   `/var/lib/systemd/catalog/database`, from the files `*.catalog` of
+   `/usr/local/lib/systemd/catalog` and `/usr/lib/systemd/catalog`. Each
+   runs by its path in the image with the arguments its type fixes, in the
+   build sandbox under their grant, without a network, over the tree at the
+   times it ships with. The tree is compared before and after: a path none
+   of those that ran declares stops the build, naming it. Which builder
+   writes what, and how it runs, is on [the build sandbox's
+   page](sandbox.md). The linker's auxiliary cache, which records the
+   sandbox's inode numbers, is taken out again; a file or a link in the
    place of its directory, `/var/cache/ldconfig`, stops the build, naming
-   it.
-2. **The journal's catalogue**, which none of the seven makes, and an
-   eighth program would take a new word of the owner's: atomos makes it
-   itself, from the files `*.catalog` of `/usr/local/lib/systemd/catalog`
-   and `/usr/lib/systemd/catalog` alone, as `journalctl --update-catalog`
-   writes it, into `/var/lib/systemd/catalog/database`; none where no file
-   gives an entry, and a stale one taken out. It is handed a view of the
-   tree that holds those files, each found as the kernel finds it, by the
-   image's one walk of its links (`Rootfs::resolve`) -- every directory on
-   the way and every link followed -- and nothing else: the same files give
-   the same bytes, and a file it does not read cannot change it, the form an
-   action of the build's graph takes (roadmap M15.79). A path that goes
-   round the image's links refuses the build, naming the path and the
-   links, as every other walk of them does. A catalogue file systemd would
-   refuse refuses the build, naming the file and the line.
-3. **The stamps**, last: `/etc/.updated` and `/var/.updated`, as
+   it. A catalogue file `journalctl` cannot read, or a line of a hardware
+   description `systemd-hwdb` cannot read, stops it: the program ends
+   failed, and what it said -- `journalctl` names the file and the line --
+   is in the build's log and among the last lines the refusal says.
+   Where no catalogue file gives an entry, `journalctl` writes no
+   catalogue and leaves one a package's trigger wrote as it was; systemd
+   ships its own catalogue files beside `journalctl`, so no image with the
+   program is without entries.
+2. **The stamps**, last: `/etc/.updated` and `/var/.updated`, as
    `systemd-update-done` writes them, `TIMESTAMP_NSEC` of `/usr`, the
    image's one time.
 
@@ -102,9 +101,9 @@ and a key may have blanks around its `=`.
 | Unit | Why its work is in the image |
 | --- | --- |
 | `ldconfig.service` | the image's `ldconfig` makes the linker's cache last in the build, once the package tooling is out |
-| `systemd-journal-catalog-update.service` | the build makes the journal's catalogue from the image's catalogue files, after the image's cache builders |
+| `systemd-journal-catalog-update.service` | the image's `journalctl` makes the journal's catalogue from the image's catalogue files last in the build |
 | `systemd-update-done.service` | its two stamps are laid in the build |
-| `systemd-hwdb-update.service` | udev's package compiles the hardware database into `/usr/lib/udev/hwdb.bin` as it is installed, and the unit's other conditions are false: the build refuses an image with the unit and without that file, or with `/etc/udev/hwdb.bin` or a file in `/etc/udev/hwdb.d` |
+| `systemd-hwdb-update.service` | the image's `systemd-hwdb` compiles the hardware database into `/usr/lib/udev/hwdb.bin` last in the build, and the unit's other conditions are false: the build refuses an image with the unit and neither that file nor `systemd-hwdb` with `/usr/lib/udev/hwdb.d` to compile it, or with `/etc/udev/hwdb.bin` or a file in `/etc/udev/hwdb.d`; and, after the builders, an image with the unit that `systemd-hwdb` left without the file -- it takes the database away where `/usr/lib/udev/hwdb.d` holds no `*.hwdb` file, and exits 0 |
 | `systemd-sysusers.service` | every package's maintainer script makes the accounts its `sysusers.d` file names as it is installed: the build refuses an image without a user, group or membership a `sysusers.d` file of it names, read as systemd reads the three directories |
 
 ## Claims
@@ -121,17 +120,23 @@ Every image claims, on its running machine:
 Each with a breaker: the stamp taken away and the linker's cache made
 again as a start would, both put back after; an empty cache; the catalogue
 taken away; a `sysusers.d` file naming an account nobody made. The caches
-the seven builders make are held on a booted desktop besides: each names
-every font, icon, schema, module, type and loader of the tree, its reader
-takes it, and a first start builds none of its own (the acceptance test
-`caches`).
+the builders make are held on a booted desktop besides: each names every
+font, icon, schema, module, type and loader of the tree, its reader takes
+it, a first start builds none of its own, `systemd-hwdb` finds a device's
+vendor in the hardware database, and `journalctl` explains every message of
+atomos's from the catalogue (the acceptance test `caches`).
 
 ## How the caches are tested
 
 The phase has unit tests over a stand-in for the build sandbox: the order
 of its makers, the builders' grant and date, a builder's refusal, a refusal
-before any builder runs. The catalogue's format has unit and property
-tests, and an oracle the mechanism stage runs: `journalctl
---update-catalog` writes the same explanations of systemd's own catalogue
-files. The fuzz targets `read_journal_catalogue` and `make_image_caches`
-read what atomos reads itself ([fuzz](../../fuzz/README.md)).
+before any builder runs. In the build sandbox itself, stand-ins at
+`systemd-hwdb`'s and `journalctl`'s paths are run through the builders'
+step, with the arguments their type fixes, and see no network but their
+own loopback. Oracles the mechanism stage runs hold systemd's two programs
+to what the build needs of them: each makes the same bytes twice, and from
+its files laid in two orders; `journalctl --update-catalog` makes from the
+catalogue every image carries a database `journalctl --dump-catalog` finds
+every message of atomos's in, and refuses a malformed catalogue file,
+naming the file and the line. The fuzz target `make_image_caches` reads
+what atomos reads itself ([fuzz](../../fuzz/README.md)).
