@@ -996,9 +996,8 @@ fn a_user_s_connections_past_its_share_are_ended_at_once() {
     let (_, journal) = service.stopped();
     assert!(
         journal.contains(&format!(
-            "<4>[connection-closed-as-it-came] de.ts13.atomos.Power: a connection was closed as \
-             it came, 1 time(s) in a row: the \
-             user holds their most connections, {PER_USER} (user {user})\n"
+            "<4>[connection-closed-as-it-came] {SOCKET}: a connection was closed as it came, 1 \
+             time(s) in a row: the user holds their most connections, {PER_USER} (user {user})\n"
         )),
         "{journal}"
     );
