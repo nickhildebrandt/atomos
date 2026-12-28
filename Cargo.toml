@@ -17,6 +17,7 @@ members = [
     "crates/atomos-oci",
     "crates/atomos-image",
     "crates/atomos-image-names",
+    "crates/atomos-fat",
     "crates/atomos-testkit",
     "crates/atomos-init",
     "crates/atomos-pools",
@@ -600,6 +601,7 @@ atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
 atomos-http = { path = "crates/atomos-http", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-ipp = { path = "crates/atomos-ipp", version = "0.1.0" }
+atomos-fat = { path = "crates/atomos-fat", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
 atomos-image-names = { path = "crates/atomos-image-names", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }

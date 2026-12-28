@@ -37,8 +37,9 @@
 //!
 //! [decision 0133]: ../../../docs/decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md
 
+use atomos_fat::write as fat;
+
 use crate::disk::{self, ALIGNMENT, BOOT_FILE, Error, aligned, derived};
-use crate::fat;
 use crate::gpt::{self, Guid, Kind, Partition, Table};
 use crate::sector;
 use crate::sparse::Extent;
@@ -321,11 +322,12 @@ pub fn lay_out<'a>(medium: &Medium<'a>) -> Result<Laid<'a>, Error> {
         files
             .iter()
             .map(|(path, contents)| (path.as_str(), *contents)),
-        (
-            u32::try_from(placed.esp.0).unwrap_or(u32::MAX),
-            u32::try_from(placed.esp.1).unwrap_or(u32::MAX),
-        ),
-        medium.sector,
+        fat::Layout {
+            hidden: u32::try_from(placed.esp.0).unwrap_or(u32::MAX),
+            sectors: u32::try_from(placed.esp.1).unwrap_or(u32::MAX),
+            sector: medium.sector.fat(),
+        },
+        &fat::Format::ESP,
     )?;
 
     let mut partitions = vec![Partition {

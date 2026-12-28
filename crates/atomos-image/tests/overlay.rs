@@ -58,11 +58,11 @@ fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
     let image = vec![5; 2 * atomos_image::verity::BLOCK];
     let held = atomos_image::verity::write(&image, [1; 32]).expect("held");
     let beside = [
-        atomos_image::fat::File {
+        atomos_fat::write::File {
             path: "EFI/Linux/atomos_20261214T0900Z+3-0.efi",
             contents: b"MZ, the update's UKI",
         },
-        atomos_image::fat::File {
+        atomos_fat::write::File {
             path: disk::MEMBERS_FILE,
             contents: b"data:1 own\n",
         },
@@ -122,7 +122,7 @@ fn an_esp_says_how_it_was_last_let_go_where_the_fat_specification_puts_it() {
     // the table found by the boot sector's own BPB_RsvdSecCnt -- read back.
     use std::os::unix::fs::FileExt as _;
 
-    use atomos_image::fat::State;
+    use atomos_fat::boot::State;
 
     let place = of_its_own("state");
     let image = a_machine_s_disk(place.path(), Format::Raw);
@@ -497,7 +497,7 @@ fn a_fat_tree_that_loops_or_names_clusters_twice_is_refused() {
     );
     patched(boot + 20, &high.to_le_bytes());
     patched(boot + 26, &low.to_le_bytes());
-    let said = read::esp(&image).expect_err("loops").to_string();
+    let said = atomos_error::said(&read::esp(&image).expect_err("loops"));
     assert!(
         said.ends_with(&format!("a FAT directory at cluster {root} reached twice")),
         "{said}"
@@ -507,8 +507,8 @@ fn a_fat_tree_that_loops_or_names_clusters_twice_is_refused() {
     // The members' list said to be four gibibytes long.
     let members = entry(&bytes, b"MEMBERS ID ");
     patched(members + 28, &u32::MAX.to_le_bytes());
-    let said = read::esp(&image).expect_err("overlong").to_string();
-    assert!(said.contains("on a FAT32 volume that holds"), "{said}");
+    let said = atomos_error::said(&read::esp(&image).expect_err("overlong"));
+    assert!(said.contains("on a FAT volume that holds"), "{said}");
 }
 
 #[test]
