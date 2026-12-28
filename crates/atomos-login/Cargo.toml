@@ -25,7 +25,7 @@ packages = [
     "libtss2-tctildr0t64",
 ]
 role = "service"
-serves = ["Login"]
+serves = ["de.ts13.atomos.Login"]
 
 [package.metadata.atomos.origin]
 kind = "own"
