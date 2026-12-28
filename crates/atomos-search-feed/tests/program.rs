@@ -32,9 +32,12 @@ use atomos_varlink::message::Call;
 use common::opened;
 
 /// The program started as its socket unit starts it: the connection
-/// `connection` its standard input, what it says on standard error.
+/// `connection` its standard input, what it says on standard error --
+/// raised, so that what it says at debug, a peer's fault, is said
+/// (decision 0352).
 fn started(connection: UnixStream) -> Child {
     atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-search-feed"))
+        .env("DEBUG_INVOCATION", "1")
         .stdin(Stdio::from(OwnedFd::from(connection)))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

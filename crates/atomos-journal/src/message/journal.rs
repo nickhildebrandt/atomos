@@ -27,6 +27,46 @@ messages! {
         finding: None,
     };
 
+    /// A sender that does not wait left out entries journald did not take
+    /// at once, and counted them (decision 0352): a debug entry, or any
+    /// entry of a thread that must never wait ([`crate::System::unwaiting`]).
+    ENTRIES_NOT_WAITED_FOR = Message {
+        id: 0x7a6d_cf1e_2181_404c_8640_2a71_691d_64d9,
+        name: "entries-not-waited-for",
+        subject: "Entries left out that journald did not take at once",
+        explanation: "The program sent entries without waiting -- its debug \
+                      entries, or every entry of a thread whose deadline does not \
+                      allow it to wait, such as the compositor's frame -- and \
+                      journald did not take some at once: its queue was full, or \
+                      an entry was larger than one datagram holds. Those were \
+                      left out and counted. ATOMOS_LEFT_OUT is how many were \
+                      left out since the last that went through.",
+        remedy: "Nothing, where it is rare. Where it is often, journald is \
+                 behind for long: read what else the machine says at that time, \
+                 and how busy its processor and its disk are. Where it is every \
+                 time one entry is said, that entry is too large: say less in it.",
+        finding: None,
+    };
+
+    /// A program whose detail the image raises says so once, at debug, as
+    /// its journal is made (decision 0352): its first entry in the
+    /// diagnostic record, which the claim that the detail reaches every
+    /// component reads.
+    DETAIL_RAISED = Message {
+        id: 0x835d_4d3e_00c0_4f1d_887a_c290_16e8_7dec,
+        name: "detail-raised",
+        subject: "The program says its debug entries",
+        explanation: "The machine's image raises the detail of the component this \
+                      program is part of (its diagnostics block), and the program \
+                      says its debug entries into the diagnostic record until the \
+                      day ATOMOS_DIAGNOSTICS_EXPIRES names, or for this run alone \
+                      where systemd raised it after a failure and no day is \
+                      named. Said once, as the program's journal is made.",
+        remedy: "Nothing, while somebody looks for a fault on purpose. Once it is \
+                 found, roll out the image without the diagnostics block.",
+        finding: None,
+    };
+
     /// A serving loop could not accept a connection, at the first, second,
     /// fourth failure in a row and on: `atomos_serving::accepting`.
     CONNECTION_NOT_ACCEPTED = Message {
