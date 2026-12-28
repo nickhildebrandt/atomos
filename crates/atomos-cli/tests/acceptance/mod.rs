@@ -69,6 +69,7 @@ pub(crate) mod settings;
 pub(crate) mod shares;
 pub(crate) mod shell_memory;
 pub(crate) mod shipped;
+pub(crate) mod sleeping;
 pub(crate) mod slots;
 pub(crate) mod slotted;
 pub(crate) mod sound_cards;

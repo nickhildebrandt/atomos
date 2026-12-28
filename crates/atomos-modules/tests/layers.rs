@@ -130,6 +130,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-dyndns.service", true, Layer::Agent),
     ("atomos-feeds.service", true, Layer::Agent),
     ("atomos-setup", false, Layer::Agent),
+    // And what holds the way to sleep and back in memory (decision 0400),
+    // which looks after the machine's sleep, the base's and no workload's.
+    ("atomos-resident.service", true, Layer::Agent),
 ];
 
 /// Whether `unit` is one of the units of a person's session that run in

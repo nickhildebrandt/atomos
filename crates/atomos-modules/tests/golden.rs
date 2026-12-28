@@ -113,9 +113,10 @@ fn keyboard_writes_its_goldens() {
 #[test]
 fn sleep_writes_its_goldens() {
     built("sleep: never\n").golden("sleep", "sleep/never");
-    // Allowed, the default, said or not: nothing of atomos's about sleep --
-    // the module lays the power service alone, as on every machine
-    // (tests/power.rs).
+    // Allowed, the default, said or not: neither of never's files -- the
+    // module lays the power service, as on every machine (tests/power.rs),
+    // and the service that holds the way to sleep and back in memory
+    // (decision 0400).
     for source in ["", "sleep: allowed\n"] {
         let built = built(source);
         for file in [
@@ -126,6 +127,10 @@ fn sleep_writes_its_goldens() {
             assert!(built.writers_of(path).is_empty(), "{source}: {file}");
         }
     }
+    built("sleep: allowed\n").golden("sleep", "sleep/allowed");
+    // Unsaid on a machine that provides nothing: allowed, the default, and
+    // the same service.
+    built("").golden("sleep", "sleep/allowed");
 }
 
 #[test]
