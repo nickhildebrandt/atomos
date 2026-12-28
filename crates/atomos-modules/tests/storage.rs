@@ -647,8 +647,9 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
     let image = build(INSTALLED, &Recording::default());
     assert!(text(&image, "/etc/modules-load.d/atomos-zfs.conf").ends_with("\nzfs\n"));
     // The share the ARC's unit reads, as its program reads it.
-    let share = atomos_hardware::memory::Share::read(&text(&image, atomos_pools_model::arc::SHARE))
-        .expect("a share atomos-pools reads");
+    let share =
+        atomos_hardware::memory::Share::read(&text(&image, atomos_hardware::memory::ARC_SHARE))
+            .expect("a share atomos-pools reads");
     assert_eq!(share.percent(), 50);
     // Written on the machine at every start, once ZFS is loaded and before
     // any pool is created or imported, by root holding no capability, who
@@ -728,7 +729,7 @@ fn a_tree_that_will_not_take_zfs_s_files_says_which_and_writes_nothing_after_it(
             common::try_build_into(&mut image, &common::alone(INSTALLED), &Recording::default())
                 .expect_err("no file is written over a directory");
         assert!(why.contains(path) && why.contains("storage"), "{why}");
-        assert!(!image.exists(atomos_pools_model::arc::SHARE), "{why}");
+        assert!(!image.exists(atomos_hardware::memory::ARC_SHARE), "{why}");
     }
 }
 

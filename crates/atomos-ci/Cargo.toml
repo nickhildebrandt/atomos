@@ -134,9 +134,13 @@ atomos-synthetic = { workspace = true }
 # (decisions 0059 and 0200); and the machine's memory, read by the one
 # parser of /proc/meminfo (§5d rule 28).
 atomos-syscall-process = { workspace = true }
-# A test daemon's transcript, read by its one definition: the bench's
-# readings. A leaf on nothing of this workspace, so that the driver still
-# builds while the product does not, and links no C library for it.
+# Every line the test daemon says, read by its one definition: a test
+# daemon's transcript, the bench's readings, and what the machine under
+# test says coming up took it, which `cargo xtask bench` reads from its
+# console by the one definition the test daemon writes it by (roadmap
+# M0.44, §5d rule 28). A leaf on nothing of this workspace, so that the
+# driver still builds while the product does not, and links no C library
+# for it.
 atomos-test-world = { workspace = true }
 # The one place type every reader of a text format names (C-REFUSALS-1):
 # a line of callgrind's file of the count refused at its place

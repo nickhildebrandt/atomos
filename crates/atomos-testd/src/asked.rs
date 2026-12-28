@@ -153,8 +153,9 @@ impl Stepping {
     }
 
     /// The line that answers `command`: the journal's end read by
-    /// `journalctl` and kept, `TESTD marked`; the unit restarted by
-    /// `restart`, `TESTD restarted <unit>` -- each with why not after a tab,
+    /// `journalctl` and kept, `TESTD marked` ([`atomos_test_world::said::Marked`]);
+    /// the unit restarted by `restart`, `TESTD restarted <unit>`
+    /// ([`atomos_test_world::said::Reply`]) -- each with why not after a tab,
     /// where it was not. A mark that could not be read keeps the one before.
     pub(crate) fn answered(
         &mut self,
@@ -162,20 +163,21 @@ impl Stepping {
         journalctl: &str,
         restart: &dyn Fn(&str) -> Result<(), String>,
     ) -> String {
-        let (said, came) = match command {
-            StepCommand::Mark => (
-                "TESTD marked".to_owned(),
-                crate::journal::cursor(journalctl, crate::answer::PATIENCE)
-                    .map(|cursor| self.marked = Some(cursor)),
-            ),
+        match command {
+            StepCommand::Mark => {
+                let came = crate::journal::cursor(journalctl, crate::answer::PATIENCE)
+                    .map(|cursor| self.marked = Some(cursor));
+                atomos_test_world::said::Marked::new(came).written()
+            }
             StepCommand::Restart(unit) => {
                 let came = restart(&unit);
-                (format!("TESTD restarted {unit}"), came)
+                atomos_test_world::said::Reply::new(
+                    atomos_test_world::said::Act::Restarted,
+                    &unit,
+                    came,
+                )
+                .written()
             }
-        };
-        match came {
-            Ok(()) => said,
-            Err(why) => format!("{said}\t{why}"),
         }
     }
 }
