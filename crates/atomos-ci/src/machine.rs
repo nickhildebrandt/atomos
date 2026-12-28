@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::control_group::{self, Group};
+use atomos_syscall_process::meminfo::Meminfo;
 
 /// What a run may use of the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -224,6 +225,151 @@ pub fn placed(kernel: &Kernel) -> Result<Placement, control_group::Error> {
     placement(kernel, &control_group::listed_at(&kernel.cgroup)?)
 }
 
+/// What the kernel holds of the memory its account says, in bytes: the
+/// whole (`MemTotal`) less what is free (`MemFree`) and what holds pages
+/// of files and of processes -- the buffers, the page cache with shared
+/// memory, the swap cache and the processes' anonymous pages (`Buffers`,
+/// `Cached`, `SwapCached`, `AnonPages`), and the pool of huge pages laid
+/// aside (`Hugetlb`, where the kernel says it: since Linux 4.16), which is
+/// no kernel's own: it is the guests' where they are backed by it, as
+/// roadmap M0.207 weighs (no guest is today, and a pool no guest uses is
+/// then room that no guest can take). What is left is the kernel's own --
+/// its slab caches, the reclaimable ones among them, its stacks, page
+/// tables, per-processor and vmalloc areas -- and what drivers took from
+/// the page allocator directly, which no field of its own names (5 to 9
+/// GiB on the build VMs, read on 2026-12-28): counted whole, never
+/// assembled from the fields that name a part. The account is
+/// `/proc/meminfo` as its one parser reads it
+/// (`atomos_syscall_process::meminfo`). None where a field other than
+/// `Hugetlb` is missing.
+#[must_use]
+pub fn kernel_memory(account: &Meminfo) -> Option<u64> {
+    let field = |name| account.bytes(name);
+    let held = [
+        field("MemFree")?,
+        field("Buffers")?,
+        field("Cached")?,
+        field("SwapCached")?,
+        field("AnonPages")?,
+        field("Hugetlb").unwrap_or(0),
+    ]
+    .into_iter()
+    .fold(0_u64, u64::saturating_add);
+    Some(account.total()?.saturating_sub(held))
+}
+
+/// The pages the kernel keeps free for itself, as `/proc/zoneinfo`'s text
+/// says each zone's: the zone's high watermark and the largest of its
+/// reserves for allocations that could have used a higher zone (its
+/// `protection`), no more than the pages it manages -- the kernel's own
+/// sum, `calculate_totalreserve_pages` in `mm/page_alloc.c`, which
+/// `MemAvailable` keeps back as well. A zone whose watermark, reserves or
+/// managed pages it does not say makes it none: the text is no zoneinfo.
+#[must_use]
+pub fn reserved_pages(zoneinfo: &str) -> Option<u64> {
+    /// A zone as read so far: its high watermark, largest reserve and
+    /// managed pages.
+    #[derive(Default)]
+    struct Zone {
+        high: Option<u64>,
+        protection: Option<u64>,
+        managed: Option<u64>,
+    }
+    fn kept(zone: &Zone) -> Option<u64> {
+        Some(
+            zone.high?
+                .saturating_add(zone.protection?)
+                .min(zone.managed?),
+        )
+    }
+    let mut zones = Vec::new();
+    let mut zone: Option<Zone> = None;
+    for line in zoneinfo.lines() {
+        if line.starts_with("Node ") {
+            zones.extend(zone.replace(Zone::default()));
+            continue;
+        }
+        let Some(current) = zone.as_mut() else {
+            continue;
+        };
+        let words: Vec<&str> = line.split_whitespace().collect();
+        match words.as_slice() {
+            // The watermark's line, never a processor's page set's `high:`.
+            ["high", pages] => current.high = Some(pages.parse().ok()?),
+            ["managed", pages] => current.managed = Some(pages.parse().ok()?),
+            ["protection:", ..] => {
+                let listed = line
+                    .split_once(':')?
+                    .1
+                    .trim()
+                    .strip_prefix('(')?
+                    .strip_suffix(')')?;
+                let mut most = 0_u64;
+                for pages in listed.split(',') {
+                    most = most.max(pages.trim().parse().ok()?);
+                }
+                current.protection = Some(most);
+            }
+            _ => {}
+        }
+    }
+    zones.extend(zone);
+    if zones.is_empty() {
+        return None;
+    }
+    zones
+        .iter()
+        .map(kept)
+        .try_fold(0_u64, |sum, kept| Some(sum.saturating_add(kept?)))
+}
+
+/// How the kernel bounds the data waiting to be written back to the
+/// disks, as `/proc/sys/vm` says it: `dirty_bytes` where it is set, a
+/// share of the memory that may hold such data, `dirty_ratio`, where it is
+/// not (`proc_sys_vm(5)`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Writeback {
+    /// At most so many bytes (`vm.dirty_bytes`).
+    Bytes(u64),
+    /// At most so many hundredths of the free memory and the page cache
+    /// (`vm.dirty_ratio`, `dirty_bytes` nought).
+    Ratio(u64),
+}
+
+impl Writeback {
+    /// The setting `dirty_bytes` and `dirty_ratio`, the texts of the two
+    /// files, say: none where either is no number.
+    #[must_use]
+    pub fn of(dirty_bytes: &str, dirty_ratio: &str) -> Option<Self> {
+        let bytes: u64 = dirty_bytes.trim().parse().ok()?;
+        let ratio: u64 = dirty_ratio.trim().parse().ok()?;
+        Some(if bytes == 0 {
+            Self::Ratio(ratio)
+        } else {
+            Self::Bytes(bytes)
+        })
+    }
+
+    /// The most data that may wait to be written, in bytes, where the
+    /// memory outside the guests that may hold it -- the free memory and
+    /// the page cache (`global_dirtyable_memory`) -- is `files` bytes
+    /// beside it: `dirty_bytes` whole; under a ratio `r`, the share `r` of
+    /// `files` and of itself, `files * r / (100 - r)`, since the data
+    /// waiting is page cache too. All of it where every page may wait
+    /// (`r` 100).
+    #[must_use]
+    pub fn ceiling(self, files: u64) -> u64 {
+        match self {
+            Self::Bytes(bytes) => bytes,
+            Self::Ratio(ratio) if ratio >= 100 => u64::MAX,
+            Self::Ratio(ratio) => {
+                let ceiling = u128::from(files) * u128::from(ratio) / u128::from(100 - ratio);
+                u64::try_from(ceiling).unwrap_or(u64::MAX)
+            }
+        }
+    }
+}
+
 /// The key of the machine the kernel names `name`: the name, in lower case
 /// as host names compare, where it is one RFC 1123 allows -- labels of
 /// letters, digits and hyphens, none empty, none beginning or ending with a
@@ -270,6 +416,11 @@ pub struct Kernel {
     pub hostname: PathBuf,
     /// `/proc`, where each process's files are.
     pub processes: PathBuf,
+    /// `/proc/zoneinfo`, the memory's zones and what the kernel keeps free
+    /// in each.
+    pub zoneinfo: PathBuf,
+    /// `/proc/sys/vm`, the kernel's settings of its memory.
+    pub settings: PathBuf,
 }
 
 impl Kernel {
@@ -282,6 +433,8 @@ impl Kernel {
             groups: PathBuf::from("/sys/fs/cgroup"),
             hostname: PathBuf::from("/proc/sys/kernel/hostname"),
             processes: PathBuf::from("/proc"),
+            zoneinfo: PathBuf::from("/proc/zoneinfo"),
+            settings: PathBuf::from("/proc/sys/vm"),
         }
     }
 }
@@ -320,7 +473,10 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
 
 #[cfg(test)]
 mod tests {
-    use super::{Kernel, Told, cores, key, measured, measured_by, placed, placement};
+    use super::{
+        Kernel, Told, Writeback, cores, kernel_memory, key, measured, measured_by, placed,
+        placement, reserved_pages,
+    };
 
     fn told(cores: Option<&str>, cargo_jobs: Option<&str>) -> Told {
         Told {
@@ -368,6 +524,8 @@ mod tests {
             groups,
             hostname: at.join("hostname"),
             processes: at.join("processes"),
+            zoneinfo: at.join("zoneinfo"),
+            settings: at.join("settings"),
         }
     }
 
@@ -462,6 +620,152 @@ mod tests {
             ),
             "a group outside the namespace"
         );
+    }
+
+    /// Verifies: REQ-CI-641. Technique: scenario (atomos-build24's
+    /// `/proc/meminfo` of 2026-12-28, idle) and partition (each field the
+    /// figure needs missing; the fields saying more than the whole; a pool
+    /// of huge pages laid aside, and a kernel that says none). Oracle:
+    /// specification: proc(5) -- what is neither free nor a page of a
+    /// file, a process or the pool of huge pages is the kernel's, read
+    /// from the account the file's one parser gives.
+    #[test]
+    fn the_kernel_holds_what_is_neither_free_nor_a_page_of_a_file_or_a_process() {
+        let fields = [
+            "MemTotal:       263914180 kB",
+            "MemFree:        186798120 kB",
+            "MemAvailable:   251023556 kB",
+            "Buffers:           11696 kB",
+            "Cached:         55997180 kB",
+            "SwapCached:            0 kB",
+            "AnonPages:        824844 kB",
+            "Slab:           14686240 kB",
+        ];
+        // Each account read by the file's one parser, as the run reads it.
+        let share = |text: &str| {
+            kernel_memory(
+                &atomos_syscall_process::meminfo::read(text.as_bytes())
+                    .expect("the kernel's own lines"),
+            )
+        };
+        let meminfo = fields.join("\n");
+        assert_eq!(
+            share(&meminfo),
+            Some((263_914_180 - 186_798_120 - 11_696 - 55_997_180 - 824_844) * 1024),
+            "19.3 GiB, of which the slab caches name 14.0"
+        );
+        for missing in [0, 1, 3, 4, 5, 6] {
+            let without: Vec<&str> = fields
+                .iter()
+                .enumerate()
+                .filter(|(at, _)| *at != missing)
+                .map(|(_, field)| *field)
+                .collect();
+            assert_eq!(share(&without.join("\n")), None, "{}", fields[missing]);
+        }
+        assert_eq!(
+            share(
+                "MemTotal: 4 kB\nMemFree: 4 kB\nBuffers: 0 kB\nCached: 4 kB\nSwapCached: 0 kB\n\
+                 AnonPages: 0 kB\n"
+            ),
+            Some(0),
+            "fields read at different instants that say more than the whole say nought"
+        );
+        // A pool of 64 GiB of huge pages laid aside for guests (M0.207
+        // weighs one) is the guests', not the kernel's, and leaves the
+        // kernel's share as it was; a kernel before 4.16, which says no
+        // `Hugetlb`, has none.
+        let pooled = format!(
+            "{}\nHugetlb:        67108864 kB",
+            fields
+                .iter()
+                .map(|field| match field.split_once(':') {
+                    Some(("MemFree", _)) => "MemFree:        119689256 kB".to_owned(),
+                    _ => (*field).to_owned(),
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        assert_eq!(share(&pooled), share(&meminfo));
+        assert!(
+            !meminfo.contains("Hugetlb:"),
+            "the scenario above is the kernel that says no pool"
+        );
+    }
+
+    /// Verifies: REQ-CI-641. Technique: scenario (this workstation's
+    /// `/proc/zoneinfo` of 2026-12-28, a processor's page set's `high:`
+    /// among it) and error guessing (a zone that does not say its
+    /// watermark, protection or managed pages; a count that is no number;
+    /// no zone). Oracle: specification: `mm/page_alloc.c`,
+    /// `calculate_totalreserve_pages` -- each zone's high watermark and
+    /// largest protection, no more than its managed pages.
+    #[test]
+    fn the_pages_kept_free_are_each_zone_s_high_watermark_and_largest_protection() {
+        let zoneinfo = "Node 0, zone      DMA\n  per-node stats\n      nr_inactive_anon 1\n  \
+                        pages free     3840\n        boost    0\n        min      6\n        \
+                        low      8\n        high     10\n        managed  3840\n        \
+                        protection: (0, 1420, 61696, 61696, 61696)\n  pagesets\n    cpu: 0\n              \
+                        count: 0\n              high:  5\n\
+                        Node 0, zone    DMA32\n        high     1160\n        managed  420242\n        \
+                        protection: (0, 0, 60275, 60275, 60275)\n\
+                        Node 0, zone   Normal\n        high     48883\n        managed  15432243\n        \
+                        protection: (0, 0, 0, 0, 0)\n\
+                        Node 0, zone  Movable\n        high     32\n        managed  0\n        \
+                        protection: (0, 0, 0, 0, 0)\n";
+        // DMA: 10 + 61696, no more than its 3840; DMA32: 1160 + 60275;
+        // Normal: 48883; Movable: none managed.
+        assert_eq!(
+            reserved_pages(zoneinfo),
+            Some(3840 + 1160 + 60_275 + 48_883)
+        );
+        assert_eq!(reserved_pages(""), None, "no zone");
+        for wrong in [
+            "Node 0, zone Normal\n        managed  10\n        protection: (0)\n",
+            "Node 0, zone Normal\n        high     1\n        protection: (0)\n",
+            "Node 0, zone Normal\n        high     1\n        managed  10\n",
+            "Node 0, zone Normal\n        high     many\n        managed  10\n        protection: (0)\n",
+            "Node 0, zone Normal\n        high     1\n        managed  -1\n        protection: (0)\n",
+            "Node 0, zone Normal\n        high     1\n        managed  10\n        protection: (0, x)\n",
+            "Node 0, zone Normal\n        high     1\n        managed  10\n        protection: 0, 1\n",
+            "Node 0, zone Normal\n        high     1\n        managed  10\n        protection: (0, 1\n",
+        ] {
+            assert_eq!(reserved_pages(wrong), None, "{wrong}");
+        }
+        assert_eq!(
+            reserved_pages(
+                "        high     7\nNode 0, zone Normal\n        high     1\n        managed  10\n        \
+                 protection: (0, 2)\n"
+            ),
+            Some(3),
+            "what stands before the first zone is no zone's"
+        );
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition (`dirty_bytes` set or
+    /// nought; a ratio of a fifth, of all, of none; a file that is no
+    /// number). Oracle: specification: `proc_sys_vm(5)` -- `dirty_bytes`
+    /// set makes `dirty_ratio` count for nothing; the ratio's ceiling is
+    /// its share of what may hold the data, the data itself among it.
+    #[test]
+    fn the_data_waiting_to_be_written_is_bounded_by_its_bytes_or_by_a_share() {
+        assert_eq!(
+            Writeback::of("4294967296\n", "20\n"),
+            Some(Writeback::Bytes(1 << 32))
+        );
+        assert_eq!(Writeback::of("0\n", "20\n"), Some(Writeback::Ratio(20)));
+        assert_eq!(Writeback::of("0\n", "a fifth\n"), None);
+        assert_eq!(Writeback::of("-1\n", "20\n"), None);
+        assert_eq!(Writeback::Bytes(1 << 32).ceiling(20 << 30), 1 << 32);
+        assert_eq!(Writeback::Ratio(20).ceiling(20 << 30), 5 << 30);
+        assert_eq!(
+            Writeback::Ratio(20).ceiling(u64::MAX),
+            u64::MAX / 4,
+            "no overflow on the way"
+        );
+        assert_eq!(Writeback::Ratio(0).ceiling(20 << 30), 0);
+        assert_eq!(Writeback::Ratio(100).ceiling(0), u64::MAX, "every page");
+        assert_eq!(Writeback::Ratio(250).ceiling(0), u64::MAX, "every page");
     }
 
     #[test]
