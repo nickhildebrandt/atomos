@@ -756,7 +756,7 @@ mod tests {
         let capabilities = asked(&scanner, "GET", "/eSCL/ScannerCapabilities");
         assert_eq!(capabilities.status, 200);
         assert!(capabilities.head.contains("Content-Type: text/xml\r\n"));
-        assert!(capabilities.head.contains("Connection: close\r\n"));
+        assert!(capabilities.head.contains("\r\nConnection: close"));
         assert!(String::from_utf8_lossy(&capabilities.body).contains("Canon LiDE 400"));
         let created = posted(&scanner, "<settings/>");
         assert_eq!(created.status, 201);
@@ -827,10 +827,10 @@ mod tests {
         .expect("a scanner");
         let answers = exchanged(
             &scanner,
-            "POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Length: 0\r\nno colon here\r\n\r\n\
-             GET /eSCL/ScanJobs/1/NextDocument HTTP/1.1\r\n\r\n\
-             GET /eSCL/ScannerStatus HTTP/1.1\r\n\r\n\
-             GET /eSCL/ScanJobs/1/NextDocument HTTP/1.0\r\n\r\n",
+            "POST /eSCL/ScanJobs HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n\
+             GET /eSCL/ScanJobs/1/NextDocument HTTP/1.1\r\nHost: localhost\r\n\r\n\
+             GET /eSCL/ScannerStatus HTTP/1.1\r\nHost: localhost\r\n\r\n\
+             GET /eSCL/ScanJobs/1/NextDocument HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
         );
         let text = String::from_utf8_lossy(&answers).into_owned();
         assert_eq!(text.matches("HTTP/1.1 ").count(), 4, "{text}");
@@ -845,17 +845,36 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.ends_with("Connection: close\r\nContent-Length: 4\r\n\r\npage"),
+            text.ends_with("Content-Length: 4\r\nConnection: close\r\n\r\npage"),
             "{text}"
         );
         assert_eq!(scanner.requests().len(), 4);
-        // A connection with no request line, one whose length is no
-        // number, and one that ends in its body: closed unanswered.
-        for unanswered in [
-            "\r\n",
-            "POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Length: x\r\n\r\n",
+        // A request of HTTP/1.0 is answered 505, as every server of atomos
+        // answers it (the owner, D-20261226-1648); a line that is no
+        // request line, a field line without a colon and a length that is
+        // no number are answered 400 -- each by the server's machine,
+        // before the scanner hears it, and closed.
+        for (refused, status) in [
+            ("no request line\r\n\r\n", "400 Bad Request"),
+            (
+                "GET /eSCL/ScanJobs/1/NextDocument HTTP/1.0\r\nHost: localhost\r\n\r\n",
+                "505 HTTP Version Not Supported",
+            ),
+            (
+                "POST /eSCL/ScanJobs HTTP/1.1\r\nHost: localhost\r\nno colon here\r\n\r\n",
+                "400 Bad Request",
+            ),
+            (
+                "POST /eSCL/ScanJobs HTTP/1.1\r\nHost: localhost\r\nContent-Length: x\r\n\r\n",
+                "400 Bad Request",
+            ),
         ] {
-            assert_eq!(exchanged(&scanner, unanswered), b"", "{unanswered:?}");
+            let answer = String::from_utf8_lossy(&exchanged(&scanner, refused)).into_owned();
+            assert_eq!(
+                answer,
+                format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"),
+                "{refused:?}"
+            );
         }
         assert_eq!(scanner.requests().len(), 4);
     }
@@ -901,7 +920,7 @@ mod tests {
             // Kept alive, the connection is closed all the same.
             let answer = heard(&exchanged(
                 &scanner,
-                "GET /eSCL/ScanJobs/1/NextDocument HTTP/1.1\r\n\r\n",
+                "GET /eSCL/ScanJobs/1/NextDocument HTTP/1.1\r\nHost: localhost\r\n\r\n",
             ));
             let expected: &[u8] = if chunked { b"4\r\n0123\r\n" } else { b"0123" };
             assert_eq!(answer.body, expected, "chunked: {chunked}");
@@ -1022,7 +1041,9 @@ mod tests {
                 named("POST", "/eSCL/ScanJobs", ""),
                 named("POST", "/eSCL/ScanJobs", "Host:  localhost:80 \r\n"),
             ],
-            [409, 409, 201]
+            // No host at all is refused by the server's machine, before
+            // the scanner hears it (RFC 9112 section 3.2).
+            [409, 400, 201]
         );
         // Every request after the capabilities is refused so -- the job's
         // page, its cancel, the status -- and answered where it names it.
@@ -1044,13 +1065,13 @@ mod tests {
             asked(&scanner, "GET", "/eSCL/ScannerCapabilities").status,
             200
         );
-        assert_eq!(scanner.hosts()[..3], ["localhost", "", "localhost:80"]);
+        assert_eq!(scanner.hosts()[..2], ["localhost", "localhost:80"]);
         assert_eq!(
             scanner.hosts().last().map(String::as_str),
             Some("localhost")
         );
-        assert_eq!(scanner.requests().len(), 10);
-        assert_eq!(scanner.settings_posted().len(), 3, "the refused among them");
+        assert_eq!(scanner.requests().len(), 9);
+        assert_eq!(scanner.settings_posted().len(), 2, "the refused among them");
     }
 
     #[test]
@@ -1070,7 +1091,8 @@ mod tests {
             ));
             assert_eq!(answer.status, 400, "{method} {path}");
         }
-        assert_eq!(scanner.hosts(), ["localhost, 192.0.2.7:80"; 3]);
+        // Refused by the server's machine: the scanner heard none of them.
+        assert_eq!(scanner.hosts(), [] as [String; 0]);
         assert_eq!(
             scanner.settings_posted(),
             [] as [Vec<u8>; 0],
@@ -1128,7 +1150,10 @@ mod tests {
                 TcpStream::connect(scanner.address().expect("an address")).expect("a connection");
             let mut held = Uninterrupted::new(stream, Timeout::Answer.duration());
             held.write_all(
-                format!("GET /eSCL/ScanJobs/{job}/NextDocument HTTP/1.1\r\n\r\n").as_bytes(),
+                format!(
+                    "GET /eSCL/ScanJobs/{job}/NextDocument HTTP/1.1\r\nHost: localhost\r\n\r\n"
+                )
+                .as_bytes(),
             )
             .expect("written");
             let mut answer = Vec::new();
@@ -1208,7 +1233,7 @@ mod tests {
             let stream = TcpStream::connect(address).expect("a connection");
             let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
             stream
-                .write_all(b"DELETE /eSCL/ScanJobs/1 HTTP/1.1\r\nConnection: close\r\n\r\n")
+                .write_all(b"DELETE /eSCL/ScanJobs/1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
                 .expect("written");
             let mut answer = Vec::new();
             stream.read_to_end(&mut answer).expect("an answer");
@@ -1234,7 +1259,7 @@ mod tests {
                 TcpStream::connect(scanner.address().expect("an address")).expect("a connection");
             let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
             stream
-                .write_all(b"GET /eSCL/ScannerStatus HTTP/1.1\r\n\r\n")
+                .write_all(b"GET /eSCL/ScannerStatus HTTP/1.1\r\nHost: localhost\r\n\r\n")
                 .expect("written");
             stream
                 .get_ref()
@@ -1322,8 +1347,10 @@ mod tests {
             )
         };
         let mut tls = connected(&client).expect("a handshake");
-        tls.write_all(b"GET /eSCL/ScannerStatus HTTP/1.1\r\nConnection: close\r\n\r\n")
-            .expect("written");
+        tls.write_all(
+            b"GET /eSCL/ScannerStatus HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .expect("written");
         let mut answer = Vec::new();
         let _ = tls.read_to_end(&mut answer);
         assert_eq!(heard(&answer).status, 200);
@@ -1333,8 +1360,10 @@ mod tests {
         assert!(connected(&client).is_err(), "an impostor's certificate");
         let fresh = Client::trusting_only(scanner.certificate().as_bytes()).expect("a client");
         let mut tls = connected(&fresh).expect("a handshake");
-        tls.write_all(b"GET /eSCL/ScannerStatus HTTP/1.1\r\nConnection: close\r\n\r\n")
-            .expect("written");
+        tls.write_all(
+            b"GET /eSCL/ScannerStatus HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .expect("written");
         let mut answer = Vec::new();
         let _ = tls.read_to_end(&mut answer);
         assert_eq!(heard(&answer).status, 200);
@@ -1347,7 +1376,7 @@ mod tests {
         let stream =
             TcpStream::connect(scanner.address().expect("an address")).expect("a connection");
         let mut held = Uninterrupted::new(stream, Timeout::Answer.duration());
-        held.write_all(b"GET /eSCL/ScannerStatus HTTP/1.1\r\n\r\n")
+        held.write_all(b"GET /eSCL/ScannerStatus HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .expect("written");
         let mut first = [0; 12];
         held.read_exact(&mut first).expect("an answer's start");
@@ -1419,7 +1448,7 @@ mod tests {
             let _ = tls.read_to_end(&mut answer);
             Ok::<_, std::io::Error>(heard(&answer).status)
         };
-        let post = "POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let post = "POST /eSCL/ScanJobs HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
         assert_eq!(asked(before, post).expect("asked before the move"), 201);
         // A connection the client keeps is ended by the move.
         let kept = TcpStream::connect(before).expect("a connection kept");
@@ -1434,7 +1463,7 @@ mod tests {
         );
         assert_eq!(scanner.certificate(), trusted, "the same key");
         assert_eq!(scanner.fingerprint(), fingerprint);
-        let next = "GET /eSCL/ScanJobs/1/NextDocument HTTP/1.1\r\nConnection: close\r\n\r\n";
+        let next = "GET /eSCL/ScanJobs/1/NextDocument HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
         assert_eq!(
             asked(after, next).expect("asked after the move"),
             200,
@@ -1582,7 +1611,7 @@ mod tests {
                 let stream = TcpStream::connect(address).expect("a connection");
                 let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
                 stream
-                    .write_all(b"DELETE /eSCL/ScanJobs/1 HTTP/1.1\r\nConnection: close\r\n\r\n")
+                    .write_all(b"DELETE /eSCL/ScanJobs/1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
                     .expect("written");
                 let mut answer = Vec::new();
                 stream.read_to_end(&mut answer).expect("an answer");

@@ -2,7 +2,7 @@
 
 //! The client against an API server of the test's on the loopback, asked
 //! by the policy of the program that reaches a cluster's API servers today
-//! (`atomos_https::policy::CLUSTER`), as it is: mutual TLS -- the client
+//! (`atomos_http_agent::policy::CLUSTER`), as it is: mutual TLS -- the client
 //! trusting the servers' authority alone and presenting a certificate the
 //! cluster's clients' authority issued it as a user of its own
 //! (`Cluster::user`), which the server asks every client for -- an object
@@ -15,7 +15,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::SystemTime;
 
 use atomos_cryptography::tls::{self, Server, Uninterrupted};
-use atomos_https::policy;
+use atomos_http_agent::policy;
 use atomos_kubernetes::{Client, Error, MOST_ANSWERED};
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::authority::{Cluster, ClusterFile, Issued, Root};
@@ -279,7 +279,7 @@ fn a_server_or_a_client_another_authority_vouches_for_and_an_unfit_policy_are_re
     // The client's own verdict on the server's chain, in OpenSSL's words:
     // no root it trusts issued it.
     let verdict = match &refused {
-        Error::Unanswered(atomos_https::Failure::Connection(connection)) => {
+        Error::Unanswered(atomos_http_agent::Failure::Connection(connection)) => {
             Some(connection.to_string())
         }
         _ => None,

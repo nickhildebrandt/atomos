@@ -14,13 +14,108 @@
 
 use std::io::{Read, Write};
 
-use atomos_http::{Limits, Request, Unreceived};
+use atomos_device_simulator::{Arrived, Came, Connection};
+use atomos_http::server as machine;
+use atomos_http::{Fields, Framing, Limits, MessageLimits, Request, Response, Scheme, StatusLine};
 
-/// What of a request's head is read: 8 KiB of it at the most.
-const HEAD: Limits = Limits {
-    head: 8192,
-    ..Limits::STANDARD
+/// What of a request is read: 8 KiB of its head at the most, and no body
+/// longer than a page's.
+const LIMITS: MessageLimits = MessageLimits {
+    head: Limits {
+        head: 8192,
+        ..Limits::STANDARD
+    },
+    length: 64 << 10,
+    extension: 1024,
+    trailers: 1024,
+    interim: 0,
 };
+
+/// A request socat hands on one stream and its answer taken on another,
+/// as one connection: the first failure to read kept, to be said.
+struct Joined<R, W> {
+    input: R,
+    output: W,
+    failed: Option<std::io::Error>,
+}
+
+impl<R: Read, W> Read for Joined<R, W> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.input.read(buffer).inspect_err(|error| {
+            self.failed.get_or_insert_with(|| {
+                std::io::Error::new(error.kind(), atomos_error::said(error))
+            });
+        })
+    }
+}
+
+impl<R, W: Write> Write for Joined<R, W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.output.write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.output.flush()
+    }
+}
+
+/// One request, read from `input` as socat hands it once it holds the TLS
+/// by atomos-http's server machine, and answered on `output` with what
+/// `answer` makes of it -- a status and a body of plain text -- and the
+/// connection closed: a request the machine refuses (HTTP/1.0, no host, a
+/// head that does not read) answered as it refuses it, one cut off
+/// answered nothing.
+///
+/// # Errors
+///
+/// Where the request could not be read, `answer` failed, or the answer
+/// could not be written.
+pub(crate) fn answered_once(
+    input: impl Read,
+    output: impl Write,
+    answer: impl FnOnce(&Request) -> Result<(u16, String), std::io::Error>,
+) -> Result<(), std::io::Error> {
+    let mut connection = Connection::new(Joined {
+        input,
+        output,
+        failed: None,
+    });
+    let Arrived {
+        request,
+        answer: to_answer,
+        ..
+    } = match connection.request(machine::Receiving::new(LIMITS, Scheme::Https)) {
+        Came::Arrived(arrived) => *arrived,
+        Came::Refused(refused) => {
+            let joined = connection.stream();
+            joined.write_all(&refused.answer())?;
+            return joined.flush();
+        }
+        Came::Ended => return connection.stream().failed.take().map_or(Ok(()), Err),
+    };
+    let (status, body) = answer(request.head())?;
+    let unwritable = |_| std::io::Error::other("the answer is none the server's machine writes");
+    let response = Response::new(StatusLine::new(status).map_err(unwritable)?)
+        .with("Content-Type", "text/plain")
+        .map_err(unwritable)?;
+    let mut out = Vec::new();
+    let framing = Framing::Length(body.len() as u64);
+    if let machine::Responded::Sending(mut sending) = to_answer
+        .closing()
+        .respond(&response, framing, &mut out)
+        .map_err(unwritable)?
+    {
+        sending
+            .write(body.as_bytes(), &mut out)
+            .map_err(std::io::Error::other)?;
+        sending
+            .finish(&Fields::default(), &mut out)
+            .map_err(std::io::Error::other)?;
+    }
+    let joined = connection.stream();
+    joined.write_all(&out)?;
+    joined.flush()
+}
 
 /// A page's URL, read for where it is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,47 +222,35 @@ pub(crate) fn stood(text: &str) -> Result<Vec<Stood>, String> {
 }
 
 /// One request, read from `input` as socat hands it once it holds the TLS,
-/// answered on `output`: the page among `pages` its request line and its
-/// `Host` name, with the status and the body it is to be answered with --
-/// and 404 for anything else.
+/// answered on `output` ([`answered_once`]): the page among `pages` its
+/// request line and its `Host` name, with the status and the body it is to
+/// be answered with -- and 404 for anything else.
 ///
 /// # Errors
 ///
 /// Where the request could not be read or the answer written.
 pub(crate) fn answer(
     pages: &[Stood],
-    mut input: impl Read,
-    mut output: impl Write,
+    input: impl Read,
+    output: impl Write,
 ) -> Result<(), std::io::Error> {
-    // A head that does not read, or ends cut off, asks for no page.
-    let request = match atomos_http::receive::<Request>(&mut input, &HEAD) {
-        Err(Unreceived::Unread(error)) => return Err(error),
-        read => read.ok().flatten(),
-    };
-    let asked = request
-        .as_ref()
-        .filter(|request| request.method() == "GET")
-        .map_or_default(Request::target);
-    let host = request
-        .as_ref()
-        .and_then(|request| request.fields().text("host"))
-        .map_or_default(|host| host.rsplit_once(':').map_or(host, |(name, _)| name));
-    let found = pages
-        .iter()
-        .find(|page| page.host.eq_ignore_ascii_case(host) && page.path == asked);
-    let (status, body) = found.map_or((404, "nothing here"), |page| {
-        (page.status, page.contains.as_str())
-    });
-    // No reason phrase: one is optional, and a client ignores it (RFC 9112,
-    // 4).
-    let answered = format!(
-        "HTTP/1.1 {status} \r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
-         Connection: close\r\n\r\n{body}",
-        body.len()
-    );
-    output
-        .write_all(answered.as_bytes())
-        .and_then(|()| output.flush())
+    answered_once(input, output, |request| {
+        let asked = if request.method() == "GET" {
+            request.target()
+        } else {
+            ""
+        };
+        let host = request
+            .fields()
+            .text("host")
+            .map_or_default(|host| host.rsplit_once(':').map_or(host, |(name, _)| name));
+        let found = pages
+            .iter()
+            .find(|page| page.host.eq_ignore_ascii_case(host) && page.path == asked);
+        Ok(found.map_or((404, "nothing here".to_owned()), |page| {
+            (page.status, page.contains.clone())
+        }))
+    })
 }
 
 /// `serve-page <pages>`: one request socat hands on `input`, answered on
@@ -233,7 +316,7 @@ mod tests {
             &mut out,
         )
         .expect("answered");
-        assert!(String::from_utf8_lossy(&out).starts_with("HTTP/1.1 200 \r\n"));
+        assert!(String::from_utf8_lossy(&out).starts_with("HTTP/1.1 200 OK\r\n"));
         assert!(serve_request(&[], &b""[..], Vec::new()).is_err());
         assert!(serve_request(&[named.clone(), named], &b""[..], Vec::new()).is_err());
         std::fs::write(&pages, "name\tstatus.example.net\t-\n").expect("written");
@@ -267,6 +350,45 @@ mod tests {
         }
     }
 
+    /// What the world answers a request for [`status`]'s page with, the
+    /// page answered with `status` and holding `contains`.
+    fn answered_as(status: u16, contains: &str) -> Result<String, std::io::Error> {
+        let page = Stood {
+            status,
+            contains: contains.to_owned(),
+            ..self::status()
+        };
+        let mut output = Vec::new();
+        answer(
+            &[page],
+            &b"GET /health?full=1 HTTP/1.1\r\nHost: status.example.net\r\n\r\n"[..],
+            &mut output,
+        )
+        .map(|()| String::from_utf8_lossy(&output).into_owned())
+    }
+
+    // Requirement: a page with nothing in it is answered whole, its length
+    // nought; one whose status or content no answer can carry -- a status
+    // no status line holds, an interim one, content to a `204` -- is said
+    // and never answered. Technique: boundary and partition of the statuses
+    // a page's line may hold. Oracle: RFC 9110 sections 15 and 15.3.5.
+    #[test]
+    fn an_empty_page_is_answered_and_one_no_answer_carries_is_refused() {
+        assert_eq!(
+            answered_as(200, "").expect("answered"),
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 0\r\n\
+             Connection: close\r\n\r\n"
+        );
+        for (status, contains) in [(1000, "x"), (99, "x"), (101, ""), (204, "x")] {
+            let refused = answered_as(status, contains).expect_err("no answer carries it");
+            assert_eq!(
+                refused.to_string(),
+                "the answer is none the server's machine writes",
+                "{status}"
+            );
+        }
+    }
+
     #[test]
     fn the_world_answers_its_page_by_the_host_and_the_path_and_nothing_else() {
         // Asked as the machine's claim asks it: by its name, its port in
@@ -277,21 +399,36 @@ mod tests {
         );
         assert_eq!(
             page,
-            "HTTP/1.1 200 \r\nContent-Type: text/plain\r\nContent-Length: 9\r\n\
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 9\r\n\
              Connection: close\r\n\r\nall\twell\\"
         );
         for elsewhere in [
             "GET /health HTTP/1.1\r\nHost: status.example.net\r\n\r\n",
             "GET /health?full=1 HTTP/1.1\r\nHost: wiki.example.org\r\n\r\n",
             "POST /health?full=1 HTTP/1.1\r\nHost: status.example.net\r\n\r\n",
-            "GET /health?full=1 HTTP/1.1\r\n",
         ] {
             assert!(
-                answered(elsewhere).starts_with("HTTP/1.1 404 \r\n")
+                answered(elsewhere).starts_with("HTTP/1.1 404 Not Found\r\n")
                     && answered(elsewhere).ends_with("\r\n\r\nnothing here"),
                 "{elsewhere}"
             );
         }
+        // A request of HTTP/1.0, and one that names no host, refused as
+        // the server's machine refuses them; one cut off asks for nothing
+        // and is answered nothing.
+        for (refused, status) in [
+            (
+                "GET /health?full=1 HTTP/1.0\r\nHost: status.example.net\r\n\r\n",
+                "505",
+            ),
+            ("GET /health?full=1 HTTP/1.1\r\n\r\n", "400"),
+        ] {
+            assert!(
+                answered(refused).starts_with(&format!("HTTP/1.1 {status} ")),
+                "{refused}"
+            );
+        }
+        assert_eq!(answered("GET /health?full=1 HTTP/1.1\r\n"), "");
     }
 
     /// A request that cannot be read: its connection broken.

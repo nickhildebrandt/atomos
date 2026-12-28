@@ -17,7 +17,7 @@
 //! message), so that nobody between can name the zone an update goes to.
 //! Each message goes after its length, by `atomos_dns::tcp`.
 
-use std::net::{Ipv4Addr, TcpStream, ToSocketAddrs as _};
+use std::net::{Ipv4Addr, TcpStream};
 use std::str::FromStr;
 use std::time::Duration;
 
@@ -162,9 +162,11 @@ impl Server {
             server: server.clone(),
             source,
         };
-        let address = (self.host.as_str(), self.port)
-            .to_socket_addrs()
+        // The machine's resolver, asked within the update's patience and
+        // again where it says its failure is temporary (atomos-https).
+        let address = atomos_https::socket_addresses(&self.host, self.port, Some(PATIENCE))
             .map_err(unreachable)?
+            .into_iter()
             .find(std::net::SocketAddr::is_ipv4)
             .ok_or_else(|| unreachable(std::io::Error::other("it has no IPv4 address")))?;
         let connected = TcpStream::connect_timeout(&address, PATIENCE).map_err(|source| {

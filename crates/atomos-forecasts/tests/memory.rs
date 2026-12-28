@@ -161,7 +161,7 @@ fn measured(directory: &Path) {
     std::fs::create_dir(&cache).expect("made");
     let url = read("url");
     let fetcher = Fetcher::new(
-        atomos_https::Client::trusting_only(atomos_https::policy::FORECASTS, &read("pem"))
+        atomos_https::Client::trusting_only(atomos_http_agent::policy::FORECASTS, &read("pem"))
             .expect("a client")
             .reaching(&url),
         &url,

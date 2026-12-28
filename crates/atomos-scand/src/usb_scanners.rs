@@ -55,7 +55,7 @@ pub const LET_GO_WITHIN: Duration = Duration::from_secs(4);
 pub const ANSWERED_WITHIN: Duration = LET_GO_WITHIN
     .saturating_add(PROBED_WITHIN)
     .saturating_add(PROBED_WITHIN)
-    .saturating_add(atomos_https::MADE_READY_WITHIN);
+    .saturating_add(atomos_http_agent::MADE_READY_WITHIN);
 
 /// What tells one plug of a device from another: its port, its bus and its
 /// number.
@@ -103,7 +103,7 @@ pub struct UsbScanners {
     attachment: Box<dyn Attachment>,
     known: Mutex<Known>,
     answered: Condvar,
-    live: Mutex<BTreeMap<Plug, Weak<atomos_https::Links>>>,
+    live: Mutex<BTreeMap<Plug, Weak<atomos_http_agent::Links>>>,
     journal: Journal,
 }
 
@@ -223,7 +223,7 @@ impl UsbScanners {
                 );
                 if matches!(
                     error,
-                    client::Error::Unreachable(atomos_https::Failure::Late(_))
+                    client::Error::Unreachable(atomos_http_agent::Failure::Late(_))
                 ) {
                     Asked::Kept(None)
                 } else {
@@ -296,7 +296,8 @@ impl UsbScanners {
             );
             Refusal::Unreachable(attached.id.clone())
         })?;
-        let client = atomos_https::Client::over(atomos_https::policy::LINKED_SCANNER, links);
+        let client =
+            atomos_http_agent::Client::over(atomos_http_agent::policy::LINKED_SCANNER, links);
         let device = client::Scanner::new(client, USB_BASE);
         Ok(match model {
             Some(model) => device.with_quirks(atomos_escl::quirks::of(model)),
@@ -308,7 +309,11 @@ impl UsbScanners {
     /// interfaces claimed anew -- at its plug's `first` call reset as its
     /// quirks say -- those a call before is still letting go waited for
     /// within [`LET_GO_WITHIN`].
-    fn links(&self, attached: &Attached, first: bool) -> Result<Arc<atomos_https::Links>, Errno> {
+    fn links(
+        &self,
+        attached: &Attached,
+        first: bool,
+    ) -> Result<Arc<atomos_http_agent::Links>, Errno> {
         let mut live = locked(&self.live);
         if let Some(links) = live.get(&attached.plug()).and_then(Weak::upgrade) {
             return Ok(links);
@@ -326,7 +331,7 @@ impl UsbScanners {
                 claimed => break claimed?,
             }
         };
-        let links = atomos_https::Links::new(claimed, attached.quirks.connection.value());
+        let links = atomos_http_agent::Links::new(claimed, attached.quirks.connection.value());
         live.retain(|_, links| links.strong_count() > 0);
         live.insert(attached.plug(), Arc::downgrade(&links));
         Ok(links)

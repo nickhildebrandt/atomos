@@ -8,8 +8,8 @@
 
 use std::net::TcpListener;
 
-use atomos_https::Failure;
-use atomos_https::policy::LOCATION;
+use atomos_http_agent::Failure;
+use atomos_http_agent::policy::LOCATION;
 use atomos_location::asking::{Asker, Error};
 use atomos_location::lookup::{Answer, LARGEST_ANSWER, Query, request};
 use atomos_testkit::http::{self, Asked, Exchange, Origin, Server, Settings};
@@ -122,7 +122,7 @@ fn an_answer_as_long_as_the_largest_is_read_and_one_byte_longer_is_refused() {
             matches!(
                 error,
                 Error::Unread {
-                    why: atomos_https::Unread::Oversized { most },
+                    why: atomos_http_agent::Unread::Oversized { most },
                     ..
                 } if *most == LARGEST_ANSWER
             )
@@ -138,7 +138,7 @@ fn an_answer_as_long_as_the_largest_is_read_and_one_byte_longer_is_refused() {
     // Said with the host and the bound.
     let error = Error::Unread {
         host: "127.0.0.1".to_owned(),
-        why: atomos_https::Unread::Oversized {
+        why: atomos_http_agent::Unread::Oversized {
             most: LARGEST_ANSWER,
         },
     };

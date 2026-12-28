@@ -184,7 +184,7 @@ fn through(settings: &Settings, address: &str) -> Option<String> {
         https: settings.https_proxy.clone(),
     };
     // The address read by the client's one reader of its parts.
-    let address = atomos_https::Address::read(address)?;
+    let address = atomos_http_agent::Address::read(address)?;
     let proxy = if address.scheme() == "https" {
         &proxies.https
     } else {

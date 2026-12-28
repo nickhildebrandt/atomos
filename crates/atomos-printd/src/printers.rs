@@ -173,7 +173,8 @@ pub fn advertised_as<'a>(entry: &Entry, advertised: &'a [Advertised]) -> Option<
 /// [`client::Error`] where its address is none the client takes: it speaks
 /// no TLS.
 pub fn client(entry: &Entry, advertised: &Advertised) -> Result<Printer, client::Error> {
-    let client = atomos_https::Client::for_device(atomos_https::policy::PRINTER, Some(entry.key));
+    let client =
+        atomos_https::Client::for_device(atomos_http_agent::policy::PRINTER, Some(entry.key));
     Printer::new(client, &advertised.uri())
 }
 
@@ -206,7 +207,7 @@ pub fn refused(error: &client::Error) -> Standing {
     // The client is made with a key confirmed, so the device refuses only
     // as changed.
     if let client::Error::Unreachable(source) = error
-        && let Some(tls::Error::Changed { presented, .. }) = source.device_refusal()
+        && let Some(tls::Error::Changed { presented, .. }) = atomos_https::device_refusal(source)
     {
         return Standing::KeyChanged {
             presented: presented.key.to_string(),

@@ -56,6 +56,10 @@ fn answered(method: &str, upgrade: bool, pieces: &[&[u8]]) -> Reading {
     } else {
         Framing::Empty
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the fuzz target of atomos-http's client machine (decision 0405)"
+    )]
     let Ok(requesting) = Idle::new(LIMITS).request(request, framing) else {
         unreachable!("the request holds none of the machine's own fields");
     };

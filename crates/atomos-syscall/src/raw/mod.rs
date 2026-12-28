@@ -106,12 +106,16 @@
 //!   destroyed once, by its `Drop`; its error is the number the function
 //!   returns, never `errno`.
 //! - **SC-14** A list the C library allocates and hands over
-//!   (`if_nameindex(3)`) is checked non-null, then read entry by entry up
-//!   to the one that ends it -- index nought, or a null name -- and never
-//!   past it; each name in it is read as a NUL-ended string the library
-//!   wrote, and copied out while the list lives; and the list is freed
-//!   once, by the function the library names for it (`if_freenameindex`),
-//!   after its last read and before the call returns.
+//!   (`if_nameindex(3)`, `getaddrinfo(3)`) is checked non-null, then read
+//!   entry by entry up to the one that ends it -- index nought or a null
+//!   name, a null `ai_next` -- and never past it; each name in it is read
+//!   as a NUL-ended string the library wrote, each address as the bytes
+//!   its entry says it holds, no more than the largest address there is,
+//!   and copied out while the list lives; and the list is freed once, by
+//!   the function the library names for it (`if_freenameindex`,
+//!   `freeaddrinfo`), after its last read and before the call returns. A
+//!   string the library keeps for the process's life (`gai_strerror(3)`'s
+//!   words) is checked non-null and copied out at once.
 //! - **SC-15** No value handed to the kernel is an address of the
 //!   process's memory for it to write, unless a slice of SC-3 or SC-7
 //!   borrowed for the call gives it: an atomic commit of DRM, whose values
@@ -288,6 +292,9 @@ unsafe impl Zeroable for libc::ucred {}
 unsafe impl Zeroable for libc::timeval {}
 // SAFETY: SC-4 -- as above, two integers.
 unsafe impl Zeroable for libc::linger {}
+// SAFETY: SC-4 -- as above, integers and pointers, null when zero, which
+// `getaddrinfo(3)` reads as none given.
+unsafe impl Zeroable for libc::addrinfo {}
 // SAFETY: SC-4 -- as above, two `in_addr`s of an integer each, and an
 // integer.
 unsafe impl Zeroable for libc::ip_mreqn {}

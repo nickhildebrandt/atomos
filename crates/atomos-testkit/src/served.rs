@@ -285,7 +285,7 @@ mod tests {
             .expect("a directory of the test's own");
         std::fs::write(temporary.path().join("file"), b"here").expect("a file");
         let mut served = Served::start(temporary.path());
-        assert!(asked(&served, "GET /file HTTP/1.1\r\n\r\n").ends_with(b"here"));
+        assert!(asked(&served, "GET /file HTTP/1.1\r\nHost: localhost\r\n\r\n").ends_with(b"here"));
         let root = served.root();
         served.away();
         assert_eq!(served.root(), root);
@@ -337,13 +337,19 @@ mod tests {
             .expect("the head whole");
         assert_eq!(whole.head.status(), 200);
         assert_eq!(&get[whole.length..], &bytes[..]);
-        let page = asked(&served, "GET /page.html HTTP/1.1\r\n\r\n");
+        let page = asked(
+            &served,
+            "GET /page.html HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        );
         let page = String::from_utf8(page).expect("text");
         assert!(page.contains("text/html; charset=utf-8"), "{page}");
         assert!(page.ends_with("<p>hello</p>"), "{page}");
         // A file below the directory, at its path there: as an archive's
         // `dists/` and `pool/` are served.
-        let inner = asked(&served, "GET /inner/hidden HTTP/1.1\r\n\r\n");
+        let inner = asked(
+            &served,
+            "GET /inner/hidden HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        );
         assert!(inner.starts_with(b"HTTP/1.1 200 OK\r\n"));
         assert!(inner.ends_with(b"\r\n\r\nno"));
 
@@ -359,7 +365,10 @@ mod tests {
             "GET /.",
             "PUT /data.bin",
         ] {
-            let answer = asked(&served, &format!("{elsewhere} HTTP/1.1\r\n\r\n"));
+            let answer = asked(
+                &served,
+                &format!("{elsewhere} HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+            );
             assert!(answer.starts_with(b"HTTP/1.1 404"), "{elsewhere}");
         }
 
@@ -388,7 +397,7 @@ mod tests {
         }
         let served = Served::start(temporary.path());
         assert_eq!(served.fetches(), 0);
-        asked(&served, "GET /ready HTTP/1.1\r\n\r\n");
+        asked(&served, "GET /ready HTTP/1.1\r\nHost: localhost\r\n\r\n");
         // The server's thread notes a fetch before it closes the
         // connection: a client that read its answer to the end finds it
         // counted at once, and a wait for it ends at once.
@@ -407,14 +416,17 @@ mod tests {
         );
         // A HEAD fetches nothing whole, and a file of no such name is no
         // fetch.
-        asked(&served, "HEAD /answered HTTP/1.1\r\n\r\n");
-        asked(&served, "GET /missing HTTP/1.1\r\n\r\n");
+        asked(
+            &served,
+            "HEAD /answered HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        );
+        asked(&served, "GET /missing HTTP/1.1\r\nHost: localhost\r\n\r\n");
         assert_eq!(served.fetches(), 1);
         let waited = Instant::now();
         let woken = std::thread::scope(|scope| {
             let waiting = scope.spawn(|| served.next_of(since, &["ready", "answered"], patience));
-            asked(&served, "GET /other HTTP/1.1\r\n\r\n");
-            asked(&served, "GET /answered HTTP/1.1\r\n\r\n");
+            asked(&served, "GET /other HTTP/1.1\r\nHost: localhost\r\n\r\n");
+            asked(&served, "GET /answered HTTP/1.1\r\nHost: localhost\r\n\r\n");
             waiting.join().expect("the wait ends")
         });
         assert_eq!(woken.as_deref(), Some("answered"));
@@ -449,7 +461,7 @@ mod tests {
         std::fs::write(temporary.path().join("data.bin"), &bytes).expect("the bytes");
         let served = Served::paced(temporary.path(), 100_000);
         let started = Instant::now();
-        let get = asked(&served, "GET /data.bin HTTP/1.1\r\n\r\n");
+        let get = asked(&served, "GET /data.bin HTTP/1.1\r\nHost: localhost\r\n\r\n");
         let took = started.elapsed();
         let whole = Response::read(&get, &Limits::STANDARD)
             .expect("a head that reads")
@@ -474,7 +486,7 @@ mod tests {
         let mut guest =
             TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
         guest
-            .write_all(b"GET /page.html HTTP/1.1\r\n\r\n")
+            .write_all(b"GET /page.html HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .expect("the request goes out");
         let (accepted, _) = listener.accept().expect("the guest's connection");
         let out_of_descriptors = || Err(std::io::Error::from_raw_os_error(24));

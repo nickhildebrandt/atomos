@@ -39,8 +39,8 @@
 
 use std::time::Duration;
 
-use atomos_https::policy::REGISTRY;
-use atomos_https::{Failure, Step};
+use atomos_http_agent::policy::REGISTRY;
+use atomos_http_agent::{Failure, Step};
 use atomos_secret::{Bytes, SecretString};
 
 use crate::challenge::Challenge;
@@ -136,7 +136,7 @@ pub enum Error {
         /// What the HTTP client said, without the address, which a registry
         /// names and atomos does not vouch for.
         #[source]
-        source: Box<atomos_https::Failure>,
+        source: Box<atomos_http_agent::Failure>,
     },
 
     /// The registry answered, and not with what was asked for.
@@ -370,7 +370,7 @@ impl Client {
         let doing = format!("fetching the blob {wanted}");
         // Bounded by the declared size itself: a body that long is read
         // whole, and a byte more is refused while it comes
-        // ([`atomos_https::Bound`]).
+        // ([`atomos_http_agent::Bound`]).
         let body = self.get(Method::Get, &url, "*/*", &doing, size)?.body;
         Ok(digest::verified(wanted, body)?)
     }
@@ -479,7 +479,7 @@ impl Client {
             Method::Head => "HEAD",
         };
         tracing::trace!("{verb} {url}, accepting {accept}");
-        let bound = atomos_https::Bound::new(limit, body_budget(limit));
+        let bound = atomos_http_agent::Bound::new(limit, body_budget(limit));
         let response = request.call(bound).map_err(|source| {
             tracing::debug!("{verb} {url}: no answer after {:.1?}", started.elapsed());
             failed(source)
@@ -536,9 +536,9 @@ fn failure(doing: &str, limit: u64, source: Failure) -> Error {
 /// What a body not read within its bound comes to, as this crate says it: one
 /// that did not arrive in its time names the part of the conversation and
 /// how long it was given, as [`failure`] does.
-fn unreceived(doing: &str, unread: atomos_https::Unread) -> Error {
+fn unreceived(doing: &str, unread: atomos_http_agent::Unread) -> Error {
     match unread {
-        atomos_https::Unread::Late { within } => Error::Unanswered {
+        atomos_http_agent::Unread::Late { within } => Error::Unanswered {
             doing: doing.to_owned(),
             during: "receiving it",
             waited: within,
@@ -627,7 +627,7 @@ mod tests {
 
     use std::time::Duration;
 
-    use atomos_https::{Failure, Step};
+    use atomos_http_agent::{Failure, Step};
 
     use super::{Client, Error, body_budget, detail_of, failure, unreceived, whole};
     use crate::reference::Reference;
@@ -732,7 +732,7 @@ mod tests {
         // gave it.
         let late = unreceived(
             "fetching",
-            atomos_https::Unread::Late {
+            atomos_http_agent::Unread::Late {
                 within: body_budget(1024),
             },
         )
@@ -748,7 +748,7 @@ mod tests {
             atomos_error::said(&failed),
             "fetching: the host was not found"
         );
-        let longer = unreceived("fetching", atomos_https::Unread::Oversized { most: 1 });
+        let longer = unreceived("fetching", atomos_http_agent::Unread::Oversized { most: 1 });
         assert_eq!(
             atomos_error::said(&longer),
             "fetching: the answer is longer than it may be"
@@ -863,9 +863,11 @@ mod tests {
                     Reference::read(&format!("localhost:{}/library/x:latest", self.port()))
                         .expect("named");
                 let mut client = Client::new(&reference);
-                client.https =
-                    atomos_https::Client::trusting_only(atomos_https::policy::REGISTRY, &self.pem)
-                        .expect("a client trusting the registry's key");
+                client.https = atomos_https::Client::trusting_only(
+                    atomos_http_agent::policy::REGISTRY,
+                    &self.pem,
+                )
+                .expect("a client trusting the registry's key");
                 client
             }
 

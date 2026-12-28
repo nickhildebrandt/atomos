@@ -134,7 +134,7 @@ unescaped is part of the field it is in.
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from`, which a route narrowed to other ports does not let through there |
 | `echoed`, `not-echoed` | from, to; the claim is that an echo (ICMP) sent from a host on `from` to one on `to` is answered through this machine -- or, `not-echoed`, is not |
-| `http`, `http-not` | network, the network whose address of this machine is asked, the URL, the status, the seconds it is given, the method, the request's media type or `-`, the file its content is read from or `-`, its content in base64 or `-`, and a text where it is to hold one; the claim is that the page, asked by `curl` from that network with its host at the machine's address there -- over TLS, trusting the instance's root where the prober has it -- with that method and that content, is answered with that status and holds the text, or, `http-not`, is answered otherwise. A page that is not answered at all fails either. The content is the file `body` names, which the build never reads: the image carries `-`, and `atomos test` fills the content in when it tests the machine of a configuration, reading the file beside the file that names it -- the machine's or its project's, as the origin says. The prober writes it to a file of its own and hands curl that, never the line; a request whose content it was not handed -- an image tested on its own -- it does not ask |
+| `http`, `http-not` | network, the network whose address of this machine is asked, the URL, the status, the seconds it is given, the method, the request's media type or `-`, the file its content is read from or `-`, its content in base64 or `-`, and a text where it is to hold one; the claim is that the page, asked by `curl` from that network with its host at the machine's address there -- over TLS, trusting the instance's root where the prober has it -- with that method and that content, is answered with that status and holds the text, or, `http-not`, is answered otherwise. A page that is not answered at all fails either. The content is the file `body` names, which the build never reads: the image carries `-`, and `atomos test` fills the content in when it tests the machine of a configuration, reading the file beside the file that names it -- the machine's or its project's, as the origin says. The prober writes it to a file of its own and hands curl that, never the line; a request whose content it was not handed -- an image tested on its own -- it does not ask. A plain-HTTP page asked with `GET` or `HEAD`, which asking twice changes nothing of, is read again by atomos's one client beside curl ([a page read twice](#a-page-read-twice)), and fails either way where the two read it apart |
 | `http-node`, `http-node-not` | the fields of `http` up to the content, then an RFC 9535 JSONPath query and a value where one is written (M3.150); the claim is that the page so asked is answered with the status and a JSON document in which the query selects a node -- with the value, one that is it: a string by its text, a number by its decimal form, `true`, `false`, `null` by that word -- or, `http-node-not`, with the status and a JSON document in which it selects none such. An answer of another status, or no JSON document, fails either |
 | `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the instance's root trusts, where the prober has it -- or, `tls-not`, one it does not trust. Trusted is a handshake OpenSSL's client says it established, held to the root and the name, whatever the server does after it: the clock's key exchange, `atomos-time serve`'s, completes its handshake with a client that offers no protocol by ALPN, as RFC 7301 allows, and closes the connection at once, as it serves `ntske/1` alone (RFC 8915 section 4). A port that serves no certificate fails either. A fifth field, seconds, is a horizon (`valid_for`, M3.150): the certificate a trusted handshake was served with is judged again by the daemon's own TLS checker, `atomos-testd horizon`, and holds where its `notAfter` is that many seconds from now at least |
 | `clocked`, `not-clocked` | network, the network whose address of this machine is asked; the claim is that its clock answers a time request sent from that network -- the daemon asking it in the network's namespace, `ask-time`, which prints what the clock answered (its leap indicator, stratum, mode and length) as the claim's raw answer -- or, `not-clocked`, that nothing answers |
@@ -1725,6 +1725,32 @@ broken, with its port closed. A `by:` test's horizon is asked inside the
 script that asks its trust on the machine that asks, and is broken as
 that is, by its name pointed elsewhere: the verb it runs is the prober's,
 whose judgment the breaking run shows failing.
+
+### A page read twice
+
+A plain-HTTP page a claim asks with `GET` or `HEAD` is read twice from the
+network it is asked from: by Debian's curl, as a browser there reads it, and
+by atomos's one client, `atomos-https` on atomos-http's client machine,
+which the daemon runs in the same namespace as
+`ask-page <address> <port> <url> <method> <seconds>` -- the page's host
+connected to the machine's address, as curl's `--resolve` connects it,
+under the policy `atomos_http_agent::policy::PAGES`, no redirect followed, a
+content of 16 MiB at most. It prints what it read as the prober has curl
+print a page: the content, then its media type and its status on lines of
+their own; where it could not ask or read, why, on its standard error after
+`ask-page: `. The two must read the same status, the same media type and,
+but for a `HEAD` -- whose header curl prints in place of a content -- the
+same content: a page read apart fails its claim whichever way it is turned,
+saying which of the three parted and never a byte of the content, and so
+does one curl reads and atomos's client does not (decision 0405). It is
+the differential of atomos's reader of answers against a server outside
+atomos -- Debian's nginx in the QEMU project `applied` among them. A page
+over TLS is read by curl alone -- no client of atomos's both trusts the
+instance's root alone and connects to an address it is handed -- and a
+`PUT`, a `POST` and a `DELETE` are asked once, since asking again would
+change what they ask. The machine's service hears a page read twice as two
+requests, so a coverage run counts its path through them twice
+([a service's coverage](#a-services-coverage)).
 
 ### An SSH server, audited
 
