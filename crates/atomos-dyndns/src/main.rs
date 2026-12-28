@@ -1864,6 +1864,8 @@ mod tests {
             .args(["--exact", ACKNOWLEDGED, "--nocapture", "--test-threads=1"])
             .env(TRUSTING, &port)
             .env("SSL_CERT_FILE", at.join("provider.crt"))
+            // The bound `timeout` is handed, past the testkit's strictest.
+            .timeout(Timeout::Start)
             .output()
             .expect("timeout runs the test's own binary");
         drop(provider);
