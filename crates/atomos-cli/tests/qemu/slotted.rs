@@ -6,7 +6,7 @@
 //! refused, and a newer version pushed into the other slot -- started and
 //! marked good on every disk layout, or fallen back from.
 
-use atomos_image::fat::State;
+use atomos_fat::boot::State;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;

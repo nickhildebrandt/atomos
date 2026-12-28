@@ -212,6 +212,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-terminal-text | yes | yes | yes | yes |
 | atomos-node-health | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | yes | yes |
+| atomos-fat | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-forecasts-interface | yes | yes | yes | yes |
 | atomos-forecasts | yes | yes | yes | yes |

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The encoders an image is made of: squashfs, the initramfs and the UKI, and
-//! for a disk the FAT filesystem, the GPT, the sparse raw file every
-//! hypervisor imports ([`raw`]) and the descriptor VMware reads it through
-//! ([`vmdk`]), the one reader of a PE image's headers the UKI and its
-//! signature are read through ([`pe`]), what the UKI will measure into PCR
-//! 11 ([`pcr`]) and the counter the TPM keeps a machine's minimum version in
-//! ([`floor`]) -- and
-//! the one reader, [`read`], that finds the UKI again in whatever a build or
-//! the installer wrote. A disk that holds another system is the one written
-//! in place: its table read and added to ([`gpt::read`]) and its ESP shared,
-//! by atomos-init's FAT32 code ([`atomos_init::esp::shared`]) -- and, where
+//! for a disk the GPT, the sparse raw file every hypervisor imports
+//! ([`raw`]) and the descriptor VMware reads it through ([`vmdk`]), the one
+//! reader of a PE image's headers the UKI and its signature are read through
+//! ([`pe`]), what the UKI will measure into PCR 11 ([`pcr`]) and the counter
+//! the TPM keeps a machine's minimum version in ([`floor`]) -- and the one
+//! reader, [`read`], that finds the UKI again in whatever a build or the
+//! installer wrote. The ESP on a disk is the one FAT implementation's
+//! ([`atomos_fat::write`]), laid out here. A disk that holds another system
+//! is the one written in place: its table read and added to ([`gpt::read`]) and its ESP shared,
+//! by the one FAT implementation's editor ([`atomos_fat::edit`]) -- and, where
 //! its fallback path is that system's, the firmware's boot entry that names
 //! atomos's loader ([`load_option`]), first in its boot order
 //! ([`boot_order`]). The qcow2 files written here no build or installer
@@ -28,7 +28,6 @@ pub mod authenticode;
 pub mod boot_order;
 pub mod btrfs;
 pub mod disk;
-pub mod fat;
 pub mod floor;
 pub mod gpt;
 pub mod initramfs;
