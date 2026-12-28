@@ -26,9 +26,13 @@ What the build writes for it:
   receiver under the project's domain, under the key `root`; for one
   outside it, the authority the project names, `telemetry.authority`,
   written to `/etc/atomos/telemetry-authority.pem`, under the key
-  `authority` -- and the directory
-  journald keeps the journal in -- on the pool where the machine keeps it
-  there, in memory otherwise. Names only. A line
+  `authority` -- the coding each request is sent in, `coding`: Zstandard
+  to the project's own stores, which each store's release decodes -- the
+  build refuses where one does not (VictoriaMetrics v1.158.0 and
+  VictoriaLogs v1.40.0, read in their source) -- gzip, the one coding
+  every receiver of OTLP's takes, to one outside the domain (measurement
+  0455) -- and the directory journald keeps the journal in -- on the pool
+  where the machine keeps it there, in memory otherwise. Names only. A line
   ends at its line feed alone, as the writer ends it, and a line that holds
   a control character -- a carriage return among them -- is refused there,
   so that the program never reads an address other than the build wrote it.
@@ -42,13 +46,14 @@ What the build writes for it:
   `network-online.target`, which the boot would wait for with it: without a
   way out the receiver takes no batch, asked again after the backoff, five
   minutes at most; its memory held to what one round holds at its largest
-  (`MemoryMax=`, below).
+  and what coding its request holds beside it (`MemoryMax=`, below).
 - **The keyring's table** for it, `/etc/atomos/credentials.d/telemetry`: the
   credential `telemetry-client` is the machine's own entry of the project's
   vault, `telemetry_<machine>` -- its certificate, the chain above it and its
   key -- and nothing else is given it.
 - **Debian's libraries**: OpenSSL, Zstandard and XZ (journald compresses a
-  long field with one of them).
+  long field with one of them), and zlib, whose gzip a receiver outside the
+  project's domain is sent.
 
 The program is one atomos ships beside `atomos-keyring`, put into the image
 with the vault it needs -- beside the `atomos` binary in a release, or in the
@@ -148,8 +153,11 @@ Decided here and not offered:
   30 days before it (when a build issues it anew), and said at error once
   it has passed.
 - **The receiver's answers**: 2xx moves the cursor, and so does a 400 in
-  the request's encoding, protocol buffers (said at error) -- a 400 in
-  anything else, such as a TLS front's page, keeps it; 413 halves the batch, down to one entry, and
+  the request's encoding, protocol buffers (said at error), and so does a
+  400 in anything else, such as a store's word that it cannot decode the
+  request or a TLS front's page, said at error as a fault of the path,
+  since the same bytes sent again would meet it again (decision 0122 §5,
+  amended 2026-12-27); 413 halves the batch, down to one entry, and
   one entry still too large is passed over, said; every other answer, or
   none, keeps the cursor and asks again after a wait that doubles from 1 s
   to 5 min, or the `Retry-After` of a 429, 502, 503 or 504 where that is
@@ -182,15 +190,19 @@ Decided here and not offered:
   that an entry that names one field again and again is read to the bound
   and the rest said in one line. A small field past what is left is said
   unread, so that the selection draws the line on the person's side.
-- **Its memory held** to 336 MiB (`MemoryMax=`, `atomos_node::program::MEMORY`):
-  what one round holds at its largest -- fewer than 16 MiB of fields before
-  its last entry and 64 MiB of that one, as entries and again as the
-  request's records, each field's bookkeeping less than four times the
-  least a field is charged -- and the program's own; measured at 181 to
-  270 MiB over the largest rounds of large, small and unpacked fields,
-  with a scripted receiver in the process. Not in the bound: the entry
-  array each open file keeps, at most 16 MiB each and as many as there are
-  files, some kilobytes each in the files journald writes.
+- **Its memory held** to 352 MiB (`MemoryMax=`,
+  `atomos_node::program::MEMORY`): what one round holds at its largest --
+  fewer than 16 MiB of fields before its last entry and 64 MiB of that one, as
+  entries and again as the request's records, each field's bookkeeping less
+  than four times the least a field is charged -- what coding its request
+  holds beside it, 16 MiB (`atomos_node::program::CODED`: the coded copy in a
+  buffer sized once, and the encoder's state), and the program's own; measured
+  at 181 to 270 MiB over the largest rounds of large, small and unpacked
+  fields, with a scripted receiver in the process, and a request of noise at
+  its 8 MiB bound coded at 12.0 MiB beside it for Zstandard and 8.6 MiB for
+  gzip. Not in the bound: the entry array each open file keeps, at most 16 MiB
+  each and as many as there are files, some kilobytes each in the files
+  journald writes.
 - **What the stores keep, and for how long**, is the receiver's: retention
   lives with VictoriaLogs (roadmap M7.6).
 
@@ -258,7 +270,7 @@ severity mapping, and journald's file format as systemd documents it
 | Security | A person's entries only from a warning up | What people do stays on the machine; what is wrong with it leaves |
 | Security | The receiver taken by one authority alone -- the project's root, or the one the project names for a receiver outside its domain -- not the machine's store; never by an address | A certificate any other authority issued for the receiver's name would be shown every machine's journal, and one a stolen intermediate signed for an address would too |
 | Stability | One entry's fields read to one bound, each item charged its header; the unit's memory held to a round's at its largest | A forged file's entry naming a field a million times reads 64 MiB, not gigabytes, and the shipper stays within its ceiling |
-| Stability | The journal is the buffer, the cursor written atomically and moved only past what was answered or passed over: a 2xx, a 400 in protocol buffers, a single entry too large, entries the selection keeps or that never mend | Nothing is lost while the receiver is away, and nothing is kept twice on the machine |
+| Stability | The journal is the buffer, the cursor written atomically and moved only past what was answered or passed over: a 2xx, a 400, a single entry too large, entries the selection keeps or that never mend | Nothing is lost while the receiver is away, and nothing is kept twice on the machine |
 | Stability | A round bound to what it reads, those passed over counted; systemd told within it | A person's flood of what nobody ships cannot stall the system's lines, nor the watchdog end the shipper |
 | Stability | A file the cursor names forgotten only when two looks in a row miss it | A file journald renames while the directory is listed is neither said lost nor shipped again |
 | Stability | The cursor shares the journal's fate | A kept journal is not shipped again at every start, and a fresh one is not skipped |

@@ -7,14 +7,15 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::tls;
+use atomos_http::coding::Coding;
 use atomos_http_agent::policy::NODE;
-use atomos_node::journal::file::File;
+use atomos_node::journal::file::{Entry, File};
 use atomos_node::otlp::{self, Value};
-use atomos_node::program::{CURSOR, Https, Round, Shipper};
-use atomos_node::records::{Machine, UID};
+use atomos_node::program::{CURSOR, Https, LARGEST_REQUEST, Round, Shipper};
+use atomos_node::records::{self, Machine, UID};
 use atomos_node::shipping;
 use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
 use atomos_testkit::received::Received;
@@ -83,7 +84,11 @@ impl Project {
         .expect("a client")
         .reaching(&url);
         Shipper::new(
-            Https { client, url },
+            Https {
+                client,
+                url,
+                coding: Coding::Zstd,
+            },
             Machine {
                 name: "desk".to_owned(),
                 id: "0123456789abcdef0123456789abcdef".to_owned(),
@@ -266,7 +271,7 @@ fn a_receiver_s_answer_is_read_to_its_bound_and_one_longer_is_judged_by_its_stat
     // Read whole: what the receiver said of the batch is kept, cut to its
     // first 512 bytes, and said cut short.
     assert_eq!(
-        shipping::sent(&client, &url, b"a batch", 0),
+        shipping::sent(&client, &url, b"a batch", Coding::Zstd, 0),
         shipping::Outcome::Malformed {
             why: format!(
                 "{} [cut short at 512 bytes of the {LONGEST_ANSWER} it said]",
@@ -276,7 +281,117 @@ fn a_receiver_s_answer_is_read_to_its_bound_and_one_longer_is_judged_by_its_stat
     );
     // Longer: refused as malformed all the same, with nothing said.
     assert_eq!(
-        shipping::sent(&client, &url, b"a batch", 0),
+        shipping::sent(&client, &url, b"a batch", Coding::Zstd, 0),
         shipping::Outcome::Malformed { why: String::new() }
     );
+    // Each sent in the coding it is told: Zstandard, and gzip for a
+    // receiver outside the project's domain, taken decoded.
+    assert!(matches!(
+        shipping::sent(&client, &url, b"a batch", Coding::Gzip, 0),
+        shipping::Outcome::Taken { .. }
+    ));
+    // And as it is, where the settings say `identity`.
+    assert!(matches!(
+        shipping::sent(&client, &url, b"a batch", Coding::Identity, 0),
+        shipping::Outcome::Taken { .. }
+    ));
+    let codings = received.codings(atomos_node::settings::LOGS);
+    assert_eq!(
+        (codings.first(), &codings[codings.len().saturating_sub(2)..]),
+        (
+            Some(&Some(Coding::Zstd)),
+            &[Some(Coding::Gzip), Some(Coding::Identity)][..]
+        ),
+        "{codings:?}"
+    );
+}
+
+/// How many batches each run of the send path's budget makes and codes,
+/// one after another: a hundred, so that their time is some milliseconds,
+/// which `ci/budgets.tsv` writes its bound in thousandths of a second of.
+const BATCHES: usize = 100;
+
+/// Verifies: REQ-OBSERVE-52. Technique: scenario. Oracle: specification --
+/// the send path's processor time on a batch, held to the figure measured
+/// where its requests were first coded (measurement 0455's appendix of
+/// 2026-12-30) and a clean step above it.
+///
+/// The send path's own work on one batch, the budget of its processor
+/// time: the journal's entries made a request of OpenTelemetry's
+/// (`records::request`), its size held to the request's bound, written in
+/// protocol buffers, and the body coded as the build has the shipper send
+/// it to the project's own receiver, Zstandard at level 3
+/// (`shipping::ZSTANDARD`), by the one coder `shipping::sent` sends through
+/// (`atomos_http::coding::encoded`) -- what `Shipper::round` and
+/// `Https::sent` do with a batch before a byte of it reaches the network.
+/// The connection -- its TLS records, the receiver's answer and the wait
+/// for it -- is left out: it is the network's time, not the shipper's
+/// work. The batch is the entries of the first test's journal, its three
+/// files read as the shipper reads them: 16 entries, a request of 15,232
+/// bytes, coded to 1,730 -- near a live batch's median, 13,944 bytes
+/// (measurement 0455). An absolute budget, judged as every one is
+/// (`atomos_testkit::budget`, §5d rule 45): each run the processor time of
+/// [`BATCHES`] batches one after another on this thread, each a request
+/// made and coded anew as each round makes one, in a process of its own
+/// held to one processor, and the least of nine runs alone on their core
+/// decides, strictly on a machine reserved for the budgets. Coding the
+/// requests made the first test's whole program count 1.8 % more
+/// instructions (callgrind, 351.45 M to 357.79 M); this budget sees the
+/// send path's next rise. A release build takes a third of a test build's
+/// time.
+#[test]
+#[cfg_attr(
+    coverage,
+    ignore = "a performance budget: judged in a build not measured for coverage"
+)]
+fn a_batch_is_made_a_request_and_coded_within_its_budget() {
+    use atomos_testkit::budget::held::{self, Count};
+    use atomos_testkit::budget::{Absolute, Statistic};
+    /// 18 milliseconds: the least of nine runs alone read 16.7 and 16.9
+    /// in a test build where the requests were first coded (2026-12-30,
+    /// on a shared build machine), rounded up to the next whole
+    /// millisecond but one, so that a machine of another processor does
+    /// not fail it and the next rise is seen.
+    const SEND_PATH: Absolute = Absolute {
+        test: "a_batch_is_made_a_request_and_coded_within_its_budget",
+        what: "a hundred batches made a request and coded each",
+        limit: Duration::from_millis(18),
+        statistic: Statistic::Least,
+        count: Count { alone: 9, most: 27 },
+    };
+    let since = held::counts();
+    let runs = SEND_PATH.runs(
+        since,
+        || {
+            let entries: Vec<Entry> = [ARCHIVED, UNSEALED, WIDE]
+                .into_iter()
+                .flat_map(|bytes| {
+                    let mut file = File::open(bytes).expect("a journal");
+                    (0..file.entries())
+                        .map(|index| file.entry(index).expect("an entry"))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            let machine = Machine {
+                name: "desk".to_owned(),
+                id: "0123456789abcdef0123456789abcdef".to_owned(),
+            };
+            (machine, entries)
+        },
+        |(machine, entries)| {
+            let before = held::thread_time();
+            for _ in 0..BATCHES {
+                let request = records::request(machine, entries);
+                assert!(request.written_len() <= LARGEST_REQUEST);
+                let coded = atomos_http::coding::encoded(shipping::ZSTANDARD, &request.written())
+                    .expect("coded");
+                std::hint::black_box(coded);
+            }
+            u64::try_from(held::thread_time().saturating_sub(before).as_nanos()).unwrap_or(u64::MAX)
+        },
+    );
+    let judged = SEND_PATH
+        .judged(&runs)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    eprintln!("{judged}");
 }

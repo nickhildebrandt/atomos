@@ -82,7 +82,8 @@ impl Issuer {
         std::fs::write(
             given.join("telemetry"),
             format!(
-                "to https://localhost:{}\nroot {}\njournal /var/log/journal\nsources {PROVIDER}\n",
+                "to https://localhost:{}\nroot {}\ncoding zstd\njournal /var/log/journal\nsources \
+                 {PROVIDER}\n",
                 received.address().port(),
                 given.join("root.pem").display()
             ),
@@ -234,8 +235,17 @@ fn every_reading_reaches_the_receiver_in_order_while_it_goes_away_and_comes_back
     count.store(4, Ordering::SeqCst);
     assert_eq!(sampler.sampled(&mut out, nanos(6), 0.0), None);
 
-    // Every reading once, in order.
+    // Every reading once, in order -- each sent coded as the journal's
+    // logs are, and taken decoded.
     assert_eq!(values_taken(&received), [1, 2, 3, 4]);
+    let codings = received.codings(METRICS);
+    assert_ne!(codings.len(), 0);
+    assert!(
+        codings
+            .iter()
+            .all(|coding| *coding == Some(atomos_http::coding::Coding::Zstd)),
+        "{codings:?}"
+    );
     assert!(sampler.buffer.is_empty());
     let said = String::from_utf8_lossy(&out);
     assert!(

@@ -30,7 +30,8 @@ use std::io::Read;
 
 use atomos_archive::name::{Bounds, Form, Name, Refusal};
 use atomos_archive::tar::Kind as TarKind;
-use atomos_archive_decoder::{Decoder, Encoding, Gzip, PRESET_MEMORY};
+use atomos_archive_decoder::{Decoder, Encoding, PRESET_MEMORY};
+use atomos_archive_methods::Gzip;
 use atomos_archive_read::limits::Limits;
 use atomos_archive_read::tar;
 
@@ -283,8 +284,10 @@ fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<(Vec<Entry>, u64), 
         expanded_bytes: ceiling,
         memory_bytes: PRESET_MEMORY,
     };
-    let mut stream =
-        std::io::BufReader::with_capacity(DECODED_AT_ONCE, Decoder::new(Gzip, compressed, bounds));
+    let mut stream = std::io::BufReader::with_capacity(
+        DECODED_AT_ONCE,
+        Decoder::new(Gzip::default(), compressed, bounds),
+    );
     let read = entries(&mut stream).and_then(|out| {
         // What follows the archive's end counts too: the ceiling is on the
         // whole stream.
@@ -607,13 +610,14 @@ fn remove_below(tree: &mut BTreeMap<String, Present>, path: &str) {
 #[cfg(test)]
 mod tests {
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
 
     use super::{Allowance, Error, read, within_ceiling};
 
     /// What a few kilobytes of gzip can say: two thousand zeros.
     fn zeros() -> Vec<u8> {
         use std::io::Write as _;
-        let mut encoder = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
+        let mut encoder = Encoder::new(Encoding::Gzip(Gzip(6)), Vec::new()).expect("an encoder");
         encoder.write_all(&[0u8; 2000]).expect("in memory");
         encoder.finish().expect("in memory")
     }

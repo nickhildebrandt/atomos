@@ -12,7 +12,8 @@ mod common;
 
 use std::time::{Duration, SystemTime};
 
-use atomos_archive_encoder::{Encoder, Encoding, Xz};
+use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::{Gzip, Xz};
 use atomos_engine::openpgp::Keyring;
 use atomos_engine::release::{Evidence, NOTICE, Unverified, Verified, admit, verify};
 use atomos_recipe::source::{Authentication, Source};
@@ -692,7 +693,7 @@ fn a_stream_appended_to_a_release_signed_decompressed_is_refused() {
     let decompressed = "signature:\n  url: https://example.org/a.sign\n  over: decompressed\n  key:\n    file: signer.asc\n    sha256: PIN\n";
     let mut xz = Encoder::new(Encoding::Xz(Xz::preset(6)), Vec::new()).expect("an encoder");
     std::io::Write::write_all(&mut xz, b"unsigned").expect("compressed");
-    let mut gz = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
+    let mut gz = Encoder::new(Encoding::Gzip(Gzip(6)), Vec::new()).expect("an encoder");
     std::io::Write::write_all(&mut gz, b"unsigned").expect("compressed");
     for (file, stream) in [
         ("release-1.0.tar.xz", xz.finish().expect("an xz stream")),

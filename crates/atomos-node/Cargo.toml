@@ -32,10 +32,20 @@ atomos-accounts = { workspace = true }
 # unpacked by the one bounded decoder (roadmap M4.80), by Debian's libzstd
 # and liblzma (decision 0039).
 atomos-archive-decoder = { features = ["xz", "zstd"], workspace = true }
+# Each request coded by the one encoder, the method named by its type, so
+# that the shipper links zlib's and libzstd's encoders and no other
+# (decision 0039, roadmap M7.72).
+atomos-archive-encoder = { features = ["deflate", "zstd"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # The certificate the machine shows the receiver, issued by the internal CA
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# The coding each request is sent in, named by the one table of HTTP's
+# content codings, as the settings say it (roadmap M7.72).
+atomos-http = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }

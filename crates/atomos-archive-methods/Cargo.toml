@@ -1,0 +1,30 @@
+[package]
+name = "atomos-archive-methods"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one name of each compression method and its settings -- gzip, zlib and raw deflate, bzip2, xz and lzma, Zstandard and Brotli, each a feature of its own -- the types atomos-archive-encoder writes by and atomos-archive-decoder reads by, and no code of either"
+
+[package.metadata.atomos]
+# The methods' names both sides of a stream select by: a leaf below the
+# one encoder and the one decoder.
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[features]
+# Each family's types, turned on by the encoder's and the decoder's feature
+# of the same name, so that a type of a family neither side builds is not
+# there to name.
+brotli = []
+bzip2 = []
+deflate = []
+xz = []
+zstd = []
+
+[lints]
+workspace = true

@@ -33,7 +33,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
-use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
+use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
+use atomos_archive_methods::Gzip;
 use atomos_oci::fetch::{Scheduler, Settings, Wanted};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -679,7 +680,7 @@ fn member(url: &str, archive: &[u8], entry: &Entry) -> Result<Vec<u8>, Error> {
     }
     if Packing::of(url) == Some(Packing::TarGz) {
         let mut reader = atomos_archive_read::tar::Reader::bounded(
-            Decoder::new(Gzip, Cursor::new(archive), unpacking(&limits)),
+            Decoder::new(Gzip::default(), Cursor::new(archive), unpacking(&limits)),
             limits,
         );
         while let Some(found) = reader
