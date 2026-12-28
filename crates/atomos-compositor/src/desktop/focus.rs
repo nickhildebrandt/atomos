@@ -22,8 +22,8 @@
 use atomos_wayland::seat::Modifiers;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
-use wayland_server::Resource;
-use wayland_server::backend::ObjectId;
+use atomos_wayland_server::ObjectId;
+use atomos_wayland_server::Resource;
 
 use super::{Changed, Desktop, Press, Suspension, Window, WindowNumber};
 

@@ -19,10 +19,13 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::ext_session_lock::interfaces::EXT_SESSION_LOCK_V1_INTERFACE;
 use crate::ext_session_lock::server::ext_session_lock_surface_v1;
@@ -123,7 +126,7 @@ pub const EVENT_FINISHED_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_FINISHED_OPCODE: u16 = 1;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// destroy the session lock
@@ -142,29 +145,6 @@ pub enum Request {
     ///
     /// A destructor: once it is received, the object is gone.
     Destroy,
-    /// create a lock surface for a given output
-    ///
-    /// ```text
-    /// The client is expected to create lock surfaces for all outputs
-    /// currently present and any new outputs as they are advertised. These
-    /// won't be displayed by the compositor unless the lock is successful
-    /// and the locked event is sent.
-    ///
-    /// Providing a wl_surface which already has a role or already has a buffer
-    /// attached or committed is a protocol error, as is attaching/committing
-    /// a buffer before the first ext_session_lock_surface_v1.configure event.
-    ///
-    /// Attempting to create more than one lock surface for a given output
-    /// is a duplicate_output protocol error.
-    /// ```
-    GetLockSurface {
-        /// The new `ext_session_lock_surface_v1`.
-        id: New<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1>,
-        /// The `wl_surface`.
-        surface: wl_surface::WlSurface,
-        /// The `wl_output`.
-        output: wl_output::WlOutput,
-    },
     /// unlock the session, destroying the object
     ///
     /// ```text
@@ -203,8 +183,45 @@ impl Request {
     pub fn opcode(&self) -> u16 {
         match self {
             Self::Destroy => 0,
-            Self::GetLockSurface { .. } => 1,
             Self::UnlockAndDestroy => 2,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
+    /// create a lock surface for a given output
+    ///
+    /// ```text
+    /// The client is expected to create lock surfaces for all outputs
+    /// currently present and any new outputs as they are advertised. These
+    /// won't be displayed by the compositor unless the lock is successful
+    /// and the locked event is sent.
+    ///
+    /// Providing a wl_surface which already has a role or already has a buffer
+    /// attached or committed is a protocol error, as is attaching/committing
+    /// a buffer before the first ext_session_lock_surface_v1.configure event.
+    ///
+    /// Attempting to create more than one lock surface for a given output
+    /// is a duplicate_output protocol error.
+    /// ```
+    GetLockSurface {
+        /// The new `ext_session_lock_surface_v1`.
+        id: New<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1>,
+        /// The `wl_surface`.
+        surface: wl_surface::WlSurface,
+        /// The `wl_output`.
+        output: wl_output::WlOutput,
+    },
+}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::GetLockSurface { .. } => 1,
         }
     }
 }
@@ -361,6 +378,8 @@ impl std::hash::Hash for ExtSessionLockV1 {
 impl Resource for ExtSessionLockV1 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -383,7 +402,7 @@ impl Resource for ExtSessionLockV1 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -400,8 +419,8 @@ impl Resource for ExtSessionLockV1 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -417,8 +436,9 @@ impl Resource for ExtSessionLockV1 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -426,9 +446,9 @@ impl Resource for ExtSessionLockV1 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_get_lock_surface(display, arguments),
-            2 => Some(Request::UnlockAndDestroy),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_get_lock_surface(display, permit, arguments).map(Parsed::Making),
+            2 => Some(Parsed::Request(Request::UnlockAndDestroy)),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -461,8 +481,9 @@ impl Resource for ExtSessionLockV1 {
 /// `get_lock_surface`, read from its arguments; none where they are not what its table says.
 fn read_get_lock_surface(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (
         Some(Argument::NewId(id)),
         Some(Argument::Object(surface)),
@@ -470,16 +491,35 @@ fn read_get_lock_surface(
     ) = (arguments.next(), arguments.next(), arguments.next()) else {
         return None;
     };
-    let id = New::wrap(
-        ext_session_lock_surface_v1::ExtSessionLockSurfaceV1::from_id(display, id).ok()?,
-    );
+    let id = permit
+        .new_object(
+            ext_session_lock_surface_v1::ExtSessionLockSurfaceV1::from_id(display, id)
+                .ok()?,
+        );
     let surface = wl_surface::WlSurface::from_id(display, surface).ok()?;
     let output = wl_output::WlOutput::from_id(display, output).ok()?;
-    Some(Request::GetLockSurface {
+    Some(Making::GetLockSurface {
         id,
         surface,
         output,
     })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for ExtSessionLockV1 {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl ExtSessionLockV1 {
@@ -532,8 +572,8 @@ impl ExtSessionLockV1 {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: EXT_SESSION_LOCK_V1_INTERFACE.name,
         opcode,

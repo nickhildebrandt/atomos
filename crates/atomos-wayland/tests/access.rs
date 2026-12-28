@@ -22,8 +22,8 @@ use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2:
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::security_context::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
-use wayland_server::Display;
-use wayland_server::backend::protocol::ProtocolError;
+use atomos_wayland_server::Display;
+use atomos_wayland_server::protocol::ProtocolError;
 
 use common::World;
 use common::client::Heard;
@@ -195,7 +195,8 @@ fn a_privileged_global_bound_by_a_guessed_name_ends_every_client_not_given_it() 
             if allowed.contains(interface) {
                 world.assert_served();
             } else {
-                let message = world.assert_refused("wl_display", INVALID_OBJECT);
+                // On the registry, as libwayland's `registry_bind` posts it.
+                let message = world.assert_refused("wl_registry", INVALID_OBJECT);
                 assert!(message.contains(interface), "{access:?}: {message}");
             }
         }

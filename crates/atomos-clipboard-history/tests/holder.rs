@@ -32,6 +32,7 @@ use atomos_wayland::harness::{Act, Harness};
 use atomos_wayland::seat::{KeymapFile, Repeat, SeatState};
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_server::Display;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_data_device::{self, WlDataDevice};
@@ -44,7 +45,6 @@ use wayland_client::protocol::wl_registry::WlRegistry;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, delegate_noop};
-use wayland_server::Display;
 
 /// The text the program copies.
 const COPIED: &[u8] = b"copied, and kept after its program closed";
@@ -127,8 +127,7 @@ fn serve(program: UnixStream, history: UnixStream, commands: &Receiver<Command>,
             .expect("the clients dispatched");
         display.flush_clients().expect("the clients flushed");
         {
-            let backend = display.backend();
-            let clients = backend.poll_fd();
+            let clients = display.poll_fd();
             let mut asked = [
                 PollFd::new(&clients, PollFlags::IN),
                 PollFd::new(wake, PollFlags::IN),
