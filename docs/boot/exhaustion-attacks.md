@@ -219,10 +219,28 @@ the memory the claims and tests beside it needed.
 
 The flood is written at the lowest priority, `debug`, which journald keeps
 as every other line but does not forward to a console: a test image forwards
-its journal to the serial line (`systemd.journald.forward_to_console=1`),
+its journal to the serial line (a drop-in of journald's, `ForwardToConsole=yes`),
 where tens of thousands of lines at 115,200 baud back up for minutes and
 stall journald itself -- a fitting of the test, which no installed machine
 has, and not what the claim measures.
+
+**The attack round runs with the journal off the console.** No installed
+machine forwards its journal to a console, and a test image's journald,
+starved beside a fork bomb while it wrote to the serial line, held the
+console's lock -- and PID 1, writing its own lines there, with it -- until
+no start of the base's began, in 2 of 36 storms of the image built with
+PID 1 at the base's share ([measurement
+0491](../measurements/0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares.md)).
+So the test image forwards the journal by a drop-in of journald's, which
+the kernel's parameter would override, and the test daemon lays a drop-in
+of its own in `/run` (`ForwardToConsole=no`) and starts journald again at
+the round's first attack, and takes it away and starts journald again once
+the round is over. What the round says still reaches the host: the
+daemon's own lines -- every answer, every failure's why, the note of a
+start held up -- reach the console by its unit's stream
+(`StandardOutput=journal+console`), which journald forwards whatever its
+own forwarding; the rest of the round stays in the journal, and the
+console has the journal again from the round's end.
 
 ## Next
 
@@ -240,4 +258,12 @@ The catalogue grows by rows (roadmap M4.89):
   there is no pool, which the workload's memory bound does not keep it from
   filling on a machine of more than about 2.7 GiB; and inotify's and the
   keyring's tables, which the kernel bounds per account rather than per
-  slice.
+  slice;
+- **the system bus flooded** from the workload -- calls, signals, names and
+  connections -- the base's calls answered meanwhile. Its bound is the
+  broker's budgets (decision 0240: each connection's outbox, pending
+  replies, match rules and names, and the connections of an account), held
+  by atomos's own broker. Until that broker is the system bus (roadmap
+  M22.39) every image runs Debian's `dbus-daemon`, whose limits 0240 only
+  quotes, so the row is built with M22.39, its breaker one budget lifted
+  (roadmap M4.222).

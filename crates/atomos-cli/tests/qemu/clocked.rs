@@ -202,8 +202,8 @@ fn as_the_clock_starts(moment: SystemTime) -> Moment {
 /// slewed, not stepped ([`slewed_after_a_pause`]).
 ///
 /// Two oracles for the steerer's lines: the console, to which journald
-/// forwards every line as it takes it (`systemd.journald.forward_to_console`,
-/// on the command line every test image is fitted with), and the journal
+/// forwards every line as it takes it (`ForwardToConsole=yes`, a drop-in
+/// every test image is fitted with), and the journal
 /// it writes, read back -- the first what it was told, the second the
 /// step's record.
 fn set_once_and_slewed_after(at: &Path, off: Off) {

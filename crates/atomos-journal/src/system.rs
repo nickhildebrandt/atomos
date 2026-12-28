@@ -287,8 +287,9 @@ fn process() -> &'static Mutex<System> {
 ///   (`StandardError=journal+console`) -- the keyring, whose vault that does
 ///   not open says why there: journald sends to the console what reaches it
 ///   by the stream, and nothing that reaches it by its socket. A test image
-///   has journald forward everything to the console
-///   (`systemd.journald.forward_to_console`), which needs nothing of this;
+///   has journald forward everything to the console by a drop-in of
+///   journald's (`ForwardToConsole=yes`), which needs nothing of this, but
+///   for the attack round, which only the stream's lines reach;
 /// - one that ends when its work is done, often right after its first line
 ///   -- a oneshot, a helper, an instance for one connection: journald learns
 ///   a datagram's unit from its sender's `/proc`, which a process that has

@@ -72,7 +72,7 @@ impl Legacy for Layers {
         Ok(vec![slices::paths().into_iter().fold(
             Step::new(
                 ID,
-                "Place the base and the workload in slices of their own",
+                "Place the base and the workload in slices, PID 1 beside the base",
                 crate::limits::WRITES,
             ),
             |step, path| step.writes(Place::path(path)),

@@ -163,7 +163,7 @@ pub(crate) fn the_session_manager_serves(machine: &Machine, port: u16, key: &Pat
     let held = format!("inhibition {cookie} of busctl (0x4, \"asked by hand\"): held");
     let let_go = format!("inhibition {cookie} of busctl let go");
     // Waited for on the console, where the journal forwards each line as
-    // it takes it (`systemd.journald.forward_to_console`).
+    // it takes it (`ForwardToConsole=yes`, a test image's drop-in).
     // Either end an answer: one without them is said with the manager's
     // own lines.
     let held_and_let_go = machine
