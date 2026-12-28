@@ -13,7 +13,9 @@ its version and its declaration (`atomos-update`'s `verifier.rs`,
 the administrators' SSHSIG and the admission certificate a push is judged
 by, Debian's archive signatures (`atomos-engine`'s OpenPGP verifier,
 `upstream.rs`, `index.rs`), verified upstream sources, and container images
-by digest (`atomos-oci`). Its rows are almost all critical: a failure here
+by digest (`atomos-oci`), and Mozilla's content signatures over the
+changesets of its Remote Settings (`atomos-cryptography`'s
+`content_signature.rs`, `atomos-feeds`' `remote_settings.rs`). Its rows are almost all critical: a failure here
 accepts or ships an artefact other than the one signed, or lets an image
 another key signed open what a machine sealed. Update mechanics beyond the
 verification (slots, rollback, the TPM floor), boot mechanics, sealing and
@@ -232,3 +234,27 @@ levels of the modules that implement it are the README's.
 | REQ-SIGN-191 | If the lines after a signed statement hold a line where a signature was to begin that is not `signature <scheme>`, an armour that does not end or does not read, or a scheme atomos does not sign with, then the statement's signature reader (`atomos_vault::administrator::schemed`) shall refuse it at that line's number. | derived from REQ-SIGN-91; `crates/atomos-vault/src/administrator/schemed.rs` | in force | security.authenticity | critical | test: syntax, partition |
 | REQ-SIGN-213 | If the signer's identity of a maker's signature on a foreign image differs from the one recorded as policy at the image's first pin, then the build service shall refuse the image as a finding. | [0371](../decisions/0371-the-image-store.md) point 3; M5.206 | in force; not met until M5.206 | security.authenticity | critical | test: state-transition, fault-injection |
 | REQ-SIGN-214 | If a maker signs a foreign image with a key under no root atomos carries in its code, then the build service shall take the image's digest as its only anchor and the signature as none. | [0371](../decisions/0371-the-image-store.md) point 3; M5.206 | in force; not met until M5.206 | security.authenticity | critical | test: partition |
+| REQ-SIGN-222 | When a content signature of Mozilla's is verified, `atomos_cryptography::content_signature` shall take it only where the signer's chain, as its URL serves it, verifies to the root it is given at the moment judged, no root the chain serves an anchor; the signer's certificate is no authority's (its `basicConstraints` says no `cA`) and names the purpose of code signing, and no certificate above it names purposes without it, and none holds them twice; a DNS name of the signer's certificate is the signer's name the caller expects, ASCII's case aside; its key is ECDSA's on P-384; and the signature, base64url without padding of 96 bytes, `r` and `s` of 48 each, verifies by ECDSA over SHA-384 of `Content-Signature:`, a NUL and the message -- each refusal said for its cause; and the root it carries for Mozilla's production signers shall be Firefox's `ContentSignatureProdRoot`, the certificate whose DER's SHA-256 is `c8a80e9afaef4e219b6fb5d7a71d0f101223bac5001ac28f9b0d43dc59a106db`. | Decision [0074](../decisions/0074-the-cryptography-crate.md) (EX-5: a format whose peer dictates); roadmap M4.270 | in force | security.authenticity | critical | test: partition, decision-table, boundary, syntax, differential |
+| REQ-SIGN-223 | When a changeset of Mozilla's Remote Settings is read, `atomos_feeds::remote_settings` shall read it whole -- its moment, its signatures, at most 8 of the mode `p384ecdsa`, its records each with an id and a moment and of exact values, no record deleted and no id twice, at most 16 MiB -- or refuse it naming its cause and its place; and it shall take the changeset as a collection's only where one of its signatures of the mode `p384ecdsa` verifies (REQ-SIGN-222) over the text Firefox signs, Firefox's canonical JSON -- RFC 8785's form with every UTF-16 code unit outside printable ASCII escaped in lowercase -- of the collection's `<bucket>/<name>`, its records sorted by their ids and its moment as a string; and then only where its moment is no older than the moment of the changeset held and no more than an hour past this machine's clock; and an attachment of it shall be taken only where its bytes are as many and of the SHA-256 its signed record names. | Decision [0074](../decisions/0074-the-cryptography-crate.md) (EX-5); decision [0147](../decisions/0147-a-feed-is-current-by-its-content.md) (a moment of the future dates nothing); roadmap M4.270 | in force | security.integrity | critical | test: partition, boundary, syntax, state-transition, property, metamorphic, differential, scenario |
+
+## Mozilla's content signatures
+
+Every machine checks the revocations of Mozilla's root program -- CRLite and
+OneCRL, published as changesets of Mozilla's Remote Settings -- by
+Mozilla's own signature, so that whoever serves the changesets, the router
+of a project or Mozilla's own server, can withhold them but never forge
+them, and no key of atomos's signs them (the owner's decisions
+D-20261227-1555-6 and D-20261227-1526-9, the study certificaterevocation's
+section 3.2). REQ-SIGN-222 is the signature, verified as Firefox's
+`ContentSignatureVerifier` verifies it (mozilla-central 652e50498933), and
+held to Firefox's own test files and autograph's; REQ-SIGN-223 is the
+changeset it is taken over, held to changesets Mozilla served on
+2026-12-28, its text to the cases of Firefox's `CanonicalJSON` and of the
+serializer Mozilla's server signs it by (canonicaljson-rs), which write a
+fraction apart, so that the form refuses every fraction. A changeset
+of a moment more than an hour ahead is not taken rather than taken
+undated: a changeset is ordered by its moment, so that none older than the
+one held replaces it, and a moment that dates nothing orders nothing.
+Where the check parts from Firefox's, its module says: a signer's name
+matched more strictly, and the chain not yet held to OneCRL's
+revocations.
