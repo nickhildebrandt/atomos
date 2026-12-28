@@ -55,6 +55,9 @@ atomos-test-handed = { workspace = true }
 # image hands it; and the slice a test's own units run in, which the daemon
 # reads (§5d rule 28).
 atomos-test-world = { workspace = true }
+# The access points' list and a test's fields written as the world's fields
+# are, in the one escape of a table's column (roadmap M0.296).
+atomos-tsv = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

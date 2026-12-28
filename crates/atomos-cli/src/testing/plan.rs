@@ -838,11 +838,12 @@ mod tests {
         for (wrong, said) in [
             (
                 "lte\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t2\televenth\n",
-                "line 2 has more columns than its 10, from `eleventh` on",
+                "line 2, column 40 has more columns than are declared, from `eleventh` on: declare \
+                 the column, or take it off",
             ),
             (
                 "lte\tconsumer\n",
-                "line 2 has no column `address`: write it, a tab before it",
+                "line 2, column 13 has no column `address`: write it, a tab before it",
             ),
         ] {
             let networks = format!("{row}{wrong}");

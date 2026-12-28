@@ -677,7 +677,11 @@ impl fmt::Display for Moment {
 }
 
 /// A day, as ISO 8601 writes a calendar date (`2026-12-31`) and in no
-/// other form, not before 1970: the day a page was read.
+/// other form, not before 1970: the day a page was read. The repository's
+/// tables, roadmap and registers write their days in the same form, read
+/// by `atomos_roadmap::day::written`: no crate lies below both, so both
+/// readers stay and each names the other (the coordinator, 2026-12-31
+/// 08:18).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(try_from = "String")]
 pub struct Day(String);

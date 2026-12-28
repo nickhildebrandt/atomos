@@ -12,17 +12,28 @@
 //! names its scope where its keyed columns stand: one of them, or the word
 //! [`WHOLE`] for the whole of its subject (CONTRIBUTING §7, archreview-r29
 //! R29-9: a row whose lines were left out read as the whole file).
+//!
+//! A row's debt's and grant's columns are handed on as written
+//! ([`Row::until`], [`Row::ended_by`], [`Row::granted`]), unread: a debt is
+//! a row of the repository's rules, no part of a table's form, and is read
+//! and written by its one type, `atomos_roadmap::Debt` (decision 0279 §5;
+//! the coordinator's ruling of 2026-12-28 on tsvkinded1's review).
+
+use atomos_text_location::Location;
 
 use crate::Undeclared;
 use crate::declaration::{self, Column, DEBT_KEYS, Declaration, WHY};
+use crate::line::{self, Line};
+use crate::refusal::{Misfit, Refused};
 
 /// A row of a list, as its declaration reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     /// Its line in the list, from one.
     pub line: usize,
-    /// What it is about: its named columns but the reason, a tab between.
-    pub subject: String,
+    /// What it is about: its named columns but the reason, which
+    /// [`Row::named`] gives one by one -- the one way to them.
+    pub subject: Subject,
     /// Its first column, whose crate its figure counts to.
     pub first: String,
     /// Its reason, where its list has one.
@@ -43,6 +54,13 @@ pub struct Row {
     pub whole: bool,
 }
 
+/// What a row of a list is about: its named columns but the reason, each
+/// as written, in their order. Two rows are about the same where their
+/// named columns are the same; the columns themselves are read by
+/// [`Row::named`] alone, never split out of a text by hand.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Subject(Vec<String>);
+
 /// The word a row of a list that declares `# whole:` writes for its scope
 /// where it excepts the whole of its subject.
 pub const WHOLE: &str = "whole";
@@ -57,42 +75,34 @@ impl Row {
     /// Its named columns but the reason, each as written, in their order:
     /// what [`Row::subject`] holds, a column at a time.
     #[must_use = "the named columns are what the row is about"]
-    pub fn named(&self) -> std::str::Split<'_, char> {
-        self.subject.split('\t')
+    pub fn named(&self) -> Named<'_> {
+        Named(self.subject.0.iter())
     }
 }
 
-/// What makes a line no row of its list, each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misread {
-    /// Two tabs in a row, or one at an end.
-    #[error("has an empty column: separate its columns by one tab each")]
-    EmptyColumn,
-    /// Fewer columns than declared.
-    #[error("has no column `{0}`, which its list declares: write it, a tab before it")]
-    Missing(String),
-    /// A figure that is no whole number.
-    #[error("says `{0}` where its figure, a whole number, stands")]
-    NotAFigure(String),
-    /// A keyed column where a named one stands, or past the row's end.
-    #[error(
-        "has `{0}` out of place or misspelt: a key's column stands where `# columns:` declares it, \
-         written `key: value`"
-    )]
-    Misplaced(String),
-    /// A debt's or a grant's column misspelt or out of order.
-    #[error(
-        "has `{0}` out of place or misspelt: write until: <YYYY-MM-DD>, row: M<milestone>.<item> \
-         and granted: Q-<n>, each a column, in that order, before its why"
-    )]
-    DebtMisplaced(String),
-    /// More columns than declared.
-    #[error(
-        "has more columns than its list declares, from `{0}` on: declare the column in `# \
-         columns:`, or take it off"
-    )]
-    TooMany(String),
+/// A row's named columns, in their order: [`Row::named`].
+#[derive(Debug, Clone)]
+pub struct Named<'r>(std::slice::Iter<'r, String>);
+
+impl<'r> Iterator for Named<'r> {
+    type Item = &'r str;
+
+    fn next(&mut self) -> Option<&'r str> {
+        self.0.next().map(String::as_str)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.0.size_hint()
+    }
 }
+
+impl DoubleEndedIterator for Named<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        self.0.next_back().map(String::as_str)
+    }
+}
+
+impl ExactSizeIterator for Named<'_> {}
 
 /// The key a column is written with, where it begins `<key>:` -- in lower
 /// case, as every key is, spaced in any way after the key -- and the key is
@@ -129,6 +139,7 @@ pub fn declaration(text: &str, columns: &[&str]) -> Result<Declaration, Undeclar
         Ok(declaration)
     } else {
         Err(Undeclared::Other {
+            at: declaration.at,
             declared: declared.join(" "),
             read: columns.join(" "),
         })
@@ -136,40 +147,82 @@ pub fn declaration(text: &str, columns: &[&str]) -> Result<Declaration, Undeclar
 }
 
 /// The rows of the list `text` holds, read against `declaration`; and,
-/// apart, each row that is not what the declaration says, by its line, with
-/// why.
+/// apart, each line that is not what the declaration says, at its place,
+/// with why.
 #[must_use]
-pub fn rows(text: &str, declaration: &Declaration) -> (Vec<Row>, Vec<(usize, Misread)>) {
+pub fn rows(text: &str, declaration: &Declaration) -> (Vec<Row>, Vec<Refused>) {
     let mut rows = Vec::new();
     let mut wrong = Vec::new();
     let mut keys: Vec<&str> = DEBT_KEYS.to_vec();
     keys.extend(declaration.keys());
-    for (index, line) in text.lines().enumerate() {
-        if line.trim().is_empty() || line.starts_with('#') {
+    for line in line::lines(text) {
+        if line.is_prose() {
             continue;
         }
-        match row(index + 1, line, declaration, &keys) {
+        match row(&line, declaration, &keys) {
             Ok(row) => rows.push(row),
-            Err(why) => wrong.push((index + 1, why)),
+            Err(refused) => wrong.push(refused),
         }
     }
     (rows, wrong)
 }
 
-/// The row `line` at `number`, or why it is not one.
-fn row(
-    number: usize,
-    line: &str,
-    declaration: &Declaration,
-    keys: &[&str],
-) -> Result<Row, Misread> {
-    let columns: Vec<&str> = line.split('\t').collect();
-    if columns.iter().any(|column| column.trim().is_empty()) {
-        return Err(Misread::EmptyColumn);
+/// The columns of a row being read, each by its first byte, and the line
+/// they are on.
+struct Read<'l, 't> {
+    line: &'l Line<'t>,
+    columns: Vec<(usize, &'t str)>,
+}
+
+impl<'t> Read<'_, 't> {
+    /// The column at `at`, where the row has one.
+    fn get(&self, at: usize) -> Option<&'t str> {
+        self.columns.get(at).map(|(_, column)| *column)
+    }
+
+    /// A refusal of the column at `at` -- the line's end past the last --
+    /// for `misfit`.
+    fn refused(&self, at: usize, misfit: Misfit) -> Refused {
+        Refused {
+            at: self.place(at),
+            misfit,
+        }
+    }
+
+    /// The place of the column at `at`, the line's end past the last.
+    fn place(&self, at: usize) -> Location {
+        self.columns
+            .get(at)
+            .map_or_else(|| self.line.end(), |(byte, _)| self.line.place(*byte))
+    }
+}
+
+/// The row `line`, or why it is not one, at its place.
+fn row(line: &Line<'_>, declaration: &Declaration, keys: &[&str]) -> Result<Row, Refused> {
+    let read = Read {
+        line,
+        columns: line.columns().collect(),
+    };
+    if let Some(empty) = read
+        .columns
+        .iter()
+        .position(|(_, column)| column.trim().is_empty())
+    {
+        return Err(read.refused(empty, Misfit::EmptyColumn));
+    }
+    if let Some((byte, carriage)) = read
+        .columns
+        .iter()
+        .find_map(|(byte, column)| Some((byte, column.find('\r')?)))
+    {
+        return Err(Refused {
+            at: line.place(byte + carriage),
+            misfit: Misfit::CarriageReturn,
+        });
     }
     let mut row = Row {
-        line: number,
-        subject: String::new(),
+        line: line.number,
+        subject: Subject::default(),
         first: String::new(),
         why: String::new(),
         figure: None,
@@ -184,88 +237,90 @@ fn row(
     let mut debt_read = false;
     for column in &declaration.columns {
         if matches!(column, Column::Named(name) if name == WHY) {
-            at = debt(&columns, at, &mut row)?;
+            at = debt(&read, at, &mut row)?;
             debt_read = true;
         }
         match column {
             Column::Keyed(key) => {
-                if let Some(said) = columns.get(at)
+                if let Some(said) = read.get(at)
                     && said
                         .strip_prefix(key.as_str())
                         .and_then(|said| said.strip_prefix(": "))
                         .is_some_and(|value| !value.trim().is_empty())
                 {
-                    row.keyed.push((*said).to_owned());
+                    row.keyed.push(said.to_owned());
                     at += 1;
                 } else if declaration.whole.is_some()
                     && row.keyed.is_empty()
                     && !row.whole
-                    && columns.get(at) == Some(&WHOLE)
+                    && read.get(at) == Some(WHOLE)
                 {
                     row.whole = true;
                     at += 1;
                 }
             }
             Column::Named(name) => {
-                let said = positional(&columns, at, name, keys)?;
+                let said = positional(&read, at, name, keys)?;
                 if name == WHY {
                     said.clone_into(&mut row.why);
                 } else {
-                    subjects.push(said);
+                    subjects.push(said.to_owned());
                 }
                 at += 1;
             }
             Column::Figure(unit) => {
-                let said = positional(&columns, at, &format!("#{unit}"), keys)?;
+                let said = positional(&read, at, &format!("#{unit}"), keys)?;
                 let figure = said
                     .parse::<u64>()
                     .ok()
                     .filter(|_| said.bytes().all(|byte| byte.is_ascii_digit()))
-                    .ok_or_else(|| Misread::NotAFigure(said.to_owned()))?;
+                    .ok_or_else(|| read.refused(at, Misfit::NotAFigure(said.to_owned())))?;
                 row.figure = Some((unit.clone(), figure));
                 at += 1;
             }
         }
     }
     if !debt_read {
-        at = debt(&columns, at, &mut row)?;
+        at = debt(&read, at, &mut row)?;
     }
-    if let Some(more) = columns.get(at) {
-        return Err(match looks_keyed(more, keys) {
-            Some(_) => Misread::Misplaced((*more).to_owned()),
-            None => Misread::TooMany((*more).to_owned()),
-        });
+    if let Some(more) = read.get(at) {
+        return Err(read.refused(
+            at,
+            match looks_keyed(more, keys) {
+                Some(_) => Misfit::Misplaced(more.to_owned()),
+                None => Misfit::Extra(more.to_owned()),
+            },
+        ));
     }
     subjects
         .first()
-        .copied()
-        .unwrap_or_default()
+        .map_or("", String::as_str)
         .clone_into(&mut row.first);
-    row.subject = subjects.join("\t");
+    row.subject = Subject(subjects);
     Ok(row)
 }
 
 /// The column a declared `name` reads at `at`, which no key may take.
-fn positional<'a>(
-    columns: &[&'a str],
+fn positional<'t>(
+    read: &Read<'_, 't>,
     at: usize,
     name: &str,
     keys: &[&str],
-) -> Result<&'a str, Misread> {
-    let said = columns
+) -> Result<&'t str, Refused> {
+    let said = read
         .get(at)
-        .ok_or_else(|| Misread::Missing(name.to_owned()))?;
+        .ok_or_else(|| read.refused(at, Misfit::Missing(name.to_owned())))?;
     if looks_keyed(said, keys).is_some() {
-        return Err(Misread::Misplaced((*said).to_owned()));
+        return Err(read.refused(at, Misfit::Misplaced(said.to_owned())));
     }
     Ok(said)
 }
 
 /// The debt's and the grant's columns at `at` read into `row`, in their
 /// order; where the next column is read.
-fn debt(columns: &[&str], mut at: usize, row: &mut Row) -> Result<usize, Misread> {
+fn debt(read: &Read<'_, '_>, mut at: usize, row: &mut Row) -> Result<usize, Refused> {
     let mut next = 0;
-    while let Some(said) = columns.get(at) {
+    while let Some(said) = read.get(at) {
         let Some(key) = looks_keyed(said, &DEBT_KEYS) else {
             break;
         };
@@ -278,7 +333,7 @@ fn debt(columns: &[&str], mut at: usize, row: &mut Row) -> Result<usize, Misread
             .and_then(|rest| rest.strip_prefix(": "))
             .filter(|value| !value.trim().is_empty() && value.trim() == *value);
         let Some(value) = value.filter(|_| rank >= next) else {
-            return Err(Misread::DebtMisplaced((*said).to_owned()));
+            return Err(read.refused(at, Misfit::DebtMisplaced(said.to_owned())));
         };
         let slot = match rank {
             0 => &mut row.until,
@@ -294,27 +349,24 @@ fn debt(columns: &[&str], mut at: usize, row: &mut Row) -> Result<usize, Misread
 
 #[cfg(test)]
 mod tests {
-    use super::{Row, declaration, rows};
+    use atomos_text_location::Location;
+
+    use super::{Row, Subject, declaration, rows};
     use crate::Undeclared;
-    use crate::declaration::{Malformed, declared};
+    use crate::declaration::{Lack, Wrong, declared};
 
     fn read(columns: &str, text: &str) -> (Vec<Row>, Vec<String>) {
         let declaration =
             declared(&format!("# kind: data\n# columns:\t{columns}\n"), true).expect("declared");
         let (rows, wrong) = rows(text, &declaration);
-        (
-            rows,
-            wrong
-                .into_iter()
-                .map(|(line, why)| format!("{line}: {why}"))
-                .collect(),
-        )
+        (rows, wrong.iter().map(ToString::to_string).collect())
     }
 
     /// Partition over a row's forms against the declaration's grammar: the
     /// optional columns present and absent, the debt's in its place, the
-    /// figure, and every way a row is not its list's.
-    /// Verifies: C-LISTS-1
+    /// figure, and every way a row is not its list's, each at its column
+    /// (C-REFUSALS-1).
+    /// Verifies: C-LISTS-1, C-REFUSALS-1
     #[test]
     fn a_row_is_read_by_its_list_s_columns() {
         let (rows, wrong) = read(
@@ -326,7 +378,7 @@ mod tests {
             rows[0],
             Row {
                 line: 3,
-                subject: "a.rs".to_owned(),
+                subject: Subject(vec!["a.rs".to_owned()]),
                 first: "a.rs".to_owned(),
                 why: "why".to_owned(),
                 figure: Some(("lines".to_owned(), 7)),
@@ -344,46 +396,59 @@ mod tests {
             (4, Some(("lines".to_owned(), 0)), false)
         );
         for (text, why) in [
-            ("a.rs\t\t7\twhy", "1: has an empty column"),
-            ("a.rs\t7\twhy\t", "1: has an empty column"),
+            ("a.rs\t\t7\twhy", "line 1, column 6 has an empty column"),
+            ("a.rs\t7\twhy\t", "line 1, column 12 has an empty column"),
             (
                 "a.rs\t7",
-                "1: has no column `why`, which its list declares: write it, a tab before it",
+                "line 1, column 7 has no column `why`: write it, a tab before it",
             ),
-            ("a.rs\tseven\twhy", "1: says `seven` where its figure"),
-            ("a.rs\t-1\twhy", "1: says `-1` where its figure"),
+            (
+                "a.rs\tseven\twhy",
+                "line 1, column 6 says `seven` where its figure",
+            ),
+            (
+                "a.rs\t-1\twhy",
+                "line 1, column 6 says `-1` where its figure",
+            ),
             (
                 "a.rs\t7\twhy\tmore",
-                "1: has more columns than its list declares, from `more` on",
+                "line 1, column 12 has more columns than are declared, from `more` on",
             ),
             (
                 "a.rs\t7\trow: M0.8\tuntil: 2027-01-31\twhy",
-                "1: has `until: 2027-01-31` out of place",
+                "line 1, column 18 has `until: 2027-01-31` out of place",
             ),
             (
                 "a.rs\t7\tUntil: 2027-01-31\twhy",
-                "1: has more columns than its list declares, from `why` on",
+                "line 1, column 26 has more columns than are declared, from `why` on",
             ),
             (
                 "a.rs\t7\tuntil:2027-01-31\twhy",
-                "1: has `until:2027-01-31` out of place",
+                "line 1, column 8 has `until:2027-01-31` out of place",
             ),
             (
                 "a.rs\t7\tuntil:  2027-01-31\twhy",
-                "1: has `until:  2027-01-31` out of place",
+                "line 1, column 8 has `until:  2027-01-31` out of place",
             ),
             (
                 "a.rs\tuntil: 2027-01-31\t7\twhy",
-                "1: has `until: 2027-01-31` out of place",
+                "line 1, column 6 has `until: 2027-01-31` out of place",
             ),
-            ("a.rs\t7\twhy\tlines: 3", "1: has `lines: 3` out of place"),
+            (
+                "a.rs\t7\twhy\tlines: 3",
+                "line 1, column 12 has `lines: 3` out of place",
+            ),
             (
                 "a.rs\t7\tLines: 3\twhy",
-                "1: has more columns than its list declares, from `why` on",
+                "line 1, column 17 has more columns than are declared, from `why` on",
             ),
             (
                 "a.rs\t7\twhy\tgranted: Q-1",
-                "1: has `granted: Q-1` out of place",
+                "line 1, column 12 has `granted: Q-1` out of place",
+            ),
+            (
+                "a.rs\t7\tw\rhy",
+                "line 1, column 9 has a carriage return in a column",
             ),
         ] {
             let (_, wrong) = read("path\t[lines:]\t#lines\twhy\t[varies:]", text);
@@ -396,8 +461,12 @@ mod tests {
         // word written otherwise.
         let (rows, wrong) = read("path\twhy", "a.rs\tRow: the first of a table\n");
         assert_eq!(
-            (rows[0].subject.as_str(), rows[0].is_debt(), wrong.len()),
-            ("a.rs", false, 0)
+            (
+                rows[0].named().collect::<Vec<_>>(),
+                rows[0].is_debt(),
+                wrong.len()
+            ),
+            (vec!["a.rs"], false, 0)
         );
     }
 
@@ -423,7 +492,7 @@ mod tests {
             .iter()
             .map(|row| {
                 (
-                    row.subject.as_str(),
+                    row.named().next().unwrap_or_default(),
                     row.whole,
                     row.keyed.clone(),
                     row.why.as_str(),
@@ -439,7 +508,7 @@ mod tests {
             ]
         );
         assert_eq!(wrong.len(), 1, "{wrong:?}");
-        assert_eq!(wrong[0].0, 4);
+        assert_eq!(wrong[0].at.line(), 4);
         // A list that declares no whole reads the word as any other text.
         let (rows, _) = read("path\t[lines:]\twhy", "a.rs\twhole\n");
         assert_eq!((rows[0].whole, rows[0].why.as_str()), (false, "whole"));
@@ -456,16 +525,21 @@ mod tests {
         assert_eq!(rows[0].granted.as_deref(), Some("Q-7"));
         assert_eq!(
             wrong,
-            ["2: says `c` where its figure, a whole number, stands"]
+            ["line 2, column 3 says `c` where its figure, a whole number, stands"]
         );
         let (rows, _) = read(
             "crate\tthe literal\twhy",
             "atomos-a\tthe literal\tthe claim\n",
         );
         assert_eq!(
-            (rows[0].subject.as_str(), rows[0].first.as_str()),
-            ("atomos-a\tthe literal", "atomos-a")
+            (rows[0].named().collect::<Vec<_>>(), rows[0].first.as_str()),
+            (vec!["atomos-a", "the literal"], "atomos-a")
         );
+        let (again, _) = read(
+            "crate\tthe literal\twhy",
+            "atomos-a\tthe literal\tanother claim\n",
+        );
+        assert_eq!(again[0].subject, rows[0].subject);
     }
 
     /// Verifies: REQ-CI-6087. Technique: partition over a list's header
@@ -491,6 +565,7 @@ mod tests {
             assert_eq!(
                 declaration(&header(columns), &read),
                 Err(Undeclared::Other {
+                    at: Location::new(2, 12, 30),
                     declared: said.to_owned(),
                     read: "path [lines:] #lines why".to_owned()
                 })
@@ -499,7 +574,7 @@ mod tests {
         let undeclared = declaration("a.rs\t3\twhy\n", &read).expect_err("no header");
         assert_eq!(
             undeclared,
-            Undeclared::Malformed(vec![(0, Malformed::NoKind), (0, Malformed::NoColumns)])
+            Undeclared::Malformed(vec![Wrong::Lacks(Lack::Kind), Wrong::Lacks(Lack::Columns)])
         );
     }
 
@@ -525,6 +600,7 @@ mod tests {
             let (rows, wrong) = read(columns, text);
             assert_eq!(wrong, Vec::<String>::new(), "{text:?}");
             assert_eq!(rows[0].named().collect::<Vec<_>>(), named, "{text:?}");
+            assert_eq!(rows[0].named().next_back(), named.last().copied());
         }
     }
 }
