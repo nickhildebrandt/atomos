@@ -21,9 +21,9 @@ use atomos_journal::entry::FieldName;
 use atomos_journal::message::Message;
 use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
-    LOGIN_AUTHENTICATED, LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED,
-    LOGIN_LOCKED_OUT, LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED,
-    LOGIN_SESSION_STARTED, LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
+    LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED,
+    LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT, LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED,
+    LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
 };
 use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
@@ -127,10 +127,19 @@ fn the_right_password_starts_the_session_of_that_person_only() {
         "de.ts13.atomos.Login.NotAuthenticated"
     );
     assert_eq!(bed.attempts(), "");
-    // Said: the person authenticated, by the greeter, and the session.
+    // Said: the connection answered, a trace at debug priority; the person
+    // authenticated, by the greeter; and the session.
     assert_eq!(
         bed.said().said(),
-        [LOGIN_AUTHENTICATED.name, LOGIN_SESSION_STARTED.name]
+        [
+            LOGIN_CONNECTION_ANSWERED.name,
+            LOGIN_AUTHENTICATED.name,
+            LOGIN_SESSION_STARTED.name
+        ]
+    );
+    assert_eq!(
+        said_of(&bed, &LOGIN_CONNECTION_ANSWERED, Priority::Debug).len(),
+        1
     );
     for message in [&LOGIN_AUTHENTICATED, &LOGIN_SESSION_STARTED] {
         assert_eq!(
@@ -159,7 +168,10 @@ fn a_wrong_password_fails_counts_and_starts_nothing() {
     assert!(bed.started.accounts.lock().expect("held").is_empty());
     assert_eq!(bed.attempts(), format!("bob 1 {}\n", common::NOW));
     // Said as a wrong guess, with PAM's verdict and the run it is in.
-    assert_eq!(bed.said().said(), [LOGIN_GUESS_FAILED.name]);
+    assert_eq!(
+        bed.said().said(),
+        [LOGIN_CONNECTION_ANSWERED.name, LOGIN_GUESS_FAILED.name]
+    );
     assert_eq!(
         said_of(&bed, &LOGIN_GUESS_FAILED, Priority::Notice),
         [about("bob", "greeter", 1, &[(STATUS, "PAM_AUTH_ERR")])]
@@ -495,7 +507,10 @@ fn an_expired_account_is_refused_without_a_guess_spent() {
         "de.ts13.atomos.Login.AuthenticationFailed"
     );
     assert_eq!(bed.attempts(), "");
-    assert_eq!(bed.said().said(), [LOGIN_REFUSED.name]);
+    assert_eq!(
+        bed.said().said(),
+        [LOGIN_CONNECTION_ANSWERED.name, LOGIN_REFUSED.name]
+    );
     assert_eq!(
         said_of(&bed, &LOGIN_REFUSED, Priority::Notice),
         [about(
@@ -571,7 +586,11 @@ fn a_session_systemd_did_not_take_is_said() {
     );
     assert_eq!(
         bed.said().said(),
-        [LOGIN_AUTHENTICATED.name, LOGIN_SESSION_NOT_STARTED.name]
+        [
+            LOGIN_CONNECTION_ANSWERED.name,
+            LOGIN_AUTHENTICATED.name,
+            LOGIN_SESSION_NOT_STARTED.name
+        ]
     );
     assert_eq!(
         said_of(&bed, &LOGIN_SESSION_NOT_STARTED, Priority::Error),
@@ -594,7 +613,13 @@ fn a_guess_that_cannot_be_counted_is_not_made() {
         "de.ts13.atomos.Login.Unavailable"
     );
     assert!(bed.started.accounts.lock().expect("held").is_empty());
-    assert_eq!(bed.said().said(), [LOGIN_ATTEMPT_NOT_COUNTED.name]);
+    assert_eq!(
+        bed.said().said(),
+        [
+            LOGIN_CONNECTION_ANSWERED.name,
+            LOGIN_ATTEMPT_NOT_COUNTED.name
+        ]
+    );
     assert_eq!(
         said_of(&bed, &LOGIN_ATTEMPT_NOT_COUNTED, Priority::Error),
         [about("alice", "greeter", 0, &[])]
@@ -715,7 +740,10 @@ fn no_more_transactions_run_than_the_most() {
     }
     // The last was not begun: as many run as the most, no more.
     assert_eq!(running(), atomos_login::authentication::MOST_RUNNING);
-    assert_eq!(bed.said().said(), [LOGIN_TRANSACTIONS_FULL.name]);
+    assert_eq!(
+        bed.said().said(),
+        [LOGIN_CONNECTION_ANSWERED.name, LOGIN_TRANSACTIONS_FULL.name]
+    );
     assert_eq!(
         said_of(&bed, &LOGIN_TRANSACTIONS_FULL, Priority::Warning),
         [about("alice", "greeter", 0, &[])]
@@ -869,7 +897,11 @@ fn a_success_that_cannot_be_written_still_lets_the_person_in() {
     // Said, before the person: the run is ended while the daemon runs.
     assert_eq!(
         bed.said().said(),
-        [LOGIN_ATTEMPT_NOT_SETTLED.name, LOGIN_AUTHENTICATED.name]
+        [
+            LOGIN_CONNECTION_ANSWERED.name,
+            LOGIN_ATTEMPT_NOT_SETTLED.name,
+            LOGIN_AUTHENTICATED.name
+        ]
     );
     assert_eq!(
         said_of(&bed, &LOGIN_ATTEMPT_NOT_SETTLED, Priority::Error),
