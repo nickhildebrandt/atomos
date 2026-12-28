@@ -1006,7 +1006,7 @@ fn differing_sent(evaluated: &str, interpreted: &str) -> Option<String> {
     for load in [Load::Any, Load::Within] {
         let outcomes = evaluation.sending(&space.everything(), load);
         for packet in &sent_packets() {
-            let concrete = every_fate(&interpreted, packet, load);
+            let concrete = every_fate(&interpreted, packet, load, &Bound::Unbounded.start());
             let found = symbolic(space, &outcomes, &atoms_of(space, packet));
             if found != concrete {
                 return Some(format!(
