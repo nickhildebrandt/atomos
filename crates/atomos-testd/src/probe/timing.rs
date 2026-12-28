@@ -6,6 +6,8 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_statistics::Sample;
+
 use super::{PATIENCE, Prober, itself};
 use crate::answer::{Answer, content, output_within, value};
 
@@ -227,9 +229,11 @@ pub(crate) fn time_connections(arguments: &[String]) -> std::process::ExitCode {
 }
 
 /// The middle of [`TIMED`] connections to `at`, in microseconds -- each
-/// closed before the next -- or why one was not made.
+/// closed before the next -- or why one was not made: their median by the
+/// one definition (`atomos_statistics::Sample::median`, decision 0343),
+/// which of an odd count is the middle one.
 fn middle_of(at: std::net::SocketAddrV4) -> Result<u128, String> {
-    let mut times = Vec::with_capacity(TIMED);
+    let mut times: Vec<i64> = Vec::with_capacity(TIMED);
     for _ in 0..TIMED {
         let started = std::time::Instant::now();
         let connected = std::net::TcpStream::connect_timeout(&at.into(), CONNECTED_WITHIN)
@@ -239,11 +243,13 @@ fn middle_of(at: std::net::SocketAddrV4) -> Result<u128, String> {
                     atomos_error::said(&error)
                 )
             })?;
-        times.push(started.elapsed().as_micros());
+        // A connection past i64's microseconds, 292,000 years, is held as
+        // their most.
+        times.push(i64::try_from(started.elapsed().as_micros()).unwrap_or(i64::MAX));
         drop(connected);
     }
-    times.sort_unstable();
-    Ok(times[TIMED / 2])
+    let sample = Sample::of_integers(&times).map_err(|refused| atomos_error::said(&refused))?;
+    Ok(u128::from(sample.median_rounded().unsigned_abs()))
 }
 
 #[cfg(test)]
