@@ -590,6 +590,7 @@ dependencies = [
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-cargo",
@@ -2296,16 +2297,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-ip-address"
-version = "0.1.0"
-dependencies = [
- "atomos-testkit",
- "proptest",
- "serde",
- "thiserror",
-]
-
-[[package]]
 name = "atomos-intrusion-protocols"
 version = "0.1.0"
 dependencies = [
@@ -2318,6 +2309,16 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-ip-address"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "serde",
  "thiserror",
 ]
 
