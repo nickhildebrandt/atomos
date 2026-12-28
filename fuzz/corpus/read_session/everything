@@ -53,14 +53,14 @@
       "title": "Shopping list",
       "uri": null,
       "stashed": 1765000000,
-      "remnant": true
+      "remnant": true, "codes": false
     },
     {
       "id": "11111111-2222-4333-8444-555555555555",
       "title": null,
       "uri": "sftp://host/a%20b",
       "stashed": -1,
-      "remnant": false
+      "remnant": false, "codes": false
     }
   ],
   "history": [

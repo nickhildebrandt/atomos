@@ -42,6 +42,8 @@ mod dialogs;
 mod documents;
 #[path = "window/editing.rs"]
 mod editing;
+#[path = "window/encodings.rs"]
+mod encodings;
 #[path = "window/file_actions.rs"]
 mod file_actions;
 #[path = "window/folder.rs"]
@@ -107,6 +109,7 @@ fn main() -> ExitCode {
     ];
     tests.extend(documents::document_tests());
     tests.extend(editing::editing_tests());
+    tests.extend(encodings::encoding_tests());
     tests.extend(file_actions::file_action_tests());
     tests.extend(folder::folder_tests());
     tests.extend(interaction::interaction_tests());
@@ -142,6 +145,11 @@ fn golden(topic: &str, file: &str) -> PathBuf {
         .join("tests/golden")
         .join(topic)
         .join(file)
+}
+
+/// The bytes of the file at `path`.
+fn bytes(path: &Path) -> Vec<u8> {
+    std::fs::read(path).unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// An error said whole.
@@ -691,7 +699,8 @@ fn language_dialog() {
 /// The encoding dialog: named.
 fn encoding_dialog() {
     let window = window();
-    activate(&page(&window), "page.change-encoding");
+    let page = page(&window);
+    atomos_text_editor::encoding_dialog::choose(&page, &page.document());
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let dialog = window
         .visible_dialog()

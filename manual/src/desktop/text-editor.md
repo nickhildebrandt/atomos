@@ -86,7 +86,8 @@ beside the text with the file's name and location, and settings of this
 document alone:
 
 - **Document Type**, which chooses the syntax highlighting.
-- **Encoding**, the character set the file is read and saved in.
+- **Reopen With Encoding**, which names the character set the file was
+  read or saved in, and reads the file again in another.
 - **Line Feed**, the end of each line, as on Unix and Linux (LF), Windows
   (CR+LF) or the classic Mac OS (CR).
 - **Indentation**: tabs or spaces, and how wide.
@@ -95,8 +96,11 @@ document alone:
 {{#picture text-editor-properties}}
 
 A file the encoding chosen cannot read in full is shown with a bar that
-says so; choose another encoding there. Highlighting is off for a file of
-1 MiB or more, so that a large file stays fast.
+says so, and that the file is open read-only, so that no byte of it is
+lost; choose another encoding there, or save a copy. **Reopen With
+Encoding** in the properties says the encoding it was read in, and why.
+Highlighting is off for a file of 1 MiB or more, so that a large file
+stays fast.
 
 ## Open a folder
 

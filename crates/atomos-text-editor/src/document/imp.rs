@@ -49,9 +49,23 @@ pub struct Document {
     /// Whether the document is being read.
     #[property(get, explicit_notify)]
     pub(super) loading: Cell<bool>,
-    /// Whether the file's file system is read-only.
+    /// Whether the person may not write the file: its file system is
+    /// read-only, or the file is not writable for them (`access(2)`'s
+    /// `W_OK`, as GIO's `access::can-write` asks it).
     #[property(get)]
     pub(super) read_only: Cell<bool>,
+    /// Whether the document's character set is the one its file was last
+    /// written in, rather than read in.
+    pub(super) charset_written: Cell<bool>,
+    /// Whether the last read was in an encoding the person chose.
+    pub(super) charset_chosen: Cell<bool>,
+    /// Whether the session lists the draft read next as showing codes.
+    pub(super) codes_listed: Cell<bool>,
+    /// Whether the file was read in ISO 8859-1 as the last resort: no set
+    /// before it read every byte, and ISO 8859-1 writes each back as it
+    /// was. The page says so, with Reopen With Encoding.
+    #[property(get)]
+    pub(super) last_resort: Cell<bool>,
     /// Whether the text changed since its draft was last written.
     pub(super) needs_draft: Cell<bool>,
     /// How many reads began, counted round: a draft write that sees it
@@ -73,9 +87,6 @@ pub struct Document {
     /// Whether the last load failed, and why.
     #[property(name = "had-error", get = |imp: &Self| imp.failure.borrow().is_some(), type = bool)]
     pub(super) failure: RefCell<Option<glib::Error>>,
-    /// Whether opening the file as the administrator is to be offered.
-    #[property(get, explicit_notify)]
-    pub(super) suggest_admin: Cell<bool>,
     /// Whether text is being inserted, or deleted, which moves the cursor
     /// without a person moving it.
     pub(super) editing: Cell<bool>,
@@ -142,6 +153,10 @@ impl Default for Document {
             busy_progress: Cell::new(0.0),
             loading: Cell::new(false),
             read_only: Cell::new(false),
+            charset_written: Cell::new(false),
+            charset_chosen: Cell::new(false),
+            codes_listed: Cell::new(false),
+            last_resort: Cell::new(false),
             needs_draft: Cell::new(false),
             reads: Cell::new(0),
             was_restored: Cell::new(false),
@@ -149,7 +164,6 @@ impl Default for Document {
             externally_modified: Cell::new(false),
             remnant: Cell::new(false),
             failure: RefCell::new(None),
-            suggest_admin: Cell::new(false),
             editing: Cell::new(false),
             quiet: Cell::new(false),
             language_chosen: Cell::new(false),
@@ -206,10 +220,10 @@ impl ObjectImpl for Document {
         // Upstream's default where no settings provider says otherwise.
         document.set_implicit_trailing_newline(true);
         document.connect_cursor_moved(super::Document::cursor_moved);
-        // A person's edit while the text is read, or after its read failed,
-        // is stopped before any handler sees it (`Document::is_locked`):
-        // the view stays editable, for an uneditable view
-        // breaks input methods (upstream's #454).
+        // A person's edit while the text is read, after its read failed, or
+        // of a file they may not write, is stopped before any handler sees
+        // it (`Document::is_locked`): the view stays editable, for an
+        // uneditable view breaks input methods (upstream's #454).
         document.connect_insert_text(|document, _, _| {
             if document.is_locked() {
                 document.stop_signal_emission_by_name("insert-text");

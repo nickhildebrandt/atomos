@@ -29,6 +29,7 @@ use atomos_desktop_testkit::wait::{completed, ran_for};
 use atomos_drafts::{Confirmation, Ending};
 use atomos_journal::Priority;
 use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_SAVED;
+use atomos_text_editor::consent::Consent;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::language_dialog::LanguageDialog;
 use atomos_text_editor::language_dialog::row::Row as LanguageRow;
@@ -64,7 +65,7 @@ fn saving_tests() -> Vec<Test> {
             restored_saved,
         ),
         Test::new(
-            "a_save_the_folder_refuses_is_tried_as_administrator_and_said",
+            "a_save_the_folder_refuses_is_said_and_written_as_no_one_else",
             refused_save,
         ),
         Test::new(
@@ -82,6 +83,10 @@ fn saving_tests() -> Vec<Test> {
         Test::new(
             "a_save_as_answered_while_the_page_is_read_waits_for_the_read",
             save_as_waits,
+        ),
+        Test::new(
+            "a_save_as_and_a_save_before_closing_ask_before_an_encoding_too_small",
+            unencodable_asked_by_every_save,
         ),
         Test::new(
             "a_save_as_answered_with_the_root_folder_fails_and_keeps_the_last_folder",
@@ -103,11 +108,7 @@ fn paged_document_tests() -> Vec<Test> {
             long_failure,
         ),
         Test::new(
-            "a_denied_file_offers_the_administrator_who_reads_nothing_here",
-            administrator_offered,
-        ),
-        Test::new(
-            "characters_no_encoding_read_are_said_and_read_in_another",
+            "bytes_no_legacy_set_reads_are_read_in_latin_1_and_read_in_another",
             fallback,
         ),
         Test::new(
@@ -308,8 +309,11 @@ impl InfoBars {
         let secret = folder.join("secret.txt");
         std::fs::write(&secret, "secret\n").unwrap_or_else(|error| panic!("{}", said(&error)));
         set_mode(&secret, 0o000);
-        // Past the block the encoding is guessed from.
-        let mut mixed = b"plain words\n".repeat(2000);
+        // A UTF-8 mark, and past the block the encoding is guessed from a
+        // byte that is no UTF-8: no other set is the file's, so its bytes
+        // are shown as their codes.
+        let mut mixed = b"\xef\xbb\xbf".to_vec();
+        mixed.extend_from_slice(&b"plain words\n".repeat(2000));
         mixed.extend_from_slice(b"caf\xe9\n");
         std::fs::write(folder.join("mixed.txt"), &mixed)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -336,10 +340,9 @@ impl InfoBars {
         showing(window, state);
     }
 
-    /// A file whose reading was denied: Retry, and Open As Administrator.
+    /// A file whose reading was denied: Retry.
     pub(super) fn failed(&self, window: &Window) {
         Self::opening(window, &self.folder.join("secret.txt"), "failed");
-        assert!(page(window).document().suggest_admin());
     }
 
     /// A file with characters its encoding cannot read: Change Encoding.
@@ -447,16 +450,17 @@ fn is_language(document: &Document, id: &str) -> bool {
 }
 
 /// A file that cannot be read is said in the info bar with its reason and
-/// a way to try again, without the administrator, who is offered only
-/// where reading was denied; a person's typing and deleting do not change
-/// its text, which a program may still set, while the view stays editable
-/// for input methods (upstream's #454); it is not saved over the file; read
-/// again once it can be, the person edits it again.
+/// a way to try again, its reading denied and allowed again later; a
+/// person's typing and deleting do not change its text, which a program
+/// may still set, while the view stays editable for input methods
+/// (upstream's #454); it is not saved over the file; read again once it
+/// can be, the person edits it again.
 fn failed_load_is_said() {
     let scratch = scratch();
     let window = window();
     let path = scratch.path().join("later.txt");
-    std::fs::create_dir(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(&path, "readable now\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let withheld = Withheld::new(&path, 0o000);
     windows().open(&window, &gio::File::for_path(&path), None);
     until("the failure", || {
         window.visible_page().is_some_and(|page| {
@@ -480,12 +484,13 @@ fn failed_load_is_said() {
             .any(|label| label.label() == reason),
         "the reason is not shown"
     );
-    let administrator = of_type::<gtk::Button>(&shown)
-        .into_iter()
-        .find(|button| button.action_name().as_deref() == Some("page.open-as-administrator"))
-        .unwrap_or_else(|| panic!("no administrator button"));
-    assert!(!administrator.is_visible(), "the administrator is offered");
-    assert!(!document.suggest_admin());
+    assert!(
+        document
+            .failure()
+            .is_some_and(|failure| failure.matches(gio::IOErrorEnum::PermissionDenied))
+    );
+    let retry = info_button(&page, "page.retry");
+    assert!(retry.is_visible(), "a denied read is not offered again");
     assert!(document.read_failed());
     let view = page.view();
     assert!(view.is_editable(), "the view was made uneditable");
@@ -505,13 +510,20 @@ fn failed_load_is_said() {
         refused.is_err_and(|error| error.matches(gio::IOErrorEnum::PartialInput)),
         "a document not read whole was saved over its file"
     );
-    assert!(path.is_dir());
-    std::fs::remove_dir(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::write(&path, "readable now\n").unwrap_or_else(|error| panic!("{}", said(&error)));
-    press_button(&info_button(&page, "page.retry"));
+    drop(withheld);
+    // The text set here is the test's, not the person's: Retry reads only a
+    // text with nothing of theirs to set aside, and is offered only while
+    // its bar shows (the review's finding 4).
+    document.set_modified(false);
+    assert!(retry.is_sensitive(), "Retry not offered over a failed read");
+    press_button(&retry);
     until("the file read", || {
         !document.had_error() && !document.busy() && text_of(&document) == "readable now"
     });
+    assert!(
+        !retry.is_sensitive(),
+        "Retry offered over a file read whole"
+    );
     view.emit_insert_at_cursor("typed ");
     assert_eq!(text_of(&document), "typed readable now");
     assert_eq!(info_shown(&page), None);
@@ -528,6 +540,9 @@ fn long_failure() {
         path.push(format!("{part}{}", "x".repeat(200)));
     }
     std::fs::create_dir_all(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    path.push("withheld.txt");
+    std::fs::write(&path, "withheld\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let withheld = Withheld::new(&path, 0o000);
     let window = window();
     let width = window.width();
     windows().open(&window, &gio::File::for_path(&path), None);
@@ -552,114 +567,49 @@ fn long_failure() {
         "the page asks for {minimum} pixels, more than the window's {width}"
     );
     assert_eq!(window.width(), width);
-    window.destroy();
-}
-
-/// A file in a folder the person may not enter offers reading it as the
-/// administrator; the administrator's file system is not there in a test,
-/// which is said in turn, without offering it again; the subtitle says
-/// whose the file is; a draft and a file already the administrator's are
-/// not asked for.
-fn administrator_offered() {
-    let scratch = scratch();
-    let locked = scratch.path().join("locked");
-    std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::write(locked.join("secret.txt"), "secret\n")
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let withheld = Withheld::new(&locked, 0o000);
-    let window = window();
-    let draft = page(&window);
-    let asking = draft.clone();
-    completed("no administrator for a draft", async move {
-        asking.open_as_administrator().await;
-    });
-    assert!(draft.document().is_draft());
-    windows().open(
-        &window,
-        &gio::File::for_path(locked.join("secret.txt")),
-        None,
-    );
-    until("the denial", || {
-        window.visible_page().is_some_and(|page| {
-            let document = page.document();
-            !document.is_draft() && document.had_error() && !document.busy()
-        })
-    });
-    let page = page(&window);
-    let document = page.document();
-    assert!(
-        document
-            .failure()
-            .is_some_and(|failure| failure.matches(gio::IOErrorEnum::PermissionDenied))
-    );
-    assert!(document.suggest_admin());
-    assert_eq!(info_shown(&page).as_deref(), Some("failed"));
-    let button = info_button(&page, "page.open-as-administrator");
-    assert!(button.is_visible(), "the administrator is not offered");
-    press_button(&button);
-    until("the administrator's read", || {
-        document.is_administrator() && document.had_error() && !document.busy()
-    });
-    // The administrator's location is the file's path as its `file` URI
-    // escapes it, GLib's own `g_filename_to_uri` the oracle.
-    let local = gio::File::for_path(locked.join("secret.txt")).uri();
-    assert_eq!(
-        document.file().map(|file| file.uri().to_string()),
-        local
-            .strip_prefix("file:")
-            .map(|rest| format!("admin:{rest}"))
-    );
-    assert!(
-        document
-            .failure()
-            .is_some_and(|failure| failure.matches(gio::IOErrorEnum::NotSupported))
-    );
-    assert!(!document.suggest_admin());
-    assert!(!button.is_visible());
-    assert_eq!(page.title(), "secret.txt");
-    assert!(
-        page.subtitle().ends_with("/locked (Administrator)"),
-        "{}",
-        page.subtitle()
-    );
-    let before = document.file().map(|file| file.uri().to_string());
-    let asking = page.clone();
-    completed("no second administrator", async move {
-        asking.open_as_administrator().await;
-    });
-    assert_eq!(document.file().map(|file| file.uri().to_string()), before);
     drop(withheld);
     window.destroy();
 }
 
-/// A file with a character its detected encoding cannot read after the
-/// first block is said in the info bar, which opens the encoding dialog;
-/// its text, every character read, stays a person's to edit, as upstream;
-/// read again in an encoding named, it reads whole.
+/// A file of bytes neither UTF-8 nor the legacy set of the person's
+/// language reads -- Windows-1252 has no character at 0x81 (the WHATWG
+/// encoding standard's index-windows-1252 maps it to the control U+0081,
+/// which iconv refuses) -- is read in ISO 8859-1, the last resort, which
+/// writes every byte back as it was, and said in the info bar, which names
+/// the encoding read and opens the encoding dialog; its text stays a
+/// person's to edit; read again in an encoding named, the bar goes.
 fn fallback() {
     let scratch = scratch();
     let window = window();
     let mut contents = b"ascii ".repeat(4000);
-    contents.extend_from_slice(b"\ncaf\xe9\n");
+    contents.extend_from_slice(b"\ncaf\xe9 \x81\n");
     let path = scratch.path().join("mixed.txt");
     std::fs::write(&path, &contents).unwrap_or_else(|error| panic!("{}", said(&error)));
     windows().open(&window, &gio::File::for_path(&path), None);
-    until("the fallback", || {
+    until("the last resort", || {
         window.visible_page().is_some_and(|page| {
             let document = page.document();
-            document.had_error() && !document.busy()
+            document.last_resort() && !document.busy()
         })
     });
     let page = page(&window);
     let document = page.document();
-    assert!(document.failure().is_some_and(|failure| {
-        failure.matches(sourceview5::FileLoaderError::ConversionFallback)
-    }));
+    assert!(!document.had_error());
     assert_eq!(info_shown(&page).as_deref(), Some("encoding"));
+    assert!(text_of(&document).ends_with("\ncaf\u{e9} \u{81}"));
+    assert_eq!(document.charset(), "ISO-8859-1");
+    let shown = info_stack(&page)
+        .child_by_name("encoding")
+        .unwrap_or_else(|| panic!("no encoding state"));
+    assert!(
+        of_type::<gtk::Label>(&shown).iter().any(|label| label.label()
+            == "No encoding of this file was found, so it was read as Western European (ISO-8859-1), which writes every byte back as it was. If letters look wrong, reopen it in its own encoding."),
+        "the bar names not the encoding read"
+    );
     assert!(!document.read_failed());
     assert!(
         !document.is_modified(),
-        "a text read with escapes was marked changed"
+        "a text read in the last resort was marked changed"
     );
     let before = document.char_count();
     page.view().emit_insert_at_cursor("typed ");
@@ -669,7 +619,7 @@ fn fallback() {
         "a person could not edit a text read whole"
     );
     document.set_modified(false);
-    press_button(&info_button(&page, "page.change-encoding"));
+    press_button(&info_button(&page, "page.reopen-with-encoding"));
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let dialog = window
         .visible_dialog()
@@ -678,22 +628,33 @@ fn fallback() {
     drained();
     let reading = document.clone();
     completed("the reading in Latin-9", async move {
-        reading.reload(Some("ISO-8859-15")).await
+        reading
+            .reload(consented(&reading), Some("ISO-8859-15"))
+            .await
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert!(text_of(&document).ends_with("\ncaf\u{e9}"));
+    assert!(text_of(&document).ends_with("\ncaf\u{e9} \u{81}"));
     assert_eq!(document.charset(), "ISO-8859-15");
     assert!(!document.had_error());
+    assert!(!document.last_resort());
     assert!(!document.is_modified());
     assert_eq!(info_shown(&page), None);
     window.destroy();
+}
+
+/// The consent to read `document` again, which has no changes.
+pub(super) fn consented(document: &Document) -> Consent {
+    Consent::unchanged(document).unwrap_or_else(|| panic!("the document has changes"))
 }
 
 /// Reads the document again in `charset`.
 fn reread(document: &Document, charset: &'static str) -> Result<(), glib::Error> {
     let reading = document.clone();
     completed("the reading", async move {
-        reading.reload(Some(charset)).await.map(|_| ())
+        reading
+            .reload(consented(&reading), Some(charset))
+            .await
+            .map(|_| ())
     })
 }
 
@@ -726,11 +687,21 @@ fn converted() {
     assert_eq!(document.charset(), "UTF-8");
     let first = started({
         let document = document.clone();
-        async move { document.reload(Some("UTF-8")).await.map(|_| ()) }
+        async move {
+            document
+                .reload(consented(&document), Some("UTF-8"))
+                .await
+                .map(|_| ())
+        }
     });
     let second = started({
         let document = document.clone();
-        async move { document.reload(Some("ISO-8859-1")).await.map(|_| ()) }
+        async move {
+            document
+                .reload(consented(&document), Some("ISO-8859-1"))
+                .await
+                .map(|_| ())
+        }
     });
     ended_slot("the first reading", &first).unwrap_or_else(|error| panic!("{}", said(&error)));
     // One read at a time: the second, begun while the first runs, is
@@ -754,20 +725,22 @@ fn failed_reloads() {
     let window = window();
     let draft = page(&window).document();
     draft.insert_at_cursor("kept");
+    draft.set_modified(false);
     let reading = draft.clone();
-    let loaded = completed(
-        "the draft's reload",
-        async move { reading.reload(None).await },
-    )
+    let loaded = completed("the draft's reload", async move {
+        reading.reload(consented(&reading), None).await
+    })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(loaded.size, 0);
     assert_eq!(text_of(&draft), "kept");
-    draft.set_modified(false);
     let (page, _) = opened(&window, scratch.path(), "bytes.txt", b"caf\xe9\n");
     let document = page.document();
     document.begin_user_action();
     document.insert_at_cursor("typed ");
     document.end_user_action();
+    // The read again is consented to as the text's, which has nothing to
+    // lose: the step typed stays on the undo stack.
+    document.set_modified(false);
     let held = text_of(&document);
     assert!(reread(&document, "NO-SUCH-CHARSET").is_err());
     assert!(document.had_error());
@@ -779,28 +752,37 @@ fn failed_reloads() {
         held,
         "an undo changed a text whose read failed"
     );
-    assert!(reread(&document, "UTF-8").is_err(), "UTF-8 read Latin-9");
+    assert!(
+        reread(&document, "UTF-8").is_err(),
+        "UTF-8 read Windows-1252"
+    );
     assert!(document.had_error());
     std::fs::remove_file(scratch.path().join("bytes.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let reading = document.clone();
-    let gone = completed("the reload", async move { reading.reload(None).await });
+    let gone = completed("the reload", async move {
+        reading.reload(consented(&reading), None).await
+    });
     assert!(gone.is_err_and(|error| error.matches(gio::IOErrorEnum::NotFound)));
     std::fs::write(scratch.path().join("bytes.txt"), "back\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let reading = document.clone();
-    completed("the reload", async move { reading.reload(None).await })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    completed("the reload", async move {
+        reading.reload(consented(&reading), None).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(!document.had_error());
     assert_eq!(text_of(&document), "back");
     window.destroy();
 }
 
-/// Reads `document` again from its file, as GtkSourceView detects it.
+/// Reads `document` again from its file, in the encoding found for it.
 fn reloaded(document: &Document) {
     let reading = document.clone();
-    completed("the reload", async move { reading.reload(None).await })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    completed("the reload", async move {
+        reading.reload(consented(&reading), None).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// Places `document`'s cursor at character `offset` of line `line`.
@@ -859,8 +841,10 @@ pub(super) fn draft_of(drafts: &Path, text: &str) -> String {
 /// Reads `document`, as the session does when it restores it.
 pub(super) fn loaded(document: &Document) {
     let reading = document.clone();
-    completed("the load", async move { reading.load(None).await })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    completed("the load", async move {
+        reading.load(consented(&reading), None).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// A draft restored without a file is said, and the info bar is closed.
@@ -961,10 +945,10 @@ fn restored_saved() {
     window.destroy();
 }
 
-/// A file its folder and its mode refuse to be written is tried again as
-/// the administrator, whose file system a test does not have; the failure
-/// is said in an alert and in the journal as a warning, and the text stays
-/// modified.
+/// A file its folder and its mode refuse to be written, once it is open,
+/// is not written by anyone else -- not tried again as the administrator,
+/// as upstream did --; the failure is said in an alert and in the journal
+/// as a warning, and the text stays modified.
 fn refused_save() {
     let scratch = scratch();
     let shut = scratch.path().join("shut");
@@ -1122,6 +1106,56 @@ fn save_as_waits() {
         "nothing was written"
     );
     assert!(!document.is_modified());
+    window.destroy();
+    fresh_settings();
+}
+
+/// Requirement: M22.706: Save As and the save before closing ask first,
+/// as Save does, where the encoding cannot hold every character: Cancel
+/// writes nothing, and Save As keeps the encoding the text had. Technique:
+/// equivalence partitioning of the saves that ask. Oracle: the folder's
+/// files; ISO 8859-15 holds Latin letters alone (ISO/IEC 8859-15's
+/// repertoire), no CJK ideograph.
+fn unencodable_asked_by_every_save() {
+    let scratch = scratch();
+    fresh_settings()
+        .set_string(
+            setting::LAST_SAVE_DIRECTORY,
+            &gio::File::for_path(scratch.path()).uri(),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window();
+    windows().new_draft(&window);
+    let page = page(&window);
+    let document = page.document();
+    document.insert_at_cursor("\u{4e2d}");
+    let asked = || {
+        until("the question", || {
+            window
+                .visible_dialog()
+                .is_some_and(|dialog| dialog.is::<adw::AlertDialog>())
+        });
+        page_alert(&window)
+    };
+    let saving = saving_as(&page);
+    let chooser = file_chooser(&window);
+    choose_in_dialog(&chooser, "Western (ISO-8859-15)");
+    press(&chooser, "_Save");
+    respond(&asked(), "_Cancel");
+    assert!(!ended_slot("the save as", &saving));
+    assert_eq!(document.charset(), "UTF-8", "the encoding chosen was kept");
+    document.set_charset("ISO-8859-15".to_owned());
+    let closing = started({
+        let page = page.clone();
+        async move { page.save_on_closing().await }
+    });
+    respond(&asked(), "_Cancel");
+    assert!(!ended_slot("the save before closing", &closing));
+    let written = std::fs::read_dir(scratch.path())
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .count();
+    assert_eq!(written, 0, "a save the person cancelled wrote");
+    document.set_modified(false);
     window.destroy();
     fresh_settings();
 }
@@ -1383,8 +1417,10 @@ fn missing() {
 /// Reads `document` with the language the session remembers for it.
 fn loaded_as(document: &Document, syntax: Language) {
     let reading = document.clone();
-    completed("the load", async move { reading.load(Some(&syntax)).await })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    completed("the load", async move {
+        reading.load(consented(&reading), Some(&syntax)).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// The language a person chose before is restored: plain text and a
@@ -1610,8 +1646,7 @@ fn language_without_session() {
 
 /// A draft is titled by its first words, "New Document" without any; a
 /// file by its name, or its address where it has none; the folder is
-/// written home-relative, as the administrator's, or as an address where
-/// no local path names it.
+/// written home-relative, or as an address where no local path names it.
 fn titles() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
@@ -1626,17 +1661,6 @@ fn titles() {
     let local = Document::for_file(&drafts, &gio::File::for_path(home.join("docs/notes.txt")));
     assert_eq!(local.title(), "notes.txt");
     assert_eq!(page::subtitle(&local), "~/docs");
-    assert!(!local.is_administrator());
-    let escaped = gio::File::for_path(home.join("my notes/x.txt")).uri();
-    let administrator = Document::for_file(
-        &drafts,
-        &gio::File::for_uri(&format!(
-            "admin://{}",
-            escaped.trim_start_matches("file://")
-        )),
-    );
-    assert!(administrator.is_administrator());
-    assert_eq!(page::subtitle(&administrator), "~/my notes (Administrator)");
     let remote = Document::for_file(
         &drafts,
         &gio::File::for_uri("sftp://example.org/my%20dir/notes.txt"),
@@ -1936,8 +1960,9 @@ fn resource_file() -> gio::File {
     panic!("GtkSourceView reads no language from its resources")
 }
 
-/// A document of a resource, which no local path names, is read, and its
-/// folder written as its address.
+/// A document of a resource, which no local path names, is read, its
+/// folder written as its address, and said read-only: GIO says no one
+/// writes a resource.
 fn resource() {
     let scratch = scratch();
     let window = window();
@@ -1947,7 +1972,7 @@ fn resource() {
     loaded(&document);
     assert!(text_of(&document).contains("<language"));
     assert!(!document.had_error());
-    assert!(!document.read_only());
+    assert!(document.read_only());
     assert!(
         page.subtitle().starts_with("resource:///"),
         "{}",

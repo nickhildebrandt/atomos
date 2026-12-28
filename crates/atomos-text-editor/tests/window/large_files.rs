@@ -38,6 +38,7 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::{completed, until_undrained, waited};
 use atomos_testkit::timeout::Timeout;
+use atomos_text_editor::consent::Consent;
 use atomos_text_editor::document::{Document, LARGE, LARGEST, LONG_LINE, LargeFileMode, refusal};
 use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::page::Page;
@@ -444,7 +445,11 @@ fn remembered() {
     let syntax = Language::Id(python.clone());
     completed("the read", {
         let document = document.clone();
-        async move { document.load(Some(&syntax)).await }
+        async move {
+            document
+                .load(super::pages::consented(&document), Some(&syntax))
+                .await
+        }
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     in_mode(&page, LargeFileMode::LongLine);
@@ -481,8 +486,13 @@ fn shrunk() {
 
 /// Reads `page`'s document again from its file, and waits until it is.
 fn read_again_from_its_file(page: &Page) {
-    let page = page.clone();
-    completed("the read again", async move { page.reload().await });
+    let document = page.document();
+    let consent = Consent::unchanged(&document)
+        .unwrap_or_else(|| panic!("the document read again holds changes"));
+    completed("the read again", async move {
+        document.reload(consent, None).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// Requirement: standard input is weighed as a file is: a line of more
@@ -550,7 +560,12 @@ fn refused_above_the_largest() {
     drained();
     let read = completed("the refusal", {
         let document = document.clone();
-        async move { document.load(None).await.map(|_| ()) }
+        async move {
+            document
+                .load(super::pages::consented(&document), None)
+                .await
+                .map(|_| ())
+        }
     });
     let Err(error) = read else {
         panic!("a file above the largest was read");
@@ -616,8 +631,16 @@ fn read_before_the_layout() {
             let done = Rc::clone(&done);
             async move {
                 match charset {
-                    None => document.load(None).await,
-                    Some(charset) => document.reload(Some(charset)).await,
+                    None => {
+                        document
+                            .load(super::pages::consented(&document), None)
+                            .await
+                    }
+                    Some(charset) => {
+                        document
+                            .reload(super::pages::consented(&document), Some(charset))
+                            .await
+                    }
                 }
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
                 done.set(true);
@@ -679,8 +702,16 @@ fn moved_between_frames() {
             let done = Rc::clone(&done);
             async move {
                 match charset {
-                    None => document.load(None).await,
-                    Some(charset) => document.reload(Some(charset)).await,
+                    None => {
+                        document
+                            .load(super::pages::consented(&document), None)
+                            .await
+                    }
+                    Some(charset) => {
+                        document
+                            .reload(super::pages::consented(&document), Some(charset))
+                            .await
+                    }
                 }
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
                 done.set(true);
@@ -745,8 +776,16 @@ fn line_end_moved_whole() {
             let done = Rc::clone(&done);
             async move {
                 match charset {
-                    None => document.load(None).await,
-                    Some(charset) => document.reload(Some(charset)).await,
+                    None => {
+                        document
+                            .load(super::pages::consented(&document), None)
+                            .await
+                    }
+                    Some(charset) => {
+                        document
+                            .reload(super::pages::consented(&document), Some(charset))
+                            .await
+                    }
                 }
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
                 done.set(true);
@@ -1162,7 +1201,7 @@ fn timed_read(document: &Document) -> Duration {
         let done = Rc::clone(&done);
         async move {
             document
-                .load(None)
+                .load(super::pages::consented(&document), None)
                 .await
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
             done.set(Some(start.elapsed()));
@@ -1480,7 +1519,7 @@ fn opening_measured() {
             let read = Rc::clone(&read);
             async move {
                 document
-                    .load(None)
+                    .load(super::pages::consented(&document), None)
                     .await
                     .unwrap_or_else(|error| panic!("{}", said(&error)));
                 read.set(true);

@@ -47,7 +47,8 @@
 //!       "title": "Shopping list",
 //!       "uri": null,
 //!       "stashed": 1765000000,
-//!       "remnant": false
+//!       "remnant": false,
+//!       "codes": false
 //!     }
 //!   ],
 //!   "history": [

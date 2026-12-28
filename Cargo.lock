@@ -4995,7 +4995,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-text-editor-model",
- "atomos-uri",
  "gio",
  "glib",
  "gtk4",

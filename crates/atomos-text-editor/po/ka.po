@@ -10,8 +10,8 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "Change Encoding"
-msgstr "კოდირების შეცვლა"
+msgid "Reopen With Encoding"
+msgstr ""
 
 msgid "Search encodings"
 msgstr "კოდირების ძებნა"
@@ -79,17 +79,14 @@ msgstr "ფაილის გახსნის შეცდომა"
 msgid "_Retry"
 msgstr "_თავიდან ცდა"
 
-msgid "Open As _Administrator"
-msgstr "ადმინისტრატორის _უფლებებით გახსნა"
+msgid "Check the File’s Encoding"
+msgstr ""
 
-msgid "Invalid Characters Detected"
-msgstr "აღმოჩენილია არასწორი სიმბოლოები"
+msgid "Reopen With _Encoding"
+msgstr ""
 
-msgid "There was an encoding conversion error so a fallback character was used."
-msgstr "აღმოჩენილია კოდირების გადაყვანის შეცდომა, ასე რომ გამოყენებულია გადართვის სიმბოლო."
-
-msgid "Change _Encoding"
-msgstr "კოდირების შ_ეცვლა"
+msgid "Save a _Copy"
+msgstr ""
 
 msgid "File Has Changed on Disk"
 msgstr "დისკზე ფაილი შეიცვალა"
@@ -225,9 +222,6 @@ msgstr "_დოკუმენტის ტიპი"
 
 msgid "Change Document Type"
 msgstr "დოკუმენტს ტიპის შეცვლა"
-
-msgid "_Encoding"
-msgstr "_კოდირება"
 
 msgid "_Line Feed"
 msgstr "_ხაზის ლენტა"
@@ -518,21 +512,45 @@ msgstr "პარამეტრების ნახვა"
 msgid "Search Commands"
 msgstr "ბრძანებების ძებნა"
 
+#. translators: the first %s is replaced with the languages an encoding is made for, such as “Western European”, the second %s with its registered name, such as “Windows-1252”
+msgid "%s (%s)"
+msgstr ""
+
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
 msgstr "%s (%s) - ტექსტური რედაქტორი"
-
-#. translators: %s is replaced with the path on the filesystem
-msgid "%s (Administrator)"
-msgstr "%s (ადმინისტრატორი)"
 
 #. translators: %s is replaced with the name the document will be saved as
 msgid "%s (new)"
 msgstr "%s (ახალი)"
 
+#. translators: %u is replaced with how many characters, %s with the registered name of an encoding, such as “ISO-8859-1”
+msgid "%u character cannot be written in %s"
+msgid_plural "%u characters cannot be written in %s"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %u is replaced with how many characters, %s with the registered name of an encoding, such as “ISO-8859-1”
+msgid "%u character cannot be written in %s. UTF-8 holds every character."
+msgid_plural "%u characters cannot be written in %s. UTF-8 holds every character."
+msgstr[0] ""
+msgstr[1] ""
+
 #. translators: the first %u is replaced with the current position, the second with the number of search results
 msgid "%u of %u"
 msgstr "%u %u-დან"
+
+msgid "A device cannot be opened as a document"
+msgstr ""
+
+msgid "A folder cannot be opened as a document"
+msgstr ""
+
+msgid "A named pipe cannot be opened as a document"
+msgstr ""
+
+msgid "A socket cannot be opened as a document"
+msgstr ""
 
 msgid "A_bout Text Editor"
 msgstr "ტექსტური რედაქტორის _შესახებ"
@@ -549,8 +567,32 @@ msgstr "დაახლოებით ერთ წლის წინ"
 msgid "An hour ago"
 msgstr "1 საათის წინ"
 
+msgid "Arabic"
+msgstr ""
+
+msgid "Armenian"
+msgstr ""
+
+msgid "Baltic"
+msgstr ""
+
+msgid "Bytes no encoding read are shown as codes, such as \\89. Saving writes the codes in their place, and those bytes are lost."
+msgstr ""
+
+msgid "Celtic Languages"
+msgstr ""
+
+msgid "Central European"
+msgstr ""
+
 #. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
 msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
+msgid "Chinese Simplified"
+msgstr ""
+
+msgid "Chinese Traditional"
 msgstr ""
 
 msgid "Clear File History?"
@@ -563,6 +605,9 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "\"%s\"-ის გაშვება შეუძლებელია"
+
+msgid "Cyrillic"
+msgstr ""
 
 msgid "Delete Draft"
 msgstr ""
@@ -595,6 +640,18 @@ msgstr "ფაილი: %s"
 msgid "Fullscreen"
 msgstr "სრულ ეკრანზე"
 
+msgid "Georgian"
+msgstr ""
+
+msgid "Greek"
+msgstr ""
+
+msgid "Hebrew"
+msgstr ""
+
+msgid "Hebrew, Visual Order"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
 msgstr "მაინც გამოკვეთა"
@@ -610,8 +667,14 @@ msgstr "ამ დიდი დოკუმენტისთვის გამ
 msgid "Its text is lost."
 msgstr ""
 
+msgid "Japanese"
+msgstr ""
+
 msgid "Just now"
 msgstr "ახლა"
+
+msgid "Korean"
+msgstr ""
 
 #. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
 msgid "Last changed %s. Not saved yet."
@@ -624,12 +687,22 @@ msgstr "ხზ %u, სვტ %u"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS Classic (CR)"
 
+msgid "Maltese and Esperanto"
+msgstr ""
+
 msgid "New Document"
 msgstr "ახალი დოკუმენტი"
 
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "შემდეგი გვერდი"
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "No encoding of this file was found, so it was read as %s, which writes every byte back as it was. If letters look wrong, reopen it in its own encoding."
+msgstr ""
+
+msgid "Nordic"
+msgstr ""
 
 msgid "Not saved yet"
 msgstr ""
@@ -668,10 +741,17 @@ msgstr "დასაბეჭდის გადახედვა"
 msgid "Print settings not kept"
 msgstr "ბეჭდვის პარამეტრები არ შენახულა"
 
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "Read as %s"
+msgstr ""
+
 msgid "Recent files are removed from the list. Drafts are kept."
 msgstr ""
 
 msgid "Remove From List"
+msgstr ""
+
+msgid "Reopen With a Different Encoding?"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -680,12 +760,34 @@ msgstr "გადიდების ჩამოყრა"
 msgid "Run a new instance of Text Editor (implies --ignore-session)"
 msgstr "ტექსტური რედაქტორის ახალი გაშვებული ასლის შესრულება (შეიცავს პარამეტრს --ignore-session)"
 
+msgid "Russian"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Save Changes to “%s”?"
 msgstr "შევინახო \"%s\"-ის ცვლილებები?"
 
 msgid "Save Changes?"
 msgstr "შევინახო ცვლილებები?"
+
+msgid "Save as UTF-8?"
+msgstr ""
+
+msgid "Save as _UTF-8"
+msgstr ""
+
+msgid "Save the Codes as Text?"
+msgstr ""
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "Saved as %s"
+msgstr ""
+
+msgid "Some bytes are shown as their codes, so the file is open read-only and never saved over."
+msgstr ""
+
+msgid "South-Eastern European"
+msgstr ""
 
 msgid "Space"
 msgstr "ჰარე"
@@ -698,6 +800,12 @@ msgstr "ჩანართი"
 
 msgid "Text Editor"
 msgstr "ტექსტური რედაქტორი"
+
+msgid "Thai"
+msgstr ""
+
+msgid "The Text Editor does not open files as the administrator: the system’s own come from its configuration"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
@@ -712,6 +820,10 @@ msgstr "დოკუმენტი დაიბეჭდა, მაგრამ
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
 msgstr "ფაილის ზომაა %s, რაც მეტია %s-ზე, რომელსაც ტექსტური რედაქტორი ხსნის"
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "The file, read as %s, holds bytes that cannot be shown as characters, such as a zero byte, so they are shown as their codes, such as \\00, and the file is open read-only and never saved over."
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
@@ -737,6 +849,10 @@ msgstr "\"%s\"-ის შეუნახავი ცვლილებები
 msgid "There are unsaved documents"
 msgstr "არსებობს არ-შენახული დოკუმენტები"
 
+#. translators: %s is replaced with the type of the file as the language names it, such as “PNG image”
+msgid "This file is not text (%s)"
+msgstr ""
+
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "დღეს"
@@ -745,20 +861,38 @@ msgstr "დღეს"
 msgid "Trim Trailing Whitespace"
 msgstr "ხაზის ბოლოს არსებული გამოტოვებების მოცილება"
 
+msgid "Turkish"
+msgstr ""
+
+msgid "Ukrainian"
+msgstr ""
+
+msgid "Unicode"
+msgstr ""
+
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
 msgid "Unsaved changes will be permanently lost."
 msgstr "შეუნახავი ცვლილებები სამუდამოდ დაიკარგება."
 
+msgid "Vietnamese"
+msgstr ""
+
 msgid "View and edit text files"
 msgstr "დაათვალიერეთ და ჩაასწორეთ ტექსტური ფაილები"
+
+msgid "Western European"
+msgstr ""
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
 
 msgid "Yesterday"
 msgstr "გუშინ"
+
+msgid "You can read this file but not change it"
+msgstr ""
 
 msgid "Zoom In"
 msgstr "გადიდება"
@@ -787,17 +921,30 @@ msgstr ""
 msgid "_Discard All"
 msgstr "_ყველაფრის მოცილება"
 
+msgid "_Discard Changes and Reopen"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_More Actions"
 msgstr "მეტი _ქმედება"
+
+msgid "_Save With Codes"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
 msgstr "მონახაზების სია სავსეა; შეინახეთ ან მოაცილეთ სხვა შეუნახავი დოკუმენტები"
 
+msgid "unknown type"
+msgstr ""
+
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
+msgstr ""
+
+#. translators: the first %s is replaced with the path of the file, the second with why it could not be read
+msgid "“%s” could not be read: %s"
 msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.

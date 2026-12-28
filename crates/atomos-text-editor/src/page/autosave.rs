@@ -10,12 +10,13 @@
 //!
 //! A document saves itself only where saving by hand would write what the
 //! person sees over what they opened, and no decision of theirs is open:
-//! it has a file, reached without the administrator, whose save by hand
-//! asks a password; its text was read whole, and from the file -- a draft
+//! it has a file; its text was read whole, and from the file -- a draft
 //! restored over it waits for the person's choice in the info bar, and a
 //! remnant, the part a read in part took in of a file gone since
-//! (`Document::remnant`), is the person's to save or not; no read
-//! runs; its file system is not read-only; no question about its changes
+//! (`Document::remnant`), is the person's to save or not, as is a text
+//! whose bytes were shown as their codes, which a save writes in their
+//! place (`Document::shows_codes`); no read
+//! runs; the person may write its file; no question about its changes
 //! is open -- the window's or the tab's "Save changes?", Discard Changes's
 //! -- whose Discard would find the changes written ([`Page::hold_autosave`]);
 //! and its file was not changed by another program since it was read or
@@ -23,8 +24,7 @@
 //! writes (`Document::save_automatically`), the watch's answer arriving
 //! late: a file found changed is not written over, and the info bar asks
 //! the person; once they answered it -- the file read again, or saved by
-//! hand -- the document saves itself again. A save by itself is never made
-//! again as the administrator. Where the page's settings trim (an
+//! hand -- the document saves itself again. Where the page's settings trim (an
 //! `.editorconfig`'s `trim_trailing_whitespace`, or the preference), it
 //! trims every line but those that hold the cursor or the selection, which
 //! a person may be typing on -- a save by hand trims them all -- as one
@@ -35,7 +35,9 @@
 //! A save by itself that fails otherwise is said once, in a banner over
 //! the text and in the journal, and the document saves itself no more until
 //! a save by hand succeeds: a failure that lasts -- a file made read-only, a
-//! full disk -- is not said again at every pause.
+//! full disk, characters its encoding cannot hold, which the document
+//! refuses to write (`Document::save`) -- is not said again at every
+//! pause.
 
 use adw::prelude::*;
 use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_SAVED;
@@ -82,9 +84,9 @@ impl Page {
             && !imp.autosave_failed.get()
             && imp.autosave_held.get() == 0
             && !document.is_draft()
-            && !document.is_administrator()
             && !document.was_restored()
             && !document.read_failed()
+            && !document.shows_codes()
             && !document.loading()
             && !document.read_only()
             && !document.externally_modified()

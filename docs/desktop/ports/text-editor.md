@@ -237,12 +237,53 @@ outlives the session's own switches (item 48). No earlier format is read
   its own from the bytes.
 - A draft, where one exists, is read instead of the file (upstream; item
   15).
-- An encoding a person chooses is applied by reading the bytes and
-  converting them with `glib::convert`, because
-  `gtk_source_file_loader_set_candidate_encodings` has no Rust binding --
-  within the one read of a file (`Document::read_file`), so that a file
-  opened in an encoding the file dialog names is read as any other (item
-  5).
+- A file's encoding is decided before it is read (M22.706): a look at it
+  (`worker::examine`) refuses what is no regular file and bytes that are
+  not text, and finds its first bytes and whether all of it is UTF-8; the
+  model (`atomos_text_editor_model::encoding`) reads it in the Unicode
+  encoding its byte order mark names, else in UTF-8 through GtkSourceView's
+  loader, else in the legacy set Windows gives the person's language, and
+  last in ISO 8859-1, which reads every byte and writes it back as it was
+  (`encoding::after`; the coordinator's ruling of 2026-12-28) --
+  upstream's candidates end in ISO 8859-15, which misreads a Windows-1252
+  file without a word --: the info bar and the properties name the set,
+  with Reopen With Encoding. Bytes a byte order mark's UTF-8 does not read,
+  and a NUL, are shown as their codes, as GtkSourceView's fallback shows
+  them, and said. GTK's text buffer holds no NUL, and a save would write
+  the codes in the bytes' place, so such a text is open read-only (the
+  coordinator's ruling on U+0000, 2026-12-29): the info bar says in one
+  short sentence that some bytes are shown as their codes and the file is
+  open read-only and never saved over, with Reopen With Encoding and Save
+  a Copy, so that the bar stands whole at 360 by 294; the encoding read
+  and the whole of it -- the bytes no character shows, a zero byte among
+  them, and their codes, such as `\00` -- are said by the properties' row
+  that chooses the encoding, and by the alert of a save refused (the
+  coordinator's ruling of 2026-12-30). The read-only banner and the
+  encoding bar never both take height over the text: while the encoding
+  bar is shown, it says what the banner would, with Save a Copy -- in its
+  one sentence for a text showing codes, in a line of its own for a file
+  read in the last resort that the person may not write -- and the
+  banner says it once the bar is closed. Such a text takes no typing, and
+  its file is never saved over, by itself or by hand
+  (`Document::shows_codes`); a copy elsewhere, Save a Copy, asks first
+  ("Save With Codes", Cancel the default). The state is kept in its draft
+  (`Draft::codes`) and shown again when the draft is read back. Until a
+  buffer that holds every character is the editor's, a file whose zero
+  byte it would keep as it was stays read-only. A file is examined
+  whatever encoding the person chose for it; a gzip file whose content
+  type is not gzip itself (a `.tar.gz`, say) is refused as not text. **Open:** a compressed file and one of no local
+  path (a `GVfs` address, standard input) are GtkSourceView's loader's to
+  read, unexamined and with its candidates, ISO 8859-15 among them. A
+  set found, or chosen by the person, is applied by reading the bytes and
+  converting them with GIO's converter (`gio::CharsetConverter`, on GIO's
+  threads), because `gtk_source_file_loader_set_candidate_encodings` has
+  no Rust binding -- within the one read of a file
+  (`Document::read_file`), so that a file opened in an encoding the file
+  dialog names is read as any other (item 5). A file that ends inside a
+  character is not read in that set -- `glib::convert` would leave such a
+  tail out without a word where its count of bytes read is asked -- : a
+  read in a set chosen fails, the text left as it was, and one found goes
+  on as a set that does not read the file (`Document::read_converted`).
 - Saves go through `GtkSourceFileSaver::new_with_target`, which moves the
   document's location only on success (item 31), with
   `IGNORE_MODIFICATION_TIME | IGNORE_INVALID_CHARS` as upstream (items 6,
@@ -383,9 +424,8 @@ The owner's wishes of 2026-12-20 (roadmap M12.22; desktop unification
   so that the file is never written before its draft is due) and at once
   when its window loses the focus with a save due. It saves itself only
   where a save by hand would write what the person sees over what they opened and no decision of theirs is open:
-  its file read whole and reached without the administrator (whose save
-  asks a password), no draft restored over it (the info bar asks the
-  person about that), no read running, its file system not read-only, no
+  its file read whole, no draft restored over it (the info bar asks the
+  person about that), no read running, the file the person's to write, no
   question about its changes open -- the window's or the tab's "Save
   changes?", Discard Changes's -- whose Discard would find them written
   (the save due is dropped as the question opens, and made a pause after
@@ -401,7 +441,7 @@ The owner's wishes of 2026-12-20 (roadmap M12.22; desktop unification
   in an encoding the person chose. A save by itself trims as above, beside
   the lines the cursor and the selection occupy, and only once the file is
   known to be the one it read; it puts or takes no byte order mark, a save
-  by hand's, and is never made again as the administrator. One that fails
+  by hand's. One that fails
   otherwise is said once, in a banner over the text and in the journal,
   and the document saves itself no more until a save by hand succeeds, so
   that no failure repeats at every pause. Drafts are kept as before (R22.13):
@@ -442,9 +482,12 @@ noted:
   bar in a revealer, the progress bar, the position label, and the info
   bar. `GtkInfoBar` is deprecated; the info bar is a `GtkRevealer` around an
   `AdwViewStack` of wrap boxes styled `info-bar` (`data/style.css`), one for each
-  state upstream relabels its bars for: could not open (with Retry and Open
-  As Administrator), invalid characters, changed on disk, draft restored,
-  draft changes restored. Each bar is an `AdwWrapBox`, laid out as
+  state upstream relabels its bars for: could not open (with Retry where a
+  read again may succeed), the encoding to check -- bytes shown as their
+  codes, or a file read in ISO 8859-1 last (naming the encoding read,
+  with Reopen With Encoding) --, changed on disk, draft restored, draft
+  changes restored. A file the person may not write is said in a banner
+  over the text (R13.2), with Save a Copy. Each bar is an `AdwWrapBox`, laid out as
   `AdwBanner` lays out its title and button (rulebook R23.7): its words and
   buttons side by side where they fit, the buttons below the words where
   they do not, one above the other where they do not fit side by side
@@ -463,8 +506,9 @@ noted:
   page in the desktop's scheme, font, line height), behaviour (discover
   settings, restore session, Vim keys), editing (indentation, tab width,
   margin), view (line numbers, map, current line, wrap, draw spaces).
-- **Properties panel**: file location, encoding, line ends, indentation,
-  syntax, statistics.
+- **Properties panel**: file location, the encoding the file was read or
+  saved in with Reopen With Encoding, line ends, indentation, syntax,
+  statistics.
 - **Language and encoding dialogs**: `AdwDialog` with a searchable list.
 - **Save changes**: `AdwAlertDialog` listing the unsaved documents, with
   Save, Discard (Discard All for several) and Cancel.
@@ -477,13 +521,12 @@ selectors use the app's own class, `window.text-editor`, instead of
 the window and went with the recolouring.
 
 Icons (R10.3): every icon the templates and the code name is in the Adwaita
-theme of Debian 13. A tab shows unsaved changes as its icon and a file
-reached as the administrator as its indicator, as upstream's
-(`editor-window.c:1250-1255`, `editor-page.c:715-734`;
-`window::Window::add_page`). Upstream's own and missing ones are substituted:
+theme of Debian 13. A tab shows unsaved changes as its icon, as upstream's
+(`editor-window.c:1250-1255`; `window::Window::add_page`); nothing is
+reached as the administrator, whose indicator went with it (M22.706).
+Upstream's own and missing ones are substituted:
 `emblem-system-symbolic` by `preferences-system-symbolic`,
-`document-modified-symbolic` by `document-edit-symbolic`,
-`document-admin-symbolic` by `dialog-warning-symbolic`; no icon of the
+`document-modified-symbolic` by `document-edit-symbolic`; no icon of the
 app's own is needed, and its GResource holds only its language
 definitions and printing scheme (section 2.4).
 
@@ -666,8 +709,8 @@ port's:
   197 rows of `tests/fixtures/editorconfig/core.tsv`; Python oracles
   (`oracle.py`, `make-fixtures.py`) for `path` and `statistics`;
   property tests in every target but `defaults`; fuzz targets
-  `scan_modeline`, `read_editorconfig`, `read_session` and `read_position`
-  (`fuzz/Cargo.toml`);
+  `scan_modeline`, `read_editorconfig`, `read_session`, `read_position`
+  and `sniff_text_file` (`fuzz/Cargo.toml`);
 - app: `tests/window.rs` with its parts in `tests/window/*.rs`, a
   `harness = false` target on a headless display: the window in English,
   dark, with Vim's status bar, in German and without documents (no
@@ -688,7 +731,7 @@ port's:
   written, a Latin-1 file's bytes kept, and documents saving themselves,
   after a pause, on losing the focus, in a new window, not when off, once
   only when it fails, never over a file another program changed, a
-  restored draft, a file of the administrator's, or while a closing
+  restored draft, a file the person may not write, or while a closing
   question is open (`tests/window/editing.rs`); a draft
   kept and restored, and the recent documents; the actions apps offer on
   the file shown, offered by its type and handed it alone
@@ -824,14 +867,19 @@ departs from upstream.
    failure: the text stays locked and undrafted after it, since lifting the
    lock would let the next autosave write the text held over that draft; the
    person reads the text again with Retry, or discards the draft. A load
-   or reload that succeeds clears the failure.
-2. **D** #821 choosing an encoding in the properties panel changes only
-   the next save. Kept (`properties`); recommendation: label it "Save as
-   encoding" and keep "Reopen with encoding" in the dialog.
-3. **D** #754 choosing an encoding in the dialog reloads at once and drops
-   unsaved edits. Kept (`encoding_dialog::choose`,
-   `Document::reload`); recommendation: ask first, as upstream main now
-   does.
+   or reload that succeeds clears the failure. A file the person may not
+   write (`access(2)`'s `W_OK`, GIO's `access::can-write`) is locked the
+   same way from its read on, said in a banner with Save a Copy (M22.706).
+2. **F** #821 choosing an encoding in the properties panel changes only
+   the next save, under the word of the dialog's re-read. Port: the row
+   says the encoding the file was read or saved in and reads it again
+   ("Reopen With Encoding", `properties`); the save encoding is chosen in
+   Save As alone (M22.706).
+3. **F** #754 choosing an encoding in the dialog reloads at once and drops
+   unsaved edits. Port: `Document::reload` takes a `consent::Consent`,
+   made only where nothing is lost or by the person's answer to the
+   question upstream main asks since 9383f5c (2026-11-13), in this port's
+   words (`consent::ask`, M22.706).
 4. **F** #873 the detected encoding is adopted without notification.
    Port: `charset` is a notifying property
    (`document::imp::Document::set_charset`).
@@ -844,9 +892,21 @@ departs from upstream.
    read-only mark (`Document::load_in`). The session writes every page's
    character set, not only a chosen one (`session::kept_window`); it
    survives only as a restored draft's save encoding.
-6. **D** saves pass `IGNORE_INVALID_CHARS`: characters the encoding cannot
-   hold are escaped. Kept (`Document::write_to`); recommendation: refuse
-   and offer UTF-8.
+6. **F** a save in an encoding that cannot hold a character fails after
+   the fact with iconv's words ("Invalid byte sequence in conversion
+   input"; `IGNORE_INVALID_CHARS` covers only the codes a fallback read
+   shows, which are written as shown). Port: the page asks first, naming
+   how many characters, with Save as UTF-8, and the document refuses such
+   a save made unasked (`Page::encodable`, `Document::unencodable`,
+   M22.706); a text that shows codes is never saved over its file, and a
+   copy of it asks first (`Page::codes_saved_as_asked`). Which
+   characters a set holds is the model's table of iconv's, for every
+   offered single-byte set (`encoding::holds`, held by a test to
+   iconv's answers, frozen once).
+   **Open:** the sets of many bytes a character, TCVN 5712 and
+   Windows-1258 have no table and are not asked about: their save still
+   fails after the fact, the text kept, until the encodings leaf
+   (uisource5) judges them.
 7. **D** saves pass `IGNORE_MODIFICATION_TIME`. Kept
    (`Document::write_to`); recommendation: keep it, the info bar warns
    first (items 8-12 fixed).
@@ -896,18 +956,20 @@ departs from upstream.
     of `Document::load` unmarks busy and keeps the error, the mount's
     included. One read or save runs at a time: the document refuses
     another while it is busy, with a busy error (`Document::idle`, before
-    any state changes -- the administrator's location included,
-    `Document::load_as_administrator`); two reads side by side let the
+    any state changes); two reads side by side let the
     first to end mark the document read while the second still wrote its
     text in, whose changes then counted as the person's and were drafted
     half read. Upstream asserts that no load runs
     (`_editor_document_load_async`) but offers its reads regardless; the
-    port offers Reload, Retry, Open as Administrator, the encoding, Discard
+    port offers Reload, Retry, Reopen With Encoding, Discard
     Changes, Save As and Print only while the document is idle (`Page::update_actions`,
     whose rules are `page::actions::enabled`); Discard Changes besides only
     where upstream offers it, for a file's changes or a file changed
-    elsewhere, never a draft's, and Reset Zoom only while the view is zoomed
-    (`_editor_window_actions_update`). What a person asked of a document that
+    elsewhere, never a draft's, Retry and Reload only while their bar shows,
+    Retry asking first where text was typed since the read failed, and
+    Reset Zoom only while the view is zoomed
+    (`_editor_window_actions_update`). Every read of a file takes a
+    `consent::Consent` (`Document::load_in`, M22.706). What a person asked of a document that
     became busy after the asking -- a save before closing, a save as
     answered, an encoding chosen while a save runs -- waits until it is
     idle and then runs at once, unrefused (`Document::until_idle`); the
@@ -938,17 +1000,32 @@ departs from upstream.
     drafts of a refused session file, which are offered untitled and as no
     remnant's (`Session::adopt_drafts`); a draft's and a file's text are
     the read's alone.
-20. **D** #578 no binary, FIFO or device check. Kept; recommendation:
-    refuse non-regular files and ask before opening binary content.
+20. **F** #578 no binary, FIFO or device check. Port: a folder, a pipe, a
+    socket and a device are refused by their kind, and bytes with a NUL in
+    their first 8,000 (Git's bound) without a UTF-16 or UTF-32 mark by
+    their type, before a byte is shown, in an encoding chosen too, and with
+    no Retry (`worker::examine`, `document::refused`, M22.706); a gzip
+    file whose GIO content type is not `application/gzip` itself, a tar
+    packed by gzip say, is refused as not text (the coordinator's ruling
+    (a) of 2026-12-28). **Open:** any other compressed file is judged by
+    its packed bytes, which pass, and one of no local path is not looked
+    at; "Open anyway" is not offered.
 21. **F** a temporary `GtkSourceFile` loses the compression. Port: the
     document's own file is read (`Document::read_file`).
-22. **D** #330 no `access::can-write` check; a denied save retries as
-    `admin://` and moves the location there. Kept (`Document::save`);
-    recommendation: show read-only up front and ask before writing as the
-    administrator.
-23. **F** `use_admin` builds the URI unescaped. Port: `admin://` is built
-    from the escaped URI (`page::Page::open_as_administrator`,
-    `Document::save`).
+22. **F** #330 no `access::can-write` check; a denied save retries as
+    `admin://` and moves the location there. Port: a file the person may
+    not write is said read-only as it opens and takes no edit; the
+    program turns to the administrator by itself nowhere -- the `admin://`
+    read, the silent retry and Open As Administrator are removed: system
+    changes come from the configuration, and a desktop program writes
+    nothing as the administrator (R23.8; M22.706, the coordinator's ruling
+    (a) of 2026-12-28: the editor edits a person's files, the system's come
+    from the configuration, and `GVfs` leaves the images anyway). An
+    `admin://` address the person names (a command line, a session) is
+    refused before it is read, with a sentence that says why
+    (`Refusal::Administrator`).
+23. **F** `use_admin` builds the URI unescaped. Gone with the
+    administrator's way (item 22).
 24. **F** #677 saving into the document portal fails. Port: **open**. A
     file in the portal is saved through GtkSourceView's saver like any
     other (`Document::write_to`); nothing is done for the portal, and no
@@ -1094,12 +1171,12 @@ departs from upstream.
     being read or after its read failed (`Document::write_draft`): the
     read's end replaces the text, and a failed read leaves a text that is
     not the file's, which would replace a draft that may hold the person's.
-    So the autosave whose delay
-    ends during a read -- read again as the administrator, say -- writes
+    So the autosave whose delay ends during a read -- read again with
+    Retry, say -- writes
     nothing (`Session::queue_draft`), and a quit while a large restored
     draft is still being read keeps that draft on disk whole and its page
     in the session written as ended (`Session::quit`), as does any page
-    being read -- Retry, as the administrator -- whose text is not in yet
+    being read -- Retry, say -- whose text is not in yet
     (`session::kept_window`, from `Document::loading`). A draft write
     taken by a read begun while it makes its folder writes nothing
     (`Document::write_draft_once`). As a read ends, a draft due then is
