@@ -42,7 +42,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::{it_handed_over, tail};
 use super::desktop::{
-    DesktopMachine, app_identifiers, as_ada, every_app_stopped, quoted, settled, unit_property,
+    DesktopMachine, app_identifiers, as_ada, every_app_stopped, first_screen_that, quoted, settled,
+    unit_property,
 };
 use super::desktop_apps::every_app_opened;
 use super::login::{HeldLogin, logged_in, logged_in_as, output_as};
@@ -788,7 +789,7 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
 /// parked first, away from the screen's left edge the overview is judged
 /// at.
 fn every_part_drawn(machine: &Machine) {
-    use super::desktop::{PARKED, SCREEN, first_screen_that};
+    use super::desktop::{PARKED, SCREEN};
     use super::desktop_overview::{
         desktop_shown, desktop_shown_criterion, overview_open, overview_open_criterion,
         switcher_list_shown,
@@ -1812,7 +1813,14 @@ pub(crate) fn grown_per_round(readings: &[CompositorHeld], slack: i64) -> Result
 pub(crate) fn apps_leave_nothing(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
     let round = |number: usize, kept: usize| {
         every_app_opened(machine, port, key);
-        let _ = settled(machine, &format!("every app open, round {number}"));
+        // Waited for, not waited still: the System Monitor's graphs, where
+        // no wider window lies above it, are redrawn each second, and where
+        // the windows fall decides that.
+        let _ = first_screen_that(
+            machine,
+            &format!("every app open, round {number}"),
+            |picture| picture.share_of(atomos_palette::BACKGROUND, 2) < 0.95,
+        );
         let closed: Vec<String> = app_identifiers()
             .into_iter()
             .skip(kept)
