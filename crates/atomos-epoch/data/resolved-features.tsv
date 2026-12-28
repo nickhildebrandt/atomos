@@ -1042,7 +1042,7 @@ workspace-tests	liblzma-sys 0.4.9	bindgen
 workspace-tests	libudev-sys 0.1.4	-
 workspace-tests	libz-sys 1.1.33	-
 workspace-tests	linebender_resource_handle 0.1.1	std
-workspace-tests	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,landlock,net,netlink,no_std,prctl,ptrace,std,xdp
+workspace-tests	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,io_uring,ioctl,landlock,net,netlink,no_std,prctl,ptrace,std,xdp
 workspace-tests	lock_api 0.4.14	atomic_usize,default
 workspace-tests	log 0.4.34	alloc,std
 workspace-tests	markup5ever 0.39.0	-

@@ -47,7 +47,9 @@ use crate::common;
 /// (decision 0139), and the same two laid under the walls a program whose
 /// helpers confine themselves is compiled to, each broken by a drop-in that
 /// refuses its unit the calls that lay them (decision 0323) -- and the
-/// reflector's, which the prober asks while they are broken.
+/// kernel's refusal of `io_uring` to each kind of process it tells apart
+/// (REQ-SEC-251), and the reflector's, which the prober asks while they
+/// are broken.
 const BITTEN: &[&str] = &[
     "dns:refuses_forgeries",
     // And its reason in the answer (roadmap M5.199), which only a forgery
@@ -58,6 +60,11 @@ const BITTEN: &[&str] = &[
     "hardening:confinement/seccomp",
     "hardening:confined_helpers/landlock",
     "hardening:confined_helpers/seccomp",
+    // io_uring refused by the kernel's switch, to root's process and to
+    // one without privileges (D-20261227-1555-9), each broken by the
+    // switch set to 0, under which the kernel makes both an instance.
+    "hardening:io_uring/refused/privileged",
+    "hardening:io_uring/refused/unprivileged",
     // The reflector's (roadmap M5.68), each broken by its table laid over
     // without what it announces -- or with the pair the other way -- while
     // the prober asks it.
