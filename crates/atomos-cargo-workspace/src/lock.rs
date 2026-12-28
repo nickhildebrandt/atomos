@@ -393,6 +393,9 @@ mod tests {
         let package = "[[package]]\nname = \"a\"\nversion = \"1\"\n";
         assert_eq!(read(package), Err(Error::Unversioned));
         assert_eq!(read(""), Err(Error::Unversioned));
+        // A refusal of the form's version is of no one line.
+        assert_eq!(Error::Unversioned.line(), None);
+        assert_eq!(Error::Version("2".to_owned()).line(), None);
         for version in ["3", "4"] {
             assert_eq!(
                 read(&format!("version = {version}\n{package}")).map(|lock| lock.packages.len()),

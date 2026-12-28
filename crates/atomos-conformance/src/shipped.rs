@@ -389,6 +389,29 @@ mod tests {
         assert_eq!(absent[0].0, "crates/atomos-epoch/data/release-set.tsv");
     }
 
+    /// Verifies: REQ-DEP-2. Technique: partition. Oracle: specification
+    /// (CONTRIBUTING §5: what a build script links is not shipped; a
+    /// package of the set that is no member is the `deps` stage's job
+    /// `derived` to say).
+    /// TOML's reading under a shipped crate's build dependencies is no
+    /// finding, and a package the set ships that is no member is passed
+    /// over.
+    #[test]
+    fn a_build_script_s_reading_of_toml_and_a_package_no_member_say_nothing() {
+        let mut tree = RULE.passers[0].tree();
+        tree.insert(
+            "crates/atomos-engine/Cargo.toml",
+            "[package]\nname = \"atomos-engine\"\n\n[build-dependencies]\ntoml = { workspace = true }\n",
+        );
+        assert_eq!((RULE.check)(&tree), []);
+        tree.insert(
+            super::RELEASE_SET,
+            "atomos\tatomos-cli\tcommand-line\trelease\t-\tusr/lib/atomos\n\
+             gone\tatomos-gone\tbeside\trelease\t-\tusr/lib/atomos\n",
+        );
+        assert_eq!((RULE.check)(&tree), []);
+    }
+
     /// Verifies: REQ-DEP-2. Technique: example-based. Oracle: the set's
     /// form as `atomos_ci::release::set::written` writes it.
     /// What ships is every row's package but a tool's, once each.
