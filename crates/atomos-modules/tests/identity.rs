@@ -184,18 +184,58 @@ fn the_statement_is_the_whole_file_each_field_once() {
     );
 }
 
-/// Requirement: M24.56, the console's login names the system as
-/// os-release does -- by construction, `\S`, which agetty reads from it
-/// (agetty(8)); and a remote login's banner, which takes no such escape.
-/// Technique: the files as built. Oracle: agetty(8)'s escapes.
+/// What base-files' script leaves in `/etc/motd` when it is configured:
+/// Debian's text, which every SSH login opened with before roadmap M18.55.
+const DEBIAN_GREETING: &str = "\nThe programs included with the Debian GNU/Linux system are free \
+                               software;\nthe exact distribution terms for each program are \
+                               described in the\nindividual files in \
+                               /usr/share/doc/*/copyright.\n\nDebian GNU/Linux comes with \
+                               ABSOLUTELY NO WARRANTY, to the extent\npermitted by applicable \
+                               law.\n";
+
+/// Requirement: roadmap M18.55, an SSH login is greeted by atomos -- the
+/// machine's name, its description where it has one, and the system's
+/// name and release as os-release says them -- in place of Debian's text,
+/// with nothing a login runs to say it (D-20261223-0745). Technique:
+/// equivalence partitioning, with a description and without, on a root
+/// that holds Debian's greeting. Oracle: the text by hand, its labels
+/// right-aligned on their colon; the system's name the one os-release says.
 #[test]
-fn the_logins_name_the_system_as_os_release_does() {
-    let image = build_on_debian("");
-    assert_eq!(text(&image, "/etc/issue"), "\\S \\n \\l\n\n");
-    assert_eq!(
-        text(&image, "/etc/issue.net"),
-        format!("atomos {}\n", os_release::VERSION)
-    );
+fn an_ssh_login_is_greeted_by_the_machine_and_the_system() {
+    let version = os_release::VERSION;
+    for (source, greeting) in [
+        (
+            "description: The one in the cupboard\n",
+            format!(
+                "    Machine: gw\nDescription: The one in the cupboard\n     System: atomos \
+                 {version}\n"
+            ),
+        ),
+        ("", format!("Machine: gw\n System: atomos {version}\n")),
+    ] {
+        let mut image = common::image();
+        image
+            .write("/etc/motd", DEBIAN_GREETING.as_bytes(), 0o644)
+            .expect("base-files' script made it");
+        common::build_into(
+            &mut image,
+            &common::alone(source),
+            &common::sandboxes::Nothing,
+        );
+        assert_eq!(text(&image, "/etc/motd"), greeting, "for {source:?}");
+        assert_eq!(
+            image.entry("/etc/motd").map(|entry| entry.mode),
+            Some(0o644),
+            "a file every login reads"
+        );
+        assert!(
+            greeting.ends_with(&format!(
+                "{}\n",
+                sourced(&image, OS_RELEASE, &["PRETTY_NAME"]).trim_end()
+            )),
+            "the system as os-release names it: {greeting}"
+        );
+    }
 }
 
 /// Requirement: M24.56, the description is the machine's name for a
@@ -299,7 +339,7 @@ fn every_claim_about_identity_is_a_line_something_writes() {
                 assert!(argv.iter().any(|word| word.contains("/etc/os-release")));
             }
             Check::CommandOutputContains { needle, .. } => {
-                // hostnamectl and agetty show PRETTY_NAME as written.
+                // hostnamectl shows PRETTY_NAME as written.
                 assert!(needle.ends_with(&pretty), "{} claims {needle:?}", claim.id);
                 assert_eq!(
                     sourced(&image, OS_RELEASE, &["PRETTY_NAME"]),
@@ -328,7 +368,6 @@ fn every_claim_about_identity_is_a_line_something_writes() {
             "identity:image_id",
             "identity:named",
             "identity:hostnamectl",
-            "identity:issue",
             "identity:pretty_hostname",
             "identity:os_release",
         ]

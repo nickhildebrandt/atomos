@@ -4494,7 +4494,6 @@ output runtime file /usr/share/dbus-1/system.d/org.freedesktop.login1.conf 0644
 output runtime file /usr/share/dbus-1/system.d/org.freedesktop.resolve1.conf 0644
 output runtime file /usr/share/dbus-1/system.d/org.freedesktop.systemd1.conf 0644
 output runtime file /usr/share/dbus-1/system.d/org.freedesktop.timedate1.conf 0644
-output runtime file /usr/share/factory/etc/issue 0644
 output runtime file /usr/share/factory/etc/locale.conf 0644
 output runtime file /usr/share/factory/etc/vconsole.conf 0644
 output runtime file /usr/share/locale/ar/LC_MESSAGES/systemd.mo 0644
@@ -4582,6 +4581,7 @@ output development file /usr/share/pkgconfig/udev.pc 0644
 output development file /usr/share/polkit-1/rules.d/10-systemd-logind-root-ignore-inhibitors.rules.example 0644
 output left out /usr/share/factory/etc/pam.d
 output left out /usr/share/factory/etc/nsswitch.conf
+output left out /usr/share/factory/etc/issue
 output left out /usr/lib/systemd/systemd-mountfsd
 output left out /usr/lib/systemd/systemd-mountwork
 output left out /usr/lib/systemd/system/systemd-mountfsd.service

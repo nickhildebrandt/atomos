@@ -91,14 +91,14 @@ pub use hardening::{
     CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
     DRAWING_UNIT, Debt, EMERGENCY_RUNS, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
     GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
-    HARDENING_DROP_IN, KERNEL_COMMAND_LINE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
-    NAMING, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT, RESCUE_RUNS,
-    RESEARCHED, RESOLVER_NOT_UNPACKED, Researched, SERIAL_PASSWORD_AGENT,
-    SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, SYSTEMD_READ_AT, SessionKind, UDF_SIGNATURES,
-    UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNPROFILED, UNPROFILED_SERVICES,
-    UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session,
-    graphics_device_rules, holding, pattern_matches, researched, resolver_unit_file,
-    udisks_declared, udisks_mount_options, under_its_ceiling, unprofiled_on,
+    HARDENING_DROP_IN, KERNEL_COMMAND_LINE, LOGIN_PROMPTS, MASKED_GENERATORS, MASKED_UNITS,
+    MESSAGE_DROP_IN, NAMING, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT,
+    REALTIME_UNIT, RESCUE_RUNS, RESEARCHED, RESOLVER_NOT_UNPACKED, Researched,
+    SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, SYSTEMD_READ_AT,
+    SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE,
+    UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket,
+    claimed, console_session, graphics_device_rules, holding, pattern_matches, researched,
+    resolver_unit_file, udisks_declared, udisks_mount_options, under_its_ceiling, unprofiled_on,
 };
 pub use health::CRASH_STORE;
 pub use k3s::CLUSTER_COMMAND_LINE;
@@ -1028,6 +1028,19 @@ pub enum Check {
         /// The network whose address of this machine is audited.
         on: String,
     },
+    /// The SSH server at this machine's address on `on`, connected to from
+    /// `network`, identifies itself on the wire with neither Debian's name
+    /// nor a package revision: the first line it sends every client, before
+    /// anything is agreed, is `SSH-2.0-OpenSSH_<version>` and no more
+    /// (roadmap M18.55, REQ-IMAGE-363; docs/boot/testd.md, `ssh-identified`).
+    /// The software and its version stay: they are the protocol's, by which
+    /// clients choose their workarounds (RFC 4253, section 4.2).
+    SshIdentified {
+        /// The logical network to connect from.
+        network: String,
+        /// The network whose address of this machine is connected to.
+        on: String,
+    },
     /// A TLS server of this machine's -- the keys of its clock -- at its
     /// address on `on`, asked from `network` as a client meets it, holds to
     /// atomos's narrow idea of safe (Q-249): TLS 1.3 agreed and nothing
@@ -1089,6 +1102,22 @@ pub enum Check {
         network: String,
         /// The account, by its name.
         account: String,
+    },
+    /// The account `account`'s login over SSH from `network`, made as
+    /// [`Check::LogsIn`]'s is but as a person logs in -- on a terminal,
+    /// running no command -- is greeted with `greeting`: what it shows
+    /// before its shell's prompt holds the text whole.
+    ///
+    /// Asked from outside, as a person meets it: what a login shows is what
+    /// the server and its session say to a client, whichever program says
+    /// it, and nothing a file says.
+    Greets {
+        /// The network it is asked from.
+        network: String,
+        /// The account, by its name.
+        account: String,
+        /// The text the login is to show, its lines ended by `\n`.
+        greeting: String,
     },
     /// The record of `domain` at the provider it is kept with (Q-135): the
     /// machine's public address, as the world sees it -- put there by an
@@ -2468,6 +2497,20 @@ const UNNAMED: &str = "printf 'NAME=\"Debian GNU/Linux\"\\nID=debian\\nVERSION_I
 const NAMED_AGAIN: &str = "umount /etc/os-release && rm -f /run/atomos-broken-os-release \
                            && systemctl stop systemd-hostnamed.service";
 
+/// What an SSH login is greeted with (`motd(5)`), which the identity module
+/// writes and a copy may replace.
+const GREETING: &str = "/etc/motd";
+
+/// What breaks the greeting on a running machine: the text it replaced --
+/// Debian's, which every login opened with before roadmap M18.55 -- bound
+/// over it.
+const UNGREETED: &str = "printf 'The programs included with the Debian GNU/Linux system are \
+                         free software;\\n' > /run/atomos-broken-motd \
+                         && mount --bind /run/atomos-broken-motd /etc/motd";
+
+/// What mends [`UNGREETED`].
+const GREETED_AGAIN: &str = "umount /etc/motd && rm -f /run/atomos-broken-motd";
+
 /// The system's statement as a shell reads it, `os-release(5)`'s own way
 /// for one: sourced in a shell of its own, which fails on a line it cannot
 /// read, and its three fields said.
@@ -2476,11 +2519,11 @@ const STATED: &str = ". /etc/os-release && printf 'NAME=%s ID=%s VERSION_ID=%s\\
 
 /// `name` and `description` reach the machine, and the system names itself
 /// atomos with the release of atomos that built it (M24.56): in
-/// `os-release`, which every tool reads, in `hostnamectl`, and above a
-/// console's login -- and `/etc/os-release` is the image's link to it, so
-/// that what every tool reads is what the signed image says, the version
-/// among it, which the build stamps there and nothing writes at start
-/// (decision 0078).
+/// `os-release`, which every tool reads, in `hostnamectl`, and in what an
+/// SSH login is greeted with (M18.55) -- and `/etc/os-release` is the
+/// image's link to it, so that what every tool reads is what the signed
+/// image says, the version among it, which the build stamps there and
+/// nothing writes at start (decision 0078).
 fn derive_identity(config: &Config) -> Vec<Expectation> {
     let pretty = crate::os_release::pretty_name(crate::os_release::VERSION);
     let name = Origin::declared("name", config.name.defined.line());
@@ -2531,25 +2574,35 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
         },
     ];
 
-    // Above a console's login, as agetty would show it -- on a terminal,
-    // which it asks for, of `script`'s -- where no copy replaces the file.
-    // No console has a login since D-20261226-1715: the claim leaves with
-    // `/etc/issue` and agetty (roadmap M4.235).
+    // What an SSH login is greeted with, asked as a person logs in -- on a
+    // terminal, as the first account with a key the build made it, from the
+    // first network SSH answers on -- where no copy replaces the greeting
+    // (roadmap M18.55). A machine nobody logs in to that way is greeted by
+    // nobody the test could stand for.
     let replaced = config
         .files
         .iter()
-        .any(|file| file.to.value == "/etc/issue" && file.replaces_atomos());
-    if !replaced {
+        .any(|file| file.to.value == GREETING && file.replaces_atomos());
+    if let (false, Some((network, account))) = (replaced, ssh::first_login(config)) {
         out.push(Expectation {
-            breaker: unnamed(),
-            id: "identity:issue".to_owned(),
-            level: Level::Two,
+            breaker: Breaker::Commands {
+                breaks: UNGREETED.to_owned(),
+                mends: GREETED_AGAIN.to_owned(),
+            },
+            id: "identity:greeting".to_owned(),
+            level: Level::Three,
             origin: name,
-            check: Check::CommandOutputContains {
-                argv: ["script", "-qec", "agetty --show-issue", "/dev/null"]
-                    .map(str::to_owned)
-                    .to_vec(),
-                needle: pretty,
+            check: Check::Greets {
+                network,
+                account,
+                greeting: crate::os_release::greeting(
+                    &config.name.value.to_string(),
+                    config
+                        .description
+                        .as_ref()
+                        .map(|description| description.value.as_str()),
+                    crate::os_release::VERSION,
+                ),
             },
         });
     }

@@ -329,11 +329,19 @@ path-exclude /etc/init.d/*
 path-exclude /usr/lib/init/init-d-script
 
 # base-files' scripts of the message of the day: Debian's pam_motd runs
-# them through a shell, as root, at every console and SSH login, wherever
-# the directory is. All they print is the kernel, which the image fixes
-# and `atomos status` names; the static /etc/motd is still shown.
+# them through a shell, as root, at every SSH login, wherever the
+# directory is. All they print is the kernel's release, which the image
+# fixes; the static /etc/motd is still shown, the greeting the identity
+# module writes.
 path-exclude /etc/update-motd.d
 path-exclude /etc/update-motd.d/*
+
+# base-files' login banners: agetty shows /etc/issue above a console's
+# login, and no image has one (D-20261226-1715); /etc/issue.net is shown
+# only where sshd is given it as its banner, and no image is (roadmap
+# M4.235).
+path-exclude /etc/issue
+path-exclude /etc/issue.net
 
 # x11-common's scripts of an X session, and xinit's and the input methods'
 # beside them: only an X display manager or xinit runs them, and no atomos
@@ -543,7 +551,11 @@ path-exclude /usr/share/bug/*
 # that would start them is masked, logind starts none, and the units are
 # not unpacked: the login on a virtual terminal and its alias, the serial
 # line's, the console's and a container's, and Debian's that starts five
-# where the bus is missing, with its link.
+# where the bus is missing, with its link. And the target they are ordered
+# before, Login Prompts by its description, which a boot would announce
+# reached with no login there: in systemd 257's units only the logins name
+# it and its forerunner, so both go with their directory of wants and the
+# link that pulls the target in (roadmap M4.235).
 path-exclude /usr/lib/systemd/system/getty@.service
 path-exclude /usr/lib/systemd/system/autovt@.service
 path-exclude /usr/lib/systemd/system/serial-getty@.service
@@ -551,6 +563,10 @@ path-exclude /usr/lib/systemd/system/console-getty.service
 path-exclude /usr/lib/systemd/system/container-getty@.service
 path-exclude /usr/lib/systemd/system/getty-static.service
 path-exclude /usr/lib/systemd/system/getty.target.wants/getty-static.service
+path-exclude /usr/lib/systemd/system/getty.target
+path-exclude /usr/lib/systemd/system/getty-pre.target
+path-exclude /usr/lib/systemd/system/getty.target.wants
+path-exclude /usr/lib/systemd/system/multi-user.target.wants/getty.target
 
 # And systemd's two other programs that would hold a console, which no atomos
 # machine runs (the coordinator, 2026-12-27, on D-20261226-1715): its
@@ -1768,9 +1784,11 @@ mod tests {
 
     /// Requirement: no text login on any console (the owner,
     /// D-20261226-1715): every unit of systemd 257's that starts one is left
-    /// out, as are systemd's first-boot questions and storage target mode,
-    /// and the targets other units order themselves against, the password
-    /// agents and the emergency shell's unit are kept. Technique:
+    /// out, with the target they are ordered before and its forerunner,
+    /// which only they name (roadmap M4.235), as are systemd's first-boot
+    /// questions and storage target mode; the targets of the system's start
+    /// they are pulled in beside, the password agents and the emergency
+    /// shell's unit are kept. Technique:
     /// equivalence partitioning of systemd's units -- each login's, its
     /// alias and link, and their neighbours by name. Oracle: the list of
     /// files of Debian's `systemd` 257.13, read from its package, and
@@ -1788,11 +1806,17 @@ mod tests {
                 "/usr/lib/systemd/system/getty.target.wants/getty-static.service",
                 true,
             ),
-            ("/usr/lib/systemd/system/getty.target", false),
-            ("/usr/lib/systemd/system/getty-pre.target", false),
-            ("/usr/lib/systemd/system/getty.target.wants", false),
+            ("/usr/lib/systemd/system/getty.target", true),
+            ("/usr/lib/systemd/system/getty-pre.target", true),
+            ("/usr/lib/systemd/system/getty.target.wants", true),
             (
                 "/usr/lib/systemd/system/multi-user.target.wants/getty.target",
+                true,
+            ),
+            ("/usr/lib/systemd/system/multi-user.target", false),
+            ("/usr/lib/systemd/system/multi-user.target.wants", false),
+            (
+                "/usr/lib/systemd/system/multi-user.target.wants/systemd-logind.service",
                 false,
             ),
             ("/usr/lib/systemd/system/emergency.service", false),
@@ -1827,6 +1851,28 @@ mod tests {
             // a test that takes the drop-in away finds systemd's words
             // again by it (the brief emergencywords's breaker).
             ("/usr/lib/systemd/systemd-sulogin-shell", false),
+        ] {
+            assert_eq!(super::left_out(path), out, "{path}");
+        }
+    }
+
+    /// Requirement: roadmap M4.235, base-files' banners above a login are
+    /// not unpacked -- no console has a login (D-20261226-1715), and no
+    /// image gives sshd a banner -- and their neighbours by name are kept,
+    /// `/etc/motd` among them. Technique: equivalence partitioning of
+    /// base-files' files, the banners and paths beside them. Oracle: the
+    /// list of files of Debian's `base-files` 13.8, read from its package,
+    /// and dpkg(1)'s filters.
+    #[test]
+    fn base_files_banners_above_a_login_are_left_out_and_their_neighbours_kept() {
+        for (path, out) in [
+            ("/etc/issue", true),
+            ("/etc/issue.net", true),
+            ("/etc/issue.d", false),
+            ("/etc/issue.d/notice.issue", false),
+            ("/etc/issue.net.dpkg-new", false),
+            ("/etc/motd", false),
+            ("/etc/debian_version", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
         }

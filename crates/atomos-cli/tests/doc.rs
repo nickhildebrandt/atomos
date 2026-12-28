@@ -127,6 +127,24 @@ fn the_model_of_each_example_project_is_its_golden_and_an_instance_of_its_schema
     }
 }
 
+/// Verifies: REQ-DOCUMENT-9. Technique: partition. Oracle: approved.
+/// The fuzz target `read_doc_model` starts from the model of the example
+/// project `lobby` as `atomos doc show` writes it (fuzz/README.md), so that
+/// it starts from today's model and its claims: its seed held to the model,
+/// blessed with `ATOMOS_BLESS=1`.
+#[test]
+fn the_fuzz_target_s_seed_is_lobby_s_model_as_it_is_written() {
+    let (_, lobby) = example_projects()
+        .into_iter()
+        .find(|(name, _)| name == "lobby")
+        .expect("the example project lobby");
+    atomos_testkit::golden::held(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fuzz/corpus/read_doc_model/lobby-model.json"),
+        model(&lobby, &[]),
+    );
+}
+
 /// Verifies: REQ-DOCUMENT-9. Technique: metamorphic. Oracle: relation.
 /// A second run of unchanged inputs: no clock, locale or order of a map
 /// is read (decision 0314 §9).

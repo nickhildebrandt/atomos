@@ -1,0 +1,2 @@
+" The office's settings for vim, read after the package's own.
+set nomodeline

@@ -466,9 +466,7 @@ fn rebooted(reboot: &[&str]) {
 fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     let rest = arguments.get(2..).unwrap_or_default();
     let verb = arguments.get(1).map(String::as_str);
-    if let Some(ended) =
-        verb.and_then(|verb| kernel_refusal(verb, rest).or_else(|| manager_verb(verb, rest)))
-    {
+    if let Some(ended) = verb.and_then(|verb| apart(verb, rest)) {
         return Some(ended);
     }
     Some(match verb {
@@ -525,8 +523,6 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         }
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => tls::audit(rest),
-        // What the machine's SSH server offers a client there.
-        Some("audit-ssh") => ssh::audit(rest),
         // A page read by atomos's one client beside curl, as the prober
         // asks it from a network (decision 0405's differential).
         Some("ask-page") => exited(
@@ -633,6 +629,26 @@ fn kernel_refusal(verb: &str, rest: &[String]) -> Option<ExitCode> {
     Some(match verb {
         "confinement" => exited(verb, confinement::asked(rest)),
         "io-uring" => exited(verb, io_uring::asked(rest)),
+        _ => return None,
+    })
+}
+
+/// A verb answered apart from [`subcommand`]'s own -- the kernel's
+/// refusals, systemd's manager, the machine's SSH server -- how it ended,
+/// or none where `verb` names none of them.
+fn apart(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    kernel_refusal(verb, rest)
+        .or_else(|| manager_verb(verb, rest))
+        .or_else(|| ssh_verb(verb, rest))
+}
+
+/// The machine's SSH server, asked from a network as a client meets it --
+/// how it ended, or none where `verb` names neither: what it offers a
+/// client there, and how it identifies itself to one.
+fn ssh_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    Some(match verb {
+        "audit-ssh" => ssh::audit(rest),
+        "identify-ssh" => ssh::identify(rest),
         _ => return None,
     })
 }
@@ -1660,6 +1676,7 @@ mod tests {
             "io-uring",
             "audit-tls",
             "audit-ssh",
+            "identify-ssh",
             "air",
             "time-connections",
             "vxlan",

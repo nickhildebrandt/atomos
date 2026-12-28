@@ -507,7 +507,7 @@ fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
     let gateway = project.join("gw01.atomos.yaml");
     let written = std::fs::read_to_string(&gateway).expect("the gateway's file");
     let asked = "  upstream: [9.9.9.9, 149.112.112.112]\n";
-    assert_eq!(written.lines().nth(57), Some(asked.trim_end()), "line 58");
+    assert_eq!(written.lines().nth(58), Some(asked.trim_end()), "line 59");
     std::fs::write(
         &gateway,
         written.replace(
@@ -539,7 +539,7 @@ fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
              machine that boots this image is on a different network than the one that built \
              it, so this is worth knowing and not worth stopping for. The image claims it can \
              reach this resolver, and that claim is checked on the machine itself",
-            "  from dns.upstream:58",
+            "  from dns.upstream:59",
         ]],
         "{said}"
     );

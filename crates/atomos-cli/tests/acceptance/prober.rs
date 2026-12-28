@@ -402,6 +402,7 @@ pub(crate) fn the_prober_asked_every_one(
                     | Check::DoesNotRouteFrom { .. }
                     | Check::ForwardsPort { .. }
                     | Check::SshAudited { .. }
+                    | Check::SshIdentified { .. }
                     | Check::Certified(_)
                     | Check::TlsAudited(_)
                     | Check::AnswersFor { .. }

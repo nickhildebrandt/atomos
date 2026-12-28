@@ -1200,6 +1200,8 @@ const LEFT_OUT: &[(&str, &str)] = &[
         "alsa-utils",
         "/usr/lib/systemd/system/sound.target.wants/alsa-state.service",
     ),
+    ("base-files", "/etc/issue"),
+    ("base-files", "/etc/issue.net"),
     ("base-files", "/etc/update-motd.d/10-uname"),
     (
         "ca-certificates",
@@ -1267,6 +1269,11 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ),
     ("socat", "/usr/share/doc/socat/examples/daemon.sh"),
     ("systemd", "/usr/lib/systemd/system/debug-shell.service"),
+    ("systemd", "/usr/lib/systemd/system/getty.target"),
+    (
+        "systemd",
+        "/usr/lib/systemd/system/multi-user.target.wants/getty.target",
+    ),
     ("systemd", "/usr/lib/systemd/systemd-networkd"),
     (
         "systemd",

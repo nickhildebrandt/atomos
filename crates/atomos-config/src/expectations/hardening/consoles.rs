@@ -29,7 +29,12 @@
 //! - and the units themselves -- `getty@.service`, its alias
 //!   `autovt@.service`, `serial-getty@.service`, `console-getty.service`,
 //!   `container-getty@.service` and `getty-static.service` -- are not
-//!   unpacked: nothing else needs them (the apt module's dpkg settings).
+//!   unpacked: nothing else needs them (the apt module's dpkg settings);
+//!   nor is the target they are ordered before, `getty.target` ("Login
+//!   Prompts", which a boot would announce reached), with `getty-pre.target`,
+//!   the link that pulls it in and its directory of wants: in systemd 257's
+//!   units only the logins name it, and a target nothing reaches would say
+//!   a login was there ([`LOGIN_PROMPTS`]).
 //!
 //! Nor are systemd's two other units that would hold a console and that no
 //! atomos machine runs: `systemd-firstboot`, which would ask for root's
@@ -45,7 +50,13 @@
 //! terminal is one of them, running what it is declared to run, and each of
 //! systemd's own that every image has is there.
 
+use super::super::{AddedUnit, Section};
 use super::{Breaker, Check, Expectation, Level, Origin};
+
+/// systemd's target of the logins on a console, "Login Prompts", which no
+/// image carries: no login on a console is there to reach it
+/// (D-20261226-1715; roadmap M4.235).
+pub const LOGIN_PROMPTS: &str = "getty.target";
 
 /// The keyring's password agent on the serial line, systemd's own program
 /// run by a unit of the keyring's where a person opens the vault by a
@@ -237,12 +248,14 @@ pub const CONSOLES: &[Console] = &[
 ];
 
 /// The claims of the consoles on the running machine: logind's file, and
-/// what logind itself holds, read from it; and what emergency and rescue
-/// mode run, as the manager holds it with every drop-in read -- a
-/// generator's in `/run` too, which no audit of the image sees. The
-/// generator's mask is [`super::MASKED_GENERATORS`]'s claim; that no prompt
-/// comes on the serial line is the QEMU acceptance's.
+/// what logind itself holds, read from it; that systemd knows no target of
+/// the logins, [`LOGIN_PROMPTS`]; and what emergency and rescue mode run,
+/// as the manager holds it with every drop-in read -- a generator's in
+/// `/run` too, which no audit of the image sees. The generator's mask is
+/// [`super::MASKED_GENERATORS`]'s claim; that no prompt comes on the serial
+/// line is the QEMU acceptance's.
 pub(super) fn consoles() -> Vec<Expectation> {
+    let prompts = AddedUnit::new(LOGIN_PROMPTS);
     let mut claims = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -283,6 +296,27 @@ pub(super) fn consoles() -> Vec<Expectation> {
                 .map(str::to_owned)
                 .to_vec(),
                 needle: "u 0".to_owned(),
+            },
+        },
+        // systemd knows no target of the logins, so no boot says it reached
+        // one. Broken by a target of its name and its description added,
+        // which systemd then knows, and taken away again.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "{} && systemctl daemon-reload",
+                    prompts.laid(&[(Section::Unit, "Description=Login Prompts")])
+                ),
+                mends: format!("rm {} && systemctl daemon-reload", prompts.file()),
+            },
+            id: "hardening:consoles/login-prompts".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::CommandOutputContains {
+                argv: ["systemctl", "show", "--property=LoadState", LOGIN_PROMPTS]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: "LoadState=not-found".to_owned(),
             },
         },
     ];

@@ -266,12 +266,12 @@ crates/atomos-testd/src/breaking/mod.rs	Duration::from_millis(100)	a time handed
 crates/atomos-testd/src/systemd.rs	Duration::from_millis(100)	a limit handed to the code under test
 crates/atomos-testd/src/probe/announcing.rs	Duration::from_millis(20)	the LLDP agent's interval in the test, its timer's period, by which the sends are counted
 crates/atomos-testd/src/probe/announcing.rs	Duration::from_millis(40)	two of the agent's intervals, the least time before its third send: a lower bound, which no slow host fails
-crates/atomos-testd/src/probe/audits.rs	Duration::from_millis(20)	a pause between looks
 crates/atomos-testd/src/probe/crossing.rs	Duration::from_millis(200)	a look's length within a window of its own
 crates/atomos-testd/src/probe/crossing.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	a window: a listener that does not answer within it is none
 crates/atomos-testd/src/probe/mod.rs	Duration::from_millis(2030)	how long asking a failed claim took, which its line says as took=
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(1)	a limit handed to the code under test
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a page that does not answer is given up on within it
+crates/atomos-testd/src/probe/ssh.rs	Duration::from_millis(200)	the patience a login that shows nothing is read for, whose end is asked: it is then told `exit`
 crates/atomos-testkit/src/budget/held.rs	Duration::from_millis(50)	the processor time a measured run works for, five of the ticks /proc/stat counts in, so that a sibling busy throughout the run is charged some of them meanwhile: work done, never a bound on the clock; the verdict is which runs were alone
 crates/atomos-testkit/src/served.rs	Duration::from_millis(600)	the claim: a body took at least what its pace allows, 60,000 bytes at 100,000 a second: a least time, which no load can break
 crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: QEMU is quiet within it
