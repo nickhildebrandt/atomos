@@ -278,6 +278,26 @@ both `SIGKILL`ed, each by a signal of its own, before the driver heard the
 reaper's end -- then no process of the run is left to end the jobs, and
 they run on beneath the init process.
 
+**No job runs among a person's apps.** A program that tells an app by its
+unit (decision 0227) refuses a process in `app.slice` that runs as no
+app's -- and a terminal's shell, and so a run started in it, lies there.
+Where the reaper finds its own group among the apps, it starts the driver
+in a transient scope of the person's service manager in a slice of the
+run's own, `systemd-run --user --scope --slice=atomos-ci.slice`, which
+becomes the driver; every job's scope lies in the slice the driver runs in
+(`--slice-inherit`). A gate or the release lane, started elsewhere, starts
+its driver as it is. With the soft limit above and the temporary directory
+below, this is what the run sets up for every test, in one place, so that
+a gate, the release lane and a run by hand judge alike.
+
+**The temporary directory.** The run's temporary directory is the
+caller's `TMPDIR`, or `/tmp`; the run says it as it starts, with the file
+system it lies on (`the run's temporary files: /tmp, on tmpfs`), and hands
+it to every job as `TMPDIR`. A test that makes its files there holds on
+every file system the product runs on -- an answer two file systems give
+differently is read by one function with both in its table -- and a red
+found on one file system is placed by the note.
+
 **How a job came out.** A job the driver ended -- on a signal to the run,
 or after another job failed -- is cancelled; the replay, a job of the
 driver's own process, is asked to end by a flag its waits for cargo and for

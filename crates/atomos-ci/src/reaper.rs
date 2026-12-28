@@ -23,6 +23,17 @@
 //! The reaper starts the driver with [`REAPER`] set to its own ID; a driver
 //! whose parent is not that process when it has set the signal -- the
 //! reaper ended first -- does not start.
+//!
+//! Where the run is started among a person's apps -- in a terminal of the
+//! desktop, whose shell lies in [`control_groups::APPS`] -- the reaper
+//! starts the driver in a scope of [`SLICE`] instead ([`APART`]): a program
+//! under test that tells an app by its unit refuses a process among the
+//! apps that runs as no app's (decision 0227), so no job of the run may
+//! run there. Each job's scope lies in the slice the driver runs in
+//! (`--slice-inherit`), and so does every job: one place, the run's start,
+//! sets that up for every stage. `systemd-run --scope` becomes the driver,
+//! so that the driver is still the reaper's child. A run started
+//! elsewhere -- a gate's, the release lane's -- starts its driver as it is.
 
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -34,6 +45,9 @@ use atomos_syscall_process::process::{
     noted_signal, times_noted, waitid,
 };
 
+use std::path::Path;
+
+use crate::control_groups::{self, Hierarchy};
 use crate::orphans;
 use crate::process::{Exit, GRACE, Program, REAPER};
 
@@ -43,6 +57,23 @@ const LOOK: Duration = Duration::from_millis(25);
 /// How long the reaper waits for what the driver left, past the
 /// [`GRACE`]: ended by `SIGKILL` by then, unless the kernel cannot end it.
 const LEFT_WITHIN: Duration = Duration::from_secs(30);
+
+/// The slice of the person's service manager a driver started among the
+/// apps runs in: one of the run's own, beside [`control_groups::APPS`].
+pub const SLICE: &str = "atomos-ci.slice";
+
+/// How the reaper starts a driver among the apps: in a transient scope of
+/// the person's service manager, in [`SLICE`], which the program after
+/// `--` becomes.
+pub const APART: [&str; 7] = [
+    "systemd-run",
+    "--user",
+    "--scope",
+    "--quiet",
+    "--collect",
+    "--slice=atomos-ci.slice",
+    "--",
+];
 
 /// The signals the reaper hands on to the driver.
 pub const HANDED_ON: [Signal; 3] = [Signal::INT, Signal::TERM, Signal::HUP];
@@ -86,14 +117,14 @@ pub enum Error {
 /// `cargo xtask ci` with `arguments`, run as the driver's reaper, saying
 /// through `output` why it could not: its status, the driver's.
 pub fn reaped(arguments: &[String], output: &Output) -> ExitCode {
+    // A group that cannot be read is none of the apps': the flakes stage,
+    // which needs one apart, reads it again and says why it cannot.
+    let among = Hierarchy::system()
+        .group_of(std::process::id())
+        .is_ok_and(|group| control_groups::among_apps(&group));
     let driver = std::env::current_exe()
         .map_err(Error::Program)
-        .map(|program| {
-            Program::new(program)
-                .with_the_caller_s_variables()
-                .arg("ci")
-                .args(arguments)
-        });
+        .map(|program| driver(&program, arguments, among));
     match driver.and_then(|driver| reaping(&driver, output)) {
         Ok(exit) => ExitCode::from(u8::try_from(exit.status()).unwrap_or(u8::MAX)),
         Err(error) => {
@@ -101,6 +132,20 @@ pub fn reaped(arguments: &[String], output: &Output) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The driver: `program` as `cargo xtask ci` with `arguments`, started
+/// through [`APART`] where the reaper runs `among` a person's apps.
+fn driver(program: &Path, arguments: &[String], among: bool) -> Program {
+    let started = if among {
+        Program::new(APART[0]).args(&APART[1..]).arg(program)
+    } else {
+        Program::new(program)
+    };
+    started
+        .with_the_caller_s_variables()
+        .arg("ci")
+        .args(arguments)
 }
 
 /// `driver` started beneath this process, made the reaper of its
@@ -249,7 +294,28 @@ pub fn bound(told: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::bound;
+    use std::path::Path;
+
+    use super::{SLICE, bound, driver};
+
+    /// Oracle: systemd-run(1) -- `--scope` runs the program in a transient
+    /// scope, `--slice=` names the slice it lies in.
+    #[test]
+    fn a_run_among_a_person_s_apps_starts_its_driver_in_a_slice_of_its_own() {
+        let program = Path::new("/bin/atomos-xtask");
+        let arguments = ["flakes".to_owned()];
+        assert_eq!(
+            driver(program, &arguments, false).said(),
+            "/bin/atomos-xtask ci flakes"
+        );
+        assert_eq!(
+            driver(program, &arguments, true).said(),
+            format!(
+                "systemd-run --user --scope --quiet --collect --slice={SLICE} -- \
+                 /bin/atomos-xtask ci flakes"
+            )
+        );
+    }
 
     #[test]
     fn a_driver_runs_only_under_the_reaper_that_started_it() {

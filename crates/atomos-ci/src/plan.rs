@@ -573,7 +573,9 @@ pub const fn rules_need(set: Set) -> Need {
 /// run's slices hold the job too, and a scope of its own lies where the
 /// manager lays one by default, the slice the person's apps run in
 /// (`app.slice`), whose processes the programs under test that tell an app
-/// by its unit refuse as no app's ([`crate::flakes::groups::apart`]).
+/// by its unit refuse as no app's ([`crate::flakes::groups::apart`]) --
+/// where the run is started there, its reaper starts the driver apart
+/// ([`crate::reaper::APART`]).
 pub const FLAKES_SCOPE: [&str; 7] = [
     "systemd-run",
     "--user",
