@@ -19,8 +19,8 @@
 
 use std::collections::HashSet;
 
-use atomos_xml::{Bounds, Element, Namespace, Opened};
 use atomos_text_location::Location;
+use atomos_xml::{Bounds, Element, Namespace, Opened};
 
 use super::{
     Array, ArrayKind, DEEPEST, Error, Item, META, MOST_NAMES, Name, Packet, Property, RDF, Value,

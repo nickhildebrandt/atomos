@@ -162,8 +162,9 @@ pub(crate) fn fixed() -> Corpus {
                 .unwrap_or_else(|| panic!("{} has no name", path.display()))
                 .to_string_lossy()
                 .into_owned();
-            let written = std::fs::read_to_string(&path)
-                .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+            let written = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+                panic!("{}: {}", path.display(), atomos_error::said(&error))
+            });
             let strings = read(&written, &name);
             (name, strings)
         })

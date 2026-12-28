@@ -229,7 +229,8 @@ fn walked_history() {
     window.destroy();
     // A browser that has read nothing yet goes where it is sent with no
     // place before it: what it was made at is no place it showed.
-    let unread = atomos_files::browser::Browser::new(&root, &super::fixture("mounts").join("mountinfo"));
+    let unread =
+        atomos_files::browser::Browser::new(&root, &super::fixture("mounts").join("mountinfo"));
     unread.go(Location::Folder(root.join("docs")));
     until("the place read", || unread.state() != State::Loading);
     assert_eq!(unread.place(), Location::Folder(root.join("docs")));

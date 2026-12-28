@@ -15,8 +15,8 @@ use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
 use super::{
     BUS, BUS_ADDRESS, FONT_ORDER_BECAUSE, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry,
-    app_unit, clipboard_history_unit, entry_of, environment, font_order, persons_steps,
-    scans_step, session_manager, shell_units, unit, units,
+    app_unit, clipboard_history_unit, entry_of, environment, font_order, persons_steps, scans_step,
+    session_manager, shell_units, unit, units,
 };
 use crate::systemd::person::{self, Unit};
 

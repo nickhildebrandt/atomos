@@ -19,11 +19,11 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop_apps::opened;
 use super::desktop::{
     APPS_GROUP, NOT_RESPONDING, as_ada, counted_saying, every_app_stopped, freeze_apps,
     lines_saying, settled,
 };
+use super::desktop_apps::opened;
 
 /// How many processes the Calculator's unit is given beside its own
 /// before the person's Force Quit ([`force_quit_ends_a_frozen_app_s_whole_unit`]).
