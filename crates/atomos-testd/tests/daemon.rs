@@ -29,7 +29,7 @@ fn claims_it_cannot_read_are_said_and_the_run_fails() {
         assert!(!out.status.success(), "{out:?}");
         assert_eq!(
             String::from_utf8_lossy(&out.stdout),
-            format!("TESTD nothing {path} could not be read\n")
+            format!("TESTD nothing\t{path} could not be read\n")
         );
     }
 }

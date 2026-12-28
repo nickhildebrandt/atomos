@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error, anyhow};
 use atomos_config::coverage::record::Connection;
 use atomos_config::expectations::traffic::{self, Card};
-use atomos_config::expectations::wire::Network;
+use atomos_test_world::networks::{Network, Vlan};
 
 use super::plan::Wire;
 
@@ -139,7 +139,7 @@ impl Windows {
         networks: &str,
     ) -> Result<Vec<Connection>, Error> {
         let networks =
-            Network::all(networks).map_err(|why| anyhow!("{machine}: its networks, {why}"))?;
+            Network::read(networks).map_err(|why| anyhow!("{machine}: its networks, {why}"))?;
         let mut out = Vec::new();
         for (index, (file, wire)) in self.files.iter().zip(wires).enumerate() {
             let card: Card = wire.card.parse()?;
@@ -175,16 +175,16 @@ impl Windows {
 /// The network a frame on `wire` is on: the one the wire carries untagged
 /// where it has no tag, else the one it carries tagged whose VLAN, by the
 /// networks of the image's networks file, `networks`, is the tag's.
-fn carried<'a>(wire: &'a Wire, vlan: Option<u16>, networks: &[Network<'_>]) -> Option<&'a str> {
+fn carried<'a>(wire: &'a Wire, vlan: Option<u16>, networks: &[Network]) -> Option<&'a str> {
     wire.carries
         .iter()
         .find(|(network, tagged)| match vlan {
             None => !tagged,
             Some(vlan) => {
                 *tagged
-                    && networks.iter().any(|it| {
-                        it.name == network.as_str() && it.vlan == vlan.to_string().as_str()
-                    })
+                    && networks
+                        .iter()
+                        .any(|it| it.name == *network && it.vlan.map(Vlan::id) == Some(vlan))
             }
         })
         .map(|(network, _)| network.as_str())
@@ -332,7 +332,7 @@ pub(crate) mod tests {
     }
 
     /// The networks the machine's image carries, as their lines say them.
-    const NETWORKS: &str = "plant\tconsumer\tdhcp\t-\t-\t-\t-\t-\t-\t-\nsensors\tconsumer\tdhcp\t20\t-\t-\t-\ttagged\t-\t-\n";
+    const NETWORKS: &str = "plant\tconsumer\tdhcp\t-\t-\t-\t-\t-\t-\t-\nsensors\tconsumer\tdhcp\t20\t-\t-\ttrunk\ttagged\t-\t-\n";
 
     /// Windows over the one capture at `file`.
     fn windows(file: &Path, asked: Vec<Window>) -> Windows {

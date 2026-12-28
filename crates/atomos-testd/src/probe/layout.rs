@@ -7,146 +7,60 @@
 use std::net::Ipv4Addr;
 
 use atomos_ip_address::Prefix;
+use atomos_test_world::networks as declared;
 
-use super::{
-    Address, BEYOND, DIALLED, Internet, LEASED, Network, PROVIDING, Provided, Side, Stand, Wire,
-};
+use super::{Address, BEYOND, DIALLED, LEASED, Network, PROVIDING, Provided, Side, Stand, Wire};
 use crate::claim::unescape;
 
-/// The networks, as the file a test image carries says them.
+/// The networks, as the file a test image carries says them, read by its
+/// one reader ([`atomos_test_world::networks`]) into the values the prober
+/// stands by.
 ///
 /// # Errors
 ///
-/// The first line that is not one, by its number.
+/// The first line that is not one, by its number and its column.
 pub(crate) fn networks(text: &str) -> Result<Vec<Network>, String> {
-    let mut out = Vec::new();
-    for (index, line) in text.split('\n').enumerate() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let fields: Vec<String> = line.split('\t').map(unescape).collect();
-        let [
-            name,
-            role,
-            address,
-            vlan,
-            internet,
-            range,
-            _socket,
-            _tagged,
-            subnet,
-            priority,
-        ] = &fields[..]
-        else {
-            return Err(format!(
-                "networks, line {}: {} field(s), and a network is ten",
-                index + 1,
-                fields.len()
-            ));
-        };
-        let bad = |what: &str| format!("networks, line {}: {what}", index + 1);
-        // Its place among several ways out (Q-272): the test's to fail the
-        // first of, and nothing the prober stands differently for.
-        if priority != "-" && !priority.parse::<u8>().is_ok_and(|place| place > 0) {
-            return Err(bad(&format!("{priority:?} is no place among ways out")));
-        }
-        out.push(Network {
-            name: name.clone(),
-            provider: match role.as_str() {
-                "provider" => true,
-                "consumer" => false,
-                other => return Err(bad(&format!("{other:?} is no role"))),
+    Ok(declared::Network::read(text)
+        .map_err(|why| format!("networks, {why}"))?
+        .into_iter()
+        .map(|network| Network {
+            provider: network.role == declared::Role::Provider,
+            address: match network.address {
+                declared::Address::Dhcp => Address::Dhcp,
+                declared::Address::Pppoe => Address::Pppoe,
+                declared::Address::Fixed(fixed) => Address::Static {
+                    address: fixed.address(),
+                    prefix: fixed.prefix(),
+                },
             },
-            address: match address.as_str() {
-                "dhcp" => Address::Dhcp,
-                "pppoe" => Address::Pppoe,
-                written => {
-                    let (address, prefix) = written
-                        .split_once('/')
-                        .and_then(|(address, prefix)| {
-                            Some((address.parse().ok()?, prefix.parse().ok()?))
-                        })
-                        .filter(|(_, prefix): &(Ipv4Addr, u8)| *prefix <= 32)
-                        .ok_or_else(|| bad(&format!("{written:?} is no address")))?;
-                    Address::Static { address, prefix }
-                }
-            },
-            vlan: match vlan.as_str() {
-                "-" => None,
-                id => Some(
-                    id.parse()
-                        .map_err(|_| bad(&format!("{id:?} is no VLAN id")))?,
-                ),
-            },
-            internet: match internet.as_str() {
-                "-" => Internet::None,
-                "outbound" => Internet::Outbound,
-                "exposed" => Internet::Exposed,
-                other => return Err(bad(&format!("{other:?} is not what the internet is"))),
-            },
-            range: match range.as_str() {
-                "-" => None,
-                written => Some(
-                    written
-                        .split_once('-')
-                        .and_then(|(first, last)| Some((first.parse().ok()?, last.parse().ok()?)))
-                        .ok_or_else(|| bad(&format!("{written:?} is no range")))?,
-                ),
-            },
-            subnet: match subnet.as_str() {
-                "-" => None,
-                written => Some(
-                    written
-                        .split_once('/')
-                        .and_then(|(first, prefix)| {
-                            Some((first.parse().ok()?, prefix.parse().ok()?))
-                        })
-                        .filter(|(_, prefix): &(Ipv4Addr, u8)| (1..=30).contains(prefix))
-                        .ok_or_else(|| bad(&format!("{written:?} is no network's range")))?,
-                ),
-            },
-        });
-    }
-    Ok(out)
+            vlan: network.vlan.map(declared::Vlan::id),
+            internet: network.internet,
+            range: network.range.map(|range| (range.first(), range.last())),
+            subnet: network
+                .own_range
+                .map(|subnet| (subnet.first(), subnet.prefix())),
+            name: network.name,
+        })
+        .collect())
 }
 
 /// The wires: a line each, the network, the card's hardware address, and
-/// `tagged` or `untagged`.
+/// `tagged` or `untagged`, read by the file's one form
+/// ([`atomos_test_world::wires`]), each address in lower case.
 ///
 /// # Errors
 ///
 /// The first line that is not one.
 pub(crate) fn wires(text: &str) -> Result<Vec<Wire>, String> {
-    let mut out = Vec::new();
-    for (index, line) in text.split('\n').enumerate() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let fields: Vec<String> = line.split('\t').map(unescape).collect();
-        let [network, mac, how] = &fields[..] else {
-            return Err(format!(
-                "wires, line {}: {} field(s), and a wire is a network, a hardware address \
-                 and whether it is tagged",
-                index + 1,
-                fields.len()
-            ));
-        };
-        out.push(Wire {
-            network: network.clone(),
-            mac: mac.to_ascii_lowercase(),
-            tagged: match how.as_str() {
-                "tagged" => true,
-                "untagged" => false,
-                other => {
-                    return Err(format!(
-                        "wires, line {}: {other:?} is neither tagged nor untagged",
-                        index + 1
-                    ));
-                }
-            },
-        });
-    }
-    Ok(out)
+    Ok(atomos_test_world::wires::read(text)
+        .map_err(|why| why.to_string())?
+        .into_iter()
+        .map(|wire| Wire {
+            network: wire.network,
+            mac: wire.card.to_ascii_lowercase(),
+            tagged: wire.tagged,
+        })
+        .collect())
 }
 
 /// How the prober stands on each wire.

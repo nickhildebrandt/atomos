@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use atomos_test_world::escape;
+use atomos_test_world::network_state::{Network as Line, Part};
 
 use crate::answer::output_within;
 use crate::tracked;
@@ -42,36 +42,37 @@ pub(crate) const MACHINE: Network<'static> = Network {
     neighbours: &["ip", "neigh", "show"],
 };
 
-/// What `network` holds, said a line each: `TESTD network tracked` with the
-/// table's two counts, each line the ruleset printed after `TESTD network
-/// ruleset` and a tab, each neighbour after `TESTD network neighbours` and a
-/// tab -- escaped as a field is -- `failed` after the part's word and after
-/// a tab why, for what could not be read, and `TESTD network done` after
-/// the last.
+/// The line of a part that a line it printed is said by.
+type Printed = fn(String) -> Line;
+
+/// What `network` holds, said a line each
+/// ([`atomos_test_world::network_state::Network`]): the table's two
+/// counts, each line the ruleset printed, each neighbour, the part and why
+/// for what could not be read, and `done` after the last.
 pub(crate) fn told(network: &Network<'_>) -> Vec<String> {
-    let mut said = vec![format!(
-        "TESTD network {}",
-        tracked::words(tracked::read(network.netfilter))
-    )];
-    for (part, argv) in [
-        ("ruleset", network.ruleset),
-        ("neighbours", network.neighbours),
-    ] {
+    let mut said = vec![match tracked::read(network.netfilter) {
+        Ok(connections) => Line::Tracked(connections),
+        Err(why) => Line::Failed {
+            part: Part::Tracked,
+            why,
+        },
+    }];
+    let printed: [(Part, &[&str], Printed); 2] = [
+        (Part::Ruleset, network.ruleset, Line::Ruleset),
+        (Part::Neighbours, network.neighbours, Line::Neighbours),
+    ];
+    for (part, argv, line) in printed {
         match output_within(argv, PATIENCE) {
-            Ok(ran) if ran.worked => said.extend(
-                ran.printed
-                    .lines()
-                    .map(|line| format!("TESTD network {part}\t{}", escape(line))),
-            ),
-            Ok(ran) => said.push(format!(
-                "TESTD network {part} failed\t{}",
-                escape(ran.said.trim())
-            )),
-            Err(why) => said.push(format!("TESTD network {part} failed\t{}", escape(&why))),
+            Ok(ran) if ran.worked => said.extend(ran.printed.lines().map(str::to_owned).map(line)),
+            Ok(ran) => said.push(Line::Failed {
+                part,
+                why: ran.said.trim().to_owned(),
+            }),
+            Err(why) => said.push(Line::Failed { part, why }),
         }
     }
-    said.push("TESTD network done".to_owned());
-    said
+    said.push(Line::Done);
+    said.iter().map(Line::written).collect()
 }
 
 #[cfg(test)]

@@ -18,6 +18,8 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_test_world::said::{AccessPoint, Broadcast};
+
 use crate::answer::output_within;
 use crate::claim::unescape;
 
@@ -358,16 +360,9 @@ pub(crate) fn air(arguments: &[String]) -> ExitCode {
     let points = read(&std::fs::read_to_string(list).unwrap_or_default());
     let mut stood = true;
     for (index, point) in points.iter().enumerate() {
-        match stand(index, points.len(), point) {
-            Ok(namespace) => println!(
-                "TESTD air {} broadcasts {:?} in {namespace}, bridged to {}",
-                point.network, point.ssid, point.wire
-            ),
-            Err(why) => {
-                println!("TESTD air {} could not be stood for: {why}", point.network);
-                stood = false;
-            }
-        }
+        let standing = stand(index, points.len(), point);
+        stood &= standing.is_ok();
+        println!("{}", access_point(point, standing).written());
     }
     if stood {
         ExitCode::SUCCESS
@@ -376,9 +371,22 @@ pub(crate) fn air(arguments: &[String]) -> ExitCode {
     }
 }
 
+/// What is said of `point` stood up in the namespace `standing` names, or
+/// of why it could not be.
+fn access_point(point: &Point, standing: Result<String, String>) -> AccessPoint {
+    AccessPoint {
+        network: point.network.clone(),
+        stood: standing.map(|namespace| Broadcast {
+            ssid: point.ssid.clone(),
+            namespace,
+            wire: point.wire.clone(),
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Point, configuration, read, simulated, starting};
+    use super::{Point, access_point, configuration, read, simulated, starting};
 
     fn point(ssid: &str, passphrase: &str) -> Point {
         Point {
@@ -409,6 +417,22 @@ mod tests {
         assert_eq!(simulated(0), "02:00:00:00:00:00");
         assert_eq!(simulated(1), "02:00:00:00:01:00");
         assert_eq!(simulated(300), "02:00:00:01:2c:00");
+    }
+
+    /// Verifies: C-FORMATS-1. Technique: partition. Oracle: specification.
+    /// An access point stood up and one that was not, as docs/boot/testd.md
+    /// says them.
+    #[test]
+    fn an_access_point_is_said_where_it_broadcasts_or_why_it_could_not_be_stood_up() {
+        let shop = point("Shop Floor", "secret");
+        assert_eq!(
+            access_point(&shop, Ok("air0".to_owned())).written(),
+            "TESTD access-point shop broadcasts\tShop Floor\tair0\t52:54:00:a2:00:00"
+        );
+        assert_eq!(
+            access_point(&shop, Err("no radio".to_owned())).written(),
+            "TESTD access-point shop failed\tno radio"
+        );
     }
 
     #[test]

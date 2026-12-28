@@ -9,6 +9,7 @@
 //! the console's line beside it (docs/cli/standard.md, "Outcomes").
 
 use atomos_catalogue::runtime::results::SERVICE_RESULTS;
+use atomos_test_world::answer::Speaker;
 
 /// What systemd says on the console when the test's daemon ended other than
 /// as it ends a run: killed, or failed. A dead daemon answers nothing more,
@@ -71,7 +72,7 @@ pub(super) fn daemon_ended(said: &str, ordered: &[(usize, Option<usize>)]) -> Op
         .map(|(at, _)| at)
         .find(|&at| {
             let boot = said[..at].rfind(BOOTED).unwrap_or(0);
-            let summed = super::report::summed_up(&said[boot..at], "TESTD ");
+            let summed = super::report::summed_up(&said[boot..at], Speaker::Machine);
             let stopped = ordered
                 .iter()
                 .any(|&(from, to)| from <= at && to.is_none_or(|to| at < to));
@@ -98,7 +99,8 @@ mod tests {
     #[test]
     fn an_ordered_reboot_passes_and_every_end_of_the_daemon_is_seen() {
         let booted = "[    0.000000] Linux version 6.12.122+deb13-amd64\n";
-        let summed = "[   44.1] atomos-testd[1034]: TESTD summary 12 12 0\n";
+        let summed = "[   44.1] atomos-testd[1034]: TESTD summary 12 answered, 0 failed, 0 elsewhere, \
+                      0 unbuilt, 0 unjudged\n";
         let rebooting = "[  211.8] atomos-testd[1034]: TESTD rebooting\n";
         let stopped = "[  211.9] systemd[1]: atomos-testd.service: Deactivated successfully.\n";
         let ended = "[  211.9] systemd[1]: atomos-testd.service: Deactivated successfully.";

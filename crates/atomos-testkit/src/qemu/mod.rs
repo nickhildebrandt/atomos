@@ -746,7 +746,7 @@ impl Machine {
     /// is full and again once it is emptied (docs/boot/testd.md, "Asked on
     /// its line"; Q-265, Q-296): what it said of each place, `TESTD full
     /// <place> <bytes>` or why after a tab, a pool's steps before it,
-    /// `TESTD full watched <pool>`, `emptied` and `again`, to its `TESTD
+    /// `TESTD room watched <pool>`, `emptied` and `again`, to its `TESTD
     /// full done`.
     ///
     /// # Panics

@@ -40,8 +40,6 @@
 
 use std::fmt::Write as _;
 
-use crate::clock::decimal;
-
 /// What every line of a test daemon's begins with.
 pub const PREFIX: &str = "TESTD ";
 
@@ -568,15 +566,7 @@ impl Answer {
     /// field that is no field, the answer is what came before it.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
-        let line = line.trim_end_matches('\r');
-        let rest = &line[line.find(PREFIX)? + PREFIX.len()..];
-        let (speaker, rest) = if let Some(rest) = rest.strip_prefix(PROBED) {
-            (Speaker::Prober, rest)
-        } else if let Some(rest) = rest.strip_prefix(RUN) {
-            (Speaker::Run, rest)
-        } else {
-            (Speaker::Machine, rest)
-        };
+        let (speaker, rest) = spoken(line)?;
         let (word, rest) = rest.split_once(' ')?;
         let verdict = Verdict::named(word)?;
         let (id, rest) = rest.split_once(" [")?;
@@ -632,6 +622,37 @@ impl Answer {
     }
 }
 
+/// Who says `line` and what it says after their prefix: read from the
+/// first [`PREFIX`] on it -- what the kernel or the journal put before it
+/// is none of the line's -- the carriage returns a console ends it with
+/// taken off, and the prober where [`PROBED`] follows, the run where
+/// [`RUN`] does. Every kind of line the daemon says is read by this one
+/// rule ([`crate::said`]).
+pub(crate) fn spoken(line: &str) -> Option<(Speaker, &str)> {
+    following(line, Speaker::Prober.prefix())
+        .map(|rest| (Speaker::Prober, rest))
+        .or_else(|| following(line, Speaker::Run.prefix()).map(|rest| (Speaker::Run, rest)))
+        .or_else(|| following(line, PREFIX).map(|rest| (Speaker::Machine, rest)))
+}
+
+/// What `line` says after `prefix` -- [`PREFIX`] and what a kind of line
+/// says after it, such as `TESTD measured ` -- where the first [`PREFIX`]
+/// on it begins it, the carriage returns a console ends it with taken off.
+pub(crate) fn following<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
+    let line = line.trim_end_matches('\r');
+    line[line.find(PREFIX)?..].strip_prefix(prefix)
+}
+
+/// A whole number written in decimal digits alone -- none of the sign or
+/// the spaces Rust's own reading of a number takes -- where it is one in
+/// range of `T`: every count and time a line of the daemon's says, `took`
+/// among them.
+pub(crate) fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;

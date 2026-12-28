@@ -553,6 +553,7 @@ pub(super) fn handed(
         &proven(&beyond)?,
     )
     .context("signing the world the prober serves")?;
+    let wires = plan::for_the_prober(&carried.wires)?;
     [
         ("claims", asking.to_owned()),
         (
@@ -560,12 +561,7 @@ pub(super) fn handed(
             beside(&carried.networks, |besides| &besides.world_networks),
         ),
         ("world", beyond),
-        (
-            "wires",
-            beside(&plan::for_the_prober(&carried.wires), |besides| {
-                &besides.world_wires
-            }),
-        ),
+        ("wires", beside(&wires, |besides| &besides.world_wires)),
         ("zone", world.zone),
         ("clock", world.clock),
     ]

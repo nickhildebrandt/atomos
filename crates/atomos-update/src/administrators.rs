@@ -7,7 +7,8 @@
 //! [`Administrator`]'s `Display` writes it, whose documentation is the
 //! line's grammar: the name, the day the key was made, the day it expires,
 //! and the key as OpenSSH writes it. Lines beginning with `#` are the header
-//! every file atomos writes carries.
+//! every file atomos writes carries. The build writes the list with
+//! [`written`] and the updater reads it with [`read`] (decision 0432).
 //!
 //! One reader takes every such list, [`listed`]: the image's, [`read`], and
 //! the one an update's manifest declares of its version
@@ -165,6 +166,29 @@ pub fn read(text: &str) -> Result<Vec<Administrator>, Error> {
     )
 }
 
+/// The list of `administrators` as the build writes it into the image, a
+/// line each in their order as [`Administrator`]'s `Display` writes one,
+/// held to the updater's own reader, [`read`], so that nothing it refuses is
+/// written (decision 0432). The header every file atomos writes carries is
+/// the build's.
+///
+/// # Errors
+///
+/// As [`listed`], for a list the updater would refuse: of nobody, or one
+/// with a name that is none of the project's, a name or a key twice, or
+/// days a key may not have.
+pub fn written(administrators: &[Administrator]) -> Result<String, Error> {
+    let text = administrators
+        .iter()
+        .fold(String::new(), |mut text, administrator| {
+            text.push_str(&administrator.to_string());
+            text.push('\n');
+            text
+        });
+    read(&text)?;
+    Ok(text)
+}
+
 /// The administrators `lines` list, each line with its number: each in the
 /// one way [`Administrator`]'s `Display` writes it, its name a name of the
 /// project's, its days a key's ([`Administrator::bounded`]: expiring after
@@ -261,7 +285,6 @@ pub fn recovery(text: &str) -> Result<PublicKey, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::fmt::Write as _;
     use std::sync::LazyLock;
 
     use atomos_vault::administrator::{self, Administrator, Day, PrivateKey, PublicKey};
@@ -298,10 +321,42 @@ mod tests {
 
     /// `list` as the one writer writes it, a line each.
     fn written(list: &[Administrator]) -> String {
-        list.iter().fold(String::new(), |mut text, administrator| {
-            let _ = writeln!(text, "{administrator}");
-            text
-        })
+        super::written(list).expect("written")
+    }
+
+    /// Verifies: decision 0432 point 2 and REQ-UPDATE-185. Technique:
+    /// partition -- a list of nobody, a name with a space in it, a name
+    /// twice. Oracle: specification -- the updater's own reader, over the
+    /// lines laid out by hand: the writer refuses each with the very
+    /// refusal the updater would give on the machine.
+    #[test]
+    fn the_writer_refuses_what_the_updater_would_refuse_with_its_refusal() {
+        assert!(matches!(super::written(&[]), Err(Error::Nobody)));
+        let named = |name: &str, key: usize| Administrator {
+            name: name.to_owned(),
+            key: KEYS[key].clone(),
+            created: "2026-12-12".parse().expect("a day"),
+            expires: "2027-12-12".parse().expect("a day"),
+        };
+        for (list, by_hand) in [
+            (
+                vec![named("nick h", 0)],
+                line("nick h", "2026-12-12", "2027-12-12"),
+            ),
+            (
+                vec![named("nick", 0), named("nick", 1)],
+                format!(
+                    "{}nick 2026-12-12 2027-12-12 {}\n",
+                    line("nick", "2026-12-12", "2027-12-12"),
+                    KEYS[1]
+                ),
+            ),
+        ] {
+            let updater = atomos_error::said(&read(&by_hand).expect_err("refused"));
+            let refused = super::written(&list).expect_err("refused");
+            assert!(matches!(refused, Error::Line { .. }), "{refused:?}");
+            assert_eq!(atomos_error::said(&refused), updater);
+        }
     }
 
     /// A line of `name` and the days, with the first key.

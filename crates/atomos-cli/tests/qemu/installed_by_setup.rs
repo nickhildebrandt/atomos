@@ -116,8 +116,11 @@ fn medium_with(at: &Path, desktop: Option<(&str, &str)>) -> (PathBuf, PathBuf, S
     arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
     atomos_installed(&arguments);
     let record = std::fs::read_to_string(built.join("box.manifest.json")).expect("its record");
-    let version = atomos_engine::manifest::version(&record)
-        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let version = atomos_engine::recorded::Head::read(&record)
+        .unwrap_or_else(|unread| panic!("a build's record, {}: {record}", unread.why))
+        .version()
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"))
+        .to_owned();
     let medium = at.join("medium.raw");
     let named = format!("box={}", settings.display());
     let said = atomos_installed(&[

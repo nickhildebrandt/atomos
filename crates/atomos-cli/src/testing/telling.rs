@@ -284,23 +284,23 @@ pub(super) fn told_broken(claim: BrokenClaim) -> Told {
     }
 }
 
-/// Wait until a machine's daemon has said what `done` looks for -- or that it
-/// can ask nothing, which ends what it says as surely and is an error. `done`
-/// is asked of all it has said each time it has said more.
+/// Wait until a machine's daemon has said what `done` looks for -- or that
+/// it, `speaker`, can ask nothing, which ends what it says as surely and is
+/// an error. `done` is asked of all it has said each time it has said more.
 pub(super) fn last_said(
     running: &mut dyn qemu::Asked,
     machine: &str,
     waiting_for: &str,
     patience: Duration,
-    prefix: &str,
+    speaker: Speaker,
     done: impl FnMut(&str) -> bool,
 ) -> Result<String, Error> {
     // Asked of all it said each time it says more, one ask at a time.
     let done = std::cell::RefCell::new(done);
     let said = running.until(waiting_for, patience, &|said| {
-        (done.borrow_mut())(said) || report::could_not(said, prefix).is_some()
+        (done.borrow_mut())(said) || report::could_not(said, speaker).is_some()
     })?;
-    match report::could_not(&said, prefix) {
+    match report::could_not(&said, speaker) {
         Some(why) => bail!("{machine} could ask nothing: {why}"),
         None => Ok(said),
     }
@@ -409,8 +409,9 @@ mod tests {
         assert_eq!(counting.next("a:one [a:1]"), "a:one [a:1] 1 of 3");
         let mut telling = super::Telling::new(&output, super::broken_told).counted(&counting);
         telling.heard(
-            "TESTD broken failed a:two [a:2]\nTESTD broken held a:three [a:3]\tit held\n\
-             TESTD broken failed a:two [a:2]\n",
+            "TESTD broken failed a:two [a:2]\t\ttook=1\n\
+             TESTD broken held a:three [a:3]\tit held\ttook=2\n\
+             TESTD broken failed a:two [a:2]\t\ttook=1\n",
         );
         assert_eq!(counting.told.get(), 3);
     }
@@ -419,7 +420,8 @@ mod tests {
     fn a_claim_that_failed_while_broken_is_told_with_why() {
         use atomos_output::Outcome;
         let told = super::broken_told(
-            "[ 39.0] TESTD broken failed a:two [a:2]\tnothing in /etc/hostname matched \"gw\"",
+            "[ 39.0] TESTD broken failed a:two [a:2]\tnothing in /etc/hostname matched \"gw\"\t\
+             took=212",
         )
         .expect("a line of the breaking run");
         assert_eq!(
@@ -430,8 +432,8 @@ mod tests {
                 "nothing in /etc/hostname matched \"gw\""
             )
         );
-        // And without a reason, as an older daemon says it, nothing beside it.
-        let told = super::broken_told("TESTD broken failed a:two [a:2]").expect("a line");
+        // And without a reason, nothing beside it.
+        let told = super::broken_told("TESTD broken failed a:two [a:2]\t\ttook=0").expect("a line");
         assert_eq!((told.outcome, told.why.as_str()), (Outcome::Held, ""));
     }
 
@@ -581,18 +583,19 @@ mod tests {
         let patience = atomos_testkit::timeout::Timeout::Answer.duration();
         let summed = tempfile::tempdir().expect("a directory of the test's own");
         let serial = summed.path().join("serial.log");
-        said_on(&serial, format!("{BOOTED}TESTD summary 1 answered\n")).expect("written");
+        let summary = "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n";
+        said_on(&serial, format!("{BOOTED}{summary}")).expect("written");
         let mut running = running_on_a_stand_in(summed.path(), serial);
         let said = super::last_said(
             &mut running,
             "gw",
             "the summary of its answers",
             patience,
-            "TESTD ",
-            |said| said.contains("TESTD summary"),
+            Speaker::Machine,
+            |said| super::report::summed_up(said, Speaker::Machine),
         )
         .expect("summed up");
-        assert!(said.ends_with("TESTD summary 1 answered\n"), "{said}");
+        assert!(said.ends_with(summary), "{said}");
         let unable = tempfile::tempdir().expect("a directory of the test's own");
         let serial = unable.path().join("serial.log");
         said_on(
@@ -606,7 +609,7 @@ mod tests {
             "the prober",
             "standing on its wires",
             patience,
-            "TESTD probed ",
+            Speaker::Prober,
             |_| false,
         )
         .expect_err("it can ask nothing");
@@ -647,7 +650,7 @@ mod tests {
             )
             .is_none()
         );
-        let none = super::broken_told("TESTD broken none d:four [d:4]\tno breaker")
+        let none = super::broken_told("TESTD broken none d:four [d:4]\tno breaker\ttook=0")
             .expect("a line of the breaking run");
         assert_eq!(
             (none.outcome, none.why.as_str()),

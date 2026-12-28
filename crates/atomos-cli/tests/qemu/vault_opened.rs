@@ -213,8 +213,11 @@ fn runs_on_without_its_secrets(at: &Path, configuration: &Path) {
     // it raised, which `until` refuses unsaid. The check's verdict at the
     // start, before the raise, names the minimum as the power cut left it.
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("its record");
-    let version =
-        atomos_engine::manifest::version(&record).expect("a record that names its version");
+    let version = atomos_engine::recorded::Head::read(&record)
+        .expect("a build's record")
+        .version()
+        .expect("a record that names its version")
+        .to_owned();
     let built =
         atomos_update::floor::day_of(&version).unwrap_or_else(|| panic!("{version} is of no day"));
     let mut machine = started_without_its_secrets(at, configuration, &wrong, &[]);

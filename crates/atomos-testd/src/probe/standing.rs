@@ -94,7 +94,7 @@ impl Prober {
         prober.worldly(&beyond.resolvers, clock)?;
         prober.clocked(&beyond.clocks, clock)?;
         prober.provide(provider, clock)?;
-        crate::transcript::say("TESTD probing: on every wire, waiting for the machine");
+        crate::transcript::say(&atomos_test_world::said::Said::Standing.written());
         // Then the networks it is a client on, which wait for the machine.
         for index in joined {
             prober.addressed(index)?;

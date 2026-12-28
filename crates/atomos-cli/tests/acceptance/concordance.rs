@@ -53,7 +53,10 @@ pub(crate) fn joined_to_its_run(at: &Path, keys: &Path, record: &str) {
     let key = ProjectKey::of_certificate(&super::building::db_certificate(keys));
     let mut image = Carried::read(record, &key)
         .unwrap_or_else(|unread| panic!("{}", atomos_error::said(&unread)));
-    let version = atomos_engine::manifest::version(record)
+    let head = atomos_engine::recorded::Head::read(record)
+        .unwrap_or_else(|unread| panic!("{}", atomos_error::said(&unread)));
+    let version = head
+        .version()
         .unwrap_or_else(|| panic!("the record in {} names no version", at.display()));
     image.image = format!("{} {version}, built in {}", image.image, at.display());
     let joined = if let Some(directory) = its_run() {
