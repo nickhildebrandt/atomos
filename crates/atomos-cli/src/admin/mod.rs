@@ -1029,6 +1029,9 @@ pub(crate) fn remove(
         .administrators
         .iter()
         .any(|entry| entry.name.value == name && entry_held_the_vault(entry));
+    // A register that takes no act now refuses the removal before anything
+    // is asked (D-20261225-0413-3).
+    crate::register::writable(project)?;
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;

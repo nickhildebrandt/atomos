@@ -9,7 +9,8 @@
 //! Both read the replica beside the project's file and verify every entry
 //! where it stands, against the project's admission register (decision
 //! 0379), which alone says who may sign -- the register beside the
-//! project's file, or the empty one where it keeps none; neither writes. A
+//! project's file, or the empty one where it keeps none, and a refusal
+//! where it is lost ([`crate::register::Lost`]); neither writes. A
 //! ledger put back under the checkpoint the replica verified last, a fork
 //! of it, or an entry that does not hold is said as the refusal it is, and
 //! nothing of it is listed.

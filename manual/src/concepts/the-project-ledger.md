@@ -183,7 +183,9 @@ Where the register held here lags behind the ledger -- an entry names a
 register head it does not hold yet -- nothing is refused: the entries
 before it are verified, the lag is said, and the rest wait until the
 register here catches up. A register that is late is no evidence of a
-forgery, so it is never a verdict.
+forgery, so it is never a verdict. A register lost, its directory, verifier
+or log not there while the project's vault keeps its seed
+(D-20261225-0413-3), judges nothing: both commands refuse it as an error.
 
 Without a project named, both read the project in the current directory.
 [Commands](../reference/commands.md) lists their options.

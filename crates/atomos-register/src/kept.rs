@@ -11,7 +11,11 @@
 //! refused whole, never read up to the entry. Its writer judges an act --
 //! the rule, then the velocity brake over its own entries -- before it
 //! appends it ([`Kept::offer`]); nothing is appended that it refused, and
-//! nothing counts before it is appended.
+//! nothing counts before it is appended. Where no log is, reading it is
+//! [`Error::Absent`], never an empty register: whether one was begun there
+//! is its keeper's to know -- a project's vault keeps the seed of its
+//! checkpoint key -- and a keeper that knows opens it by [`Kept::reopen`],
+//! which never begins one (D-20261225-0413-3).
 //!
 //! A record outside the register that names the register's head it was
 //! judged against -- an entry of the project ledger (decision 0349 as
@@ -27,7 +31,7 @@ use atomos_ledger::checkpoint::Checkpoint;
 use atomos_ledger::hash::{self, Frontier, Hash};
 use atomos_ledger::key::{Signer, Verifier};
 use atomos_ledger::log::{self, Log, Reader};
-use atomos_ledger::store::{Directory, Store};
+use atomos_ledger::store::{Directory, HEAD, Store};
 use atomos_vault::administrator::{Day, GRACE};
 
 use crate::act::{Body, Kind, Signed};
@@ -39,6 +43,14 @@ use crate::standing::{Refusal, Register, Signers, Standing};
 /// What keeping the register could not do.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// No log where a register is read: the directory is not there, or
+    /// holds no head. Whether a register was begun there is the keeper's
+    /// to know, never the directory's: this is no register read as none.
+    #[error("the register's store at {path} holds no log")]
+    Absent {
+        /// Where it was looked for.
+        path: String,
+    },
     /// The store could not be opened.
     #[error("the register's store at {path} cannot be opened")]
     Store {
@@ -296,17 +308,57 @@ fn replayed<S: Store>(reader: &Reader<S>, project: &str) -> Result<Read, Error> 
 ///
 /// # Errors
 ///
-/// [`Error::Store`] where the directory cannot be read, [`Error::Log`]
-/// where its head is no trusted checkpoint of the register or an entry is
-/// not the tree's, [`Error::Entry`] and [`Error::Unruled`] for an entry
-/// that does not read or that the register's rule refuses.
+/// [`Error::Absent`] where the directory is not there or holds no head,
+/// [`Error::Store`] where it cannot be read, [`Error::Log`] where its head
+/// is no trusted checkpoint of the register or an entry is not the tree's,
+/// [`Error::Entry`] and [`Error::Unruled`] for an entry that does not read
+/// or that the register's rule refuses.
 pub fn read(root: &Path, project: &str, trusted: &[Verifier]) -> Result<Read, Error> {
-    let store = Directory::read_only(root).map_err(|why| Error::Store {
-        path: root.display().to_string(),
-        why,
-    })?;
+    let store = logged(root)?;
     let reader = Reader::open(store, &origin(project), trusted)?;
     replayed(&reader, project)
+}
+
+/// The store in `root` opened to read, where it holds a head.
+///
+/// # Errors
+///
+/// [`Error::Absent`] where `root` is not there or holds no head, and
+/// [`Error::Store`] where it cannot be read.
+fn logged(root: &Path) -> Result<Directory, Error> {
+    let store = Directory::read_only(root).map_err(|why| unread(root, why))?;
+    match store.head() {
+        Ok(Some(_)) => Ok(store),
+        Ok(None) => Err(Error::Absent {
+            path: root.display().to_string(),
+        }),
+        Err(why) => Err(Error::Store {
+            path: root.display().to_string(),
+            why,
+        }),
+    }
+}
+
+/// Why the store in `root` could not be opened: [`Error::Absent`] where it
+/// is not there, [`Error::Store`] for `why` else.
+fn unread(root: &Path, why: std::io::Error) -> Error {
+    let path = root.display().to_string();
+    match why.kind() {
+        std::io::ErrorKind::NotFound => Error::Absent { path },
+        _ => Error::Store { path, why },
+    }
+}
+
+/// What the log in `root` could not do, `error`, as its register says it:
+/// [`Error::Absent`] where it holds no head -- taken away after it was
+/// found, before its writer held it -- and [`Error::Log`] else.
+fn unheaded(root: &Path, error: log::Error) -> Error {
+    match error {
+        log::Error::Absent { key } if key == HEAD => Error::Absent {
+            path: root.display().to_string(),
+        },
+        error => Error::Log(error),
+    }
 }
 
 /// The register kept by its writer.
@@ -330,7 +382,8 @@ pub struct Logged {
 impl<G: Signer> Kept<G> {
     /// The register of `project` in the directory `root`, written by
     /// `signer`: begun where the directory holds none, else read whole and
-    /// replayed.
+    /// replayed. A keeper that knows a register was begun there opens it
+    /// with [`Kept::reopen`], which never begins one.
     ///
     /// # Errors
     ///
@@ -342,6 +395,30 @@ impl<G: Signer> Kept<G> {
             why,
         })?;
         let log = Log::open(store, signer, &origin(project))?;
+        let read = replayed(log.reader(), project)?;
+        Ok(Self { log, read })
+    }
+
+    /// The register of `project` in the directory `root`, written by
+    /// `signer`, where it was begun: read whole and replayed, and never
+    /// begun -- what its keeper opens once it knows a register was begun
+    /// there, so that a register lost is never begun again in its place.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Absent`] where `root` is not there or holds no head, which
+    /// is not begun -- and nothing is made in it, neither its directory nor
+    /// its writer's lock ([`Directory::begun`]); and as [`Kept::open`].
+    pub fn reopen(root: &Path, signer: G, project: &str) -> Result<Self, Error> {
+        // Held by its writer only where a head is, and that head read again
+        // under the lock: a register is never begun here.
+        let store = Directory::begun(root)
+            .map_err(|why| unread(root, why))?
+            .ok_or_else(|| Error::Absent {
+                path: root.display().to_string(),
+            })?;
+        let log =
+            Log::reopen(store, signer, &origin(project)).map_err(|error| unheaded(root, error))?;
         let read = replayed(log.reader(), project)?;
         Ok(Self { log, read })
     }
@@ -422,5 +499,45 @@ impl<G: Signer> Kept<G> {
             alarms,
             signers,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use atomos_ledger::log;
+    use atomos_ledger::store::HEAD;
+
+    use super::{Error, unheaded};
+
+    /// Verifies: D-20261225-0413-3. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// A log whose head went between the writer's finding it and holding
+    /// it is the register's log not there; any other key not in its store,
+    /// and any other fault, the log's.
+    #[test]
+    fn a_head_gone_before_the_writer_held_it_is_no_log() {
+        let root = Path::new("/projects/office.register");
+        let said = unheaded(
+            root,
+            log::Error::Absent {
+                key: HEAD.to_owned(),
+            },
+        );
+        assert!(
+            matches!(&said, Error::Absent { path } if path == "/projects/office.register"),
+            "{said:?}"
+        );
+        for error in [
+            log::Error::Absent {
+                key: "tile/0/000".to_owned(),
+            },
+            log::Error::Moved,
+        ] {
+            let said = unheaded(root, error);
+            assert!(matches!(said, Error::Log(_)), "{said:?}");
+        }
     }
 }
