@@ -7,7 +7,7 @@
 # workspace with its tests' dependencies, the release -- every program of
 # release-set.tsv beside this file, built in one cargo invocation -- and
 # each program whose build works out a cache epoch.
-inputs	8f229d52c622a4c0
+inputs	1d31eb5b2b50240f
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -73,6 +73,7 @@ workspace	atomos-crc 0.1.0	-
 workspace	atomos-cryptography 0.1.0	-
 workspace	atomos-cryptography 0.1.0	audit,tpm
 workspace	atomos-cyclonedx 0.1.0	-
+workspace	atomos-cyclonedx-form 0.1.0	-
 workspace	atomos-dbus 0.1.0	-
 workspace	atomos-debian 0.1.0	-
 workspace	atomos-desktop-entry 0.1.0	-
@@ -671,6 +672,7 @@ workspace-tests	atomos-crc 0.1.0	-
 workspace-tests	atomos-cryptography 0.1.0	-
 workspace-tests	atomos-cryptography 0.1.0	audit,tpm
 workspace-tests	atomos-cyclonedx 0.1.0	-
+workspace-tests	atomos-cyclonedx-form 0.1.0	-
 workspace-tests	atomos-dbus 0.1.0	-
 workspace-tests	atomos-debian 0.1.0	-
 workspace-tests	atomos-desktop-entry 0.1.0	-
@@ -1258,6 +1260,7 @@ release	atomos-console-model 0.1.0	-
 release	atomos-crc 0.1.0	-
 release	atomos-cryptography 0.1.0	-
 release	atomos-cryptography 0.1.0	audit
+release	atomos-cyclonedx-form 0.1.0	-
 release	atomos-dbus 0.1.0	-
 release	atomos-debian 0.1.0	-
 release	atomos-desktop-entry 0.1.0	-
@@ -1708,6 +1711,7 @@ atomos-cli	atomos-config 0.1.0	-
 atomos-cli	atomos-confinement 0.1.0	-
 atomos-cli	atomos-crc 0.1.0	-
 atomos-cli	atomos-cryptography 0.1.0	-
+atomos-cli	atomos-cyclonedx-form 0.1.0	-
 atomos-cli	atomos-dbus 0.1.0	-
 atomos-cli	atomos-debian 0.1.0	-
 atomos-cli	atomos-desktop-entry 0.1.0	-
@@ -1917,6 +1921,7 @@ atomos-manual-build	atomos-config 0.1.0	-
 atomos-manual-build	atomos-confinement 0.1.0	-
 atomos-manual-build	atomos-crc 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	-
+atomos-manual-build	atomos-cyclonedx-form 0.1.0	-
 atomos-manual-build	atomos-dbus 0.1.0	-
 atomos-manual-build	atomos-debian 0.1.0	-
 atomos-manual-build	atomos-desktop-entry 0.1.0	-
