@@ -96,7 +96,8 @@ pub enum Task {
     Compare {
         /// The trace.
         trace: PathBuf,
-        /// The records, one JSON object a line.
+        /// The records: the compositor's entries as `journalctl
+        /// --namespace=atomos-record --output=json --all` writes them.
         records: PathBuf,
     },
 }

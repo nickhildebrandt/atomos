@@ -55,15 +55,15 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use atomos_journal::Priority;
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::network_manager::{
-    NETWORK_MANAGER_RESOLVER_ABSENT, NETWORK_MANAGER_RESOLVER_REFUSED,
-    NETWORK_MANAGER_RESOLVER_TOLD,
+    NETWORK_MANAGER_RESOLVER_REFUSED, NETWORK_MANAGER_RESOLVER_TOLD,
 };
 use atomos_unbound_control::command::Command;
 use atomos_unbound_control::reply::Reply;
 
 use crate::model::{Delta, Kind, Model, Object};
-use crate::program::say;
+use crate::program::{LINK, say};
 
 /// What a way out's return tells the resolver: the one list of them,
 /// [`atomos_unbound_control::command::WAY_OUT_BACK`], in its order.
@@ -226,7 +226,8 @@ impl Resolver for Unbound {
 /// said: once where every command was done, a line for each it refused.
 /// One it did not answer within [`WITHIN`] is said, and nothing told after
 /// it. Where the machine runs no resolver, nothing is told and that is
-/// said once, at the debug priority. Nothing where nothing came up.
+/// said once, a debug line said where the journal's detail is debug.
+/// Nothing where nothing came up.
 pub fn told(
     came: &BTreeSet<String>,
     resolver: &mut dyn Resolver,
@@ -241,15 +242,12 @@ pub fn told(
         let line = atomos_unbound_control::command::line(command);
         match resolver.tell(command) {
             Ok(Reply::Done) => {}
-            Err(Error::Absent { socket }) => {
-                say(
+            Err(Error::Absent { .. }) => {
+                atomos_journal::debug_to(
                     journal,
-                    (Priority::Debug, &NETWORK_MANAGER_RESOLVER_ABSENT),
-                    format!(
-                        "{ways} up again; no resolver to tell, nothing listens on {}",
-                        socket.display()
-                    ),
-                    &[],
+                    "atomos-network-manager: a way out came up again, and no resolver listens on \
+                     Unbound's control socket to be told",
+                    || vec![Field::new(LINK, &Technical(&ways))],
                 );
                 return;
             }

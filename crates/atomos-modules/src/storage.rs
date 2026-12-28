@@ -141,9 +141,10 @@ use atomos_config::schema::desktop::places_unit;
 use atomos_config::schema::mounts::escaped_path;
 use atomos_config::schema::storage::role::Role;
 use atomos_config::schema::storage::{
-    ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_MADE, Key, Owner, POOL_PROPERTIES, Pool,
-    RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE_RULE, ZFS_DEVICE_RULE_TEXT, ZfsDevice,
-    create_unit, dataset, import_unit, key_unit, lost_unit, reserve_unit,
+    ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_MADE, Key, MountedDataset, Owner,
+    POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE_RULE,
+    ZFS_DEVICE_RULE_TEXT, ZfsDevice, create_unit, dataset, import_unit, key_unit, lost_unit,
+    reserve_unit,
 };
 use atomos_config::schema::vault::{
     DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_DIRECTORY,
@@ -662,7 +663,9 @@ fn pools(config: &Config) -> Option<Step> {
     // A machine with a pool keeps its state on one of them, and every
     // machine keeps at least its clock's place and the timers' records; a
     // cluster member's keeps k3s's data, root's alone, though k3s has not
-    // started (decision 0148).
+    // started (decision 0148); and a machine that raises detail its
+    // diagnostic record, journald's, though nothing was said into it yet
+    // (decision 0352).
     step = step.writes(Place::path(OWNERS));
     let owned = config
         .state_places()
@@ -671,7 +674,10 @@ fn pools(config: &Config) -> Option<Step> {
         .chain(
             datasets
                 .iter()
-                .filter(|one| one.path == CLUSTER_DATA)
+                .filter(|one| {
+                    one.path == CLUSTER_DATA
+                        || one.path == atomos_config::schema::journal::RECORD_DIRECTORY
+                })
                 .map(|one| {
                     (
                         one.path.as_ref(),
@@ -684,7 +690,14 @@ fn pools(config: &Config) -> Option<Step> {
     for (path, user, group, mode) in owned {
         step = step.with(format!("{OWNED}{path}"), format!("{user} {group} {mode:o}"));
     }
-    for one in &datasets {
+    Some(with_mounts(step, &datasets))
+}
+
+/// `step`, with how each of `datasets` is mounted: its pool, its name,
+/// whether it runs no program, its key, whose files it holds, and why it
+/// is there.
+fn with_mounts(mut step: Step, datasets: &[MountedDataset<'_>]) -> Step {
+    for one in datasets {
         step = step.with(
             format!("{MOUNT}{}", one.path),
             format!(
@@ -698,7 +711,7 @@ fn pools(config: &Config) -> Option<Step> {
             ),
         );
     }
-    Some(step)
+    step
 }
 
 /// `step`, with what it writes for `pool`, of `role`, and how the pool is
@@ -2118,6 +2131,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             stop: &[],
             reloaded: &[],
             reload_cleared: false,
+            logs: None,
         },
     )?;
     systemd::harden(

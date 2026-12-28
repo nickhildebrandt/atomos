@@ -30,8 +30,8 @@ use super::{
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
 use crate::schema::journal::{
-    DATASET, DIRECTORY, FLUSH, RELINQUISH, RETENTION, SYNCHRONISED_STOP, VOLATILE_DIRECTORY,
-    for_journald, retention_kept,
+    DATASET, DIRECTORY, FLUSH, RECORD_DIRECTORY, RELINQUISH, RETENTION, SYNCHRONISED_STOP,
+    VOLATILE_DIRECTORY, for_journald, retention_kept,
 };
 use crate::schema::storage::dataset;
 
@@ -124,8 +124,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             origin: Origin::defaulted("journal"),
             check: Check::NoLogFiles {
                 root: LOGS.to_owned(),
+                // And the diagnostic record's dataset where the image
+                // raises detail: journald's namespace, beside the journal
+                // by its link (decision 0352).
                 excused: std::iter::once(DIRECTORY)
                     .chain(LOGIN_RECORDS.iter().copied())
+                    .chain(config.diagnostics.as_ref().map(|_| RECORD_DIRECTORY))
                     .map(str::to_owned)
                     .collect(),
             },

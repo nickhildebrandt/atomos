@@ -280,6 +280,7 @@ fn missed(sought: Sought<'_>, wait: Option<Missed>, recorded: &[Recorded]) -> St
 #[cfg(test)]
 mod tests {
     use atomos_journal::entry::{Entry, FieldName, LibraryPlace};
+    use atomos_journal::field::{Field, Technical};
     use atomos_journal::message::hardware_harness::HARDWARE_CLAIM;
     use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
     use atomos_journal::{Journal as _, Priority, Recorded};
@@ -298,7 +299,7 @@ mod tests {
     /// from the line that calls this.
     #[track_caller]
     fn two() -> (Recorded, Recorded) {
-        let own = [(UNIT, "a.service")];
+        let own = [Field::new(UNIT, &Technical("a.service"))];
         let failure = Recorded::from(&Entry::library(
             Priority::Warning,
             "the cache could not be written: Permission denied (os error 13)",

@@ -349,6 +349,29 @@ fn the_journal_says_where_it_is_kept_and_how_long() {
 }
 
 #[test]
+fn the_detail_is_normal_unless_the_image_raises_it() {
+    // Decision 0352: absent, the block is the standard and says why; written,
+    // the components it raises, the day it expires and the line that does.
+    let said = about(&decided(""), "detail").clone();
+    assert!(said.decided.starts_with("normal: "), "{said:?}");
+    assert!(said.because.contains("§12d"), "{said:?}");
+
+    let expires = atomos_vault::administrator::Day::of(std::time::SystemTime::now()).days_later(30);
+    let said = about(
+        &decided(&format!(
+            "diagnostics:\n  debug: [time, networks]\n  expires: {expires}\n"
+        )),
+        "detail",
+    )
+    .clone();
+    assert_eq!(
+        said.decided,
+        format!("debug for networks, time, into the diagnostic record, until {expires}")
+    );
+    assert!(said.because.contains("`diagnostics`, line 2"), "{said:?}");
+}
+
+#[test]
 fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
     // Q-336: what is named for it, service by service, and in so many words
     // nothing else -- or nothing at all.
@@ -456,6 +479,7 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
             "persistence",
             "state",
             "journal",
+            "detail",
             "proprietary",
             "built"
         ]
