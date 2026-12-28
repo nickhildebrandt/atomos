@@ -8,8 +8,8 @@
 
 use atomos_journal::Priority;
 use atomos_journal::message::pools::{
-    POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY, POOL_NOT_TRIMMED, POOL_ROOM, POOL_ROOM_UNREAD,
-    POOL_TRIMMED, POOL_UNHEALTHY,
+    POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY, POOL_NOT_TRIMMED, POOL_ROOM_READ,
+    POOL_ROOM_UNREAD, POOL_TRIMMED, POOL_UNHEALTHY,
 };
 use atomos_zfs_model::state::{self, Device, Health, PoolState};
 
@@ -260,7 +260,7 @@ pub fn watched(pool: &str, room: state::Room, full: u64) -> Told {
         told.say(Priority::Warning, &POOL_FULL, line);
         told.failing();
     } else {
-        told.say(Priority::Info, &POOL_ROOM, line);
+        told.say(Priority::Info, &POOL_ROOM_READ, line);
     }
     told
 }
@@ -268,7 +268,7 @@ pub fn watched(pool: &str, room: state::Room, full: u64) -> Told {
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
-    use atomos_journal::message::pools::{POOL_FULL, POOL_ROOM, POOL_UNHEALTHY};
+    use atomos_journal::message::pools::{POOL_FULL, POOL_ROOM_READ, POOL_UNHEALTHY};
     use atomos_zfs_model::state::{Device, Errors, Health, PoolState, Room as Space, Scan};
 
     use super::{Journal, Room, checked, trimmed, unreserved, watched};
@@ -526,7 +526,7 @@ mod tests {
             below.lines(),
             vec![(
                 Priority::Info,
-                &POOL_ROOM,
+                &POOL_ROOM_READ,
                 "the pool data is 89 % full".to_owned()
             )]
         );

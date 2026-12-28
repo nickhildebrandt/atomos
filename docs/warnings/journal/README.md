@@ -451,7 +451,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`pool-not-trimmed`](#pool-not-trimmed) | `atomos-pools` | No disk of a pool could be trimmed |
 | [`pool-healthy`](#pool-healthy) | `atomos-pools` | A pool is healthy |
 | [`pool-unhealthy`](#pool-unhealthy) | `atomos-pools` | A pool is not healthy |
-| [`pool-room`](#pool-room) | `atomos-pools` | How full a pool is |
+| [`pool-room-read`](#pool-room-read) | `atomos-pools` | How full a pool is |
 | [`pool-full`](#pool-full) | `atomos-pools` | A pool is nearly full |
 | [`pool-room-unread`](#pool-room-unread) | `atomos-pools` | A pool's room could not be read |
 | [`dataset-missing`](#dataset-missing) | `atomos-pools` | A dataset of a pool is missing |
@@ -6182,7 +6182,7 @@ The check of the pool's health found something wrong: the pool's state, a device
 
 Read the entries: replace a failing disk, bring back one that is away, and restore what was lost from a backup.
 
-## pool-room
+## pool-room-read
 
 **How full a pool is.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9149bd851cda4039865c1eb40ca69ed1`
 
