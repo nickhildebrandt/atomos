@@ -3,15 +3,15 @@
 //! Values the configuration looks up once, before anything is built.
 //!
 //! A variable has a name and exactly one source: a literal, a file of the
-//! project, or a command run on the build machine (§15.7). What it is *for*
+//! project, or a command run on the build host (§15.7). What it is *for*
 //! is the file it is declared in -- and, for a project's variable, every
 //! machine's file of the project: a value `${name}` stands for, put into the
 //! file as read ([`crate::substitution`], decision 0282 T1-T5).
 //!
 //! A file is the project's, as a copy's source is (D-20261224-1424-2,
-//! R68-10): a configuration takes no file from the build machine, so a path
+//! R68-10): a configuration takes no file from the build host, so a path
 //! that is absolute, climbs out by `..` or leads out through a link is
-//! refused. A command stays what it is, an input of the build machine's,
+//! refused. A command stays what it is, an input of the build host's,
 //! because what it gives is a fact of the moment the build runs -- the
 //! version control's commit, the date -- that no file of the project holds;
 //! its value is recorded, as a package's version is, and a build from the
@@ -195,7 +195,7 @@ pub struct Variable {
     #[serde(default)]
     pub file: Option<Spanned<String>>,
 
-    /// Run on the build machine: a program and its arguments, however many.
+    /// Run on the build host: a program and its arguments, however many.
     ///
     /// Never a string that gets split, and never a `PATH` lookup — the first
     /// element is an absolute path to a program (§15.7).
@@ -271,14 +271,14 @@ impl Described for Variable {
                     "file",
                     Kind::Fact,
                     Absence::Nothing("none; one of `value`, `file` and `command` is written"),
-                    "Read from a file on the build machine, trimmed.",
+                    "Read from a file on the build host, trimmed.",
                 ),
                 Field::of(
                     command,
                     "command",
                     Kind::Fact,
                     Absence::Nothing("none; one of `value`, `file` and `command` is written"),
-                    "A program run on the build machine, its absolute path first and then its \
+                    "A program run on the build host, its absolute path first and then its \
                         arguments, whose output is the value.",
                 ),
                 Field::of(

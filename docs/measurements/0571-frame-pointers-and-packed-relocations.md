@@ -375,7 +375,7 @@ link line and not in the base's (`method.md`, `results.txt`):
   Debian's GCC (whose specs pass `--hash-style=gnu`) already write GNU's
   table alone (`DT_GNU_HASH`, no `DT_HASH`, in both arms), and
   `atomos-printd` is the same file, byte for byte, with the flag and
-  without. It states what the build machines' driver chooses, so that a
+  without. It states what the build hosts' driver chooses, so that a
   driver which chooses otherwise does not change it. The libraries' `.text`
   is the same size in both arms; its bytes move with the addresses that
   packing the relocations shifts.
@@ -412,7 +412,7 @@ names another script.
   protector and no fortified call by their own default, at `-O2` (`readelf
   -n` and `nm` of a function with a buffer): the breaker of the
   `cc`-crate test (`the_c_a_crate_compiles_carries_the_profile_s_hardening`
-  in `atomos-recipe`'s profile) holds on the build machines.
+  in `atomos-recipe`'s profile) holds on the build hosts.
 - GCC 14 refuses an implicit declaration, an incompatible pointer and an
   integer made a pointer by default; Clang 19 refuses the first and the
   third and compiles the second (with a warning).

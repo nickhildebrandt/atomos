@@ -306,7 +306,7 @@ fn warned_before(said: &str, card: &str, ended: &str) {
 /// A card of a name the kernel never gives (it names a DRM card `card`
 /// and a number): one that settles on no machine, so that a test of it
 /// does not read the machine's own card -- `/dev/dri/card0` settled on a
-/// build machine with a GPU's card, and no warning was said (build8 and
+/// build host with a GPU's card, and no warning was said (build8 and
 /// build18, 2026-12-30); `/dev/dri/card9` is a card of a machine with ten. No numbered name is used: any `/dev/dri/cardN` is
 /// a card some machine has.
 const NO_CARD: &str = "/dev/dri/card-of-no-device";
@@ -357,7 +357,7 @@ fn a_device_that_is_no_drm_device_is_said() {
 fn asked_what_the_machine_draws_with_it_writes_one_of_the_two_environments_and_says_which() {
     // Technique: the program as `atomos-drawing.service` starts it, on
     // whatever machine runs the test -- a GPU's, or none, the build
-    // machines'. Oracle: the two environments the coordinator's ruling of
+    // hosts'. Oracle: the two environments the coordinator's ruling of
     // 2026-12-24 allows, and the line that names the one written.
     use atomos_compositor::drawing::SOFTWARE;
     let directory = tempfile::tempdir().expect("a directory");
@@ -1110,7 +1110,7 @@ fn entry_after(
 /// what they are told. The partition is the machine's, read off the drawn
 /// line's reason: none, so the node it names is the one served (a GPU's
 /// render node); the display's device naming none (Mesa's software device,
-/// every build machine's); or a software rasteriser drawing on a render
+/// every build host's); or a software rasteriser drawing on a render
 /// node (`kms_swrast` on vgem's or virtio-gpu's without 3D).
 #[test]
 fn the_headless_screen_says_once_what_draws_it_and_why_its_clients_are_told_no_node() {
@@ -1154,7 +1154,7 @@ fn the_headless_screen_says_once_what_draws_it_and_why_its_clients_are_told_no_n
 /// Verifies: R20.1. Technique: partition. Oracle: specification.
 ///
 /// The headless test's reading of its two lines, on the lines a GPU's
-/// machine says, which no build machine does: the node served is read
+/// machine says, which no build host does: the node served is read
 /// against the node named, so a served 226:129 beside a named renderD128
 /// differs, and a line at the version without feedback tells none.
 #[test]

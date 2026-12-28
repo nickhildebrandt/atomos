@@ -31,7 +31,7 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
     // A degraded link's rounds are the project test's to prove
     // (`atomos_test_boots_a_project_s_machines_beside_each_other`), a
     // hostile lease the aside test's: here what is asked is that two
-    // devices of a class keep out of each other's way.
+    // machines of a class keep out of each other's way.
     let (said, passed) = atomos_test_told(
         &project.join("desk.atomos.yaml"),
         &at,
@@ -55,7 +55,7 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
         "the desk's alone:\n{said}"
     );
     assert!(
-        !said.contains("one device of the class is booted, not two"),
+        !said.contains("one machine of the class is booted, not two"),
         "both desks were booted:\n{said}"
     );
     for claim in [

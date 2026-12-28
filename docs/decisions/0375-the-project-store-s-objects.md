@@ -245,7 +245,7 @@ as of this day:
 
 The coordinator's ruling of 2026-12-31 on fileresources (roadmap M3.139,
 REQ-RESOURCE-84), under the owner's D-20261224-1424-2 ("a configuration
-takes no file from the build machine: files lie in the project"): a
+takes no file from the build host: files lie in the project"): a
 source outside the project's directory -- an absolute path, one below the
 directory as well, a `..` that climbs out, a link on the way that leads
 out, a tree reached through such a link -- is refused at its place in the

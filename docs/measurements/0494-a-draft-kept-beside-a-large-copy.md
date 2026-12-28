@@ -9,7 +9,7 @@ while the person copies something large, and the coordinator ruled
 (2026-12-28): a lock per draft, and, where one `fsync(2)` per file and its
 directory's hold what the `syncfs` held, take them, so that no autosave
 flushes the person's whole home; measure the draft's latency beside a large
-copy in a guest on a build machine, before and after. How long does keeping
+copy in a guest on a build host, before and after. How long does keeping
 a draft take, quiet and beside a large copy, with each?
 **Answer:** **Of the same order either way: on a host as quiet, no run kept a
 draft longer than a quarter of a second, and the medians of the runs lie

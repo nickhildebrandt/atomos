@@ -377,7 +377,7 @@ pub const PUBLIC_TIME: Category = Category {
         on: "2026-12-31",
         agreed: "X25519 alone, under TLS 1.3, with each of the nine atomos recommends -- PTB's \
                  two, Netnod's in Stockholm and Gothenburg, BEV's two, TimeNL's two and \
-                 Cloudflare's -- asked by the machine's client on a build machine on 2026-12-31 \
+                 Cloudflare's -- asked by the machine's client on a build host on 2026-12-31 \
                  at 17:51 UTC, BEV's and TimeNL's among them; on 2026-12-29 so did 19 more public \
                  NTS servers of PTB, Netnod, SIDN, Cloudflare, System76, NIC.br, FAU and others, \
                  while two run by private persons, time.txryan.com and ntp1.glypnod.com, agreed \

@@ -627,7 +627,7 @@ fn pw_config_merges_realtime_asked_into_each_configuration_s_module_rt_args() {
             // The server's own file under each name: the section is laid
             // by the drop-in alone -- Debian's files of PipeWire 1.4.2 name
             // `module.rt.args` in a comment and nowhere else -- and the
-            // build machine carries the server's file, not the others'.
+            // build host carries the server's file, not the others'.
             std::fs::copy(
                 "/usr/share/pipewire/pipewire.conf",
                 directory.path().join(name),
