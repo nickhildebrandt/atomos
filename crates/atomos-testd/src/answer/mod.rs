@@ -21,7 +21,8 @@ use running::{dated, output_of};
 
 pub(crate) use atomos_test_world::patience::{PATIENCE, patience_of};
 pub(crate) use running::{
-    Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
+    Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, unwatched, weighed_run,
+    weighing,
 };
 
 mod attack;
@@ -1987,8 +1988,11 @@ mod tests {
     #[test]
     fn a_yes_or_no_is_asked_by_how_the_command_ends() {
         assert_eq!(about(&claim("command-succeeds", &["true"])), Answer::Ok);
-        assert_eq!(about(&claim("attack", &["workload", "true"])), Answer::Ok);
-        assert!(about(&claim("attack", &["workload", "false"])).fails());
+        assert_eq!(
+            about(&claim("attack", &["workload", "unwatched", "true"])),
+            Answer::Ok
+        );
+        assert!(about(&claim("attack", &["workload", "unwatched", "false"])).fails());
         let Answer::Failed(why) =
             about(&claim("command-succeeds", &["sh", "-c", "echo no; exit 1"]))
         else {

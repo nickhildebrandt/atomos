@@ -192,7 +192,11 @@ impl Machine {
     /// starting. Not `systemctl is-system-running --wait`, whose start-up
     /// holds this daemon's own unit, which waits for it in turn.
     fn settled(&self) -> Result<String, String> {
-        let default = crate::answer::ran_once(&[&self.systemctl, "get-default"], PATIENCE)?;
+        let default = crate::answer::ran_once(
+            &[&self.systemctl, "get-default"],
+            PATIENCE,
+            &mut crate::answer::unwatched,
+        )?;
         if !default.worked {
             return Err(format!(
                 "systemctl get-default failed: {}",
@@ -205,6 +209,7 @@ impl Machine {
             let state = crate::answer::ran_once(
                 &[&self.systemctl, "show", "--property=ActiveState", &target],
                 PATIENCE,
+                &mut crate::answer::unwatched,
             )?;
             if state.printed.trim() == "ActiveState=active" {
                 return Ok(target);
@@ -229,6 +234,7 @@ impl Machine {
         let manager = crate::answer::ran_once(
             &[&self.systemctl, "show", &format!("--property={BOOT}")],
             PATIENCE,
+            &mut crate::answer::unwatched,
         )?;
         let mut asked = vec![
             self.systemctl.as_str(),
@@ -236,7 +242,7 @@ impl Machine {
             "--property=Id,ActiveEnterTimestampMonotonic",
         ];
         asked.extend(TARGETS);
-        let targets = crate::answer::ran_once(&asked, PATIENCE)?;
+        let targets = crate::answer::ran_once(&asked, PATIENCE, &mut crate::answer::unwatched)?;
         if !(manager.worked && targets.worked) {
             return Err(format!(
                 "systemctl show failed: {}{}",

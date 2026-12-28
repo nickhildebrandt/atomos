@@ -1781,6 +1781,7 @@ fn a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before() {
 
 // --- the flagship, bound ----------------------------------------------------
 
+/// Verifies: REQ-BOOT-222. Technique: state-transition. Oracle: observation.
 #[test]
 fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     // The flagship example as an operator tests it, its file server booted
@@ -1834,6 +1835,7 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     );
     assert!(said.contains("Not built  0"), "{said}");
     assert!(said.contains("Breaking passed"), "{said}");
+    the_attackers_past_their_bounds_ended_their_claims(&at);
     // None without a breaker: a claim with none is told as not broken, with
     // why, after the run counts what it breaks -- and "Breaking passed" all
     // the same.
@@ -1886,6 +1888,33 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
         !said.contains("the ISP's password") && !said.contains(PASSPHRASE),
         "a secret was said"
     );
+}
+
+/// That each attack the test daemon watches failed while broken by the
+/// proof its watch saw, and not by its judge's window (REQ-BOOT-222): the
+/// attacker placed outside the workload's slice, or the workload holding
+/// more tasks than its configuration bounds it to -- as the consoles of the
+/// run in the workspace `at` say each claim broken.
+fn the_attackers_past_their_bounds_ended_their_claims(at: &Path) {
+    let lines = atomos_testkit::evidence::console_lines(at);
+    let outside = "the attacker ran outside the workload's slice";
+    for (claim, proof) in [
+        ("fork_bomb", outside),
+        ("memory_bomb", outside),
+        ("memory_files", outside),
+        ("thread_bomb", "the workload held "),
+    ] {
+        let told = format!("TESTD broken failed exhaustion:{claim} [");
+        let why: Vec<&str> = lines
+            .iter()
+            .filter_map(|line| line.split_once(&told)?.1.split_once('\t'))
+            .map(|(_, why)| why)
+            .collect();
+        assert!(
+            !why.is_empty() && why.iter().all(|why| why.starts_with(proof)),
+            "exhaustion:{claim} was not ended by its proof ({proof}): {why:?}"
+        );
+    }
 }
 
 /// The prober's card on a project's wire, as the test world's plan draws

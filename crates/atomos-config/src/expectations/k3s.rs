@@ -17,7 +17,7 @@
 
 use atomos_feeds::sets::TABLE;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Takes, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Overrun, Takes, Why};
 use crate::project::{
     API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, ETCD_CLIENT_PORT, ETCD_PEER_PORT,
     K3S_PROGRAM, K3S_SETTINGS, K3S_SHA256, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_FILE,
@@ -678,6 +678,7 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
             origin,
             check: Check::Attack {
                 takes: Takes::Voter,
+                overrun: Overrun::Unwatched,
                 argv: ["timeout".to_owned(), BELOW_THE_BASE_WITHIN.to_owned()]
                     .into_iter()
                     .chain(shell(

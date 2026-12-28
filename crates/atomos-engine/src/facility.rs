@@ -901,11 +901,28 @@ mod tests {
             .keep_recipe_result(&[4; 32], b"no layer")
             .expect("kept");
         assert!(super::built(&cache, &[4; 32]).is_none(), "nothing read");
-        for place in ["blobs", "recipes"] {
+        // Each store and every shard in it -- a directory of a key's first
+        // two characters -- its staging left as it is: a shard made above
+        // for one key may be another key's too, as two keys share one under
+        // some epochs of the engine's recipes, and a shard left writable
+        // keeps what is put in it.
+        let directories = |place: &str| {
             let at = directory.path().join(place);
             std::fs::create_dir_all(&at).expect("its place");
-            std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
-                .expect("read-only");
+            let shards = std::fs::read_dir(&at)
+                .expect("its shards")
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.is_dir() && path.file_name().is_some_and(|name| name.len() == 2)
+                });
+            std::iter::once(at).chain(shards).collect::<Vec<_>>()
+        };
+        for place in ["blobs", "recipes"] {
+            for at in directories(place) {
+                std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
+                    .expect("read-only");
+            }
         }
         let hash = atomos_cryptography::digest::sha256(b"release");
         let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
@@ -970,11 +987,10 @@ mod tests {
             )
         );
         for place in ["blobs", "recipes"] {
-            std::fs::set_permissions(
-                directory.path().join(place),
-                std::fs::Permissions::from_mode(0o700),
-            )
-            .expect("its own again, to be removed");
+            for at in directories(place) {
+                std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700))
+                    .expect("its own again, to be removed");
+            }
         }
     }
 

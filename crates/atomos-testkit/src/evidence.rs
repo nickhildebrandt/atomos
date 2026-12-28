@@ -764,6 +764,26 @@ fn consoles_in(workspace: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// Every line the consoles in the workspace `workspace` hold, in the order
+/// of their paths and of their lines -- each file named `serial.log` or
+/// `<machine>.serial.log` under it, no link followed: what a test asks of
+/// what its machines said -- the consoles `atomos test` keeps there of each
+/// machine it ran ([`CONSOLES`]) among them -- each line read as text, a
+/// byte that is no UTF-8 replaced. A console that cannot be read holds none.
+#[must_use]
+pub fn console_lines(workspace: &Path) -> Vec<String> {
+    consoles_in(workspace)
+        .into_iter()
+        .filter_map(|console| std::fs::read(console).ok())
+        .flat_map(|bytes| {
+            String::from_utf8_lossy(&bytes)
+                .lines()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// The directory a test of the test program `program` keeps its record in,
 /// named `test`: in the directory of a run's records `records` where the
 /// CI's driver names one, else beside the program's profile. And the directory whose records
@@ -2173,5 +2193,24 @@ mod tests {
         );
         end(true).expect("the first kept");
         assert!(first.join("timeline.json").is_file());
+    }
+
+    #[test]
+    fn a_workspace_s_console_lines_are_read_in_the_order_of_their_paths() {
+        let (_directory, workspace, _) = places();
+        let numbered = workspace.join("consoles/1");
+        std::fs::create_dir_all(&numbered).expect("made");
+        std::fs::write(numbered.join("gw01.serial.log"), b"TESTD a\r\nbad \xff\n")
+            .expect("written");
+        std::fs::write(workspace.join("serial.log"), "booted\n").expect("written");
+        std::fs::write(workspace.join("xserial.log"), "no console\n").expect("written");
+        assert_eq!(
+            super::console_lines(&workspace),
+            ["TESTD a", "bad \u{fffd}", "booted"]
+        );
+        assert_eq!(
+            super::console_lines(&workspace.join("none")),
+            Vec::<String>::new()
+        );
     }
 }
