@@ -108,14 +108,6 @@ A mediator of atomos -- the authority, a consent, an admission -- decided whethe
 
 What to do: Nothing, where the decision was the one meant. Where a request was refused that should have been granted, the source names what decided it: the project's signed configuration, a package's rule, the person's answer or a failure, which the mediator's entries around this one name.
 
--- c8a605f16778f8c10fa9ed48d0591b5e
-Subject: A dataset of a pool is missing
-Defined-By: atomos
-
-The pool's record of its datasets -- the user property atomos:made of its root dataset -- says that ATOMOS_DATASET was made or found on the pool ATOMOS_POOL, and the pool does not have it: what it kept was lost, or a person destroyed it. atomos does not make it again, empty, which would start its services on nothing: its mount is held, and every service that keeps its state there is not started. Everything else on the machine starts.
-
-What to do: Bring the data back by a restore of the pool from its backups: atomos restore orders it, and the machine's next image carries the order. Where no backup holds it and its data is given up, it cannot be made anew, empty, by atomos yet. Where the dataset is there under another name, it was renamed by hand: give it back its name.
-
 -- 0dd7789f5e9340a38930a4123a8ca00b
 Subject: An application did not answer for a quarter of a second or longer
 Defined-By: atomos
@@ -139,6 +131,14 @@ Defined-By: atomos
 The login daemon ran PAM's authentication for an account and it succeeded: the person proved they are who the account is. ATOMOS_ACCOUNT names the account, ATOMOS_CALLER who asked -- the greeter, a session's lock screen, or root for a service of the machine's such as the text console's login or polkit. Shipped to a security receiver as OCSF's Authentication, a logon that succeeded.
 
 What to do: Nothing, where the person was meant to log in. Where nobody should have, the account's password is known to someone else: change it, and read the entries of the same account before this one for the guesses that led to it.
+
+-- c8a605f16778f8c10fa9ed48d0591b5e
+Subject: A dataset of a pool is missing
+Defined-By: atomos
+
+The pool's record of its datasets -- the user property atomos:made of its root dataset -- says that ATOMOS_DATASET was made or found on the pool ATOMOS_POOL, and the pool does not have it: what it kept was lost, or a person destroyed it. atomos does not make it again, empty, which would start its services on nothing: its mount is held, and every service that keeps its state there is not started. Everything else on the machine starts.
+
+What to do: Bring the data back by a restore of the pool from its backups: atomos restore orders it, and the machine's next image carries the order. Where no backup holds it and its data is given up, it cannot be made anew, empty, by atomos yet. Where the dataset is there under another name, it was renamed by hand: give it back its name.
 
 -- fdace22a75b84508b6bb5001fb225e10
 Subject: Entries left out for their number
