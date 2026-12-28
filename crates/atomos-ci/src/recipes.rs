@@ -141,17 +141,16 @@ pub enum Error {
 
 /// `recipes warm <atomos> <examples> <shared> <history> <tier>` or
 /// `recipes held <shared>`: what the process exits with.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let done = match arguments {
         [verb, atomos, examples, shared, history, tier] if verb == "warm" => warm(
             Path::new(atomos),
             Path::new(examples),
             Path::new(shared),
             (Path::new(history), tier),
-            &output,
+            output,
         ),
-        [verb, shared] if verb == "held" => held(Path::new(shared), &output),
+        [verb, shared] if verb == "held" => held(Path::new(shared), output),
         _ => Err(Error::Usage),
     };
     match done {
@@ -548,7 +547,7 @@ mod tests {
             std::fs::create_dir_all(examples.join(name)).expect("made");
             std::fs::write(examples.join(name).join("atomos.project.yaml"), "").expect("written");
         }
-        (examples, Output::new(false))
+        (examples, Output::kept(false).0)
     }
 
     /// [`warm`] of `examples` by `atomos` into `shared`, kept in `history`.
@@ -589,11 +588,11 @@ mod tests {
         );
         held(&shared, &output).expect("as it was left");
         let named = shared.display().to_string();
-        assert_eq!(main(&words(&["held", &named])), ExitCode::SUCCESS);
+        assert_eq!(main(&words(&["held", &named]), &output), ExitCode::SUCCESS);
         // And as the effect stage asks for both, through the driver's task.
         let task = |words: &[&str]| {
             let words = ["xtask", "recipes"].iter().chain(words);
-            crate::task::main(words.map(Into::into).collect())
+            crate::task::dispatch(words.map(Into::into).collect(), &output)
         };
         let (examples, history_named) = (examples.display().to_string(), history.display());
         let history_named = history_named.to_string();
@@ -611,7 +610,7 @@ mod tests {
             built.ends_with("\n  abcdef: built by a test, 5 bytes"),
             "{built}"
         );
-        assert_eq!(main(&words(&["held", &named])), ExitCode::FAILURE);
+        assert_eq!(main(&words(&["held", &named]), &output), ExitCode::FAILURE);
     }
 
     #[test]
@@ -683,7 +682,7 @@ mod tests {
             unread.contains("acceptance-recipes.held could not be read"),
             "{unread}"
         );
-        assert_eq!(main(&words(&["warm"])), ExitCode::FAILURE);
+        assert_eq!(main(&words(&["warm"]), &output), ExitCode::FAILURE);
         let (said, done) = panicked(Box::new("a panic"));
         assert_eq!(said, "");
         assert_eq!(

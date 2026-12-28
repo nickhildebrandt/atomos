@@ -83,10 +83,9 @@ pub enum Error {
     Gone(u32),
 }
 
-/// `cargo xtask ci` with `arguments`, run as the driver's reaper: its
-/// status, the driver's.
-pub fn reaped(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+/// `cargo xtask ci` with `arguments`, run as the driver's reaper, saying
+/// through `output` why it could not: its status, the driver's.
+pub fn reaped(arguments: &[String], output: &Output) -> ExitCode {
     let driver = std::env::current_exe()
         .map_err(Error::Program)
         .map(|program| {
@@ -95,7 +94,7 @@ pub fn reaped(arguments: &[String]) -> ExitCode {
                 .arg("ci")
                 .args(arguments)
         });
-    match driver.and_then(|driver| reaping(&driver, &output)) {
+    match driver.and_then(|driver| reaping(&driver, output)) {
         Ok(exit) => ExitCode::from(u8::try_from(exit.status()).unwrap_or(u8::MAX)),
         Err(error) => {
             output.error(&atomos_error::said(&error));

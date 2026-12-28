@@ -1340,16 +1340,25 @@ mod tests {
 
     #[test]
     fn the_task_settles_the_run_it_is_named() {
+        // What the task says, kept: the test reads what it wrote.
+        let (output, kept) = atomos_output::Output::kept(false);
         let task = |words: &[&str]| {
-            crate::task::main(
+            crate::task::dispatch(
                 ["xtask", "conservation"]
                     .into_iter()
                     .chain(words.iter().copied())
                     .map(OsString::from)
                     .collect(),
+                &output,
             )
         };
         assert_eq!(task(&[]), ExitCode::from(crate::task::USAGE));
+        assert!(
+            kept.status()
+                .starts_with("error: conservation takes a coverage run's directory\n"),
+            "{}",
+            kept.status()
+        );
         let directory = tempfile::tempdir().expect("a directory");
         let run = directory.path().join("measured");
         let named = run.display().to_string();

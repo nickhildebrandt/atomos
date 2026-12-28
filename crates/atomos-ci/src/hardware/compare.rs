@@ -618,7 +618,7 @@ pub fn made(comparison: &Comparison, output: &Output) -> u8 {
         table.push_str(&entry.line());
         table.push('\n');
     }
-    atomos_output::answer(&table);
+    output.answer(&table);
     output.note(&format!(
         "{} figures compared: {}; {} not comparable",
         found.compared.len(),
@@ -1004,7 +1004,7 @@ mod tests {
             std::fs::write(&path, text).expect("written");
             path
         };
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         let gnome = write("gnome.jsonl", &[2_000, 2_010, 1_990, 2_005, 1_995]);
         let worse = write("worse.jsonl", &[2_400, 2_410, 2_390, 2_405, 2_395]);
         let better = write("better.jsonl", &[1_600, 1_610, 1_590, 1_605, 1_595]);
@@ -1019,6 +1019,28 @@ mod tests {
             )
         };
         assert_eq!(compare(&worse, None), 1);
+        // Its table answered, a line a figure, as the comparison judged it.
+        let judged = compared(
+            &series(
+                "idle-lit",
+                "package-power",
+                &[2_000, 2_010, 1_990, 2_005, 1_995],
+            ),
+            &series(
+                "idle-lit",
+                "package-power",
+                &[2_400, 2_410, 2_390, 2_405, 2_395],
+            ),
+            None,
+        );
+        assert_eq!(
+            kept.answered(),
+            judged
+                .compared
+                .iter()
+                .map(|entry| entry.line() + "\n")
+                .collect::<String>()
+        );
         assert_eq!(compare(&better, Some(better.clone())), 0);
         // Equal, and a figure apart, end 0.
         let equal = write("equal.jsonl", &[2_001, 2_009, 1_991, 2_004, 1_996]);
@@ -1048,6 +1070,14 @@ mod tests {
         let elsewhere = directory.path().join("elsewhere.jsonl");
         std::fs::write(&elsewhere, other.line()).expect("written");
         assert_eq!(compare(&better, Some(elsewhere)), super::MIXED);
+        assert!(
+            kept.status().contains(
+                "error: the second trend is of another image than the candidate's: its noise is \
+                 not the candidate's\n"
+            ),
+            "{}",
+            kept.status()
+        );
         // A second trend beside an empty candidate is not its second.
         assert_eq!(compare(&empty, Some(better.clone())), super::MIXED);
         assert_eq!(compare(&directory.path().join("none"), None), super::UNREAD);
