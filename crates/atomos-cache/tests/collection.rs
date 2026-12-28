@@ -482,10 +482,10 @@ fn a_rehearsal_says_what_the_collection_after_it_takes_and_takes_nothing() {
     paths.push(cache.step(&only_gone, 1_000, long_ago(40)));
     let twin = cache.file("packages/pool", "aa.deb", 8_192, long_ago(5));
     let second = cache.path().join("packages/pool/bb.deb");
-    fs::hard_link(&twin, &second).expect("linked");
+    atomos_testkit::links::hard(&twin, &second).expect("linked");
     let linked = cache.file("packages/pool", "cc.deb", 8_192, long_ago(5));
     let outside = cache.path().join("kept-elsewhere.deb");
-    fs::hard_link(&linked, &outside).expect("linked");
+    atomos_testkit::links::hard(&linked, &outside).expect("linked");
     paths.extend([twin, second, linked]);
     let references: Vec<(&str, &str)> = reached.iter().map(|key| ("steps", key.as_str())).collect();
     cache.register(
@@ -1212,10 +1212,10 @@ fn an_entry_linked_twice_is_weighed_once_and_freed_with_its_last_name() {
     let cache = Cache::new("linked");
     let package = cache.file("packages/pool", "aa.deb", 8_192, long_ago(10));
     let twin = cache.path().join("packages/pool/bb.deb");
-    fs::hard_link(&package, &twin).expect("linked");
+    atomos_testkit::links::hard(&package, &twin).expect("linked");
     let outside = cache.path().join("kept-elsewhere.deb");
     let other = cache.file("packages/pool", "cc.deb", 8_192, long_ago(5));
-    fs::hard_link(&other, &outside).expect("linked");
+    atomos_testkit::links::hard(&other, &outside).expect("linked");
     let each = weighed(&[&package]);
     let survey = cache.domain().survey(&Policy::reached(None));
     assert_eq!(
@@ -1250,7 +1250,7 @@ fn linked_pair(name: &str, reached: &[&str]) -> (Cache, PathBuf, PathBuf, u64) {
     let record = cache.record("gw.manifest.json");
     let first = cache.file("packages/pool", "aa.deb", 8_192, long_ago(10));
     let second = cache.path().join("packages/pool/bb.deb");
-    fs::hard_link(&first, &second).expect("linked");
+    atomos_testkit::links::hard(&first, &second).expect("linked");
     let references: Vec<(&str, &str)> = reached
         .iter()
         .map(|name| ("packages/pool", *name))
@@ -1361,7 +1361,7 @@ fn a_project_s_cap_counts_a_file_gone_once_its_other_name_is_another_project_s()
     );
     let first = cache.file("packages/pool", "aa.deb", 8_192, long_ago(20));
     let second = cache.path().join("packages/pool/bb.deb");
-    fs::hard_link(&first, &second).expect("linked");
+    atomos_testkit::links::hard(&first, &second).expect("linked");
     let other = cache.file("packages/pool", "cc.deb", 8_192, long_ago(10));
     let how = Registration::Replacing;
     cache.register_for(

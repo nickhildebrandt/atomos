@@ -410,6 +410,10 @@ const BUILDER: &str = "ATOMOS_ENGINE_FACILITY_BUILDER";
 /// process of its own: it says it began building, waits for its standard
 /// input to end before it builds, counts its build, and says where the
 /// result came from.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+)]
 fn a_builder(directory: &std::path::Path, name: &str, key: u8) {
     let cache = Cache::at(directory.join("cache")).expect("the store");
     let (_, made, ()) = facility::recipe(
