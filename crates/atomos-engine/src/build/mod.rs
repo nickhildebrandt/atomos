@@ -1380,7 +1380,7 @@ fn fit_out(
     }
     crate::manual::written(config, rootfs, delivery.manual)?;
     crate::desktop::written(config, rootfs, delivery.desktop)?;
-    crate::desktop::consoles_written(config, rootfs, delivery.init)?;
+    init_written(rootfs, delivery.init)?;
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {
             fit_the_vault(config, rootfs, vaulted)
@@ -1421,6 +1421,28 @@ fn programs_laid(
             .map_err(|error| Error::ProgramLaid(name, Box::new(error)))?;
     }
     Ok(())
+}
+
+/// `atomos-init`, the initramfs's program, in the root of every image as
+/// well, root's alone to run and held to the image's libraries first
+/// (decision 0039): what emergency and rescue mode run, saying what failed
+/// in place of a login no console has (D-20261226-1715,
+/// `atomos_init::emergency`; the drop-ins are the `hardening` module's),
+/// and, on a machine that shows a compositor, what puts the consoles back
+/// on the screen (decision 0269) and holds each session's console
+/// (decision 0293, rule 2) -- the `desktop` and `systemd-unit` modules'
+/// units.
+///
+/// # Errors
+///
+/// [`Error::Deliver`] where the image cannot run `init`;
+/// [`Error::ProgramLaid`] where its place is held by something else.
+pub(crate) fn init_written(rootfs: &mut Rootfs, init: &[u8]) -> Result<(), Error> {
+    let program = &atomos_programs::INIT;
+    deliver::loadable(rootfs, program.path, init, program.name)?;
+    rootfs
+        .write(program.path, init, 0o700)
+        .map_err(|error| Error::ProgramLaid(program.name, Box::new(error)))
 }
 
 /// The tree that will ship audited (`audit::fit_to_ship`); what it holds

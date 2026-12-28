@@ -262,6 +262,11 @@ mod judged;
 // (Q-125, amended 2026-12-24).
 #[path = "qemu/ids_kept.rs"]
 mod ids_kept;
+// Emergency mode where a start fails off trial: what failed, the version
+// and the step a person can take, with no login and no shell
+// (D-20261226-1715).
+#[path = "qemu/emergency.rs"]
+mod emergency;
 
 use std::path::Path;
 

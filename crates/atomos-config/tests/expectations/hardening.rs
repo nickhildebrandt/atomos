@@ -1522,6 +1522,53 @@ fn every_image_claims_no_login_on_any_console_and_a_breaker_for_each() {
     );
 }
 
+/// Requirement: REQ-BOOT-229, REQ-LOGIN-169 -- emergency and rescue mode
+/// run atomos-init's message on the running machine, a drop-in laid at run
+/// time read too. Technique: equivalence partitioning of the two modes.
+/// Oracle: systemd 257's `systemctl show` (`systemctl-show.c`, an
+/// `Exec*` property written `argv[]=` and the arguments joined by a space,
+/// then ` ;`), and systemd.unit(5)'s drop-ins in the order of their names,
+/// `/run`'s among them.
+#[test]
+fn every_image_claims_what_emergency_and_rescue_mode_run_and_a_breaker_for_each() {
+    use atomos_config::expectations::{EMERGENCY_RUNS, RESCUE_RUNS};
+    let asked = claims("");
+    for (mode, runs) in [("emergency", EMERGENCY_RUNS), ("rescue", RESCUE_RUNS)] {
+        let held = claim(&asked, &format!("hardening:consoles/{mode}"));
+        assert_eq!(
+            held.check,
+            Check::CommandOutputContains {
+                argv: [
+                    "systemctl",
+                    "show",
+                    "--property=ExecStart",
+                    &format!("{mode}.service")
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: format!("argv[]=/usr/lib/atomos/atomos-init {mode} ;"),
+            }
+        );
+        assert_eq!(runs, ["/usr/lib/atomos/atomos-init", mode]);
+        assert_eq!(held.level, Level::Three);
+        let Breaker::Commands { breaks, mends } = &held.breaker else {
+            panic!("{:?}", held.breaker);
+        };
+        // The breaker's drop-in sorts after the module's `30-atomos-message`
+        // and runs systemd's own program again.
+        let drop_in = format!("/run/systemd/system/{mode}.service.d/99-atomos-broken.conf");
+        assert_eq!(
+            *breaks,
+            format!(
+                "mkdir -p /run/systemd/system/{mode}.service.d && printf \
+                 '[Service]\\nExecStart=\\nExecStart=-/usr/lib/systemd/systemd-sulogin-shell \
+                 {mode}\\n' > {drop_in} && systemctl daemon-reload"
+            )
+        );
+        assert_eq!(*mends, format!("rm {drop_in} && systemctl daemon-reload"));
+    }
+}
+
 /// Requirement: REQ-LOGIN-169 -- the declared consoles name the units as
 /// their writers name them. Technique: equivalence partitioning of the
 /// declared set -- systemd's own, every image's, the holders of the

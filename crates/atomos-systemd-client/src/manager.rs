@@ -39,6 +39,11 @@ pub enum Mode {
     Replace,
     /// As [`Mode::Replace`], and no later job replaces it.
     ReplaceIrreversibly,
+    /// Every unit the started one does not need stopped: the machine
+    /// brought into the state of a target as at its start (`systemctl
+    /// isolate`), as systemd's emergency and rescue mode start the default
+    /// target again.
+    Isolate,
 }
 
 impl Mode {
@@ -49,6 +54,7 @@ impl Mode {
             Self::Fail => "fail",
             Self::Replace => "replace",
             Self::ReplaceIrreversibly => "replace-irreversibly",
+            Self::Isolate => "isolate",
         }
     }
 }

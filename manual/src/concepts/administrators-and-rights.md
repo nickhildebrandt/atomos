@@ -255,9 +255,18 @@ says by itself:
   them through;
 - the question for the vault's passphrase, on a machine whose vault opens
   by one, and the answer typed there;
-- why a start failed. Emergency and rescue mode say that they were entered
-  and ask for root's password, which no account has: no shell opens there,
-  and pressing Enter starts the machine's own start again.
+- why a start failed. Where the system started and could not go on --
+  emergency mode -- the screen and each console show the version that
+  runs, the units that failed, and the step to take: "atomos cannot start:
+  starting the system failed (… failed); choose the version before or its
+  atomos Setup in the boot menu, which holding the space bar shows as the
+  machine starts; if neither starts, start the machine from an atomos
+  installation medium." No login and no shell open there; the machine
+  waits, and pressing Enter tries its start again. Rescue mode, which only
+  a request starts, says so and which units failed, and waits alike. On a new
+  version on trial the sentence says instead that the machine starts
+  again by itself, within the time it names, and falls back to the
+  version before; pressing Enter starts it again sooner.
 
 No shell opens on a console at all, before a start or after one fails:
 the machine's boot image carries none, and a word added to the boot

@@ -227,6 +227,25 @@ fn over_the_private_socket_the_call_is_made_without_a_bus() {
     manager.join().expect("the manager");
 }
 
+#[test]
+fn every_mode_of_a_job_is_sent_as_systemd_spells_it() {
+    // Oracle: `systemctl(1)`'s `--job-mode=` and `org.freedesktop.systemd1(5)`'s
+    // StartUnit, the words the manager takes.
+    for (mode, word) in [
+        (Mode::Fail, "fail"),
+        (Mode::Replace, "replace"),
+        (Mode::ReplaceIrreversibly, "replace-irreversibly"),
+        (Mode::Isolate, "isolate"),
+    ] {
+        let call = manager::start_unit("default.target", mode).expect("a call");
+        assert_eq!(
+            call.message().body().expect("its body"),
+            &["default.target".into(), word.into()][..],
+            "{mode:?}"
+        );
+    }
+}
+
 /// A reply to `call` of `body`.
 fn reply<A>(call: &Call<A>, body: Vec<Value>) -> Message {
     let sent = Message::read(
@@ -303,6 +322,20 @@ fn the_properties_of_a_service_are_asked_of_its_unit_and_read_typed() {
         ),
         Ok(3)
     );
+    // Oracle: org.freedesktop.systemd1(5), `RuntimeMaxUSec` a `t`, infinity
+    // `UINT64_MAX`.
+    let runtime = service::RUNTIME_MAX.of(&path).expect("a call");
+    assert_eq!(
+        asked(runtime.message()).2,
+        vec![
+            "org.freedesktop.systemd1.Service".into(),
+            "RuntimeMaxUSec".into()
+        ]
+    );
+    assert_eq!(
+        read_as(runtime, variant(Value::Uint64(900_000_000))),
+        Ok(900_000_000)
+    );
 }
 
 #[test]
@@ -347,6 +380,18 @@ fn the_properties_of_a_timer_and_a_unit_are_read_typed_and_another_type_is_none(
             variant("frozen".into())
         ),
         Ok("frozen".to_owned())
+    );
+    let success = unit::SUCCESS_ACTION.of(&path).expect("a call");
+    assert_eq!(
+        success.message().body().expect("its body"),
+        &[
+            "org.freedesktop.systemd1.Unit".into(),
+            "SuccessAction".into()
+        ][..]
+    );
+    assert_eq!(
+        read_as(success, variant("reboot".into())),
+        Ok("reboot".to_owned())
     );
     assert_eq!(timer::LAST_TRIGGER.name(), "LastTriggerUSec");
     assert_eq!(

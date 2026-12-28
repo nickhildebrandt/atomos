@@ -1219,8 +1219,9 @@ pub fn consoles() -> Service {
 }
 
 /// [`consoles`]'s unit, and over each of [`RESCUE_UNITS`] the drop-in that
-/// starts it before their shell, so that the shell's prompt and every word
-/// before it are read on the screen.
+/// starts it before what they say (the `hardening` module's
+/// `MESSAGE_DROP_IN`), so that it and every word before it are read on the
+/// screen.
 fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
     systemd::install(image, ID, &consoles())?;
     for unit in RESCUE_UNITS {
@@ -1231,7 +1232,7 @@ fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
                 slice: None,
                 name: CONSOLES_DROP_IN,
                 because: &[
-                    "The consoles on the screen first (decision 0269): the shell's prompt,",
+                    "The consoles on the screen first (decision 0269): what the mode says,",
                     "and every word before it, are read there.",
                 ],
                 description: None,

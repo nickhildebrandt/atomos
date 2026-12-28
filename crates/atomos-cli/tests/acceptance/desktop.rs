@@ -243,7 +243,7 @@ pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
 
 /// [`a_desktop_built_choosing`], its test image laying `laid` over its root
 /// at boot where there is anything to lay ([`laying`]).
-fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
+pub(crate) fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])

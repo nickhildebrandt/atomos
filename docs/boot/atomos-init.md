@@ -703,8 +703,8 @@ The next step is one of these, in the order a machine gives way
   ```
 
 The same call serves the started system, so that no failure after the
-initramfs leaves the logo standing either (decision 0269 point 3). A
-machine with a desktop session carries the init in its root as well, at
+initramfs leaves the logo standing either (decision 0269 point 3). Every
+image carries the init in its root as well, at
 `/usr/lib/atomos/atomos-init`, root's alone to run. Run with its first
 word -- the first process of a PID namespace of a unit's own, as its
 unit runs it -- or as any process but the machine's first, it does one
@@ -713,8 +713,8 @@ thing --
 says so, `0`; a mapping the kernel refuses is said, `1`; any other line
 is refused, `2` -- and the unit `atomos-consoles.service` runs it, as
 root with no capability. The unit is started by a drop-in over
-`emergency.service` and `rescue.service`, before their shell, and by the
-desktop's session once it failed for good (`OnFailure=`).
+`emergency.service` and `rescue.service`, before what they say, and by
+the desktop's session once it failed for good (`OnFailure=`).
 
 Its second word holds a console. A compositor's session holds no terminal
 ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
@@ -731,35 +731,80 @@ by `/proc/self/stat`, the console's number as the kernel writes it there
 the session, `0`, or the console is hung up under it, `1`; a console that
 is not its session's terminal is refused, `1`, before it is held. It does
 nothing else: no device of the seat, no input, no answer to anyone. The
-session's unit is bound to it (`BindsTo=`), and ends with it. A machine
-with a graphical kiosk carries the init in its root for the kiosk's
-compositor's holder as well.
+session's unit is bound to it (`BindsTo=`), and ends with it; a graphical
+kiosk's compositor's holder runs it alike.
+
+**Emergency and rescue mode are its third and fourth word.** A start that
+fails past the initramfs -- a file system of `local-fs.target` that does
+not mount -- enters systemd's emergency mode, and `systemctl rescue` its
+rescue mode. systemd runs `systemd-sulogin-shell` there, whose words
+invite a login -- "After logging in, type ..." -- and whose `sulogin`
+refuses it, root's account being locked; no console has a login
+(D-20261226-1715). The hardening module's drop-in `30-atomos-message` over
+each unit, on every image, runs `atomos-init emergency` or `atomos-init
+rescue` instead (`atomos_init::emergency`). It asks systemd's manager over
+its private socket, as `systemctl` does as root with no bus running, which
+units failed and what it does once the mode's unit ends, and says on the
+screen's virtual terminal and on every console the kernel lists in
+`/sys/class/tty/console/active` -- the serial line, where the kernel's
+line names it -- the version in the form of a good start (`atomos-init:
+the version is <version>, as its image says`), what failed -- each unit by
+its description, quoted and escaped as atomos shows another's text as one
+value, so that none steers the terminal or breaks the line -- and the step
+a person can take, in the sentence of a boot that cannot start:
+
+```
+atomos cannot start: starting the system failed ("Broken Mount" failed); choose the version before or its atomos Setup in the boot menu, which holding the space bar shows as the machine starts; if neither starts, start the machine from an atomos installation medium.
+atomos-init: emergency mode: there is no login and no shell here; the machine waits, and Enter tries its start again
+```
+
+Enter on any of the consoles isolates the target the start started, as
+`systemd-sulogin-shell` does -- `default.target`, or `atomos-setup.target`
+where the kernel's line asks for atomos Setup, whose failed start says
+Setup's own sentence -- which stops the mode's unit; a start that fails
+again enters the mode again. Rescue mode, which only a request starts,
+says that it was asked for, and which units failed beside it, in place of
+the sentence; so does emergency mode where nothing failed. On a version on
+trial, whose mode's unit starts the machine again as it ends (below), the
+one sentence says instead that the machine starts again by itself --
+within the unit's own `RuntimeMaxSec=`, asked of the manager, or, where it
+has none, when Enter is pressed -- and falls back to the version before,
+and that pressing Enter starts it again sooner: one step, as PID 1's on
+trial says it in its own minute. Enter ends the unit. The console's keys
+that signal -- `Ctrl-C`, `Ctrl-\`, `Ctrl-Z` -- end nothing, their signals
+blocked, and `Ctrl-D` ends no console; a console hung up ends its wait. A
+console that does not open is said on the others, before the rest; with
+none open, what it says goes to the unit's own standard error, `1`. Each
+console is written by a thread of its own, so that one whose output is
+held -- a serial line stopped by its peer -- holds up neither what is said
+on the others nor Enter there. The unit runs as root, as
+`systemd-sulogin-shell` did.
 
 **Past the initramfs, a version on trial starts again too** (decision
-0067). On such a boot `atomos-trial-generator`, a
-systemd generator of atomos's own, lays the image's
-`/usr/lib/atomos/on-trial.conf` (`FailureAction=reboot`) over every unit
-under `/etc/systemd/system` that would halt or power off the machine where
-it fails -- the vault's, the early key's -- as a drop-in in
-`/run/systemd/generator`, which systemd reads with the units: they start
-the machine again instead, and the generator says which in the kernel's
-log. It lays one more over `emergency.service` and `rescue.service`: where
-systemd sends the boot to emergency or rescue mode, the machine starts
-again when the shell there ends, and fifteen minutes after where it does
-not. It lays nothing on Setup's start, nor once `systemd-bless-boot` has
-marked the boot good -- or bad, or an update renamed its file -- and a
-reload runs it again, nor where no version on the ESP has a try left, as
-the init does not start the machine again then. PID 1, the generator and
-the updater read the boot's state on trial by one type and one reader,
+0067). On such a boot `atomos-trial-generator`, a systemd generator of
+atomos's own, lays the image's `/usr/lib/atomos/on-trial.conf`
+(`FailureAction=reboot`) over every unit under `/etc/systemd/system` that
+would halt or power off the machine where it fails -- the vault's, the
+early key's -- as a drop-in in `/run/systemd/generator`, which systemd
+reads with the units: they start the machine again instead, and the
+generator says which in the kernel's log. It lays one more over
+`emergency.service` and `rescue.service`: where systemd sends the boot to
+emergency or rescue mode, the machine starts again when what runs there
+ends -- Enter pressed -- and fifteen minutes after where it does not. It
+lays nothing on Setup's start, nor once `systemd-bless-boot` has marked
+the boot good -- or bad, or an update renamed its file -- and a reload
+runs it again, nor where no version on the ESP has a try left, as the init
+does not start the machine again then. PID 1, the generator and the
+updater read the boot's state on trial by one type and one reader,
 `atomos_init::esp::trial::Trial::of`, over the names each lists in
 `EFI/Linux` -- PID 1 by its own FAT reader before the ESP is mounted, the
 others through the mount -- so that one listing gives one answer. A
 counted boot whose state is not known is on trial for PID 1 and the
 generator where it may be: an ESP that does not read is taken to have a
-try left, and a file counted in that the reader refuses -- no version's UKI
-under a count -- is counted all the same, on trial where a version's UKI
-keeps a try. `atomos-update trial` decides nothing on either and fails,
-said, so that its unit holds the machine where it is.
+try left, and a file counted in that the reader refuses -- no version's
+UKI under a count -- is counted all the same, on trial where a version's
+UKI keeps a try. `atomos-update trial` decides nothing on either and
+fails, said, so that its unit holds the machine where it is.
 
 **atomos Setup's start is no try of the version** ([decision
 0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md),

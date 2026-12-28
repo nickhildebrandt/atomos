@@ -97,7 +97,8 @@ pub const UNITS: &str = "etc/systemd/system";
 /// for a person (decision 0067).
 pub const RESCUED_ON_TRIAL: &str = "usr/lib/atomos/rescued-on-trial.conf";
 
-/// The units systemd's emergency and rescue modes run their shell in.
+/// The units systemd's emergency and rescue modes run in: what every image
+/// runs there is `atomos-init`'s message ([`crate::emergency`]).
 pub const RESCUE_UNITS: [&str; 2] = ["emergency.service", "rescue.service"];
 
 /// The name [`ON_TRIAL`] is laid over a unit under, in the generator's
@@ -293,6 +294,49 @@ pub fn imaged(text: &str) -> Option<&str> {
     field(text, VERSION)
 }
 
+/// What `atomos-init` says of the version that runs, in its one form --
+/// at a start, and in emergency and rescue mode ([`crate::emergency`]): a
+/// line, ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VersionSaid {
+    /// The line that names the version.
+    Named(String),
+    /// The warning that the version is not known, and why.
+    NotKnown(String),
+}
+
+impl VersionSaid {
+    /// The line, either.
+    #[must_use]
+    pub fn line(&self) -> &str {
+        match self {
+            Self::Named(line) | Self::NotKnown(line) => line,
+        }
+    }
+}
+
+/// What is said of the version that runs, the image's `os-release` at
+/// `shown` as it was `read`.
+#[must_use]
+pub fn version_said(shown: &str, read: Result<&str, &std::io::Error>) -> VersionSaid {
+    match read {
+        Ok(text) => match imaged(text) {
+            Some(version) => VersionSaid::Named(format!(
+                "atomos-init: the version is {version}, as its image says\n"
+            )),
+            None => VersionSaid::NotKnown(format!(
+                "atomos-init: {shown} names no {VERSION}: the version that runs is not known, and \
+                 an update cannot protect it\n"
+            )),
+        },
+        Err(why) => VersionSaid::NotKnown(format!(
+            "atomos-init: {shown} could not be read, and the version that runs is not known: \
+             {}\n",
+            atomos_error::said(why)
+        )),
+    }
+}
+
 /// The value `text`, an `os-release`, gives `key`, its quotes taken off:
 /// the last line that assigns it, after `os-release(5)` -- `KEY=value`
 /// lines, a value in double or single quotes or none, comments and blank
@@ -350,6 +394,39 @@ mod tests {
         ] {
             assert_eq!(imaged(none), None, "{none:?}");
         }
+    }
+
+    #[test]
+    fn the_version_is_said_in_one_form_and_where_it_is_not_known_why() {
+        use super::{VersionSaid, version_said};
+        let shown = "/mnt/merged/usr/lib/os-release";
+        let named = version_said(shown, Ok("IMAGE_VERSION=20261223T0641Z\n"));
+        assert_eq!(
+            named,
+            VersionSaid::Named(
+                "atomos-init: the version is 20261223T0641Z, as its image says\n".to_owned()
+            )
+        );
+        assert_eq!(
+            named.line(),
+            "atomos-init: the version is 20261223T0641Z, as its image says\n"
+        );
+        assert_eq!(
+            version_said(shown, Ok("ID=debian\n")),
+            VersionSaid::NotKnown(
+                "atomos-init: /mnt/merged/usr/lib/os-release names no IMAGE_VERSION: the \
+                 version that runs is not known, and an update cannot protect it\n"
+                    .to_owned()
+            )
+        );
+        let unread = std::io::Error::from(std::io::ErrorKind::NotFound);
+        assert_eq!(
+            version_said(shown, Err(&unread)),
+            VersionSaid::NotKnown(format!(
+                "atomos-init: /mnt/merged/usr/lib/os-release could not be read, and the version \
+                 that runs is not known: {unread}\n"
+            ))
+        );
     }
 
     #[test]

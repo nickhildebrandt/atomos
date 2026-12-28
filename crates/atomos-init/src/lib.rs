@@ -18,6 +18,7 @@
 pub mod arrival;
 pub mod boot;
 pub mod direct;
+pub mod emergency;
 pub mod esp;
 pub mod host;
 pub mod layers;

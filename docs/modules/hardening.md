@@ -341,8 +341,13 @@ terminal a person switches to and reserves none; and the units themselves
 
 What a console carries is one declared set,
 `atomos_config::expectations::CONSOLES`, each with what a person sees of
-it: emergency and rescue mode -- systemd's words, then sulogin's refusal,
-as root's account is locked, and on Enter the machine's start again --
+it: emergency and rescue mode -- `atomos-init`'s words on the screen and
+every console the kernel writes to, the version, the units that failed
+and, in emergency mode, the boot menu's step, with no login and no shell,
+and on Enter the machine's start again, run by this module's drop-in
+`30-atomos-message` over each mode's unit on every image in place of
+`systemd-sulogin-shell` and its `sulogin`
+([atomos-init](../boot/atomos-init.md)) --
 the vault's passphrase prompt by systemd's agent on the kernel's console
 and the keyring's on the serial line, and the holder of a compositor's
 session's console, the kiosk's or the desktop's
@@ -631,6 +636,8 @@ Not taken, each with its reason:
 | `hardening:generator_masked/systemd-ssh-generator`, `/systemd-debug-generator`, `/systemd-fstab-generator`, `/systemd-getty-generator` | L2 | `/etc/systemd/system-generators/<name>` is a link to `/dev/null` | systemd runs none of the four ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)). Broken by the link pointed elsewhere |
 | `hardening:consoles/logind-file` | L1 | `/etc/systemd/logind.conf.d/atomos-consoles.conf` says `NAutoVTs=0` and `ReserveVT=0` | logind is told to start no login on a virtual terminal and to reserve none (D-20261226-1715) |
 | `hardening:consoles/logind` | L3 | logind's own `NAutoVTs` property, read over the bus, is `u 0` | logind starts no login when a person switches to a virtual terminal. Broken by the file moved aside and logind told to read its configuration again, and mended the same way |
+| `hardening:consoles/emergency` | L3 | `systemctl show --property=ExecStart emergency.service` holds `argv[]=/usr/lib/atomos/atomos-init emergency ;` | emergency mode runs atomos-init's message as the manager holds it, every drop-in read, a generator's in `/run` too, which the image's audit never sees. Broken by a drop-in in `/run/systemd/system` that runs `systemd-sulogin-shell` again and a reload, mended by taking it away |
+| `hardening:consoles/rescue` | L3 | `systemctl show --property=ExecStart rescue.service` holds `argv[]=/usr/lib/atomos/atomos-init rescue ;` | rescue mode alike, broken and mended alike |
 | `hardening:unit_masked/debug-shell.service` | L2 | `systemctl show --property=LoadState` says `LoadState=masked` | Nothing starts the debug shell, a device's `SYSTEMD_WANTS` among them. Broken by `systemctl unmask`, mended by `systemctl mask` |
 | `hardening:credentials_refused/<unit>`, each of systemd 257's units that imports credentials and an image carries | L2 | `systemctl show --property=ImportCredential --property=LoadState` of the unit says `ImportCredential=` with nothing after it and `LoadState=loaded`: a name systemd has no unit of answers `not-found`, and holds nothing | The unit imports none of the credentials the machine was handed. Broken by a runtime drop-in that imports one glob again |
 | `hardening:importer_not_shipped/systemd-network-generator.service`, `/systemd-networkd.service` | L2 | `systemctl show --property=LoadState` of the unit says `LoadState=not-found` | networkd and its generator, which would import `network.*`, are not in the image (`CREDENTIAL_IMPORTS_NOT_SHIPPED`; decision 0337, its note of 2026-12-26). Broken by a unit of the name that imports it, added in `/etc/systemd/system`, and taken away again |

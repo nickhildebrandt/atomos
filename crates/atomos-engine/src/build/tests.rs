@@ -1083,3 +1083,66 @@ mod told {
         );
     }
 }
+
+/// Verifies: REQ-BOOT-229 -- every image's emergency and rescue mode run
+/// `atomos-init` (D-20261226-1715, the brief emergencywords). Technique:
+/// partition, a root it is laid into, an init the image cannot run, a place
+/// held. Oracle: the one table of programs and the program's own constants.
+#[test]
+fn every_image_carries_atomos_init_in_its_root_root_s_alone_to_run() {
+    use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
+
+    // The build's names are the program's own: the place it is laid at,
+    // the words the declared consoles run it with, and the units of the
+    // two modes they are laid over.
+    let path = atomos_programs::INIT.path;
+    assert_eq!(path, atomos_init::boot::IN_THE_ROOT);
+    for mode in atomos_init::emergency::Mode::ALL {
+        let runs = match mode {
+            atomos_init::emergency::Mode::Emergency => atomos_config::expectations::EMERGENCY_RUNS,
+            atomos_init::emergency::Mode::Rescue => atomos_config::expectations::RESCUE_RUNS,
+        };
+        assert_eq!(runs, [path, mode.word()]);
+    }
+    assert_eq!(
+        atomos_config::schema::desktop::RESCUE_UNITS,
+        atomos_init::slot::RESCUE_UNITS
+    );
+    // And the desktop's: the word that puts the consoles back on the
+    // screen, and its unit.
+    assert_eq!(
+        atomos_config::schema::desktop::CONSOLES_WORD,
+        atomos_init::boot::CONSOLES_ONTO_THE_SCREEN
+    );
+    assert_eq!(
+        atomos_config::schema::desktop::CONSOLES_UNIT,
+        atomos_init::boot::CONSOLES_UNIT
+    );
+    let init = crate::desktop::tests::program();
+    let mut rootfs = Rootfs::new();
+    super::init_written(&mut rootfs, &init).expect("written");
+    let entry = rootfs.entries().get(&path[1..]).cloned().expect("laid");
+    assert_eq!(entry.mode, 0o700);
+    assert_eq!(rootfs.read(path), Some(init.as_slice()));
+    assert_eq!(
+        rootfs
+            .entries()
+            .values()
+            .filter(|entry| matches!(entry.content, Content::File(_)))
+            .count(),
+        1
+    );
+    // An init the image cannot run is refused before the machine starts.
+    let refused = super::init_written(&mut Rootfs::new(), b"no program").expect_err("unrunnable");
+    assert!(matches!(refused, super::Error::Deliver(_)), "{refused:?}");
+    // Its place held by something else is said.
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .directory(path, 0o755, Owner::ROOT)
+        .expect("a directory");
+    let refused = super::init_written(&mut rootfs, &init).expect_err("occupied");
+    assert!(
+        matches!(refused, super::Error::ProgramLaid("atomos-init", _)),
+        "{refused:?}"
+    );
+}

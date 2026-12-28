@@ -7,8 +7,8 @@
 //! `/usr/lib/atomos/on-trial.conf` as a drop-in, so that it starts the
 //! machine again instead: a try counted off each time, until systemd-boot
 //! starts the version before, no person needed. Emergency and rescue mode
-//! are given `/usr/lib/atomos/rescued-on-trial.conf`, so that their shell
-//! does not wait for a person either.
+//! are given `/usr/lib/atomos/rescued-on-trial.conf`, so that what they
+//! run does not wait for a person either.
 //!
 //! A systemd generator (`systemd.generator(7)`), as
 //! `systemd-bless-boot-generator` is for the same count: systemd runs it

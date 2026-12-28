@@ -10,7 +10,12 @@ use atomos_dbus::value::Value;
 
 use crate::call::{Error, Property};
 use crate::interface::{NAME, SERVICE};
+use crate::timer::microseconds;
 use crate::unit::{UnitPath, text};
+
+/// How long it may run before the manager stops it (`RuntimeMaxUSec`), in
+/// microseconds: `u64::MAX` where it may run for ever.
+pub const RUNTIME_MAX: Property<u64> = Property::new(SERVICE, "RuntimeMaxUSec", microseconds);
 
 /// The process ID of its main process (`MainPID`): 0 where none runs.
 pub const MAIN_PID: Property<u32> = Property::new(SERVICE, "MainPID", Value::uint32);

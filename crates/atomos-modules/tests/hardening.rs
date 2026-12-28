@@ -1307,3 +1307,87 @@ fn no_person_is_granted_a_graphics_card_and_udev_reads_the_rule() {
         String::from_utf8_lossy(&verified.stderr)
     );
 }
+
+// --- emergency and rescue mode (D-20261226-1715) ------------------------
+
+/// systemd's units of emergency and rescue mode, as Debian's `systemd`
+/// 257.13 ships them, cut to what is read of them: what the drop-ins are
+/// laid over.
+const SHIPPED_MODES: [(&str, &str); 2] = [
+    (
+        "/usr/lib/systemd/system/emergency.service",
+        "[Service]\nExecStart=-/usr/lib/systemd/systemd-sulogin-shell emergency\n\
+         Type=idle\nStandardInput=tty-force\nStandardOutput=inherit\n",
+    ),
+    (
+        "/usr/lib/systemd/system/rescue.service",
+        "[Service]\nExecStart=-/usr/lib/systemd/systemd-sulogin-shell rescue\n\
+         Type=idle\nStandardInput=tty-force\nStandardOutput=inherit\n",
+    ),
+];
+
+/// `image` with systemd's units of the two modes beside what the modules
+/// wrote, judged by the image's audit of its consoles -- each unit read as
+/// systemd reads it, every drop-in over it in the order of their names.
+fn the_modes_as_systemd_reads_them(mut image: Rootfs) -> Result<(), String> {
+    for (path, contents) in SHIPPED_MODES {
+        image
+            .write(path, contents.as_bytes(), 0o644)
+            .expect("written");
+    }
+    atomos_engine::audit::every_console_is_declared(&image)
+        .map_err(|refused| atomos_error::said(&refused))
+}
+
+/// Verifies: REQ-LOGIN-169, REQ-BOOT-229 -- emergency and rescue mode say
+/// what failed, the version and the step a person can take, and invite no
+/// login (D-20261226-1715, the brief emergencywords). Technique: every example
+/// machine; breaker, the drop-in taken away. Oracle: the image's audit of
+/// its consoles over systemd's own units, `atomos_config::expectations`'
+/// `EMERGENCY_RUNS` and `RESCUE_RUNS`.
+#[test]
+fn every_example_s_emergency_and_rescue_mode_run_atomos_init_s_message() {
+    use atomos_config::expectations::{EMERGENCY_RUNS, MESSAGE_DROP_IN, RESCUE_RUNS};
+    use atomos_modules::hardening::{MESSAGES, message_drop_in};
+
+    assert_eq!(
+        MESSAGES,
+        [
+            ("emergency.service", EMERGENCY_RUNS),
+            ("rescue.service", RESCUE_RUNS)
+        ]
+    );
+    let machines = common::every_example_machine();
+    for machine in &machines {
+        let (_, image) = common::example(machine);
+        for (unit, runs) in MESSAGES {
+            let path = message_drop_in(unit);
+            assert_eq!(
+                path,
+                format!("/etc/systemd/system/{unit}.d/{MESSAGE_DROP_IN}.conf")
+            );
+            let written = text(&image, &path);
+            assert!(
+                written.ends_with(&format!(
+                    "[Service]\nExecStart=\nExecStart={}\n",
+                    runs.join(" ")
+                )),
+                "{machine}: {path}:\n{written}"
+            );
+        }
+        the_modes_as_systemd_reads_them(image).unwrap_or_else(|why| panic!("{machine}: {why}"));
+    }
+    // Breaker: without the drop-in, the mode runs systemd's
+    // `systemd-sulogin-shell`, which the audit refuses.
+    let (_, mut image) = common::example(&machines[0]);
+    image
+        .remove(&message_drop_in("emergency.service"))
+        .expect("removed");
+    let why = the_modes_as_systemd_reads_them(image).expect_err("refused");
+    assert!(
+        why.contains("emergency.service")
+            && why.contains("systemd-sulogin-shell")
+            && why.contains("D-20261226-1715"),
+        "{why}"
+    );
+}
