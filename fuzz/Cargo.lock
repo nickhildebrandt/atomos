@@ -1343,6 +1343,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-cyclonedx-form",
  "atomos-error",
+ "atomos-event-loop",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "hex",
  "serde",
  "thiserror",
@@ -2980,6 +2983,7 @@ dependencies = [
  "atomos-error",
  "atomos-escl-simulator",
  "atomos-etcd",
+ "atomos-event-loop",
  "atomos-gettext",
  "atomos-hardware",
  "atomos-http",
