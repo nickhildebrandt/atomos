@@ -58,10 +58,12 @@ const ACT_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid
 );
 
 /// The probe the system starts as its init once the shipped init handed
-/// over, after every start: the kernel's line, systemd-boot's entry, the
-/// profile the stub started and the file it counts the try in, each as its
-/// variable says it -- UTF-16 of ASCII, its noughts taken out -- or `none`;
-/// then what the host asked of it in [`ACT`] done -- `trial`: the version's
+/// over, after every start: the kernel's line, that the writable layer is
+/// shown nowhere, as an image fitted for no test shows it (`layer
+/// unshown`), systemd-boot's entry, the profile the stub started and the
+/// file it counts the try in, each as its variable says it -- UTF-16 of
+/// ASCII, its noughts taken out -- or `none`; then what the host asked of
+/// it in [`ACT`] done -- `trial`: the version's
 /// UKI put in place with its tries, as an update does; `bless`: the file
 /// counted renamed without its count, as `systemd-bless-boot good` does;
 /// `trial-broken`: as `trial`, and the slot's verity partition -- the
@@ -76,6 +78,7 @@ const PROBE: &str = r#"#!/bin/busybox sh
 B=/bin/busybox
 echo "PROBE handover $$"
 echo "PROBE cmdline $($B cat /proc/cmdline)"
+$B test -e /run/systemd/overlay-sysroot || echo "PROBE layer unshown"
 $B mount -t efivarfs efivarfs /sys/firmware/efi/efivars 2>/dev/null
 /usr/lib/atomos/atomos-trial-generator /run/generator /run/generator.early /run/generator.late
 echo "PROBE generated $?"
