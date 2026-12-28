@@ -279,7 +279,7 @@ fn what_journald_s_file_size_costs_a_reader_and_the_least_room_at_its_largest_jo
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when exhaustion:fork_bomb's claim, its bounds or the breaking round's ask after a mend change (measurement 0456); red in about one boot of three, the base's start held at the serial console's lock, until roadmap M4.248 is mended"]
+#[ignore = "a measurement: run it with --ignored when exhaustion:fork_bomb's claim, its bounds or the breaking round's ask after a mend change (measurement 0456); red in 2 of 11 boots: once the base's start held at the serial console's lock (roadmap M4.248, M4.266), once a guest reset in a broken ask's flood of the kernel's out-of-memory reports (measurement 0484)"]
 fn the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_boot() {
     // Decision 0152's breaking round, as measurement 0456 asks it: the fork
     // bomb's claim asked, broken, mended and asked again in twenty rounds of
