@@ -4,17 +4,17 @@
 //! through its argument.
 //!
 //! The functions OpenSSL calls into: to verify a certificate of a
-//! session's peer, which calls the Rust closure the session keeps for it,
-//! to choose a protocol by ALPN, which calls the one its context keeps,
-//! and to read a client's hello before the server answers it, which calls
-//! the one its context keeps too.
+//! session's peer, which calls the Rust closure the session keeps for it;
+//! to verify a peer in place of OpenSSL's verification of its chain, to
+//! choose a protocol by ALPN, and to read a client's hello before the
+//! server answers it, which call the one their context keeps.
 //!
 //! OpenSSL's verification callback carries no pointer of the caller's; the
 //! closure is found from the store context it is given -- the session that
 //! verifies, through the context's extra data, and the closure, through the
 //! session's. A session with no closure found refuses the certificate: a
 //! verification asked for and not made is a refusal, never a pass. A panic
-//! of the closure is caught at the boundary, refuses the certificate, and
+//! of a closure is caught at the boundary, refuses what it was asked, and
 //! is resumed once OpenSSL has returned (OS-8), as the stream's are.
 
 use core::ffi::{c_int, c_uchar, c_uint, c_void};
@@ -27,7 +27,7 @@ use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
 use crate::ssl::{SslRef, Unagreed, callback_panic_index, verify_callback_index};
 use crate::util;
-use crate::x509::{X509StoreContext, X509StoreContextRef};
+use crate::x509::{X509StoreContext, X509StoreContextRef, X509VerifyResult};
 
 /// The closure a verification calls: told whether OpenSSL's own checks
 /// passed for the certificate the context is at, it answers whether the
@@ -73,9 +73,10 @@ fn kept(ssl: &SslRef) -> Option<VerifyCallback> {
     ssl.ex_data(verify_callback_index().ok()?).cloned()
 }
 
-/// The panic the verification of `ssl`, its choice of a protocol, its
-/// reading of a client's hello or QUIC's pre-shared key's callbacks raised,
-/// taken, if one raised one.
+/// The panic the verification of `ssl`, a callback of its context's --
+/// its verification of the peer, its choice of a protocol, its reading of
+/// a client's hello -- or QUIC's pre-shared key's callbacks raised, taken,
+/// if one raised one.
 pub(super) fn take_panic(ssl: &SslRef) -> Option<Box<dyn Any + Send>> {
     kept(ssl)
         .and_then(|verifier| verifier.take_panic())
@@ -117,6 +118,84 @@ pub(super) extern "C" fn verify(preverify_ok: c_int, context: *mut ffi::X509_STO
     }
 }
 
+/// The closure a context's verification of its peers calls in place of
+/// OpenSSL's: handed the store context the handshake prepared -- the
+/// peer's own certificate ([`X509StoreContextRef::certificate`]) and the
+/// others it sent, none of them verified -- it answers whether the peer is
+/// accepted.
+type CertVerify = dyn Fn(&mut X509StoreContextRef) -> bool + Send + Sync;
+
+/// A context's verification of its peers in place of OpenSSL's: the
+/// closure.
+pub(super) struct CertVerifier {
+    /// The closure.
+    verify: Box<CertVerify>,
+}
+
+impl CertVerifier {
+    /// The verification by `verify`.
+    pub(super) fn new(
+        verify: impl Fn(&mut X509StoreContextRef) -> bool + Send + Sync + 'static,
+    ) -> CertVerifier {
+        CertVerifier {
+            verify: Box::new(verify),
+        }
+    }
+}
+
+/// The certificate verification callback of a context (the function
+/// `SSL_CTX_set_cert_verify_callback` takes), called by a handshake in
+/// place of `X509_verify_cert`: the kept closure's answer, 1 to accept the
+/// peer and 0 to refuse it; 0 where the context keeps no closure, and
+/// where the closure panicked, its panic kept in the session. A refusal is
+/// written into the store context's result as the application's
+/// ([`X509VerifyResult::APPLICATION_VERIFICATION`]), which the session's
+/// verify result then says; an acceptance leaves the result as the
+/// handshake prepared it, `X509_V_OK`. The answer is never negative,
+/// which OpenSSL would take as a verification to retry later.
+pub(super) extern "C" fn verify_certificates(
+    context: *mut ffi::X509_STORE_CTX,
+    argument: *mut c_void,
+) -> c_int {
+    // SAFETY: OS-3, OS-8: OpenSSL calls the callback with the live store
+    // context of the handshake's verification, which nothing else uses
+    // while the callback runs.
+    let context = unsafe { X509StoreContextRef::from_ptr_mut(context) };
+    // SAFETY: OS-8: the argument is null or the verifier the context's
+    // extra data keeps for as long as the context lives, which is through
+    // every handshake of its sessions.
+    let verifier = unsafe { argument.cast::<CertVerifier>().as_ref() };
+    let accepted = verifier.is_some_and(|verifier| {
+        match catch_unwind(AssertUnwindSafe(|| (verifier.verify)(context))) {
+            Ok(accepted) => accepted,
+            Err(panic) => {
+                if let Some(ssl) = session(context) {
+                    keep_panic(ssl, panic);
+                }
+                false
+            }
+        }
+    });
+    if !accepted {
+        context.set_error(X509VerifyResult::APPLICATION_VERIFICATION);
+    }
+    c_int::from(accepted)
+}
+
+/// The session whose handshake the store context `context` verifies for:
+/// the one libssl put in the context's extra data before it called the
+/// verification, `None` where there is none.
+fn session(context: &mut X509StoreContextRef) -> Option<&mut SslRef> {
+    let ssl = context
+        .ex_data(X509StoreContext::ssl_index().ok()?)?
+        .as_ptr();
+    // SAFETY: OS-3, OS-8: the session whose handshake is under way, live
+    // through it; libssl does nothing else with it while the callback
+    // runs, and the shared borrow it was read through has ended: it is
+    // borrowed mutably with the context, as the context's own.
+    Some(unsafe { SslRef::from_ptr_mut(ssl) })
+}
+
 /// The closure a server's choice of a protocol by ALPN calls: handed the
 /// session and the list the client offered, it answers one of the list's
 /// protocols, or why it chose none.
@@ -142,9 +221,10 @@ impl Selector {
     }
 }
 
-/// The panic a callback of a session raised -- its choice of a protocol,
-/// its reading of a client's hello, QUIC's pre-shared key's -- kept in the
-/// session until the call into OpenSSL returns and resumes it (OS-8).
+/// The panic a callback of a session raised -- its verification of the
+/// peer in place of OpenSSL's, its choice of a protocol, its reading of a
+/// client's hello, QUIC's pre-shared key's -- kept in the session until
+/// the call into OpenSSL returns and resumes it (OS-8).
 pub(super) type CallbackPanic = Mutex<Option<Box<dyn Any + Send>>>;
 
 /// Keeps `panic`, which a callback of `ssl` raised and caught before it

@@ -28,7 +28,7 @@ use crate::raw::sys as ffi;
 use crate::ssl::{
     Error, MidHandshakeSslStream, ShutdownResult, Ssl, SslAcceptor, SslAcceptorBuilder,
     SslConnector, SslContext, SslContextBuilder, SslMethod, SslOptions, SslSessionCacheMode,
-    SslStream, SslVerifyMode, SslVersion, Unagreed, Unfinished, callbacks, new_ex_index, new_index,
+    SslStream, SslVerifyMode, SslVersion, Unagreed, Unfinished, callbacks, new_index,
 };
 use crate::x509::X509;
 use crate::x509::store::X509StoreBuilder;
@@ -867,10 +867,7 @@ mod handshake {
 }
 
 mod session {
-    use super::{
-        Arc, AtomicUsize, Index, Ordering, Ssl, SslContextBuilder, SslMethod, new_ex_index,
-        trusting,
-    };
+    use super::{Arc, AtomicUsize, Index, Ordering, Ssl, SslContextBuilder, SslMethod, trusting};
 
     /// A value that counts its drops.
     struct Counted(Arc<AtomicUsize>);
@@ -885,7 +882,7 @@ mod session {
     #[test]
     fn a_slot_s_value_is_replaced_in_place_and_freed_with_its_session() {
         let drops = Arc::new(AtomicUsize::new(0));
-        let index = new_ex_index::<Counted>().expect("an index");
+        let index = Ssl::new_ex_index::<Counted>().expect("an index");
         let mut session = Ssl::new(&trusting().build()).expect("a session");
         assert!(session.ex_data(index).is_none(), "empty at first");
         session
@@ -2401,5 +2398,310 @@ mod start {
             offered_by_control.contains(&COMPRESS_CERTIFICATE),
             "the control: {offered_by_control:?}"
         );
+    }
+}
+
+mod certificate_verification {
+    use super::{
+        Arc, AssertUnwindSafe, AtomicUsize, ForeignType, Ordering, Ssl, SslContext,
+        SslContextBuilder, SslMethod, SslVerifyMode, callbacks, catch_unwind, certificate, ffi,
+        greeting, midway, presenting, trusting,
+    };
+    use crate::asn1::Asn1Time;
+    use crate::ec::EcGroup;
+    use crate::hash::MessageDigest;
+    use crate::nid::Nid;
+    use crate::pkey::{PKey, Private};
+    use crate::stack::Stack;
+    use crate::x509::extension::BasicConstraints;
+    use crate::x509::store::X509StoreBuilder;
+    use crate::x509::{
+        X509, X509NameBuilder, X509Ref, X509StoreContext, X509StoreContextRef, X509VerifyResult,
+    };
+
+    /// How many certificates a peer presents above its own in
+    /// [`a_hundred_issuers_above_the_peer_s_own_are_never_looked_at`]: as
+    /// many as OpenSSL's default depth lets a chain hold.
+    const ISSUERS: usize = 100;
+
+    /// A key of P-256.
+    fn p256() -> PKey<Private> {
+        let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
+        PKey::generate_ec(&group).expect("a key")
+    }
+
+    /// A certificate of `key` named `name`, valid for a day from now, an
+    /// authority's: signed by `issuer`'s key and naming its certificate,
+    /// by its own key where there is none.
+    fn issued(name: &str, key: &PKey<Private>, issuer: Option<(&X509, &PKey<Private>)>) -> X509 {
+        let mut subject = X509NameBuilder::new().expect("a name");
+        subject
+            .append_entry_by_nid(Nid::COMMONNAME, name)
+            .expect("its common name");
+        let subject = subject.build().expect("the name");
+        let mut certificate = X509::builder().expect("a certificate");
+        certificate.set_version(2).expect("version 3");
+        certificate.set_subject_name(&subject).expect("its name");
+        let (named, signer) =
+            issuer.map_or((&*subject, key), |(by, signer)| (by.subject_name(), signer));
+        certificate.set_issuer_name(named).expect("its issuer");
+        certificate.set_pubkey(key).expect("its key");
+        let made = Asn1Time::days_from_now(0).expect("now");
+        let ends = Asn1Time::days_from_now(1).expect("tomorrow");
+        certificate.set_not_before(&made).expect("from now");
+        certificate.set_not_after(&ends).expect("until tomorrow");
+        let authority = BasicConstraints::new().critical().ca().build();
+        certificate
+            .append_extension(authority.expect("an authority's"))
+            .expect("added");
+        certificate
+            .sign(signer, MessageDigest::sha256())
+            .expect("signed");
+        certificate.build()
+    }
+
+    /// A client's context that trusts no root and takes its peer by
+    /// `verify` alone.
+    fn verifying(
+        verify: impl Fn(&mut X509StoreContextRef) -> bool + Send + Sync + 'static,
+    ) -> SslContextBuilder {
+        let mut context = SslContextBuilder::new(SslMethod::tls_client()).expect("a context");
+        context.set_verify(SslVerifyMode::PEER);
+        context.set_cert_verify_callback(verify);
+        context
+    }
+
+    /// A session of `context` and the count of the calls OpenSSL's own
+    /// verification makes to its callback: one for each certificate of the
+    /// chain it verifies at the least, every one accepted, so that a chain
+    /// it verifies is walked whole.
+    fn counted(context: &SslContext) -> (Ssl, Arc<AtomicUsize>) {
+        let mut session = Ssl::new(context).expect("a session");
+        let count = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&count);
+        session.set_verify_callback(SslVerifyMode::PEER, move |_, _| {
+            seen.fetch_add(1, Ordering::SeqCst);
+            true
+        });
+        (session, count)
+    }
+
+    /// The DER of `certificate`.
+    fn der(certificate: &X509Ref) -> Vec<u8> {
+        certificate.to_der().expect("its DER")
+    }
+
+    /// Verifies: REQ-CRYPTO-282. Technique: partition. Oracle: specification.
+    ///
+    /// A context's verification replaces OpenSSL's whole verification of
+    /// the peer's chain (`SSL_CTX_set_cert_verify_callback(3)`): it is
+    /// handed the peer's own certificate before anything is verified, its
+    /// answer alone decides -- over a root trusted and one untrusted -- and
+    /// OpenSSL's own never runs, which the session's own verification
+    /// callback, never called, shows.
+    #[test]
+    fn the_context_s_verification_alone_decides_over_the_peer() {
+        let (socket, server) = greeting(presenting().build());
+        let mut refusing = trusting();
+        refusing.set_cert_verify_callback(|_| false);
+        let refused = Ssl::new(&refusing.build())
+            .expect("a session")
+            .connect(socket)
+            .expect_err("refused though its root is trusted");
+        let (_, midway) = midway(refused).expect("the session, failed");
+        assert_eq!(
+            midway.ssl().verify_result(),
+            X509VerifyResult::APPLICATION_VERIFICATION
+        );
+        assert_eq!(
+            X509VerifyResult::APPLICATION_VERIFICATION.error_string(),
+            "application verification failure"
+        );
+        assert!(server.join().expect("the server").is_err());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let shown = Arc::clone(&asked);
+        let own = der(&certificate());
+        let accepting = verifying(move |context| {
+            shown.fetch_add(1, Ordering::SeqCst);
+            // The peer's own, and nothing of the chain walked yet.
+            context.certificate().map(der).as_ref() == Some(&own)
+                && context.current_cert().is_none()
+                && context.error() == X509VerifyResult::OK
+        });
+        let (socket, server) = greeting(presenting().build());
+        let (session, verified) = counted(&accepting.build());
+        let stream = session
+            .connect(socket)
+            .expect("accepted though no root is trusted");
+        assert_eq!(stream.ssl().verify_result(), X509VerifyResult::OK);
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "asked once");
+        assert_eq!(verified.load(Ordering::SeqCst), 0, "OpenSSL verified none");
+        drop(stream);
+        drop(server);
+    }
+
+    /// Verifies: REQ-CRYPTO-282. Technique: boundary. Oracle: observation.
+    ///
+    /// A peer is taken by its own certificate however many it sends above
+    /// it, none of which is verified (CVE-2026-120664): a hundred issuers,
+    /// OpenSSL's default depth, each signing the one below. The twin, the
+    /// same chain asked of OpenSSL's own verification, shows that the
+    /// session's own verification callback counts every certificate
+    /// OpenSSL verifies.
+    #[test]
+    fn a_hundred_issuers_above_the_peer_s_own_are_never_looked_at() {
+        let mut keys: Vec<PKey<Private>> = (0..=ISSUERS).map(|_| p256()).collect();
+        let mut chain: Vec<X509> = Vec::with_capacity(ISSUERS + 1);
+        chain.push(issued("top", &keys[ISSUERS], None));
+        for depth in (0..ISSUERS).rev() {
+            let above = chain.last().expect("the one above");
+            let made = issued(
+                &format!("depth {depth}"),
+                &keys[depth],
+                Some((above, &keys[depth + 1])),
+            );
+            chain.push(made);
+        }
+        let leaf = chain.pop().expect("the peer's own");
+        let key = keys.swap_remove(0);
+        let own = der(&leaf);
+        let peer = || {
+            let mut context = SslContextBuilder::new(SslMethod::tls_server()).expect("a context");
+            context.set_certificate(&leaf).expect("its certificate");
+            context.set_private_key(&key).expect("its key");
+            for issuer in chain.iter().rev() {
+                context
+                    .add_extra_chain_cert(issuer.clone())
+                    .expect("an issuer");
+            }
+            greeting(context.build())
+        };
+        let asked = Arc::new(AtomicUsize::new(0));
+        let shown = Arc::clone(&asked);
+        let taken = verifying(move |context| {
+            shown.fetch_add(1, Ordering::SeqCst);
+            context.certificate().map(der).as_ref() == Some(&own)
+        })
+        .build();
+        let (socket, served) = peer();
+        let (session, verified) = counted(&taken);
+        assert!(session.connect(socket).is_ok(), "taken by its own");
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "asked once");
+        assert_eq!(verified.load(Ordering::SeqCst), 0, "no issuer verified");
+        drop(served);
+        // The twin: OpenSSL's own verification walks the chain.
+        let mut walking = SslContextBuilder::new(SslMethod::tls_client()).expect("a context");
+        walking.set_verify(SslVerifyMode::PEER);
+        let (socket, served) = peer();
+        let (session, verified) = counted(&walking.build());
+        assert!(
+            session.connect(socket).is_ok(),
+            "every certificate accepted"
+        );
+        let walked = verified.load(Ordering::SeqCst);
+        assert!(walked > ISSUERS, "{walked} calls");
+        drop(served);
+    }
+
+    /// Verifies: REQ-CRYPTO-82. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A panic of a context's verification refuses the peer and is resumed
+    /// in the caller once the handshake has returned.
+    #[test]
+    fn a_panic_of_the_context_s_verification_refuses_and_resumes_in_the_caller() {
+        let (socket, server) = greeting(presenting().build());
+        let mut context = trusting();
+        context.set_cert_verify_callback(|_| panic!("the verification panics"));
+        let session = Ssl::new(&context.build()).expect("a session");
+        let caught = catch_unwind(AssertUnwindSafe(move || session.connect(socket).is_ok()));
+        let panic = caught.expect_err("the panic resumed");
+        assert_eq!(
+            panic.downcast_ref::<&str>(),
+            Some(&"the verification panics")
+        );
+        assert!(
+            server.join().expect("the server").is_err(),
+            "the peer was refused"
+        );
+    }
+
+    /// Verifies: REQ-CRYPTO-82. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A verification asked outside a handshake -- no session in the store
+    /// context to keep a panic in -- refuses, its panic caught and ended
+    /// there, never unwound into the caller of the C function.
+    #[test]
+    fn a_verification_asked_outside_a_handshake_refuses_and_its_panic_ends_there() {
+        let verifier = callbacks::CertVerifier::new(|_| panic!("asked outside a handshake"));
+        let store = X509StoreBuilder::new().expect("a store").build();
+        let chain = Stack::new().expect("an empty chain");
+        let mut context = X509StoreContext::new().expect("a context");
+        let (answer, result) = context
+            .init(&store, &certificate(), &chain, |context| {
+                // No session is in the context's extra data: the panic has
+                // no session to be kept in until a handshake resumes it.
+                let argument = std::ptr::from_ref(&verifier).cast_mut().cast();
+                let answer = callbacks::verify_certificates(context.as_ptr(), argument);
+                Ok((answer, context.error()))
+            })
+            .expect("prepared");
+        assert_eq!(answer, 0, "refused");
+        assert_eq!(result, X509VerifyResult::APPLICATION_VERIFICATION);
+    }
+
+    /// Verifies: REQ-CRYPTO-282. Technique: partition. Oracle: specification.
+    ///
+    /// A context whose verification OpenSSL did not keep -- the callback's
+    /// argument null -- refuses every peer, a trusted one too: a
+    /// verification asked for and not made is a refusal.
+    #[test]
+    fn a_context_whose_verification_was_not_kept_refuses_every_peer() {
+        let (socket, server) = greeting(presenting().build());
+        let context = trusting().build();
+        // SAFETY: OS-3, OS-8: the context is live and ours, the callback the
+        // crate's; no verifier is its argument, which is what is tested.
+        unsafe {
+            ffi::SSL_CTX_set_cert_verify_callback(
+                context.as_ptr(),
+                Some(callbacks::verify_certificates),
+                std::ptr::null_mut(),
+            );
+        }
+        let refused = Ssl::new(&context)
+            .expect("a session")
+            .connect(socket)
+            .expect_err("refused though its root is trusted");
+        let (_, midway) = midway(refused).expect("the session, failed");
+        assert_eq!(
+            midway.ssl().verify_result(),
+            X509VerifyResult::APPLICATION_VERIFICATION
+        );
+        assert!(server.join().expect("the server").is_err());
+    }
+
+    /// Verifies: REQ-CRYPTO-282. Technique: partition. Oracle: specification.
+    ///
+    /// A verification set again replaces the one before, which is freed
+    /// and never asked again.
+    #[test]
+    fn a_verification_set_again_replaces_the_one_before_which_is_freed() {
+        let first = Arc::new(AtomicUsize::new(0));
+        let kept = Arc::clone(&first);
+        let mut context = verifying(move |_| {
+            kept.fetch_add(1, Ordering::SeqCst);
+            false
+        });
+        assert_eq!(Arc::strong_count(&first), 2);
+        context.set_cert_verify_callback(|context| context.certificate().is_some());
+        assert_eq!(Arc::strong_count(&first), 1, "the first freed");
+        let (socket, server) = greeting(presenting().build());
+        assert!(
+            Ssl::new(&context.build())
+                .expect("a session")
+                .connect(socket)
+                .is_ok()
+        );
+        assert_eq!(first.load(Ordering::SeqCst), 0, "the first never asked");
+        drop(server);
     }
 }
