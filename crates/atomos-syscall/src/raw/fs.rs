@@ -425,6 +425,34 @@ pub(crate) fn ioctl_setflags(file: BorrowedFd<'_>, flags: u32) -> Result<(), Err
         .map(drop)
 }
 
+/// `ioctl(VT_ACTIVATE)`: the virtual console `number` brought to the
+/// front, asked of a console. The attacker's, for
+/// crates/atomos-testkit/tests/console_race.rs alone (ci/owners.tsv).
+pub(crate) fn ioctl_vt_activate(
+    console: BorrowedFd<'_>,
+    number: libc::c_ulong,
+) -> Result<(), Errno> {
+    /// `VT_ACTIVATE` of `linux/vt.h`, which the `libc` crate does not name.
+    const VT_ACTIVATE: libc::Ioctl = 0x5606;
+    // SAFETY: SC-2; SC-7 -- `VT_ACTIVATE` is defined with the console's
+    // number as its argument: an integer, which the kernel reads as a
+    // value, never as an address, so there is no pointer it writes through
+    // (SC-16; the coordinator's ruling D-20261227-1526-33).
+    checked(unsafe { libc::ioctl(console.as_raw_fd(), VT_ACTIVATE, number) }).map(drop)
+}
+
+/// `ioctl(TIOCNOTTY)`: the caller's controlling terminal given up, asked
+/// of a terminal. The attacker's, for
+/// crates/atomos-testkit/tests/console_race.rs alone (ci/owners.tsv).
+pub(crate) fn ioctl_tiocnotty(terminal: BorrowedFd<'_>) -> Result<(), Errno> {
+    /// `TIOCNOTTY` of `asm-generic/ioctls.h`.
+    const TIOCNOTTY: libc::Ioctl = libc::TIOCNOTTY;
+    // SAFETY: SC-2; SC-7 -- `TIOCNOTTY` is defined with no argument: the
+    // kernel reads none, so there is no pointer it writes through (SC-16;
+    // the coordinator's ruling D-20261227-1526-33).
+    checked(unsafe { libc::ioctl(terminal.as_raw_fd(), TIOCNOTTY) }).map(drop)
+}
+
 /// `memfd_create(2)`.
 pub(crate) fn memfd_create(name: &CStr, flags: u32) -> Result<OwnedFd, Errno> {
     // SAFETY: SC-1, SC-5.
