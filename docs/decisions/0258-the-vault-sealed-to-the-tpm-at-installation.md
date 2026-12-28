@@ -18,7 +18,10 @@ is spent on the boot path ([below](#amendment-of-2026-12-23-the-unlock-key-seale
 **amended 2026-12-24 (D-20261224-0120, devicekey)**: K is the device's own,
 made at random as it is installed; every key a device's data is encrypted
 with is derived from it, the vault's master key wrapped under it beside the
-seal and K escrowed to the project's recovery key ([below](#amended-2026-12-24-d-20261224-0120-a-key-of-the-devices-own))
+seal and K escrowed to the project's recovery key ([below](#amended-2026-12-24-d-20261224-0120-a-key-of-the-devices-own));
+**amended 2026-12-27 (devicekeypassphrase)**: K is the device's own where a
+passphrase opens the vault too, wrapped on every ESP under a key of the
+image's unlock key, which opens that wrap alone ([below](#amended-2026-12-27-devicekeypassphrase-the-devices-own-key-on-every-way))
 · **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
 [0065](0065-the-signed-pcr-policy.md) (the signed PCR policy),
 [0098](0098-versions-pushed-without-a-management-server.md) (versions pushed
@@ -470,7 +473,8 @@ conflict -- it is reported to the owner through the coordinator. The `passphrase
   on a computer, by construction. A virtual machine's disk is held by the
   warning alone -- the acceptance tests write each with `atomos installer
   write` and boot it with the stand-in for Setup. Both go when Setup
-  lands.
+  lands. (Amended 2026-12-27, below: a virtual machine's disk is refused
+  too, without exception.)
 - A machine with SSH and a pool keeps its host key in the vault (Q-128) on
   every way now, so a machine the TPM opens that sealed its host key to the
   TPM gets one new host key once (no compatibility before 1.0).
@@ -531,10 +535,11 @@ the early unit each opening it in their own process stand as it has them.
   amended to say so; the fuzz finding of archreview-r10 (R10-16: an unsealed header whose Argon2id cost anyone
   holding the disk chose) has no surface left.
 - **Argon2id stays where a passphrase is handed or typed**: the
-  hypervisor's credential and a person's passphrase, until 05-tpmalone takes
-  those ways away, are derived once per start -- by the early unit where the
-  first pool is encrypted, which gives the keyring the unlock key on both
-  ways, the hypervisor's as the passphrase's -- and the administrators'
+  hypervisor's credential and a person's passphrase are derived once per
+  start -- by the early unit where the first pool is encrypted, which gives
+  the keyring the device's key the passphrase reaches on both ways, the
+  hypervisor's as the passphrase's (amended 2026-12-27, below) -- and the
+  administrators'
   keys and a PIN keep theirs (decision 0001). A handed unlock key that does
   not open the vault is passed over, said, for the way's own means: the
   hypervisor's credential read again, or the passphrase asked again.
@@ -639,10 +644,11 @@ the passphrase's K, and the limit said openly there.
   still opens on its TPM at any start the image's signature admits, as the
   seal is bound to the TPM's storage key and the signed moment, not to the
   installation; binding it to one (an NV counter in the policy) is for
-  Setup's own sealing (M8.30). The image's key derives K on the passphrase's
-  and the hypervisor's ways, and `atomos test`'s copy of the vault (Q-170)
-  is sealed under a passphrase of the run's, so a test machine of those ways
-  keys its pools anew at every run, as its early key already was.
+  Setup's own sealing (M8.30). `atomos test`'s copy of the vault (Q-170) is
+  sealed under a passphrase of the run's, and its stand-in installs every
+  machine anew at every run on every way (amended 2026-12-27, below), so a
+  test machine keys its pools anew at every run, as its early key already
+  was.
 - **Backups.** A backup is a raw send under the pool's key, which is now
   the installation's own: until the escrow of every key is built (M10.16,
   47-keyescrow, ordered directly after this block), a backup opens on the
@@ -650,14 +656,86 @@ the passphrase's K, and the limit said openly there.
   its disk; every command says so of a TPM machine a hub backs up
   (`unbuilt-key-escrow`, operational), and the backup's page says a
   reinstall does not open earlier backups yet (Q1 of the review).
-- **The passphrase's and the hypervisor's ways keep the image's K** until
-  05-tpmalone takes them away (Q2 of the review): their K is the
-  passphrase's, and two devices of one image share it. D-20261224-0120 is
-  met where the TPM opens the vault.
+- **The passphrase's and the hypervisor's ways** (Q2 of the review): struck
+  2026-12-27 by the amendment below -- K is the device's own on them too,
+  and D-20261224-0120 is met on every way the vault opens at boot.
 - **Two installations share no key**: a test installs one image twice on
   two software TPMs and holds that the two Ks, their fingerprints, their
   pool keys and early keys differ and that neither K opens the other's
   wrap.
+
+## Amended 2026-12-27 (devicekeypassphrase): the device's own key on every way
+
+The coordinator, on the block devicekeypassphrase (D-20261224-0120, the
+owner's: two devices of one image never share K, the early key or a pool's
+key): what Q2 of the review of 2026-12-24 left the image's -- K on the
+passphrase's and the hypervisor's ways -- is the device's own as well. Of
+the amendment of 2026-12-24 above it supersedes Q2's bullet, and of the
+amendment of 2026-12-23 that the passphrase's ways give the keyring the
+image's unlock key.
+
+- **One K per device on every way.** The installation makes K as the TPM's
+  way makes it (`atomos_tpm::device::begin`, `UnlockKey::combined`) and
+  writes the escrow and the master wrap as there. In place of the seal it
+  writes, last and only on the ESPs whose escrow and master wrap are whole,
+  **the key wrap**: K under AES-256-GCM-SIV with a key HKDF-SHA256 of the
+  image's unlock key under the label `atomos device key wrapping`, bound to
+  its first line `atomos device unlock key` (`atomos_vault::KeyWrap`),
+  written as `EFI/atomos/vault/unlock` beside the master wrap. Its reader is
+  strict and bounded, as the master wrap's: two lines, the name and the
+  base64 of the 60-byte seal, nothing else (a fuzz target reads it).
+- **One Argon2id, then the device's key.** A passphrase -- typed, or the
+  hypervisor's credential -- is derived once at the header's cost and salt
+  to the image's unlock key, which opens the key wrap and nothing else. The
+  key wrap gives K; K opens the master wrap beside it, and the early key,
+  the device vault's key and every pool's are derived from K
+  (`Vault::open_on_device_by_passphrase`). The early unit derives it and
+  hands the keyring K, as before it handed the image's key. A passphrase
+  that opens no key wrap is wrong and asked again, as before; where it is
+  the image's -- it opens the image's vault -- and still no key wrap on the
+  boot set opens to a K its master wrap opens with, the device is not
+  installed whole: said as such (`Error::DeviceKey`, a cause the finding
+  `vault-not-opened` names), and recovered by installing it again or from
+  the escrow. Where key wraps are there and none opens with the image's
+  key, two causes look alike, as a key wrap opens only with the key it was
+  made under and a changed one with none: the vault made anew since the
+  device was installed -- another salt, so another image's key --, which
+  the version before opens, or key wraps that were changed, which the
+  device is installed again or its key recovered from the escrow for. Both
+  are said, each with its way back (`KeyWrapsUnopened`), and never the
+  version before alone, which is no way back from a changed wrap (the
+  review of 2026-12-28). That check is the one use of the image's key past
+  the key wrap, and only on the way to those refusals.
+- **What it costs.** Nothing on the start's path but two AES-256-GCM-SIV
+  openings of 32 bytes each and three HKDFs: the one Argon2id stays the
+  start's work. Measured: [measurement
+  0475](../measurements/0475-the-passphrase-s-way-with-the-device-s-own-key.md),
+  the median of 11 rounds 288.6 ms before and 287.1 ms after.
+- **The limit, said openly.** Whoever holds the image's passphrase and the
+  disk reaches K through the key wrap; that is the passphrase's way itself,
+  and what 05-tpmalone removes with it (roadmap M20.4): the key wrap lives as
+  long as a passphrase opens the vault at boot. The escrow stays the one way
+  back without either.
+- **Installed by the stand-in alone.** No installer of the product makes K
+  yet on any way (M8.30, 05-setupbundle, 06-setupseals): atomos Setup,
+  `atomos install` and `atomos installer` -- a medium, and the disk of a
+  virtual machine (archreview-r91) -- refuse every machine whose vault opens at boot, the passphrase's and the
+  hypervisor's ways now as the TPM's, in one check's words, and put the
+  image's key, which every device of the image shares, on no device in its
+  place (`unbuilt-tpm-staging`, REQ-VAULT-347; the coordinator's ruling of
+  2026-12-27). No build records a test image, so the installer reaches
+  none, and the refusal has no exception (the coordinator's ruling of
+  2026-12-28): the acceptance tests lay such a virtual machine's disk
+  around its test image themselves, by the one layout `atomos test` and the
+  installer lay every disk by, and hold the installer to its refusal
+  first. The build says it, as `unbuilt-tpm-staging`, on all three ways
+  (the coordinator's ruling of 2026-12-28, on the review of
+  devicekeypassphrase): one part and one entry, held until acknowledged on
+  the TPM's way, where a machine installed otherwise would stop at every
+  start, and said without holding on the passphrase's and the hypervisor's,
+  where no installer takes the machine; 06-setupseals ends both at once. `atomos-test-setup` installs each way for the
+  tests, a passphrase's machine without the reboot the TPM's seal needs, as
+  the key wrap is bound to no start.
 
 ## Open
 

@@ -84,7 +84,7 @@ pub const JOURNAL_SEALING: Part = Part {
 };
 
 /// The escrow of the keys a backed-up machine's backups open with, where
-/// its TPM opens its vault, which nothing carries with them until the
+/// its vault opens at boot, which nothing carries with them until the
 /// escrow of every key is built (M10.16). It stands by the owner's grant,
 /// Q-719 (D-20261227-2253-13).
 pub const KEY_ESCROW: Part = Part {
@@ -183,6 +183,10 @@ pub struct Unbuilt {
     /// The field and the line it is said at, where it is one of the
     /// project's file -- acknowledged there once, for every machine.
     pub at: Option<(&'static str, crate::error::Location)>,
+    /// Whether a held part is said alone here, holding nothing
+    /// ([`Warning::said_alone`]): `unbuilt-tpm-staging` where a passphrase
+    /// or the hypervisor opens the vault. False for every other.
+    pub said_alone: bool,
 }
 
 impl Unbuilt {
@@ -194,7 +198,9 @@ impl Unbuilt {
         // nothing builds -- its facts, whatever the image has instead; what
         // the run met is acknowledged for nothing.
         let entry = self.part.entry;
-        let warning = if entry.kind == atomos_catalogue::Kind::Held {
+        let warning = if self.said_alone {
+            Warning::said_alone(entry, text)
+        } else if entry.kind == atomos_catalogue::Kind::Held {
             Warning::held(entry, self.about, text)
         } else {
             Warning::new(entry, text)
@@ -225,6 +231,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
         out.push(Unbuilt {
             at: None,
             part: &NETWORK_SOCKETS,
+            said_alone: false,
             about: "networks",
             instead: if config.is_persistent() {
                 "a network without `socket:` does not come up: which socket it is on is the \
@@ -237,20 +244,16 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
             },
         });
     }
-    // A vault its TPM opens is sealed to it by atomos Setup alone, as Setup
-    // installs the machine (decision 0258): installed any other way, it
-    // finds no seal and stops at every start.
-    if config.tpm_opens_the_vault() {
-        out.push(Unbuilt {
-            at: None,
-            part: &TPM_STAGING,
-            about: "vault: unlock: tpm",
-            instead: "atomos Setup alone seals the vault's unlock key to the machine's TPM as it \
-                      installs it (decision 0258), and does not seal yet (M8.30) -- until then \
-                      `atomos install`, an installer medium and Setup itself refuse the machine, \
-                      which installed would find no seal and stop at every start, and \
-                      `atomos test` stands in for Setup",
-        });
+    // A vault that opens at boot opens with the device's own key, which
+    // atomos Setup alone makes as it installs the machine (decision 0258,
+    // D-20261224-0120) and does not make yet: every installer refuses the
+    // machine, by this part's name. Held where the TPM opens it -- installed
+    // any other way it would stop at every start --, said alone where a
+    // passphrase or the hypervisor opens it (the coordinator's ruling of
+    // 2026-12-28): 06-setupseals ends both at once, and a hundred
+    // acknowledgements would only be taken back.
+    if let Some(vault) = config.vault_opened_at_boot() {
+        out.push(staging(vault.value.unlock.value));
     }
     out.extend(receiver(config));
     out.extend(journal_seal(config));
@@ -261,6 +264,50 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     out.extend(encrypted_home(config));
     out.extend(observation(config));
     out
+}
+
+/// `unbuilt-tpm-staging` for a vault that `way` opens at boot: what does
+/// not work yet on that way, and why it holds the build on the TPM's way
+/// alone ([`derive`]).
+fn staging(way: crate::schema::vault::Unlock) -> Unbuilt {
+    use crate::schema::vault::Unlock;
+    let (about, instead) = match way {
+        Unlock::Tpm => (
+            "vault: unlock: tpm",
+            "atomos Setup alone makes the device's own key and seals it to the machine's TPM as \
+             it installs it (decision 0258), and does not yet (06-setupseals, roadmap M8.30) -- \
+             until then `atomos install`, an installer medium, `atomos installer write` and \
+             Setup itself refuse the machine, which installed any other way would find no seal \
+             and stop at every start, so the build holds until it is acknowledged; `atomos \
+             test` stands in for Setup",
+        ),
+        Unlock::Passphrase => (
+            "vault: unlock: passphrase",
+            "atomos Setup alone makes the device's own key and wraps it under the key the \
+             passphrase gives as it installs the machine (decision 0258, D-20261224-0120), and \
+             does not yet (05-setupbundle, 06-setupseals) -- until then `atomos install`, an \
+             installer medium and Setup itself refuse the machine, and `atomos test` stands in \
+             for Setup. Said, and not held as on the TPM's way: no installer takes the machine, \
+             so nothing stops at a start, and 06-setupseals ends this and the TPM's at once",
+        ),
+        Unlock::Hypervisor => (
+            "vault: unlock: hypervisor",
+            "atomos Setup alone makes the device's own key and wraps it under the key the \
+             passphrase the hypervisor hands gives as it installs the virtual machine \
+             (decision 0258, D-20261224-0120), and does not yet (05-setupbundle, \
+             06-setupseals) -- until then `atomos install`, `atomos installer write` of its \
+             disk and Setup itself refuse the machine, and `atomos test` stands in for Setup. \
+             Said, and not held as on the TPM's way: no installer takes the machine, so \
+             nothing stops at a start, and 06-setupseals ends this and the TPM's at once",
+        ),
+    };
+    Unbuilt {
+        at: None,
+        part: &TPM_STAGING,
+        about,
+        instead,
+        said_alone: way != Unlock::Tpm,
+    }
 }
 
 /// A person's home a dataset of an encrypted pool holds (roadmap M6.39):
@@ -279,6 +326,7 @@ fn encrypted_home(config: &Config) -> Option<Unbuilt> {
             crate::schema::at(&dataset.path),
         )),
         part: &ENCRYPTED_HOME,
+        said_alone: false,
         about: "a person's home on a dataset of an encrypted pool",
         instead: "the dataset is mounted once the vault gives the pool its key, after the \
                   start's rules gave each home to its person, and nothing gives the home to \
@@ -297,6 +345,7 @@ pub fn journal_seal(config: &Config) -> Option<Unbuilt> {
     config.journal_pool().map(|_| Unbuilt {
         at: None,
         part: &JOURNAL_SEALING,
+        said_alone: false,
         about: "the journal's seal",
         instead: if config.ships_its_journal() {
             SHIPPED
@@ -306,23 +355,24 @@ pub fn journal_seal(config: &Config) -> Option<Unbuilt> {
     })
 }
 
-/// The escrow of a backed-up machine's keys, where its TPM opens its vault:
-/// its pools' keys are derived from its installation's own key
-/// (D-20261224-0120), and nothing carries them with its backups until the
-/// escrow of every key is built (roadmap M10.16) -- as every command says it,
-/// so that a backup is never taken for one a new installation opens. None
-/// where no hub backs the machine up -- a hub's own data never goes to
-/// itself -- or where it opens its vault another way, whose keys are the
-/// image's until it is sealed too (D-20261224-0120, Q2 of devicekey).
+/// The escrow of a backed-up machine's keys, where its vault opens at boot
+/// -- by its TPM, or by a passphrase: its pools' keys are derived from its
+/// installation's own key on every way (D-20261224-0120), and nothing
+/// carries them with its backups until the escrow of every key is built
+/// (roadmap M10.16) -- as every command says it, so that a backup is never
+/// taken for one a new installation opens. None where no hub backs the
+/// machine up -- a hub's own data never goes to itself -- or where it has
+/// no vault, whose pools no key of it opens.
 #[must_use]
 pub fn key_escrow(config: &Config) -> Option<Unbuilt> {
     let backed_up = config
         .backup
         .as_ref()
         .is_some_and(|backup| backup.to.is_some());
-    (config.tpm_opens_the_vault() && backed_up).then_some(Unbuilt {
+    (config.vault.is_some() && backed_up).then_some(Unbuilt {
         at: None,
         part: &KEY_ESCROW,
+        said_alone: false,
         about: "the escrow of the keys a backup opens with",
         instead: if config.recovery.is_some() {
             ESCROWED_ON_ITS_DISK
@@ -381,6 +431,7 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
         return Some(Unbuilt {
             at: None,
             part: &RECEIVER,
+            said_alone: false,
             about: "administrators: pushed versions",
             instead: "the receiver an administrator's `atomos publish` reaches answers with the \
                       key the project made for the machine, which a vault gives it at boot, and \
@@ -392,6 +443,7 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
     (config.device_of().is_some() && config.published.is_some()).then_some(Unbuilt {
         at: None,
         part: &RECEIVER,
+        said_alone: false,
         about: "administrators: pushed versions, on a class",
         instead: "a class's devices would answer an administrator's `atomos publish` with \
                       the one key the project made for the class, which a stolen device would \
@@ -412,6 +464,7 @@ fn telemetry(config: &Config) -> Option<Unbuilt> {
     (config.telemetry.is_some() && !config.ships_its_journal()).then_some(Unbuilt {
         at: None,
         part: &TELEMETRY,
+        said_alone: false,
         about: "telemetry",
         instead: if config.device_of().is_some() {
             "a class's devices would prove who they are to the receiver with one certificate \
@@ -439,6 +492,7 @@ fn passwords(config: &Config) -> Option<Unbuilt> {
             crate::schema::at(&passwords.minimum_length),
         )),
         part: &PASSWORD_POLICY,
+        said_alone: false,
         about: "passwords",
         instead: "the minimum is held where a person's password is set or judged, and no image \
                   lays the login daemon or a way to set one yet: every account's password is \
@@ -457,6 +511,7 @@ fn roles(config: &Config) -> Option<Unbuilt> {
     Some(Unbuilt {
         at: Some(("roles.name", crate::schema::at(&first.name))),
         part: &ROLES,
+        said_alone: false,
         about: "roles",
         instead: "no Identity assigns a role to a group yet (M6.10), and no kind of thing a \
                   role permits is built -- dashboards and an application's data, metrics and \
@@ -476,6 +531,7 @@ fn observation(config: &Config) -> Option<Unbuilt> {
         .then_some(Unbuilt {
             at: None,
             part: &OBSERVATION,
+            said_alone: false,
             about: "services: metrics and dashboards",
             instead: "the observation plan they derive is checked and printed, and nothing \
                       scrapes the endpoint or provisions the dashboards: the plane's stores \

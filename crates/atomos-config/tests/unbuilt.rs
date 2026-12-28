@@ -56,38 +56,83 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
     );
 }
 
+/// Verifies: REQ-VAULT-347, REQ-CONFIG-194. Technique: decision-table.
+/// Oracle: every way a vault opens at boot -- tpm, passphrase, hypervisor --
+/// is said to wait for atomos Setup by the one part `unbuilt-tpm-staging`,
+/// in words of its own way; held, so that the build stops until it is
+/// acknowledged, on the TPM's way alone, and said holding nothing on the
+/// other two (the coordinator's ruling of 2026-12-28 on
+/// devicekeypassphrase).
 #[test]
-fn a_vault_its_tpm_opens_is_said_to_wait_for_setup_and_no_other_way_is() {
-    // Decision 0258: only atomos Setup seals the vault to the TPM, as it
-    // installs the machine, and Setup does not seal yet (M8.30) -- held, with
-    // what the machine has instead; no other way of opening is said.
-    let pool = "pools:\n  - name: data\n    disks: 1\n    \
-                encrypted: true\n    datasets:\n      - name: work\n        path: /srv/work\n";
-    let said = |unlock: &str| {
-        let config = alone(&format!("{pool}vault:\n  unlock: {unlock}\n"))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        derive(&config)
-            .into_iter()
-            .find(|part| part.about == "vault: unlock: tpm")
+fn a_vault_that_opens_at_boot_is_said_to_wait_for_setup_and_held_on_the_tpm_s_way_alone() {
+    // A virtual machine's pool is sized, its hypervisor the way's own.
+    let source = |unlock: &str| {
+        let (machine, size) = if unlock == "hypervisor" {
+            ("target: vm\n", "    capacity: 1GiB\n")
+        } else {
+            ("", "")
+        };
+        format!(
+            "{machine}pools:\n  - name: data\n    disks: 1\n{size}    encrypted: true\n    \
+             datasets:\n      - name: work\n        path: /srv/work\nvault:\n  unlock: {unlock}\n"
+        )
     };
-    let staging = said("tpm").expect("said");
-    assert_eq!(staging.part.entry.id, "unbuilt-tpm-staging");
-    assert_eq!(
-        staging.part.entry.kind,
-        atomos_catalogue::Kind::Held,
-        "it holds the build until acknowledged"
-    );
-    let warning = staging.warning().text;
-    for part in [
-        "vault: unlock: tpm is not built yet",
-        "atomos Setup alone seals",
-        "does not seal yet (M8.30)",
-        "`atomos install`, an installer medium and Setup itself refuse the machine",
-        "stop at every start",
+    let said = |unlock: &str| {
+        let config =
+            alone(&source(unlock)).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut staging = derive(&config)
+            .into_iter()
+            .filter(|part| part.part.entry.id == "unbuilt-tpm-staging");
+        let once = staging.next().expect("said");
+        assert_eq!(staging.next(), None, "once");
+        once
+    };
+    for (unlock, holds, words) in [
+        (
+            "tpm",
+            true,
+            &[
+                "atomos Setup alone makes the device's own key and seals it to the machine's TPM",
+                "`atomos installer write` and Setup itself refuse the machine",
+                "stop at every start, so the build holds until it is acknowledged",
+            ][..],
+        ),
+        (
+            "passphrase",
+            false,
+            &[
+                "wraps it under the key the passphrase gives",
+                "`atomos install`, an installer medium and Setup itself refuse the machine",
+                "Said, and not held as on the TPM's way",
+            ][..],
+        ),
+        (
+            "hypervisor",
+            false,
+            &[
+                "the passphrase the hypervisor hands",
+                "`atomos installer write` of its disk",
+                "Said, and not held as on the TPM's way",
+            ][..],
+        ),
     ] {
-        assert!(warning.contains(part), "{part:?}: {warning}");
+        let staging = said(unlock);
+        assert_eq!(staging.about, format!("vault: unlock: {unlock}"));
+        assert_eq!(staging.part.entry.kind, atomos_catalogue::Kind::Held);
+        assert_eq!(staging.said_alone, !holds, "{unlock}");
+        let warning = staging.warning();
+        assert_eq!(warning.holds(), holds, "{unlock}");
+        // Held, it is acknowledged for its facts; said alone, for nothing.
+        assert_eq!(warning.facts.is_some(), holds, "{unlock}");
+        let text = &warning.text;
+        assert!(text.starts_with(&format!("vault: unlock: {unlock} is not built yet: ")));
+        for part in words
+            .iter()
+            .chain(&["06-setupseals", "`atomos test` stands in for Setup"])
+        {
+            assert!(text.contains(part), "{unlock}: {part:?}: {text}");
+        }
     }
-    assert_eq!(said("passphrase"), None);
 }
 
 #[test]
@@ -100,12 +145,12 @@ fn a_pool_and_a_secret_are_built_however_the_vault_opens() {
                 encrypted: true\n    datasets:\n      - name: work\n        path: /srv/work\n";
     for unlock in ["tpm", "passphrase"] {
         let rest = format!("{pool}vault:\n  unlock: {unlock}\n");
-        // Nothing of the pool or the secret: only, for the TPM's, that Setup
-        // seals it (above).
+        // Nothing of the pool or the secret: only that Setup makes the
+        // device's key, on either way (above).
         let sealed: &[&str] = if unlock == "tpm" {
             &["vault: unlock: tpm"]
         } else {
-            &[]
+            &["vault: unlock: passphrase"]
         };
         // Its journal, on the pool, not tamper-evident either way: journald
         // seals nothing until atomos seals it itself (Q-439 as amended,
@@ -183,19 +228,29 @@ fn a_host_key_is_kept_however_the_vault_opens() {
         )
     };
     let virtual_machine = "target: vm\n";
-    // The network is bound to no socket, which is said either way; the
-    // pool, plain, is the machine's to create, which is built. Its journal,
+    // The network is bound to no socket, which is said either way, and the
+    // device's key waits for Setup on every way; the pool, plain, is the
+    // machine's to create, which is built. Its journal,
     // kept on the pool, is not tamper-evident either way: nothing seals it
     // until atomos's own sealer (Q-439 as amended 2026-12-22, M4.123).
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: hypervisor\n")),
-        ["networks", "the journal's seal"]
+        [
+            "networks",
+            "vault: unlock: hypervisor",
+            "the journal's seal"
+        ]
     );
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: passphrase\n")),
-        ["networks", "the journal's seal"]
+        [
+            "networks",
+            "vault: unlock: passphrase",
+            "the journal's seal"
+        ]
     );
-    // A TPM is an installation's, sealed by Setup.
+    // Every way waits for Setup to make the device's key, the TPM's held
+    // (above).
     assert_eq!(
         with("vault:\n  unlock: tpm\n"),
         ["networks", "vault: unlock: tpm", "the journal's seal"]
@@ -258,33 +313,36 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
         "{}",
         said[0].instead
     );
-    for said_nothing in [
-        "updates:\n  reachable_from: []\n".to_owned(),
-        format!("{reached}vault:\n  unlock: passphrase\n"),
-    ] {
-        assert_eq!(pushed(&said_nothing, false), Vec::new(), "{said_nothing}");
+    let unreached = "updates:\n  reachable_from: []\n";
+    assert_eq!(pushed(unreached, false), Vec::new(), "{unreached}");
+    // A vault opened at boot runs the receiver, on every way: what is said
+    // is only that atomos Setup alone makes the device's own key (decision
+    // 0258, the coordinator's ruling of 2026-12-28).
+    for way in ["passphrase", "tpm"] {
+        let opened = format!("{reached}vault:\n  unlock: {way}\n");
+        assert_eq!(
+            pushed(&opened, false)
+                .iter()
+                .map(|part| part.about)
+                .collect::<Vec<_>>(),
+            [format!("vault: unlock: {way}")],
+            "{opened}"
+        );
     }
-    // The TPM's way runs the receiver too: what it says is only that atomos
-    // Setup alone seals its vault (decision 0258).
-    let tpm = format!("{reached}vault:\n  unlock: tpm\n");
-    assert_eq!(
-        pushed(&tpm, false)
-            .iter()
-            .map(|part| part.about)
-            .collect::<Vec<_>>(),
-        ["vault: unlock: tpm"],
-        "{tpm}"
-    );
     // A class, its vault opened at boot all the same: no receiver, said
-    // with its devices' ways -- whose file `updates` is refused on.
+    // with its devices' ways -- whose file `updates` is refused on -- after
+    // the device's own key it waits for, as a machine's.
     let said = pushed("vault:\n  unlock: passphrase\n", true);
     assert_eq!(
         said.iter().map(|part| part.about).collect::<Vec<_>>(),
-        ["administrators: pushed versions, on a class"]
+        [
+            "vault: unlock: passphrase",
+            "administrators: pushed versions, on a class"
+        ]
     );
-    assert_eq!(said[0].part.entry.id, "unbuilt-receiver");
+    assert_eq!(said[1].part.entry.id, "unbuilt-receiver");
     for way in ["installer stick", "Management Server", "M18.32"] {
-        assert!(said[0].instead.contains(way), "{way}: {}", said[0].instead);
+        assert!(said[1].instead.contains(way), "{way}: {}", said[1].instead);
     }
 }
 

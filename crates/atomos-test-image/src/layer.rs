@@ -851,10 +851,11 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
 
 /// What a test's layer adds to stand in for atomos Setup
 /// ([`TestFitting::setup`], [`TestFitting::provisioning`]): its program,
-/// once, and the units of the seal and of the NV indices asked for.
+/// once, and the units of the installation and of the NV indices asked for.
 fn standing_in_for_setup(fitting: &TestFitting<'_>) -> Vec<(String, u32, Content)> {
     let program = fitting
         .setup
+        .map(|(program, _)| program)
         .or(fitting.provisioning.map(|(program, _)| program));
     let mut out: Vec<(String, u32, Content)> = program
         .map(|program| {
@@ -866,8 +867,8 @@ fn standing_in_for_setup(fitting: &TestFitting<'_>) -> Vec<(String, u32, Content
         })
         .into_iter()
         .collect();
-    if fitting.setup.is_some() {
-        out.extend(setup_parts());
+    if let Some((_, way)) = fitting.setup {
+        out.extend(setup_parts(way));
     }
     if let Some((_, installed)) = fitting.provisioning {
         out.extend(provisioning_parts(installed));
@@ -875,15 +876,16 @@ fn standing_in_for_setup(fitting: &TestFitting<'_>) -> Vec<(String, u32, Content
     out
 }
 
-/// The stand-in for atomos Setup's seal -- its unit ([`setup_stand_in`])
-/// and the link that starts it with `sysinit.target` -- beside its program:
-/// what a test's layer adds for it.
-fn setup_parts() -> Vec<(String, u32, Content)> {
+/// The stand-in for atomos Setup's installation of the device's key -- its
+/// unit for a vault that opens `way` ([`setup_stand_in`]) and the link that
+/// starts it with `sysinit.target` -- beside its program: what a test's
+/// layer adds for it.
+fn setup_parts(way: atomos_config::schema::vault::Unlock) -> Vec<(String, u32, Content)> {
     vec![
         (
             SETUP_UNIT.to_owned(),
             0o644,
-            Content::File(setup_stand_in().into_bytes()),
+            Content::File(setup_stand_in(way).into_bytes()),
         ),
         (
             "/etc/systemd/system/sysinit.target.wants/atomos-test-setup.service".to_owned(),
@@ -893,38 +895,65 @@ fn setup_parts() -> Vec<(String, u32, Content)> {
     ]
 }
 
-/// The stand-in for atomos Setup's unit ([`TestFitting::setup`]): where the
-/// ESP keeps no seal -- the first start -- its program installs the
-/// device's vault as Setup does, through `atomos-tpm`'s one way: the vault
-/// the image carries opened once with the unlock key it is handed, the
-/// device's own key made, the vault's master key wrapped under it and the
-/// key escrowed to the recovery key the image carries put beside the seal,
-/// and the key sealed last under the moment of the next start
-/// (D-20261224-0120); and the machine starts again, as Setup's installation
-/// ends:
-/// everything after it is the machine's own -- the keyring opening the seal
-/// in the moment at every start, the first one writing nothing. Before the
-/// keyring's units, after every unit of systemd's that measures into a PCR
-/// or makes the storage key before `sysinit.target`.
-fn setup_stand_in() -> String {
+/// The stand-in for atomos Setup's unit ([`TestFitting::setup`]) for a
+/// vault that opens `way`: where the ESP keeps no seal -- or, where a
+/// passphrase opens the vault, no key wrap -- the first start, its program
+/// installs the device's vault as Setup does, through `atomos-tpm`'s one
+/// way: the vault the image carries opened once with the unlock key it is
+/// handed, the device's own key made, the vault's master key wrapped under
+/// it and the key escrowed to the recovery key the image carries put beside
+/// the seal's place, and last the key sealed under the moment of the next
+/// start, or wrapped under the image's key (D-20261224-0120). Where the TPM
+/// opens the vault the machine starts again, as Setup's installation ends,
+/// since the seal opens in the moment of the next start alone; where a
+/// passphrase opens it, nothing binds the key wrap to a start, and the
+/// start goes on as the machine's first. Everything after it is the
+/// machine's own -- the keyring opening the seal in the moment, or the key
+/// wrap with the passphrase, at every start, none writing anything. Before
+/// the keyring's units, after every unit of systemd's that measures into a
+/// PCR or makes the storage key before `sysinit.target`.
+fn setup_stand_in(way: atomos_config::schema::vault::Unlock) -> String {
     use atomos_config::schema::update::RECOVERY;
-    use atomos_config::schema::vault::{CARRIED, EARLY_UNIT, KEYRING_UNIT, SEALED};
+    use atomos_config::schema::vault::{
+        CARRIED, EARLY_UNIT, KEYRING_UNIT, SEALED, Unlock, WRAPPED,
+    };
 
     use crate::fitting::SETUP_CREDENTIAL;
+    // The TPM's way ends with the seal, sealed under the image's PCR public
+    // key for the next start, which it starts; a passphrase's with the key
+    // wrap, which needs neither.
+    let (ended, kept, words, again) = match way {
+        Unlock::Tpm => (
+            SEALED,
+            "seal it to the TPM",
+            format!(
+                "tpm ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {CARRIED} {RECOVERY} \
+                     /run/systemd/tpm2-pcr-public-key.pem"
+            ),
+            "# Started again as Setup's installation ends.\nSuccessAction=reboot\n",
+        ),
+        Unlock::Passphrase | Unlock::Hypervisor => (
+            WRAPPED,
+            "wrap it under the image's key",
+            format!(
+                "passphrase ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {CARRIED} {RECOVERY}"
+            ),
+            "",
+        ),
+    };
     format!(
         "[Unit]\n\
-         Description=Stand in for atomos Setup: make the device's key and seal it to the TPM once\n\
+         Description=Stand in for atomos Setup: make the device's key and {kept} once\n\
          DefaultDependencies=no\n\
          After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
          systemd-pcrmachine.service systemd-pcrfs-root.service\n\
          Before={KEYRING_UNIT} {EARLY_UNIT} sysinit.target\n\
-         ConditionPathExists=!{SEALED}\n\
-         # Started again as Setup's installation ends.\n\
-         SuccessAction=reboot\n\
+         ConditionPathExists=!{ended}\n\
+         {again}\
          \n\
          [Service]\n\
          # Not left active, so that its success is the end that starts the\n\
-         # machine again.\n\
+         # machine again where it does.\n\
          Type=oneshot\n\
          # The test's own, as every unit of the test's is: a shipped image\n\
          # never carries it.\n\
@@ -936,8 +965,7 @@ fn setup_stand_in() -> String {
          KillSignal=SIGKILL\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
-         ExecStart={SETUP_PROGRAM} ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {CARRIED} \
-         {RECOVERY} /run/systemd/tpm2-pcr-public-key.pem {SEALED}\n\
+         ExecStart={SETUP_PROGRAM} {words} {SEALED}\n\
          \n\
          [Install]\n\
          WantedBy=sysinit.target\n"

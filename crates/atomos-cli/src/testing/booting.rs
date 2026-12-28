@@ -391,9 +391,9 @@ impl Boot<'_> {
                 wire: &aerial.wire,
             })
             .collect();
-        // Where the TPM opens the vault, the test stands in for atomos Setup,
-        // which seals it once (decision 0258 as amended 2026-12-23); where it
-        // takes updates, for Setup's definition of atomos's NV indices as
+        // Where the vault opens at boot, the test stands in for atomos Setup,
+        // which installs it once (decision 0258 as amended 2026-12-23,
+        // D-20261224-0120); where it takes updates, for Setup's definition of atomos's NV indices as
         // well (decision 0094 as amended 2026-12-26).
         let stand_ins = stand_ins_for(self.setup, shadow.map(|shadow| shadow.way), carried);
         atomos_test_image::tested(
@@ -462,10 +462,10 @@ impl Boot<'_> {
             .prober
             .map(|prober| prober.disk(at).map(|disk| (prober, disk)))
             .transpose()?;
-        let credential = at.join("vault.credential");
+        let (installed, credential) = (at.join("setup.credential"), at.join("vault.credential"));
         let opened = self
             .shadow
-            .map(|shadow| opened(shadow, &credential))
+            .map(|shadow| opened(shadow, (&installed, &credential)))
             .transpose()?;
         // A provider in front of every network the image dials, the prober
         // beyond it (Q-157).
@@ -696,10 +696,10 @@ impl Boot<'_> {
             let fitted = if carried.fitted {
                 carried.image.uki.clone()
             } else {
-                // Where its TPM opens its vault, with the stand-in for
-                // atomos Setup that seals the unlock key handed beside it;
-                // where it takes updates, with the one that defines atomos's
-                // NV indices.
+                // Where its vault opens at boot, with the stand-in for
+                // atomos Setup that installs it with the key handed beside
+                // it; where it takes updates, with the one that defines
+                // atomos's NV indices.
                 neighbour.enrolled.signed(&fitted_for_a_test(
                     self.root,
                     (&neighbour.path, &carried.image.uki),
@@ -712,11 +712,13 @@ impl Boot<'_> {
                 atomos_cryptography::digest::content(&fitted),
             ));
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
-            let credential = at.join(format!("{}.vault.credential", neighbour.name));
+            let (installed, credential) = (
+                at.join(format!("{}.setup.credential", neighbour.name)),
+                at.join(format!("{}.vault.credential", neighbour.name)),
+            );
+            let files = (installed.as_path(), credential.as_path());
             let vault = match (carried.vault, &neighbour.vault) {
-                (Some(way), Some(copy)) => {
-                    Some(super::handing::vault_handed(way, copy, &credential)?)
-                }
+                (Some(way), Some(copy)) => Some(super::handing::vault_handed(way, copy, files)?),
                 (Some(_), None) => bail!(
                     "{} opens its vault at boot, and nothing beside it has its passphrase",
                     neighbour.name
@@ -1501,15 +1503,15 @@ impl Carried {
     }
 }
 
-/// The stand-in for atomos Setup a machine is given, of `setup`: where its
-/// vault's way, `way`, is one the test stands in for Setup for -- the
-/// TPM's alone ([`stands_in_for_setup`], decision
-/// 0258 as amended 2026-12-23).
+/// The stand-in for atomos Setup a machine is given, of `setup`, and the
+/// way its vault opens, `way`: where it is one the test stands in for Setup
+/// for -- every way a vault opens at boot ([`stands_in_for_setup`],
+/// decision 0258 as amended 2026-12-23, D-20261224-0120).
 fn laid_for(
     setup: Option<&[u8]>,
     way: Option<atomos_config::schema::vault::Unlock>,
-) -> Option<&[u8]> {
-    setup.filter(|_| stands_in_for_setup(way))
+) -> Option<(&[u8], atomos_config::schema::vault::Unlock)> {
+    setup.zip(way.filter(|way| stands_in_for_setup(Some(*way))))
 }
 
 /// The stand-in for atomos Setup's definition of atomos's NV indices a
@@ -1530,7 +1532,7 @@ fn provisioned_for<'a>(
 }
 
 /// The stand-ins for atomos Setup a machine carrying `carried`, its vault's
-/// way `way`, is given, of `setup`: the one that seals its vault
+/// way `way`, is given, of `setup`: the one that installs its vault
 /// ([`laid_for`]) and the one that defines atomos's NV indices
 /// ([`provisioned_for`]), each where it needs it.
 fn stand_ins_for<'a>(
@@ -1553,17 +1555,21 @@ mod tests {
     use super::super::tests::{wire, wired};
 
     /// Verifies: REQ-TPM-19. Technique: partition. Oracle: specification.
-    /// The stand-in for atomos Setup is laid only into a machine whose
-    /// vault the TPM opens; none is laid where there is none to lay.
+    /// The stand-in for atomos Setup is laid, with the way it installs, into
+    /// every machine whose vault opens at boot (D-20261224-0120) and into
+    /// no other; none is laid where there is none to lay.
     #[test]
-    fn the_stand_in_is_laid_only_where_the_tpm_opens_the_vault() {
+    fn the_stand_in_is_laid_only_where_the_vault_opens_at_boot() {
         use atomos_config::schema::vault::Unlock;
-        let setup = Some(&b"the stand-in"[..]);
-        assert_eq!(super::laid_for(setup, Some(Unlock::Tpm)), setup);
-        for way in [None, Some(Unlock::Passphrase), Some(Unlock::Hypervisor)] {
-            assert_eq!(super::laid_for(setup, way), None);
+        let program = &b"the stand-in"[..];
+        for way in [Unlock::Tpm, Unlock::Passphrase, Unlock::Hypervisor] {
+            assert_eq!(
+                super::laid_for(Some(program), Some(way)),
+                Some((program, way))
+            );
+            assert_eq!(super::laid_for(None, Some(way)), None);
         }
-        assert_eq!(super::laid_for(None, Some(Unlock::Tpm)), None);
+        assert_eq!(super::laid_for(Some(program), None), None);
     }
 
     /// Verifies: REQ-TPM-22. Technique: partition -- a machine that takes
@@ -1596,15 +1602,16 @@ mod tests {
         let unversioned =
             crate::testing::enrolling::tests::an_image_released("ID=atomos\n", "quiet");
         assert_eq!(super::provisioned_for(setup, (updated, &unversioned)), None);
-        // Both stand-ins, each where the machine needs it: the seal where its
-        // TPM opens its vault, the NV indices where it takes updates.
+        // Both stand-ins, each where the machine needs it: the device's own
+        // key where its vault opens at boot, the NV indices where it takes
+        // updates.
         let mut carried = wired("", updated, Vec::new());
         carried.image.uki = uki;
         let provisioning = super::provisioned_for(setup, (updated, &carried.image.uki));
         assert!(provisioning.is_some());
         assert_eq!(
-            super::stand_ins_for(setup, Some(Unlock::Tpm), &carried),
-            (setup, provisioning)
+            super::stand_ins_for(setup, Some(Unlock::Passphrase), &carried),
+            (setup.zip(Some(Unlock::Passphrase)), provisioning)
         );
         assert_eq!(
             super::stand_ins_for(setup, None, &carried),
@@ -2361,13 +2368,16 @@ mod tests {
         let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
         let (image_disk, prober_disk) =
             (run.join("image.disk.qcow2"), run.join("prober.disk.qcow2"));
-        let credential = run.join("vault.credential");
+        let (installed, credential) = (run.join("setup.credential"), run.join("vault.credential"));
         let (image, prober) = super::machines(
             &carried,
             (run, &firmware),
             (
                 (&image_disk, atomos_image::sector::Size::Bytes512),
-                Some(super::qemu::Opened::Credential(&credential)),
+                Some(super::qemu::Opened {
+                    installed: &installed,
+                    by: super::qemu::By::Credential(&credential),
+                }),
                 vec![run.join("left-out.credential")],
             ),
             Some((&prober_disk, &firmware, "image", super::Beside::default())),
@@ -2402,7 +2412,10 @@ mod tests {
         let neighbour = super::qemu::Machine {
             name: "files",
             clock: super::qemu::Clock::Virtual,
-            vault: Some(super::qemu::Opened::Typed(&line)),
+            vault: Some(super::qemu::Opened {
+                installed: &installed,
+                by: super::qemu::By::Typed(&line),
+            }),
             credentials: Vec::new(),
             lines: super::qemu::Lines::default(),
             cards: vec![Card {

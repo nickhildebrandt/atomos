@@ -27,6 +27,14 @@ its key's label with it)
 > K -- the same seal, or the same passphrase and header. The format, the
 > first line, `Foreign` for another key's device vault, and the wiping
 > stand.
+>
+> **Amended 2026-12-27** (devicekeypassphrase, decision 0258 as amended
+> 2026-12-27): where a passphrase or the hypervisor opens the vault, K is
+> the device's own too, made at installation and kept on the ESP wrapped
+> under the image's unlock key, which the passphrase gives; no two
+> installations of one image share a device vault's key on any way. A
+> rebuild opens the device vault where the device keeps K -- its seal, or
+> its key wrap and the image's passphrase.
 
 > **Amended 2026-12-25** (roadmap M3.33; Q-356, and Q-357 as Q-487 changed
 > it): **the runtime vault is the device vault**, so that "runtime" means

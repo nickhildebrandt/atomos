@@ -446,6 +446,54 @@ fn what_the_default_cost_costs() {
     );
 }
 
+/// What a start a passphrase opens costs at the default cost, before and
+/// after the device's own key (D-20261224-0120): before, the image's vault
+/// opened by the passphrase and the early key derived from the image's key;
+/// after, the same one Argon2id, the device's key wrap and master wrap
+/// opened and the early key derived from the device's key. Eleven rounds,
+/// the two in turn, each round's times and the medians printed.
+/// `#[ignore]`d because it is a measurement rather than an assertion: what
+/// it prints goes into `docs/measurements/`.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the passphrase's way is in question"]
+fn what_the_passphrase_s_way_costs_on_the_device() {
+    const ROUNDS: usize = 11;
+    let vault = Vault::create(&phrase("a long passphrase"), Cost::DEFAULT).expect("a vault");
+    let written = vault.written().expect("written");
+    let kept = [installed_by_passphrase(&vault, 7)];
+    let mut before = Vec::with_capacity(ROUNDS);
+    let mut after = Vec::with_capacity(ROUNDS);
+    for round in 1..=ROUNDS {
+        let started = std::time::Instant::now();
+        let image = Vault::open(&written, &phrase("a long passphrase"))
+            .and_then(|vault| vault.early_key())
+            .expect("it opens");
+        before.push(started.elapsed());
+        let started = std::time::Instant::now();
+        let own =
+            Vault::open_on_device_by_passphrase(&written, &phrase("a long passphrase"), &kept)
+                .and_then(|(vault, _)| vault.early_key())
+                .expect("it opens");
+        after.push(started.elapsed());
+        assert_ne!(image.expose_secret(), own.expose_secret());
+        println!(
+            "round {round}: before {:?}, after {:?}",
+            before[round - 1],
+            after[round - 1]
+        );
+    }
+    before.sort_unstable();
+    after.sort_unstable();
+    println!(
+        "m={} KiB, t={}, p={}: median of {ROUNDS} before {:?}, after {:?}",
+        Cost::DEFAULT.memory(),
+        Cost::DEFAULT.passes(),
+        Cost::DEFAULT.lanes(),
+        before[ROUNDS / 2],
+        after[ROUNDS / 2]
+    );
+}
+
 // --- the device vault (Q-128) -----------------------------------------------
 
 /// What comes out of a device vault, as bytes a test can look at.
@@ -744,6 +792,200 @@ fn two_devices_of_one_image_open_its_vault_each_with_its_own_key_and_share_no_ke
         Vault::open_on_device(&written, &wraps[1], image),
         Err(Error::DeviceMaster)
     ));
+}
+
+/// A device of `vault`'s image installed where a passphrase opens it: its
+/// key wrap under the image's unlock key and its master wrap under its own
+/// key, each read back from what the installation writes.
+fn installed_by_passphrase(
+    vault: &Vault,
+    seed: u8,
+) -> (atomos_vault::KeyWrap, atomos_vault::MasterWrap) {
+    let key = vault.key_wrapped_for(&device(seed)).expect("wrapped");
+    let master = vault.wrapped_for(&device(seed)).expect("wrapped");
+    (
+        atomos_vault::KeyWrap::read(&key.written()).expect("read"),
+        atomos_vault::MasterWrap::read(&master.written()).expect("read"),
+    )
+}
+
+/// Verifies: REQ-VAULT-346, REQ-VAULT-283. Technique: pairwise (two
+/// devices of one image). Oracle: D-20261224-0120, "two devices of one
+/// image never share it". On the passphrase's way the one passphrase of
+/// the image opens each device's vault with that device's own key: their
+/// early keys, pool keys and device vault keys differ, and neither is the
+/// image's.
+#[test]
+fn the_passphrase_opens_each_device_of_one_image_with_its_own_key() {
+    let (vault, written) = two_entries();
+    let image_early = *vault.early_key().expect("derived").expose_secret();
+    let image_pool = *vault.pool_key("data").expect("a key").expose_secret();
+    let mut early = Vec::new();
+    let mut pools = Vec::new();
+    for seed in [1, 2] {
+        let kept = [installed_by_passphrase(&vault, seed)];
+        let (opened, at) =
+            Vault::open_on_device_by_passphrase(&written, &phrase("a long passphrase"), &kept)
+                .expect("it opens");
+        assert_eq!(at, 0);
+        assert_eq!(seen(&opened, "wlan_office"), b"the wireless passphrase");
+        assert_eq!(
+            opened.unlock_key().expose_secret(),
+            device(seed).expose_secret()
+        );
+        early.push(*opened.early_key().expect("derived").expose_secret());
+        pools.push(*opened.pool_key("data").expect("a key").expose_secret());
+    }
+    assert_ne!(early[0], early[1]);
+    assert_ne!(pools[0], pools[1]);
+    for (early, pool) in early.iter().zip(&pools) {
+        assert_ne!(early, &image_early);
+        assert_ne!(pool, &image_pool);
+    }
+}
+
+/// Verifies: REQ-VAULT-346. Technique: decision table. Oracle:
+/// specification. What the passphrase meets on the device decides what is
+/// said: another passphrase is a wrong passphrase, asked again; the
+/// image's passphrase beside no wrap, or beside a key wrap whose master
+/// wrap is another device's, is a device whose files are not whole; beside
+/// key wraps none of which opens with the image's key -- a vault made anew,
+/// or a wrap changed, which look alike -- both causes said, each with its
+/// way back, and never the version before alone, which is no way back from
+/// a changed wrap (the review of 2026-12-28, finding 2); neither is ever a
+/// wrong passphrase; the first place whose two wraps open is taken.
+#[test]
+fn the_passphrase_s_way_tells_a_wrong_passphrase_from_a_device_not_whole() {
+    let (vault, written) = two_entries();
+    let right = phrase("a long passphrase");
+    let ours = installed_by_passphrase(&vault, 1);
+    let theirs = installed_by_passphrase(&vault, 2);
+    let open = |passphrase: &SecretBox<str>,
+                kept: &[(atomos_vault::KeyWrap, atomos_vault::MasterWrap)]| {
+        Vault::open_on_device_by_passphrase(&written, passphrase, kept).map(|(_, at)| at)
+    };
+    // Another passphrase: wrong, whatever the device keeps.
+    for kept in [vec![ours.clone()], Vec::new()] {
+        assert!(matches!(
+            open(&phrase("another passphrase"), &kept),
+            Err(Error::Passphrase)
+        ));
+    }
+    // The image's passphrase and nothing whole beside it.
+    let crossed = (theirs.0.clone(), ours.1.clone());
+    let changed = {
+        let text = ours.0.written();
+        let mut lines: Vec<&str> = text.lines().collect();
+        let mut bytes = atomos_cryptography::base64::decode(lines[1]).expect("base64");
+        bytes[30] ^= 1;
+        let line = atomos_cryptography::base64::encode(&bytes);
+        lines[1] = &line;
+        atomos_vault::KeyWrap::read(&format!("{}\n", lines.join("\n"))).expect("read")
+    };
+    for kept in [Vec::new(), vec![crossed.clone()]] {
+        let refused = open(&right, &kept).expect_err("not whole");
+        assert!(matches!(refused, Error::DeviceKey), "{refused:?}");
+        assert!(
+            refused
+                .to_string()
+                .contains("the passphrase is this image's")
+        );
+    }
+    // One byte changed in the key wrap on every ESP: no key wrap opens, and
+    // both causes are said with their ways back.
+    let refused = open(&right, &[(changed.clone(), ours.1.clone())]).expect_err("changed");
+    assert!(matches!(refused, Error::KeyWrapsUnopened), "{refused:?}");
+    let said = refused.to_string();
+    for part in [
+        "the passphrase is this image's",
+        "the vault was made anew since the device was installed -- the version before opens it",
+        "the key wraps on its ESPs were changed -- install it again with atomos Setup, or \
+         recover its key from the escrow",
+    ] {
+        assert!(said.contains(part), "{part:?}: {said}");
+    }
+    // The first place that is whole opens it, places before it passed over.
+    assert_eq!(
+        open(&right, &[crossed, (changed, ours.1.clone()), ours]).expect("it opens"),
+        2
+    );
+    // A vault made anew under the same passphrase -- another salt, so
+    // another image's key -- beside a device's wraps: told by nothing from
+    // a changed wrap, and said the same.
+    let (_, anew) = two_entries();
+    assert!(matches!(
+        Vault::open_on_device_by_passphrase(&anew, &right, &[theirs]),
+        Err(Error::KeyWrapsUnopened)
+    ));
+}
+
+/// Verifies: REQ-VAULT-346. Technique: specification. Oracle: the wrap's
+/// construction. The image's unlock key opens a key wrap to its device's
+/// key; another image's key -- another vault's, under another salt -- opens
+/// it to nothing.
+#[test]
+fn a_key_wrap_opens_with_its_own_image_s_passphrase_alone() {
+    let (vault, written) = two_entries();
+    let (_, other_written) = two_entries();
+    let kept = [installed_by_passphrase(&vault, 1)];
+    // The same passphrase, another image's vault: its salt is another, so
+    // is the image's key, and the wrap opens to nothing.
+    let refused =
+        Vault::open_on_device_by_passphrase(&other_written, &phrase("a long passphrase"), &kept)
+            .expect_err("another image");
+    assert!(matches!(refused, Error::KeyWrapsUnopened), "{refused:?}");
+    assert!(
+        Vault::open_on_device_by_passphrase(&written, &phrase("a long passphrase"), &kept).is_ok()
+    );
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-VAULT-346, REQ-VAULT-283. Technique: property. Oracle:
+    /// D-20261224-0120, "two devices of one image never share it". Two
+    /// installations of one image, from any two pairs of sources that
+    /// differ, give two keys, two fingerprints, two early keys and two
+    /// keys of every pool, and two key wraps.
+    #[test]
+    fn an_image_installed_twice_gives_its_devices_no_key_in_common(
+        first in (proptest::array::uniform32(proptest::num::u8::ANY), proptest::array::uniform32(proptest::num::u8::ANY)),
+        second in (proptest::array::uniform32(proptest::num::u8::ANY), proptest::array::uniform32(proptest::num::u8::ANY)),
+        pool in "[a-z][a-z0-9]{0,15}",
+    ) {
+        proptest::prop_assume!(first != second);
+        let image = imaged();
+        let made = |(kernel, tpm): ([u8; 32], [u8; 32])| {
+            atomos_vault::UnlockKey::combined(&SecretBox::new(Box::new(kernel)), &tpm)
+                .expect("derived")
+        };
+        let (one, two) = (made(first), made(second));
+        let wraps = [
+            image.0.key_wrapped_for(&one).expect("wrapped"),
+            image.0.key_wrapped_for(&two).expect("wrapped"),
+        ];
+        let opened: Vec<Vault> = [&one, &two]
+            .into_iter()
+            .map(|device| {
+                let master = image.0.wrapped_for(device).expect("wrapped");
+                let again = atomos_vault::UnlockKey::unsealed(device.expose_secret()).expect("32");
+                Vault::open_on_device(&image.1, &master, again).expect("it opens")
+            })
+            .collect();
+        proptest::prop_assert_ne!(one.expose_secret(), two.expose_secret());
+        proptest::prop_assert_ne!(one.fingerprint().expect("derived"), two.fingerprint().expect("derived"));
+        let early = |vault: &Vault| *vault.early_key().expect("derived").expose_secret();
+        let pooled = |vault: &Vault| *vault.pool_key(&pool).expect("a key").expose_secret();
+        proptest::prop_assert_ne!(early(&opened[0]), early(&opened[1]));
+        proptest::prop_assert_ne!(pooled(&opened[0]), pooled(&opened[1]));
+        proptest::prop_assert_ne!(wraps[0].written(), wraps[1].written());
+    }
+}
+
+/// One image's vault for the property above, made once: its key
+/// derivation at the floor costs a fraction of a second.
+fn imaged() -> &'static (Vault, String) {
+    static IMAGE: std::sync::OnceLock<(Vault, String)> = std::sync::OnceLock::new();
+    IMAGE.get_or_init(two_entries)
 }
 
 /// Verifies: REQ-VAULT-284. Technique: state transition. Oracle:

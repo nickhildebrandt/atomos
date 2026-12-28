@@ -67,7 +67,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
 use crate::acceptance::building::{
     build_from, built, built_answering, enrolled_firmware, installed_count, installed_with,
-    on_what_it_needs, signing_keys, started_from, wire,
+    on_what_it_needs, setup_credential, signing_keys, started_from, wire,
 };
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::written_as;
@@ -1290,7 +1290,10 @@ fn saved_machine(
                     card(ITS_CARD.0, Some(ITS_CARD.1), wire(prober_at, 0, false)),
                     card(ITS_OWN_CARD.0, Some(ITS_OWN_CARD.1), network),
                 ],
-                credentials: vec![credential("atomos.vault", &own)],
+                // Beside its passphrase, the image's key the stand-in for
+                // atomos Setup installs its vault with at the first start
+                // (D-20261224-0120).
+                credentials: vec![credential("atomos.vault", &own), setup_credential(at, &own)],
                 ports: vec![asked(workspace)],
                 // Its TPM as it was left, in `at`: started where all three
                 // are.
@@ -1985,7 +1988,10 @@ fn started_held(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (
                 card(ITS_CARD.0, Some(ITS_CARD.1), wire(at, wire_at, true)),
                 card(ITS_OWN_CARD.0, Some(ITS_OWN_CARD.1), network),
             ],
-            credentials: vec![credential("atomos.vault", &own)],
+            // Beside its passphrase, the image's key the stand-in for atomos
+            // Setup installs its vault with at the first start
+            // (D-20261224-0120).
+            credentials: vec![credential("atomos.vault", &own), setup_credential(at, &own)],
             ports: vec![asked(at)],
             start: machine::Start::Held,
             ..described(at)

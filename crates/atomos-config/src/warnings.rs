@@ -16,6 +16,10 @@
 //!   command stops until the configuration acknowledges it with a reason
 //!   ([`Acknowledgement`](crate::schema::acknowledge::Acknowledgement),
 //!   Q-225), bound to its subject where the entry raises once per subject.
+//!   One held entry is raised as said alone where its facts hold nothing
+//!   ([`Warning::said_alone`]): `unbuilt-tpm-staging` on the passphrase's
+//!   and the hypervisor's ways, which no installer takes either (the
+//!   coordinator's ruling of 2026-12-28 on devicekeypassphrase).
 //! - [`Kind::Operational`]: what the operation met -- one build's archive
 //!   answer, a key's validity, a use of the recovery key, a test that did not
 //!   run. Recorded with the run and shown, never acknowledged: an
@@ -55,6 +59,9 @@ pub struct Warning {
     /// ([`Warning::digest`]). None where it is acknowledged for no facts --
     /// a finding not held, or the hardware's.
     pub facts: Option<Box<str>>,
+    /// Whether a held entry's finding is said alone, holding nothing
+    /// ([`Warning::said_alone`]): false for every other finding.
+    pub said_alone: bool,
 }
 
 impl Warning {
@@ -75,7 +82,38 @@ impl Warning {
             subject: None,
             severity: None,
             facts: None,
+            said_alone: false,
         }
+    }
+
+    /// A finding of `entry`, a held entry, saying `text` and holding
+    /// nothing: said by every command as the entry's finding, acknowledged
+    /// by nothing -- an acknowledgement of it is refused -- and stopping no
+    /// command ([`Warning::holds`]). Where the entry's own facts hold
+    /// elsewhere and not here -- `unbuilt-tpm-staging` holds the build of a
+    /// machine its TPM opens, which would stop at every start, and is said
+    /// alone for one whose passphrase or hypervisor opens it, which no
+    /// installer takes either until 06-setupseals (the coordinator's ruling
+    /// of 2026-12-28 on devicekeypassphrase).
+    #[must_use]
+    pub fn said_alone(entry: &'static Entry, text: impl Into<String>) -> Self {
+        debug_assert!(entry.kind == Kind::Held, "{} is not held", entry.id);
+        Self {
+            entry,
+            text: text.into(),
+            at: None,
+            subject: None,
+            severity: None,
+            facts: None,
+            said_alone: true,
+        }
+    }
+
+    /// Whether it holds the command until the configuration acknowledges
+    /// it: a held entry's finding, but one said alone.
+    #[must_use]
+    pub fn holds(&self) -> bool {
+        self.entry.kind == Kind::Held && !self.said_alone
     }
 
     /// A held finding of `entry`, raised for `facts` and saying `text`: its
@@ -94,6 +132,7 @@ impl Warning {
             subject: None,
             severity: None,
             facts: Some(facts.into().into_boxed_str()),
+            said_alone: false,
         }
     }
 
@@ -539,12 +578,17 @@ entries! {
     /// about what the configuration describes.
     UNBUILT_NETWORK_SOCKETS = "unbuilt-network-sockets", Unbuilt, Operational, Configuration, None,
         "A network without a socket does not come up";
-    /// A vault its TPM opens, which only atomos Setup seals to the TPM as
-    /// it installs the machine (decision 0258), and Setup does not seal yet
-    /// (M8.30): `atomos install`, `atomos installer write` and Setup itself
-    /// refuse the machine until it does.
+    /// A vault that opens at boot -- by the TPM, a passphrase or the
+    /// hypervisor -- opens with the device's own key, which only atomos
+    /// Setup makes as it installs the machine (decision 0258,
+    /// D-20261224-0120), and Setup does not make it yet (06-setupseals,
+    /// M8.30): every installer refuses the machine until it does. Held where
+    /// the TPM opens it, which installed any other way would stop at every
+    /// start; said alone where a passphrase or the hypervisor opens it
+    /// ([`Warning::said_alone`]), which no installer takes either.
+    /// 06-setupseals ends both.
     UNBUILT_TPM_STAGING = "unbuilt-tpm-staging", Unbuilt, Held(High), Configuration, None,
-        "Nothing seals the vault to the TPM but atomos Setup, which does not seal yet";
+        "Nothing makes the device's own vault key but atomos Setup, which does not make it yet";
     /// A machine an administrator pushes versions to with no vault to give
     /// its receiver the key its project made for it, or a class, whose
     /// devices would share that key (decision 0098).
@@ -849,7 +893,7 @@ pub fn acknowledgement<'a>(
     config: &'a crate::schema::Config,
     warning: &Warning,
 ) -> Option<&'a crate::schema::acknowledge::Acknowledgement> {
-    if warning.entry.kind != Kind::Held {
+    if !warning.holds() {
         return None;
     }
     let answering = |acknowledge: &'a [crate::schema::acknowledge::Acknowledgement]| {
@@ -873,6 +917,26 @@ pub fn not_raised(acknowledged: &crate::schema::acknowledge::Acknowledgement) ->
         format!(
             "{} is acknowledged (acknowledge, line {}), and nothing raises it: take the \
              acknowledgement out",
+            named(acknowledged),
+            acknowledged.warning.defined.line()
+        ),
+    )
+    .at(
+        "acknowledge.warning",
+        crate::schema::at(&acknowledged.warning),
+    )
+}
+
+/// `acknowledged`, which names a finding said without holding the build
+/// ([`Warning::said_alone`]): `acknowledged-but-not-raised` as well, as it
+/// answers nothing, in words of its own.
+fn holds_nothing(acknowledged: &crate::schema::acknowledge::Acknowledgement) -> Warning {
+    Warning::new(
+        &ACKNOWLEDGED_BUT_NOT_RAISED,
+        format!(
+            "{} is acknowledged (acknowledge, line {}), and here it is said without holding the \
+             build, so the acknowledgement answers nothing -- and would silence it unread the \
+             day it holds the build again: take the acknowledgement out",
             named(acknowledged),
             acknowledged.warning.defined.line()
         ),
@@ -957,14 +1021,25 @@ fn said_where(
     raised: Vec<Warning>,
     answerable: impl Fn(&str) -> bool,
 ) -> Vec<Said> {
+    // An acknowledgement answers a finding that holds the build; one of a
+    // finding said alone answers nothing, and would silence it unread the
+    // day it holds again.
     let unanswered: Vec<Warning> = config
         .acknowledge
         .iter()
         .filter(|acknowledged| {
-            !raised.iter().any(|warning| answers(acknowledged, warning))
+            !raised
+                .iter()
+                .any(|warning| warning.holds() && answers(acknowledged, warning))
                 && answerable(&acknowledged.warning.value)
         })
-        .map(not_raised)
+        .map(|acknowledged| {
+            if raised.iter().any(|warning| answers(acknowledged, warning)) {
+                holds_nothing(acknowledged)
+            } else {
+                not_raised(acknowledged)
+            }
+        })
         .collect();
     let today = atomos_vault::administrator::Day::today();
     raised
@@ -1274,7 +1349,7 @@ impl Unacknowledged {
 #[must_use]
 pub fn stops(said: &Said) -> bool {
     match said.warning.entry.kind {
-        Kind::Held => said.because.is_none(),
+        Kind::Held => said.warning.holds() && said.because.is_none(),
         Kind::Refused => true,
         Kind::Operational | Kind::Information => false,
     }
@@ -1285,7 +1360,10 @@ pub fn stops(said: &Said) -> bool {
 /// (decision 0154): every finding about the configuration's described
 /// desired state stops the command until the configuration acknowledges it
 /// with a reason, whatever the risk analysis weighs -- the analysis decides
-/// whether a finding exists, never that one stops being a stop.
+/// whether a finding exists, never that one stops being a stop. The one
+/// exception is a finding said alone ([`Warning::said_alone`]), which the
+/// catalogue's entry holds elsewhere and its facts here do not (the
+/// coordinator's ruling of 2026-12-28).
 ///
 /// # Errors
 ///

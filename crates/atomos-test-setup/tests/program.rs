@@ -30,7 +30,8 @@ fn the_program_without_its_words_says_how_it_is_run_and_ends() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<3>it is run as `atomos-test-setup <image key> <vault> <recovery key> <policy key> \
+        "<3>it is run as `atomos-test-setup tpm <image key> <vault> <recovery key> <policy key> \
+         <place>...`, `atomos-test-setup passphrase <image key> <vault> <recovery key> \
          <place>...`, `atomos-test-setup nv <count>` or \
          `atomos-test-setup nv lower|restore|foreign|own <kept>`, not with 0 words\n"
     );

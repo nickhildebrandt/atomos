@@ -277,11 +277,11 @@ pub(crate) fn flagship_sealed(at: &Path) -> atomos_qemu::machine::Credential {
 /// to its claims.
 pub(crate) fn after_sealing(said: &str) -> &str {
     assert!(
-        said.contains(atomos_test_image::fitting::SETUP_SEALED),
+        said.contains(atomos_test_image::fitting::SETUP_INSTALLED),
         "the stand-in for atomos Setup sealed nothing:\n{}",
         super::booted::tail(said)
     );
-    super::slots::after_the_last(said, atomos_test_image::fitting::SETUP_SEALED)
+    super::slots::after_the_last(said, atomos_test_image::fitting::SETUP_INSTALLED)
 }
 
 /// That the checkout's flagship example holds nothing a build writes beside
@@ -503,19 +503,43 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
     the_build_said_what_it_built(&said, &bytes, (&record, a_member_of_a_cluster(&source)));
     the_boot_image_holds_no_shell(&bytes);
-    let disk = a_virtual_machine(&source).map(|machine| {
-        let disk = output(at, "img");
-        installer_written(
-            at,
-            (&source, &machine),
-            (&disk, atomos_image::sector::Size::Bytes512),
+    let machine = a_virtual_machine(&source);
+    // A virtual machine whose vault opens at boot has its disk laid around
+    // its test image, which the installer refuses (`unbuilt-tpm-staging`):
+    // its test image is made before its disk.
+    let opens = machine.is_some() && its_vault_opens(&source).is_some();
+    // Where a passphrase or the hypervisor opens it, the build went on and
+    // said so by that name, holding nothing, and its record keeps it as said
+    // alone (the coordinator's ruling of 2026-12-28).
+    if its_vault_opens(&source).is_some_and(|way| way != atomos_config::schema::vault::Unlock::Tpm)
+    {
+        assert!(said.contains("warning[unbuilt-tpm-staging]:"), "{said}");
+        let kept: atomos_json::Value = atomos_json::from_str(&record).expect("the record reads");
+        assert!(
+            kept["warnings"].as_array().is_some_and(|warnings| warnings
+                .iter()
+                .any(|warning| warning["id"] == "unbuilt-tpm-staging"
+                    && warning["said_alone"] == true)),
+            "{record}"
         );
+    }
+    let fitted = (test || opens).then(|| fitted_for_a_test(at, &source, &bytes, &[]));
+    let disk = machine.map(|machine| {
+        let disk = output(at, "img");
+        let sector = atomos_image::sector::Size::Bytes512;
+        match fitted.as_deref().filter(|_| opens) {
+            Some(fitted) => {
+                laid_as_atomos_test_lays_it(at, (&source, &machine), (&disk, sector), fitted);
+            }
+            None => {
+                installer_written(at, (&source, &machine), (&disk, sector));
+            }
+        }
         disk
     });
-    if !test {
+    let Some(fitted) = fitted.filter(|_| test) else {
         return bytes;
-    }
-    let fitted = fitted_for_a_test(at, &source, &bytes, &[]);
+    };
     if let Some(disk) = disk {
         around(
             &started_from(at),
@@ -529,10 +553,11 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
 
 /// The test image made from the UKI `bytes` the build in `at` wrote of the
 /// configuration at `source`, signed as the build was: the daemon, and --
-/// where its TPM opens its vault, or where the machine takes updates -- the
-/// stand-in for atomos Setup, as `atomos test` makes it (decisions 0258 and
-/// 0094), installing the version built; and `laid` laid over its root at
-/// boot ([`atomos_test_image::fitting::Fitting::Laid`]).
+/// wherever its vault opens at boot, or where the machine takes updates --
+/// the stand-in for atomos Setup, as `atomos test` makes it (decisions 0258
+/// and 0094, D-20261224-0120), installing the version built; and `laid`
+/// laid over its root at boot
+/// ([`atomos_test_image::fitting::Fitting::Laid`]).
 pub(crate) fn fitted_for_a_test(
     at: &Path,
     source: &Path,
@@ -552,15 +577,18 @@ fn fitted_as_installed(
     bytes: &[u8],
     (laid, installed): (&[atomos_test_image::fitting::Laid], Option<&str>),
 ) -> Vec<u8> {
-    // Where its TPM opens its vault, the test stands in for atomos Setup, as
-    // `atomos test` does, with the program a release lays beside atomos
-    // (decision 0258 as amended 2026-12-23); where it takes updates, for
-    // Setup's definition of atomos's NV indices as well, the minimum
-    // counted to the day of the version installed (decision 0094 as
-    // amended 2026-12-26).
-    let sealed = atomos_test_image::fitting::stands_in_for_setup(its_vault_opens(source));
+    // Wherever its vault opens at boot, the test stands in for atomos
+    // Setup, as `atomos test` does, with the program a release lays beside
+    // atomos (decision 0258 as amended 2026-12-23): every device's vault
+    // opens with its own key, which the installation makes
+    // (D-20261224-0120) -- sealed to the TPM, or wrapped under the image's
+    // key a passphrase gives. Where it takes updates, for Setup's definition
+    // of atomos's NV indices as well, the minimum counted to the day of the
+    // version installed (decision 0094 as amended 2026-12-26).
+    let way = its_vault_opens(source)
+        .filter(|way| atomos_test_image::fitting::stands_in_for_setup(Some(*way)));
     let updated = takes_updates(bytes);
-    let stand_in = (sealed || updated)
+    let stand_in = (way.is_some() || updated)
         .then(|| std::fs::read(shipped("atomos-test-setup")).expect("the stand-in"));
     let installed = || {
         installed.map_or_else(
@@ -580,7 +608,7 @@ fn fitted_as_installed(
         &atomos_test_image::tested(
             bytes,
             &atomos_test_image::fitting::TestFitting {
-                setup: stand_in.as_deref().filter(|_| sealed),
+                setup: stand_in.as_deref().zip(way),
                 provisioning: stand_in
                     .as_deref()
                     .filter(|_| updated)
@@ -760,6 +788,140 @@ pub(crate) fn installer_written(
     (source, machine): (&Path, &str),
     (disk, sector): (&Path, atomos_image::sector::Size),
 ) -> String {
+    let (written, said) = installer_writing(at, (source, machine), (disk, sector));
+    assert!(
+        written,
+        "the installer did not write {}:\n{said}",
+        disk.display()
+    );
+    said
+}
+
+/// The virtual machine `machine` of the file `source`, whose vault opens at
+/// boot, built in `at`, laid out in `sector` sectors: `atomos installer
+/// write` refuses its disk, as every installer refuses such a machine
+/// until atomos Setup makes the device's own key (`unbuilt-tpm-staging`,
+/// REQ-VAULT-347) -- held to that first, nothing written -- and the test
+/// lays the disk at `disk` out itself around its test image `fitted`, whose
+/// layer stands in for Setup at the first start, as `atomos test` lays a
+/// virtual machine's disk: by the one layout `atomos test` and the
+/// installer lay every disk out by (`atomos_installer::layout::around_the_uki`,
+/// decision 0141) -- the build's system in slot A, a partition for each of
+/// its pools, drawn as the installer draws them, and their list on the ESP
+/// (Q-370) -- written as the installer writes it, the one sparse raw image
+/// every hypervisor imports (Q-427; the coordinator's ruling of 2026-12-28
+/// on archreview-r91).
+fn laid_as_atomos_test_lays_it(
+    at: &Path,
+    (source, machine): (&Path, &str),
+    (disk, sector): (&Path, atomos_image::sector::Size),
+    fitted: &[u8],
+) {
+    let (written, said) = installer_writing(at, (source, machine), (disk, sector));
+    assert!(
+        !written
+            && said.contains(&format!(
+                "{machine}'s vault opens at boot with the device's own key"
+            ))
+            && said.contains("05-setupbundle")
+            && said.contains("06-setupseals")
+            && said.contains("nothing has been written")
+            && said.contains("`unbuilt-tpm-staging`"),
+        "the installer did not refuse {}:\n{said}",
+        source.display()
+    );
+    assert!(!disk.exists(), "{} written", disk.display());
+    let config = super::vm::assembled(source);
+    let sizes: Vec<(String, u64)> = config
+        .virtual_partitions()
+        .into_iter()
+        .map(|partition| (partition.pool, partition.bytes))
+        .collect();
+    let sizes: Vec<(&str, u64)> = sizes
+        .iter()
+        .map(|(pool, bytes)| (pool.as_str(), *bytes))
+        .collect();
+    let data = atomos_installer::layout::virtual_data(&sizes).expect("the members' GUIDs");
+    let listed = atomos_installer::layout::listed(&data, atomos_image::disk::Transport::Internal);
+    let beside: Vec<atomos_image::fat::File<'_>> = (!data.is_empty())
+        .then_some(atomos_image::fat::File {
+            path: atomos_image::disk::MEMBERS_FILE,
+            contents: listed.as_bytes(),
+        })
+        .into_iter()
+        .collect();
+    let read = |ending: &str| {
+        std::fs::read(output(at, ending))
+            .unwrap_or_else(|why| panic!("the build's {ending}: {why}"))
+    };
+    let record = String::from_utf8(read("manifest.json")).expect("a record in UTF-8");
+    let version = atomos_engine::manifest::version(&record)
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let (image, verity, loader) = (
+        read("root.raw"),
+        read("root-verity.raw"),
+        read("loader.efi"),
+    );
+    let cmdline = String::from_utf8_lossy(
+        atomos_image::uki::carried(fitted, atomos_image::uki::Section::Cmdline)
+            .expect("a command line"),
+    )
+    .into_owned();
+    let system = atomos_image::disk::System {
+        image: &image,
+        verity: &verity,
+        held: atomos_image::verity::named(&cmdline, &verity)
+            .unwrap_or_else(|| panic!("a command line that names its system: {cmdline}")),
+        version: &version,
+        loader: &loader,
+    };
+    let _installing = phase(Phase::Install, "the disk laid out around the test image");
+    let laid = atomos_image::disk::lay_out(&atomos_installer::layout::around_the_uki(
+        &config.name.value,
+        (fitted, &beside),
+        system,
+        data,
+        (sector, atomos_config::requirements::BOOT_DISK),
+    ))
+    .unwrap_or_else(|why| panic!("the disk {} laid out: {why}", disk.display()));
+    let extents = laid.extents();
+    atomos_image::raw::write(
+        &atomos_image::sparse::Disk {
+            sectors: laid.bytes() / atomos_image::sparse::SECTOR,
+            extents: &extents,
+        },
+        &mut std::fs::File::create(disk).expect("a writable disk file"),
+    )
+    .unwrap_or_else(|why| panic!("the disk {} written: {why}", disk.display()));
+}
+
+/// The disk at `disk` of the virtual machine `machine` of the file
+/// `source`, built in `at`, laid out in `sector` sectors, as a test starts
+/// it: written by `atomos installer write` -- what it said
+/// ([`installer_written`]) -- or, where its vault opens at boot, which
+/// every installer refuses, laid out by the test around its test image
+/// `fitted`, nothing said ([`laid_as_atomos_test_lays_it`]).
+pub(crate) fn its_disk(
+    at: &Path,
+    (source, machine): (&Path, &str),
+    (disk, sector): (&Path, atomos_image::sector::Size),
+    fitted: &[u8],
+) -> Option<String> {
+    if its_vault_opens(source).is_some() {
+        laid_as_atomos_test_lays_it(at, (source, machine), (disk, sector), fitted);
+        None
+    } else {
+        Some(installer_written(at, (source, machine), (disk, sector)))
+    }
+}
+
+/// `atomos installer write` as [`installer_written`] asks it: whether it
+/// wrote the disk, and what it said.
+fn installer_writing(
+    at: &Path,
+    (source, machine): (&Path, &str),
+    (disk, sector): (&Path, atomos_image::sector::Size),
+) -> (bool, String) {
     let built = at.join("built");
     std::fs::create_dir_all(&built).expect("a directory for the build");
     for ending in [
@@ -809,13 +971,12 @@ pub(crate) fn installer_written(
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
+    let written = out.status.success();
     assert!(
-        out.status.success(),
-        "the installer did not write {}:\n{said}",
-        disk.display()
+        !written || said.contains("Virtual machine's disk written"),
+        "{said}"
     );
-    assert!(said.contains("Virtual machine's disk written"), "{said}");
-    said
+    (written, said)
 }
 
 /// The test image `fitted`, given the signed PCR policy of the PCR policy
@@ -851,13 +1012,26 @@ pub(crate) fn signed_with(keys: &Path, fitted: &[u8]) -> Vec<u8> {
         .unwrap_or_else(|why| panic!("the test image, signed: {why}"))
 }
 
+/// What the test's stand-in for atomos Setup is handed for the machine
+/// built in `at` whose vault its own passphrase `own` opens at boot -- typed
+/// at its console, or handed over by its hypervisor: every device's vault
+/// opens with its own key, which the installation makes and wraps under the
+/// image's key that passphrase gives (D-20261224-0120), and the test stands
+/// in for that installation at the machine's first start. The image's key
+/// as [`staged_unlock_key`] stages it, in `setup.credential` in `at`, from
+/// the machine's vault its build kept in `keys` there: handed at every
+/// start, as a machine is handed what it is, and used at the first alone.
+pub(crate) fn setup_credential(at: &Path, own: &str) -> atomos_qemu::machine::Credential {
+    staged_unlock_key(&at.join("setup.credential"), &at.join("keys"), own)
+}
+
 /// What the test's stand-in for atomos Setup is handed for a machine whose
-/// TPM opens its vault (decision 0258, as amended 2026-12-23): the unlock
+/// vault opens at boot (decision 0258, as amended 2026-12-23): the unlock
 /// key its own vault -- kept in `keys` by its build -- gives under
 /// `passphrase`, derived here as Setup derives it, written into `file` anew,
 /// a file of the test's own read by this user alone, as a binary credential
 /// -- its bytes in base64, as systemd reads them -- and only its path on
-/// QEMU's command line. The machine derives nothing from a passphrase.
+/// QEMU's command line. The installation derives nothing from a passphrase.
 pub(crate) fn staged_unlock_key(
     file: &Path,
     keys: &Path,

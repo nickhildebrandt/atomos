@@ -26,7 +26,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,
 };
-use crate::acceptance::building::{enrolled_firmware, started_from};
+use crate::acceptance::building::{enrolled_firmware, setup_credential, started_from};
 use crate::acceptance::kept::with_ssh_forwarded;
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::shipped::{
@@ -71,7 +71,13 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![shipped_card(network)],
-                credentials: vec![credential("atomos.vault", &built.own)],
+                // Beside its passphrase, the image's key the stand-in for
+                // atomos Setup installs its vault with at the first start
+                // (D-20261224-0120).
+                credentials: vec![
+                    credential("atomos.vault", &built.own),
+                    setup_credential(&at, &built.own),
+                ],
                 ..described(&at)
             },
         )
