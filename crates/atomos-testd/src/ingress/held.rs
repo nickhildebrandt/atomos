@@ -18,11 +18,17 @@
 //! its stop takes the network's entries and statement away. The network's
 //! Kea, bound to the unit, is to stop within [`Pace::patience`] and hold no
 //! packet socket on the interface for [`Pace::held`]: no socket, no DHCP
-//! answer there. Every other network's Kea runs on in the start it ran in.
-//! Then the script that releases it runs -- the unit attaching again, its
-//! Kea started after it -- and the network's Kea is to hold a socket on the
-//! interface again within [`Pace::patience`]. The hold is a few seconds of
-//! one network's DHCP, once a machine.
+//! answer there. A Kea seen in that start with no job of systemd's queued
+//! will never leave it -- the hold's restart of the network's unit (the
+//! claim's script, `systemctl --no-block restart`) queued a restart of
+//! every unit bound to it as the restart was made -- and fails the claim at
+//! once, never after the whole [`Pace::patience`] (roadmap M0.549: the
+//! flagship's breaking run of 2026-12-26 waited 65.5 s for it). Every other
+//! network's Kea runs on in the start it ran in. Then the script that
+//! releases it runs -- the unit attaching again, its Kea started after it --
+//! and the network's Kea is to hold a socket on the interface again
+//! within [`Pace::patience`]. The hold is a few seconds of one network's
+//! DHCP, once a machine.
 
 use super::units::{Kea, PACE, Pace, Told, Units, kea_of, undisturbed, within};
 
@@ -114,8 +120,9 @@ fn held_back(
 }
 
 /// The Kea of `interface` out of its start `first` within
-/// `pace.patience` -- stopped, or another start -- and holding no socket
-/// on `index` for `pace.held`.
+/// `pace.patience` -- stopped, or another start, and failed at once where
+/// it is in that start with no job of systemd's that would move it out --
+/// and holding no socket on `index` for `pace.held`.
 fn watched(
     interface: &str,
     (index, first): (u32, &Kea),
@@ -124,7 +131,14 @@ fn watched(
 ) -> Result<(), String> {
     within(pace, Told::Units, units, |units| {
         Ok(match kea_of(units, interface)? {
-            Some(kea) if kea.invocation == first.invocation => None,
+            Some(kea) if kea.invocation == first.invocation && kea.job => None,
+            Some(kea) if kea.invocation == first.invocation => {
+                return Err(
+                    "systemd holds no job of it that would stop it: nothing binds it to the \
+                     network's unit"
+                        .to_owned(),
+                );
+            }
             _ => Some(()),
         })
     })
@@ -232,13 +246,19 @@ mod tests {
         kea("l", 1, &[3])
     }
 
+    /// `kea` with a job of systemd's queued: on its way out of its start.
+    fn leaving(kea: Kea) -> Kea {
+        Kea { job: true, ..kea }
+    }
+
     #[test]
     fn its_kea_without_a_socket_while_held_back_and_with_one_once_released_holds() {
         let mut units = machine(vec![
             // Before the hold.
             Ok(both(Some(lan()), Some(kea("a", 1, &[5])))),
-            // The old start still, then stopped, watched, the others looked at.
-            Ok(both(Some(lan()), Some(kea("a", 1, &[5])))),
+            // The old start still, its stop queued, then stopped, watched,
+            // the others looked at.
+            Ok(both(Some(lan()), Some(leaving(kea("a", 1, &[5]))))),
             Ok(both(Some(lan()), None)),
             Ok(both(Some(lan()), None)),
             Ok(both(Some(lan()), None)),
@@ -267,16 +287,32 @@ mod tests {
         assert_eq!(units.asked, ["hold back guests", "release"]);
     }
 
+    /// Verifies: REQ-TEST-877. Technique: partition. Oracle:
+    /// systemd.unit(5)'s `BindsTo=`: a unit bound to one restarted is
+    /// restarted with it, its job queued as the restart is.
     #[test]
     fn its_kea_running_on_or_answering_where_the_program_does_not_protect_fails() {
+        // Its start with no job of systemd's queued: it fails at once,
+        // however patient the claim.
         let mut bound_to_nothing = machine(vec![Ok(both(Some(lan()), Some(kea("a", 1, &[5]))))]);
         assert_eq!(
-            asked(&mut bound_to_nothing, &AT_ONCE),
+            asked(&mut bound_to_nothing, &PATIENT),
             "the Kea of guests ran on in its start while the program was held back from it: \
-             not within 0 s"
+             systemd holds no job of it that would stop it: nothing binds it to the network's \
+             unit"
         );
         // Released all the same.
         assert_eq!(bound_to_nothing.asked, ["hold back guests", "release"]);
+        // Its stop queued, and never done within the claim's patience.
+        let mut slow = machine(vec![Ok(both(
+            Some(lan()),
+            Some(leaving(kea("a", 1, &[5]))),
+        ))]);
+        assert_eq!(
+            asked(&mut slow, &AT_ONCE),
+            "the Kea of guests ran on in its start while the program was held back from it: \
+             not within 0 s"
+        );
         let mut answering = machine(vec![
             Ok(both(Some(lan()), Some(kea("a", 1, &[5])))),
             Ok(both(Some(lan()), Some(kea("b", 2, &[5])))),

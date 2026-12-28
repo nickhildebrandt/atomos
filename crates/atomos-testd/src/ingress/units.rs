@@ -5,10 +5,12 @@
 //! of a claim's run, what each network's Kea runs and holds, a network's
 //! statement, what the boot's assessment said, when a unit became active,
 //! a unit stopped, a unit's run that ended and what it said at the error
-//! level, a card's unit's runs refused by the kernel, a card taken off its
-//! bus and found again, and the processes of atomos's units -- and how the
-//! checks that wait are woken: by the change they wait for, told by the
-//! kernel or the service manager, or where nobody tells it, at their pace.
+//! level, what a device upholds, a card's unit's runs refused by the
+//! kernel, a card taken off its bus and found again, and the processes of
+//! atomos's units -- how the checks that wait are woken: by the change
+//! they wait for, told by the kernel or the service manager, or where
+//! nobody tells it, at their pace -- and how what systemd says of a unit's
+//! job and of a device's upheld units is read.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
@@ -25,6 +27,11 @@ pub(crate) struct Kea {
     pub(crate) started: u64,
     /// The indices of the interfaces its packet sockets are bound to.
     pub(crate) sockets: BTreeSet<u32>,
+    /// Whether systemd holds a job of its unit: a stop, a start or a
+    /// restart queued, which a transaction that moves it out of the start
+    /// it runs in queues as it is made -- the restart of a unit it is bound
+    /// to queues a restart of it at once (systemd.unit(5), `BindsTo=`).
+    pub(crate) job: bool,
 }
 
 /// A process of one of the machine's own units of atomos's.
@@ -134,6 +141,16 @@ pub(crate) trait Units {
     /// slot, as the machine's binding names a card -- by its interface's
     /// name and index now: none where no card is that socket.
     fn card(&mut self, socket: &str) -> Option<(String, u32)>;
+
+    /// The units systemd's device of `interface` upholds (`Upholds=`,
+    /// systemd.unit(5)) -- which it starts whenever it finds them stopped
+    /// while the device is there -- once systemd has the device: none
+    /// while it has it not.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not asked.
+    fn upheld(&mut self, interface: &str) -> Result<Option<BTreeSet<String>>, String>;
 
     /// The card the port of `interface` is on taken off its bus.
     ///
@@ -285,6 +302,30 @@ pub(crate) fn machine_s_unit(placement: &Placement) -> Option<&str> {
     (atomos_s && !test_s).then_some(unit)
 }
 
+/// Whether systemd holds a job of a unit, from the properties
+/// `systemctl show -p Job` said of it: `Job=` and the job's number while
+/// there is one, the property left out, or said empty or `0`, while there
+/// is none (systemctl(1): a struct property with no job is printed only by
+/// `--all`, and then as `0`).
+pub(crate) fn queued(shown: &BTreeMap<String, String>) -> bool {
+    shown
+        .get("Job")
+        .is_some_and(|job| !job.is_empty() && job != "0")
+}
+
+/// The units a device unit upholds, from the properties
+/// `systemctl show -p ActiveState -p Upholds` said of it: none while it is
+/// not active -- systemd has not the device, and upholds nothing for it --,
+/// else each unit `Upholds=` names, separated by spaces (systemd.unit(5)),
+/// none where it names none.
+pub(crate) fn upholding(shown: &BTreeMap<String, String>) -> Option<BTreeSet<String>> {
+    (shown.get("ActiveState").map(String::as_str) == Some("active")).then(|| {
+        shown.get("Upholds").map_or_else(BTreeSet::new, |units| {
+            units.split_whitespace().map(str::to_owned).collect()
+        })
+    })
+}
+
 /// How a check paces itself: how often it looks, how long it watches what
 /// must not happen, and how long it waits for what must.
 #[derive(Debug, Clone, Copy)]
@@ -407,10 +448,11 @@ pub(crate) fn answered(checked: Result<String, String>) -> crate::answer::Answer
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::{
-        Held, Told, Units, answered, cursor_in, kea_of, machine_s_unit, undisturbed, within,
+        Held, Told, Units, answered, cursor_in, kea_of, machine_s_unit, queued, undisturbed,
+        upholding, within,
     };
     use crate::answer::Answer;
     use stand::{AT_ONCE, Looks, Machine, PATIENT};
@@ -420,7 +462,7 @@ pub(crate) mod tests {
         //! asked, and what it says it sees, a look at a time -- the last for
         //! good.
 
-        use std::collections::{BTreeMap, VecDeque};
+        use std::collections::{BTreeMap, BTreeSet, VecDeque};
         use std::time::{Duration, Instant};
 
         use crate::ingress::units::{Ended, Held, Kea, Pace, Process, Told, Units};
@@ -500,6 +542,9 @@ pub(crate) mod tests {
             pub(crate) stopped: BTreeMap<String, Looks<Result<bool, String>>>,
             /// What each run said at the error level, by its invocation.
             pub(crate) erred: BTreeMap<String, Result<Vec<String>, String>>,
+            /// What each interface's device upholds, by interface: none,
+            /// systemd not having the device, where the stand-in says nothing.
+            pub(crate) upheld: BTreeMap<String, Result<Option<BTreeSet<String>>, String>>,
             /// The processes of the machine's own units of atomos's.
             pub(crate) processes: Option<Result<Vec<Process>, String>>,
             /// Whether a Kea logged what it was looked for, a look at a
@@ -580,6 +625,10 @@ pub(crate) mod tests {
                 self.cards.get_mut(socket).and_then(Looks::next).flatten()
             }
 
+            fn upheld(&mut self, interface: &str) -> Result<Option<BTreeSet<String>>, String> {
+                self.upheld.get(interface).cloned().unwrap_or(Ok(None))
+            }
+
             fn unplug(&mut self, interface: &str) -> Result<(), String> {
                 self.run(&format!("unplug {interface}"))
             }
@@ -640,6 +689,7 @@ pub(crate) mod tests {
                 invocation: invocation.to_owned(),
                 started,
                 sockets: sockets.iter().copied().collect(),
+                job: false,
             }
         }
     }
@@ -839,5 +889,58 @@ pub(crate) mod tests {
             Ok("s=3")
         );
         assert_eq!(cursor_in(""), Err("the journal said no cursor".to_owned()));
+    }
+
+    /// The properties `systemctl show` said, a `name=value` line each.
+    fn shown(lines: &[&str]) -> BTreeMap<String, String> {
+        lines
+            .iter()
+            .filter_map(|line| line.split_once('='))
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .collect()
+    }
+
+    /// Verifies: REQ-TEST-877. Technique: partition. Oracle: systemctl(1),
+    /// a unit's `Job` printed with its number while systemd holds one, left
+    /// out without `--all` and `0` with it while it holds none.
+    #[test]
+    fn a_unit_s_job_is_queued_only_where_systemd_says_its_number() {
+        for (said, held) in [
+            (&["Job=1234"][..], true),
+            (&["Job=7", "MainPID=12"][..], true),
+            (&[][..], false),
+            (&["MainPID=12"][..], false),
+            (&["Job="][..], false),
+            (&["Job=0"][..], false),
+        ] {
+            assert_eq!(queued(&shown(said)), held, "{said:?}");
+        }
+    }
+
+    /// Verifies: REQ-TEST-878. Technique: partition. Oracle: systemd.unit(5),
+    /// `Upholds=` a space-separated list of units, and a device unit
+    /// `active` only while systemd has the device.
+    #[test]
+    fn a_device_upholds_what_it_names_only_while_systemd_has_it() {
+        let set = |units: &[&str]| -> BTreeSet<String> {
+            units.iter().map(|unit| (*unit).to_owned()).collect()
+        };
+        for (said, upheld) in [
+            (
+                &["ActiveState=active", "Upholds=atomos-ingress@lan.service"][..],
+                Some(set(&["atomos-ingress@lan.service"])),
+            ),
+            (
+                &["ActiveState=active", "Upholds=a.service  b.service"][..],
+                Some(set(&["a.service", "b.service"])),
+            ),
+            (&["ActiveState=active", "Upholds="][..], Some(set(&[]))),
+            (&["ActiveState=active"][..], Some(set(&[]))),
+            (&["ActiveState=inactive", "Upholds=a.service"][..], None),
+            (&["ActiveState=activating", "Upholds=a.service"][..], None),
+            (&["Upholds=a.service"][..], None),
+        ] {
+            assert_eq!(upholding(&shown(said)), upheld, "{said:?}");
+        }
     }
 }

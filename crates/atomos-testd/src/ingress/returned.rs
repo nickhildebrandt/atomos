@@ -1007,6 +1007,10 @@ mod tests {
             self.machine.active_since(unit)
         }
 
+        fn upheld(&mut self, interface: &str) -> Result<Option<BTreeSet<String>>, String> {
+            self.machine.upheld(interface)
+        }
+
         fn ended(&mut self, unit: &str) -> Result<Option<Ended>, String> {
             self.machine.ended(unit)
         }

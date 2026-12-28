@@ -16,7 +16,11 @@
 //! program, and its Kea, started after it in a start of its own, holds a
 //! packet socket on the interface: the unit became active before Kea's
 //! start began. The image's program runs on the new port, and every other
-//! network's Kea ran on throughout.
+//! network's Kea ran on throughout. A network whose interface systemd has
+//! again, its device upholding not the network's unit, fails at once:
+//! nothing starts the unit, and the whole [`Pace::patience`] would pass
+//! for nothing (roadmap M0.549: the flagship's breaking run of 2026-12-26
+//! waited 66.6 s for it).
 
 use atomos_ingress_definition::units::instance;
 
@@ -94,12 +98,27 @@ fn late(
 }
 
 /// `network` back, and its Kea started again after its unit attached the
-/// program, holding a socket on it.
+/// program, holding a socket on it -- failed at once where systemd has the
+/// network's device again and the device upholds not the network's unit,
+/// which nothing then starts.
 pub(super) fn back(network: &str, units: &mut dyn Units, pace: &Pace) -> Result<(), String> {
     let index = within(pace, Told::Links, units, |units| Ok(units.index(network)))
         .map_err(|why| format!("{network} did not come back: {why}"))?;
     let unit = instance(network);
     let (kea, attached) = within(pace, Told::Nobody, units, |units| {
+        if let Some(upheld) = units.upheld(network)?
+            && !upheld.contains(&unit)
+        {
+            return Err(format!(
+                "nothing starts {unit}: systemd has the device of {network} again, which upholds \
+                 {}",
+                if upheld.is_empty() {
+                    "nothing".to_owned()
+                } else {
+                    upheld.into_iter().collect::<Vec<_>>().join(", ")
+                }
+            ));
+        }
         let Some(kea) = kea_of(units, network)? else {
             return Ok(None);
         };
@@ -305,6 +324,52 @@ pub(crate) mod tests {
             "once lan was back at the index 9, its Kea did not start again holding a packet \
              socket on it: no manager"
         );
+    }
+
+    /// Verifies: REQ-TEST-878. Technique: partition. Oracle:
+    /// systemd.unit(5)'s `Upholds=`.
+    #[test]
+    fn a_network_back_whose_device_upholds_not_its_unit_fails_at_once() {
+        // The breaker of ingress:late_port holds aside what starts a
+        // network's unit as its interface appears, and the claim waited its
+        // whole minute for a Kea nothing would start (66.6 s in the
+        // flagship's breaking run of 2026-12-26). Partitions: the device had
+        // again upholds nothing, another unit, the network's unit; systemd
+        // not yet having it; asking it fails.
+        let unit = "atomos-ingress@lan.service".to_owned();
+        let other = "atomos-ingress@guests.service".to_owned();
+        let held = format!(
+            "lan's card back, the Kea of lan after the program, 1 other Kea undisturbed: lan runs \
+             atomos_ingress tag 3b185187f1855c4c; its object's SHA-256 {}",
+            atomos_ingress_definition::layout::COMPILER.object_sha256
+        );
+        for (upheld, said) in [
+            (
+                Ok(Some(BTreeSet::new())),
+                "once lan was back at the index 9, its Kea did not start again holding a packet \
+                 socket on it: nothing starts atomos-ingress@lan.service: systemd has the device \
+                 of lan again, which upholds nothing",
+            ),
+            (
+                Ok(Some(BTreeSet::from([other.clone()]))),
+                "once lan was back at the index 9, its Kea did not start again holding a packet \
+                 socket on it: nothing starts atomos-ingress@lan.service: systemd has the device \
+                 of lan again, which upholds atomos-ingress@guests.service",
+            ),
+            (Ok(Some(BTreeSet::from([other, unit]))), held.as_str()),
+            (Ok(None), held.as_str()),
+            (
+                Err("no manager".to_owned()),
+                "once lan was back at the index 9, its Kea did not start again holding a packet \
+                 socket on it: no manager",
+            ),
+        ] {
+            // However patient the claim: what nothing starts fails at the
+            // first look.
+            let mut units = machine(right(), Some(40));
+            units.upheld.insert("lan".to_owned(), upheld.clone());
+            assert_eq!(asked(&mut units, true, &PATIENT), said, "{upheld:?}");
+        }
     }
 
     #[test]
