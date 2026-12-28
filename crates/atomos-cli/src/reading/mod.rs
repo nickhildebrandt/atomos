@@ -1935,6 +1935,9 @@ pub(crate) fn failed(output: &Output, error: &anyhow::Error) {
                 output.diagnostic(diagnostic.entry, &above.join(": "), &rendered.body);
                 above.pop();
             }
+            for entry in refused.named() {
+                output.named(entry);
+            }
             output.error(&counted(diagnostics.len()));
             return;
         }

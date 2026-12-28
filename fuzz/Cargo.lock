@@ -343,6 +343,9 @@ dependencies = [
 [[package]]
 name = "atomos-catalogue"
 version = "0.1.0"
+dependencies = [
+ "atomos-namespace",
+]
 
 [[package]]
 name = "atomos-cbor"

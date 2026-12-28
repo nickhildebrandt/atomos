@@ -230,7 +230,7 @@ impl Rule<Vec<Fact>> for PoolHealth {
 /// The pool's check and its states, as the catalogue holds them.
 fn pool_check() -> &'static Check {
     POOL_HEALTH
-        .check
+        .check()
         .expect("the pool's health is a runtime check")
 }
 
