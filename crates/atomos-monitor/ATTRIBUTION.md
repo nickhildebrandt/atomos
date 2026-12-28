@@ -48,3 +48,22 @@ files in what it decides:
   last; `layout`'s reduced set.
 - KWin's `src/placementtracker.cpp` -> `places`: each window's place kept
   per layout and given back when it returns.
+
+## Test data
+
+Two of the EDIDs the reader is tested and fuzzed against
+(`fuzz/corpus/read_edid/`) are real displays' with a gamut wider than
+sRGB's, from the Linux Hardware Project's EDID collection
+(<https://github.com/linuxhw/EDID>, CC-BY-4.0, the text in
+`LICENSES/CC-BY-4.0.txt`), each serial number written as nought and its
+serial descriptor's text as `0`, its checksums made anew (decision 0430):
+
+| File | Display | Source |
+| --- | --- | --- |
+| `apple-imac-appae31.edid` | Apple iMac's panel, APPAE31 | `Digital/Apple/APPAE31/0E2A52E2FFC2` |
+| `apple-studio-display-appae3a.edid` | Apple Studio Display, APPAE3A | `Digital/Apple/APPAE3A/13C3057226B7` |
+
+`displayid-2-states-another-gamut.edid` is the test laptop's base block
+with a `DisplayID` 2.0 extension whose Display Parameters block states
+Display P3 -- a display stating two gamuts --, written for the reader's
+tests and read back by `edid-decode` as those primaries.
