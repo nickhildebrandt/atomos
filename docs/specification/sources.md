@@ -1287,7 +1287,7 @@ entered by the block that adds it.
 | M3.133 | - | in force | REQ-CI-485, REQ-CI-572 |
 | M3.134 | - | in force | REQ-MODULE-219, REQ-TEST-574 |
 | M3.151 | - | in force | REQ-CONFIG-205, REQ-CONFIG-206, REQ-CONFIG-586, REQ-TEST-140, REQ-TEST-141, REQ-TEST-142, REQ-TEST-229, REQ-TEST-578, REQ-TEST-579, REQ-TESTIMAGE-6 |
-| M3.198 | - | in force | REQ-CONFIG-710 |
+| M3.198 | - | in force | REQ-CONFIG-710, REQ-TEST-595 |
 | M3.228 | - | in force | REQ-CI-624 |
 | M3.253 | - | in force | REQ-ENGINE-5, REQ-ENGINE-7 |
 | M3.188 | - | in force | REQ-CONFIG-615, REQ-CONFIG-616, REQ-NET-420, REQ-NET-748, REQ-NET-749 |
