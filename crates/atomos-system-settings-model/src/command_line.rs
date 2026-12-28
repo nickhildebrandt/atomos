@@ -74,7 +74,6 @@ impl Choice for Panel {
         &[ALL[7].word()],
         &[ALL[8].word()],
         &[ALL[9].word()],
-        &[ALL[10].word()],
     ];
     const VALUES: &'static [Self] = &ALL;
 }
