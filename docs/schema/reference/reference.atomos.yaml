@@ -430,6 +430,13 @@ tests:
         owner: reports
       - from: ./readings.csv
         to: /srv/reports/expected.csv
+  - name: readings-are-kept
+    # What the service is for, asked of it: started again, it keeps what
+    # the sensor sends. A project's own service on a machine that keeps
+    # data or that others reach is held to such a test (decision 0277 §9).
+    steps:
+      - restart: readings.service
+      - command: [/usr/bin/test, -s, /var/lib/readings/line.raw]
   - name: intranet-started-clean
     # The unit logged a line since the machine started...
     journal: intranet.service

@@ -252,12 +252,18 @@ pub(crate) const POOLED_SERVING: Form = Form {
 };
 
 /// What a pool of one disk raises once its machine serves a service of the
-/// project's, which the risk analysis holds to a redundant pool, and why
-/// the tests build it anyway.
-const SERVING_ON_A_POOL: &[Acknowledged] = &[Acknowledged {
-    warning: "pool-without-integrity",
-    because: "the hypervisor keeps the virtual disk on redundant storage",
-}];
+/// project's, which the risk analysis holds to a redundant pool, and to a
+/// test of each service's behaviour, and why the tests build it anyway.
+const SERVING_ON_A_POOL: &[Acknowledged] = &[
+    Acknowledged {
+        warning: "pool-without-integrity",
+        because: "the hypervisor keeps the virtual disk on redundant storage",
+    },
+    Acknowledged {
+        warning: "application-without-tests",
+        because: "each probes the devices its words open, which the test of the natives asks",
+    },
+];
 
 /// The pooled machine serving [`NATIVE_SERVICES`], never asleep.
 pub(crate) fn pooled_serving(fixture: &str) -> String {
