@@ -15,8 +15,9 @@ fn it_links_debian_s_libraries_and_no_others() {
     // atomos-syscall's own ioctls, 0157, never libdrm); libinput and libudev,
     // to read the seat's devices; xkbcommon, to compile keymaps (0116); and
     // OpenSSL, the one source of randomness (decision 0040), for an
-    // activation token's 128 bits. logind is asked through atomos-dbus
-    // (0150), which links nothing.
+    // activation token's 128 bits; glibc's libm, for the powers of sRGB's
+    // transfer a colour step's tables are sampled from (0430). logind is
+    // asked through atomos-dbus (0150), which links nothing.
     assert_eq!(
         linked.libraries,
         [
@@ -27,6 +28,7 @@ fn it_links_debian_s_libraries_and_no_others() {
             "libgbm.so.1",
             "libgcc_s.so.1",
             "libinput.so.10",
+            "libm.so.6",
             "libssl.so.3",
             "libudev.so.1",
             "libxkbcommon.so.0"
