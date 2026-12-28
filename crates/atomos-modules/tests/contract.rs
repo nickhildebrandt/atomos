@@ -762,6 +762,7 @@ fn sources() -> String {
     for directory in [
         "src",
         "src/backup",
+        "src/backup/programs",
         "tests",
         "tests/common",
         "../atomos-settings/tests",
