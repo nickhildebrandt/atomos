@@ -245,6 +245,72 @@ pub(crate) fn run_as(
     (code == Some(0), said)
 }
 
+/// What a run at a terminal did ([`at_a_terminal`]).
+pub(crate) struct AtATerminal {
+    /// Whether it ended by itself within [`Timeout::Start`]: a run that
+    /// asked on the terminal waits there, and is ended at the bound.
+    pub(crate) ended: bool,
+    /// Whether it succeeded.
+    pub(crate) ok: bool,
+    /// What it said on standard output.
+    pub(crate) said: String,
+    /// What it wrote on the terminal, read to the end.
+    pub(crate) shown: String,
+}
+
+/// Run `atomos <arguments>` in `at` as [`run_as`] runs it, with the
+/// administrator key at `key` -- but with its standard input and its
+/// standard error the terminal side of a pseudo-terminal, plain lines on it
+/// (`NO_COLOR`, `TERM=dumb`), and nothing typed there.
+pub(crate) fn at_a_terminal(
+    at: &Path,
+    key: &Path,
+    arguments: &[impl AsRef<std::ffi::OsStr>],
+) -> AtATerminal {
+    use std::io::Read as _;
+    use std::process::Stdio;
+
+    use atomos_syscall::fs::{Mode, OFlags};
+
+    let terminal = atomos_syscall::pseudo_terminal::open().expect("a pseudo-terminal");
+    let side = || {
+        atomos_syscall::fs::open(
+            terminal.path().as_path(),
+            OFlags::RDWR | OFlags::NOCTTY,
+            Mode::empty(),
+        )
+        .expect("its terminal side")
+    };
+    let child = atomos_testkit::run::command(released::alone())
+        .env(atomos_testkit::run::STATE_HOME, state())
+        .env("ATOMOS_ADMIN_KEY", key)
+        .env("NO_COLOR", "1")
+        .env("TERM", "dumb")
+        .current_dir(at)
+        .args(arguments)
+        .stdin(Stdio::from(side()))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::from(side()))
+        .spawn()
+        .expect("started");
+    let ended = atomos_testkit::run::ended(&child, Timeout::Start).expect("waited");
+    let out = child.wait_with_output().expect("its end");
+    // The terminal side closed with the run: the controller reads what is
+    // left, then fails.
+    let mut shown = Vec::new();
+    let mut controller = std::fs::File::from(terminal.controller);
+    let mut buffer = [0_u8; 4096];
+    while let Ok(read @ 1..) = controller.read(&mut buffer) {
+        shown.extend_from_slice(&buffer[..read]);
+    }
+    AtATerminal {
+        ended,
+        ok: out.status.success(),
+        said: String::from_utf8_lossy(&out.stdout).into_owned(),
+        shown: String::from_utf8_lossy(&shown).into_owned(),
+    }
+}
+
 /// `atomos admin init <name> --mail <name>@example.org` in `at`, as the
 /// person whose key is to be at `key`, under `phrase`: their entry, asking
 /// to be admitted -- or, in a project with no administrator yet, its first.
@@ -534,4 +600,29 @@ pub(crate) fn utf16(text: &str) -> Vec<u8> {
         .chain([0])
         .flat_map(u16::to_le_bytes)
         .collect()
+}
+
+/// Everything under `at`, sorted by path: each directory and file with its
+/// mode, a file with its bytes, a link with what it points to -- what a
+/// command that changes nothing leaves as it found it.
+pub(crate) fn every_file(at: &Path) -> Vec<(std::path::PathBuf, u32, Vec<u8>)> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(at).expect("the directory") {
+        let path = entry.expect("an entry").path();
+        let metadata = std::fs::symlink_metadata(&path).expect("its metadata");
+        let mode = metadata.permissions().mode();
+        if metadata.is_dir() {
+            found.push((path.clone(), mode, Vec::new()));
+            found.extend(every_file(&path));
+        } else if metadata.is_symlink() {
+            let target = std::fs::read_link(&path).expect("its target");
+            found.push((path, mode, target.into_os_string().into_encoded_bytes()));
+        } else {
+            let bytes = std::fs::read(&path).expect("its bytes");
+            found.push((path, mode, bytes));
+        }
+    }
+    found.sort();
+    found
 }
