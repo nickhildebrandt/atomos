@@ -1459,13 +1459,18 @@ fn turned(
                  ActiveState {SERVICE})\""
             ),
         );
-        said.trim().to_owned()
+        // Its one line: a login that failed after it says how it ended
+        // below it.
+        said.lines().next().unwrap_or_default().trim().to_owned()
     };
     let service_before = service();
     let held_before = session("before");
     let said_before = lines_said(machine);
     let (_, began) = logged_in_as("root", port, root, "cut -d' ' -f1 /proc/uptime");
     let began: f64 = began
+        .lines()
+        .next()
+        .unwrap_or_default()
         .trim()
         .parse()
         .unwrap_or_else(|_| panic!("{name}: the guest's clock unread: {began}"));
