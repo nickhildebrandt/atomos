@@ -639,11 +639,11 @@ pub const LAYERS_GENERATOR: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: true,
-    tested_on_machines: false,
+    reach: Reach::Carried,
     plane: false,
     preview: None,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-location`, built by `crates/atomos-location`.
