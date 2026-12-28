@@ -32,8 +32,10 @@
 //! atomos and on GNOME for their comparison ([`accounting`]); and each app's
 //! memory alone on the GPU against its budget -- the apps started by the
 //! person's own service manager, asked on its private socket ([`manager`]),
-//! and their memory read from the kernel's files ([`memory`]); and what the
-//! desktop holds in memory at rest (measurement 0389). Each reads
+//! and their memory read from the kernel's files ([`memory`]); what the
+//! desktop holds in memory at rest (measurement 0389); and what the
+//! kernel's delay accounting costs its scheduler, a hand-over between two
+//! threads timed with it off and on. Each reads
 //! the kernel's files -- and the journal's -- through [`machine`], under a
 //! root a test lays out, and acts on the machine through a seam its tests
 //! replace. The claims that sleep the machine split each resume into its
