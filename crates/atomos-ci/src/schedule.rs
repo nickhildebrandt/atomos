@@ -23,9 +23,11 @@ use atomos_syscall_process::replacement::{Attributes, Existing, Name, exchanged,
 use atomos_syscall_process::temporary::TemporaryDirectory;
 use jiff::Timestamp;
 
+use crate::model::Stage;
 use crate::process::Program;
 use crate::snapshot::adopted::Given;
 use crate::snapshot::{self, Kind, Places, toolchain};
+use crate::tools::{self, Host};
 
 /// When a job runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +86,10 @@ pub enum Place {
     GateMachines,
     /// The router's VM, which runs it as a service of its own.
     RouterVm,
+    /// The build machines' idle class: work that yields to every gate, on
+    /// the machines that run them (decision 0059, amended 2026-12-28: the
+    /// router's disk holds fuzzing alone).
+    IdleBuildMachines,
     /// The release VM, which runs the release lane's steps as units of
     /// their own (decision 0115).
     ReleaseVm,
@@ -100,6 +106,7 @@ impl Place {
         match self {
             Self::GateMachines => "every machine that runs stages 1 and 2",
             Self::RouterVm => "the router's VM",
+            Self::IdleBuildMachines => "the build machines' idle class",
             Self::ReleaseVm => "the release VM, `atomos-build4`",
             Self::TestLaptop => {
                 "the test laptop, which keeps the release key, a file the owner looks after"
@@ -113,8 +120,11 @@ impl Place {
 pub enum Work {
     /// A snapshot refreshed ([`crate::snapshot::refresh`]).
     Refresh(Kind),
-    /// A stage of the pipeline, by its name, outside every tier.
-    Stage(&'static str),
+    /// A stage of the pipeline, outside every tier: run in the checkout the
+    /// job runs in, once the person's part of what the stage needs is
+    /// installed there and under the release that checkout pins alone
+    /// ([`crate::tools::provide`]).
+    Stage(Stage),
     /// A step of the release lane, its command as a person types it: run
     /// by its own units where it runs (`ci/jobs/atomos-release-*`, decision
     /// 0115), never by `schedule run`.
@@ -159,10 +169,12 @@ impl Job {
     #[must_use]
     pub fn command(&self) -> String {
         match self.work {
-            Work::Refresh(_) | Work::Looks | Work::Watch | Work::Judged => {
+            // A stage's too: the run that installs what the stage builds
+            // with and runs it under the pinned release, never the stage
+            // alone, which would build with whatever rustup chooses.
+            Work::Refresh(_) | Work::Looks | Work::Watch | Work::Judged | Work::Stage(_) => {
                 format!("cargo xtask schedule run {}", self.name)
             }
-            Work::Stage(stage) => format!("cargo xtask ci {stage}"),
             Work::Lane(command) => command.to_owned(),
         }
     }
@@ -179,7 +191,7 @@ pub const FUZZING: Job = Job {
     name: "fuzzing",
     title: "Fuzzing",
     does: "every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop`",
-    work: Work::Stage("fuzz"),
+    work: Work::Stage(Stage::Fuzz),
     schedule: Schedule::Continuous,
     needs: "AFL++ (`cargo-afl`)",
     place: Place::RouterVm,
@@ -190,10 +202,10 @@ pub const MUTATION: Job = Job {
     name: "mutation",
     title: "Mutation",
     does: "the mutants, `ATOMOS_MUTATION_SCOPE=all`",
-    work: Work::Stage("mutation"),
+    work: Work::Stage(Stage::Mutation),
     schedule: Schedule::Continuous,
     needs: "`cargo-mutants`",
-    place: Place::RouterVm,
+    place: Place::IdleBuildMachines,
 };
 
 /// The whole tree's coverage on `develop`, at least once a day (decision
@@ -203,7 +215,7 @@ pub const COVERAGE: Job = Job {
     name: "coverage",
     title: "Whole coverage",
     does: "every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358)",
-    work: Work::Stage("coverage"),
+    work: Work::Stage(Stage::Coverage),
     schedule: Schedule::Every { hours: 24 },
     needs: "`cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install",
     place: Place::ReleaseVm,
@@ -218,7 +230,7 @@ pub const SANITIZERS: Job = Job {
     name: "sanitizers",
     title: "Sanitizers",
     does: "the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS`",
-    work: Work::Stage("sanitizers"),
+    work: Work::Stage(Stage::Sanitizers),
     schedule: Schedule::Every { hours: 24 },
     needs: "the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`)",
     place: Place::RouterVm,
@@ -435,17 +447,26 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// (`atomos_intake::version`) -- a program that cannot read a line's
 /// declarations, pin or register fails every refresh or look of that line
 /// until it is renewed, and one that orders versions otherwise than the line
-/// does keeps another snapshot than it. The driver's shared
+/// does keeps another snapshot than it. The reader of the list of the
+/// host's tools and its setup (`tools`) are of it as well: what a job of a
+/// stage installs before it builds, and the release it builds under, are
+/// read from the checkout's list and pin by them. The driver's shared
 /// modules the schedule's code calls (starting a program, the task's exit
 /// codes, the model of the stages, the toolchain's stage, JSON, Git, today's
 /// date) and the crates beneath every program of the driver (`atomos-error`,
-/// `atomos-json`, `atomos-output`, `atomos-syscall-process`, and
-/// `atomos-directories`, where a person's directories are) are not the
+/// `atomos-json`, `atomos-output`, `atomos-syscall-process`,
+/// `atomos-directories`, where a person's directories are, and the readers
+/// of the machine's own files the setup looks with, dpkg's status by
+/// `atomos-debian` and a program's ELF header by `atomos-elf`) are not the
 /// schedule's own: a change to them renews no machine's program.
-pub const CODE: [(&str, &[u8]); 18] = [
+pub const CODE: [(&str, &[u8]); 19] = [
     (
         "crates/atomos-ci/src/schedule.rs",
         include_bytes!("schedule.rs"),
+    ),
+    (
+        "crates/atomos-ci/src/tools/mod.rs",
+        include_bytes!("tools/mod.rs"),
     ),
     (
         "crates/atomos-ci/src/snapshot/mod.rs",
@@ -561,6 +582,15 @@ pub enum Failed {
     /// A stage's run could not be started.
     #[error("the stage's run could not be started")]
     Unrun(#[from] crate::process::Error),
+    /// What a stage builds with could not be had.
+    #[error("the job's stage {stage} could not have what it builds with, so it ran nothing")]
+    Unprovided {
+        /// The stage.
+        stage: &'static str,
+        /// Why.
+        #[source]
+        why: tools::Unprovided,
+    },
     /// A stage's run failed.
     #[error("cargo xtask ci {stage} ended with status {status}")]
     Ended {
@@ -569,6 +599,9 @@ pub enum Failed {
         /// How it ended.
         status: String,
     },
+    /// The checkout the job runs in could not be found.
+    #[error("the checkout the job runs in could not be found")]
+    Unrooted(#[source] crate::repository::Error),
     /// The commit of the checkout the job runs in could not be read.
     #[error("the commit of the checkout the job runs in could not be read")]
     Uncommitted(#[source] crate::repository::Error),
@@ -881,17 +914,9 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
             Ok(())
         }
         Work::Stage(stage) => {
-            let ran = Program::new(std::env::current_exe().map_err(Failed::Program)?)
-                .args(["ci", stage])
-                .run_in_place()?;
-            if ran.success() {
-                Ok(())
-            } else {
-                Err(Failed::Ended {
-                    stage,
-                    status: ran.status().to_string(),
-                })
-            }
+            let program = std::env::current_exe().map_err(Failed::Program)?;
+            let root = crate::repository::root(Path::new(".")).map_err(Failed::Unrooted)?;
+            staged(&program, &root, stage, output, &|| Host::of(&root))
         }
         Work::Lane(_) => Err(Failed::Elsewhere {
             job: job.name,
@@ -924,6 +949,43 @@ fn budgets_judged(
             }
             Err(Failed::Unjudged { count: reds.len() })
         }
+    }
+}
+
+/// The stage `stage` run by `program`, the task program, in the checkout
+/// at `root`, the machine looked at through `look`: first the person's
+/// part of what the stage needs installed there, the release the checkout
+/// pins among it ([`tools::provide`]); then the stage, under that release
+/// alone -- so that a job never builds with another toolchain than its
+/// checkout pins, and fails, said, where it cannot have that one.
+fn staged(
+    program: &Path,
+    root: &Path,
+    stage: Stage,
+    output: &Output,
+    look: &dyn Fn() -> Host,
+) -> Result<(), Failed> {
+    let release = tools::provide(root, stage, output, look).map_err(|why| Failed::Unprovided {
+        stage: stage.word(),
+        why,
+    })?;
+    output.note(&format!(
+        "cargo xtask ci {} runs under Rust {release}, the release {} pins",
+        stage.word(),
+        crate::toolchain::PIN
+    ));
+    let ran = Program::new(program)
+        .args(["ci", stage.word()])
+        .current_dir(root)
+        .under_release(&release)
+        .run_in_place()?;
+    if ran.success() {
+        Ok(())
+    } else {
+        Err(Failed::Ended {
+            stage: stage.word(),
+            status: ran.status().to_string(),
+        })
     }
 }
 
@@ -1404,7 +1466,7 @@ mod tests {
         assert_eq!(named("nothing"), None);
         assert_eq!(
             named("fuzzing").map(super::Job::command).as_deref(),
-            Some("cargo xtask ci fuzz")
+            Some("cargo xtask schedule run fuzzing")
         );
     }
 
@@ -2128,6 +2190,10 @@ mod tests {
             // So does the check of the absolute budgets' record (`cargo
             // xtask schedule run budgets-judged` on the release VM).
             "crates/atomos-ci/src/budgets",
+            // What the machine keeps beside the biggest guest a tier boots,
+            // the admission's one reckoning, which the host's tools read
+            // the memory row by (measurement 0501): the driver's, shared.
+            "crates/atomos-ci/src/admission/room",
             "crates/atomos-conformance/src/lib.rs",
             "crates/atomos-conformance/src/manifests",
             // The rule's reader of the records, never the register's.
@@ -2138,7 +2204,9 @@ mod tests {
             "crates/atomos-conformance/src/origin/items",
             "crates/atomos-conformance/src/origin/lines",
             "crates/atomos-conformance/src/origin/record",
+            "crates/atomos-debian/",
             "crates/atomos-directories/",
+            "crates/atomos-elf/",
             "crates/atomos-error/",
             "crates/atomos-json/",
             "crates/atomos-output/",
@@ -2301,6 +2369,104 @@ mod tests {
             super::told(&unread, &output),
             Err(super::Failed::SourcesUnread { count: 1 })
         ));
+    }
+
+    /// Verifies: REQ-CI-6118. Technique: state transition over a stage's
+    /// job -- the pinned release held, the stage passing and failing, then
+    /// the release lacking with no way to install it. Oracle: specification
+    /// -- the stage runs in the checkout under the release it pins alone,
+    /// and a job that cannot have that release runs nothing, said.
+    #[test]
+    fn a_stage_s_job_runs_under_the_release_its_checkout_pins_or_not_at_all() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().to_owned();
+        std::fs::create_dir_all(root.join("ci")).expect("made");
+        std::fs::write(
+            root.join("ci/tools.tsv"),
+            "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
+             toolchain\trust\t-\tall\tthe pin\n",
+        )
+        .expect("written");
+        std::fs::write(
+            root.join("rust-toolchain.toml"),
+            "[toolchain]\nchannel = \"1.101.0\"\n",
+        )
+        .expect("written");
+        let components =
+            root.join("rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib");
+        std::fs::create_dir_all(&components).expect("made");
+        std::fs::write(components.join("components"), "rustc\n").expect("written");
+        let program = root.join("task");
+        let task = |status: u8| {
+            atomos_testkit::executable::write(
+                &program,
+                format!(
+                    "#!/bin/sh\necho \"$* under $RUSTUP_TOOLCHAIN ${{RUSTUP_AUTO_INSTALL}} in $PWD\" > ran\nexit {status}\n"
+                ),
+                0o755,
+            );
+        };
+        let look = || crate::tools::Host {
+            pin: crate::tools::Pin::of(&root),
+            rustup_home: Some(root.join("rustup")),
+            ..crate::tools::Host::default()
+        };
+        let output = Output::new(false);
+        task(0);
+        super::staged(&program, &root, crate::model::Stage::Fuzz, &output, &look).expect("ran");
+        assert_eq!(
+            std::fs::read_to_string(root.join("ran")).expect("ran"),
+            format!("ci fuzz under 1.101.0 0 in {}\n", root.display())
+        );
+        task(3);
+        let failed = super::staged(
+            &program,
+            &root,
+            crate::model::Stage::Mutation,
+            &output,
+            &look,
+        )
+        .expect_err("failed");
+        assert_eq!(
+            failed.to_string(),
+            "cargo xtask ci mutation ended with status 3"
+        );
+        // The release gone, and no rustup to install it: nothing runs.
+        std::fs::remove_file(root.join("ran")).expect("removed");
+        std::fs::remove_file(components.join("components")).expect("removed");
+        let failed = super::staged(&program, &root, crate::model::Stage::Fuzz, &output, &look)
+            .expect_err("unprovided");
+        assert_eq!(
+            atomos_error::said(&failed),
+            "the job's stage fuzz could not have what it builds with, so it ran nothing: rustup, \
+             which the setup runs, is not found along PATH"
+        );
+        assert!(!root.join("ran").exists(), "the stage did not run");
+        // A program that cannot be started: said so.
+        std::fs::write(components.join("components"), "rustc\n").expect("written");
+        let failed = super::staged(
+            &root.join("nowhere"),
+            &root,
+            crate::model::Stage::Fuzz,
+            &output,
+            &look,
+        )
+        .expect_err("not started");
+        assert!(
+            atomos_error::said(&failed).starts_with("the stage's run could not be started: "),
+            "{}",
+            atomos_error::said(&failed)
+        );
+        // Every job of a stage is one of these.
+        assert_eq!(
+            JOBS.iter()
+                .filter_map(|job| match job.work {
+                    Work::Stage(stage) => Some(stage.word()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            ["fuzz", "mutation", "coverage", "sanitizers"]
+        );
     }
 
     #[test]

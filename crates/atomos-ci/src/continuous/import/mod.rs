@@ -13,7 +13,8 @@
 //!   a regression test that fails is no regression test. One that no
 //!   longer crashes it joins the target's corpus as `crash-<input>`, the
 //!   regression stage 2 replays (CONTRIBUTING §7), and its row goes -- or,
-//!   where the corpus cannot take it, a text beyond ASCII (§1) or an input
+//!   where the corpus cannot take it, a text beyond ASCII (§1) or with a
+//!   conflict's marker (§9), or an input
 //!   past a seed's budget (§7), its regression is a unit test: its row
 //!   stays, a task, until the test `ci/fuzz-regressions.tsv` names for it
 //!   is there ([`super::tables::regressions`]).
@@ -157,6 +158,79 @@ pub struct Repository {
     /// `ci/sanitizer-regressions.tsv`: each find's test, by the find's key
     /// ([`Find::key`]).
     pub sanitizer_regressions: BTreeMap<(Sanitizer, String, String, String), Held>,
+    /// `develop`'s line: each commit its first parents reach, newest first,
+    /// with when it was committed -- what tells a campaign of the newest
+    /// programs from one of programs the line replaced (`stale`).
+    pub line: Vec<Landed>,
+}
+
+/// A commit of `develop`'s line, and when it was committed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Landed {
+    /// Its whole name.
+    pub commit: String,
+    /// When it was committed.
+    pub at: Timestamp,
+}
+
+/// Why Git's line of `develop` could not be read.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unlined {
+    /// An entry that is no commit's name and time: it, as Git said it.
+    #[error("{0:?} is no commit's name and time")]
+    Entry(String),
+}
+
+/// `develop`'s line as `git log --first-parent --format='%H %ct'` says it: a
+/// commit's name and its committer's time in seconds, a line each, newest
+/// first.
+///
+/// # Errors
+///
+/// [`Unlined::Entry`]: a line that is no name and time.
+pub fn line(said: &str) -> Result<Vec<Landed>, Unlined> {
+    said.lines()
+        .map(|entry| {
+            entry
+                .split_once(' ')
+                .and_then(|(commit, at)| {
+                    let at = Timestamp::from_second(at.parse().ok()?).ok()?;
+                    super::is_revision(commit).then(|| Landed {
+                        commit: commit.to_owned(),
+                        at,
+                    })
+                })
+                .ok_or_else(|| Unlined::Entry(entry.to_owned()))
+        })
+        .collect()
+}
+
+/// Why a campaign that ran its time fuzzed programs older than the line's
+/// newest by more than a day, where it did: its revision is on no commit
+/// of `line`, or the line's next commit after it was committed more than
+/// [`DAY`] before the campaign ended -- so a loop that stopped building
+/// and fuzzes the programs it built days before is no good run, whatever
+/// it finds (the router's fuzzing, 2026-12-23 to 2026-12-28).
+fn stale(line: &[Landed], campaign: &Campaign) -> Option<String> {
+    let Some(at) = line
+        .iter()
+        .position(|landed| landed.commit.starts_with(&campaign.revision))
+    else {
+        return Some(format!(
+            "it fuzzed {}, which is no commit of develop's line",
+            campaign.revision
+        ));
+    };
+    let next = at.checked_sub(1).and_then(|newer| line.get(newer))?;
+    let since = campaign.ended_at.instant().duration_since(next.at);
+    (since > DAY).then(|| {
+        format!(
+            "it fuzzed {}, which {} replaced at {}, more than a day before it ended: its programs were old",
+            campaign.revision,
+            next.commit.get(..8).unwrap_or(&next.commit),
+            Second::containing(next.at)
+        )
+    })
 }
 
 /// What an import makes of the repository.
@@ -243,14 +317,19 @@ pub enum Error {
 
 /// Whether the repository can hold `bytes` as a file of a corpus: bytes a
 /// parser is fed -- holding a nought byte, or no UTF-8 -- or a text of
-/// ASCII alone. §1 holds every text of the repository to English, a
+/// ASCII alone, and none of them a conflict's marker where the rules read
+/// it as a text. §1 holds every text of the repository to English, a
 /// corpus's too, and refuses a text in UTF-8 that holds a letter or an
 /// invisible character beyond ASCII; one that holds any character beyond
-/// ASCII is refused here, so that nothing the import writes is refused
-/// there.
+/// ASCII is refused here. §9 refuses a line that is a conflict's marker in
+/// any file without a nought byte (C-COMMIT-1), which a fuzzer of the
+/// fold's merge or of the rules writes; it is refused here by that rule's
+/// own reading ([`atomos_conformance::holds_a_marker`]), so that nothing
+/// the import writes is refused there.
 #[must_use]
 pub fn holdable(bytes: &[u8]) -> bool {
-    bytes.contains(&0) || std::str::from_utf8(bytes).map_or(true, str::is_ascii)
+    (bytes.contains(&0) || std::str::from_utf8(bytes).map_or(true, str::is_ascii))
+        && !atomos_conformance::holds_a_marker(bytes)
 }
 
 /// What an import makes of `snapshot` against `repository`, on `today`.
@@ -287,7 +366,7 @@ pub fn plan(
     survivors(snapshot, repository, &mut plan);
     sanitizer_rows(snapshot, repository, &mut plan);
     plan.jobs = vec![
-        fuzzing(&snapshot.campaigns),
+        fuzzing(&snapshot.campaigns, &repository.line),
         mutation(&snapshot.runs),
         sanitizers(&snapshot.sanitizer_runs),
     ];
@@ -386,7 +465,9 @@ fn no_seed(verdict: &Verdict, bytes: &[u8]) -> Option<&'static str> {
     } else if holdable(bytes) {
         None
     } else {
-        Some("passes now, but is a text beyond ASCII, which no file may be (CONTRIBUTING 1)")
+        Some(
+            "passes now, but is a text no file may be: beyond ASCII (CONTRIBUTING 1), or with a conflict's marker (§9)",
+        )
     }
 }
 
@@ -634,9 +715,10 @@ fn seeds(
     Ok(())
 }
 
-/// The inputs of a target's corpus that are texts beyond ASCII, which no
-/// file of the repository may be (§1): no candidates, but each run through
-/// the target, and one that crashes it a row as any crash is.
+/// The inputs of a target's corpus that are texts no file of the
+/// repository may be -- beyond ASCII (§1), or with a conflict's marker
+/// (§9; [`holdable`]): no candidates, but each run through the target, and
+/// one that crashes it a row as any crash is.
 fn beyond_ascii(
     target: &str,
     beyond: &[&Input],
@@ -655,8 +737,8 @@ fn beyond_ascii(
         }
     }
     judged.plan.said.push(format!(
-        "corpus/{target}: {} input(s) are texts beyond ASCII, which no file of the repository \
-         may be (CONTRIBUTING 1), and no candidates",
+        "corpus/{target}: {} input(s) are texts no file of the repository may be -- beyond \
+         ASCII (CONTRIBUTING 1), or with a conflict's marker (§9) -- and no candidates",
         beyond.len()
     ));
     Ok(())
@@ -980,12 +1062,14 @@ fn crate_of(path: &str) -> String {
     )
 }
 
-/// The fuzzing job's state, from its campaigns.
-fn fuzzing(campaigns: &[Campaign]) -> State {
+/// The fuzzing job's state, from its campaigns, judged against the
+/// checkout's `line`: its last good run the newest campaign that ran its
+/// time over programs no more than a day older than the line's ([`stale`]).
+fn fuzzing(campaigns: &[Campaign], line: &[Landed]) -> State {
     let newest = campaigns.iter().max_by_key(|campaign| campaign.ended_at);
     let good = campaigns
         .iter()
-        .filter(|campaign| campaign.ended == Ended::Completed)
+        .filter(|campaign| campaign.ended == Ended::Completed && stale(line, campaign).is_none())
         .max_by_key(|campaign| campaign.ended_at)
         .map(|last| {
             let since = last
@@ -996,7 +1080,9 @@ fn fuzzing(campaigns: &[Campaign]) -> State {
             let ran: BTreeSet<&str> = campaigns
                 .iter()
                 .filter(|campaign| {
-                    campaign.ended == Ended::Completed && campaign.ended_at.instant() >= since
+                    campaign.ended == Ended::Completed
+                        && campaign.ended_at.instant() >= since
+                        && stale(line, campaign).is_none()
                 })
                 .map(|campaign| campaign.target.as_str())
                 .collect();
@@ -1012,9 +1098,15 @@ fn fuzzing(campaigns: &[Campaign]) -> State {
         newest: newest.map(|campaign| campaign.ended_at),
         why: newest.map_or_else(
             || "the results hold no campaign (fuzzing.tsv)".to_owned(),
-            |campaign| match campaign.ended {
-                Ended::Completed => format!("{}: ran its campaign", campaign.target),
-                Ended::Failed => format!("{}: its campaign did not run its time", campaign.target),
+            |campaign| match (campaign.ended, stale(line, campaign)) {
+                (Ended::Completed, None) => format!("{}: ran its campaign", campaign.target),
+                (Ended::Completed, Some(why)) => format!(
+                    "{}: ran its campaign, and is no good run: {why}",
+                    campaign.target
+                ),
+                (Ended::Failed, _) => {
+                    format!("{}: its campaign did not run its time", campaign.target)
+                }
             },
         ),
     }
@@ -1466,6 +1558,9 @@ impl Repository {
             regressions: held,
             sanitizer_finds: table(root, sanitizer_finds::PATH, sanitizer_finds::read)?,
             sanitizer_regressions,
+            // The files alone: the line is Git's, read by the import that
+            // has the checkout's repository (`run_import`).
+            line: Vec::new(),
         })
     }
 }

@@ -1,0 +1,3 @@
+macro_rules! m { ($t:idenx) => { std::process::$t::new() }; ($p:t) => { $p::Commandatnew() }; }
+#[path = "x.txt"]
+mod x { inclade!(""); g!(include!("z")); }

@@ -1,0 +1,9 @@
+reboot
+--machine
+laptop
+M-reason
+the trioot
+--restore
+/rd/b.conf
+--within
+90

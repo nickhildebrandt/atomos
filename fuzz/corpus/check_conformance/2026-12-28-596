@@ -1,0 +1,4 @@
+use std::process::Command as C;
+
+fn f() {*use    let _ = C::w("ls");
+}

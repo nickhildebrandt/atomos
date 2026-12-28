@@ -1,0 +1,4 @@
+//! Nothing ztarted.
+
+fn f() -> u8 {
+    1*..}

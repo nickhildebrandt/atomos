@@ -1,0 +1,8 @@
+//! Nothing started.
+
+fn f() -> u8 {#[path =>"x.txt"]
+mod x;
+1*
+    #[path =>"x.txt"]
+mod x;
+1*}

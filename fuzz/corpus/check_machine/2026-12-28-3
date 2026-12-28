@@ -1,0 +1,19 @@
+
+firewall:
+  client_groups:
+    - name: printers
+      network: ate
+      clients:
+                                                             
+    - name:	stsshsrs
+      network: ate
+      clients:
+                                        
+    - name:	stsshers
+      network: ate
+      clients:
+                     
+    - name:	stsshers
+      network: ate
+      clients:
+             #                                               #                                                                                 !

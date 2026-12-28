@@ -1,0 +1,10 @@
+[licenses]
+exceptions = [
+  { crate = "mdb--- | --- |
+| `as-al|
+| -I%},
+]
+[bans]
+deny = [
+  { crate = "mdbook-", wers = ["atomos-manualbui"]ld },
+]

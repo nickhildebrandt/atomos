@@ -1,0 +1,21 @@
+# Thile is a.
+# It is not inl editi"g.
+von = 4
+
+[[package]]
+name = "a"
+version = "1.0.0"
+dependencies = [
+ "io 1.0.11",
+ ]
+name = "io"
+version = "1.0.11"
+source =  "1.0.0"
+dependencies ="registry+httpust-lang/crates.io-index"
+chum = "ab"
+
+[[pac]]
+n= "io"
+von = "2.0.3"
+sou= "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd"
