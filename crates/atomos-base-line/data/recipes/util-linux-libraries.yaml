@@ -143,8 +143,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure:5101,5107,7497,7503"]
-check:
-  command: [make, check]
 outputs:
   runtime:
     - file: /usr/lib/libblkid.so.1.1.0

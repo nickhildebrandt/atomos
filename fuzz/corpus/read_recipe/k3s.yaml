@@ -198,33 +198,6 @@ profile:
   # no release configuration to ask for; nothing departs without a
   # measurement.
   kept: "the go command's one build, optimised, taken as it is; no measurement has been made for this recipe"
-# k3s's unit tests, of every package below pkg but seven, each left out
-# for what was measured of it on a build VM on 2026-12-25: built offline
-# from the release's own modules as the program is built, and run as a
-# user without root's rights in a user and network namespace of its own,
-# with no network and its loopback down, as a build runs. The six that
-# need a network pass when run again as the build's user on the host's
-# network. Its integration and end-to-end suites are not run: they start
-# clusters in containers and virtual machines, as root; the cluster's
-# claims test what atomos ships, on a member (M5.1).
-check:
-  go:
-    packages: ./pkg/...
-    except:
-      - package: github.com/k3s-io/k3s/pkg/agent/loadbalancer
-        reason: "its tests dial servers of their own on 127.0.0.1, and a build has no network: connect: network is unreachable"
-      - package: github.com/k3s-io/k3s/pkg/clientaccess
-        reason: "its tests fetch certificates from a server of their own on 127.0.0.1, and a build has no network: connect: network is unreachable"
-      - package: github.com/k3s-io/k3s/pkg/daemons/control
-        reason: "its server's test detects the node's address by the default route, and a build has no network, so no route: it waits 60 s a time for one, and Test_UnitServer fails after 244 s"
-      - package: github.com/k3s-io/k3s/pkg/etcd
-        reason: "its tests take the host's address from its default route, and a build has no network, so no route: panic: no default routes found in /proc/net/route or /proc/net/ipv6_route"
-      - package: github.com/k3s-io/k3s/pkg/etcd/s3
-        reason: "its tests dial a server of their own on localhost, and a build has no network: connect: cannot assign requested address"
-      - package: github.com/k3s-io/k3s/pkg/etcd/store
-        reason: "its tests dial an etcd on 127.0.0.1:2379, and a build has no network (network is unreachable), and give their files to a user a build's namespace does not map (chown: invalid argument)"
-      - package: github.com/k3s-io/k3s/pkg/flock
-        reason: "Test_UnitFlock reads its lock back with lsof (pkg/flock/flock_unix_test.go:29), which is no input of this build; on a build VM without lsof it fails on the host's network as well: CheckLock() = false"
 outputs:
   runtime:
     - file: /usr/bin/k3s

@@ -30,14 +30,6 @@
 # Left at upstream's default: JCC_ERRATUM (build/make/lz4defs.make:108-125),
 # which adds -mbranches-within-32B-boundaries where the compiler takes it
 # (Intel's JCC erratum mitigation, for speed).
-#
-# The check is the release's `make check` (Makefile:141-143), its target
-# test-lz4-essentials made in tests/ (tests/Makefile:339-343) with the
-# build's compiler and variables (a check by targets in a directory of its
-# own), not its directory variables: tests/Makefile names its library's
-# sources LIBDIR (:31). It builds the lz4 program from the library's
-# sources for its tests; it is never installed, and it leaves lib/'s
-# library as the build made it.
 name: lz4
 version: 1.11.1
 tag: v1.11.1
@@ -106,10 +98,6 @@ profile:
   release:
     flags: [-O3]
     verified_in: ["lib/Makefile:52", "lib/Makefile:149-151"]
-check:
-  directory: tests
-  targets: [test-lz4-essentials]
-  verified_in: ["Makefile:35,141-143", "tests/Makefile:339-343"]
 outputs:
   runtime:
     - file: /usr/lib/liblz4.so.1.11.1

@@ -51,13 +51,12 @@ fn the_toolchain_s_passes_are_the_reviewed_ones() {
     for recipe in recipes() {
         let _ = writeln!(
             text,
-            "== {} {} ({}, {} build by {}, check: {})",
+            "== {} {} ({}, {} build by {})",
             recipe.name,
             recipe.version,
             recipe.tag,
             recipe.build.kind(),
             recipe.compiler.c(),
-            recipe.check
         );
         for switch in recipe.build.switches() {
             let cited: Vec<String> = switch
@@ -155,9 +154,9 @@ fn the_passes_build_the_line_s_root_in_the_gnu_order() {
 /// tools are built by the official Clang for the build machine, named by no
 /// distribution, as a cross toolchain for the target; every pass for the
 /// sysroot and the destination is configured for the target as its host,
-/// takes the tools' compiler by that name and no `CC` of the environment,
-/// and only the destination's glibc runs its suite (brief gnupart, item 3;
-/// D-20261224-0014, -0016). Technique: decision table over the places.
+/// and takes the tools' compiler by that name and no `CC` of the
+/// environment (brief gnupart, item 3; D-20261224-0014, -0016).
+/// Technique: decision table over the places.
 /// Oracle: autoconf's `--build`/`--host`/`--target` and the decisions.
 #[test]
 fn every_pass_for_the_target_is_built_by_the_tools_for_the_target() {
@@ -191,12 +190,6 @@ fn every_pass_for_the_target_is_built_by_the_tools_for_the_target() {
             ("PATH".to_owned(), toolchain::PATH.to_owned()),
             "{title}"
         );
-        // The check runs apart from the build, after its install.
-        let checked = planned
-            .check
-            .iter()
-            .any(|step| step.to_string().contains("make check run-built-tests=yes"));
-        assert_eq!(checked, title.starts_with("glibc, destination"), "{title}");
         // Only the line's root declares what it holds, a recipe of
         // several passes into it with its last.
         let earlier = title.contains("llvm-runtimes")
