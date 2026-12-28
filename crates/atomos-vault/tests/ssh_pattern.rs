@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether two OpenSSH host pattern lists overlap, held to a reference
-//! matcher written from the manual's own rules (`ssh_config(5)`, PATTERNS;
-//! `sshd(8)`, `SSH_KNOWN_HOSTS` FILE FORMAT) -- independent of the automaton
-//! the decision searches -- over every name of a small alphabet: a name
-//! the decision gives is taken by both lists, and where it gives none, no
-//! name is (decision 0268).
+//! Whether two OpenSSH host pattern lists overlap, held to the manual's own
+//! rules (`ssh_config(5)`, PATTERNS; `sshd(8)`, `SSH_KNOWN_HOSTS` FILE
+//! FORMAT) by the one matcher of shell patterns -- independent of the
+//! automaton the decision searches -- over every name of a small alphabet:
+//! a name the decision gives is taken by both lists, and where it gives
+//! none, no name is (decision 0268).
 
 use proptest::prelude::*;
 
 /// Whether the pattern `pattern` matches all of `name`, as the manual says
 /// it: `*` any run of characters, none included; `?` exactly one; every
-/// other character itself, without regard to case.
+/// other character itself, without regard to case. That is `fnmatch(3)`
+/// over the names lowercased, without escapes, for patterns without a set,
+/// as [`list`] draws them: the one matcher of shell patterns,
+/// `atomos_fnmatch`, held to the C library's by its own oracle test.
 fn matches(pattern: &[u8], name: &[u8]) -> bool {
-    match pattern.split_first() {
-        None => name.is_empty(),
-        Some((b'*', rest)) => (0..=name.len()).any(|skipped| matches(rest, &name[skipped..])),
-        Some((&first, rest)) => name.split_first().is_some_and(|(&character, after)| {
-            (first == b'?' || first.eq_ignore_ascii_case(&character)) && matches(rest, after)
-        }),
-    }
+    atomos_fnmatch::matches_bytes(
+        &pattern.to_ascii_lowercase(),
+        &name.to_ascii_lowercase(),
+        atomos_fnmatch::Flags::NOESCAPE,
+    )
 }
 
 /// Whether the comma-separated list `list` takes `name`: a pattern of it
