@@ -152,7 +152,7 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         "/etc/sysctl.d.old/x",
         "/etc/systemd/network/10-lan.network",
         "/etc/systemd/system-preset.txt",
-        "/etc/motd",
+        "/etc/motd.d/office",
         "/etc/udisks2/udisks2.conf",
         "/etc/udev/hwdb.d.old/x",
         "/etc/udev/rules.d.old/x",
@@ -184,7 +184,7 @@ fn an_unquoted_mode_is_refused_as_it_is_read() {
     // than read as some other mode: `644` is decimal.
     for unquoted in ["644", "755"] {
         let said = expect_unreadable(&format!(
-            "files:\n  - from: ./motd\n    to: /etc/motd\n    mode: {unquoted}\n"
+            "files:\n  - from: ./motd\n    to: /etc/motd.d/office\n    mode: {unquoted}\n"
         ));
         assert!(
             said.contains("which is decimal where a mode is octal: write it quoted, as octal"),
@@ -201,12 +201,13 @@ fn an_unquoted_mode_is_refused_as_it_is_read() {
         ("[644]", "octal and quoted"),
     ] {
         let said = expect_unreadable(&format!(
-            "files:\n  - from: ./motd\n    to: /etc/motd\n    mode: {written}\n"
+            "files:\n  - from: ./motd\n    to: /etc/motd.d/office\n    mode: {written}\n"
         ));
         assert!(said.contains(says), "{written}: {said}");
     }
     let config =
-        alone("files:\n  - from: ./motd\n    to: /etc/motd\n    mode: \"0644\"\n").expect("quoted");
+        alone("files:\n  - from: ./motd\n    to: /etc/motd.d/office\n    mode: \"0644\"\n")
+            .expect("quoted");
     assert_eq!(config.files[0].declared_mode(), Some(0o644));
 }
 
@@ -223,7 +224,7 @@ fn an_unquoted_octal_mode_is_refused_naming_its_quoted_form() {
         ("0600", "\"0600\""),
     ] {
         let said = expect_unreadable(&format!(
-            "files:\n  - from: ./motd\n    to: /etc/motd\n    mode: {unquoted}\n"
+            "files:\n  - from: ./motd\n    to: /etc/motd.d/office\n    mode: {unquoted}\n"
         ));
         assert!(
             said.contains(&format!(
@@ -237,7 +238,8 @@ fn an_unquoted_octal_mode_is_refused_naming_its_quoted_form() {
 
 #[test]
 fn a_source_that_climbs_out_of_the_configuration_directory_is_rejected() {
-    let invalid = expect_invalid("files:\n  - from: ../../etc/shadow\n    to: /etc/motd\n");
+    let invalid =
+        expect_invalid("files:\n  - from: ../../etc/shadow\n    to: /etc/motd.d/office\n");
     assert_eq!(invalid.field, "files.from");
     assert!(
         invalid.remedy.contains("travel together"),
@@ -271,8 +273,9 @@ fn a_destination_with_a_name_no_filesystem_holds_is_rejected() {
 
 #[test]
 fn an_owner_that_is_no_name_is_rejected() {
-    let invalid =
-        expect_invalid("files:\n  - from: ./m\n    to: /etc/motd\n    owner: \"Root User\"\n");
+    let invalid = expect_invalid(
+        "files:\n  - from: ./m\n    to: /etc/motd.d/office\n    owner: \"Root User\"\n",
+    );
     assert_eq!(invalid.field, "files.owner");
     // A name as Debian's adduser takes one: a lower-case letter or an
     // underscore first, then letters, digits, `_` and `-`, 32 at most.
@@ -285,13 +288,14 @@ fn an_owner_that_is_no_name_is_rejected() {
         &"a".repeat(33),
     ] {
         let invalid = expect_invalid(&format!(
-            "files:\n  - from: ./m\n    to: /etc/motd\n    group: \"{refused}\"\n"
+            "files:\n  - from: ./m\n    to: /etc/motd.d/office\n    group: \"{refused}\"\n"
         ));
         assert_eq!(invalid.field, "files.group", "{refused}");
     }
     // Whether a group of that name is there is the next level's to say.
     for shaped in ["_apt", "systemd-network", "www-data", "u2", &"a".repeat(32)] {
-        let source = format!("files:\n  - from: ./m\n    to: /etc/motd\n    group: \"{shaped}\"\n");
+        let source =
+            format!("files:\n  - from: ./m\n    to: /etc/motd.d/office\n    group: \"{shaped}\"\n");
         if let Err(Error::Invalid(invalid)) = alone(&source) {
             assert_ne!(
                 invalid.field, "files.group",
@@ -304,7 +308,8 @@ fn an_owner_that_is_no_name_is_rejected() {
 
 #[test]
 fn a_file_with_no_owner_or_group_said_is_root_s() {
-    let config = alone("files:\n  - from: ./m\n    to: /etc/motd\n").expect("should parse");
+    let config =
+        alone("files:\n  - from: ./m\n    to: /etc/motd.d/office\n").expect("should parse");
     assert_eq!(
         (
             config.files[0].owner_or_default(),
@@ -318,7 +323,7 @@ fn a_file_with_no_owner_or_group_said_is_root_s() {
 fn an_empty_source_path_is_rejected_as_such() {
     // Distinguished from a `..` escape, because they are different mistakes
     // and the message says which one was made.
-    let invalid = expect_invalid("files:\n  - from: \"\"\n    to: /etc/motd\n");
+    let invalid = expect_invalid("files:\n  - from: \"\"\n    to: /etc/motd.d/office\n");
     assert_eq!(invalid.field, "files.from");
     assert_eq!(invalid.problem, "no source path");
 }
@@ -339,7 +344,7 @@ fn modes_that_are_neither_octal_nor_symbolic_are_rejected() {
         "rwqr--r--",
     ] {
         let invalid = expect_invalid(&format!(
-            "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {bad:?}\n"
+            "files:\n  - from: ./m\n    to: /etc/motd.d/office\n    mode: {bad:?}\n"
         ));
         assert_eq!(invalid.field, "files.mode", "for {bad:?}");
         assert_eq!(invalid.problem, "not a mode", "for {bad:?}");
@@ -352,7 +357,7 @@ fn a_relative_mode_is_rejected_as_relative() {
     // happens to have -- so the message says that rather than "not a mode".
     for bad in ["u+x", "go-w", "a=r"] {
         let invalid = expect_invalid(&format!(
-            "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {bad:?}\n"
+            "files:\n  - from: ./m\n    to: /etc/motd.d/office\n    mode: {bad:?}\n"
         ));
         assert_eq!(invalid.problem, "a relative mode", "for {bad:?}");
         assert!(
@@ -373,14 +378,15 @@ fn a_mode_is_octal_and_never_symbolic() {
         ("0750", 0o750),
         ("1777", 0o1777),
     ] {
-        let source = format!("files:\n  - from: ./m\n    to: /etc/motd\n    mode: {octal:?}\n");
+        let source =
+            format!("files:\n  - from: ./m\n    to: /etc/motd.d/office\n    mode: {octal:?}\n");
         let config = alone(&source)
             .unwrap_or_else(|error| panic!("{octal}: {}", atomos_error::said(&error)));
         assert_eq!(config.files[0].declared_mode(), Some(bits), "for {octal}");
     }
     for symbolic in ["rw-r--r--", "rwsr-xr-x", "---------"] {
         let invalid = expect_invalid(&format!(
-            "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {symbolic:?}\n"
+            "files:\n  - from: ./m\n    to: /etc/motd.d/office\n    mode: {symbolic:?}\n"
         ));
         assert_eq!(
             (invalid.field.as_str(), invalid.problem.as_str()),
@@ -425,7 +431,8 @@ fn a_mode_that_raises_a_privilege_is_refused_at_its_line() {
 
 #[test]
 fn an_absent_mode_stays_absent_rather_than_defaulting() {
-    let config = alone("files:\n  - from: ./m\n    to: /etc/motd\n").expect("should parse");
+    let config =
+        alone("files:\n  - from: ./m\n    to: /etc/motd.d/office\n").expect("should parse");
     assert_eq!(
         config.files[0].declared_mode(),
         None,
@@ -492,7 +499,7 @@ fn answering_the_dot_file_question_without_recursing_is_refused() {
     let source = indoc! {"
         files:
           - from: ./motd
-            to: /etc/motd
+            to: /etc/motd.d/office
             dot_files: true
     "};
     let Error::Invalid(invalid) = alone(source).expect_err("nothing to decide") else {

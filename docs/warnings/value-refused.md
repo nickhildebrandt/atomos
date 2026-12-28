@@ -15,9 +15,9 @@ marked, what was expected, what was found and what to write
 
 ```text
 error[value-refused]: networks.network: a network the project does not declare
-  --> ./gw01.atomos.yaml:49:14
+  --> ./gw01.atomos.yaml:50:14
    |
-49 |   - network: ****
+50 |   - network: ****
    |              ^^^^
    = expected: one of the project's networks: private, admin, external
    = found:    "admn"
