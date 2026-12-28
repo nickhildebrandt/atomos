@@ -355,6 +355,7 @@ dependencies = [
  "atomos-error",
  "atomos-example-operation",
  "atomos-frametrace",
+ "atomos-gettext",
  "atomos-intake",
  "atomos-json",
  "atomos-output",
