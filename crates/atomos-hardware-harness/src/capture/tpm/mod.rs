@@ -147,6 +147,7 @@ fn log(machine: &Machine, check: &Check, archive: &mut Archive, path: &str, what
 #[cfg(test)]
 mod tests {
     use atomos_attestation::event_log::KERNEL_LOG;
+    use atomos_uuid::Uuid;
 
     use super::{CLASS, MEASURE_LOG, PROPERTIES, captured, captured_through};
     use crate::capture::privacy::{Check, Identifier, Kind, Value};
@@ -166,7 +167,8 @@ mod tests {
         ];
         let machine_id = "0123456789abcdef0123456789abcdef";
         let check = Check::of(&[
-            Identifier::new(Kind::PartitionUuid, Value::Uuid(uuid)).expect("an identifier"),
+            Identifier::new(Kind::PartitionUuid, Value::Uuid(Uuid::from_bytes(uuid)))
+                .expect("an identifier"),
             Identifier::new(
                 Kind::MachineId,
                 Value::Bytes(
