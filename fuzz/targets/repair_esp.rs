@@ -25,9 +25,10 @@
 
 use std::cell::RefCell;
 
-use atomos_init::esp::medium::Medium;
-use atomos_init::esp::shared::Shared;
-use atomos_init::esp::{self, Started, long_names};
+use atomos_fat::edit::Editor;
+use atomos_fat::medium::{Medium, Source};
+use atomos_fat::names::{self, LongName};
+use atomos_init::esp::{self, Started};
 use atomos_init::sealed_key;
 
 /// How large the volume is taken to be: the seeds' size.
@@ -56,7 +57,7 @@ fn laid(into: &mut [u8], at: u64, from: &[u8], from_at: u64) {
     }
 }
 
-impl Medium for Sparse<'_> {
+impl Source for Sparse<'_> {
     fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
         bytes.fill(0);
         laid(bytes, at, self.front, 0);
@@ -65,7 +66,9 @@ impl Medium for Sparse<'_> {
         }
         Ok(())
     }
+}
 
+impl Medium for Sparse<'_> {
     fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
         self.written.borrow_mut().push((at, bytes.to_vec()));
         Ok(())
@@ -92,7 +95,7 @@ fn named(data: &[u8]) -> Vec<u8> {
     let mut named = data.to_vec();
     let mut pieces: Vec<usize> = Vec::new();
     for (index, entry) in data.as_chunks::<32>().0.iter().enumerate() {
-        if entry[11] == long_names::PIECE {
+        if entry[11] == names::PIECE {
             pieces.push(index * 32);
             continue;
         }
@@ -115,7 +118,7 @@ fn repaired(data: &[u8]) {
         front: data,
         written: RefCell::new(Vec::new()),
     };
-    let Ok(mut volume) = Shared::open(&disk, 0, VOLUME) else {
+    let Ok(mut volume) = Editor::open(&disk, 0, VOLUME) else {
         return;
     };
     let _ = (volume.cluster(), volume.in_use(), volume.clusters());
@@ -141,10 +144,13 @@ fn repaired(data: &[u8]) {
     ];
     for set in &sharing {
         for name in set {
-            let _ = (long_names::short(name), long_names::usable(name));
-            let _ = long_names::entries(name);
-            let alias = long_names::alias(name, |_| false);
-            let _ = long_names::pieces(name, &alias);
+            let _ = names::short(name);
+            let _ = names::spelled(name).map(|spelling| spelling.entries());
+            if let Some(long) = LongName::new(name)
+                && let Some(alias) = long.alias(|_| false)
+            {
+                let _ = long.pieces(&alias);
+            }
         }
         for started in &started {
             for name in esp::forgotten(set, started) {

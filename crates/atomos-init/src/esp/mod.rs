@@ -14,19 +14,13 @@
 //! The ID is no secret -- it is in the journal's own file names -- so a FAT
 //! file costs nothing, and it is open on a machine whose pool is encrypted.
 //!
-//! And the ESP read and written in place, FAT32 by atomos's own code
-//! ([`shared`], with the [`long_names`] it reads and writes and the
-//! [`medium`] it goes through): what `atomos install --beside` puts on
-//! another system's ESP, and what PID 1 repairs before the volume is
-//! mounted -- one file under two names, which the kernel's driver leaves
-//! when a power cut stops a rename (decision 0067). Here, the lowest crate
-//! both sides reach, as a partition table's reader is for `atomos-pools`
-//! (§5).
+//! The ESP is read and written in place by the one FAT implementation's
+//! editor ([`atomos_fat::edit`], D-20261223-0355): what `atomos install
+//! --beside` puts on another system's ESP, and what PID 1 repairs before
+//! the volume is mounted -- one file under two names, which the kernel's
+//! driver leaves when a power cut stops a rename (decision 0067).
 
 pub mod boot_count;
-pub mod long_names;
-pub mod medium;
-pub mod shared;
 pub mod trial;
 
 /// The variable systemd-stub sets, as efivarfs names it: the GUID of the
@@ -51,9 +45,10 @@ pub const RUNNING_AT: &str = atomos_image_names::ESP;
 pub const RUNNING_OPTIONS: &str = "umask=0077";
 
 /// Where on the ESP the ID is kept: beside the boot loader's directory, under
-/// one of atomos's own, which the installer writes the same file to -- an
-/// eight-and-three name, as atomos's own FAT writer writes only those
-/// (Q-130, V4).
+/// one of atomos's own, which the installer writes the same file to (Q-130,
+/// V4): eight-and-three letters, in small ones, so a long name beside an
+/// alias of its own, as atomos's one FAT spelling writes every name that is
+/// not an eight-and-three name in capitals, and found again in any case.
 pub const ID_FILE: &str = "EFI/atomos/machine.id";
 
 /// The most of [`ID_FILE`] that is read: a machine ID's 32 characters and

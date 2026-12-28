@@ -9,7 +9,7 @@
 //! amended 2026-12-23): one that waits for the TPM's device that comes
 //! late, and one whose ruleset does not load.
 
-use atomos_image::fat::State;
+use atomos_fat::boot::State;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;

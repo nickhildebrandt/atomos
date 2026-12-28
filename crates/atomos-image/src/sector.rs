@@ -66,6 +66,16 @@ impl Size {
             Self::Bytes4096 => 4096,
         }
     }
+
+    /// The sector of the FAT of an EFI System Partition laid out in it: the
+    /// disk's own (`atomos_fat::write`).
+    #[must_use]
+    pub fn fat(self) -> atomos_fat::boot::Sector {
+        match self {
+            Self::Bytes512 => atomos_fat::boot::Sector::Bytes512,
+            Self::Bytes4096 => atomos_fat::boot::Sector::Bytes4096,
+        }
+    }
 }
 
 impl TryFrom<u64> for Size {
@@ -110,6 +120,7 @@ mod tests {
         for size in Size::ALL {
             assert_eq!(Size::try_from(size.bytes()), Ok(size));
             assert_eq!(u64::from(size.block()), size.bytes());
+            assert_eq!(u64::from(size.fat().bytes()), size.bytes());
         }
         assert_eq!(Size::Bytes4096.to_string(), "4096-byte");
         assert_eq!(Size::Bytes512.to_string(), "512-byte");

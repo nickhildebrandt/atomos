@@ -63,7 +63,7 @@ pub enum Error {
     /// The ESP could not be written again: a name FAT does not hold, or a
     /// UKI the partition cannot.
     #[error("the EFI System Partition")]
-    Esp(#[from] crate::fat::Error),
+    Esp(#[from] atomos_fat::write::Error),
     /// The overlay could not be written.
     #[error("the overlay")]
     Overlay(#[from] qcow2::Error),
@@ -114,10 +114,14 @@ fn written(
     // Where it begins, which its boot sector says: past what FAT32 counts,
     // the most it does, as nothing reads it to find the partition.
     let first = u32::try_from(esp.at / esp.sector.bytes()).unwrap_or(u32::MAX);
-    let volume = crate::fat::written(
+    let volume = atomos_fat::write::written(
         self::esp(esp, started)?.into_iter(),
-        (first, sectors),
-        esp.sector,
+        atomos_fat::write::Layout {
+            hidden: first,
+            sectors,
+            sector: esp.sector.fat(),
+        },
+        &atomos_fat::write::Format::ESP,
     )?;
     let extents: Vec<Extent<'_>> = volume
         .pieces
@@ -212,7 +216,7 @@ mod tests {
                 ("EFI/ATOMOS/MEMBERS.ID".to_owned(), b"data:1 own\n".to_vec()),
                 ("loader/random-seed".to_owned(), b"seed".to_vec()),
             ],
-            state: crate::fat::State::CLEAN,
+            state: atomos_fat::boot::State::CLEAN,
         }
     }
 

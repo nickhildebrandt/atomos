@@ -144,7 +144,7 @@ fn laid_twice(at: &Path) -> OneShotDisk {
         &disk,
         &fitted,
         &output(at, "efi"),
-        &[atomos_image::fat::File {
+        &[atomos_fat::write::File {
             path: &path,
             contents: &fitted,
         }],
