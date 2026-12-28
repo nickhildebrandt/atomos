@@ -22,6 +22,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
@@ -1151,20 +1152,13 @@ pub(super) fn saving_as(page: &Page) -> Slot<bool> {
 }
 
 /// GTK's file chooser over `window`, which the file dialog shows without
-/// a portal.
+/// a portal, once it shows its first folder: a chooser to save always
+/// begins in one, and its Save reads the name against it (the test kit's
+/// `chooser`).
 pub(super) fn file_chooser(window: &Window) -> gtk::Window {
-    let found = || {
-        gtk::Window::list_toplevels()
-            .into_iter()
-            .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
-            .find(|chooser| {
-                chooser.type_().name() == "GtkFileChooserDialog"
-                    && chooser.is_visible()
-                    && chooser.transient_for().as_ref() == Some(window.upcast_ref::<gtk::Window>())
-            })
-    };
-    until("the file chooser", || found().is_some());
-    found().unwrap_or_else(|| panic!("no file chooser"))
+    let shown = Chooser::over(window);
+    shown.begun();
+    shown.window().clone()
 }
 
 /// Chooses `label` in the drop-down of the file chooser that offers it.
