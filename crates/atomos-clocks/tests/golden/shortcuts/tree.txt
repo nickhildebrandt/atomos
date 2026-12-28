@@ -119,44 +119,9 @@ Dialog AdwDialog [named]
                         Generic GtkBox
                           Generic GtkBox
                             Generic GtkBox
-                              Label GtkLabel "World Clocks" [named]
-                          Generic GtkBox
-                            List GtkListBox [named] [described]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Add a World Clock" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+N" [named]
-                      Group AdwPreferencesGroup
-                        Generic GtkBox
-                          Generic GtkBox
-                            Generic GtkBox
-                              Label GtkLabel "Alarm" [named]
-                          Generic GtkBox
-                            List GtkListBox [named] [described]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Add an Alarm" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+N" [named]
-                      Group AdwPreferencesGroup
-                        Generic GtkBox
-                          Generic GtkBox
-                            Generic GtkBox
                               Label GtkLabel "Stopwatch" [named]
                           Generic GtkBox
                             List GtkListBox [named] [described]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "New Stopwatch" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+N" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
@@ -167,7 +132,7 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Reset" [named]
+                                    Label GtkLabel "Pause" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Escape" [named]
@@ -185,13 +150,6 @@ Dialog AdwDialog [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Escape" [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "New Timer" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+N" [named]
                 Scrollbar GtkScrollbar
                   Generic GtkRange
                     None GtkGizmo

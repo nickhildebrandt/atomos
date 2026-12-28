@@ -108,6 +108,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-desktop-entry | yes | yes | yes | yes |
 | atomos-desktop-kit | yes | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's |
 | atomos-desktop-testkit | yes | yes | yes | no -- test machinery: it reads what its own runs draw and write, and the repository's own sources -- each app's interface definitions, metainfo, schema, catalogues and descriptions -- held by every app's translation test; no outside input |
+| atomos-desktop-vocabulary | yes | no -- a library of constants and pure checks, each held by its module's unit tests and its doctests; every app's key table and labels are held through it by the test kit in the app's own tests | yes | no -- it reads nothing a person or a file hands it: its words and keys are its own constants, and a table it checks is an app's own |
 | atomos-cli | yes | yes | yes | no -- its arguments are clap's to read |
 | atomos-config | yes | yes | yes | yes |
 | atomos-confinement | yes | yes | yes | yes |

@@ -51,9 +51,6 @@ msgstr "Rakenduste otsingutulemused"
 msgid "No results"
 msgstr "Tulemusi pole"
 
-msgid "Dash"
-msgstr "Dokk"
-
 msgid "Top Bar"
 msgstr "Ülemine riba"
 
@@ -81,21 +78,6 @@ msgstr "Väljalülitamise menüü"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Väljalülitamine"
-
-msgid "Suspend"
-msgstr "Uinak"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Restart…"
-msgstr "Taaskäivita…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Power Off…"
-msgstr "Lülita välja…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Log Out…"
-msgstr "Logi välja…"
 
 msgid "Volume"
 msgstr "Helivaljus"
@@ -315,6 +297,9 @@ msgstr "„%s“ käivitamine nurjus"
 msgid "%d%%"
 msgstr "%d %%"
 
+msgid "Dock"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
@@ -328,9 +313,9 @@ msgstr "Vaigista"
 msgid "Unmute"
 msgstr "Taasta heli"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Keep awake turned on in the quick settings"
-msgstr "Ärkvelhoidmine on kiirseadetes sisse lülitatud"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
@@ -341,3 +326,15 @@ msgstr "Selles arvutis pole lubatud"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Arvuti ei vastanud"
+
+msgid "_Suspend"
+msgstr "Uinak"
+
+msgid "_Restart"
+msgstr "Taaskäivita"
+
+msgid "_Power Off"
+msgstr "Lülita välja"
+
+msgid "_Log Out"
+msgstr "Logi välja"

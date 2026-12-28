@@ -446,16 +446,16 @@ msgid "Paste"
 msgstr "Ielīmēt"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Palielināt tekstu"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Samazināt tekstu"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Atstatīt izmēru"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

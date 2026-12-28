@@ -188,8 +188,8 @@ msgid "Main Menu"
 msgstr "Peamenüü"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Export"
-msgstr "Ekspordi"
+msgid "Save As"
+msgstr "Salvesta kui"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scanner"
@@ -592,10 +592,6 @@ msgid "Scan Multiple Pages"
 msgstr "Skanni mitu lehte"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save As"
-msgstr "Salvesta kui"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Save"
 msgstr "_Salvesta"
 
@@ -619,9 +615,11 @@ msgstr "Dokument on salvestatud"
 msgid "Save current document?"
 msgstr "Kas salvestada see dokument?"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Kui sa ei salvesta, lähevad muudatused jäädavalt kaotsi."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Kas salvestada dokument enne väljumist?"
@@ -639,8 +637,7 @@ msgstr "Fail nimega „%s“ on juba olemas.  Kas soovid selle asendada?"
 msgid "_Replace"
 msgstr "_Asenda"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Välju salvestamata"
 
 # Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
@@ -684,20 +681,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Lehtede ümberjärjestamine"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Ühenda küljed"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Ühenda küljed (tagurpidi)"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Pööra paaritud lehed pea peale"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Pööra paaris lehed pea peale"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
@@ -751,9 +744,8 @@ msgctxt "shortcut window"
 msgid "Scan a Single Page"
 msgstr "Ühe lehe skannimine"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Kõigi lehtede skannimine dokumendisöötjast"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
@@ -791,15 +783,9 @@ msgctxt "shortcut window"
 msgid "Delete Page"
 msgstr "Lehe kustutamine"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Uue dokumendi alustamine"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Skannitud dokumendi salvestamine"
+msgid "Save As"
+msgstr "Salvesta kui"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

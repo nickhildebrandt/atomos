@@ -618,6 +618,9 @@ msgstr[2] ""
 msgid "The others cannot be restored."
 msgstr ""
 
+msgid "This cannot be undone."
+msgstr ""
+
 msgid "_Delete"
 msgstr "_Obriši"
 
@@ -628,9 +631,8 @@ msgstr "_Odustani"
 msgid "Empty Trash?"
 msgstr "Isprazniti smeće?"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "All items in the Trash will be permanently deleted"
-msgstr "Sve stavke u smeću bit će trajno obrisane"
+msgid "All items in the Trash will be permanently deleted."
+msgstr ""
 
 msgid "Emptying Trash"
 msgstr "Pražnjenje smeća"
@@ -844,8 +846,7 @@ msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr "Prozori i kartice"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
 msgstr "Otvori"
 
@@ -854,43 +855,35 @@ msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr "Otvori sadržajni izbornik"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr "Stvori mapu"
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Nova mapa"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
 msgstr "Izreži"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopiraj"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Zalijepi"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
 msgstr "Preimenuj"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Poništi"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Ponovi"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
 msgstr "Premjesti u smeće"
 
@@ -904,48 +897,40 @@ msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr "Pogled rešetke"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
-msgstr "Osvježi prikaz"
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr "Prikaži/Sakrij skrivene datoteke"
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "Prikaži skrivene datoteke"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr "Prikaži/Sakrij bočnu traku"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
 msgstr "Odaberi sve"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr "Idi natrag"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Natrag"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr "Idi naprijed"
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Naprijed"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr "Idi gore"
+msgctxt "shortcut window"
+msgid "Up"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr "Idi u osobnu mapu"
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Osobna mapa"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr "Upiši lokaciju"
 
@@ -959,13 +944,11 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr "Traka lokacije s osobnom mapom"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr "Pretraži trenutnu mapu"
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Pretraga"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
 msgstr "Novi prozor"
 
@@ -979,8 +962,7 @@ msgctxt "shortcuts dialog"
 msgid "Open in New Window"
 msgstr "Otvori u novom prozoru"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nova kartica"
 
@@ -989,20 +971,17 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr "Prikaži sve kartice"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
-msgstr "Vrati zatvorenu karticu"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
-msgstr "Idi na prijašnju karticu"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
-msgstr "Idi na sljedeću karticu"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"

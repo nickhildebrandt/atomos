@@ -99,8 +99,8 @@ msgstr "Opname verwijderen"
 msgid "Rename"
 msgstr "Hernoemen"
 
-msgid "Delete"
-msgstr "Verwijderen"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "10s terugspoelen"
@@ -114,8 +114,8 @@ msgstr "Pauzeren"
 msgid "Seek 10s Forward"
 msgstr "10s doorspoelen"
 
-msgid "Export"
-msgstr "Exporteren"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
@@ -396,9 +396,9 @@ msgstr "Geluid via de microfoon opnemen en het afspelen"
 msgid "_About Sound Recorder"
 msgstr "_Over Geluidsrecorder"
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "‘%s’ verwijderd"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Ongedaan maken"
@@ -416,11 +416,8 @@ msgstr "Er is geen microfoon aangesloten"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Er draait geen geluidsdienst, dus er kan geen microfoon worden gevonden"
 
-msgid "Export Recording"
-msgstr "Opname exporteren"
-
-msgid "_Export"
-msgstr "_Exporteren"
+msgid "_Save"
+msgstr "Opslaan"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -491,8 +488,8 @@ msgid "Rename"
 msgstr "Hernoemen"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Exporteren"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"

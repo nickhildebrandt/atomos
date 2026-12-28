@@ -484,6 +484,9 @@ msgstr "Failide lisamine arhiivi “%s”"
 msgid "Deleting the files from “%s”"
 msgstr "Failide kustutamine arhiivist “%s”"
 
+msgid "This cannot be undone."
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
@@ -510,8 +513,8 @@ msgstr "Failide nimekirja hankimine"
 msgid "Extraction completed successfully"
 msgstr "Lahtipakkimine lõppes edukalt"
 
-msgid "_Show the Files"
-msgstr "_Näita faile"
+msgid "_Show in Files"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of an archive, such as photos.zip.
@@ -814,81 +817,73 @@ msgctxt "shortcut window"
 msgid "Archive"
 msgstr "Arhiiv"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Uue arhiivi loomine"
+msgid "Open"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Arhiivi avamine"
+msgid "Extract"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Failide lahtipakkimine arhiivist"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Failide lisamine arhiivi"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Teise nimega salvestamine"
+msgid "Save As"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Arhiivi omaduste kuvamine"
+msgid "Properties"
+msgstr "Omadused"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Arhiivis faili või kataloogi nime muutmine"
+msgid "Rename"
+msgstr "Nime muutmine"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Vaade"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Kataloogide puuvaate kuvamine külgpaanil"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Arhiivi sisu kuvamine failide nimekirjana"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Arhiivi sisu kuvamine kataloogistruktuurina"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Peidetud failide kuvamine või peitmine"
+msgid "Show Hidden Files"
+msgstr "Peidetud failide kuvamine"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Värskendamine"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Asukoha fookustamine"
+msgid "Enter Location"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Tagasi"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Edasi"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Üles"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Algusesse"
 
@@ -897,24 +892,20 @@ msgctxt "shortcut window"
 msgid "Common"
 msgstr "Ühised"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "Otsimine"
+msgid "Search"
+msgstr "Otsing"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Kõigi valimine"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Valiku tühistamine"
+msgid "Select None"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Failide või kataloogide kustutamine arhiivist"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

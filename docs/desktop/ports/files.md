@@ -352,7 +352,10 @@ app's action has no key of Files's: Files binds only its own.
   be restored; and that the versions could not be read where the mount
   table cannot be (block versionwording, decision 0362's amendment, and
   its review's findings 1 and 2).
-- **Empty Trash?** ("All items in the Trash will be permanently deleted",
+- **Empty Trash?** ("All items in the Trash will be permanently deleted.
+  This cannot be undone.": upstream's sentence ended by its full stop,
+  then the desktop's one sentence of a final act, amended 2026-12-28,
+  `atomos_desktop_vocabulary::finality`;
   "Empty _Trash"): asked by the trash's banner button, "_Empty Trash",
   and by the trash's background menu item, "Empty _Trash" -- no ellipsis
   says the question, which comes whatever the label (R23.6).
@@ -622,7 +625,7 @@ are the window's settings and apply to every tab.
 - **Closed**: Ctrl+W and the tab's close button close the tab, and the
   window with its last (R23.3; the kit's `Program::close` is
   `win.close-tab`, R7.1); the overview open, an emptied window stays for
-  a new tab. A tab closed keeps its history; Restore Closed Tab
+  a new tab. A tab closed keeps its history; Reopen Closed Tab
   (Shift+Ctrl+T) opens the last closed again,
   beside the tab shown, and shows it. The window keeps the 25 closed
   last, by the kit's one store and bound for every tabbed app

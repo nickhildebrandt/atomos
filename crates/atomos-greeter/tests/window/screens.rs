@@ -186,7 +186,7 @@ fn every_act_is_reached_by_the_keys() {
         shortcut(&rig.window, BACK_KEY),
         Some(format!("{GROUP}.back"))
     );
-    // Each person is a row Enter chooses; "Not listed?" and the top bar's
+    // Each person is a row Enter chooses; "Not Listed?" and the top bar's
     // menu take the focus.
     let list = rig.window.people_list();
     let mut index = 0;

@@ -459,6 +459,9 @@ msgstr "Se adaugă fișierele la „%s”"
 msgid "Deleting the files from “%s”"
 msgstr "Se șterg fișierele din „%s”"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Se redenumesc fișierele în „%s”"
@@ -481,8 +484,8 @@ msgstr "Se obține lista de fișiere"
 msgid "Extraction completed successfully"
 msgstr "Dezarhivarea s-a încheiat cu succes"
 
-msgid "_Show the Files"
-msgstr "Ara_tă fișierele"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -770,65 +773,70 @@ msgid "Archive"
 msgstr "Arhivează"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Creează o nouă arhivă"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Deschide o arhivă"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Extrage fișierele din arhivă"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Adaugă fișiere la arhivă"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Salvează cu alt nume"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Vizualizează proprietățile arhivei"
+msgid "Properties"
+msgstr "Proprietăți"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Redenumește fișierul sau dosarul într-o arhivă"
+msgid "Rename"
+msgstr "Redenumește"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Vizualizează"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Afișează vizualizarea arbore a dosarelor în panoul lateral"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Vizualizează conținutul unei arhive ca o listă de fișiere"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Vizualizează conținutul unei arhive ca o structură de dosare"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Arată sau ascunde fișierele ascunse"
+msgid "Show Hidden Files"
+msgstr "Arată fișierele ascunse"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Reîmprospătează"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Focalizează locația"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Înapoi"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Înainte"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Sus"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Acasă"
 
@@ -837,19 +845,19 @@ msgid "Common"
 msgstr "Comune"
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr "Caută"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Selectează toate"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Deselectează toate"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Șterge fișiere sau dosare de la o arhivă"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

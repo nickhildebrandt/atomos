@@ -765,15 +765,17 @@ msgctxt "shortcuts dialog"
 msgid "Search"
 msgstr "Otsing"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
-msgstr "Mine tagasi eelmisele paneelile"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
-msgid "Cancel search"
+msgid "Cancel Search"
 msgstr "Katkesta otsing"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Otsi"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

@@ -19,6 +19,7 @@ use atomos_clocks_interface::messages as service;
 use atomos_clocks_model::text::Text;
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::acts;
 use atomos_gettext::Message;
 use atomos_places::Name;
 
@@ -90,6 +91,12 @@ pub const FASTEST: Message = Message::new("Fastest");
 pub const SLOWEST: Message = Message::new("Slowest");
 /// The toast's button that brings what was deleted back.
 pub const UNDO: Label = Label::new("_Undo");
+/// The toast after a stopwatch's Reset, which offers Undo (new in the
+/// port: upstream's Reset, and its Escape, lost the laps for good).
+pub const STOPWATCH_RESET: Message = Message::new("Stopwatch reset");
+/// Its button: Undo with the act it undoes (the desktop's rulebook, R23.6:
+/// "Undo" followed by the act).
+pub const UNDO_RESET: Label = Label::new("_Undo Reset");
 /// The toast after world clocks are deleted.
 pub const WORLD_CLOCKS_DELETED: Message =
     Message::counted("%s world clock deleted", "%s world clocks deleted");
@@ -144,34 +151,22 @@ pub const SHORTCUT_STOPWATCH: Label = Label::in_context(SHORTCUTS, "Go to the St
 /// The timer section's shortcut.
 pub const SHORTCUT_TIMER: Label = Label::in_context(SHORTCUTS, "Go to the Timer Section");
 /// Selecting every item of the face shown (decision 0267).
-pub const SHORTCUT_SELECT_ALL: Label = Label::in_context(SHORTCUTS, "Select All");
+pub const SHORTCUT_SELECT_ALL: Label = Label::name_of(acts::SELECT_ALL);
 /// Deleting the items selected.
 pub const SHORTCUT_DELETE_SELECTED: Label =
     Label::in_context(SHORTCUTS, "Delete the Selected Items");
-/// The world clocks' section.
-pub const SECTION_WORLD: Message = Message::in_context(SHORTCUTS, "World Clocks");
-/// Adding a world clock.
-pub const SHORTCUT_ADD_CLOCK: Label = Label::in_context(SHORTCUTS, "Add a World Clock");
-/// The alarms' section.
-pub const SECTION_ALARM: Message = Message::in_context(SHORTCUTS, "Alarm");
-/// Adding an alarm.
-pub const SHORTCUT_ADD_ALARM: Label = Label::in_context(SHORTCUTS, "Add an Alarm");
 /// The stopwatch's section.
 pub const SECTION_STOPWATCH: Message = Message::in_context(SHORTCUTS, "Stopwatch");
-/// Escape on a stopwatch's page: it stops a running stopwatch and clears
-/// a stopped one. Upstream listed it as "Pause All" (F27); on the list of
-/// stopwatches Escape does pause them all ([`SHORTCUT_TIMER_ESCAPE`]'s
-/// title).
-pub const SHORTCUT_STOPWATCH_ESCAPE: Label = Label::in_context(SHORTCUTS, "Reset");
-/// Adding a stopwatch.
-pub const SHORTCUT_NEW_STOPWATCH: Label = Label::in_context(SHORTCUTS, "New Stopwatch");
+/// Escape on a stopwatch's page: it pauses a running stopwatch, the
+/// desktop's act, and never resets one (R23.9). Upstream listed it as
+/// "Pause All" (F27); on the list of stopwatches Escape does pause them
+/// all ([`SHORTCUT_TIMER_ESCAPE`]'s title).
+pub const SHORTCUT_STOPWATCH_ESCAPE: Label = Label::name_of(acts::PAUSE);
 /// The timers' section.
 pub const SECTION_TIMER: Message = Message::in_context(SHORTCUTS, "Timer");
 /// The timers' Escape: it pauses every running timer. Upstream listed it as
 /// "Reset" (F27).
 pub const SHORTCUT_TIMER_ESCAPE: Label = Label::in_context(SHORTCUTS, "Pause All");
-/// Starting a new timer.
-pub const SHORTCUT_NEW_TIMER: Label = Label::in_context(SHORTCUTS, "New Timer");
 
 /// Every label of the program's own -- a button's, a dialog's response,
 /// a menu's entry, a toast's or a banner's button -- marked so in its
@@ -224,6 +219,8 @@ pub fn all() -> Vec<Message> {
         FASTEST,
         SLOWEST,
         UNDO.message(),
+        STOPWATCH_RESET,
+        UNDO_RESET.message(),
         WORLD_CLOCKS_DELETED,
         ALARMS_DELETED,
         STOPWATCHES_DELETED,
@@ -250,16 +247,10 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_TIMER.message(),
         SHORTCUT_SELECT_ALL.message(),
         SHORTCUT_DELETE_SELECTED.message(),
-        SECTION_WORLD,
-        SHORTCUT_ADD_CLOCK.message(),
-        SECTION_ALARM,
-        SHORTCUT_ADD_ALARM.message(),
         SECTION_STOPWATCH,
         SHORTCUT_STOPWATCH_ESCAPE.message(),
-        SHORTCUT_NEW_STOPWATCH.message(),
         SECTION_TIMER,
         SHORTCUT_TIMER_ESCAPE.message(),
-        SHORTCUT_NEW_TIMER.message(),
         KEYWORDS,
         SEARCH_IN,
     ]

@@ -195,7 +195,8 @@ stack of two pages, laid out as the desktop's apps of locations are
   extract, add, delete, rename, save as -- the application held, its end
   said by the kit's notification alone (decision 0140);
 - **results** are toasts in the overlay, a newer one replacing the one
-  shown: "Extraction completed successfully" with "_Show the Files", and
+  shown: "Extraction completed successfully" with "_Show in Files" (the
+  desktop's word for the act, upstream's "_Show the Files"), and
   after Save As "“%s” created successfully" with "_Open the Archive", where
   upstream asked in a dialog.
 
@@ -219,7 +220,7 @@ opened its Mallard pages (`help:file-roller`), which are not ported.
 
 | Action | Key | Upstream |
 |---|---|---|
-| app.new | Ctrl+N | fr-application-menu.c |
+| app.new | -- | fr-application-menu.c's Ctrl+N, given up 2026-12-28: Ctrl+N is New Window across the desktop (R23.2, R23.9), and the Archive Manager has none |
 | app.open | Ctrl+O | |
 | app.help | F1 | the kit's: the local manual's page (R23.11) |
 | app.quit | Ctrl+Q | the port's own over the kit's: the dialogs over each window closed first, then the kit's quit |
@@ -232,7 +233,7 @@ opened its Mallard pages (`help:file-roller`), which are not ported.
 | win.add-files | Ctrl+plus | :192 |
 | win.extract-files | Ctrl+E | :183 |
 | win.find | Ctrl+F | :184; the path bar's search |
-| win.reload | Ctrl+R | :185 |
+| win.reload | F5, Ctrl+R | :185; F5 added 2026-12-28, Refresh's keys across the desktop (R23.9) |
 | win.rename | F2 | :186 |
 | win.save-as | Shift+Ctrl+S | :187 |
 | win.select-all | Ctrl+A | :188 |
@@ -243,6 +244,12 @@ opened its Mallard pages (`help:file-roller`), which are not ported.
 | win.show-hidden | Ctrl+H | new: the View Options' Show Hidden Files, the key Files gives it |
 | win.go-back, win.go-forward, win.go-up, win.go-home | Alt+Left, Alt+Right, Alt+Up, Alt+Home | the location bar's buttons; Back and Forward in the header |
 | win.delete | Delete | the list's key handler |
+
+The shortcuts dialog names each row of a common act by the desktop's
+word for it (`atomos_desktop_vocabulary::acts`; amended 2026-12-28):
+Search, Select None, Refresh, Enter Location, Properties. Ctrl+plus, Add
+Files, is the Archive Manager's named exception to Zoom In
+(`table::EXCEPTIONS`).
 
 `win.edit-copy` (Ctrl+C), `edit-cut`, `edit-paste` and `edit-password` are
 dropped with D3 and D8, and `win.stop` with the progress bar: work is
@@ -270,9 +277,10 @@ Add menu's second item and the Extract button, nor `win.sort-by` and
   Then the conflicts: "Replace file “%s”?" with "Another file with the same
   name already exists in “%s”.", answered _Skip, _Replace, Replace _All,
   Replace _Nothing. Then a toast "Extraction completed successfully" with
-  "_Show the Files", where upstream showed a dialog (R23.5).
+  "_Show in Files", where upstream showed a dialog (R23.5).
 - **Delete** (`AdwAlertDialog`-shaped `AdwDialog`, "Delete"): all files,
-  the selected files, or a pattern; "_Delete", the default only where the
+  the selected files, or a pattern, "This cannot be undone." under the
+  choice (the desktop's one sentence of a final act); "_Delete", the default only where the
   selection is chosen (F33).
 - **Rename** (`AdwAlertDialog` with an `AdwEntryRow`, "Rename", "_New file
   name:", "_Rename"): upstream's checks and messages (empty, unchanged,
@@ -482,7 +490,7 @@ decided. Numbers in brackets are upstream issues.
    the application opens, for as long as it keeps it: another archive
    opened in the window never replaces it with a link. A toast says a
    name as plain text, never as markup. Nothing else of an archive's is
-   handed to another program: "Show the Files" opens the destination the
+   handed to another program: "Show in Files" opens the destination the
    person chose, Properties the archive's own folder (both by the desktop
    kit's `file_manager`, in the app that opens folders), Help a fixed file,
    the manual's page under `/usr/share/doc/atomos/html`; there is no
@@ -724,7 +732,7 @@ with one (`tests/window/interaction.rs`), and the window is drawn at
 | Breakpoints | `max-width: 720sp`, Size, Type, Modified and, where files of many folders are listed, Location fold into a line under each name; `600sp`, the sidebar collapses and hides, Back and Forward go; `400sp`, Extract is its icon alone, Add and the sidebar's toggle go, their keys and Show Sidebar staying. 360 x 294 is the smallest size, and nothing is drawn beyond it | kept (R23.7; `layout::fits` empty). The design's §2.7 gave the app 600sp and 400sp; the columns fold at the two-column width, where content set side by side -- the sidebar beside a list of five columns -- reflows into one, so that no column is cut before the sidebar collapses |
 | Search | the path bar's: Ctrl+F, or typing in the list, turns it into a search entry of the folder shown and below it (the whole archive in the all-files view), each result with its location; Ctrl+L the location entry; Escape returns the crumbs | kept (R23.4). **Departure**: a search that finds nothing shows an empty list, not R23.6's "No Results" status page |
 | View options | the kit's View Options: Sort by Name, Size, Type or Modification Date, Reversed Order · View All Files, View as a Folder · Show Hidden Files, Show Sidebar; each a stateful action, the sort written when it changes | kept (R23.4). A name starting with a dot below the folder shown is hidden unless Show Hidden Files is on, as in Files; a folder entered is shown whatever its name |
-| Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel; nothing raises the window (F30). Closing a window stops its view's work and lets writes run on, the application held, their end said by the kit's notification; closing the last window while writes run asks Keep Running, Cancel Operations or Back (M12.39), and the writes hold the session's end and sleep off at logind (R23.15). Results are toasts with one action, "Show the Files" and "Open the Archive", where upstream showed dialogs | kept (R23.5, decision 0140; `operations::violations` empty). Not built: a thin `.osd` bar in the view beside the indicator, which R23.5 allows and does not require |
+| Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel; nothing raises the window (F30). Closing a window stops its view's work and lets writes run on, the application held, their end said by the kit's notification; closing the last window while writes run asks Keep Running, Cancel Operations or Back (M12.39), and the writes hold the session's end and sleep off at logind (R23.15). Results are toasts with one action, "Show in Files" and "Open the Archive", where upstream showed dialogs | kept (R23.5, decision 0140; `operations::violations` empty). Not built: a thin `.osd` bar in the view beside the indicator, which R23.5 allows and does not require |
 | Empty state | `AdwStatusPage` "No Archive Opened", "Open an archive or create a new one.", Open (suggested) and New Archive side by side, in an `AdwWrapBox` that sets them one above the other where a language makes them wider than the window | kept (R23.6); its icon is the app's own, the first empty state's illustration the HIG allows. Side by side alone, the two buttons were wider than 360 in German and fourteen other shipped languages (R23.7, M22.435); the window test holds the window at 360 in each of its languages |
 | Help | F1 and the menu's Help open `desktop/archive-manager` of the manual installed on the machine; "The manual is not installed" where it is not | fixed: the port opened an online address before |
 | About | the kit's dialog: File Roller 44.8's developer and documenters as its about dialog lists them (`src/fr-application-menu.c`), its GPL-2.0-or-later beside the port's GPL-3.0-or-later, and the libraries the program links beyond the toolkit: liblzma (`liblzma5`), zlib (`zlib1g`), libbz2 (`libbz2-1.0`), libzstd (`libzstd1`) | kept (R23.12) |

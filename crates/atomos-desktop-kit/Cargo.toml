@@ -97,6 +97,10 @@ adw = { workspace = true }
 # Who sent a message on the bus: the bus's answer read into the one type
 # every program judges a caller by, GLib's or not (rulebook R22.35).
 atomos-dbus = { workspace = true }
+# The desktop's one vocabulary of acts: the words and keys of the acts every
+# app has, the key type every table is written in, and title case, which a
+# label holds (the desktop's rulebook, R23.6 and R23.9).
+atomos-desktop-vocabulary = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The one message type of the desktop, which a key table and the kit's own

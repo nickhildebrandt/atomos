@@ -221,9 +221,9 @@
               <object class="GtkButton" id="save_button">
                 <property name="icon-name">document-save-symbolic</property>
                 <property name="action-name">win.save</property>
-                <property name="tooltip-text" translatable="yes">Export</property>
+                <property name="tooltip-text" translatable="yes">Save As</property>
                 <accessibility>
-                  <property name="label" translatable="yes">Export</property>
+                  <property name="label" translatable="yes">Save As</property>
                 </accessibility>
               </object>
             </child>

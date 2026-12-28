@@ -742,15 +742,17 @@ msgctxt "shortcuts dialog"
 msgid "Search"
 msgstr "Pretraga"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
-msgstr "Vrati se na prijašnji panel"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
-msgid "Cancel search"
+msgid "Cancel Search"
 msgstr "Odustani od pretrage"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Pretraga"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

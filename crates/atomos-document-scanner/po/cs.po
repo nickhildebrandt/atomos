@@ -167,8 +167,8 @@ msgstr "_Skenovat"
 msgid "Main Menu"
 msgstr "Hlavní nabídka"
 
-msgid "Export"
-msgstr "Exportovat"
+msgid "Save As"
+msgstr "Uložit jako"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -562,9 +562,6 @@ msgstr "Naskenovat jednu stránku"
 msgid "Scan Multiple Pages"
 msgstr "Naskenovat více stránek"
 
-msgid "Save As"
-msgstr "Uložit jako"
-
 msgid "_Save"
 msgstr "_Uložit"
 
@@ -586,8 +583,11 @@ msgstr "Dokument uložen"
 msgid "Save current document?"
 msgstr "Uložit stávající dokument?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Pokud dokument neuložíte, změny budou nenávratně ztraceny."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Uložit dokument před ukončením?"
@@ -602,7 +602,7 @@ msgstr "Soubor s názvem „%s“ již existuje. Chcete jej nahradit?"
 msgid "_Replace"
 msgstr "Nah_radit"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "U_končit bez uložení"
 
 msgid "_Cancel"
@@ -641,16 +641,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Přeskupení stránek"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Kombinovat strany"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Kombinovat strany (obráceně)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Otočit liché stránky vzhůru nohama"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Otočit sudé stránky vzhůru nohama"
 
 msgid "Reverse"
@@ -700,7 +700,7 @@ msgid "Scan a Single Page"
 msgstr "Naskenovat jednu stránku"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Naskenovat všechny stránky z podavače"
 
 msgctxt "shortcut window"
@@ -732,12 +732,8 @@ msgid "Delete Page"
 msgstr "Smazat stránku"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Začít nový dokument"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Uložit naskenovaný dokument"
+msgid "Save As"
+msgstr "Uložit jako"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

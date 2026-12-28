@@ -318,13 +318,12 @@
                 <property name="propagate-natural-width">true</property>
                 <property name="propagate-natural-height">true</property>
                 <property name="child">
+                <!-- Its accessible name, the desktop's one noun of it,
+                     Dock, is set by the code (messages::DOCK). -->
                 <object class="GtkListView" id="dock">
                   <property name="orientation">horizontal</property>
                   <property name="single-click-activate">true</property>
                   <signal name="activate" handler="dock_chosen" swapped="true"/>
-                  <accessibility>
-                    <property name="label" translatable="yes">Dash</property>
-                  </accessibility>
                   <style>
                     <class name="dash"/>
                   </style>

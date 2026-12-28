@@ -452,6 +452,9 @@ msgstr "Добавяне на файлове към „%s“"
 msgid "Deleting the files from “%s”"
 msgstr "Изтриване на файловете от „%s“"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Преименуване на файловете в „%s“"
@@ -474,8 +477,8 @@ msgstr "Извличане на списъка с файлове"
 msgid "Extraction completed successfully"
 msgstr "Разархивирането завърши успешно"
 
-msgid "_Show the Files"
-msgstr "_Показване на файловете"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -761,65 +764,70 @@ msgid "Archive"
 msgstr "Архив"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Създаване на нов архив"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Отваряне на архив"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Разархивиране на файлове от архива"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Добавяне на файлове към архива"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Запазване под друго име"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Данни за архива"
+msgid "Properties"
+msgstr "Данни"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Преименуване на файл или папка в архив"
+msgid "Rename"
+msgstr "Преименуване"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Изглед"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Показване на дървото от папки в страничната лента"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Извеждане на съдържанието на архива като списък от файлове"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Извеждане на съдържанието на архива като структура от папки"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Показване или скриване на скритите файлове"
+msgid "Show Hidden Files"
+msgstr "Показване на скритите файлове"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Обновяване"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Фокусиране на местоположението"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Назад"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Напред"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Нагоре"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Начало"
 
@@ -828,19 +836,19 @@ msgid "Common"
 msgstr "Общи"
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr "Търсене"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Избор на всичко"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Отмяна на избора на всичко"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Изтриване на файлове или папки в архива"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

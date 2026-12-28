@@ -806,7 +806,7 @@ impl Page {
         let title = self.document().title();
         let dialog = adw::AlertDialog::new(
             Some(&filled(messages::DISCARD_CHANGES_TO, &[&title])),
-            Some(&translated(messages::DISCARD_LOSES)),
+            Some(&translated(messages::CANNOT_BE_UNDONE)),
         );
         label::add_responses(
             &dialog,

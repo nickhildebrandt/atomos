@@ -69,49 +69,42 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Create new archive" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+N" [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Open an archive" [named]
+                                    Label GtkLabel "Open" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+O" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Extract files from the archive" [named]
+                                    Label GtkLabel "Extract" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+E" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Add files to the archive" [named]
+                                    Label GtkLabel "Add Files to the Archive" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl++" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Save with another name" [named]
+                                    Label GtkLabel "Save As" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+S" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "View archive properties" [named]
+                                    Label GtkLabel "Properties" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Alt+Return" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Rename file or folder in an archive" [named]
+                                    Label GtkLabel "Rename" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "F2" [named]
@@ -125,28 +118,28 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Display the tree view of the folders in the side pane" [named]
+                                    Label GtkLabel "Display the Tree View of the Folders in the Side Pane" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "F9" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "View the content of an archive as a list of files" [named]
+                                    Label GtkLabel "View the Content of an Archive as a List of Files" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+1" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "View the content of an archive as a folder structure" [named]
+                                    Label GtkLabel "View the Content of an Archive as a Folder Structure" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+2" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Show or hide hidden files" [named]
+                                    Label GtkLabel "Show Hidden Files" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+H" [named]
@@ -156,11 +149,12 @@ Dialog AdwDialog [named]
                                     Label GtkLabel "Refresh" [named]
                                   Generic GtkBox
                                     Generic GtkBox
+                                      Label GtkLabel "F5" [named]
                                       Label GtkLabel "Ctrl+R" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Focus the location" [named]
+                                    Label GtkLabel "Enter Location" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+L" [named]
@@ -202,28 +196,28 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Find" [named]
+                                    Label GtkLabel "Search" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+F" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Select all" [named]
+                                    Label GtkLabel "Select All" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+A" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Deselect all" [named]
+                                    Label GtkLabel "Select None" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+A" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Delete files or folders from an archive" [named]
+                                    Label GtkLabel "Delete Files or Folders From an Archive" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Delete" [named]

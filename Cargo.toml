@@ -316,6 +316,7 @@ members = [
     "crates/atomos-compliance",
     "crates/atomos-rollout",
     "crates/atomos-test-harness",
+    "crates/atomos-desktop-vocabulary",
     "crates/atomos-tree-digest",
     "crates/atomos-json",
     "crates/atomos-text-location",
@@ -907,6 +908,7 @@ atomos-statistics = { path = "crates/atomos-statistics", version = "0.1.0" }
 atomos-cbor = { path = "crates/atomos-cbor", version = "0.1.0" }
 atomos-directories = { path = "crates/atomos-directories", version = "0.1.0" }
 atomos-font = { path = "crates/atomos-font", version = "0.1.0" }
+atomos-desktop-vocabulary = { path = "crates/atomos-desktop-vocabulary", version = "0.1.0" }
 atomos-tree-digest = { path = "crates/atomos-tree-digest", version = "0.1.0" }
 atomos-roadmap = { path = "crates/atomos-roadmap", version = "0.1.0" }
 atomos-zfs-model = { path = "crates/atomos-zfs-model", version = "0.1.0" }

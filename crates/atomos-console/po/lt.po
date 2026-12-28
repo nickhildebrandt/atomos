@@ -438,16 +438,16 @@ msgid "Paste"
 msgstr "Įdėti"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Padidinti tekstą"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Sumažinti tekstą"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Atstatyti dydį"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

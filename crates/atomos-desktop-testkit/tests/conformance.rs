@@ -26,6 +26,8 @@ use atomos_desktop_testkit::{
     activation, conformance, keys, label, layout, location, manual, menu, motion, operations,
     picture, sidebar, utility_pane, wait, warnings,
 };
+use atomos_desktop_vocabulary::key::Key;
+use atomos_desktop_vocabulary::table::Row;
 use atomos_gettext::Message;
 use atomos_layout::Breakpoint;
 use atomos_layout::MINIMUM_SIZE;
@@ -159,6 +161,10 @@ fn label_tests() -> Vec<Test> {
             labels_held,
         ),
         Test::new(
+            "a_common_act_a_window_holds_in_other_words_than_the_catalogue_s_is_found",
+            labels_misworded,
+        ),
+        Test::new(
             "every_command_an_interface_definition_declares_is_held_to_the_rule",
             labels_declared,
         ),
@@ -229,14 +235,14 @@ const GENERAL: Message = Message::new("General");
 static KEYS: [Shortcut; 1] = [Shortcut::focused(
     GENERAL,
     Label::new("Leave the Search"),
-    &["Escape"],
+    &[Key::named("Escape")],
 )];
 
 /// The departing app's own key table: a key the system reserves.
 static RESERVED_KEYS: [Shortcut; 1] = [Shortcut::focused(
     GENERAL,
     Label::new("Switch Windows"),
-    &["<Alt>Tab"],
+    &[Key::named("Tab").alt()],
 )];
 
 /// An app that keeps every rule of §23.
@@ -683,6 +689,54 @@ fn ellipsis(what: &str, label: &str) -> String {
     format!("{what} {label:?} ends in an ellipsis, which a command's label never does (R23.6)")
 }
 
+/// The finding of `text`, `what` says, that writes the act `name` (its
+/// command `command`) in other words than the catalogue's.
+fn misworded(what: &str, text: &str, name: &str, command: &str) -> String {
+    format!("{what} {text:?} is the act {name:?}, which the catalogue writes {command:?} (R23.6)")
+}
+
+/// A button, a tooltip and a menu's entry that write a common act in other
+/// words than the catalogue's are found where a window holds them; the
+/// catalogue's words, the mnemonic placed otherwise, are kept.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests build the labels the rule reads as GTK lets any app set them (ci/owners.tsv)"
+)]
+fn labels_misworded() {
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let kept = gtk::Button::with_mnemonic("Save _As");
+    kept.set_tooltip_text(Some("Save As"));
+    content.append(&kept);
+    let refused = gtk::Button::with_mnemonic("Select _all");
+    refused.set_tooltip_text(Some("save as"));
+    content.append(&refused);
+    content.append(
+        &gtk::MenuButton::builder()
+            .label("_More")
+            .menu_model(&group(&[
+                ("Move To _Trash", "win.trash"),
+                ("Mo_ve to Trash", "win.trash"),
+            ]))
+            .build(),
+    );
+    let window = showing(&content, 360);
+    let found = label::violations(&window);
+    window.destroy();
+    assert_eq!(
+        found,
+        [
+            misworded("GtkButton", "Select _all", "Select All", "Select _All"),
+            misworded("GtkButton's tooltip", "save as", "Save As", "Save _As"),
+            misworded(
+                "the menu of GtkPopoverMenu: the entry",
+                "Move To _Trash",
+                "Move to Trash",
+                "Move to _Trash"
+            ),
+        ]
+    );
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "the tests build the labels the rule reads as GTK lets any app set them (ci/owners.tsv)"
@@ -824,6 +878,19 @@ fn labels_declared() {
             ellipsis("b.ui: GtkCheckButton's label", "Show _Hidden Files\u{2026}"),
             ellipsis("b.ui: AdwButtonRow's title", "_Add Alarm\u{2026}"),
             ellipsis("b.ui: AdwBanner's button-label", "_Empty\u{2026}"),
+            misworded("b.ui: GtkButton's label", "Save as", "Save As", "Save _As"),
+            misworded(
+                "b.ui: GtkButton's tooltip",
+                "Select all",
+                "Select All",
+                "Select _All"
+            ),
+            misworded(
+                "b.ui: the accessible name",
+                "move to trash",
+                "Move to Trash",
+                "Move to _Trash"
+            ),
             ellipsis("b.ui: AtomosKitEmptyState's label", "_Add Alarm\u{2026}"),
         ]
     );
@@ -970,39 +1037,60 @@ fn keys_kept() {
     application.set_accels_for_action("app.quit", &["<Control>q"]);
     application.set_accels_for_action("app.help", &["F1"]);
     application.set_accels_for_action("win.undo", &["<Control>z", "Undo"]);
-    let table: [keys::Row<'_>; 4] = [
-        (Some("app.quit"), &["<Control>q"]),
-        (Some("app.help"), &["F1"]),
-        (Some("win.undo"), &["<Control>z", "Undo"]),
-        (None, &["Escape"]),
+    let table = [
+        key_row(Some("app.quit"), const { &[Key::named("q").control()] }),
+        key_row(Some("app.help"), const { &[Key::named("F1")] }),
+        key_row(
+            Some("win.undo"),
+            const { &[Key::named("z").control(), Key::named("Undo")] },
+        ),
+        key_row(None, const { &[Key::named("Escape")] }),
     ];
-    assert_eq!(keys::violations(&application, &table), Vec::<String>::new());
+    assert_eq!(keys::held(&application, &table), Vec::<String>::new());
+    // The conforming app's whole table keeps every rule, the vocabulary's
+    // among them.
+    let conforming = program::application(&CONFORMING, gtk::gio::ApplicationFlags::NON_UNIQUE);
+    assert_eq!(
+        keys::violations(&conforming, &CONFORMING),
+        Vec::<String>::new()
+    );
 }
 
 fn keys_broken() {
     let application = application();
     application.set_accels_for_action("app.quit", &["<Control>q"]);
     application.set_accels_for_action("app.help", &[]);
-    let table: [keys::Row<'_>; 8] = [
-        (Some("app.quit"), &["<Control>q"]),
-        (Some("win.redo"), &["<Shift><Control>z"]),
-        (None, &["<Bogus"]),
-        (None, &["<Alt>Tab", "<Super>e"]),
-        (None, &["<Control>q"]),
-        (None, &["F5", "F5"]),
-        (Some("app.quit"), &["<Control>q"]),
-        (None, &["F5"]),
+    let table = [
+        key_row(Some("app.quit"), const { &[Key::named("q").control()] }),
+        key_row(
+            Some("win.redo"),
+            const { &[Key::named("z").control().shift()] },
+        ),
+        key_row(None, const { &[Key::named("Bogus")] }),
     ];
     assert_eq!(
-        keys::violations(&application, &table),
+        keys::held(&application, &table),
         [
             "win.redo has the keys [], and the table says [\"<Shift><Control>z\"]",
-            "a key without an action: \"<Bogus\" is no key",
-            "a key without an action: \"<Alt>Tab\" is a key the system reserves",
-            "a key without an action: \"<Super>e\" is a key the system reserves",
-            "\"<Control>q\" is taken by app.quit and a key without an action",
+            "a key without an action: \"Bogus\" is no key",
         ]
     );
+    // The departing app's reserved key is found by the vocabulary's check,
+    // which the key check runs beside GTK's.
+    let departing = program::application(&DEPARTING, gtk::gio::ApplicationFlags::NON_UNIQUE);
+    assert_eq!(
+        keys::violations(&departing, &DEPARTING),
+        ["a key without an action: <Alt>Tab is a key the system reserves"]
+    );
+}
+
+/// A row of a key table as the check reads it, titled as no act is.
+fn key_row(action: Option<&'static str>, keys: &'static [Key]) -> Row<'static> {
+    Row {
+        action,
+        title: Message::new("A Row"),
+        keys,
+    }
 }
 
 fn conditions() {
@@ -1741,7 +1829,7 @@ fn departing() {
     assert_eq!(
         conformance::violations(&DEPARTING, &application, &window, &app_crate()),
         vec![
-            "a key without an action: \"<Alt>Tab\" is a key the system reserves".to_owned(),
+            "a key without an action: <Alt>Tab is a key the system reserves".to_owned(),
             "the manual has no page desktop/departing.md".to_owned(),
             "the manual's SUMMARY.md does not list desktop/departing.md".to_owned(),
             "GtkStack pages moves in no way of the kit's (None, 200 ms); a view's content is an \

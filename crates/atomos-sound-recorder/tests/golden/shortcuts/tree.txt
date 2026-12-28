@@ -72,7 +72,7 @@ Dialog AdwDialog [named]
                                     Label GtkLabel "Record" [named]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Ctrl+R" [named]
+                                      Label GtkLabel "R" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
@@ -132,10 +132,10 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Export" [named]
+                                    Label GtkLabel "Save As" [named]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Ctrl+S" [named]
+                                      Label GtkLabel "Shift+Ctrl+S" [named]
                 Scrollbar GtkScrollbar
                   Generic GtkRange
                     None GtkGizmo

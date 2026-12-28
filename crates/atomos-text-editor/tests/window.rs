@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::program;
 use atomos_desktop_kit::shortcuts::Scope;
 use atomos_desktop_testkit::harness::{Harness, Test};
@@ -24,6 +25,7 @@ use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_text_editor::application::{self, Windows};
 use atomos_text_editor::document::Document;
 use atomos_text_editor::keys;
+use atomos_text_editor::messages::shortcuts as title;
 use atomos_text_editor::page::Page;
 use atomos_text_editor::session::Session;
 use atomos_text_editor::settings::{self, IndentStyle, Keybindings, keys as setting};
@@ -434,6 +436,24 @@ fn empty() {
     until("the page closing", || window.pages().is_empty());
     assert!(window.visible_page().is_none());
     drawn_and_named(&window, "empty");
+    // The hint names the keys the table has: a new tab's and Open's, never
+    // a key written into the text by hand.
+    let status = descendants(window.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<adw::StatusPage>().ok())
+        .unwrap_or_else(|| panic!("the empty page shows no status page"));
+    assert_eq!(
+        status.description().as_deref(),
+        Some("Create a new document (Ctrl+T), or open an existing one (Ctrl+O)")
+    );
+    assert_eq!(
+        (
+            keys::key_label(title::NEW_TAB),
+            keys::key_label(title::OPEN)
+        ),
+        ("Ctrl+T".to_owned(), "Ctrl+O".to_owned())
+    );
+    assert_eq!(keys::key_label(Label::new("No Such Row")), "");
     activate(&window, "session.new-draft");
     assert_eq!(window.pages().len(), 1);
     window.destroy();
@@ -703,7 +723,7 @@ fn key_actions() {
 fn reserved_keys() {
     for row in keys::TABLE {
         for written in row.keys {
-            let (key, modifiers) = gtk::accelerator_parse(*written)
+            let (key, modifiers) = gtk::accelerator_parse(written.to_string())
                 .unwrap_or_else(|| panic!("{written} is no accelerator"));
             let alt = modifiers == gtk::gdk::ModifierType::ALT_MASK;
             assert!(

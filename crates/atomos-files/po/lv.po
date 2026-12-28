@@ -591,6 +591,9 @@ msgstr[2] ""
 msgid "The others cannot be restored."
 msgstr ""
 
+msgid "This cannot be undone."
+msgstr ""
+
 msgid "_Delete"
 msgstr "_Dzēst"
 
@@ -600,8 +603,8 @@ msgstr "At_celt"
 msgid "Empty Trash?"
 msgstr "Iztukšot miskasti?"
 
-msgid "All items in the Trash will be permanently deleted"
-msgstr "Viss miskastes saturs tiks neatgriezeniski dzēsts"
+msgid "All items in the Trash will be permanently deleted."
+msgstr ""
 
 msgid "Emptying Trash"
 msgstr "Iztukšo miskasti"
@@ -815,8 +818,7 @@ msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr "Logi un cilnes"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
 msgstr "Atvērt"
 
@@ -825,43 +827,35 @@ msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr "Atvērt konteksta izvēlni"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr "Izveidot mapi"
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Jauna mape"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
 msgstr "Izgriezt"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopēt"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Ielīmēt"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
 msgstr "Pārdēvēt"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Atsaukt"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Atatsaukt"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
 msgstr "Izmest miskastē"
 
@@ -875,48 +869,40 @@ msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr "Režģa skats"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
-msgstr "Atsvaidzināt skatu"
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr "Rādīt/slēpt slēptās datnes"
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "Rādīt slēptās datnes"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr "Rādīt/slēpt sānu joslu"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
 msgstr "Atlasīt visu"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr "Iet atpakaļ"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Atpakaļ"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr "Iet uz priekšu"
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Uz priekšu"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr "Iet augšup"
+msgctxt "shortcut window"
+msgid "Up"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr "Iet uz mājas mapi"
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Mājas"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr "Ievadīt vietu"
 
@@ -930,13 +916,11 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr "Vietas josla ar mājas vietu"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr "Meklēt pašreizējā mapē"
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Meklēt"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
 msgstr "Jauns logs"
 
@@ -950,8 +934,7 @@ msgctxt "shortcuts dialog"
 msgid "Open in New Window"
 msgstr "Atvērt jaunā logā"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Jauna cilne"
 
@@ -960,20 +943,17 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr "Rādīt visas cilnes"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
-msgstr "Atjaunot aizvērto cilni"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
-msgstr "Iet uz iepriekšējo cilni"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
-msgstr "Iet uz nākamo cilni"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"

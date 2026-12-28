@@ -48,9 +48,6 @@ msgstr "Результати пошуку програм"
 msgid "No results"
 msgstr "Нічого не знайдено"
 
-msgid "Dash"
-msgstr "Панель приладів"
-
 msgid "Top Bar"
 msgstr "Верхня панель"
 
@@ -77,18 +74,6 @@ msgstr "Меню вимикання"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Вимкнути"
-
-msgid "Suspend"
-msgstr "Призупинити"
-
-msgid "Restart…"
-msgstr "Перезапуск…"
-
-msgid "Power Off…"
-msgstr "Вимкнути…"
-
-msgid "Log Out…"
-msgstr "Вийти…"
 
 msgid "Volume"
 msgstr "Гучність"
@@ -296,6 +281,9 @@ msgstr "Не вдалося запустити «%s»"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» не відповідає"
@@ -306,9 +294,9 @@ msgstr "Вимкнути звук"
 msgid "Unmute"
 msgstr "Увімкнути звук"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Keep awake turned on in the quick settings"
-msgstr "Режим «Не засинати» увімкнено у швидких налаштуваннях"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
@@ -319,3 +307,15 @@ msgstr "Не дозволено на цьому комп'ютері"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Комп'ютер не відповів"
+
+msgid "_Suspend"
+msgstr "Призупинити"
+
+msgid "_Restart"
+msgstr "Перезапуск"
+
+msgid "_Power Off"
+msgstr "Вимкнути"
+
+msgid "_Log Out"
+msgstr "Вийти"

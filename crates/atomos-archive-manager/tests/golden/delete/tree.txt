@@ -13,6 +13,9 @@ Dialog AtomosArchiveManagerDeleteDialog [named]
                       Group AdwPreferencesGroup
                         Generic GtkBox
                           Generic GtkBox
+                            Generic GtkBox
+                              Label GtkLabel "This cannot be undone." [named]
+                          Generic GtkBox
                             List GtkListBox [named] [described]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox

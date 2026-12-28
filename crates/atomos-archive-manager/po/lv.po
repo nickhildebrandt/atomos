@@ -454,6 +454,9 @@ msgstr "Pievieno datnes “%s”"
 msgid "Deleting the files from “%s”"
 msgstr "Dzēš datnes no “%s”"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Pārsauc datnes “%s”"
@@ -476,8 +479,8 @@ msgstr "Iegūst datņu sarakstu"
 msgid "Extraction completed successfully"
 msgstr "Atspiešana pabeigta sekmīgi"
 
-msgid "_Show the Files"
-msgstr "_Rādīt datnes"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -765,65 +768,70 @@ msgid "Archive"
 msgstr "Arhivēt"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Izveidot jaunu arhīvu"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Atvērt arhīvu"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Atspiest datnes no arhīva"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Pievienot datnes arhīvam"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Saglabāt ar citu nosaukumu"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Skatīt arhīva īpašības"
+msgid "Properties"
+msgstr "Īpašības"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Pārdēvēt datni vai mapi arhīvā"
+msgid "Rename"
+msgstr "Pārsaukt"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Skats"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Sānu rūtī rādīt mapes koka skatā"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Skatīt arhīva saturu kā datņu sarakstu"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Skatīt arhīva saturu kā mapju struktūru"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Rādīt vai slēpt slēptās datnes"
+msgid "Show Hidden Files"
+msgstr "Rādīt slēptās datnes"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Atsvaidzināt"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Fokusēties uz atrašanās vietu"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Atpakaļ"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Uz priekšu"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Uz augšu"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Mājas"
 
@@ -832,19 +840,19 @@ msgid "Common"
 msgstr "Kopīgs"
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr "Meklēt"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Izvēlēties visu"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Neizvēlēties neko"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Dzēst datnes vai mapes no arhīva"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

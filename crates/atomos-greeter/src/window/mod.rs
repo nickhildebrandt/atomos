@@ -8,7 +8,7 @@
 //!   end the power menu, its items offered where logind lets the greeter's
 //!   session act ([`crate::power`]).
 //! - **The list of people**: each person's avatar and name, chosen by a
-//!   click or by the keys alone, and "Not listed?" below it.
+//!   click or by the keys alone, and "Not Listed?" below it.
 //! - **The prompt** ([`Prompt`]).
 //!
 //! **Suspended.** The compositor tells the window it is suspended once
@@ -330,7 +330,7 @@ impl Window {
         self.imp().people.get()
     }
 
-    /// "Not listed?".
+    /// "Not Listed?".
     #[must_use]
     pub fn not_listed_button(&self) -> gtk::Button {
         self.imp().not_listed.get()

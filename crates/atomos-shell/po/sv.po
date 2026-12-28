@@ -48,9 +48,6 @@ msgstr "Sökresultat från programmen"
 msgid "No results"
 msgstr "Inga sökträffar"
 
-msgid "Dash"
-msgstr "Snabbstartspanel"
-
 msgid "Top Bar"
 msgstr "Systemrad"
 
@@ -77,18 +74,6 @@ msgstr "Avstängningsmeny"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Stäng av"
-
-msgid "Suspend"
-msgstr "Vänteläge"
-
-msgid "Restart…"
-msgstr "Starta om…"
-
-msgid "Power Off…"
-msgstr "Stäng av…"
-
-msgid "Log Out…"
-msgstr "Logga ut…"
 
 msgid "Volume"
 msgstr "Volym"
@@ -296,6 +281,9 @@ msgstr "Misslyckades med att starta ”%s”"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "”%s” svarar inte"
@@ -306,9 +294,9 @@ msgstr "Tysta"
 msgid "Unmute"
 msgstr "Tysta ej"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Keep awake turned on in the quick settings"
-msgstr "Håll vaken har slagits på i snabbinställningarna"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
@@ -319,3 +307,15 @@ msgstr "Inte tillåtet på den här datorn"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Datorn svarade inte"
+
+msgid "_Suspend"
+msgstr "Vänteläge"
+
+msgid "_Restart"
+msgstr "Starta om"
+
+msgid "_Power Off"
+msgstr "Stäng av"
+
+msgid "_Log Out"
+msgstr "Logga ut"

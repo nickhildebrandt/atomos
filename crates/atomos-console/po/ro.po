@@ -440,16 +440,16 @@ msgid "Paste"
 msgstr "Lipește"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Mărește textul"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Micșorează textul"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Restabilește mărimea"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

@@ -39,10 +39,10 @@ pub(crate) fn interaction_tests() -> Vec<Test> {
 
 /// The Clocks keep every rule the test kit checks. Their primary menu is
 /// the standard group alone, which the kit adds (Clocks have no
-/// preferences, no new window and no tabs). Ctrl+N and Escape stand in
-/// their key table under every face they mean something on, as upstream's
-/// dialog listed them: one key, one action or one widget's key, in
-/// several rows, which the check allows.
+/// preferences, no new window and no tabs). Escape stands in their key
+/// table under every face it means something on, as upstream's dialog
+/// listed it: one key, one widget's key, in several rows, which the check
+/// allows.
 fn conforms() {
     let application = registered();
     let window = window("world");

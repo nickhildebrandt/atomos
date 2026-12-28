@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Druhá mocnina (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Druhá odmocnina [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Druhá odmocnina"
 
@@ -129,9 +126,6 @@ msgstr "Faktoriál [!]"
 msgid "Factorial"
 msgstr "Faktoriál"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Ludolfovo číslo Pí [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pí"
 
@@ -141,8 +135,8 @@ msgstr "Eulerovo číslo"
 msgid "Imaginary Unit"
 msgstr "Imaginárna jednotka"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Faktorizuje [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2335,29 +2329,25 @@ msgstr "Vstavané kľúčové slová"
 msgid "Defined Variables"
 msgstr "Definované premenné"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Otvoriť nové okno"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "Otvoriť novú kartu"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "Znovu otvoriť zatvorenú kartu"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "Prepnúť na nasledujúcu kartu"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "Prepnúť na predchádzajúcu kartu"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2428,14 +2418,6 @@ msgid "Keyboard Entry"
 msgstr "Vstup z klávesnice"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Druhá odmocnina (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pí (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Stupeň (°)"
 
@@ -2455,19 +2437,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Zadávanie znamienka mínus do horného indexu"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopírovať"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Vložiť"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Vrátiť späť"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Zopakovať"
 

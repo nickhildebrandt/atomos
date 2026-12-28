@@ -16,6 +16,7 @@
 
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::{acts, finality};
 use atomos_files_model::messages::Text;
 use atomos_gettext::Message;
 
@@ -320,15 +321,18 @@ pub const SOME_STAY_AS_OF: Message = Message::counted(
 );
 /// What it says last where the versions keep only some.
 pub const OTHERS_CANNOT: Message = Message::new("The others cannot be restored.");
+/// What the question before the trash is emptied says last: the
+/// desktop's one sentence of a final act.
+pub const CANNOT_BE_UNDONE: Message = finality::CANNOT_BE_UNDONE;
 /// The answer that deletes.
 pub const DELETE: Label = Label::new("_Delete");
 /// The answer that declines.
 pub const CANCEL: Label = Label::new("_Cancel");
 /// The question before the trash is emptied.
 pub const EMPTY_TRASH_HEADING: Message = Message::new("Empty Trash?");
-/// What it says under it.
+/// What it says goes, before the sentence of a final act.
 pub const EMPTY_TRASH_BODY: Message =
-    Message::new("All items in the Trash will be permanently deleted");
+    Message::new("All items in the Trash will be permanently deleted.");
 /// The answer that empties the trash.
 pub const EMPTY_TRASH_RESPONSE: Label = Label::new("Empty _Trash");
 /// The title of the operation that empties the trash.
@@ -353,69 +357,69 @@ pub const SECTION_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
 /// The section of the shortcuts dialog of windows.
 pub const SECTION_WINDOWS: Message = Message::in_context(SHORTCUTS, "Windows & Tabs");
 /// Opening the selection.
-pub const SHORTCUT_OPEN: Label = Label::in_context(SHORTCUTS, "Open");
+pub const SHORTCUT_OPEN: Label = Label::name_of(acts::OPEN);
 /// The context menu.
 pub const SHORTCUT_CONTEXT_MENU: Label = Label::in_context(SHORTCUTS, "Open Context Menu");
 /// A new folder.
-pub const SHORTCUT_NEW_FOLDER: Label = Label::in_context(SHORTCUTS, "Create Folder");
+pub const SHORTCUT_NEW_FOLDER: Label = Label::name_of(acts::NEW_FOLDER);
 /// Cutting.
-pub const SHORTCUT_CUT: Label = Label::in_context(SHORTCUTS, "Cut");
+pub const SHORTCUT_CUT: Label = Label::name_of(acts::CUT);
 /// Copying.
-pub const SHORTCUT_COPY: Label = Label::in_context(SHORTCUTS, "Copy");
+pub const SHORTCUT_COPY: Label = Label::name_of(acts::COPY);
 /// Pasting.
-pub const SHORTCUT_PASTE: Label = Label::in_context(SHORTCUTS, "Paste");
+pub const SHORTCUT_PASTE: Label = Label::name_of(acts::PASTE);
 /// Renaming.
-pub const SHORTCUT_RENAME: Label = Label::in_context(SHORTCUTS, "Rename");
+pub const SHORTCUT_RENAME: Label = Label::name_of(acts::RENAME);
 /// Undoing.
-pub const SHORTCUT_UNDO: Label = Label::in_context(SHORTCUTS, "Undo");
+pub const SHORTCUT_UNDO: Label = Label::name_of(acts::UNDO);
 /// Redoing.
-pub const SHORTCUT_REDO: Label = Label::in_context(SHORTCUTS, "Redo");
+pub const SHORTCUT_REDO: Label = Label::name_of(acts::REDO);
 /// Putting in the trash.
-pub const SHORTCUT_TRASH: Label = Label::in_context(SHORTCUTS, "Move to Trash");
+pub const SHORTCUT_TRASH: Label = Label::name_of(acts::MOVE_TO_TRASH);
 /// The list view.
 pub const SHORTCUT_LIST: Label = Label::in_context(SHORTCUTS, "List View");
 /// The grid view.
 pub const SHORTCUT_GRID: Label = Label::in_context(SHORTCUTS, "Grid View");
 /// Reading the folder again.
-pub const SHORTCUT_REFRESH: Label = Label::in_context(SHORTCUTS, "Refresh View");
+pub const SHORTCUT_REFRESH: Label = Label::name_of(acts::REFRESH);
 /// Hidden files.
-pub const SHORTCUT_HIDDEN: Label = Label::in_context(SHORTCUTS, "Show/Hide Hidden Files");
+pub const SHORTCUT_HIDDEN: Label = Label::name_of(acts::SHOW_HIDDEN_FILES);
 /// The sidebar.
 pub const SHORTCUT_SIDEBAR: Label = Label::in_context(SHORTCUTS, "Show/Hide Sidebar");
 /// Selecting all.
-pub const SHORTCUT_SELECT_ALL: Label = Label::in_context(SHORTCUTS, "Select All");
+pub const SHORTCUT_SELECT_ALL: Label = Label::name_of(acts::SELECT_ALL);
 /// Back.
-pub const SHORTCUT_BACK: Label = Label::in_context(SHORTCUTS, "Go Back");
+pub const SHORTCUT_BACK: Label = Label::name_of(acts::BACK);
 /// Forward.
-pub const SHORTCUT_FORWARD: Label = Label::in_context(SHORTCUTS, "Go Forward");
+pub const SHORTCUT_FORWARD: Label = Label::name_of(acts::FORWARD);
 /// Up.
-pub const SHORTCUT_UP: Label = Label::in_context(SHORTCUTS, "Go Up");
+pub const SHORTCUT_UP: Label = Label::name_of(acts::UP);
 /// Home.
-pub const SHORTCUT_HOME: Label = Label::in_context(SHORTCUTS, "Go to Home Folder");
+pub const SHORTCUT_HOME: Label = Label::name_of(acts::HOME);
 /// The location entry.
-pub const SHORTCUT_LOCATION: Label = Label::in_context(SHORTCUTS, "Enter Location");
+pub const SHORTCUT_LOCATION: Label = Label::name_of(acts::ENTER_LOCATION);
 /// The location entry at the root.
 pub const SHORTCUT_ROOT: Label = Label::in_context(SHORTCUTS, "Location Bar With Root Location");
 /// The location entry at home.
 pub const SHORTCUT_TILDE: Label = Label::in_context(SHORTCUTS, "Location Bar With Home Location");
 /// Searching the folder.
-pub const SHORTCUT_SEARCH: Label = Label::in_context(SHORTCUTS, "Search Current Folder");
+pub const SHORTCUT_SEARCH: Label = Label::name_of(acts::SEARCH);
 /// A new window.
-pub const SHORTCUT_NEW_WINDOW: Label = Label::in_context(SHORTCUTS, "New Window");
+pub const SHORTCUT_NEW_WINDOW: Label = Label::name_of(acts::NEW_WINDOW);
 /// Opening the selected folders in tabs of their own.
 pub const SHORTCUT_OPEN_IN_NEW_TAB: Label = Label::in_context(SHORTCUTS, "Open in New Tab");
 /// Opening the selected folders in windows of their own.
 pub const SHORTCUT_OPEN_IN_NEW_WINDOW: Label = Label::in_context(SHORTCUTS, "Open in New Window");
 /// A new tab.
-pub const SHORTCUT_NEW_TAB: Label = Label::in_context(SHORTCUTS, "New Tab");
+pub const SHORTCUT_NEW_TAB: Label = Label::name_of(acts::NEW_TAB);
 /// The overview of every tab.
 pub const SHORTCUT_ALL_TABS: Label = Label::in_context(SHORTCUTS, "Show All Tabs");
 /// The tab closed last opened again.
-pub const SHORTCUT_RESTORE_TAB: Label = Label::in_context(SHORTCUTS, "Restore Closed Tab");
+pub const SHORTCUT_REOPEN_TAB: Label = Label::name_of(acts::REOPEN_CLOSED_TAB);
 /// The tab before the one shown.
-pub const SHORTCUT_PREVIOUS_TAB: Label = Label::in_context(SHORTCUTS, "Go to Previous Tab");
+pub const SHORTCUT_PREVIOUS_TAB: Label = Label::name_of(acts::PREVIOUS_TAB);
 /// The tab after the one shown.
-pub const SHORTCUT_NEXT_TAB: Label = Label::in_context(SHORTCUTS, "Go to Next Tab");
+pub const SHORTCUT_NEXT_TAB: Label = Label::name_of(acts::NEXT_TAB);
 /// A tab by its number.
 pub const SHORTCUT_OPEN_TAB: Label = Label::in_context(SHORTCUTS, "Open Tab");
 /// The tab shown moved one place towards the start.
@@ -540,6 +544,7 @@ fn work() -> Vec<Message> {
         SOME_STAY_AS_OF_UNTIL,
         SOME_STAY_AS_OF,
         OTHERS_CANNOT,
+        CANNOT_BE_UNDONE,
         DELETE.message(),
         CANCEL.message(),
         EMPTY_TRASH_HEADING,
@@ -639,7 +644,7 @@ fn shortcuts() -> Vec<Message> {
         SHORTCUT_OPEN_IN_NEW_WINDOW.message(),
         SHORTCUT_NEW_TAB.message(),
         SHORTCUT_ALL_TABS.message(),
-        SHORTCUT_RESTORE_TAB.message(),
+        SHORTCUT_REOPEN_TAB.message(),
         SHORTCUT_PREVIOUS_TAB.message(),
         SHORTCUT_NEXT_TAB.message(),
         SHORTCUT_OPEN_TAB.message(),

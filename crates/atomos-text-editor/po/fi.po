@@ -334,12 +334,6 @@ msgstr "Kansio"
 msgid "Open a Document"
 msgstr "Avaa asiakirja"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Luo uusi asiakirja (Ctrl+N), tai avaa olemassa oleva (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Uusi tyhjä tiedosto"
-
 msgid "_New Window"
 msgstr "_Uusi ikkuna"
 
@@ -581,6 +575,10 @@ msgstr "Luettiin vain osittain ja on kadonnut: vain luettu osa tallennetaan"
 msgid "Could not run “%s”"
 msgstr "Toimintoa “%s” ei voitu suorittaa"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Hylätäänkö muutokset asiakirjaan “%s”?"
@@ -601,9 +599,6 @@ msgstr "Asiakirjan tallentaminen epäonnistui"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "Tiedosto: %s"
-
-msgid "Fullscreen"
-msgstr "Koko näyttö"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -731,8 +726,8 @@ msgstr "Asiakirjan “%s” tallentamattomia muutoksia ei voitu säilyttää: %s
 msgid "There are unsaved documents"
 msgstr "Tallentamattomia asiakirjoja"
 
-msgid "This action cannot be undone"
-msgstr "Tätä toimintoa ei voi kumota"
+msgid "This cannot be undone."
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Today"
@@ -744,9 +739,6 @@ msgstr "Karsi rivien lopun tyhjä tila"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "Tallentamattomat muutokset katoavat pysyvästi."
 
 msgid "View and edit text files"
 msgstr "Katsele ja muokkaa tekstitiedostoja"
@@ -802,16 +794,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "Asiakirjaa “%s” ei voitu tallentaa automaattisesti; automaattinen tallennus jatkuu, kun se on tallennettu käsin: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Selaa avataksesi asiakirjan"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "Avaa kansio selaamalla"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Kopioi kaikki leikepöydälle"
 
 msgctxt "shortcut window"
@@ -819,35 +806,31 @@ msgid "Copy and Paste"
 msgstr "Kopiointi ja liittäminen"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Kopioi valittu teksti leikepöydälle"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Leikkaa valittu teksti leikepöydälle"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Pienennä numeroarvoa kursorin kohdalla"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Poista kursorista kappaleen loppuun"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Poista kursorista kappaleen alkuun"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Poista kursorista sanan loppuun"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Poista kursorista sanan alkuun"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "Poista nykyinen rivi"
 
 msgctxt "shortcut window"
@@ -858,9 +841,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Asiakirjat"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "Monista nykyinen tai valitut rivit"
 
 msgctxt "shortcut window"
@@ -868,64 +850,59 @@ msgid "Editing"
 msgstr "Muokkaus"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Etsi asiakirja nimellä"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Etsi/korvaa"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "Koko näyttö"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "Siirry riville"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "Kasvata numeroarvoa kursorin kohdalla"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Lisää emoji asiakirjaan"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Siirrä nykyinen tai valitut rivit alas"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Siirrä nykyinen tai valitut rivit ylös"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Siirrä asiakirja uuteen"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Siirry asiakirjan alkuun"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Siirry asiakirjan loppuun"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Siirry edellisen kappaleen loppuun"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Siirry seuraavaan välilehteen"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Siirry edelliseen välilehteen"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Siirry edellisen kappaleen alkuun"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "Siirry välilehteen sen numerolla"
 
 msgctxt "shortcut window"
@@ -933,20 +910,32 @@ msgid "Movements"
 msgstr "Siirtyminen"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Uusi asiakirja"
+msgid "New Tab"
+msgstr "Uusi välilehti"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "Uusi ikkuna"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "Avaa asiakirjan ominaisuudet"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Liitä teksti leikepöydältä"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "Avaa kansio"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
@@ -954,24 +943,28 @@ msgid "Print"
 msgstr "Tulosta"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Tee uudelleen edellinen komento"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Järjestä seuraavan välilehden taakse"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Järjestä edellisen välilehden eteen"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Nollaa lähennys/loitonnus"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Palauta aiemmin suljettu välilehti"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -982,49 +975,44 @@ msgid "Save As"
 msgstr "Tallenna nimellä"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Etsi ja korvaa asiakirjan sisällä"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Etsi asiakirjan sisältä"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Valitse kaikki"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Valitse nykyinen rivi"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Valinnat"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "Näytä/piilota kansiopaneeli"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Vaihda syötön ja korvauksen välillä"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "Tekstin rivitys päällä/pois"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Lisäyskohdistimen näkyvyys päällä/pois"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Kumoaminen ja uudelleentekeminen"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Kumoa edellinen komento"
 
 msgctxt "shortcut window"
 msgid "Windows"

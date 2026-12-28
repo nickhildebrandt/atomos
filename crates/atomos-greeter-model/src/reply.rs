@@ -22,7 +22,7 @@
 //! by the connection (64 KiB); within it, the list keeps at most
 //! [`people::MOST_PEOPLE`] persons in its order, and none it could not show
 //! ([`Person::bounded`]) or that the daemon named twice -- those type their
-//! account after "Not listed?"; a step keeps its last [`MOST_NOTES`] notes,
+//! account after "Not Listed?"; a step keeps its last [`MOST_NOTES`] notes,
 //! PAM's most messages in one call (`PAM_MAX_NUM_MSG`), the daemon's own
 //! last among them; a note or a prompt is cut to [`LONGEST_TEXT`] bytes,
 //! PAM's longest message (`PAM_MAX_MSG_SIZE`), its end marked; and a wait
@@ -645,7 +645,7 @@ mod tests {
             many.last().map(|person| person.account.as_str()),
             Some("p0511")
         );
-        // A person the list cannot show is left for "Not listed?"; an
+        // A person the list cannot show is left for "Not Listed?"; an
         // account named twice is listed once, as first named.
         assert_eq!(
             listed(json!({"people": [

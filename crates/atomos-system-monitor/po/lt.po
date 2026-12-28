@@ -713,11 +713,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Procesai"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Ieškoti"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Atnaujinti"
 
@@ -725,7 +725,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Priklausomybes"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Savybės"
 

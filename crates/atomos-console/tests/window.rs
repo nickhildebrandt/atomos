@@ -1380,8 +1380,8 @@ fn shortcuts() {
             .keys
             .first()
             .unwrap_or_else(|| panic!("a row without keys"));
-        let (key, modifiers) =
-            gtk::accelerator_parse(*first).unwrap_or_else(|| panic!("{first} is no accelerator"));
+        let (key, modifiers) = gtk::accelerator_parse(first.to_string())
+            .unwrap_or_else(|| panic!("{first} is no accelerator"));
         let label = gtk::accelerator_get_label(key, modifiers);
         assert!(
             tree.contains(&label.escape_default().to_string()),

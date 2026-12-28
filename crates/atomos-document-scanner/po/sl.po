@@ -170,8 +170,8 @@ msgstr "_Optično branje"
 msgid "Main Menu"
 msgstr "Glavni meni"
 
-msgid "Export"
-msgstr "Izvozi"
+msgid "Save As"
+msgstr "Shrani kot"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -566,9 +566,6 @@ msgstr "Optično preberi eno stran"
 msgid "Scan Multiple Pages"
 msgstr "Optično preberi več strani"
 
-msgid "Save As"
-msgstr "Shrani kot"
-
 msgid "_Save"
 msgstr "_Shrani"
 
@@ -590,8 +587,11 @@ msgstr "Dokument shranjen"
 msgid "Save current document?"
 msgstr "Ali želite dokument shraniti?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "V kolikor sprememb ne shranite, bodo te trajno izgubljene."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Ali želite dokument končanjem programa shraniti?"
@@ -606,7 +606,7 @@ msgstr "Datoteka z imenom »%s« že obstaja. Ali jo želite zamenjati?"
 msgid "_Replace"
 msgstr "_Zamenjaj"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Končaj brez shranjevanja"
 
 msgid "_Cancel"
@@ -645,16 +645,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Prerazporejevanje strani"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Spoji strani"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Spoji strani (obratno)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Obrni lihe strani na glavo"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Obrni sode strani na glavo"
 
 msgid "Reverse"
@@ -704,7 +704,7 @@ msgid "Scan a Single Page"
 msgstr "Optično prebere eno stran"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Optično prebere vse strani iz podajalnika"
 
 msgctxt "shortcut window"
@@ -736,12 +736,8 @@ msgid "Delete Page"
 msgstr "Izbriše stran"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Začne nov dokument"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Shrani optično prebran dokument"
+msgid "Save As"
+msgstr "Shrani kot"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

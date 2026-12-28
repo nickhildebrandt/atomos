@@ -13,7 +13,7 @@ use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::translations;
 use atomos_shell::close_dialog::CloseDialog;
-use atomos_shell::messages::DOMAIN;
+use atomos_shell::messages::{self, DOMAIN};
 use atomos_shell::overview::Overview;
 use atomos_shell_model::desktop::{Client, Event};
 
@@ -102,7 +102,20 @@ fn the_shell_in_german() {
         menu.submenu_of(atomos_shell_model::quick_settings::Item::System)
             .is_some_and(|(_, power)| power.is_child_revealed())
     });
-    assert!(texts(&menu).contains(&"Bereitschaft".to_owned()));
+    let shown = texts(&menu);
+    // The session's acts in gnome-shell's German, the ellipsis gnome-shell
+    // wrote ("Neustart \u{2026}") dropped with the English one.
+    for (label, german) in [
+        (messages::SUSPEND, "Bereitschaft"),
+        (messages::RESTART, "Neustart"),
+        (messages::POWER_OFF, "Ausschalten"),
+        (messages::LOG_OUT, "Abmelden"),
+    ] {
+        assert_eq!(messages::text(&label.message()), german);
+        assert!(shown.contains(&german.to_owned()), "{german} in {shown:?}");
+    }
+    // The menu's one name, in gnome-shell's German.
+    assert_eq!(messages::text(&messages::SYSTEM), "System");
     looks(&window, "quick-settings-de");
     window.destroy();
     drop(owners);

@@ -112,9 +112,8 @@ msgstr "Kustuta salvestis"
 msgid "Rename"
 msgstr "Muuda nime"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Delete"
-msgstr "Kustuta"
+msgid "Move to Trash"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Seek 10s Backward"
@@ -132,9 +131,8 @@ msgstr "Paus"
 msgid "Seek 10s Forward"
 msgstr "Keri 10 s edasi"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Export"
-msgstr "Ekspordi"
+msgid "Save As"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "More Options"
@@ -435,10 +433,9 @@ msgstr "Heli lindistamine mikrofoni kaudu ja selle esitamine"
 msgid "_About Sound Recorder"
 msgstr "_Teave rakenduse Helisalvesti kohta"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "„%s“ kustutati"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 # Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "Undo"
@@ -457,13 +454,8 @@ msgstr "Ühtegi mikrofoni pole ühendatud"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Ükski heliteenus ei tööta, seega pole võimalik mikrofoni leida"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Export Recording"
-msgstr "Salvestise eksportimine"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Export"
-msgstr "_Ekspordi"
+msgid "_Save"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -541,10 +533,9 @@ msgctxt "shortcut window"
 msgid "Rename"
 msgstr "Muuda nime"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Ekspordi"
+msgid "Save As"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"

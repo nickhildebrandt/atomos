@@ -169,8 +169,8 @@ msgstr "_Skannaa"
 msgid "Main Menu"
 msgstr "Päävalikko"
 
-msgid "Export"
-msgstr "Vie"
+msgid "Save As"
+msgstr "Tallenna nimellä"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -559,9 +559,6 @@ msgstr "Skannaa yksi sivu"
 msgid "Scan Multiple Pages"
 msgstr "Skannaa useita sivuja"
 
-msgid "Save As"
-msgstr "Tallenna nimellä"
-
 msgid "_Save"
 msgstr "_Tallenna"
 
@@ -583,8 +580,11 @@ msgstr "Asiakirja tallennettu"
 msgid "Save current document?"
 msgstr "Tallennetaanko nykyinen asiakirja?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Jos et tallenna, muutokset katoavat pysyvästi."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Tallennetaanko asiakirja ennen sovelluksen lopettamista?"
@@ -599,7 +599,7 @@ msgstr "Tiedosto nimeltä “%s” on jo olemassa. Haluatko korvata sen?"
 msgid "_Replace"
 msgstr "_Korvaa"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Lopeta tallentamatta"
 
 msgid "_Cancel"
@@ -638,16 +638,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Järjestä sivut"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Yhdistä puolet"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Yhdistä puolet (käänteinen)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Käännä parittomat sivut ylösalaisin"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Käännä parilliset sivut ylösalaisin"
 
 msgid "Reverse"
@@ -697,7 +697,7 @@ msgid "Scan a Single Page"
 msgstr "Skannaa yksi sivu"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Skannaa kaikki sivut syöttölaitteelta"
 
 msgctxt "shortcut window"
@@ -729,12 +729,8 @@ msgid "Delete Page"
 msgstr "Poista sivu"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Aloita uusi asiakirja"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Tallenna skannattu asiakirja"
+msgid "Save As"
+msgstr "Tallenna nimellä"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

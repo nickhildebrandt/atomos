@@ -650,6 +650,14 @@ msgstr "Weather;Forecast;Prognoza;Vremea;Meteo;"
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr "Date meteo de la MET Norway (Institutul Meteorologic Norvegian), sub licența <a href=\"%s\">Creative Commons Attribution 4.0 International</a>."
 
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Actualizează"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Caută"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr "Serviciul de prognoză nu rulează și nu poate fi afișată nicio prognoză"

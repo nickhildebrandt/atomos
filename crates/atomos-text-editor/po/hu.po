@@ -334,12 +334,6 @@ msgstr "Mappa"
 msgid "Open a Document"
 msgstr "Dokumentum megnyitása"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Új dokumentum létrehozása (Ctrl+N) vagy egy meglévő megnyitása (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "Ú_j üres fájl"
-
 msgid "_New Window"
 msgstr "Új _ablak"
 
@@ -584,6 +578,10 @@ msgstr "Csak részben volt olvasható, és már nem létezik: csak a beolvasott 
 msgid "Could not run “%s”"
 msgstr "Nem sikerült végrehajtani: „%s”"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Elveti a(z) „%s” dokumentum változtatásait?"
@@ -604,9 +602,6 @@ msgstr "Nem sikerült elmenteni a dokumentumot"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "Fájl: %s"
-
-msgid "Fullscreen"
-msgstr "Teljes képernyő"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -734,8 +729,8 @@ msgstr "A(z) „%s” mentetlen változtatásait nem sikerült megőrizni: %s"
 msgid "There are unsaved documents"
 msgstr "Mentetlen dokumentumok vannak"
 
-msgid "This action cannot be undone"
-msgstr "Ezt a műveletet nem lehet visszavonni"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -747,9 +742,6 @@ msgstr "Záró üres karakterek eltávolítása"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "A mentetlen változtatások véglegesen el fognak veszni."
 
 msgid "View and edit text files"
 msgstr "Szövegfájlok megtekintése és szerkesztése"
@@ -805,16 +797,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "A(z) „%s” automatikus mentése nem sikerült, és csak a kézi mentése után lesz ismét automatikusan mentve: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Tallózás egy dokumentum megnyitásához"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "Tallózás egy mappa megnyitásához"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Összes másolása a vágólapra"
 
 msgctxt "shortcut window"
@@ -822,35 +809,31 @@ msgid "Copy and Paste"
 msgstr "Másolás és beillesztés"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Kijelölt szöveg másolása a vágólapra"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Kijelölt szöveg kivágása a vágólapra"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Szám csökkentése a kurzornál"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Törlés a kurzortól a bekezdés végéig"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Törlés a kurzortól a bekezdés elejéig"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Törlés a kurzortól a szó végéig"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Törlés a kurzortól a szó elejéig"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "A jelenlegi sor törlése"
 
 msgctxt "shortcut window"
@@ -861,9 +844,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Dokumentumok"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "Jelenlegi vagy kijelölt sorok kettőzése"
 
 msgctxt "shortcut window"
@@ -871,64 +853,59 @@ msgid "Editing"
 msgstr "Szerkesztés"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Dokumentum keresése név szerint"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Keresés és csere"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "Teljes képernyő"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "Ugrás sorra"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "Szám növelése a kurzornál"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Emodzsi beszúrása a dokumentumba"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Jelenlegi vagy kijelölt sorok mozgatása le"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Jelenlegi vagy kijelölt sorok mozgatása fel"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Dokumentum áthelyezése új ablakba"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Ugrás a dokumentum elejére"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Ugrás a dokumentum végére"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Ugrás a következő bekezdés végére"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Áthelyezés a következő lapra"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Áthelyezés az előző lapra"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Ugrás az előző bekezdés elejére"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "Ugrás lapra a sorszáma alapján"
 
 msgctxt "shortcut window"
@@ -936,20 +913,32 @@ msgid "Movements"
 msgstr "Mozgások"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Új dokumentum"
+msgid "New Tab"
+msgstr "Új lap"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "Új ablak"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "Dokumentum tulajdonságainak megnyitása"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Szöveg beillesztése a vágólapról"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "Mappa megnyitása"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
@@ -957,24 +946,28 @@ msgid "Print"
 msgstr "Nyomtatás"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Előző parancs ismétlése"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Átrendezés a következő lap után"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Átrendezés az előző lap előtt"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Nagyítás visszaállítása"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Korábban bezárt lap helyreállítása"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -985,49 +978,44 @@ msgid "Save As"
 msgstr "Mentés másként"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Keresés és csere a dokumentumon belül"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Keresés a dokumentumon belül"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Összes kijelölése"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Jelenlegi sor kijelölése"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Kijelölések"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "Mappapanel ki- és bekapcsolása"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Áttekintő ki- és bekapcsolása"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "Szöveg tördelésének ki- és bekapcsolása"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Beszúrási kurzor láthatóságának ki- és bekapcsolása"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Visszavonás és ismétlés"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Előző parancs visszavonása"
 
 msgctxt "shortcut window"
 msgid "Windows"
