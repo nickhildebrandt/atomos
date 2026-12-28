@@ -258,6 +258,99 @@ fn a_row_deleted_on_one_side_and_changed_on_the_other_is_unresolved() {
     assert_eq!(fixture.unmerged(), "README.md\n", "left unstaged");
 }
 
+/// The row of `docs/unassertable-schema-fields.md` whose first cell both
+/// sides changed, as train T's fold of 2026-12-26 read it -- the base
+/// `901ef8a542`, ours R's `08954e0789` (the observation's fields inserted),
+/// theirs siteobjectives1's `272889fddd` (the continuity objectives'
+/// appended) -- between the rows before and after it: each line its side's
+/// name, a tab, and the row.
+const WORKLOADS: &str = include_str!("fixtures/fold/workloads.rows");
+
+/// The row of `side` in [`WORKLOADS`].
+fn workloads(side: &str) -> &'static str {
+    WORKLOADS
+        .lines()
+        .find_map(|line| line.strip_prefix(side)?.strip_prefix('\t'))
+        .expect("the fixture holds the side")
+}
+
+/// Verifies: REQ-CI-509. Technique: scenario. Oracle: the fold's reader
+/// who merged the row by hand: one row changed twice, never two.
+#[test]
+fn a_row_whose_first_cell_both_sides_changed_is_a_conflict_with_its_three_versions() {
+    let path = "docs/unassertable-schema-fields.md";
+    let file = |row: &str| {
+        [
+            "| Field | Reason it cannot be asserted |\n| --- | --- |\n",
+            workloads("before"),
+            "\n",
+            row,
+            "\n",
+            workloads("after"),
+            "\n",
+        ]
+        .concat()
+    };
+    let fixture = Repository::new(&[(path, &file(workloads("base")))]);
+    let (_, applied) = fixture.pick(
+        &[(path, &file(workloads("ours")))],
+        &[(path, &file(workloads("theirs")))],
+    );
+    assert!(!applied, "the case must stop on a conflict");
+    let said = fixture.xtask(&["fold", "rows", path], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let base_key = workloads("base")
+        .split(" | ")
+        .next()
+        .and_then(|cell| cell.strip_prefix("| "))
+        .expect("the base's first cell");
+    assert!(
+        said.all().contains(&format!(
+            "the row {base_key}: neither side kept it, and each put a row of its own at its place"
+        )),
+        "{said:?}"
+    );
+    assert_eq!(
+        fixture.read(path),
+        [
+            "| Field | Reason it cannot be asserted |\n| --- | --- |\n",
+            workloads("before"),
+            "\n<<<<<<< ours\n",
+            workloads("ours"),
+            "\n||||||| base\n",
+            workloads("base"),
+            "\n=======\n",
+            workloads("theirs"),
+            "\n>>>>>>> theirs\n",
+            workloads("after"),
+            "\n",
+        ]
+        .concat()
+    );
+    assert_eq!(fixture.unmerged(), format!("{path}\n"), "left unstaged");
+}
+
+/// Verifies: REQ-CI-509. Technique: scenario. Oracle: the specification:
+/// a row deleted beside a row added is no row changed twice.
+#[test]
+fn a_row_deleted_beside_a_row_added_is_merged_as_a_deletion_and_an_addition() {
+    let base = table(&[("1", "a"), ("2", "b"), ("3", "c")]);
+    let want = table(&[("1", "a"), ("9", "z"), ("3", "c")]);
+    // Ours deleted the row, theirs put a new row at its place.
+    let (fixture, said) = rows_folded(&base, &table(&[("1", "a"), ("3", "c")]), &want);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(fixture.read("README.md"), want);
+    assert_eq!(fixture.unmerged(), "", "merged and staged");
+    // Ours deleted the row, theirs kept it and added a row after it.
+    let (fixture, said) = rows_folded(
+        &base,
+        &table(&[("1", "a"), ("3", "c")]),
+        &table(&[("1", "a"), ("2", "b"), ("9", "z"), ("3", "c")]),
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(fixture.read("README.md"), want);
+}
+
 /// A list's row both blocks appended a sentence to, sharing words: the
 /// kind of row a merge by words mixed (escape ESC-10).
 const DIRECTIONS: [&str; 3] = [

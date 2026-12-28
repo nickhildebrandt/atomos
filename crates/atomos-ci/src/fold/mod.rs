@@ -555,6 +555,7 @@ mod tests {
         let pieces = [
             Piece::Taken(vec!["a 3".to_owned(), "b".to_owned()]),
             Piece::Conflict(crate::fold::merge::Conflict {
+                base: Vec::new(),
                 ours: Vec::new(),
                 theirs: Vec::new(),
                 why: String::new(),

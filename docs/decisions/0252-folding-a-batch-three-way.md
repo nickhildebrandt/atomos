@@ -61,7 +61,8 @@ test, `fold.py`, `lockmerge.py`, `nummerge.py` and `stackcheck.sh`. On
      its keys on every side stays
      ordered; lines both sides inserted at one place the base held nothing
      at are kept, ours first; a row the merge would leave in two places is
-     a conflict.
+     a conflict, and so is a row of the base neither side kept where each
+     side put a row of its own (amended 2026-12-28, below).
    - **numbers** -- a line is keyed by its skeleton, its digits one
      placeholder, where no version holds that skeleton twice, and by its
      text otherwise, so that two lines alike but for their numbers are
@@ -275,3 +276,49 @@ tables on develop and on every train's newest pin with the merge's own
 reader, and said those a pick's merge made in a cell both sides changed
 apart. The program ran once and is not kept in the tree; its findings
 stand in the block's report, and those of develop were mended there.
+
+## Amended 2026-12-28: a row whose first cell both sides changed is a conflict
+
+A row is keyed by its first cell, so a row whose first cell both sides
+changed is three keys: the base's, which neither side holds any more, and
+one row each side added. Train T's fold of 2026-12-26 merged
+`docs/unassertable-schema-fields.md` so: R inserted the observation's
+fields into the first cell of the `workloads` row, siteobjectives1
+appended the continuity objectives' fields to it, and `fold rows` deleted
+the base's row, kept both sides' rows, said "merged and staged" and
+exited 0. The fold's own reader merged the two rows by hand. A doubled
+row can pass unseen: `fold check` holds no line lost and none both sides
+added twice, and two rows that differ are neither.
+
+- **The rule.** A row of the base that neither side kept, where each side
+  holds a row of its own -- one the base and the other side lack --
+  between the rows before and after it that the side kept, is one row
+  changed twice as likely as two rows, and no key tells which. It is a
+  conflict: the fold writes ours' rows, the base's after `||||||| base`
+  as Git's `diff3` style writes it, and theirs', exits 1 and leaves the
+  file unstaged for a person. Rows side by side so replaced are one
+  conflict. No merge is guessed -- not by the cells the rows share, nor by
+  their likeness, which a person reads at once and a rule would only
+  approximate.
+- **What stays.** A row deleted on one side beside a row added on the
+  other stays a deletion and an addition: the side that deleted put
+  nothing at its place. A row both sides deleted, where only one side put
+  a row of its own, is deleted, and that row added. A row both sides put
+  there alike is merged as a row both added, and tells nothing of the rows
+  each put there alone: where each also put one, the base's row is still
+  changed twice.
+- **Where it ends, and the gap that is open.** The place of a row is the
+  stretch between the rows before and after it that a side kept. A side
+  that gave a row a new first cell and also moved it past a row it kept --
+  to keep a table in the order of its keys, as most lists under `ci/` are
+  -- put nothing at the row's place, and the merge keeps both sides' rows
+  as additions without a conflict; `fold check` does not see it either.
+  That is a doubled row the rule does not yet stop, not a choice: roadmap
+  M0.552 carries the check that closes it -- a row of the base both sides
+  deleted that shares every cell but the first with a row each side added
+  anywhere stops the fold, which only stops and never merges.
+- **What holds.** No merge without a conflict holds a row of the base
+  twice -- as it was, changed, or under a first cell a side changed at its
+  place -- and rows no side changed both of merge without one (a property
+  test); the real row of train T, as the fold read it, stops the fold end
+  to end.
