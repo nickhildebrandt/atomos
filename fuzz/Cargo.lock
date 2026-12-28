@@ -1503,6 +1503,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-app-id",
  "atomos-archive",
+ "atomos-arguments",
  "atomos-attestation",
  "atomos-cryptography",
  "atomos-dbus",

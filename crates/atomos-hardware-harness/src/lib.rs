@@ -6,8 +6,9 @@
 //! requirements.
 //!
 //! The library holds the program whole, for its fuzz targets and its
-//! integration tests to link (§5d rule 4); `src/main.rs` reads the command
-//! line and says the record.
+//! integration tests to link (§5d rule 4), its command line's tree among it
+//! ([`command_line`]), which the controller's tests read its start lines
+//! by; `src/main.rs` reads the command line and hands it to [`command`].
 //!
 //! ## How it reaches the machine
 //!
@@ -70,6 +71,7 @@ pub mod capture;
 pub mod claims;
 pub mod closing;
 pub mod command;
+pub mod command_line;
 pub mod energy;
 pub mod guard;
 pub mod injection;

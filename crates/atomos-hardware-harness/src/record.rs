@@ -314,7 +314,9 @@ mod tests {
             let record: Record = atomos_json::from_str(line).expect("a record");
             assert_eq!(record.line(), line);
             assert!(
-                record.claim.parse::<crate::command::Claim>().is_ok(),
+                crate::command::Claim::ALL
+                    .iter()
+                    .any(|claim| claim.word() == record.claim),
                 "{}",
                 record.claim
             );
