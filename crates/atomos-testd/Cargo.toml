@@ -78,6 +78,9 @@ atomos-escl-simulator = { workspace = true }
 # cluster's etcd by its one reader, the updater's (`quorum`, decision 0148
 # amended 2026-12-26).
 atomos-etcd = { workspace = true }
+# A pressure trigger waited on as the node's collector waits on it, through
+# the one event loop (`pressed`, roadmap M7.93).
+atomos-event-loop = { workspace = true }
 # The machine's catalogues read by the one MO reader, looked up where the C
 # library looks for them (`translated`, roadmap M12.36): GNU gettext's
 # leaf, as the configuration names the locale's lookup order by it.

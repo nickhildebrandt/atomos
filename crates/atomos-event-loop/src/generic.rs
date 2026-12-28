@@ -85,6 +85,16 @@ impl<F: AsFd, E> Generic<F, E> {
         Self::with_interest(file, Interest::HANG_UP)
     }
 
+    /// `file` as a source that is ready when the kernel says something
+    /// exceptional of it (`EPOLLPRI`) -- a pressure trigger that fired, a
+    /// file of the kernel's that changed since it was last read, as
+    /// `cgroup.events` -- or once it hangs up or fails, watched once it is
+    /// registered: what it has to read does not make it ready, as such a
+    /// file is always readable.
+    pub const fn priority(file: F) -> Self {
+        Self::with_interest(file, Interest::PRIORITY)
+    }
+
     /// The descriptor.
     pub const fn get_ref(&self) -> &F {
         &self.file
@@ -261,6 +271,22 @@ mod tests {
         assert_eq!(ready(&mut poll), [Token::first(1, 0)]);
         let ours = source.process_events(READABLE, Token::first(1, 0), |_| Ok(PostAction::Remove));
         assert_eq!(ours.ok(), Some(PostAction::Remove));
+    }
+
+    #[test]
+    fn a_descriptor_watched_for_the_exceptional_is_not_ready_for_what_it_has_to_read() {
+        let mut poll = Poll::new().expect("a poll");
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let mut source = Readable::priority(OwnedFd::from(reader));
+        source
+            .register(&mut poll, &mut tokens(1))
+            .expect("registered");
+        // Something to read is nothing exceptional.
+        writer.write_all(b"x").expect("written");
+        assert_eq!(ready(&mut poll), []);
+        // A hang-up is told however little it was asked.
+        drop(writer);
+        assert_eq!(ready(&mut poll), [Token::first(1, 0)]);
     }
 
     #[test]

@@ -247,7 +247,7 @@ fn pressure(group: &Group) -> Result<Totals, atomos_syscall_process::control_gro
     let full = |resource| {
         group
             .pressure(resource)
-            .map(|pressure| pressure.full.unwrap_or_default())
+            .map(|pressure| pressure.full.map_or(Duration::ZERO, |full| full.total))
     };
     Ok(Totals {
         processor: full(Resource::Processor)?,

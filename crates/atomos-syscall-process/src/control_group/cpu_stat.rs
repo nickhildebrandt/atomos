@@ -8,7 +8,9 @@
 //! whatever its controllers, and a group with the processor controller
 //! more (`nr_periods`, `core_sched.force_idle_usec` and others, the set
 //! growing from one kernel to the next). The kernel's
-//! `Documentation/admin-guide/cgroup-v2.rst`, "cpu.stat".
+//! `Documentation/admin-guide/cgroup-v2.rst`, "cpu.stat". Read here for the
+//! processor time ([`read`]) and for how often the group's bound held it
+//! back ([`throttling`]).
 
 use crate::process::ProcessorTime;
 
@@ -58,6 +60,72 @@ pub fn read(text: &str) -> Result<ProcessorTime, Error> {
     })
 }
 
+/// How often a group's bound of the processor (`cpu.max`) held it back,
+/// counted since the group was made: of the periods in which it ran, those
+/// in which it used its quota up and waited for the next, and how long its
+/// processes waited so in all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Throttling {
+    /// The periods in which a process of the group was runnable
+    /// (`nr_periods`).
+    pub periods: u64,
+    /// Those of them in which the group used its quota up and was held
+    /// back to the period's end (`nr_throttled`).
+    pub throttled: u64,
+    /// How long it was held back in all (`throttled_usec`).
+    pub held_back: std::time::Duration,
+}
+
+/// The throttling `text` says ([`Throttling`]): its `nr_periods`,
+/// `nr_throttled` and `throttled_usec`, which the kernel writes together
+/// for a group the processor controller was handed down to, and none of
+/// which it writes for another -- said as none. A key it does not ask for
+/// is passed over, whatever it holds.
+///
+/// # Errors
+///
+/// An [`Error`] naming the key that is given twice or as no count, or
+/// that is missing beside another of the three.
+pub fn throttling(text: &str) -> Result<Option<Throttling>, Error> {
+    let mut counts = [None; 3];
+    for line in text.lines() {
+        let (key, value) = line.split_once(' ').unwrap_or((line, ""));
+        let at = match key {
+            "nr_periods" => 0,
+            "nr_throttled" => 1,
+            "throttled_usec" => 2,
+            _ => continue,
+        };
+        if counts[at].is_some() {
+            return Err(Error(format!("`{key}` is given twice")));
+        }
+        counts[at] = Some(super::digits(value).ok_or_else(|| {
+            Error(format!(
+                "`{key}` is `{}`, which is no count",
+                value.escape_debug()
+            ))
+        })?);
+    }
+    match counts {
+        [None, None, None] => Ok(None),
+        [Some(periods), Some(throttled), Some(held_back)] => Ok(Some(Throttling {
+            periods,
+            throttled,
+            held_back: std::time::Duration::from_micros(held_back),
+        })),
+        _ => {
+            let missing = ["nr_periods", "nr_throttled", "throttled_usec"]
+                .into_iter()
+                .zip(counts)
+                .find_map(|(key, count)| count.is_none().then_some(key))
+                .unwrap_or("nr_periods");
+            Err(Error(format!(
+                "`{missing}` is not given beside the processor controller's other counts"
+            )))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! The reader held to the kernel's documented format, by partition of
@@ -67,7 +135,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, read};
+    use super::{Error, Throttling, read, throttling};
     use crate::process::ProcessorTime;
 
     /// A `cpu.stat` as Linux 6.12 writes it for a group with the processor
@@ -154,8 +222,101 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SYSCALL-5. Technique: partition. Oracle: specification
+    /// (cgroup-v2.rst, "cpu.stat": the three counts written together for a
+    /// group with the processor controller, none for one without).
+    #[test]
+    fn a_group_s_throttling_is_its_three_counts_or_none_without_the_controller() {
+        let throttled = "usage_usec 9\nuser_usec 5\nsystem_usec 4\nnr_periods 1200\n\
+            nr_throttled 310\nthrottled_usec 2750000\nnr_bursts 0\nburst_usec 0\n";
+        let read = throttling(throttled).expect("read").expect("throttled");
+        assert_eq!(
+            (read.periods, read.throttled, read.held_back.as_micros()),
+            (1200, 310, 2_750_000)
+        );
+        assert_eq!(
+            throttling(WRITTEN),
+            Ok(Some(Throttling {
+                periods: 0,
+                throttled: 0,
+                held_back: Duration::ZERO,
+            }))
+        );
+        // A group without the controller: the three every group has alone.
+        let core = "usage_usec 3712589\nuser_usec 2501003\nsystem_usec 1211586\n";
+        assert_eq!(throttling(core), Ok(None));
+    }
+
+    /// Verifies: REQ-SYSCALL-5. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_throttling_count_missing_twice_given_or_uncountable_is_refused_by_name() {
+        let refused = |text: &str| throttling(text).map_err(|Error(why)| why);
+        assert_eq!(
+            refused("nr_periods 1\nthrottled_usec 2\n"),
+            Err(
+                "`nr_throttled` is not given beside the processor controller's other counts"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            refused("nr_throttled 1\nthrottled_usec 2\n"),
+            Err(
+                "`nr_periods` is not given beside the processor controller's other counts"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            refused("nr_periods 1\nnr_throttled 2\n"),
+            Err(
+                "`throttled_usec` is not given beside the processor controller's other counts"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            refused("nr_periods +1\nnr_throttled 2\nthrottled_usec 3\n"),
+            Err("`nr_periods` is `+1`, which is no count".to_owned())
+        );
+        assert_eq!(
+            refused("nr_periods 1\nnr_periods 1\n"),
+            Err("`nr_periods` is given twice".to_owned())
+        );
+        assert_eq!(
+            refused("nr_throttled -1\n"),
+            Err("`nr_throttled` is `-1`, which is no count".to_owned())
+        );
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-SYSCALL-5. Technique: property. Oracle:
+        /// specification (whatever keys stand around the three and in
+        /// whatever order, the three read are the three written).
+        #[test]
+        fn any_throttling_the_kernel_could_write_is_read_as_written(
+            periods in any::<u64>(),
+            throttled in any::<u64>(),
+            held_back in any::<u64>(),
+            others in proptest::collection::vec(("[a-z_.]{1,24}", any::<u64>()), 0..8),
+        ) {
+            let mut lines: Vec<String> = others
+                .into_iter()
+                .filter(|(key, _)| !["nr_periods", "nr_throttled", "throttled_usec"].contains(&key.as_str()))
+                .map(|(key, value)| format!("{key} {value}"))
+                .collect();
+            lines.push(format!("throttled_usec {held_back}"));
+            lines.insert(lines.len() / 2, format!("nr_periods {periods}"));
+            lines.insert(0, format!("nr_throttled {throttled}"));
+            let text = lines.join("\n") + "\n";
+            prop_assert_eq!(
+                throttling(&text),
+                Ok(Some(Throttling {
+                    periods,
+                    throttled,
+                    held_back: Duration::from_micros(held_back),
+                }))
+            );
+        }
+
         /// Verifies: REQ-SYSCALL-5. Technique: property. Oracle:
         /// specification (whatever keys stand around the two and in
         /// whatever order, the two read are the two written).
