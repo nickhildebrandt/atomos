@@ -136,6 +136,7 @@ Commands:
                               upload
   sysroot                     Lay the sysroot the programs link against
   synthetic                   Write the synthetic heavy user project
+  tablets                     Take in libwacom's release archive, checked
   unicode                     Take in the database's files, checked, and write
                               the width table
   units                       Write a scheduled job's units into a directory
@@ -678,6 +679,29 @@ Exit status:
 Examples:
   $ cargo xtask build synthetic --scale 4 --into /srv/work/synthetic4
       the project at scale 4, sixty-four machines
+
+==> cargo xtask build tablets <==
+Usage: cargo xtask build tablets [OPTION]...
+Take in libwacom's release archive, checked
+
+Checks libwacom's release archive, fetched by hand from where libwacom.release
+names it, against its SHA-256 as published, and only where it agrees lays it in
+the tree, whole, for the drawing tablets' tables to be read out of.
+
+      --release-archive=FILE  libwacom's release archive, as fetched from where
+                              libwacom.release names it
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build tablets --release-archive ~/libwacom-2.20.1.tar.xz
+      libwacom 2.20.1's archive taken in from where it was fetched
 
 ==> cargo xtask build unicode <==
 Usage: cargo xtask build unicode [OPTION]...

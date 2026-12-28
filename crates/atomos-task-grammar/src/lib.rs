@@ -72,6 +72,7 @@ pub mod schedule;
 pub mod selection;
 pub mod suites;
 pub mod sysroot;
+pub mod tablets;
 pub mod tools;
 pub mod unicode;
 pub mod verdict;
