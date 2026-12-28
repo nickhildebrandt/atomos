@@ -20,10 +20,13 @@ use std::ops::{BitAnd, BitOr, BitOrAssign};
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::linux_dmabuf::interfaces::ZWP_LINUX_BUFFER_PARAMS_V1_INTERFACE;
 use crate::wayland::server::wl_buffer;
@@ -273,7 +276,7 @@ pub const EVENT_FAILED_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_FAILED_OPCODE: u16 = 1;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// delete this object, used or not
@@ -310,7 +313,7 @@ pub enum Request {
     /// ```
     Add {
         /// dmabuf fd
-        fd: OwnedFd,
+        fd: Kept<OwnedFd>,
         /// plane index
         plane_idx: u32,
         /// offset in bytes
@@ -395,6 +398,47 @@ pub enum Request {
         /// see enum flags
         flags: WEnum<Flags>,
     },
+    /// set the target device of the `wl_buffer`
+    ///
+    /// ```text
+    /// Set the device the compositor should import the dmabufs to for sampling
+    /// in the next create or create_immed request.
+    ///
+    /// To avoid race conditions when the compositor removes a device from the
+    /// tranches, it is not a protocol error if the device hasn't been advertised
+    /// by the compositor in a tranche with the sampling flag, but the import is
+    /// likely to fail in that case.
+    ///
+    /// If the client doesn't know a suitable target device, it shouldn't set one,
+    /// and the compositor should attempt import on all devices it supports.
+    ///
+    /// If the array is too small to contain a dev_t or larger than required, the
+    /// invalid_dev_t_size error will be emitted.
+    /// ```
+    ///
+    /// Since version 6 of the interface.
+    SetSamplingDevice {
+        /// device `dev_t` value
+        device: Vec<u8>,
+    },
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::Destroy => 0,
+            Self::Add { .. } => 1,
+            Self::Create { .. } => 2,
+            Self::SetSamplingDevice { .. } => 4,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
     /// immediately create a `wl_buffer` from the given dmabufs
     ///
     /// ```text
@@ -436,41 +480,14 @@ pub enum Request {
         /// see enum flags
         flags: WEnum<Flags>,
     },
-    /// set the target device of the `wl_buffer`
-    ///
-    /// ```text
-    /// Set the device the compositor should import the dmabufs to for sampling
-    /// in the next create or create_immed request.
-    ///
-    /// To avoid race conditions when the compositor removes a device from the
-    /// tranches, it is not a protocol error if the device hasn't been advertised
-    /// by the compositor in a tranche with the sampling flag, but the import is
-    /// likely to fail in that case.
-    ///
-    /// If the client doesn't know a suitable target device, it shouldn't set one,
-    /// and the compositor should attempt import on all devices it supports.
-    ///
-    /// If the array is too small to contain a dev_t or larger than required, the
-    /// invalid_dev_t_size error will be emitted.
-    /// ```
-    ///
-    /// Since version 6 of the interface.
-    SetSamplingDevice {
-        /// device `dev_t` value
-        device: Vec<u8>,
-    },
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::Destroy => 0,
-            Self::Add { .. } => 1,
-            Self::Create { .. } => 2,
             Self::CreateImmed { .. } => 3,
-            Self::SetSamplingDevice { .. } => 4,
         }
     }
 }
@@ -578,6 +595,8 @@ impl std::hash::Hash for ZwpLinuxBufferParamsV1 {
 impl Resource for ZwpLinuxBufferParamsV1 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -600,7 +619,7 @@ impl Resource for ZwpLinuxBufferParamsV1 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -617,8 +636,8 @@ impl Resource for ZwpLinuxBufferParamsV1 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -634,8 +653,9 @@ impl Resource for ZwpLinuxBufferParamsV1 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -643,11 +663,11 @@ impl Resource for ZwpLinuxBufferParamsV1 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_add(arguments),
-            2 => read_create(arguments),
-            3 => read_create_immed(display, arguments),
-            4 => read_set_sampling_device(arguments),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_add(arguments).map(Parsed::Request),
+            2 => read_create(arguments).map(Parsed::Request),
+            3 => read_create_immed(display, permit, arguments).map(Parsed::Making),
+            4 => read_set_sampling_device(arguments).map(Parsed::Request),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -681,7 +701,7 @@ impl Resource for ZwpLinuxBufferParamsV1 {
 
 /// `add`, read from its arguments; none where they are not what its table says.
 fn read_add(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Fd(fd)),
@@ -712,7 +732,7 @@ fn read_add(
 
 /// `create`, read from its arguments; none where they are not what its table says.
 fn read_create(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Int(width)),
@@ -734,8 +754,9 @@ fn read_create(
 /// `create_immed`, read from its arguments; none where they are not what its table says.
 fn read_create_immed(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (
         Some(Argument::NewId(buffer_id)),
         Some(Argument::Int(width)),
@@ -751,9 +772,10 @@ fn read_create_immed(
     ) else {
         return None;
     };
-    let buffer_id = New::wrap(wl_buffer::WlBuffer::from_id(display, buffer_id).ok()?);
+    let buffer_id = permit
+        .new_object(wl_buffer::WlBuffer::from_id(display, buffer_id).ok()?);
     let flags = WEnum::from(flags);
-    Some(Request::CreateImmed {
+    Some(Making::CreateImmed {
         buffer_id,
         width,
         height,
@@ -764,7 +786,7 @@ fn read_create_immed(
 
 /// `set_sampling_device`, read from its arguments; none where they are not what its table says.
 fn read_set_sampling_device(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Array(device)) = arguments.next() else {
         return None;
@@ -773,6 +795,23 @@ fn read_set_sampling_device(
     Some(Request::SetSamplingDevice {
         device,
     })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for ZwpLinuxBufferParamsV1 {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl ZwpLinuxBufferParamsV1 {
@@ -808,8 +847,8 @@ impl ZwpLinuxBufferParamsV1 {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: ZWP_LINUX_BUFFER_PARAMS_V1_INTERFACE.name,
         opcode,

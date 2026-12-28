@@ -20,10 +20,13 @@ use std::ffi::CString;
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::WireString;
 use crate::xdg_session_management::interfaces::XDG_SESSION_V1_INTERFACE;
@@ -139,7 +142,7 @@ pub const EVENT_REPLACED_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_REPLACED_OPCODE: u16 = 2;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// Destroy the session
@@ -162,6 +165,39 @@ pub enum Request {
     ///
     /// A destructor: once it is received, the object is gone.
     Remove,
+    /// remove a surface from the session
+    ///
+    /// ```text
+    /// Remove a specified surface from the session and render any related
+    /// xdg_toplevel_session_v1 object inert. The compositor should remove any
+    /// data related to the toplevel in the corresponding session from its internal
+    /// storage.
+    ///
+    /// The window is specified by its name in the session. The name string
+    /// must be encoded in UTF-8, and it is limited in size by the maximum
+    /// length of wayland messages (around 4KB).
+    /// ```
+    RemoveToplevel {
+        /// name identifying the toplevel
+        name: WireString,
+    },
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::Destroy => 0,
+            Self::Remove => 1,
+            Self::RemoveToplevel { .. } => 4,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
     /// add a new surface to the session
     ///
     /// ```text
@@ -231,34 +267,15 @@ pub enum Request {
         /// name identifying the toplevel
         name: WireString,
     },
-    /// remove a surface from the session
-    ///
-    /// ```text
-    /// Remove a specified surface from the session and render any related
-    /// xdg_toplevel_session_v1 object inert. The compositor should remove any
-    /// data related to the toplevel in the corresponding session from its internal
-    /// storage.
-    ///
-    /// The window is specified by its name in the session. The name string
-    /// must be encoded in UTF-8, and it is limited in size by the maximum
-    /// length of wayland messages (around 4KB).
-    /// ```
-    RemoveToplevel {
-        /// name identifying the toplevel
-        name: WireString,
-    },
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::Destroy => 0,
-            Self::Remove => 1,
             Self::AddToplevel { .. } => 2,
             Self::RestoreToplevel { .. } => 3,
-            Self::RemoveToplevel { .. } => 4,
         }
     }
 }
@@ -362,6 +379,8 @@ impl std::hash::Hash for XdgSessionV1 {
 impl Resource for XdgSessionV1 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -384,7 +403,7 @@ impl Resource for XdgSessionV1 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -401,8 +420,8 @@ impl Resource for XdgSessionV1 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -418,8 +437,9 @@ impl Resource for XdgSessionV1 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -427,11 +447,11 @@ impl Resource for XdgSessionV1 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => Some(Request::Remove),
-            2 => read_add_toplevel(display, arguments),
-            3 => read_restore_toplevel(display, arguments),
-            4 => read_remove_toplevel(arguments),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => Some(Parsed::Request(Request::Remove)),
+            2 => read_add_toplevel(display, permit, arguments).map(Parsed::Making),
+            3 => read_restore_toplevel(display, permit, arguments).map(Parsed::Making),
+            4 => read_remove_toplevel(arguments).map(Parsed::Request),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -472,8 +492,9 @@ impl Resource for XdgSessionV1 {
 /// `add_toplevel`, read from its arguments; none where they are not what its table says.
 fn read_add_toplevel(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (
         Some(Argument::NewId(id)),
         Some(Argument::Object(toplevel)),
@@ -481,12 +502,13 @@ fn read_add_toplevel(
     ) = (arguments.next(), arguments.next(), arguments.next()) else {
         return None;
     };
-    let id = New::wrap(
-        xdg_toplevel_session_v1::XdgToplevelSessionV1::from_id(display, id).ok()?,
-    );
+    let id = permit
+        .new_object(
+            xdg_toplevel_session_v1::XdgToplevelSessionV1::from_id(display, id).ok()?,
+        );
     let toplevel = xdg_toplevel::XdgToplevel::from_id(display, toplevel).ok()?;
     let name = WireString::try_from(*name).ok()?;
-    Some(Request::AddToplevel {
+    Some(Making::AddToplevel {
         id,
         toplevel,
         name,
@@ -496,8 +518,9 @@ fn read_add_toplevel(
 /// `restore_toplevel`, read from its arguments; none where they are not what its table says.
 fn read_restore_toplevel(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (
         Some(Argument::NewId(id)),
         Some(Argument::Object(toplevel)),
@@ -505,12 +528,13 @@ fn read_restore_toplevel(
     ) = (arguments.next(), arguments.next(), arguments.next()) else {
         return None;
     };
-    let id = New::wrap(
-        xdg_toplevel_session_v1::XdgToplevelSessionV1::from_id(display, id).ok()?,
-    );
+    let id = permit
+        .new_object(
+            xdg_toplevel_session_v1::XdgToplevelSessionV1::from_id(display, id).ok()?,
+        );
     let toplevel = xdg_toplevel::XdgToplevel::from_id(display, toplevel).ok()?;
     let name = WireString::try_from(*name).ok()?;
-    Some(Request::RestoreToplevel {
+    Some(Making::RestoreToplevel {
         id,
         toplevel,
         name,
@@ -519,13 +543,30 @@ fn read_restore_toplevel(
 
 /// `remove_toplevel`, read from its arguments; none where they are not what its table says.
 fn read_remove_toplevel(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Str(Some(name))) = arguments.next() else {
         return None;
     };
     let name = WireString::try_from(*name).ok()?;
     Some(Request::RemoveToplevel { name })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for XdgSessionV1 {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl XdgSessionV1 {
@@ -565,8 +606,8 @@ impl XdgSessionV1 {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: XDG_SESSION_V1_INTERFACE.name,
         opcode,
