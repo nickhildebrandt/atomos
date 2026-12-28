@@ -215,7 +215,7 @@ pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str, at: &Path) {
     let system = output(at, "root.raw");
     the_bill_s_packages_are_the_image_s(components, &sbom, &record, &system);
     what_atomos_laid_is_in_the_bill_as_the_image_holds_it(components, &record, (at, &system));
-    the_bill_scans_to_a_verdict(at);
+    the_bill_scans_to_a_verdict(at, &record);
 }
 
 /// The bill of the image built in `at`, `image.cdx.json`, read as the scan
@@ -268,6 +268,7 @@ pub(crate) fn feeds_kept(
             nvd: published.url("/nvd"),
             kev: published.url("/kev.json"),
             epss: published.url("/epss/current.csv.gz"),
+            chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
         },
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -287,10 +288,19 @@ pub(crate) fn feeds_kept(
             &Taking::Live,
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Google's releases of Chromium, where the image holds a browser: the
+    // kiosk's (roadmap M4.257).
+    let releases = scanning::holds_a_browser(one).then(|| {
+        keeper
+            .releases(&Taking::Live)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .taken
+    });
     let named: Vec<_> = feeds
         .taken
         .into_iter()
         .chain(assessing)
+        .chain(releases)
         .map(|taken| taken.kept)
         .collect();
     let report = at.join("scan-feeds.json");
@@ -310,7 +320,10 @@ pub(crate) fn feeds_kept(
 /// Against the scan's own fixtures, as their publishers publish them,
 /// fetched into a cache of the test's on the loopback and named by a report
 /// `--feeds` takes them by: the verdict is the bill's, not today's feeds'.
-fn the_bill_scans_to_a_verdict(at: &Path) {
+/// And an image whose `record` names Chromium's package -- the kiosk's --
+/// is said with one browser, held to the newest release of Google's
+/// listing; any other with none (roadmap M4.257).
+fn the_bill_scans_to_a_verdict(at: &Path, record: &atomos_json::Value) {
     use atomos_scan::scanning;
 
     let bill = at.join("image.cdx.json");
@@ -338,6 +351,35 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
         atomos_json::from_slice(&out.stdout).expect("the report is JSON");
     let image = &answered["result"]["images"][0];
     assert_eq!(image["unassessed"], atomos_json::json!([]), "{said}");
+    // What the build laid, read from its record by the package's name and
+    // never through the scan's own list of browsers: Chromium, held to the
+    // newest release of the listing the scan was given.
+    let lays_chromium = record["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .any(|package| package["name"] == "chromium");
+    let browsers = image["browsers"].as_array().expect("the browsers");
+    if lays_chromium {
+        assert_eq!(browsers.len(), 1, "one browser: {said}");
+        let lag = &browsers[0];
+        assert_eq!(
+            (&lag["browser"], &lag["newest"]["version"]),
+            (
+                &atomos_json::json!("Chromium"),
+                &atomos_json::json!(listing_s_newest())
+            ),
+            "{lag}"
+        );
+        assert!(
+            lag["package"]
+                .as_str()
+                .is_some_and(|package| package.starts_with("chromium ")),
+            "{lag}"
+        );
+    } else {
+        assert_eq!(browsers.len(), 0, "no browser: {said}");
+    }
     assert!(
         image["assessed"]["source_packages"].as_u64() > Some(0)
             && image["assessed"]["crates"].as_u64() == Some(scanned.subjects.crates.len() as u64),
@@ -352,6 +394,27 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
             .all(|finding| finding["id"] != "not-assessed"),
         "{said}"
     );
+}
+
+/// The version of the newest release of Google's listing the scan's
+/// fixtures hold, read from the listing as Google wrote it: the release
+/// with the latest `time`.
+fn listing_s_newest() -> String {
+    let listing: atomos_json::Value = atomos_json::from_slice(
+        &std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../atomos-scan/data/feeds/chromium-releases.json"),
+        )
+        .expect("the listing"),
+    )
+    .expect("JSON");
+    let newest = listing
+        .as_array()
+        .expect("releases")
+        .iter()
+        .max_by_key(|release| release["time"].as_u64())
+        .expect("a release");
+    newest["version"].as_str().expect("a version").to_owned()
 }
 
 /// The bill's packages are those the finished image holds: every package
