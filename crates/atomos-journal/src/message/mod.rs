@@ -58,6 +58,7 @@ pub mod location;
 pub mod login;
 pub mod microphones;
 pub mod node;
+pub mod node_health;
 pub mod notifications;
 pub mod polkit_agent;
 pub mod pools;
@@ -220,6 +221,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-node",
         messages: node::MESSAGES,
+    },
+    Program {
+        name: "atomos-node-health",
+        messages: node_health::MESSAGES,
     },
     Program {
         name: "atomos-notifications",

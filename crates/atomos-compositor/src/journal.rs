@@ -8,7 +8,7 @@
 
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
-use atomos_journal::message::{INPUT_DEVICE_TAKEN, INPUT_NAME, INPUT_NODE};
+use atomos_journal::message::compositor::{INPUT_DEVICE_TAKEN, INPUT_NAME, INPUT_NODE};
 
 /// Says `text` to the journal at `priority`, through the process's journal
 /// (decision 0256), from the line that calls it: each of its lines a line

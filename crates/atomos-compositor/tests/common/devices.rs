@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use atomos_compositor::input::keyboard::Leds;
 use atomos_compositor::input::{Devices, Error, Event};
-use atomos_journal::message::compositor::COMPOSITOR_INPUT_DEVICE_ADDED;
+use atomos_journal::message::compositor::INPUT_DEVICE_TAKEN;
 use atomos_journal::{Priority, Said};
 
 /// One entry of the queue.
@@ -95,7 +95,7 @@ impl Devices for FakeDevices {
                     played.calls.push(format!("set {name}"));
                     played.said.push((
                         Priority::Info,
-                        &COMPOSITOR_INPUT_DEVICE_ADDED,
+                        &INPUT_DEVICE_TAKEN,
                         format!("the input device {name} is found"),
                     ));
                 }

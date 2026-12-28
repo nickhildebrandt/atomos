@@ -17,9 +17,9 @@ use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::Instant;
 
 use atomos_journal::message::compositor::{
-    COMPOSITOR_INPUT_DEVICE_ADDED, COMPOSITOR_INPUT_DEVICE_NOT_GIVEN_BACK,
-    COMPOSITOR_INPUT_DEVICE_REFUSED, COMPOSITOR_INPUT_DROPPED, COMPOSITOR_INPUT_NOT_LET_GO,
-    COMPOSITOR_INPUT_READER_FAILED_LATE,
+    COMPOSITOR_INPUT_DEVICE_NOT_GIVEN_BACK, COMPOSITOR_INPUT_DEVICE_REFUSED,
+    COMPOSITOR_INPUT_DROPPED, COMPOSITOR_INPUT_NOT_LET_GO, COMPOSITOR_INPUT_READER_FAILED_LATE,
+    INPUT_DEVICE_TAKEN,
 };
 use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
@@ -199,7 +199,7 @@ impl Source for Typed {
         if self.asked.failing.load(Ordering::SeqCst) {
             said.push((
                 Priority::Info,
-                &COMPOSITOR_INPUT_DEVICE_ADDED,
+                &INPUT_DEVICE_TAKEN,
                 String::from("the last line before the fault"),
             ));
             return Err(Error::Read(io::Error::other("the device went away")));
@@ -554,7 +554,7 @@ fn a_read_that_fails_ends_the_reading_with_its_error_and_what_came_before_it_is_
     );
     assert!(reader.take_said().contains(&(
         Priority::Info,
-        &COMPOSITOR_INPUT_DEVICE_ADDED,
+        &INPUT_DEVICE_TAKEN,
         String::from("the last line before the fault")
     )));
     // The thread has ended: what the loop asks then finds it gone.

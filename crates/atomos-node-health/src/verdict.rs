@@ -35,9 +35,10 @@ use atomos_hardware::edac::{Controller, Counts};
 use atomos_hardware::hwmon::{Mark, Severity};
 use atomos_journal::Priority;
 use atomos_journal::entry::FieldName;
-use atomos_journal::message::{
+use atomos_journal::message::Message;
+use atomos_journal::message::node_health::{
     MEMORY_ERROR_COUNTS_READ_AGAIN, MEMORY_ERROR_COUNTS_RESET, MEMORY_ERROR_COUNTS_UNREAD,
-    MEMORY_ERRORS_CORRECTED, MEMORY_ERRORS_UNCORRECTED, Message, SENSOR_PAST_CRITICAL_LIMIT,
+    MEMORY_ERRORS_CORRECTED, MEMORY_ERRORS_UNCORRECTED, SENSOR_PAST_CRITICAL_LIMIT,
     SENSOR_PAST_LIMIT, SENSOR_WITHIN_LIMIT, SENSORS_WITHIN_LIMITS,
 };
 

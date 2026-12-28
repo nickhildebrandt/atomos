@@ -70,7 +70,7 @@ use std::time::Duration;
 
 use atomos_frametrace::marker::Marker;
 use atomos_frametrace::tracefs::{self, Tracefs};
-use atomos_journal::message::says_input_device_taken;
+use atomos_journal::message::compositor::says_input_device_taken;
 use atomos_node::journal::file::Entry;
 use atomos_syscall::event::epoll::{self, EventFlags, Events};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
@@ -1090,7 +1090,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_frametrace::marker::{Input, Marker};
-    use atomos_journal::message::{INPUT_DEVICE_TAKEN, INPUT_NAME, INPUT_NODE};
+    use atomos_journal::message::compositor::{INPUT_DEVICE_TAKEN, INPUT_NAME, INPUT_NODE};
     use atomos_node::journal::file::Entry;
     use atomos_syscall::uinput::{
         BUTTON_LEFT, Description, Event, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_TAB, Kind,
