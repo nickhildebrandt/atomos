@@ -1039,6 +1039,7 @@ fn an_acknowledgement_of_the_step_changes_no_step_of_the_build() {
             &registry,
             &atomos_modulekit::sources::Sources::new("../../examples/ci"),
             &atomos_modulekit::material::Generated::unknown(),
+            None,
         )
         .expect("gathered");
         let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");

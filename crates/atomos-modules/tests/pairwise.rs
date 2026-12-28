@@ -81,6 +81,7 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
         &registry,
         &sources,
         &atomos_modulekit::material::Generated::default(),
+        None,
     )
     .map_err(|error| format!("what the steps read: {}", atomos_error::said(&error)))?;
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary)

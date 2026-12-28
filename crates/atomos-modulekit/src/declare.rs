@@ -16,8 +16,9 @@
 //!   each naming its key and its module), the modules it needs on its machine ([`Input::needs`]),
 //!   why it is on the machine ([`Input::presence`]), and the facts the
 //!   engine holds before it plans ([`Facts`]: 0013's generated material,
-//!   the project's file digests, the lock's download pins and the
-//!   resolution's identities). Every fact read is recorded ([`Fact`]); one
+//!   the project's file digests, the lock's download pins, the
+//!   resolution's identities and what the machine's screen shows,
+//!   [`Screen`]). Every fact read is recorded ([`Fact`]); one
 //!   the lock lacks is refused as needing `atomos lock`, at the line that
 //!   needs it. No answer comes from a program or the network
 //!   (D-20261223-0641-2).
@@ -35,7 +36,10 @@
 //! [`compose`] is the host's entry: it holds the registry, asks each module
 //! of a machine, and [`Finished`] holds the result in one canonical order,
 //! equal declarations merged into one resource with every provenance chain,
-//! equal expectations into one with every chain.
+//! equal expectations into one with every chain; [`selected`] says which
+//! modules a configuration asks for by declaring. The engine's executor
+//! (roadmap M15.79) asks both, and realises each module's resources as one
+//! declared action ([`Finished::actions`]).
 //!
 //! [`Module::declare`]: crate::module::Module::declare
 
@@ -123,6 +127,48 @@ pub enum Fact {
     Pin(String),
     /// The resolution's identity of a package, by its name.
     Identity(PackageName),
+    /// What the machine's screen shows a person ([`Screen`]).
+    Screen,
+}
+
+/// What a machine's own screen shows a person: a fact the engine computes
+/// from the sealed configuration before it plans ([`Screen::of`]), which a
+/// module that serves every screen reads -- the faces of the fonts module,
+/// on a desktop session's screen or a graphical kiosk's -- without reading
+/// the desktop's or the kiosk's block (D-20261223-0652-5). One fact, read
+/// the same way by every module that reads it, and recorded as every fact
+/// is ([`Fact::Screen`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Screen {
+    /// A person's desktop session: its apps, and the documents they show.
+    Session,
+    /// A kiosk's compositor on its graphical display, showing one program
+    /// and nothing of a person's session.
+    Compositor,
+}
+
+impl Screen {
+    /// What `config`'s machine's screen shows: a desktop session's, a
+    /// graphical kiosk's compositor, or nothing -- a kiosk on the console,
+    /// or no screen of the machine's own -- as
+    /// [`atomos_config::schema::desktop::carried`] says what of the atomos
+    /// Desktop the image carries.
+    #[must_use]
+    pub fn of(config: &Config) -> Option<Self> {
+        atomos_config::schema::desktop::carried(config).map(|carried| match carried {
+            atomos_config::schema::desktop::Carried::Session(_) => Self::Session,
+            atomos_config::schema::desktop::Carried::Compositor => Self::Compositor,
+        })
+    }
+
+    /// Its one word, as a content key holds it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Session => "session",
+            Self::Compositor => "compositor",
+        }
+    }
 }
 
 /// What the engine knows before it plans, which a module may read through
@@ -137,6 +183,8 @@ pub struct Facts {
     pins: BTreeMap<String, Pin>,
     /// The resolution's identities, by the package's name.
     identities: BTreeMap<PackageName, String>,
+    /// What the machine's screen shows.
+    screen: Option<Screen>,
 }
 
 impl Facts {
@@ -161,6 +209,13 @@ impl Facts {
     #[must_use]
     pub fn with_pin(mut self, name: impl Into<String>, pin: Pin) -> Self {
         self.pins.insert(name.into(), pin);
+        self
+    }
+
+    /// The same facts with what the machine's screen shows.
+    #[must_use]
+    pub fn with_screen(mut self, screen: Option<Screen>) -> Self {
+        self.screen = screen;
         self
     }
 
@@ -203,6 +258,10 @@ impl Facts {
                     self.identities
                         .get(package)
                         .map(|identity| identity.as_bytes().to_vec()),
+                ),
+                Fact::Screen => (
+                    "screen".to_owned(),
+                    self.screen.map(|screen| screen.word().as_bytes().to_vec()),
                 ),
             })
             .collect()
@@ -316,6 +375,14 @@ impl<'a> Input<'a> {
     pub fn generating(&self) -> bool {
         self.read.borrow_mut().insert(Fact::Generating);
         self.facts.generated.produced()
+    }
+
+    /// What the machine's screen shows a person, or none where it has no
+    /// screen of its own or shows a console alone ([`Screen::of`]).
+    #[must_use]
+    pub fn screen(&self) -> Option<Screen> {
+        self.read.borrow_mut().insert(Fact::Screen);
+        self.facts.screen
     }
 
     /// The SHA-256 of the project's file at `path`, or none where the
@@ -579,17 +646,24 @@ impl<'r> Declarations<'r> {
     }
 }
 
+/// Who declared a resource, as [`finish`] gathers it: the module whose
+/// action realises it, every module that declared it, every chain.
+type Declarers = (ModuleId, BTreeSet<ModuleId>, BTreeSet<Provenance>);
+
 /// Everything the modules of `gathered` declared, merged: see [`Finished`].
 fn finish(gathered: Vec<Declarations<'_>>) -> Result<Finished, Error> {
-    let mut resources: BTreeMap<Resource, BTreeSet<Provenance>> = BTreeMap::new();
+    let mut resources: BTreeMap<Resource, Declarers> = BTreeMap::new();
     let mut expectations: BTreeMap<String, (Expectation, BTreeSet<Provenance>)> = BTreeMap::new();
     let mut read: BTreeMap<ModuleId, BTreeSet<Fact>> = BTreeMap::new();
     for declarations in gathered {
         for (resource, chain) in declarations.resources {
-            resources
+            let (realised_by, declared_by, provenances) = resources
                 .entry(resource)
-                .or_default()
-                .insert(chain.provenance()?);
+                .or_insert_with(|| (chain.outermost, BTreeSet::new(), BTreeSet::new()));
+            // The least composer's, whatever order the modules declared in.
+            *realised_by = (*realised_by).min(chain.outermost);
+            declared_by.insert(chain.outermost);
+            provenances.insert(chain.provenance()?);
         }
         for (expectation, chain) in declarations.expectations {
             let provenance = chain.provenance()?;
@@ -612,10 +686,14 @@ fn finish(gathered: Vec<Declarations<'_>>) -> Result<Finished, Error> {
     Ok(Finished {
         resources: resources
             .into_iter()
-            .map(|(resource, provenances)| Composed {
-                resource,
-                provenances: provenances.into_iter().collect(),
-            })
+            .map(
+                |(resource, (realised_by, declared_by, provenances))| Composed {
+                    resource,
+                    realised_by,
+                    declared_by,
+                    provenances: provenances.into_iter().collect(),
+                },
+            )
             .collect(),
         expectations: expectations
             .into_values()
@@ -635,6 +713,15 @@ fn finish(gathered: Vec<Declarations<'_>>) -> Result<Finished, Error> {
 pub struct Composed {
     /// The resource.
     pub resource: Resource,
+    /// The module whose declared action realises it: of the modules the
+    /// composer asked that declared it, the least by name, so that a
+    /// resource two modules declare alike is realised once, by the same
+    /// action whatever order they declared in (roadmap M15.79).
+    pub realised_by: ModuleId,
+    /// Every module that declared it, as the outermost composer of a chain
+    /// -- a module that is realised by its legacy steps among them is
+    /// refused, whichever module's action realises the resource.
+    pub declared_by: BTreeSet<ModuleId>,
     /// Who declared it, each chain once, in order: never none.
     pub provenances: Vec<Provenance>,
 }
@@ -691,6 +778,12 @@ impl Finished {
         &self.expectations
     }
 
+    /// Every fact a module read through its input, each as often as
+    /// modules read it, in the modules' order.
+    pub fn facts_read(&self) -> impl Iterator<Item = &Fact> {
+        self.read.values().flatten()
+    }
+
     /// The facts `module` read through its input, or none where it read
     /// none.
     #[must_use]
@@ -738,6 +831,21 @@ impl Finished {
         text
     }
 
+    /// The declared actions of the machine (roadmap M15.79): for each
+    /// module whose action realises any, the resources it realises, in the
+    /// resources' order -- each resource in exactly one action.
+    #[must_use]
+    pub fn actions(&self) -> BTreeMap<ModuleId, Vec<Resource>> {
+        let mut actions: BTreeMap<ModuleId, Vec<Resource>> = BTreeMap::new();
+        for composed in &self.resources {
+            actions
+                .entry(composed.realised_by)
+                .or_default()
+                .push(composed.resource.clone());
+        }
+        actions
+    }
+
     /// The footprint of the step that realises the resources: the union of
     /// theirs, derived and never written (decision 0275 point 3).
     #[must_use]
@@ -751,6 +859,32 @@ impl Finished {
         }
         union
     }
+}
+
+/// The modules of `registry` whose work `config` asks for by declaring it:
+/// each asked as selected ([`Presence::Selected`]) from an input of its own
+/// over `facts`, every one that declares a resource or states an
+/// expectation -- what a machine's instances are closed from
+/// ([`Registry::instances`]), beside the modules that plan legacy steps.
+///
+/// # Errors
+///
+/// The first module's [`Error`], in the registry's order.
+pub fn selected(
+    registry: &Registry,
+    config: &Config,
+    facts: &Facts,
+) -> Result<BTreeSet<ModuleId>, Error> {
+    let mut asked = BTreeSet::new();
+    for module in registry.ordered() {
+        let input = Input::new(module, config, Presence::Selected, facts);
+        let mut out = Declarations::new(registry, module.id());
+        module.declare(&input, &mut out)?;
+        if !out.resources.is_empty() || !out.expectations.is_empty() {
+            asked.insert(module.id());
+        }
+    }
+    Ok(asked)
 }
 
 /// Ask each of a machine's modules -- `instances`, with why each is there,

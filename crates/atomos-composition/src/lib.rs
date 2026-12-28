@@ -55,7 +55,10 @@
 //!   one [`realise::View`], every read recorded and held to the resource's
 //!   footprint ([`realisers::Realisers::realise`], roadmap M3.137) -- and
 //!   [`realisers`], the registry, with each kind's realiser's epoch made of
-//!   the code its module reaches alone (REQ-BUILD-728).
+//!   the code its module reaches alone (REQ-BUILD-728); and the realisers
+//!   the crate holds, each in its module `realiser_<kind>`: the file of
+//!   lines or of a download's bytes, the directory and the download
+//!   (`realisers::Realisers::built`, roadmap M3.139 and M3.144).
 //! - [`key`]: the content key of a resource's realisation (decision 0275
 //!   point 7, roadmap M15.78): its realiser's epoch, its canonical
 //!   parameters and the content of exactly what its footprint reads; and a
@@ -72,6 +75,9 @@ pub mod key;
 mod met;
 mod node;
 pub mod realise;
+mod realiser_directory;
+mod realiser_download;
+mod realiser_file;
 pub mod realisers;
 mod reason;
 mod record;

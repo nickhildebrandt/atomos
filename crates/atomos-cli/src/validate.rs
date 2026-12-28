@@ -255,7 +255,7 @@ pub(crate) fn read_and_planned(
     // planning for (`Generated::unknown`).
     let nothing_generated = atomos_modulekit::material::Generated::unknown();
     let aux = route.run(gathering, || {
-        atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
+        atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated, None)
             .with_context(|| format!("{display}: reading what the build would read"))
     })?;
     let plan = route.run(deriving, || {

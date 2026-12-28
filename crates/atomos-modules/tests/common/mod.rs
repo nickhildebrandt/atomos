@@ -436,6 +436,7 @@ fn planned(
         &registry,
         sources,
         &atomos_modulekit::material::Generated::default(),
+        None,
     )
     .expect("what the steps read");
     atomos_engine::plan::derive(config, &registry, &auxiliary)
@@ -847,6 +848,7 @@ pub(crate) fn built_config(config: atomos_config::schema::Config, sources: &Sour
         &registry,
         sources,
         &atomos_modulekit::material::Generated::default(),
+        None,
     )
     .expect("what the steps read");
     // k3s's stand-in, pinned as the engine would pin the release.

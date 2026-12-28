@@ -182,6 +182,7 @@ fn made_alone(
 fn locked_as(lock: Lock, mode: Mode) -> Locking {
     Locking {
         lock,
+        at: None,
         image: IMAGE.to_owned(),
         mode,
     }
