@@ -396,7 +396,7 @@ fn watched_again() {
 /// Settings' rule for every service it follows.
 fn asked_no_more() {
     let service =
-        Service::start(|_| vec![Reply::failed(PERMISSION_DENIED, serde_json::Map::new())]);
+        Service::start(|_| vec![Reply::failed(PERMISSION_DENIED, atomos_json::Map::new())]);
     let directory = scratch("sources-");
     let mut sources = nowhere(directory.path());
     sources.time = service.address();
@@ -413,7 +413,7 @@ fn asked_no_more() {
     // after it.
     assert_eq!(
         service.asked(),
-        [(String::from(WATCH), serde_json::json!({}))]
+        [(String::from(WATCH), atomos_json::json!({}))]
     );
     window.destroy();
 }
@@ -443,7 +443,7 @@ fn unreadable() {
         service
             .asked()
             .iter()
-            .all(|(method, parameters)| method == WATCH && *parameters == serde_json::json!({})),
+            .all(|(method, parameters)| method == WATCH && *parameters == atomos_json::json!({})),
         "{:?}",
         service.asked()
     );

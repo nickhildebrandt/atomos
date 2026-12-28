@@ -1032,7 +1032,7 @@ mod tests {
         );
         // A reply that carries no synchronisation is said as no answer.
         let unreadable = Reply {
-            parameters: serde_json::Map::new(),
+            parameters: atomos_json::Map::new(),
             continues: true,
             error: None,
         };
