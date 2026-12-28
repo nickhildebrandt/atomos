@@ -84,7 +84,6 @@ pub use desktop::SCREEN_COMMAND_LINE;
 pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
-pub use ingress::{card_returning, holding_back, releasing};
 pub use hardening::{
     ADMISSION_EXPOSURE, ADMISSION_UNIT, AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE,
     BLUETOOTH_CONTROLLERS, BLUETOOTH_FAMILY, CLIPBOARD_HISTORY_EXPOSURE, CLIPBOARD_HISTORY_UNIT,
@@ -113,6 +112,7 @@ pub use hardening::{
     udisks_declared, udisks_mount_options, undriven_graphics_rules, unprofiled_on,
 };
 pub use health::{CRASH_STORE, SELF_TESTS, SMARTD_WATCHES, self_test_unit};
+pub use ingress::{card_returning, holding_back, releasing};
 pub use k3s::CLUSTER_COMMAND_LINE;
 pub use kernel_settings::{
     FORWARDING, KERNEL_SETTINGS_FILE, KernelSetting, forwarding, kernel_settings,
