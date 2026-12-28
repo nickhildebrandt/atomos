@@ -1,5 +1,5 @@
 # Sources that name a path of the test build's directory -- target/debug/
-# or coverage's llvm-cov-target -- though a test starts its own crate's
+# or coverage's llvm-cov-continuous -- though a test starts its own crate's
 # binaries by CARGO_BIN_EXE_<name> alone, never another build's by its path,
 # whose replacement by a step built beside it no step would see
 # (CONTRIBUTING.md §10, decision 0144, point 2). Each line: <path>, a tab,
@@ -11,7 +11,6 @@
 # kind: data
 # columns:	path	why
 crates/atomos-manual-build/tests/tasks.rs	Lays out a target directory of its own, in the test's temporary directory, as cargo lays one out, and hard-links its own crate's binary (CARGO_BIN_EXE_atomos-manual-build) into it: the path is that planted tree's, not the build's.
-crates/atomos-ci/src/allotment.rs	The allotment's tests name the coverage stage's build directory as the planner does, the key two builds are kept apart by; nothing is started from it.
 crates/atomos-ci/src/plan.rs	The planner names the build directory each stage builds into, which the allotment keeps two builds apart by, and its tests hold it; nothing is started from it.
 crates/atomos-conformance/src/binaries.rs	The rule that holds this list names the paths it refuses, in its constants and in its own breakers and passers; nothing is started from them.
 crates/atomos-ci/src/sweep/mod.rs	The sweep's subject is the build directories themselves: it finds cargo's profile directories and their lock, coverage's among them, and its tests plant them; nothing is started from one.

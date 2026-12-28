@@ -9,18 +9,27 @@
 //!
 //! **The scope, by the tier** (archreview-r41 R41-4, the block flakesbase):
 //!
-//! - **Stage 2 (and a named run)**: the test programs of the crates the
-//!   change touches itself -- a file of `crates/<crate>/` changed since the
-//!   base the driver gives every stage ([`crate::base::resolved`],
-//!   `ATOMOS_AFFECTED_BASE`), or not tracked yet -- each round under the
-//!   next row, [`CHANGE_ROUNDS`] rounds, one a row, within
-//!   [`CHANGE_BUDGET`]. Not their dependents', which the `affected` stage
-//!   runs once and stage 3 repeats: a block's new flake is most often in a
-//!   test it wrote or in the code it changed, and the repetition is bought
-//!   once per change. A change no crate's own files hold (the lock, the
-//!   toolchain, a file of `ci/`) repeats nothing here, said by name: stage
-//!   3 repeats every test. So Fuchsia's commit queue repeats the tests a
-//!   change touches before the change lands.
+//! - **Stage 2 (and a named run)**: only the tests the change adds or
+//!   edits (archreview-r93 R93-8, REQ-CI-6110): they alone can become
+//!   unsteady by this change; stage 3 repeats every test. The change is
+//!   what changed since the base the driver gives every stage
+//!   ([`crate::base::resolved`], `ATOMOS_AFFECTED_BASE`), or is not
+//!   tracked yet; the crates it touches -- a file of `crates/<crate>/` --
+//!   are read as the working tree holds them and as the base did
+//!   ([`crate::repository::working`], [`crate::repository::commit`]), and
+//!   their tests compared by their tokens
+//!   ([`atomos_conformance::obsolete::inventory::edited`]): a test the base
+//!   lacks, or holds with another body or other attributes -- not other
+//!   documentation, whitespace or comments -- is repeated by its full name
+//!   with `--exact`, and only the programs that hold one run. A program of
+//!   `harness = false` whose trials are not all named by a string literal
+//!   runs whole where its files changed. A test `#[ignore]`d is none of
+//!   them, as no round runs one. The log says each program's tests, how
+//!   many and which. [`CHANGE_ROUNDS`] rounds, one a row, within
+//!   [`CHANGE_BUDGET`]. A change that adds or edits no test -- one no
+//!   crate's own files hold (the lock, the toolchain, a file of `ci/`)
+//!   among them -- repeats nothing here, said by name. So Fuchsia's commit
+//!   queue repeats the tests a change edits before the change lands.
 //! - **Stage 3**: every crate's test programs, [`deadline::FLAKES_ROUNDS`]
 //!   rounds within [`RELEASE_BUDGET`]. A release run checks `develop` out
 //!   as it is: the driver's base is then its last commit, nothing a
@@ -28,9 +37,10 @@
 //!   release's checkout does not hold (the stage asked `git merge-base main
 //!   HEAD` and failed in every release run, 0.0 s, from its first). What
 //!   stage 3 is for is what stage 2 cannot see: a test made flaky by a
-//!   change elsewhere -- a helper it shares, the toolchain, the machine --
-//!   which no change's scope names. So it repeats them all, and the budget
-//!   says how often.
+//!   change of what it calls -- the code it tests, a helper it shares --
+//!   or by a change elsewhere -- the toolchain, the machine -- which no
+//!   change's scope names. So it repeats them all, and the budget says how
+//!   often.
 //!
 //! A change without a base is an error that says why and how to give one
 //! ([`crate::base::Baseless`]). Nothing here asks a branch by its name.
@@ -58,11 +68,15 @@
 //! program started before runs to its own bound, so the stage ends within
 //! the budget, plus the build before it and one program's bound after it.
 //!
+//! - Only a program's whole runs count (the coordinator's ruling on the
+//!   block review of 2026-12-28): a program handed a change's tests by
+//!   name ran those alone, and its failure rate is no figure of theirs.
 //! - Every run says how many rounds of how many programs it ran, how often
-//!   each ran, and what failure rate runs without a failure rule out (the
-//!   rule of three).
-//! - It adds each program's runs under each row to the target directory's
-//!   kept count, however its rounds ended.
+//!   each program run whole ran, and what failure rate runs without a
+//!   failure rule out (the rule of three); and how often the change's
+//!   tests ran, with no rate for their programs.
+//! - It adds each program's whole runs under each row to the target
+//!   directory's kept count, however its rounds ended.
 //! - A run starts with the rows that count holds least run over the last
 //!   seven days, and each round with the programs least run: over every
 //!   row, then under the round's. So a program a spent budget left behind
@@ -99,6 +113,7 @@
 //! resolution the driver's, or with each oracle test naming its own needs
 //! (roadmap M0.150), whichever lands first.
 
+pub mod admission;
 pub mod bound;
 pub mod conditions;
 pub mod enter;
@@ -113,7 +128,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_conformance::Tree;
 use atomos_conformance::lists::identity::{Target, TestIdentity};
+use atomos_conformance::obsolete::inventory::{Edited, Inventory, edited};
 use atomos_conformance::quarantine::{Admitted, Entry};
 use atomos_syscall_process::locked::{Locked, opened};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
@@ -134,7 +151,7 @@ use crate::task::Within;
 pub const CHANGE_ROUNDS: u32 = 7;
 
 /// The most a change's repetition takes before no program starts: a
-/// crate's tests take seconds to minutes a round, and stage 2 is a gate
+/// change's tests take seconds to minutes a round, and stage 2 is a gate
 /// every block waits for. It bounds when programs start, not when they end:
 /// a program started before it is spent runs to its own bound
 /// ([`deadline::STEP`]), which the stage's bounds add
@@ -179,6 +196,10 @@ pub enum Error {
     /// What changed since the base could not be said.
     #[error("what changed since the base could not be said")]
     Changed(#[source] crate::repository::Error),
+    /// The crates the change touches could not be read, as the working
+    /// tree holds them or as the base did.
+    #[error("the tests of the change and of its base could not be read")]
+    Tests(#[source] crate::repository::Error),
     /// Git could not be asked.
     #[error("git {arguments} could not be asked")]
     Git {
@@ -289,6 +310,16 @@ pub enum Error {
     /// The rounds could not go on.
     #[error("the rounds could not go on")]
     Ran(#[from] rounds::Error),
+    /// The driver started the job to draw on the run's jobserver, and the
+    /// environment names none.
+    #[error(
+        "started by the driver to draw on the run's jobserver, and none of {} names one",
+        crate::programs::pool::VARIABLES.join(", ")
+    )]
+    Unpooled,
+    /// What the driver handed in `ATOMOS_CI_JOBSERVER` is not its word.
+    #[error("ATOMOS_CI_JOBSERVER is {0:?}, not environment")]
+    Drawn(String),
 }
 
 /// What the stage repeats.
@@ -296,20 +327,27 @@ pub enum Error {
 pub enum Scope {
     /// Every crate's test programs.
     Every,
-    /// The test programs of these crates.
+    /// The test programs of these crates: what the judging of a failure
+    /// against the base builds of the failure's crate
+    /// ([`crate::verdict::base`]).
     Crates(Vec<String>),
-    /// None: what changed is no crate's own.
+    /// The tests a change adds or edits, by their programs -- each by its
+    /// crate's directory and its target as cargo names it, `<kind>/<name>`
+    /// -- each program's by their full names, or all of them
+    /// ([`Edited`]).
+    Tests(BTreeMap<(String, String), Edited>),
+    /// None: the change adds or edits no test.
     Nothing,
 }
 
 /// The scope of a run in `tier` of the repository at `root`, with what it
-/// was taken since said: stage 3's every crate, any other tier's the
-/// crates a change since `named` -- or the driver's own base -- touches.
+/// was taken since said: stage 3's every crate, any other tier's the tests
+/// a change since `named` -- or the driver's own base -- adds or edits.
 ///
 /// # Errors
 ///
 /// [`Error::Baseless`] where the change has no base, and what Git met
-/// saying what changed.
+/// saying what changed or reading the crates it touches.
 pub fn scope(root: &Path, tier: Tier, named: Option<&str>) -> Result<(Scope, String), Error> {
     if tier == Tier::Release {
         return Ok((
@@ -325,22 +363,146 @@ pub fn scope(root: &Path, tier: Tier, named: Option<&str>) -> Result<(Scope, Str
         .map(|(krate, _)| krate.to_owned())
         .filter(|krate| root.join("crates").join(krate).join("Cargo.toml").is_file())
         .collect();
-    Ok(if crates.is_empty() {
-        (
+    if crates.is_empty() {
+        return Ok((
             Scope::Nothing,
             format!(
                 "nothing changed since the base ({base}) is a crate's own: stage 3 repeats every \
                  test"
             ),
-        )
-    } else {
-        let named: Vec<String> = crates.into_iter().collect();
-        let said = format!(
-            "the crates changed since the base ({base}): {}",
-            named.join(" ")
-        );
-        (Scope::Crates(named), said)
-    })
+        ));
+    }
+    // Only a crate the change touches holds a test it adds or edits: those
+    // crates are read, as the working tree holds them and as the base did.
+    let places: Vec<String> = crates
+        .iter()
+        .map(|krate| format!("crates/{krate}/"))
+        .collect();
+    let places: Vec<&str> = places.iter().map(String::as_str).collect();
+    let tree = crate::repository::working(root, &places).map_err(Error::Tests)?;
+    let before = crate::repository::commit(root, base.compared(), &places)
+        .map_err(Error::Tests)?
+        .unwrap_or_else(Tree::new);
+    let programs = repeated(&Inventory::read(&tree), &Inventory::read(&before));
+    if programs.is_empty() {
+        return Ok((
+            Scope::Nothing,
+            format!(
+                "no test is added or edited since the base ({base}): stage 3 repeats every test"
+            ),
+        ));
+    }
+    let said = format!(
+        "the tests added or edited since the base ({base}): {}",
+        repeating(&programs)
+    );
+    Ok((Scope::Tests(programs), said))
+}
+
+/// What `programs` repeat, as the scope says it: the tests named, of how
+/// many programs, and how many programs run whole.
+fn repeating(programs: &BTreeMap<(String, String), Edited>) -> String {
+    let by_name: usize = programs
+        .values()
+        .map(|what| match what {
+            Edited::Tests(tests) => tests.len(),
+            Edited::Whole => 0,
+        })
+        .sum();
+    let whole = programs
+        .values()
+        .filter(|what| **what == Edited::Whole)
+        .count();
+    match (by_name, whole) {
+        (by_name, 0) => format!("{by_name} test(s) of {} program(s)", programs.len()),
+        (0, whole) => format!("every test of {whole} program(s) whose trials are not all named"),
+        (by_name, whole) => format!(
+            "{by_name} test(s) of {} program(s), and every test of {whole} program(s) whose trials are not all named",
+            programs.len() - whole
+        ),
+    }
+}
+
+/// The tests of `tree` a change adds or edits since `base` ([`edited`]),
+/// by their programs as cargo names them -- but those `#[ignore]`d,
+/// `Test::ignored`'s among them, which no round runs: a program left none
+/// is none of them.
+fn repeated(tree: &Inventory, base: &Inventory) -> BTreeMap<(String, String), Edited> {
+    edited(tree, base)
+        .into_iter()
+        .filter_map(|(program, what)| {
+            let what = match what {
+                Edited::Tests(names) => {
+                    let run: BTreeSet<String> = names
+                        .into_iter()
+                        .filter(|name| tree.test(&program, name).is_none_or(|test| !test.ignored))
+                        .collect();
+                    if run.is_empty() {
+                        return None;
+                    }
+                    Edited::Tests(run)
+                }
+                Edited::Whole => Edited::Whole,
+            };
+            let (krate, target) = program;
+            Some(((krate, target.to_string()), what))
+        })
+        .collect()
+}
+
+/// The programs of `units` that `scope` runs, each with the tests it runs
+/// ([`Unit::tests`]): for every crate's, or some crates', every program
+/// and test; for a change's, the programs that hold the tests it adds or
+/// edits, each handed them by name -- every test of one whose trials are
+/// not all named -- each said to `say` with how many of its tests it
+/// runs, and which. A program of a change's scope that cargo did not build
+/// is said too, never passed over.
+pub fn scoped(units: Vec<Unit>, scope: &Scope, say: &mut dyn FnMut(&str)) -> Vec<Unit> {
+    let Scope::Tests(programs) = scope else {
+        return units;
+    };
+    let mut kept: Vec<Unit> = Vec::new();
+    for mut unit in units {
+        let Some(what) = programs.get(&(unit.krate.clone(), unit.target.clone())) else {
+            continue;
+        };
+        match what {
+            Edited::Tests(names) => {
+                let names: Vec<String> = names.iter().cloned().collect();
+                say(&format!(
+                    "flakes: {} {}: {} of its tests repeated: {}",
+                    unit.krate,
+                    unit.target,
+                    names.len(),
+                    names.join(" ")
+                ));
+                unit.tests = Some(names);
+            }
+            Edited::Whole => {
+                say(&format!(
+                    "flakes: {} {}: every test repeated: its trials are not all named by a literal, and its files changed",
+                    unit.krate, unit.target
+                ));
+                unit.tests = None;
+            }
+        }
+        kept.push(unit);
+    }
+    for ((krate, target), what) in programs {
+        if !kept
+            .iter()
+            .any(|unit| &unit.krate == krate && &unit.target == target)
+        {
+            let changed = match what {
+                Edited::Tests(names) => format!("{} test(s) added or edited", names.len()),
+                Edited::Whole => "its files changed".to_owned(),
+            };
+            say(&format!(
+                "flakes: {krate} {target}: {changed}, but cargo built no such program: not repeated"
+            ));
+        }
+    }
+    kept
 }
 
 /// Git asked `arguments` in `root`: what it said.
@@ -364,24 +526,30 @@ fn git(root: &Path, arguments: &[&str]) -> Result<String, Error> {
 }
 
 /// What `cargo test` is asked to build the scope's L1-L2 tests with: the
-/// workspace less the crates out of scope, as the affected stage asks, so
-/// that the features cargo resolves are the workspace's and nothing is
-/// built again -- and `--lib` only where a crate of the scope has one,
-/// as cargo refuses it otherwise.
+/// workspace less the crates out of scope (for a change's, those that hold
+/// none of its tests), as the affected stage asks, so that the features
+/// cargo resolves are the workspace's and nothing is built again -- and
+/// `--lib` only where a crate of the scope has one, as cargo refuses it
+/// otherwise.
 #[must_use]
 pub fn selection(root: &Path, scope: &Scope, workspace: &[String]) -> Vec<String> {
     let mut words = vec!["--workspace".to_owned()];
-    let library = match scope {
-        Scope::Every | Scope::Nothing => true,
-        Scope::Crates(crates) => {
-            for krate in workspace.iter().filter(|krate| !crates.contains(krate)) {
-                words.extend(["--exclude".to_owned(), krate.clone()]);
-            }
-            crates
-                .iter()
-                .any(|krate| root.join("crates").join(krate).join("src/lib.rs").is_file())
-        }
+    let crates: Option<BTreeSet<&str>> = match scope {
+        Scope::Every | Scope::Nothing => None,
+        Scope::Crates(crates) => Some(crates.iter().map(String::as_str).collect()),
+        Scope::Tests(programs) => Some(programs.keys().map(|(krate, _)| krate.as_str()).collect()),
     };
+    let library = crates.is_none_or(|crates| {
+        for krate in workspace
+            .iter()
+            .filter(|krate| !crates.contains(krate.as_str()))
+        {
+            words.extend(["--exclude".to_owned(), krate.clone()]);
+        }
+        crates
+            .iter()
+            .any(|krate| root.join("crates").join(krate).join("src/lib.rs").is_file())
+    });
     if library {
         words.push("--lib".to_owned());
     }
@@ -439,6 +607,7 @@ pub fn units(messages: &str) -> Vec<Unit> {
             directory,
             krate,
             target: format!("{kind}/{name}"),
+            tests: None,
         });
     }
     units.into_iter().collect()
@@ -910,6 +1079,29 @@ fn starving(
     }
 }
 
+/// The programs of `scope` built at `root` ([`built`]), the build's time
+/// in `target` said to `say`, as the cost of a directory of its own is
+/// measured (decision 0200, 2026-12-28).
+///
+/// # Errors
+///
+/// [`built`]'s.
+fn built_timed(
+    root: &Path,
+    scope: &Scope,
+    target: &Path,
+    say: &mut dyn FnMut(&str),
+) -> Result<Vec<Unit>, Error> {
+    let building = std::time::Instant::now();
+    let every = built(Program::cargo(), root, scope, BUILT_WITHIN, say)?;
+    say(&format!(
+        "flakes: the scope's programs built in {} s in {}",
+        building.elapsed().as_secs(),
+        target.display()
+    ));
+    Ok(every)
+}
+
 /// [`run`]'s work, each line said to `say`.
 fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcome, Error> {
     let Asked {
@@ -939,13 +1131,13 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         path: out.clone(),
         source,
     })?;
-    let every = built(Program::cargo(), root, &scope, BUILT_WITHIN, say)?;
+    let every = built_timed(root, &scope, &target, say)?;
     let list = root.join(bound::LIST);
     let text =
         std::fs::read_to_string(&list).map_err(|source| Error::Read { path: list, source })?;
     let machine_bound = bound::read(&text)?;
-    // The list is held to every program of the scope, before a run's
-    // programs alone are chosen from them.
+    // The list is held to every program of the crates built, before the
+    // scope's programs, and a run's alone, are chosen from them.
     let findings = stale(&every, &machine_bound, &mut |unit| {
         listed(unit).map_err(|error| atomos_error::said(&error))
     });
@@ -959,7 +1151,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
             bound::LIST
         )));
     }
-    let units = narrowed(every, programs.as_deref())?;
+    let units = narrowed(scoped(every, &scope, say), programs.as_deref())?;
     let today = crate::verdict::today();
     let kept_at = logs.join(record::FILE);
     let counts = kept_counts(&kept_at, &units, today, say)?;
@@ -997,7 +1189,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         kept: counts,
         left_out,
     };
-    say(&announced(&setting));
+    let mut admission = admission::of(&setting, within.tier, say)?;
     // A spent budget is said in the line of the round it was spent in;
     // the runs made are counted however the rounds ended.
     let mut ran = rounds::Ran::begun(units.len());
@@ -1005,15 +1197,15 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         &setting,
         &mut |line| say(&format!("flakes: {line}")),
         &mut ran,
+        &mut admission,
     );
-    let kept = kept_added(&kept_at, &units, &ran.under, today)?;
+    let kept = kept_added(&kept_at, &units, &whole_runs(&units, &ran.under), today)?;
     ended?;
     let weekly = Weekly::of(&kept, &units, today, scope == Scope::Every);
-    let entries = honoured(root, within.base.as_deref(), say);
     Ok(judged(
         &ran,
         &setting,
-        (entries.as_slice(), today),
+        (&honoured(root, within.base.as_deref(), say), today),
         &weekly,
         say,
     ))
@@ -1152,6 +1344,25 @@ fn kept_added(
     Ok(kept)
 }
 
+/// The runs `under` each row of each of `units` the kept count is given:
+/// a program's whole runs alone. A program handed the tests a change adds
+/// or edits by name ran those alone, which are no run of the program --
+/// the floor and the failure rate it rules out are a whole program's --
+/// so none of its runs is counted.
+fn whole_runs(units: &[Unit], under: &[Vec<u32>]) -> Vec<Vec<u32>> {
+    under
+        .iter()
+        .zip(units)
+        .map(|(rows, unit)| {
+            if unit.tests.is_some() {
+                vec![0; rows.len()]
+            } else {
+                rows.clone()
+            }
+        })
+        .collect()
+}
+
 /// What the kept count says after a run: each program's runs over the
 /// last [`record::WINDOW`] days, this run's among them, and the day from
 /// which the [`record::FLOOR`] is judged -- none in a change's run, whose
@@ -1196,6 +1407,8 @@ fn taken(rows: &[usize], rounds: u32) -> Vec<usize> {
 /// count `weekly` hold them: the rounds and programs, the runs of each
 /// and what runs without a failure rule out, over the run and over the
 /// window, and from when the floor is judged where the count is younger.
+/// The programs handed a change's tests by name are said apart: how often
+/// those tests ran, which rules out no failure rate for their programs.
 fn measured(
     setting: &Setting<'_>,
     ran: &rounds::Ran,
@@ -1210,8 +1423,6 @@ fn measured(
         }
         None => String::new(),
     };
-    let least = ran.runs.iter().copied().min().unwrap_or(0);
-    let most = ran.runs.iter().copied().max().unwrap_or(0);
     let left = ran.runs.iter().filter(|runs| **runs == 0).count();
     let rule = |runs: u32| {
         record::ruled_out(runs).map_or_else(
@@ -1219,12 +1430,47 @@ fn measured(
             |rate| format!("which rules out a failure rate above {rate} for a program that never failed (the rule of three, 95 %)"),
         )
     };
+    let span = |runs: &[u32]| {
+        (
+            runs.iter().copied().min().unwrap_or(0),
+            runs.iter().copied().max().unwrap_or(0),
+        )
+    };
+    let (named, whole): (Vec<_>, Vec<_>) = setting
+        .units
+        .iter()
+        .zip(ran.runs.iter().copied())
+        .partition(|(unit, _)| unit.tests.is_some());
+    let mut parts = Vec::new();
+    if named.is_empty() || !whole.is_empty() {
+        let (least, most) = span(&whole.iter().map(|(_, runs)| *runs).collect::<Vec<_>>());
+        let which = if named.is_empty() {
+            "each program".to_owned()
+        } else {
+            format!("each of the {} program(s) run whole", whole.len())
+        };
+        parts.push(format!(
+            "{which} ran {least} to {most} times, {}",
+            rule(least)
+        ));
+    }
+    if !named.is_empty() {
+        let (least, most) = span(&named.iter().map(|(_, runs)| *runs).collect::<Vec<_>>());
+        let tests: usize = named
+            .iter()
+            .map(|(unit, _)| unit.tests.as_ref().map_or(0, Vec::len))
+            .sum();
+        parts.push(format!(
+            "the {tests} test(s) the change adds or edits, of {} program(s), each ran {least} to {most} times, alone: no run of their programs, which rules out no failure rate for one",
+            named.len()
+        ));
+    }
     let mut lines = vec![format!(
-        "{run} of {} round(s) of {} programs within {} min{spent}: each program ran {least} to {most} times, {}{}",
+        "{run} of {} round(s) of {} programs within {} min{spent}: {}{}",
         setting.rounds,
         setting.units.len(),
         setting.budget.as_secs() / 60,
-        rule(least),
+        parts.join("; "),
         if left > 0 {
             format!("; {left} program(s) did not run, and start the next run")
         } else {
@@ -1333,21 +1579,23 @@ fn judged(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    use atomos_conformance::Day;
     use atomos_conformance::lists::debt::Debt;
     use atomos_conformance::lists::identity::TestIdentity;
+    use atomos_conformance::obsolete::inventory::{Edited, Inventory};
     use atomos_conformance::quarantine::{Captured, Entry, signature};
+    use atomos_conformance::{Day, Tree};
 
     use super::bound::{Bound, Listed};
     use super::rounds::{self, Failure, Pressure, Unit};
     use super::{
         CHANGE_BUDGET, CHANGE_ROUNDS, Error, KEPT, RELEASE_BUDGET, Scope, Setting, Weekly, asked,
         below_floor, concluded, git, held, honoured, judged, kept_added, kept_count, listed,
-        narrowed, programs, pruned, selection, stale, starving, units, workspace,
+        measured, narrowed, programs, pruned, repeated, repeating, scope, scoped, selection, stale,
+        starving, units, whole_runs, workspace,
     };
     use crate::control_groups::Hierarchy;
     use crate::deadline::FLAKES_ROUNDS;
@@ -1361,6 +1609,7 @@ mod tests {
             directory: PathBuf::from(format!("/w/crates/{krate}")),
             krate: krate.to_owned(),
             target: target.to_owned(),
+            tests: None,
         }
     }
 
@@ -1396,21 +1645,43 @@ mod tests {
                     directory: PathBuf::from("/w/crates/atomos-a"),
                     krate: "atomos-a".to_owned(),
                     target: "lib/atomos_a".to_owned(),
+                    tests: None,
                 },
                 Unit {
                     program: PathBuf::from("/t/window-2"),
                     directory: PathBuf::from("/w/crates/atomos-a"),
                     krate: "atomos-a".to_owned(),
                     target: "test/window".to_owned(),
+                    tests: None,
                 },
             ]
         );
     }
 
-    /// Verifies: REQ-CI-655. Technique: partition over the scopes.
-    /// Oracle: the affected stage's selection -- the workspace less the
-    /// crates out of scope, `--lib` only where a crate of the scope has a
-    /// library.
+    /// The scope of a change's tests: each program by its crate and its
+    /// target, with what of it the change adds or edits.
+    fn tests_of(programs: &[(&str, &str, Option<&[&str]>)]) -> Scope {
+        Scope::Tests(edits_of(programs))
+    }
+
+    /// What a change edits of `programs`, each its crate, its target and
+    /// the tests it names, or none where it runs whole.
+    fn edits_of(programs: &[(&str, &str, Option<&[&str]>)]) -> BTreeMap<(String, String), Edited> {
+        programs
+            .iter()
+            .map(|(krate, target, names)| {
+                let what = names.map_or(Edited::Whole, |names| {
+                    Edited::Tests(names.iter().map(|name| (*name).to_owned()).collect())
+                });
+                (((*krate).to_owned(), (*target).to_owned()), what)
+            })
+            .collect()
+    }
+
+    /// Verifies: REQ-CI-655, REQ-CI-6110. Technique: partition over the
+    /// scopes. Oracle: the affected stage's selection -- the workspace
+    /// less the crates out of scope, for a change's those that hold none
+    /// of its tests, `--lib` only where a crate of the scope has a library.
     #[test]
     fn the_scope_is_selected_as_the_affected_stage_selects_it() {
         let root = tempfile::tempdir().expect("a directory");
@@ -1428,7 +1699,10 @@ mod tests {
         assert_eq!(
             selection(
                 root.path(),
-                &Scope::Crates(vec!["atomos-a".to_owned()]),
+                &tests_of(&[
+                    ("atomos-a", "lib/atomos_a", Some(&["tests::new"])),
+                    ("atomos-a", "test/window", None)
+                ]),
                 &all
             ),
             [
@@ -1445,7 +1719,19 @@ mod tests {
         assert_eq!(
             selection(
                 root.path(),
-                &Scope::Crates(vec!["atomos-cli".to_owned()]),
+                &Scope::Crates(vec!["atomos-a".to_owned()]),
+                &all
+            ),
+            selection(
+                root.path(),
+                &tests_of(&[("atomos-a", "test/window", None)]),
+                &all
+            )
+        );
+        assert_eq!(
+            selection(
+                root.path(),
+                &tests_of(&[("atomos-cli", "bin/atomos", Some(&["tests::new"]))]),
                 &all
             ),
             [
@@ -2008,6 +2294,58 @@ mod tests {
         assert_eq!(outcome, Outcome::Passed);
     }
 
+    /// Verifies: REQ-CI-677, REQ-CI-6110. Technique: partition of the
+    /// programs by whether a change's tests are handed them by name --
+    /// all named, named beside whole. Oracle: specification -- only a
+    /// program's whole runs are counted: the run's line names how often
+    /// the change's tests ran and rules out no failure rate for their
+    /// programs, a whole program's runs are said with the rate they rule
+    /// out, and the kept count is given the whole programs' runs alone.
+    #[test]
+    fn only_a_program_s_whole_runs_count() {
+        let named = Unit {
+            tests: Some(vec!["tests::one".to_owned(), "tests::two".to_owned()]),
+            ..window()[0].clone()
+        };
+        let whole = unit("atomos-b", "test/whole");
+        let today = Day::written("2026-12-24").expect("a day");
+        let weekly = Weekly {
+            runs: vec![0, 7],
+            judged_from: None,
+        };
+        let ran = rounds::Ran {
+            whole: 7,
+            runs: vec![7, 6],
+            ..rounds::Ran::default()
+        };
+        let only_named = [named.clone()];
+        let lines = measured(
+            &judging_setting(&only_named, Path::new("/out"), Listed::new()),
+            &ran,
+            &weekly,
+            today,
+        );
+        assert_eq!(
+            lines[0],
+            "7 of 7 round(s) of 1 programs within 20 min: the 2 test(s) the change adds or edits, of 1 program(s), each ran 7 to 7 times, alone: no run of their programs, which rules out no failure rate for one"
+        );
+        let both = [named, whole];
+        let lines = measured(
+            &judging_setting(&both, Path::new("/out"), Listed::new()),
+            &ran,
+            &weekly,
+            today,
+        );
+        assert_eq!(
+            lines[0],
+            "7 of 7 round(s) of 2 programs within 20 min: each of the 1 program(s) run whole ran 6 to 6 times, which rules out a failure rate above 50 % for a program that never failed (the rule of three, 95 %); the 2 test(s) the change adds or edits, of 1 program(s), each ran 7 to 7 times, alone: no run of their programs, which rules out no failure rate for one"
+        );
+        assert_eq!(
+            whole_runs(&both, &[vec![3, 4], vec![2, 4]]),
+            [vec![0, 0], vec![2, 4]]
+        );
+    }
+
     /// Verifies: REQ-CI-677, REQ-CI-655. Technique: boundary over a budget
     /// spent before a round began. Oracle: specification -- the rounds
     /// that ran are counted and a failure in them still fails the job; a
@@ -2276,6 +2614,7 @@ mod tests {
             directory: PathBuf::from("/"),
             krate: "atomos-a".to_owned(),
             target: "test/a".to_owned(),
+            tests: None,
         };
         assert!(matches!(listed(&missing), Err(Error::Listing { .. })));
         let refusing = Unit {
@@ -2285,6 +2624,302 @@ mod tests {
         assert_eq!(
             listed(&refusing).map_err(|error| atomos_error::said(&error)),
             Err("/bin/false ended with status 1 asked for its tests".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-CI-6110. Technique: equivalence partitioning over a
+    /// program cargo built -- of a change's tests by name, of a change
+    /// whose trials are not all named, of none of them -- a program of
+    /// the scope cargo did not build, and every crate's scope. Oracle:
+    /// specification -- a change's scope runs only the programs that hold
+    /// its tests, each handed them by name or run whole, each said with how
+    /// many; one not built is said, never passed over; every crate's scope
+    /// runs every program whole.
+    #[test]
+    fn a_change_s_scope_runs_the_programs_of_its_tests_handing_them_their_names() {
+        let built = vec![
+            unit("atomos-a", "lib/atomos_a"),
+            unit("atomos-a", "test/window"),
+            unit("atomos-a", "test/other"),
+            unit("atomos-b", "test/x"),
+        ];
+        let scope = tests_of(&[
+            (
+                "atomos-a",
+                "lib/atomos_a",
+                Some(&["tests::one", "tests::two"]),
+            ),
+            ("atomos-a", "test/window", None),
+            ("atomos-c", "test/gone", Some(&["z"])),
+            ("atomos-c", "test/table", None),
+        ]);
+        let heard = |scope: &Scope| {
+            let mut said = Vec::new();
+            let kept = scoped(built.clone(), scope, &mut |line| said.push(line.to_owned()));
+            (kept, said)
+        };
+        let (kept, said) = heard(&scope);
+        assert_eq!(
+            kept,
+            [
+                Unit {
+                    tests: Some(vec!["tests::one".to_owned(), "tests::two".to_owned()]),
+                    ..unit("atomos-a", "lib/atomos_a")
+                },
+                unit("atomos-a", "test/window"),
+            ]
+        );
+        assert_eq!(
+            said,
+            [
+                "flakes: atomos-a lib/atomos_a: 2 of its tests repeated: tests::one tests::two",
+                "flakes: atomos-a test/window: every test repeated: its trials are not all named by a literal, and its files changed",
+                "flakes: atomos-c test/gone: 1 test(s) added or edited, but cargo built no such program: not repeated",
+                "flakes: atomos-c test/table: its files changed, but cargo built no such program: not repeated",
+            ]
+        );
+        let (every, none) = heard(&Scope::Every);
+        assert_eq!(every, built);
+        assert_eq!(none, Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-CI-6110. Technique: partition of a scope by the
+    /// programs it hands tests by name and those it runs whole. Oracle:
+    /// specification -- the scope's line says the tests named and of how
+    /// many programs, and how many programs run whole, each where there
+    /// are any.
+    #[test]
+    fn a_scope_says_what_it_repeats_by_name_and_whole() {
+        let said = |programs: &[(&str, &str, Option<&[&str]>)]| repeating(&edits_of(programs));
+        assert_eq!(
+            said(&[("atomos-a", "lib/atomos_a", Some(&["one", "two"]))]),
+            "2 test(s) of 1 program(s)"
+        );
+        assert_eq!(
+            said(&[("atomos-a", "test/window", None)]),
+            "every test of 1 program(s) whose trials are not all named"
+        );
+        assert_eq!(
+            said(&[
+                ("atomos-a", "lib/atomos_a", Some(&["one"])),
+                ("atomos-a", "test/window", None),
+            ]),
+            "1 test(s) of 1 program(s), and every test of 1 program(s) whose trials are not all named"
+        );
+    }
+
+    /// Verifies: REQ-CI-6110, REQ-CI-617. Technique: decision table over a
+    /// program handed its tests by name or run whole, under a row without
+    /// and a row with a network of its own. Oracle: specification --
+    /// libtest's and the test harness's `--exact` and filters: a program
+    /// of a change's tests is handed them by their full names after
+    /// `--exact`, beside its thread count, the machine-bound tests skipped
+    /// where its row gives it a network of its own, and what ci/obsolete.tsv
+    /// leaves out; a program run whole is handed no name.
+    #[test]
+    fn a_program_of_a_change_s_tests_is_handed_them_by_name_with_exact() {
+        let named = [Unit {
+            tests: Some(vec!["tests::one".to_owned(), "bound".to_owned()]),
+            ..window()[0].clone()
+        }];
+        let mut bound = Listed::new();
+        bound.insert(
+            ("atomos-a".to_owned(), "test/window".to_owned()),
+            Bound::Tests(vec!["bound".to_owned()]),
+        );
+        let setting = Setting {
+            left_out: vec!["--skip".to_owned(), "planted::old".to_owned()],
+            ..judging_setting(&named, Path::new("/out"), bound)
+        };
+        let words =
+            |of: &Unit, row: usize| rounds::words(&setting, of, &super::conditions::ROWS[row]).0;
+        assert_eq!(
+            words(&named[0], 1),
+            [
+                "--test-threads=1",
+                "--exact",
+                "tests::one",
+                "bound",
+                "--skip",
+                "planted::old"
+            ]
+            .map(str::to_owned)
+        );
+        let networked = words(&named[0], 5);
+        assert!(
+            networked.ends_with(
+                &[
+                    "--exact",
+                    "tests::one",
+                    "bound",
+                    "--skip",
+                    "bound",
+                    "--skip",
+                    "planted::old"
+                ]
+                .map(str::to_owned)
+            ),
+            "{networked:?}"
+        );
+        assert_eq!(
+            words(&window()[0], 1),
+            ["--test-threads=1", "--skip", "planted::old"].map(str::to_owned)
+        );
+    }
+
+    /// The inventory of the files `files`.
+    fn inventory(files: &[(&str, &str)]) -> Inventory {
+        let mut tree = Tree::new();
+        for (path, text) in files {
+            tree.insert(*path, *text);
+        }
+        Inventory::read(&tree)
+    }
+
+    /// Verifies: REQ-CI-6110. Technique: equivalence partitioning over a
+    /// test a change adds -- run by default, `#[ignore]`d, a trial of
+    /// `Test::ignored` -- and a program left none. Oracle: specification
+    /// -- the tests repeated are those added or edited that a round runs,
+    /// by their programs as cargo names them; one `#[ignore]`d is none of
+    /// them, nor is a program left none.
+    #[test]
+    fn the_tests_repeated_are_those_added_or_edited_that_a_round_runs() {
+        let base = inventory(&[("crates/atomos-a/src/lib.rs", "#[test]\nfn kept() {}\n")]);
+        let tree = inventory(&[
+            (
+                "crates/atomos-a/src/lib.rs",
+                "#[test]\nfn kept() {}\n#[test]\nfn added() {}\n\
+                 #[test]\n#[ignore = \"an oracle\"]\nfn consulted() {}\n",
+            ),
+            (
+                "crates/atomos-a/tests/oracle.rs",
+                "#[test]\n#[ignore]\nfn only_ignored() {}\n",
+            ),
+            (
+                "crates/atomos-a/tests/window.rs",
+                "fn main() {\n    run(vec![\n        Test::new(\"drawn\", drawn),\n        \
+                 Test::ignored(\"measured\", \"a measurement\", measured),\n    ]);\n}\n\
+                 fn drawn() {}\nfn measured() {}\n",
+            ),
+        ]);
+        let tests =
+            |names: &[&str]| Edited::Tests(names.iter().map(|name| (*name).to_owned()).collect());
+        assert_eq!(
+            repeated(&tree, &base),
+            BTreeMap::from([
+                (
+                    ("atomos-a".to_owned(), "lib/atomos_a".to_owned()),
+                    tests(&["added"])
+                ),
+                (
+                    ("atomos-a".to_owned(), "test/window".to_owned()),
+                    tests(&["drawn"])
+                ),
+            ])
+        );
+        assert_eq!(repeated(&tree, &tree), BTreeMap::new());
+    }
+
+    /// Verifies: REQ-CI-6110, REQ-CI-655. Technique: scenario over a
+    /// repository of the test's own -- a test edited in a commit since the
+    /// base, one added in a file not tracked yet, one edited in its
+    /// documentation alone, a crate changed in a comment alone, and no
+    /// change. Oracle: specification -- stage 2's scope is the tests the
+    /// change adds or edits, read from the working tree against the base;
+    /// a change of no test repeats nothing, said by name; the release
+    /// tier's scope is every crate's.
+    #[test]
+    fn a_change_s_scope_is_the_tests_it_adds_or_edits() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let git = |arguments: &[&str]| {
+            let said = atomos_testkit::run::Run::new("git")
+                .args([
+                    "-c",
+                    "user.name=tests",
+                    "-c",
+                    "user.email=",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(arguments)
+                .current_dir(root)
+                .env_remove("GIT_DIR")
+                .env_remove("GIT_INDEX_FILE")
+                .timeout(atomos_testkit::timeout::Timeout::Start)
+                .output()
+                .expect("git ran");
+            assert!(said.status.success(), "git {arguments:?}: {said:?}");
+        };
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+            std::fs::write(path, text).expect("written");
+        };
+        write("crates/atomos-a/Cargo.toml", "");
+        write("crates/atomos-b/Cargo.toml", "");
+        write(
+            "crates/atomos-a/src/lib.rs",
+            "mod fresh;\n/// Old.\n#[test]\nfn documented() {}\n#[test]\nfn edited() { assert!(true); }\n",
+        );
+        write("crates/atomos-b/src/lib.rs", "#[test]\nfn untouched() {}\n");
+        git(&["init", "-q", "-b", "work"]);
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "the base"]);
+        write(
+            "crates/atomos-a/src/lib.rs",
+            "mod fresh;\n/// New.\n#[test]\nfn documented() {}\n#[test]\nfn edited() { assert!(false); }\n",
+        );
+        git(&["commit", "-q", "-a", "-m", "an edit"]);
+        write("crates/atomos-a/src/fresh.rs", "#[test]\nfn added() {}\n");
+        let program = ("atomos-a".to_owned(), "lib/atomos_a".to_owned());
+        let tests =
+            |names: &[&str]| Edited::Tests(names.iter().map(|name| (*name).to_owned()).collect());
+        let commit = |name: &str| super::git(root, &["rev-parse", name]).expect("a commit");
+        assert_eq!(
+            scope(root, Tier::Feature, Some("HEAD~1")).map_err(|error| atomos_error::said(&error)),
+            Ok((
+                Scope::Tests(BTreeMap::from([(
+                    program.clone(),
+                    tests(&["edited", "fresh::added"])
+                )])),
+                format!(
+                    "the tests added or edited since the base ({}, HEAD~1 as ATOMOS_AFFECTED_BASE \
+                     names it): 2 test(s) of 1 program(s)",
+                    commit("HEAD~1").trim()
+                )
+            ))
+        );
+        assert_eq!(
+            scope(root, Tier::Commit, Some("HEAD"))
+                .ok()
+                .map(|(scope, _)| scope),
+            Some(Scope::Tests(BTreeMap::from([(
+                program,
+                tests(&["fresh::added"])
+            )])))
+        );
+        assert_eq!(
+            scope(root, Tier::Release, Some("HEAD"))
+                .ok()
+                .map(|(scope, _)| scope),
+            Some(Scope::Every)
+        );
+        std::fs::remove_file(root.join("crates/atomos-a/src/fresh.rs")).expect("removed");
+        write(
+            "crates/atomos-b/src/lib.rs",
+            "// A note.\n#[test]\nfn untouched() {}\n",
+        );
+        assert_eq!(
+            scope(root, Tier::Feature, Some("HEAD")).map_err(|error| atomos_error::said(&error)),
+            Ok((
+                Scope::Nothing,
+                format!(
+                    "no test is added or edited since the base ({}, HEAD as ATOMOS_AFFECTED_BASE \
+                     names it): stage 3 repeats every test",
+                    commit("HEAD").trim()
+                )
+            ))
         );
     }
 }

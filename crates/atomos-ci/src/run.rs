@@ -59,7 +59,7 @@ use crate::allotment::{Allotment, Bank, Tokens};
 use crate::deadline::Deadline;
 use crate::kept_cases;
 use crate::model::Stage;
-use crate::plan::{Job, Plan, Work};
+use crate::plan::{FLAKES, Job, Plan, TESTS, Tests, Work};
 use crate::process::{Exit, Program, Started};
 use crate::verdict::program::Judgement;
 
@@ -327,6 +327,8 @@ struct Slot {
     /// programs' timelines its log ends with, summed by phase
     /// ([`crate::timelines`]); none for any other job.
     records: Option<PathBuf>,
+    /// A test job's places of its own while it runs ([`places`]).
+    places: Option<tempfile::TempDir>,
 }
 
 /// Every job of `plan` run as `setting` says: what each did, in the order
@@ -381,6 +383,8 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
                 route.fail(steps[index]);
             }
             slot.done = Some(done);
+            // Its places go with it.
+            slot.places = None;
             if failed && !setting.keep_going && ending.is_none() {
                 ending = Some(Instant::now());
             }
@@ -393,13 +397,13 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
                 if slot.running.is_some() || slot.done.is_some() || !allotment.fits(&job.need) {
                     continue;
                 }
-                // The first that fits waits for its token; none after it
+                // The first that fits waits for its tokens; none after it
                 // takes one first.
                 let Some(tokens) = bank.take(1)? else {
                     break;
                 };
                 let deadline = (setting.deadline)(job);
-                let started = start(job, slot, setting)?;
+                let started = start(job, slot, setting, allotment.counted(&job.need))?;
                 allotment.take(&job.need);
                 route.begin(steps[index]);
                 event(&mut events, job, "started", None, Some(&deadline))?;
@@ -523,6 +527,7 @@ fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
                 judging: judging(job, setting),
                 verdict: named(setting.directory, &id, crate::verdict::program::VERDICT),
                 records: (job.stage == Stage::Effect).then(|| setting.directory.join(RECORDS)),
+                places: None,
             }
         })
         .collect()
@@ -588,16 +593,29 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
 /// A job started: its program, in a group of its own -- the driver's own
 /// work its own program's job (`cargo xtask job <id>`), told where to say
 /// what it skipped, as a stage of the shell script is, and how much work it
-/// did.
-fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::io::Error> {
+/// did; a test harness on threads of its own given as many as the `cores`
+/// the allotment counts it for (`RUST_TEST_THREADS`, which libtest and
+/// rustdoc read); a job that builds the test programs handed their
+/// directory ([`crate::plan::TESTS`], or the flakes rounds' of a change,
+/// [`crate::plan::FLAKES`]) as `CARGO_TARGET_DIR`; a job that
+/// runs tests given places of its own ([`places`]), which `slot` holds
+/// while it runs.
+fn start(
+    job: &Job,
+    slot: &mut Slot,
+    setting: &Setting<'_>,
+    cores: usize,
+) -> Result<Started, std::io::Error> {
     let log = File::create(&slot.log)?;
-    program(job, slot, setting)
+    slot.places = places(&job.need)?;
+    program(job, slot, setting, cores)
         .start(&log, Some(setting.jobserver))
         .map_err(std::io::Error::other)
 }
 
-/// The program of `job`, in `slot`, as [`start`] starts it.
-fn program(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Program {
+/// The program of `job`, in `slot`, as [`start`] starts it, its harness
+/// given `cores` threads where it runs on threads of its own.
+fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Program {
     let program = match &job.work {
         Work::Legacy { arguments } => Program::new("bash")
             .arg(setting.root.join("ci/legacy.sh"))
@@ -636,15 +654,98 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Program {
         (Work::Mutation, Some(record)) => program.env(crate::mutation::recorded::RECORD, record),
         _ => program,
     };
-    setting
+    let program = setting
         .environment
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .chain(job.handed.iter().copied())
         .fold(
-            program.current_dir(setting.root),
+            program
+                .current_dir(setting.root)
+                .env(crate::inputs::JOBSERVER, crate::inputs::DRAWN),
             |program, (name, value)| program.env(name, value),
-        )
+        );
+    let program = if job.need.tests == Tests::Threaded {
+        program.env("RUST_TEST_THREADS", cores.to_string())
+    } else {
+        program
+    };
+    let program = match job.need.build {
+        Some(directory @ (TESTS | FLAKES)) => {
+            program.env("CARGO_TARGET_DIR", setting.root.join(directory))
+        }
+        _ => program,
+    };
+    match &slot.places {
+        Some(places) => placed(program, places.path(), |name| std::env::var_os(name)),
+        None => program,
+    }
+}
+
+/// The places of its own a job of `need` runs its tests in, where it runs
+/// tests: a directory below the run's temporary directory, holding its
+/// temporary directory and its home ([`placed`]), so that two test jobs
+/// side by side -- which run the same tests at once, the affected tests
+/// and coverage -- never meet in a path a test chose: a socket, a lock, a
+/// file of the user's configuration (stage2order, 2026-12-25). Removed as
+/// the job ends; none for a job that runs no tests.
+///
+/// # Errors
+///
+/// What the file system answered where a place could not be made.
+fn places(need: &crate::plan::Need) -> Result<Option<tempfile::TempDir>, std::io::Error> {
+    if need.tests == Tests::None {
+        return Ok(None);
+    }
+    let made = tempfile::Builder::new().prefix("ci-").tempdir()?;
+    for place in [TEMPORARY, HOME] {
+        std::fs::create_dir(made.path().join(place))?;
+    }
+    Ok(Some(made))
+}
+
+/// A job's temporary directory, below its places.
+const TEMPORARY: &str = "tmp";
+
+/// A job's home, below its places.
+const HOME: &str = "home";
+
+/// `program` told the places below `places` for its own: `TMPDIR`, `HOME`
+/// and the XDG base directories in that home; the toolchain where the run
+/// keeps it -- `CARGO_HOME` and `RUSTUP_HOME` as `variable` says them, or
+/// in the run's home, where cargo and rustup would look without them --
+/// so that a home of its own moves no toolchain and no crate registry.
+fn placed(
+    program: Program,
+    places: &Path,
+    variable: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Program {
+    let home = places.join(HOME);
+    let run_s = variable("HOME").map(PathBuf::from);
+    let program = [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")]
+        .into_iter()
+        .fold(program, |program, (name, below)| {
+            match variable(name)
+                .map(PathBuf::from)
+                .or_else(|| run_s.as_ref().map(|home| home.join(below)))
+            {
+                Some(kept) => program.env(name, kept),
+                None => program,
+            }
+        });
+    [
+        ("XDG_CONFIG_HOME", ".config"),
+        ("XDG_CACHE_HOME", ".cache"),
+        ("XDG_DATA_HOME", ".local/share"),
+        ("XDG_STATE_HOME", ".local/state"),
+    ]
+    .into_iter()
+    .fold(
+        program
+            .env("TMPDIR", places.join(TEMPORARY))
+            .env("HOME", &home),
+        |program, (name, below)| program.env(name, home.join(below)),
+    )
 }
 
 /// How the job of `slot`, doing `work`, ended, where it has since the
@@ -992,7 +1093,7 @@ struct Event<'a> {
     at: f64,
     cores: usize,
     memory: u64,
-    tests: bool,
+    tests: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1030,7 +1131,7 @@ fn event(
             at: now(),
             cores: job.need.cores,
             memory: job.need.memory,
-            tests: job.need.tests,
+            tests: job.need.tests.word(),
             outcome: done.map(|done| done.outcome.word()),
             seconds: done
                 .and_then(|done| done.ran)
@@ -1156,6 +1257,7 @@ fn divided(events: &mut File, job: &Job, division: &Path) -> Result<(), std::io:
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
     use std::sync::atomic::AtomicI32;
@@ -1167,13 +1269,270 @@ mod tests {
 
     use super::{
         Done, Outcome, Overrun, Setting, Slot, Supervised, closed, divided, ended, event,
-        outcome_of, program, pruned, relay,
+        outcome_of, placed, places, program, pruned, relay, start,
     };
-    use crate::allotment::Tokens;
+    use crate::allotment::{Allotment, Tokens};
     use crate::deadline::{Basis, Deadline};
-    use crate::model::Stage;
-    use crate::plan::{Job, Need, Work};
-    use crate::process::{Exit, Program};
+    use crate::machine::Machine;
+    use crate::model::{Stage, Tier};
+    use crate::plan::{GIB, Job, Need, TESTS, Work, need_of};
+    use crate::process::{Exit, Program, Waited};
+
+    /// The deadline of a job the tests of how jobs start give every job:
+    /// a build's, which none of them reaches.
+    const BUILT: Deadline = Deadline {
+        within: Timeout::Build.duration(),
+        basis: Basis::Floor,
+    };
+
+    /// Verifies: REQ-CI-663, REQ-CI-666, REQ-CI-6111. Technique: partition
+    /// of the jobs by how their tests share the machine and where they
+    /// build. Oracle:
+    /// specification -- a harness on threads of its own is told the cores
+    /// the allotment counts it for in `RUST_TEST_THREADS`, the test
+    /// programs' build is handed `target/tests` as `CARGO_TARGET_DIR`,
+    /// every other job keeps what the run's environment says of both, and
+    /// every job is told it draws on the run's jobserver
+    /// (`ATOMOS_CI_JOBSERVER`).
+    #[test]
+    fn a_job_is_told_its_threads_and_the_test_programs_their_directory() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        std::fs::create_dir_all(root.join("ci")).expect("made");
+        std::fs::write(
+            root.join("ci/legacy.sh"),
+            "printf '%s|%s|%s\\n' \"$RUST_TEST_THREADS\" \"$CARGO_TARGET_DIR\" \"$ATOMOS_CI_JOBSERVER\"\n",
+        )
+        .expect("written");
+        let jobserver = jobserver::Client::new(4).expect("a jobserver");
+        let output = Output::new(false);
+        let environment = [
+            ("RUST_TEST_THREADS".to_owned(), "the run's".to_owned()),
+            ("CARGO_TARGET_DIR".to_owned(), "the run's".to_owned()),
+        ];
+        let setting = Setting {
+            root,
+            driver: Path::new("/bin/false"),
+            directory: root,
+            environment: &environment,
+            jobserver: &jobserver,
+            output: &output,
+            interrupted: &Arc::new(AtomicI32::new(0)),
+            keep_going: false,
+            deadline: &|_| BUILT,
+            opening: &opening(),
+            record: None,
+        };
+        let machine = Machine {
+            cores: 64,
+            memory: 128 * GIB,
+            key: String::new(),
+        };
+        let allotment = Allotment::new(machine.cores, machine.memory);
+        let tests = root.join(TESTS).display().to_string();
+        for (stage, said) in [
+            (Stage::Coverage, "16|the run's|environment".to_owned()),
+            (Stage::Affected, format!("the run's|{tests}|environment")),
+            (
+                Stage::Docbuild,
+                "the run's|the run's|environment".to_owned(),
+            ),
+        ] {
+            let job = Job {
+                stage,
+                name: "legacy",
+                work: Work::Legacy {
+                    arguments: Vec::new(),
+                },
+                need: need_of(stage, Tier::Feature, &machine),
+                why: String::new(),
+                handed: &[],
+            };
+            let mut slot = super::slots(
+                &crate::plan::Plan {
+                    tier: Tier::Feature,
+                    kept: None,
+                    strict: false,
+                    whole: false,
+                    machine: machine.clone(),
+                    jobs: vec![job.clone()],
+                    left_out: Vec::new(),
+                    inputs: crate::inputs::Inputs::default(),
+                    keep_going: false,
+                    part: None,
+                },
+                &setting,
+            )
+            .remove(0);
+            slot.judging = None;
+            let mut started =
+                start(&job, &mut slot, &setting, allotment.counted(&job.need)).expect("started");
+            assert!(matches!(
+                started
+                    .wait(Timeout::Build.duration(), None)
+                    .expect("waited"),
+                Waited::Exited(Exit::Code(0))
+            ));
+            assert_eq!(
+                std::fs::read_to_string(&slot.log).expect("its log"),
+                format!("{said}\n"),
+                "{stage}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-773. Technique: partition of the jobs by whether
+    /// they run tests. Oracle: specification -- a test job is told a
+    /// temporary directory and a home of its own, which are there while it
+    /// runs, apart from another test job's and the run's, and gone once its
+    /// places are let go of; a job that runs no tests keeps the run's.
+    #[test]
+    fn each_test_job_runs_in_places_of_its_own() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        std::fs::create_dir_all(root.join("ci")).expect("made");
+        std::fs::write(
+            root.join("ci/legacy.sh"),
+            "if [ -d \"$TMPDIR\" ] && [ -d \"$HOME\" ]; then there=there; else there=not; fi\n\
+             printf '%s|%s|%s\\n' \"$TMPDIR\" \"$HOME\" \"$there\"\n",
+        )
+        .expect("written");
+        let jobserver = jobserver::Client::new(4).expect("a jobserver");
+        let output = Output::new(false);
+        let environment = [
+            ("TMPDIR".to_owned(), "the run's".to_owned()),
+            ("HOME".to_owned(), "the run's".to_owned()),
+        ];
+        let setting = Setting {
+            root,
+            driver: Path::new("/bin/false"),
+            directory: root,
+            environment: &environment,
+            jobserver: &jobserver,
+            output: &output,
+            interrupted: &Arc::new(AtomicI32::new(0)),
+            keep_going: false,
+            deadline: &|_| BUILT,
+            opening: &opening(),
+            record: None,
+        };
+        let machine = Machine {
+            cores: 64,
+            memory: 128 * GIB,
+            key: String::new(),
+        };
+        let allotment = Allotment::new(machine.cores, machine.memory);
+        let mut seen = Vec::new();
+        for stage in [Stage::Affected, Stage::Coverage, Stage::Docbuild] {
+            let job = Job {
+                stage,
+                name: "legacy",
+                work: Work::Legacy {
+                    arguments: Vec::new(),
+                },
+                need: need_of(stage, Tier::Feature, &machine),
+                why: String::new(),
+                handed: &[],
+            };
+            let mut slot = super::slots(
+                &crate::plan::Plan {
+                    tier: Tier::Feature,
+                    kept: None,
+                    strict: false,
+                    whole: false,
+                    machine: machine.clone(),
+                    jobs: vec![job.clone()],
+                    left_out: Vec::new(),
+                    inputs: crate::inputs::Inputs::default(),
+                    keep_going: false,
+                    part: None,
+                },
+                &setting,
+            )
+            .remove(0);
+            slot.judging = None;
+            let mut started =
+                start(&job, &mut slot, &setting, allotment.counted(&job.need)).expect("started");
+            assert!(matches!(
+                started
+                    .wait(Timeout::Build.duration(), None)
+                    .expect("waited"),
+                Waited::Exited(Exit::Code(0))
+            ));
+            let said = std::fs::read_to_string(&slot.log).expect("its log");
+            if let Some(places) = slot.places.take() {
+                let below = places.path().display().to_string();
+                assert_eq!(said, format!("{below}/tmp|{below}/home|there\n"), "{stage}");
+                seen.push(places.path().to_owned());
+                drop(places);
+            } else {
+                assert_eq!(stage, Stage::Docbuild);
+                assert_eq!(said, "the run's|the run's|not\n");
+            }
+        }
+        assert_eq!(seen.len(), 2);
+        assert_ne!(seen[0], seen[1], "each test job's own");
+        assert!(
+            seen.iter().all(|places| !places.exists()),
+            "gone with the job"
+        );
+    }
+
+    /// Verifies: REQ-CI-773. Technique: partition of where the run keeps
+    /// its toolchain -- named, in its home, nowhere said. Oracle:
+    /// specification -- a home of its own moves no toolchain: `CARGO_HOME`
+    /// and `RUSTUP_HOME` stay where the run's variables or its home put
+    /// them, and the XDG base directories lie in the job's home.
+    #[test]
+    fn a_home_of_its_own_keeps_the_run_s_toolchain() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let below = directory.path().display().to_string();
+        let log = directory.path().join("said");
+        let shown = |variable: &dyn Fn(&str) -> Option<std::ffi::OsString>| {
+            let program = Program::new("sh")
+                .args([
+                    "-c",
+                    "printf '%s|%s|%s|%s|%s' \"$TMPDIR\" \"$HOME\" \"$XDG_STATE_HOME\" \
+                     \"${CARGO_HOME-none}\" \"${RUSTUP_HOME-none}\"",
+                ])
+                .env_remove("CARGO_HOME")
+                .env_remove("RUSTUP_HOME");
+            let file = File::create(&log).expect("a log");
+            let mut started = placed(program, directory.path(), variable)
+                .start(&file, None)
+                .expect("started");
+            assert!(matches!(
+                started
+                    .wait(Timeout::Build.duration(), None)
+                    .expect("waited"),
+                Waited::Exited(Exit::Code(0))
+            ));
+            std::fs::read_to_string(&log).expect("said")
+        };
+        let home = format!("{below}/tmp|{below}/home|{below}/home/.local/state");
+        assert_eq!(
+            shown(&|name| match name {
+                "HOME" => Some("/the/run".into()),
+                "RUSTUP_HOME" => Some("/kept".into()),
+                _ => None,
+            }),
+            format!("{home}|/the/run/.cargo|/kept")
+        );
+        assert_eq!(shown(&|_| None), format!("{home}|none|none"));
+        assert!(
+            places(&need_of(
+                Stage::Docbuild,
+                Tier::Feature,
+                &Machine {
+                    cores: 8,
+                    memory: 16 * GIB,
+                    key: String::new(),
+                }
+            ))
+            .expect("looked")
+            .is_none()
+        );
+    }
 
     /// Verifies: REQ-CI-371. Technique: partition. Oracle: specification.
     #[test]
@@ -1392,6 +1751,7 @@ mod tests {
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
             records: None,
+            places: None,
         };
         // Its program's end, on its pidfd -- unreaped until the job's end
         // is looked at, which reaps it.
@@ -1451,6 +1811,7 @@ mod tests {
             }),
             done: None,
             relayed: 0,
+            places: None,
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
             records: None,
@@ -1509,6 +1870,7 @@ mod tests {
             }),
             done: None,
             relayed: 0,
+            places: None,
             judging: Some(judging),
             verdict: directory.path().join("affected-legacy.verdict.json"),
             records: None,
@@ -1642,9 +2004,10 @@ mod tests {
             need: Need {
                 cores: 1,
                 memory: 1,
-                tests: true,
+                tests: crate::plan::Tests::Admitted,
                 build: None,
                 alone: false,
+                own: &[],
             },
             why: String::new(),
             handed: &[],
@@ -1810,7 +2173,7 @@ mod tests {
         };
         let slot = finished(Path::new("/run/flakes-rounds.log"));
         assert_eq!(
-            program(&job, &slot, &setting).said(),
+            program(&job, &slot, &setting, 1).said(),
             "systemd-run --user --scope --quiet --collect --property=Delegate=yes -- \
              /bin/atomos-xtask job flakes/rounds"
         );
@@ -1854,9 +2217,14 @@ mod tests {
                 ..crate::plan::Asked::default()
             };
             let plan = crate::plan::plan(&asked, &machine, crate::inputs::Inputs::default());
-            for job in plan.jobs.iter().filter(|job| job.need.tests) {
+            for job in plan
+                .jobs
+                .iter()
+                .filter(|job| job.need.tests != crate::plan::Tests::None)
+            {
                 let slot = finished(Path::new("/run/job.log"));
-                let held = program(job, &slot, &setting).holds(crate::mutation::recorded::RECORD);
+                let held =
+                    program(job, &slot, &setting, 1).holds(crate::mutation::recorded::RECORD);
                 if matches!(job.work, Work::Mutation) {
                     mutation += 1;
                     assert_eq!(held.as_deref(), Some(record.as_os_str()), "{}", job.id());
@@ -1887,6 +2255,7 @@ mod tests {
             judging: None,
             verdict: log.with_extension("verdict.json"),
             records: None,
+            places: None,
         }
     }
 

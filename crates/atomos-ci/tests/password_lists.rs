@@ -15,7 +15,7 @@ use std::time::Duration;
 use atomos_ci::machine::Machine;
 use atomos_ci::model::{Stage, Tier};
 use atomos_ci::password_lists::{self, BOUNDS, Bounds};
-use atomos_ci::plan::{self, Asked, GIB, Job, PASSWORD_LISTS, Work};
+use atomos_ci::plan::{self, Asked, GIB, Job, PASSWORD_LISTS, Tests, Work};
 use atomos_ci::replay::Setting;
 use atomos_ci::run::Outcome;
 
@@ -248,8 +248,8 @@ fn stage_3_builds_the_lists_of_compromised_passwords_again() {
             PASSWORD_LISTS.cores,
             PASSWORD_LISTS.build
         ),
-        (true, 4, Some("target")),
-        "its test program takes the tests' turn, and its build the target's"
+        (Tests::Whole, 4, Some("target")),
+        "its test program runs beside no other test job's, and its build the target's"
     );
 }
 
