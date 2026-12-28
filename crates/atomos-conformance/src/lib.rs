@@ -338,6 +338,28 @@ pub fn placed(rule: &Rule, tree: &Tree, finding: &Finding) -> bool {
     held || rule.places.contains(&path) || absent
 }
 
+impl Finding {
+    /// The finding of `rule` that the list at `path` does not declare the
+    /// form its reader reads, said whole and placed where `undeclared`
+    /// says it is wrong ([`atomos_tsv::Undeclared::at`]) -- on the list as a
+    /// whole where it only lacks a line, which has no place (clarity round
+    /// 22's A22-9): never at line 0 beside a message that names its line.
+    #[must_use]
+    pub fn undeclared(path: &str, rule: &'static str, undeclared: &atomos_tsv::Undeclared) -> Self {
+        let place = |figure: u64| usize::try_from(figure).unwrap_or(usize::MAX);
+        let (line, column) = undeclared
+            .at()
+            .map_or((0, 0), |at| (place(at.line()), place(at.column())));
+        Self {
+            path: path.to_owned(),
+            line,
+            column,
+            rule,
+            message: atomos_error::said(undeclared),
+        }
+    }
+}
+
 /// The finding as its reader is told it: the place, what is wrong there,
 /// and the rule as [`Rule::cited`] cites a rule of either list --
 /// `crates/a/src/lib.rs:3:1: ... (C-UNSAFE-1, §3)` -- or by its id alone,

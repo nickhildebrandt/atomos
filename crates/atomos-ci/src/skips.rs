@@ -59,12 +59,12 @@ impl Allowed {
         let (read, misread) = atomos_tsv::list::rows(text, &declaration);
         let mut wrong: Vec<(usize, String)> = misread
             .into_iter()
-            .map(|(line, why)| (line, format!("line {line} {why}")))
+            .map(|refused| (refused.line(), refused.to_string()))
             .collect();
         let mut rows: Vec<(String, String)> = Vec::new();
         let mut lines: Vec<usize> = Vec::new();
         for row in read {
-            if let Some(first) = rows.iter().position(|(seen, _)| *seen == row.subject) {
+            if let Some(first) = rows.iter().position(|(seen, _)| *seen == row.first) {
                 wrong.push((
                     row.line,
                     format!(
@@ -74,7 +74,7 @@ impl Allowed {
                 ));
                 continue;
             }
-            rows.push((row.subject, row.why));
+            rows.push((row.first, row.why));
             lines.push(row.line);
         }
         wrong.sort_by_key(|(line, _)| *line);
@@ -293,18 +293,19 @@ mod tests {
             ))
             .map_err(|error| error.wrong),
             Err(vec![
-                "line 3 has an empty column: separate its columns by one tab each".to_owned(),
-                "line 4 has no column `why`, which its list declares: write it, a tab before it"
+                "line 3, column 3 has an empty column: separate its columns by one tab each"
                     .to_owned(),
-                "line 5 has an empty column: separate its columns by one tab each".to_owned(),
+                "line 4, column 2 has no column `why`: write it, a tab before it".to_owned(),
+                "line 5, column 1 has an empty column: separate its columns by one tab each"
+                    .to_owned(),
                 "line 7 is the row of line 6 again".to_owned(),
             ])
         );
         let refused = Allowed::read(&format!("{HEADER}a\n")).expect_err("refused");
         assert_eq!(
             refused.to_string(),
-            "ci/skips-allowed.tsv is no list a skip is judged by: line 3 has no column `why`, \
-             which its list declares: write it, a tab before it"
+            "ci/skips-allowed.tsv is no list a skip is judged by: line 3, column 2 has no column \
+             `why`: write it, a tab before it"
         );
         // A debt's columns stand before the row's why, which is said alone.
         let owed = Allowed::read(&format!(
@@ -318,7 +319,8 @@ mod tests {
             Allowed::read("# kind: exceptions\n# columns:\tpattern\twhy\na\twhy\n")
                 .map_err(|error| error.wrong),
             Err(vec![
-                "declares the columns `pattern why`, where its reader reads `reason why`"
+                "line 2, column 12 declares the columns `pattern why`, where its reader reads \
+                 `reason why`"
                     .to_owned()
             ])
         );

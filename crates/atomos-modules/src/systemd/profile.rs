@@ -252,7 +252,7 @@ fn traced(trace: &str, name: &str) -> Result<Vec<Observed>, Unread> {
         let atomos_tsv::Fields {
             line,
             values: [profile, access, reached],
-        } = row.map_err(|refused| unread(refused.line, refused.misfit.to_string()))?;
+        } = row.map_err(|refused| unread(refused.line(), refused.misfit.to_string()))?;
         if [profile, access, reached]
             .iter()
             .any(|value| value.chars().any(char::is_control))
@@ -450,13 +450,13 @@ mod tests {
             ("thing\tread", "has no column `reached`"),
             (
                 "thing\tread\t/etc/passwd\textra",
-                "has more columns than its 3",
+                "has more columns than are declared, from `extra` on",
             ),
             ("thing\tread\t ", "has the column `reached` empty"),
             ("\tread\t/etc/passwd", "has the column `profile` empty"),
             (
                 "thing\tread\t/etc/pass\rwd",
-                "has a carriage return in the column `reached`",
+                "has a carriage return in a column",
             ),
             (
                 "thing\tread\t/etc/pass\u{1b}wd",
