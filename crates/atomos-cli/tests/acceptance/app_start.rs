@@ -536,14 +536,14 @@ fn one_run(desktop: &Desktop, way: Way, cold: bool, session: &TheClocks) -> Stag
         frame_done: done.map(|s| after(requested, s)),
         log_lines: log.lines().count(),
     };
-    in_order(&stages);
+    stages_in_order(&stages);
     stages
 }
 
 /// A run's stages come one after the other, within the wait's thirty
 /// seconds: a stamp before the request, or a clock stepped while the app
 /// started, would wrap libwayland's modulus into hours, and is refused.
-fn in_order(stages: &Stages) {
+fn stages_in_order(stages: &Stages) {
     let said = [
         stages.first_message,
         stages.toplevel,
