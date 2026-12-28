@@ -8,7 +8,9 @@ the mechanism, the numbers it is held to and what it replaces the lane's
 (landingrules, roadmap M0.411); on the review of the block, the
 coordinator's rulings of 2026-12-25 -- a slow test or stage run again at
 once on the same tree by the gate itself, and a gap's row a landing
-touches said, lowered after the daily run · **Amends:**
+touches said, lowered after the daily run; **amended 2026-12-28** by
+decision 0427: rule 3's slowness seen twice judged by 0424's point 4
+alone · **Amends:**
 [0200](0200-the-ci-in-rust.md) (the judge's six spreads and a
 minute, which no longer fail a run),
 [0259](0259-the-test-strategy-requirements-traced-designed-judged.md) §9 (the quarantine's
@@ -17,7 +19,9 @@ proof and its bound) · **Paragraphs:** §7, §7a rule 15, §10 ·
 to REQ-CI-781 · **Amended by:** [0424](0424-how-a-change-lands.md), 2026-12-28 (rule 3's
 consequence, rule 4's past-day stop narrowed, the list honoured through
 the landing's verdict, point 2's daily coverage in the tier after the
-landing)
+landing);
+[0427](0427-quality-assurance-and-integration-as-one-whole.md), 2026-12-28
+(rule 3: a test seen slow twice is judged by 0424's point 4 alone)
 
 > **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md),
 > the coordinator's under the owner's D-20261227-1953-6; the coordinator's
@@ -191,6 +195,11 @@ do:
    real-time property is a claim of a test, not a duration the judge
    reads, and stays as it is; so does stage 1's bound of processor time
    (`ci/stage-one.tsv`), a budget of the stage, not a test's level.
+   **Amended 2026-12-28** by [decision 0427](0427-quality-assurance-and-integration-as-one-whole.md),
+   its points 10 (a) and 13: a test seen slow twice is judged by
+   [decision 0424](0424-how-a-change-lands.md)'s point 4 alone, with
+   `ci/quarantine.tsv`'s `time` row its one list; a slowdown the change
+   alone brings is a red by function and never lands.
 4. **Chance reds go on one list with an end** (D-20261225-0439-3).
    `ci/quarantine.tsv` is that list, and no other: a row names the test
    (crate, program, name, the failure's signature), the evidence that it

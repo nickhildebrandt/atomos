@@ -28,7 +28,9 @@ a slowness is a time above twice its level in two runs of one tree; it
 stops no landing by itself, D-20261226-1633 and 0424);
 [0424](0424-how-a-change-lands.md), 2026-12-28 (a stage 2 across VMs: the feature tier in parts,
 each run's events bound to its tree, the parts proven by the landing's
-verdict; a skip's exit code of its own, 4)
+verdict; a skip's exit code of its own, 4);
+[0427](0427-quality-assurance-and-integration-as-one-whole.md), 2026-12-28
+(a test that starts a process runs in a process of its own)
 
 > **Amended 2026-12-23** ([decision 0307](0307-atomos-ledger-the-one-log-engine.md)):
 > "ledger" names the one log engine's logs alone, so the driver's record of
@@ -502,7 +504,11 @@ run as parallel lanes.
   one compositor is no set of independent processes, `harness = false`
   targets fall outside its model, and it would be a second runner beside
   cargo's. Its per-program deadlines and its portable list of programs are
-  taken into CI-6 anyway.
+  taken into CI-6 anyway. **Amended 2026-12-28** by [decision
+  0427](0427-quality-assurance-and-integration-as-one-whole.md): a test that starts a process runs
+  alone, in a process of its own, by the driver's own runner (decision
+  0144's, amended the same day), while every other test stays as here; no
+  second runner is taken.
 - ~~**Stage 2 across VMs**: its CPU fits one 64-core VM in about three
   minutes; syncing a tree took 63 to 357 s. The VMs serve more blocks
   instead; stage 3's acceptance tests are where several VMs pay.~~
