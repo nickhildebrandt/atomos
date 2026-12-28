@@ -16,7 +16,7 @@ mod common {
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -220,15 +220,22 @@ fn what_cannot_be_put_in_the_trash_is_refused() {
 
 #[test]
 fn a_file_on_another_file_system_is_refused_with_its_own_error() {
-    // The system's temporary folder, a RAM disk of its own here, is a file
-    // system other than the test's directory (§5d rule 31).
+    // Under /dev/shm, tmpfs on every Linux system, not the system's
+    // temporary folder, which may share the test directory's disk: the
+    // case is a file on another file system than the trash, which the
+    // check below holds.
     let other = tempfile::Builder::new()
         .prefix("files-trash-")
-        .tempdir()
+        .tempdir_in("/dev/shm")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let path = other.path().join("a");
     sure(fs::write(&path, b"a"));
     let root = scratch();
+    assert_ne!(
+        sure(fs::metadata(&path)).dev(),
+        sure(fs::metadata(root.path())).dev(),
+        "the two directories are on two file systems"
+    );
     let trash = Trash::home(&root.path().join("data"));
     assert!(!trash.takes(&path));
     let refused = trash.put(&path, &when());
