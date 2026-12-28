@@ -1194,7 +1194,7 @@ pub const EXCUSED: &str = "TESTD excused ";
 /// The records of the kernel's the test daemon passed over for one claim:
 /// its line, `TESTD excused <id><TAB><enforcer><TAB><wall><TAB><object>`,
 /// each of the three escaped as a field of the claims file is
-/// ([`crate::escape`]), then a tab and a stamp ([`Stamp`]) for each record.
+/// (`atomos_tsv::escape`), then a tab and a stamp ([`Stamp`]) for each record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Excused {
     /// The claim's id.
@@ -1217,9 +1217,9 @@ impl Excused {
             .filter(|id| !id.is_empty() && !id.contains(' '))?;
         let [enforcer, wall, object] = [fields.next()?, fields.next()?, fields.next()?];
         let provoked = Provoked::of(
-            &crate::unescape(enforcer),
-            &crate::unescape(wall),
-            &crate::unescape(object),
+            &atomos_tsv::unescape(enforcer).ok()?,
+            &atomos_tsv::unescape(wall).ok()?,
+            &atomos_tsv::unescape(object).ok()?,
         )?;
         let stamps: Vec<Stamp> = fields.map(Stamp::read).collect::<Option<_>>()?;
         (!stamps.is_empty()).then(|| Self {
@@ -1242,7 +1242,7 @@ impl fmt::Display for Excused {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{EXCUSED}{}", self.id)?;
         for field in self.provoked.fields() {
-            write!(formatter, "\t{}", crate::escape(field))?;
+            write!(formatter, "\t{}", atomos_tsv::escape(field))?;
         }
         for stamp in &self.stamps {
             write!(formatter, "\t{stamp}")?;
