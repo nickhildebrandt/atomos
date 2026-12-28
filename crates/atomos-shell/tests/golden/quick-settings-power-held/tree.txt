@@ -1,0 +1,58 @@
+Window GtkWindow
+  Generic AtomosShellQuickSettingsMenu [named]
+    Generic GtkBox
+      Generic GtkBox
+        Button GtkButton
+          Generic GtkBox
+            Img GtkImage
+            Label GtkLabel "57%" [named]
+        Generic GtkBox
+        Button GtkButton [named]
+          Img GtkImage
+        Generic AtomosShellQuickMenuToggle
+          ToggleButton GtkToggleButton [named]
+            Presentation GtkImage
+      Group GtkRevealer
+        Generic GtkBox
+          Generic GtkBox
+            Presentation GtkImage
+            Label GtkLabel "Power" [named]
+          Button GtkButton
+            Generic GtkBox
+              Label GtkLabel "_Suspend" [named]
+          Button GtkButton
+            Generic GtkBox
+              Label GtkLabel "_Restart" [named]
+              Label GtkLabel "Files: Operations are running\nFinish its work, or close it first." [named]
+          Button GtkButton
+            Generic GtkBox
+              Label GtkLabel "_Power Off" [named]
+              Label GtkLabel "Files: Operations are running\nFinish its work, or close it first." [named]
+          Separator GtkSeparator
+          Button GtkButton
+            Generic GtkBox
+              Label GtkLabel "_Log Out" [named]
+              Label GtkLabel "Files: Operations are running\nFinish its work, or close it first." [named]
+      Generic GtkBox
+        Button GtkButton [named]
+          Presentation GtkImage
+        Slider GtkScale [named]
+          None GtkGizmo
+            Generic GtkGizmo
+            Generic GtkGizmo
+      Group GtkRevealer
+      Generic GtkBox
+        Presentation GtkImage
+        Slider GtkScale [named]
+          None GtkGizmo
+            Generic GtkGizmo
+            Generic GtkGizmo
+      Generic GtkBox
+        ToggleButton GtkToggleButton
+          Generic GtkBox
+            Img GtkImage
+            Label GtkLabel "Do Not Disturb" [named]
+        ToggleButton GtkToggleButton
+          Generic GtkBox
+            Img GtkImage
+            Label GtkLabel "Keep Awake" [named]

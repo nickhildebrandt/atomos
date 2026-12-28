@@ -323,12 +323,42 @@ pub(crate) fn unsaved_work_holds_the_end(machine: &Machine, port: u16, key: &Pat
     let (ended, said) = super::login::logged_in(port, key, &logout(1));
     assert!(!ended, "a logout with work held was not refused: {said}");
     // Refused because ada could not be asked: no shell is there yet, or one
-    // that does not ask.
+    // that does not ask -- the busy app named.
     assert!(
-        said.contains("ask the person"),
+        said.contains("ask the person") && said.contains(EDITOR),
         "refused for another reason: {said}"
     );
     assert_eq!(graphical_session(port, key), session);
+    // Her power menu offers no end while the page holds it, and says why
+    // under Log Out: the editor by its desktop entry's name, then what to do
+    // (the owner, 2026-12-27 15:26, D-20261227-1526-19; block sessionends).
+    let bar = super::desktop_shell::bar_drawn(machine, "the bar over the editor");
+    let _open = super::desktop_shell::quick_settings_opened(machine, &bar);
+    let held = super::desktop_shell::said_in_the_journal_of(
+        port,
+        root,
+        ("", 0.0),
+        HELD_LOG_OUT,
+        Timeout::Answer.duration(),
+    );
+    println!(
+        "READ the power menu, the page held: {}",
+        entries_said(port, root)
+    );
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    the_page_saved_and_closed_lets_go(machine, (port, key, root), held);
+}
+
+/// The editor's page saved holds nothing, and the editor stopped, ada's
+/// power menu offers Log Out again: the shell's next reading of its
+/// entries after the held one, said at `held`.
+fn the_page_saved_and_closed_lets_go(
+    machine: &Machine,
+    (port, key, root): (u16, &Path, &Path),
+    held: f64,
+) {
     // Saved, the page holds nothing.
     machine
         .press_together(&["ctrl", "s"])
@@ -345,6 +375,153 @@ pub(crate) fn unsaved_work_holds_the_end(machine: &Machine, port: u16, key: &Pat
         key,
         &format!("systemctl --user stop app-{EDITOR}.service"),
         "the Text Editor could not be stopped",
+    );
+    // Let go, the shell offers Log Out again: its next reading of the
+    // power menu's entries after the held one.
+    super::desktop_shell::said_in_the_journal_of(
+        port,
+        root,
+        ("", held),
+        OFFERED_LOG_OUT,
+        Timeout::Answer.duration(),
+    );
+}
+
+/// How the panel says Log Out while the Text Editor's work holds the
+/// session's end off: greyed, the editor named under it by its desktop
+/// entry's name (the shell's `QuickSettingsMenu::power_entries`).
+const HELD_LOG_OUT: &str = "Log Out greyed (Text Editor: ";
+
+/// How the panel says Log Out offered, nothing said under it.
+const OFFERED_LOG_OUT: &str = "Log Out offered";
+
+/// The panel's last word this boot of what its power menu's entries show,
+/// read by root: its lines are the system journal's.
+fn entries_said(port: u16, root: &Path) -> String {
+    as_root(
+        port,
+        root,
+        "journalctl -b -q --no-pager -o cat --grep='^the power menu.s entries: ' | tail -n 1",
+    )
+    .trim()
+    .to_owned()
+}
+
+/// Whether ada's quick settings show the output's slider: where the
+/// settings daemon publishes a level of the default output (the shell's
+/// `Sound::shown`), read as ada.
+fn output_shown(port: u16, key: &Path) -> bool {
+    let said = as_ada(
+        port,
+        key,
+        "busctl --user get-property de.ts13.atomos.SettingsDaemon \
+         /de/ts13/atomos/SettingsDaemon/Sound de.ts13.atomos.SettingsDaemon.Sound OutputVolume \
+         2>&1; true",
+        "the output's level",
+    );
+    said.trim()
+        .strip_prefix("i ")
+        .and_then(|level| level.parse::<i32>().ok())
+        .is_some_and(|level| level >= 0)
+}
+
+/// A logout chosen in ada's power menu, by her keys, with nothing held
+/// ends her graphical session alone, at once (the owner, 2026-12-27 15:26,
+/// D-20261227-1526-19; block sessionends): the quick settings opened from
+/// the bar, Shift and Tab once to keep awake, the last control of the
+/// grid, then back over Do Not Disturb -- and the output's mute and
+/// slider where it is shown; no backlight, so no brightness slider, on the
+/// machine -- to the power menu's toggle, Enter opening it with the focus
+/// on its first entry that can be chosen, Log Out where logind grants none
+/// of the others yet (01-authority), and Enter taking it. A program she
+/// left running from an SSH login runs on, and the session's unit opens
+/// her a new one.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn a_logout_from_the_power_menu_ends_the_graphical_session_alone(
+    machine: &Machine,
+    (port, key, root): (u16, &Path, &Path),
+) {
+    use super::desktop_shell::{bar_drawn, differing_in, quick_settings_opened};
+
+    let session = graphical_session(port, key);
+    let detached = as_ada(
+        port,
+        key,
+        "setsid sleep 900 >/dev/null 2>&1 < /dev/null & echo $!",
+        "a program left running",
+    );
+    let detached = detached.trim().to_owned();
+    let entries = entries_said(port, root);
+    println!("READ the power menu, nothing held: {entries}");
+    assert!(
+        entries.contains(OFFERED_LOG_OUT),
+        "Log Out not offered with nothing held: {entries}"
+    );
+    // Enter takes the first entry that can be chosen: Log Out only while
+    // logind grants none of the others in the image (01-authority); a
+    // greyed or hidden entry takes no focus.
+    for other in ["Suspend", "Restart", "Power Off"] {
+        assert!(
+            !entries.contains(&format!("{other} offered")),
+            "{other} is offered, and Enter would take it, not Log Out: logind grants it now \
+             (01-authority); move the focus onto Log Out by its own steps: {entries}"
+        );
+    }
+    let back = 3 + if output_shown(port, key) { 2 } else { 0 };
+    let bar = bar_drawn(machine, "the bar before the logout");
+    let _opening = quick_settings_opened(machine, &bar);
+    let open = settled(machine, "the quick settings drawn whole");
+    for _ in 0..back {
+        machine
+            .press_together(&["shift", "tab"])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    machine
+        .press(&["ret"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The power menu opened under the system row: much of the menu's area
+    // changed, more than a focus ring's.
+    let opened = super::desktop::first_screen_that(machine, "the power menu opened", |now| {
+        differing_in(&open, now, MENU_AREA).0 > 2000
+    });
+    println!(
+        "READ the power menu opened by {back} steps back and Enter: {} pixels of the menu changed",
+        differing_in(&open, &opened, MENU_AREA).0
+    );
+    machine
+        .press(&["ret"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let renewed = as_ada_until(
+        port,
+        key,
+        "loginctl show-user ada -p Display --value",
+        "no new graphical session after Log Out was chosen",
+        |said| {
+            let said = said.trim();
+            !said.is_empty() && said != session
+        },
+    );
+    println!(
+        "READ Log Out chosen in the power menu: the graphical session {session} ended, {} \
+         opened; the session manager said:\n{}",
+        renewed.trim(),
+        as_root(port, root, MANAGER_SAID)
+    );
+    as_ada_until(
+        port,
+        key,
+        &format!("loginctl show-session {session} -p State --value 2>&1 || true"),
+        "the ended session is still open",
+        |state| state.trim() != "active" && state.trim() != "online",
+    );
+    as_ada(
+        port,
+        key,
+        &format!("kill -0 {detached}"),
+        "the program left running from SSH did not survive the logout",
     );
 }
 
@@ -616,53 +793,5 @@ fn kept_awake_until_the_logout(
         renewed.trim(),
         differing_in(desktop, &anew, SYSTEM_STRIP).0,
         as_root(port, root, MANAGER_SAID)
-    );
-}
-
-/// A logout with nothing held ends ada's graphical session alone: a
-/// program she left running from an SSH login runs on, and the session's
-/// unit opens her a new one.
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
-pub(crate) fn a_logout_ends_the_graphical_session_alone(port: u16, key: &Path) {
-    let session = graphical_session(port, key);
-    let detached = as_ada(
-        port,
-        key,
-        "setsid sleep 900 >/dev/null 2>&1 < /dev/null & echo $!",
-        "a program left running",
-    );
-    let detached = detached.trim().to_owned();
-    // gnome-session's `no confirmation` mode: with nothing held it asks
-    // nobody, whether a shell is there or not.
-    as_ada(port, key, &logout(1), "the logout was refused");
-    let renewed = as_ada_until(
-        port,
-        key,
-        "loginctl show-user ada -p Display --value",
-        "no new graphical session after the logout",
-        |said| {
-            let said = said.trim();
-            !said.is_empty() && said != session
-        },
-    );
-    println!(
-        "the graphical session {session} ended, {} opened",
-        renewed.trim()
-    );
-    as_ada_until(
-        port,
-        key,
-        &format!("loginctl show-session {session} -p State --value 2>&1 || true"),
-        "the ended session is still open",
-        |state| state.trim() != "active" && state.trim() != "online",
-    );
-    as_ada(
-        port,
-        key,
-        &format!("kill -0 {detached}"),
-        "the program left running from SSH did not survive the logout",
     );
 }

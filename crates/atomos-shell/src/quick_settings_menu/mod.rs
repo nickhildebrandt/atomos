@@ -440,7 +440,7 @@ impl QuickSettingsMenu {
     }
 
     /// What the power menu's entries show, each as a person sees it, in
-    /// the menu's order: its name, then `hidden`, `offered`, or `greyed`
+    /// the menu's order: its name, then `hidden`, `offered`, or `greyed`,
     /// with the reason shown under its name -- `Suspend greyed (Not
     /// allowed on this computer), Restart offered, ...` --, read of
     /// the widgets, not of the model they are made from (roadmap M22.377).
@@ -448,10 +448,10 @@ impl QuickSettingsMenu {
     pub fn power_entries(&self) -> String {
         let imp = self.imp();
         [
-            (&*imp.suspend, Some(&*imp.suspend_hindrance)),
-            (&*imp.restart, Some(&*imp.restart_hindrance)),
-            (&*imp.power_off, Some(&*imp.power_off_hindrance)),
-            (&*imp.log_out, None),
+            (&*imp.suspend, &*imp.suspend_hindrance),
+            (&*imp.restart, &*imp.restart_hindrance),
+            (&*imp.power_off, &*imp.power_off_hindrance),
+            (&*imp.log_out, &*imp.log_out_hindrance),
         ]
         .into_iter()
         .map(|(entry, hindrance)| entry_shown(entry, hindrance))
@@ -664,26 +664,25 @@ pub fn symbolic(icon: &gio::Icon) -> gio::Icon {
     }
 }
 
-/// What `entry` of the power menu shows: its name -- its label's, or its
-/// first line's, as shown, without its mnemonic's mark --, then `hidden`,
-/// `offered`, or `greyed` with the text of `hindrance` where that is shown.
-fn entry_shown(entry: &gtk::Button, hindrance: Option<&gtk::Label>) -> String {
-    let child = entry.child();
-    let name = child
-        .clone()
+/// What `entry` of the power menu shows: its name -- its first line's --,
+/// then `hidden`, `offered` or `greyed`, with the text of `hindrance`
+/// where that is shown -- its lines said as one, as the journal's line is
+/// one: why it cannot be chosen, or why it was refused when it was.
+fn entry_shown(entry: &gtk::Button, hindrance: &gtk::Label) -> String {
+    let name = entry
+        .child()
+        .and_then(|child| child.first_child())
         .and_downcast::<gtk::Label>()
-        .or_else(|| child.and_then(|child| child.first_child()).and_downcast())
         .map_or_default(|label| label.text().to_string());
-    let why = hindrance
-        .filter(|label| label.is_visible())
-        .map(gtk::Label::label);
-    match (entry.is_visible(), entry.is_sensitive(), why) {
-        (false, _, _) => format!("{name} hidden"),
-        (true, true, _) => format!("{name} offered"),
-        (true, false, why) => format!(
-            "{name} greyed{}",
-            why.map_or_default(|why| format!(" ({why})"))
-        ),
+    let why = Some(hindrance)
+        .filter(|label| label.get_visible())
+        .map_or_default(|label| format!(" ({})", label.label().replace('\n', " ")));
+    // Its own visibility: `is_visible` asks its ancestors' too, and the
+    // popover closed would say every entry hidden.
+    match (entry.get_visible(), entry.is_sensitive()) {
+        (false, _) => format!("{name} hidden"),
+        (true, true) => format!("{name} offered{why}"),
+        (true, false) => format!("{name} greyed{why}"),
     }
 }
 

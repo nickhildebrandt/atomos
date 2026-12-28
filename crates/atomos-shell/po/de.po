@@ -67,13 +67,6 @@ msgstr "System"
 msgid "Keep Awake is on"
 msgstr ""
 
-msgid "Power Off Menu"
-msgstr "Ausschalten-Menü"
-
-msgctxt "title"
-msgid "Power Off"
-msgstr "Ausschalten"
-
 msgid "Volume"
 msgstr "Lautstärke"
 
@@ -279,9 +272,6 @@ msgstr "»%s« konnte nicht gestartet werden"
 msgid "%d%%"
 msgstr "%d%%"
 
-msgid "Dock"
-msgstr ""
-
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "»%s« antwortet nicht"
@@ -292,16 +282,17 @@ msgstr "Stumm schalten"
 msgid "Unmute"
 msgstr "Stummschaltung aufheben"
 
-#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
-msgid "Keep awake turned on in the %s menu"
-msgstr ""
-
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "Not allowed on this computer"
-msgstr ""
+msgstr "Auf diesem Computer nicht erlaubt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
+msgstr "Der Computer hat nicht geantwortet"
+
+msgid "Dock"
 msgstr ""
 
 msgid "_Suspend"
@@ -315,3 +306,38 @@ msgstr "Ausschalten"
 
 msgid "_Log Out"
 msgstr "Abmelden"
+
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
+msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. The group's name, as Windows' Start menu names it: gnome-shell's
+#. "Power Off" names one of the four acts below it (block sessionends).
+msgid "Power Menu"
+msgstr "Ein/Aus-Menü"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. The heading names the group of Suspend, Restart, Power Off and
+#. Log Out, not one of them (block sessionends).
+msgctxt "title"
+msgid "Power"
+msgstr "Ein/Aus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: Under Restart, Power Off or Log Out, one line for each app whose work keeps the session from ending; the first %s is the app's name, the second %s the app's own reason, in its words.
+msgctxt "Why the power menu cannot end the session now"
+msgid "%s: %s"
+msgstr "%s: %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "Why the power menu cannot end the session now"
+msgid "Finish its work, or close it first."
+msgid_plural "Finish their work, or close them first."
+msgstr[0] "Erledigen Sie zuerst die Arbeit in der App, oder schließen Sie die App."
+msgstr[1] "Erledigen Sie zuerst die Arbeit in den Apps, oder schließen Sie die Apps."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "Why the power menu cannot end the session now"
+msgid "An app is still at work. Finish its work, or close it first."
+msgstr "Eine App arbeitet noch. Erledigen Sie zuerst die Arbeit in der App, oder schließen Sie die App."

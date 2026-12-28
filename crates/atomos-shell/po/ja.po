@@ -67,13 +67,6 @@ msgstr "システム"
 msgid "Keep Awake is on"
 msgstr ""
 
-msgid "Power Off Menu"
-msgstr "電源オフメニュー"
-
-msgctxt "title"
-msgid "Power Off"
-msgstr "電源オフ"
-
 msgid "Volume"
 msgstr "音量"
 
@@ -279,9 +272,6 @@ msgstr "“%s”の起動に失敗しました"
 msgid "%d%%"
 msgstr "%d%%"
 
-msgid "Dock"
-msgstr ""
-
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s”の応答がありません"
@@ -292,16 +282,15 @@ msgstr "ミュート"
 msgid "Unmute"
 msgstr "ミュート解除"
 
-#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
-msgid "Keep awake turned on in the %s menu"
-msgstr ""
-
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "Not allowed on this computer"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
+msgstr ""
+
+msgid "Dock"
 msgstr ""
 
 msgid "_Suspend"
@@ -315,3 +304,32 @@ msgstr "電源オフ"
 
 msgid "_Log Out"
 msgstr "ログアウト"
+
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
+msgstr ""
+
+#. The group's name, as Windows' Start menu names it: gnome-shell's
+#. "Power Off" names one of the four acts below it (block sessionends).
+msgid "Power Menu"
+msgstr ""
+
+#. The heading names the group of Suspend, Restart, Power Off and
+#. Log Out, not one of them (block sessionends).
+msgctxt "title"
+msgid "Power"
+msgstr ""
+
+#. Translators: Under Restart, Power Off or Log Out, one line for each app whose work keeps the session from ending; the first %s is the app's name, the second %s the app's own reason, in its words.
+msgctxt "Why the power menu cannot end the session now"
+msgid "%s: %s"
+msgstr ""
+
+msgctxt "Why the power menu cannot end the session now"
+msgid "Finish its work, or close it first."
+msgid_plural "Finish their work, or close them first."
+msgstr[0] ""
+
+msgctxt "Why the power menu cannot end the session now"
+msgid "An app is still at work. Finish its work, or close it first."
+msgstr ""

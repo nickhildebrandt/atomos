@@ -9,8 +9,10 @@
 //! Technique: state transitions of the end -- nothing held, held with no
 //! shell, held and asked, answered each way, the shell gone while it
 //! asks -- each held to its oracle: what logind was asked (gnome-session's
-//! calls of it) and what the dialog was opened with (gnome-session's
-//! contract with GNOME Shell's `EndSessionDialog`).
+//! calls of it), what the dialog was opened with (gnome-session's
+//! contract with GNOME Shell's `EndSessionDialog`), and when the person is
+//! asked at all (the owner, 2026-12-27 15:26, D-20261227-1526-19: at once
+//! where no app's work holds the end off, asked where one does).
 
 mod common;
 
@@ -39,13 +41,12 @@ fn opened(shell: &common::Peer) -> Vec<Vec<Value>> {
 }
 
 /// `Open`'s arguments for `kind`, listing the inhibitions `cookies`, the
-/// person asked for the service's minute and a half at most: with nothing
-/// listed the dialog stays open gnome-session's minute, with apps listed a
-/// minute beyond the question's own time -- the service closes it before
-/// a dialog that confirms at zero, as GNOME Shell's does, could end the
-/// session.
+/// person asked for the service's minute and a half at most: the dialog
+/// told to stay open a minute beyond the question's own time -- the
+/// service closes it before a dialog that confirms at zero, as GNOME
+/// Shell's does, could end the session.
 fn open_of(kind: u32, cookies: &[u32]) -> Vec<Value> {
-    let seconds_open: u32 = if cookies.is_empty() { 60 } else { 90 + 60 };
+    let seconds_open: u32 = 90 + 60;
     let paths = cookies
         .iter()
         .map(|cookie| {
@@ -100,18 +101,24 @@ fn an_inhibition_of_idle_or_suspend_alone_does_not_hold_the_end() {
 
 /// Verifies: R23.15. Technique: state-transition. Oracle: specification.
 #[test]
-fn a_held_end_with_no_shell_to_ask_is_refused_and_the_session_kept() {
+fn a_held_end_with_no_shell_to_ask_is_refused_naming_the_apps_and_the_session_kept() {
     let mut session = Session::serving(&Said::desktop());
     session.inhibit("de.ts13.atomos.Files", "Copying 3 files", LOGOUT | SUSPEND);
-    for (member, body) in [
-        ("Logout", vec![Value::Uint32(0)]),
-        ("Logout", vec![Value::Uint32(1)]),
-        ("Shutdown", Vec::new()),
-        ("Reboot", Vec::new()),
+    for (member, body, end) in [
+        ("Logout", vec![Value::Uint32(0)], "logout"),
+        ("Logout", vec![Value::Uint32(1)], "logout"),
+        ("Shutdown", Vec::new(), "power-off"),
+        ("Reboot", Vec::new(), "restart"),
     ] {
         assert_eq!(
-            refused(session.call(member, body)),
-            GENERAL_ERROR.word(),
+            refused_with(session.call(member, body)),
+            (
+                GENERAL_ERROR.word().to_owned(),
+                format!(
+                    "busy apps hold the {end} off (de.ts13.atomos.Files), and no desktop shell \
+                     is there to ask the person"
+                )
+            ),
             "{member}"
         );
     }
@@ -124,38 +131,35 @@ fn a_held_end_with_no_shell_to_ask_is_refused_and_the_session_kept() {
     );
 }
 
-/// Verifies: R23.15. Technique: state-transition. Oracle: specification.
+/// Verifies: R23.15, D-20261227-1526-19. Technique: decision table (each
+/// way to ask an end, with nothing held). Oracle: the owner's rule -- an
+/// end with nothing held comes at once, a shell there to ask or not.
 #[test]
-fn a_normal_logout_is_asked_of_the_person_through_the_shell_even_with_nothing_held() {
-    // gnome-session's `normal` mode: GNOME Shell's menu calls `Logout(0)`
-    // and `Shutdown()` and leaves the question to the dialog.
-    let mut session = Session::serving(&Said::desktop());
-    let dialog = shell(&session, false);
-    session.call("Logout", vec![0_u32.into()]).expect("asked");
-    assert_eq!(opened(&dialog), [open_of(0, &[])]);
-    for (member, body) in [("Logout", vec![Value::Uint32(1)]), ("Shutdown", Vec::new())] {
-        assert_eq!(
-            refused(session.call(member, body)),
-            GENERAL_ERROR.word(),
-            "{member} while the person is asked"
-        );
+fn an_end_with_nothing_held_comes_at_once_in_every_mode_though_a_shell_is_there() {
+    // gnome-session asks in its `normal` mode, `Shutdown` and `Reboot`
+    // whatever is held; atomos asks only where work holds the end off.
+    for (member, body) in [
+        ("Logout", vec![Value::Uint32(0)]),
+        ("Logout", vec![Value::Uint32(1)]),
+        ("Logout", vec![Value::Uint32(2)]),
+    ] {
+        let mut session = Session::serving(&Said::desktop());
+        let dialog = shell(&session, false);
+        session.call(member, body).expect("logged out");
+        assert_eq!(session.logind.paths("Terminate"), [SESSION], "{member}");
+        assert_eq!(opened(&dialog), Vec::<Vec<Value>>::new());
     }
-    dialog.emit(dialog_signal("ConfirmedLogout"));
-    session.awaited("the session terminated", || {
-        session.logind.paths("Terminate") == [SESSION]
-    });
-}
-
-/// Verifies: R23.15. Technique: state-transition. Oracle: specification.
-#[test]
-fn a_logout_without_confirmation_and_nothing_held_comes_at_once_though_a_shell_is_there() {
-    // Partition of gnome-session's `no confirmation` mode: nothing held.
     let mut session = Session::serving(&Said::desktop());
     let dialog = shell(&session, false);
-    session
-        .call("Logout", vec![1_u32.into()])
-        .expect("logged out");
-    assert_eq!(session.logind.paths("Terminate"), [SESSION]);
+    // What holds the idle and the sleep off holds no end off.
+    session.inhibit("de.ts13.atomos.SoundRecorder", "Playing", IDLE | SUSPEND);
+    session.call("Shutdown", Vec::new()).expect("powered off");
+    session.call("Reboot", Vec::new()).expect("restarted");
+    assert_eq!(
+        session.logind.calls("PowerOff"),
+        [vec![Value::Boolean(true)]]
+    );
+    assert_eq!(session.logind.calls("Reboot"), [vec![Value::Boolean(true)]]);
     assert_eq!(opened(&dialog), Vec::<Vec<Value>>::new());
 }
 
@@ -314,13 +318,18 @@ fn a_shell_that_refuses_to_ask_refuses_the_end() {
     let mut session = Session::serving(&Said::desktop());
     let dialog = shell(&session, true);
     session.inhibit("de.ts13.atomos.Files", "Copying 3 files", LOGOUT);
-    assert_eq!(
-        refused(session.call("Reboot", Vec::new())),
-        GENERAL_ERROR.word()
+    let (name, text) = refused_with(session.call("Reboot", Vec::new()));
+    assert_eq!(name, GENERAL_ERROR.word());
+    assert!(
+        text.starts_with(
+            "busy apps hold the restart off (de.ts13.atomos.Files), and the desktop shell did \
+             not ask the person: "
+        ),
+        "{text}"
     );
     session.journal.awaited(
         &SESSION_END_NOT_MADE,
-        "the desktop shell did not ask the person",
+        "and the desktop shell did not ask the person",
     );
     assert_eq!(session.logind.calls("Reboot"), Vec::<Vec<Value>>::new());
     // A dialog that opened after all is told to close.
@@ -328,24 +337,52 @@ fn a_shell_that_refuses_to_ask_refuses_the_end() {
     assert_eq!(dialog.calls("Close"), [Vec::<Value>::new()]);
 }
 
-/// Verifies: R23.15. Technique: state-transition. Oracle: specification.
+/// Verifies: R23.15. Technique: state-transition. Oracle: specification --
+/// logind's own error passed on by its name, so that the shell says why
+/// where the end was asked.
 #[test]
-fn logind_s_refusal_of_an_end_is_the_call_s_answer() {
+fn logind_s_refusal_of_an_end_is_the_call_s_answer_by_logind_s_own_name() {
     let mut session = Session::serving(&Said {
-        refused: vec!["Terminate", "PowerOff"],
+        refused: vec!["Terminate", "PowerOff", "Reboot"],
         ..Said::desktop()
     });
-    assert_eq!(
-        refused(session.call("Logout", vec![2_u32.into()])),
-        GENERAL_ERROR.word()
-    );
-    assert_eq!(
-        refused(session.call("Shutdown", Vec::new())),
-        GENERAL_ERROR.word()
-    );
+    for (member, body) in [
+        ("Logout", vec![Value::Uint32(1)]),
+        ("Shutdown", Vec::new()),
+        ("Reboot", Vec::new()),
+    ] {
+        assert_eq!(
+            refused_with(session.call(member, body)),
+            (
+                "org.freedesktop.DBus.Error.AccessDenied".to_owned(),
+                "refused by the test".to_owned()
+            ),
+            "{member}"
+        );
+    }
     session
         .journal
         .awaited(&SESSION_END_NOT_MADE, "logind refused the power-off");
+    session
+        .journal
+        .awaited(&SESSION_END_NOT_MADE, "logind refused the restart");
+}
+
+/// Verifies: R23.15. Technique: fault-injection. Oracle: specification --
+/// the bus's word for logind is not logind's: passed on, the shell would
+/// read it as said of the session manager.
+#[test]
+fn an_end_logind_did_not_answer_is_refused_with_the_session_manager_s_own_error() {
+    let mut session = Session::serving(&Said {
+        unanswered: vec!["PowerOff"],
+        ..Said::desktop()
+    });
+    let (name, text) = refused_with(session.call("Shutdown", Vec::new()));
+    assert_eq!(name, GENERAL_ERROR.word());
+    assert!(
+        text.starts_with("logind refused the power-off: ") && text.contains("NoReply"),
+        "{text}"
+    );
 }
 
 /// Verifies: R23.15. Technique: state-transition. Oracle: specification.
@@ -657,7 +694,7 @@ fn a_logout_logind_cannot_name_the_person_for_is_refused() {
     });
     assert_eq!(
         refused(session.call("Logout", vec![2_u32.into()])),
-        GENERAL_ERROR.word()
+        "org.freedesktop.DBus.Error.AccessDenied"
     );
     session
         .journal

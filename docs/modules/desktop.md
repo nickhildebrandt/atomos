@@ -445,13 +445,16 @@ opens, and **the browser** it opens in, offline.
   session's end to `shutdown`, suspend to `sleep`, idle to `idle` --, so
   that
   `systemd-inhibit --list` names the app and the machine's sleep and idle
-  honour it. A logout, power-off or restart is asked of the person in the desktop
-  shell's end-session dialog, as gnome-session asks it: always, where the desktop
-  shell's menu asks in gnome-session's `normal` mode, and where an app
-  holds the session's end off, the busy apps listed; a question not
-  answered within a minute and a half is closed and the session goes on,
-  and a dialog listing busy apps is told to stay open a minute longer
-  than that, so that no countdown of its own ends the session.
+  honour it. A logout, power-off or restart with nothing held off comes at
+  once, whoever asks it and in whichever of gnome-session's modes; one that
+  an app's work holds off is asked of the person in the desktop shell's
+  end-session dialog, the busy apps listed (the owner, 2026-12-27 15:26,
+  D-20261227-1526-19, where gnome-session asks in its `normal` mode
+  whatever is held); a question not answered within a minute and a half
+  is closed and the session goes on, and the dialog is told to stay open
+  a minute longer than that, so that no countdown of its own ends the
+  session. An end refused names why: the busy apps, or logind's own error
+  by its name.
   A logout ends the person's graphical session alone, by logind, and what
   they left running from an SSH login runs on; the session manager's end
   lets go of every inhibition it held, and the apps' later ones are held
@@ -604,12 +607,15 @@ the browse's window, and nothing else of multicast DNS.
   person and opens nothing. The stand-in goes when M22.382 lands. Whether
   the bell is heard -- GStreamer's `autoaudiosink` reaching a sound card --
   is not yet measured in QEMU.
-- **The end-session dialog** (the desktop shell's, M22.12): no shell asks the
-  person yet, so a logout, power-off or restart asked while an app holds
-  the session's end off -- a page not saved, a copy running -- is refused,
-  said in the journal, and the session goes on; one asked with nothing
-  held comes at once, and a logout in gnome-session's `force` mode ends
-  the session whatever is held.
+- **The end-session dialog** (the desktop shell's, uiportshell4 on the own
+  UI library): no shell asks the person yet, so a logout, power-off or
+  restart asked while an app holds the session's end off -- a page not
+  saved, a copy running -- is refused naming the apps, said in the
+  journal, and the session goes on; the shell's power menu offers no end
+  then, and says under Restart, Power Off and Log Out which app's work
+  holds it and what to do next. One asked with nothing held comes at
+  once, and a logout in gnome-session's `force` mode ends the session
+  whatever is held.
 - **logind's half of the inhibitions** (decision 0209; 01-authority): on
   today's image an app's inhibition holds nothing at logind until atomos's
   authority answers for polkit. logind asks polkit before it hands a
