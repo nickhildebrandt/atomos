@@ -498,6 +498,23 @@ fn each_input_is_found_at_its_own_place() {
             .iter()
             .all(|(name, _)| name != "PKG_CONFIG_PATH")
     );
+    // The line's util-linux names its two, each found at its own place
+    // in the order it names them.
+    let util_linux = (atomos_base_line::recipes().expect("the line's recipes"))
+        .into_iter()
+        .find(|recipe| recipe.name.as_str() == "util-linux")
+        .expect("util-linux");
+    let linked = plan(&util_linux, &BASE);
+    assert!(
+        linked.environment.contains(&(
+            "PKG_CONFIG_LIBDIR".to_owned(),
+            "/inputs/ncurses/usr/lib/pkgconfig:/inputs/ncurses/usr/share/pkgconfig:\
+             /inputs/libcap-ng/usr/lib/pkgconfig:/inputs/libcap-ng/usr/share/pkgconfig"
+                .to_owned()
+        )),
+        "{:?}",
+        linked.environment
+    );
     // Without inputs: no directory at all, the environment's none; with
     // them, the declared inputs' places alone.
     for recipe in atomos_base_line::recipes().expect("the line's recipes") {

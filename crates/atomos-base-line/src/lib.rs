@@ -144,8 +144,8 @@ const RECIPES: [(&str, &str); 40] = [
     ),
     ("systemd", include_str!("../data/recipes/systemd.yaml")),
     (
-        "util-linux-libraries",
-        include_str!("../data/recipes/util-linux-libraries.yaml"),
+        "util-linux",
+        include_str!("../data/recipes/util-linux.yaml"),
     ),
     (
         "vulkan-headers",
