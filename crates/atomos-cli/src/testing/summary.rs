@@ -4,7 +4,7 @@
 //! and each that did not hold, was not asked, is about what is not built,
 //! or was not judged, with the declaration it came from.
 
-use atomos_output::Summary;
+use atomos_output::{Concluded, Outcome, Summary};
 
 use super::report::{Answer, Claim};
 
@@ -15,11 +15,7 @@ pub(super) fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summa
     let count = |kind: fn(&Answer) -> bool| claims.iter().filter(|c| kind(&c.answer)).count();
     let failed = count(|answer| matches!(answer, Answer::Failed(_)));
     let unjudged = count(|answer| matches!(answer, Answer::Unjudged(_)));
-    let mut summary = Summary::new(if failed == 0 && unjudged == 0 {
-        "Test passed"
-    } else {
-        "Test FAILED"
-    });
+    let mut summary = Summary::new(Concluded::of(failed + unjudged > 0).title("Test"));
     summary.row(["Image", display]);
     summary.row([
         "Asked",
@@ -30,19 +26,19 @@ pub(super) fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summa
     ]);
     summary.row(["Claims", &claims.len().to_string()]);
     summary.row([
-        "Held",
-        &count(|answer| matches!(answer, Answer::Held)).to_string(),
+        Outcome::Held.heading(),
+        count(|answer| matches!(answer, Answer::Held)).to_string(),
     ]);
-    summary.row(["Failed", &failed.to_string()]);
+    summary.row([Outcome::Failed.heading(), failed.to_string()]);
     let unasked = count(|answer| matches!(answer, Answer::Unasked(_)));
     let unbuilt = count(|answer| matches!(answer, Answer::Unbuilt(_)));
-    summary.row(["Not asked", &unasked.to_string()]);
-    summary.row(["Not built", &unbuilt.to_string()]);
+    summary.row([Outcome::NotAsked.heading(), unasked.to_string()]);
+    summary.row([Outcome::NotBuilt.heading(), unbuilt.to_string()]);
     // Every claim a run makes it judges: a row for what it did not judge
     // only where there is one, an attack not made after one whose units
     // outlived their kill (decision 0152).
     if unjudged > 0 {
-        summary.row(["Not judged", &unjudged.to_string()]);
+        summary.row([Outcome::NotJudged.heading(), unjudged.to_string()]);
     }
     let listed = |summary: &mut Summary, which: fn(&Answer) -> Option<&str>| {
         for claim in claims {
@@ -52,28 +48,28 @@ pub(super) fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summa
         }
     };
     if failed > 0 {
-        summary.section("Failed");
+        summary.section(Outcome::Failed.heading());
         listed(&mut summary, |answer| match answer {
             Answer::Failed(why) => Some(why),
             _ => None,
         });
     }
     if unasked > 0 {
-        summary.section("Not asked");
+        summary.section(Outcome::NotAsked.heading());
         listed(&mut summary, |answer| match answer {
             Answer::Unasked(why) => Some(why),
             _ => None,
         });
     }
     if unbuilt > 0 {
-        summary.section("Not built");
+        summary.section(Outcome::NotBuilt.heading());
         listed(&mut summary, |answer| match answer {
             Answer::Unbuilt(why) => Some(why),
             _ => None,
         });
     }
     if unjudged > 0 {
-        summary.section("Not judged");
+        summary.section(Outcome::NotJudged.heading());
         listed(&mut summary, |answer| match answer {
             Answer::Unjudged(why) => Some(why),
             _ => None,

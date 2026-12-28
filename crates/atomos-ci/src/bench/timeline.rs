@@ -24,8 +24,8 @@ pub struct Timed {
     pub phase: String,
     /// The module that does it, for a step of a build's plan.
     pub module: Option<String>,
-    /// How it ended: `ran`, `cached` or `failed`; nothing for a route or a
-    /// span.
+    /// How it ended: `ran`, `cached`, `unanswered` or `failed`; nothing for
+    /// a route or a span.
     pub outcome: Option<String>,
     /// When it began, in seconds since the command began.
     pub began: f64,

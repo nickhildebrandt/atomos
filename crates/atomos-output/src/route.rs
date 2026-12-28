@@ -21,10 +21,11 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::Output;
 use crate::board::{Board, Id, Line};
 use crate::look::{self, CHECK, Look};
-use crate::timeline::{self, Timed};
+use crate::outcome::StepOutcome;
+use crate::timeline::Timed;
+use crate::{Ended, Output};
 
 /// A route, from the first step to the last.
 pub struct Route {
@@ -88,22 +89,27 @@ enum Phase {
         /// What it is doing now, under it: there once anything is logged.
         doing: Option<Id>,
     },
+    /// It ended other than by failing: done, cached or unanswered.
     Done {
         took: Duration,
-        cached: bool,
+        how: Ended,
     },
     Failed {
         took: Duration,
     },
 }
 
-/// How a step ended, besides failing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ended {
-    /// It did its work.
-    Done,
-    /// Its result was kept from an earlier run.
-    Cached,
+impl Phase {
+    /// How the step ended, as its line and the timeline say it alike: read
+    /// from the phase itself, so that the two never disagree; none for a
+    /// step that has not ended.
+    fn outcome(&self) -> Option<StepOutcome> {
+        match self {
+            Self::Done { how, .. } => Some(StepOutcome::from(*how)),
+            Self::Failed { .. } => Some(StepOutcome::Failed),
+            Self::Waiting | Self::Running { .. } => None,
+        }
+    }
 }
 
 /// A step of a route that ended, as its line says it: what
@@ -125,14 +131,11 @@ pub struct Timing {
 }
 
 impl Timing {
-    /// How it ended, in the timeline's word: `ran`, or `cached`.
+    /// How it ended, in the timeline's and the build record's word:
+    /// `ran`, `cached` or `unanswered` ([`StepOutcome::word`]).
     #[must_use]
     pub fn outcome(&self) -> &'static str {
-        match self.how {
-            Ended::Done => timeline::Outcome::Ran,
-            Ended::Cached => timeline::Outcome::Cached,
-        }
-        .word()
+        StepOutcome::from(self.how).word()
     }
 }
 
@@ -295,13 +298,7 @@ impl Route {
 
     /// A step ended.
     pub fn end(&self, index: usize, how: Ended) {
-        self.ended(index, |took| match how {
-            Ended::Done => Phase::Done {
-                took,
-                cached: false,
-            },
-            Ended::Cached => Phase::Done { took, cached: true },
-        });
+        self.ended(index, |took| Phase::Done { took, how });
     }
 
     /// A step failed: said in its place, and the route stops there. What
@@ -325,12 +322,8 @@ impl Route {
             _ => (None, Duration::ZERO),
         };
         step.phase = phase(took);
-        if let (Some(track), Some(since)) = (self.shared.track, since) {
-            let outcome = match step.phase {
-                Phase::Done { cached: true, .. } => timeline::Outcome::Cached,
-                Phase::Failed { .. } => timeline::Outcome::Failed,
-                _ => timeline::Outcome::Ran,
-            };
+        let outcome = step.phase.outcome();
+        if let (Some(track), Some(since), Some(outcome)) = (self.shared.track, since, outcome) {
             let (name, timed) = (step.given.as_str(), step.timed);
             self.output.timed(|timeline| {
                 timeline.step(
@@ -341,7 +334,7 @@ impl Route {
                 )
             });
         }
-        let failed = matches!(step.phase, Phase::Failed { .. });
+        let failed = outcome == Some(StepOutcome::Failed);
         state.running.retain(|running| *running != index);
         let (look, width) = (self.output.look(), self.output.width());
         if state.planned {
@@ -370,6 +363,29 @@ impl Route {
             Ok(_) => self.end(index, Ended::Done),
             Err(_) => self.fail(index),
         }
+        result
+    }
+
+    /// Run a step that asks another -- a resolver, a server, a feed -- for
+    /// what the command can go on without: begin it, ask, and end it done,
+    /// or [`Ended::Unanswered`] where nothing usable came back. Never a
+    /// failure: the command goes on, and its answer says what it lacks.
+    /// A step whose answer the command needs is [`Route::run`]'s.
+    ///
+    /// # Errors
+    ///
+    /// What the step returned, for the command to say in its answer.
+    pub fn ask<T, E>(&self, index: usize, step: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+        self.begin(index);
+        let result = step();
+        self.end(
+            index,
+            if result.is_ok() {
+                Ended::Done
+            } else {
+                Ended::Unanswered
+            },
+        );
         result
     }
 
@@ -422,12 +438,12 @@ impl Route {
             .iter()
             .enumerate()
             .filter_map(|(at, step)| match step.phase {
-                Phase::Done { took, cached } => Some(Timing {
+                Phase::Done { took, how } => Some(Timing {
                     at,
                     name: step.given.clone(),
                     timed: step.timed,
                     took,
-                    how: if cached { Ended::Cached } else { Ended::Done },
+                    how,
                 }),
                 Phase::Waiting | Phase::Running { .. } | Phase::Failed { .. } => None,
             })
@@ -463,6 +479,12 @@ impl Drop for Route {
     }
 }
 
+/// What the end of a step's line says of an ending that took `took`:
+/// `failed after 18.2 s`, `no answer after 8.1 s`.
+fn after(ending: StepOutcome, took: Duration) -> String {
+    format!("{ending} after {}", look::duration(took))
+}
+
 /// The line of a step that ended.
 fn line(look: Look, state: &State, index: usize, width: usize) -> String {
     let total = state.planned.then_some(state.steps.len());
@@ -471,9 +493,12 @@ fn line(look: Look, state: &State, index: usize, width: usize) -> String {
     };
     let place = look.place(index, total);
     match &step.phase {
-        Phase::Done { took, cached } => {
-            let right = if *cached {
-                look.dim("cached")
+        Phase::Done {
+            took,
+            how: how @ (Ended::Done | Ended::Cached),
+        } => {
+            let right = if *how == Ended::Cached {
+                look.dim(&StepOutcome::Cached.to_string())
             } else {
                 look.dim(&look::duration(*took))
             };
@@ -483,9 +508,19 @@ fn line(look: Look, state: &State, index: usize, width: usize) -> String {
                 width,
             )
         }
+        // No check mark, and not the colour of a failure: the command
+        // goes on, and its answer says what the step did not bring.
+        Phase::Done {
+            took,
+            how: Ended::Unanswered,
+        } => look::spread(
+            &format!("   {place} {}", step.name),
+            &look.warn(&after(StepOutcome::Unanswered, *took)),
+            width,
+        ),
         Phase::Failed { took } => look::spread(
             &format!("   {place} {}", step.name),
-            &look.bad(&format!("failed after {}", look::duration(*took))),
+            &look.bad(&after(StepOutcome::Failed, *took)),
             width,
         ),
         Phase::Waiting | Phase::Running { .. } => format!("   {place} {}", step.name),
@@ -494,12 +529,14 @@ fn line(look: Look, state: &State, index: usize, width: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
 
     use tracing::Level;
 
     use super::{Ended, Phase, Timing};
     use crate::board::Line;
     use crate::board::tests::screen;
+    use crate::outcome::StepOutcome;
     use crate::{Kept, Output, Sink, Timed};
 
     #[test]
@@ -553,6 +590,121 @@ mod tests {
             );
             assert!(*took <= state.started.elapsed());
         }
+    }
+
+    /// Requirement: a step's outcome, which its line and the timeline say
+    /// alike, is read from its phase alone: done, cached and unanswered
+    /// from how it ended, failed from its failure, none before it ended
+    /// (the review of outcomewords, finding 7). Technique: exhaustive over
+    /// the phases. Oracle: `StepOutcome`'s definitions.
+    #[test]
+    fn a_step_s_outcome_is_its_phase_s() {
+        let took = Duration::ZERO;
+        assert_eq!(
+            [Ended::Done, Ended::Cached, Ended::Unanswered]
+                .map(|how| Phase::Done { took, how }.outcome()),
+            [
+                Some(StepOutcome::Done),
+                Some(StepOutcome::Cached),
+                Some(StepOutcome::Unanswered)
+            ]
+        );
+        assert_eq!(Phase::Failed { took }.outcome(), Some(StepOutcome::Failed));
+        assert_eq!(Phase::Waiting.outcome(), None);
+        let running = Phase::Running {
+            since: Instant::now(),
+            bar: None,
+            doing: None,
+        };
+        assert_eq!(running.outcome(), None);
+    }
+
+    /// Requirement: a step that asked and got nothing it could use ends
+    /// `no answer after` its time, with no check mark and not in the colour
+    /// of a failure, the command going on -- in a pipe and on a terminal
+    /// that takes colour; one that answered ends done; the timeline's and
+    /// the build record's word is `unanswered` (clarity round 6, O12).
+    /// Technique: example, each way a step is asked, in a pipe with
+    /// colour and without, and drawn on a terminal. Oracle: the
+    /// vocabulary's definitions (`StepOutcome`).
+    #[test]
+    fn a_step_that_got_no_answer_says_so_and_the_route_goes_on() {
+        for colour in [false, true] {
+            let kept = Kept::new();
+            let output = Output::with(false, false, colour, &Sink::Kept(kept.clone()));
+            let route = output.route("Ask why c2.example.net is refused");
+            let machine = route.add("Ask gw01's resolver, at 192.168.10.1");
+            let upstream = route.add("Ask a resolver gw01 asks upstream: 9.9.9.9");
+            route.plan();
+            let silent: Result<(), &str> = route.ask(machine, || Err("nothing arrived within 2s"));
+            assert_eq!(silent, Err("nothing arrived within 2s"));
+            assert_eq!(route.ask(upstream, || Ok::<_, ()>(7)), Ok(7));
+            let said = kept.status();
+            let lines: Vec<&str> = said.lines().collect();
+            let look = crate::Look::new(colour);
+            assert!(
+                lines[1].starts_with(&format!("   {} Ask gw01's resolver", look.dim("[1/2]"))),
+                "{said}"
+            );
+            let end = look.warn("no answer after 0.0 s");
+            assert!(lines[1].ends_with(&end), "{said}");
+            assert!(!lines[1].contains("failed"), "{said}");
+            assert!(
+                lines[2].starts_with(&format!(" {} ", look.good("\u{2713}"))),
+                "{said}"
+            );
+            let finished = route.timings();
+            assert_eq!(
+                finished
+                    .iter()
+                    .map(|done| (done.at, done.how, done.outcome()))
+                    .collect::<Vec<_>>(),
+                [
+                    (machine, Ended::Unanswered, "unanswered"),
+                    (upstream, Ended::Done, "ran")
+                ]
+            );
+        }
+        // Drawn on a terminal, the step's line on the screen says it the
+        // same way, in the colour of a warning, and the next step ends done.
+        let kept = Kept::new();
+        let output = Output::with(false, true, true, &Sink::Kept(kept.clone()));
+        let route = output.route("Ask why c2.example.net is refused");
+        let machine = route.add("Ask gw01's resolver, at 192.168.10.1");
+        let upstream = route.add("Ask a resolver gw01 asks upstream: 9.9.9.9");
+        route.plan();
+        assert!(
+            route
+                .ask(machine, || Err::<(), _>("nothing arrived"))
+                .is_err()
+        );
+        assert_eq!(route.ask(upstream, || Ok::<_, ()>(7)), Ok(7));
+        let drawn = kept.status.bytes();
+        let screen = crate::board::tests::screen(&drawn);
+        let asked = screen
+            .iter()
+            .find(|line| line.contains("Ask gw01's resolver"))
+            .expect("its line");
+        assert!(
+            asked.trim_end().ends_with("no answer after 0.0 s"),
+            "{screen:?}"
+        );
+        assert!(
+            !screen.iter().any(|line| line.contains("failed")),
+            "{screen:?}"
+        );
+        assert!(
+            screen
+                .iter()
+                .any(|line| line.contains("\u{2713}") && line.contains("asks upstream")),
+            "{screen:?}"
+        );
+        let text = String::from_utf8_lossy(&drawn);
+        let look = crate::Look::new(true);
+        assert!(
+            text.contains(&look.warn("no answer after 0.0 s")),
+            "{text:?}"
+        );
     }
 
     #[test]

@@ -19,17 +19,17 @@ A system unit ended in failure, and its service manager does not start it again.
 
 No threshold, because systemd says each unit's state itself, in its own words.
 
-| State | Verdict |
-| --- | --- |
-| `active` | fine |
-| `reloading` | fine |
-| `inactive` | fine |
-| `activating` | fine |
-| `deactivating` | fine |
-| `maintenance` | fine |
-| `refreshing` | fine |
-| `failed` | fault |
-| any other | unknown |
+| systemd says | What it means | Verdict |
+| --- | --- | --- |
+| `active` | running: started, bound or plugged in, as the unit's kind has it | fine |
+| `reloading` | running, and reloading its configuration | fine |
+| `inactive` | stopped: not started, unbound or unplugged, as the unit's kind has it | fine |
+| `activating` | being started | fine |
+| `deactivating` | being stopped | fine |
+| `maintenance` | stopped while a maintenance operation is in progress | fine |
+| `refreshing` | running, while a new mount is activated in its namespace | fine |
+| `failed` | stopped with an error: its process exited with an error code or crashed, an operation timed out, or it was restarted too often | fault |
+| any other | a word atomos does not know | unknown |
 
 ## What to do
 
