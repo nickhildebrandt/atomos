@@ -112,6 +112,13 @@ no product kernel. Lockdown forced to integrity refuses every module
 without a signature the kernel trusts, so a certificate added after the
 build would be a second build (D-20261224-0010).
 
+The line's run hands the build both files it lays -- the certificate and
+the configuration the recipe pins -- beside its releases, each named by
+its SHA-256 (`atomos_recipe_runner::handed`), and the runner holds each
+to that digest before it writes it where the plan says: the
+configuration's digest is the plan's, the certificate's the key's, so the
+file a kernel was built with is the one its key names.
+
 **The tests' modules come from the same tree.** vkms, the gadget
 framework with its UVC function and dummy_hcd are built as modules of the
 one configuration (roadmap M24.16, the coordinator's ruling of
