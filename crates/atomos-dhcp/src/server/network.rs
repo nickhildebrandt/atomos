@@ -8,8 +8,9 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_hardware_address::HardwareAddress;
+
 use crate::dnr;
-use crate::message::HardwareAddress;
 use crate::name::DomainName;
 use crate::option;
 

@@ -13,13 +13,14 @@
 use std::net::Ipv4Addr;
 
 use atomos_config::expectations::traffic::{
-    Answered, CLAIM, Card, Clear, Declared, Error, NamesAsked, Sent, Speaks, Taken, Verdict,
-    answered, classified, declared_in, findings, read, sent, taken,
+    Answered, CLAIM, Clear, Declared, Error, NamesAsked, Sent, Speaks, Taken, Verdict, answered,
+    classified, declared_in, findings, read, sent, taken,
 };
 use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, wire};
 use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_dns::message::{Data, Flag, Flags, Message, Question, Record};
 use atomos_dns::name::Name;
+use atomos_hardware_address::{HardwareAddress, Unread};
 use atomos_packet::capture;
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -216,7 +217,7 @@ fn found_as(frames: &[Vec<u8>], declared: &Declared) -> Vec<String> {
     let mut captured = read(&capture(&all[..1])).expect("read");
     // Read card by card as a run reads its cards, and joined.
     captured.extend(read(&capture(&all[1..])).expect("read"));
-    findings(&captured, &[Card(MACHINE)], declared)
+    findings(&captured, &[HardwareAddress(MACHINE)], declared)
 }
 
 /// The same, of a router asking names over TLS.
@@ -460,8 +461,14 @@ fn a_capture_that_is_not_pcap_s_is_refused_by_what_it_is() {
     let little = read(&capture(&frames)).expect("pcap's");
     let big = read(&capture_big_endian(&frames)).expect("pcap's, big-endian");
     let unknown = ["ICMP type 8 to 203.0.113.80, which no row names"];
-    assert_eq!(findings(&little, &[Card(MACHINE)], &declared), unknown);
-    assert_eq!(findings(&big, &[Card(MACHINE)], &declared), unknown);
+    assert_eq!(
+        findings(&little, &[HardwareAddress(MACHINE)], &declared),
+        unknown
+    );
+    assert_eq!(
+        findings(&big, &[HardwareAddress(MACHINE)], &declared),
+        unknown
+    );
     // A frame of IPv4's EtherType too short for its packet's header, and
     // one whose IP header is not version 4's, hold no packet: a finding,
     // never a frame passed over. One too short for Ethernet's own header
@@ -481,7 +488,7 @@ fn a_capture_that_is_not_pcap_s_is_refused_by_what_it_is() {
     ];
     let nothing = read(&capture(&unread)).expect("pcap's");
     assert_eq!(
-        classified(&nothing, &[Card(MACHINE)], &declared),
+        classified(&nothing, &[HardwareAddress(MACHINE)], &declared),
         [Verdict::Finding(
             "a frame of EtherType 0x0800 that holds no packet the classification reads".to_owned()
         )]
@@ -489,14 +496,7 @@ fn a_capture_that_is_not_pcap_s_is_refused_by_what_it_is() {
     let mut cut = capture(&frames);
     cut.truncate(cut.len() - 1);
     let cut = read(&cut).expect("pcap's, its last record cut short");
-    assert_eq!(findings(&cut, &[Card(MACHINE)], &declared), NONE);
-    assert_eq!("52:54:00:a0:00:00".parse::<Card>(), Ok(Card(MACHINE)));
-    for wrong in ["52:54:00:a0:00", "52:54:00:a0:00:0g", "525:4:00:a0:00:00"] {
-        assert_eq!(
-            wrong.parse::<Card>(),
-            Err(Error::Hardware(wrong.to_owned()))
-        );
-    }
+    assert_eq!(findings(&cut, &[HardwareAddress(MACHINE)], &declared), NONE);
 }
 
 #[test]
@@ -805,7 +805,7 @@ fn a_resolver_of_the_project_is_asked_in_the_clear_alone_and_as_its_debt() {
         all.extend(frames);
         let verdicts = classified(
             &read(&capture(&all)).expect("read"),
-            &[Card(MACHINE)],
+            &[HardwareAddress(MACHINE)],
             declared,
         );
         verdicts
@@ -880,7 +880,7 @@ fn a_resolver_of_the_project_is_asked_in_the_clear_alone_and_as_its_debt() {
     assert!(
         classified(
             &read(&capture(&all)).expect("read"),
-            &[Card(MACHINE)],
+            &[HardwareAddress(MACHINE)],
             &declared_router(NamesAsked::OfTheNetwork),
         )
         .contains(&Verdict::Clear(Clear::DnsProject))
@@ -924,7 +924,7 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_router_for_its_zones_
         ));
         classified(
             &read(&capture(&all)).expect("read"),
-            &[Card(MACHINE)],
+            &[HardwareAddress(MACHINE)],
             &declared_router(NamesAsked::OverTls),
         )
         .into_iter()
@@ -1236,7 +1236,7 @@ fn the_layer_2_update_is_the_exact_frame_an_access_point_sends_and_no_other() {
     let judged = |frame: Vec<u8>| {
         classified(
             &read(&capture(&[frame])).expect("read"),
-            &[Card(MACHINE)],
+            &[HardwareAddress(MACHINE)],
             &declared_router(NamesAsked::OverTls),
         )
     };
@@ -1538,7 +1538,7 @@ fn multicast_dns_by_unicast_goes_from_its_port_to_a_peer_on_a_link_the_machine_p
                     frame(MACHINE, Protocol::Udp, ((OFFICE, 5353), to), false, said),
                 ]))
                 .expect("read"),
-                &[Card(MACHINE)],
+                &[HardwareAddress(MACHINE)],
                 &declared,
             )
         };
@@ -1674,7 +1674,7 @@ fn a_message_the_capture_cut_is_judged_as_far_as_it_was_kept() {
         frames.push(sent);
         findings(
             &read(&capture_kept(&frames, kept)).expect("read"),
-            &[Card(MACHINE)],
+            &[HardwareAddress(MACHINE)],
             &declared_router(NamesAsked::OverTls),
         )
     };
@@ -2126,7 +2126,7 @@ fn every_row_is_the_verdict_of_a_frame_and_each_verdict_is_said_as_its_row() {
     frames.extend(of_every_row());
     let verdicts = classified(
         &read(&capture(&frames)).expect("read"),
-        &[Card(MACHINE)],
+        &[HardwareAddress(MACHINE)],
         &declared_router(NamesAsked::OfTheNetwork),
     );
     let mut cleared: Vec<Clear> = verdicts
@@ -2429,11 +2429,28 @@ fn a_run_s_captures_are_answered_against_the_claim_the_image_carries() {
             .findings,
         [silent(other_card)]
     );
-    // A card or a capture unread names the card.
-    for (card, capture) in [("52:54:00", held.clone()), (card, b"short".to_vec())] {
+    // A card or a capture unread names the card, and says why: the card's
+    // address at its character, by the one reader of them.
+    for (card, capture, why) in [
+        ("52:54:00", held.clone(), Error::Hardware(Unread::Length(8))),
+        (
+            "52:54:00:a0:00:0g",
+            held.clone(),
+            Error::Hardware(Unread::Character {
+                at: 17,
+                found: 'g',
+                expected: "a hexadecimal digit",
+            }),
+        ),
+        (
+            card,
+            b"short".to_vec(),
+            Error::Capture(capture::Error::Short),
+        ),
+    ] {
         let refused = answered(&[(card, capture)], &claims);
         assert!(
-            matches!(&refused, Err(Error::Of { card: named, .. }) if named == card),
+            matches!(&refused, Err(Error::Of { card: named, why: cause }) if named == card && **cause == why),
             "{refused:?}"
         );
     }
@@ -2585,7 +2602,7 @@ fn a_port_took_a_connection_where_the_machine_answered_the_prober_from_its_own_a
         .collect();
     let read = read(&capture(&frames)).expect("pcap");
     assert_eq!(
-        taken(&read, Card(MACHINE), Card(CLIENT)),
+        taken(&read, HardwareAddress(MACHINE), HardwareAddress(CLIENT)),
         [
             Taken {
                 at_byte: at[2],
@@ -2605,7 +2622,10 @@ fn a_port_took_a_connection_where_the_machine_answered_the_prober_from_its_own_a
         ]
     );
     // Seen from another card, the same frames took nothing of its.
-    assert_eq!(taken(&read, Card(OTHER), Card(CLIENT)), []);
+    assert_eq!(
+        taken(&read, HardwareAddress(OTHER), HardwareAddress(CLIENT)),
+        []
+    );
 }
 
 /// A name of up to three labels of any bytes, and below them `local.` or,
@@ -2722,7 +2742,7 @@ proptest! {
                 ),
             ]))
             .expect("read"),
-            &[Card(MACHINE)],
+            &[HardwareAddress(MACHINE)],
             &declared_router(NamesAsked::OverTls),
         );
         prop_assert_eq!(verdicts.len(), 2, "{:?}", verdicts);
@@ -2871,7 +2891,7 @@ fn what_a_card_sent_is_each_kind_of_packet_once_in_the_order_it_first_sent_it() 
         ports: Some((Protocol::Udp, 41000, 123)),
     };
     assert_eq!(
-        sent(&captured, Card(MACHINE)),
+        sent(&captured, HardwareAddress(MACHINE)),
         [
             Sent {
                 to: Ipv4Addr::from(LAPTOP),
@@ -2891,7 +2911,7 @@ fn what_a_card_sent_is_each_kind_of_packet_once_in_the_order_it_first_sent_it() 
         ]
     );
     assert_eq!(
-        sent(&captured, Card(CLIENT)),
+        sent(&captured, HardwareAddress(CLIENT)),
         [Sent {
             to: Ipv4Addr::from(OFFICE),
             ports: Some((Protocol::Tcp, 22, 40000)),
@@ -2899,7 +2919,7 @@ fn what_a_card_sent_is_each_kind_of_packet_once_in_the_order_it_first_sent_it() 
     );
     // A card that sent only ARP sent no packet.
     let only_arp = read(&capture(&[arp(CLIENT, LAPTOP)])).expect("read");
-    assert_eq!(sent(&only_arp, Card(CLIENT)), Vec::<Sent>::new());
+    assert_eq!(sent(&only_arp, HardwareAddress(CLIENT)), Vec::<Sent>::new());
 }
 
 #[test]
@@ -2927,7 +2947,7 @@ fn a_packet_whose_transport_cannot_be_read_is_counted_by_its_header() {
     // Read after what was read whole, once, and nothing of the two whose
     // header is no IPv4 one.
     assert_eq!(
-        sent(&captured, Card(MACHINE)),
+        sent(&captured, HardwareAddress(MACHINE)),
         [
             Sent {
                 to: Ipv4Addr::from(WORLD),
@@ -2937,11 +2957,11 @@ fn a_packet_whose_transport_cannot_be_read_is_counted_by_its_header() {
         ]
     );
     // Another card's alone.
-    assert_eq!(sent(&captured, Card(CLIENT)), Vec::<Sent>::new());
+    assert_eq!(sent(&captured, HardwareAddress(CLIENT)), Vec::<Sent>::new());
     // In a session too, and read card by card and joined, as a run reads a
     // machine's cards.
     let in_session = in_a_session(&cut_short());
     let mut joined = read(&capture(&[arp(MACHINE, OFFICE)])).expect("read");
     joined.extend(read(&capture(&[in_session])).expect("read"));
-    assert_eq!(sent(&joined, Card(MACHINE)), [unread]);
+    assert_eq!(sent(&joined, HardwareAddress(MACHINE)), [unread]);
 }

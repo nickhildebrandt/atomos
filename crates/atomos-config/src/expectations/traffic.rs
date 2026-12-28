@@ -41,6 +41,7 @@ use std::fmt::Write as _;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use atomos_dns::name::Name;
+use atomos_hardware_address::HardwareAddress;
 use atomos_mdns::link::{Datagram, Link, Way};
 use atomos_packet::frame::{self, Network};
 use atomos_packet::{capture, ethernet, ipv4, ipv6, tcp, udp};
@@ -666,34 +667,6 @@ fn listed(items: impl Iterator<Item = String>) -> String {
     }
 }
 
-/// A card's hardware address, as QEMU and the plan write one:
-/// `52:54:00:a0:00:00`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Card(pub [u8; 6]);
-
-impl std::str::FromStr for Card {
-    type Err = Error;
-
-    /// Six hexadecimal pairs, colons between them.
-    fn from_str(written: &str) -> Result<Self, Self::Err> {
-        let octets: Vec<u8> = written
-            .split(':')
-            .map(|pair| {
-                if pair.len() == 2 {
-                    u8::from_str_radix(pair, 16).ok()
-                } else {
-                    None
-                }
-            })
-            .collect::<Option<_>>()
-            .ok_or_else(|| Error::Hardware(written.to_owned()))?;
-        octets
-            .try_into()
-            .map(Self)
-            .map_err(|_| Error::Hardware(written.to_owned()))
-    }
-}
-
 /// What reading a capture, or the claim's line, can fail with.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -703,9 +676,9 @@ pub enum Error {
     /// A link type other than Ethernet's.
     #[error("a capture of something other than Ethernet")]
     NotEthernet,
-    /// A hardware address that is not six hexadecimal pairs.
-    #[error("{0:?} is no hardware address")]
-    Hardware(String),
+    /// A card's hardware address unread, said at its character.
+    #[error(transparent)]
+    Hardware(atomos_hardware_address::Unread),
     /// The claim's line, unread.
     #[error("the claim's declaration: {0}")]
     Declared(String),
@@ -753,7 +726,7 @@ pub fn answered(cards: &[(&str, Vec<u8>)], claims: &str) -> Result<Answered, Err
             card: (*card).to_owned(),
             why: Box::new(why),
         };
-        let address = card.parse::<Card>().map_err(of)?;
+        let address = HardwareAddress::read(card).map_err(|error| of(Error::Hardware(error)))?;
         let read = read(capture).map_err(of)?;
         // The machine joins every network a wire carries and speaks there:
         // NetworkManager announces every IPv4 address it sets (RFC 5227,
@@ -763,7 +736,7 @@ pub fn answered(cards: &[(&str, Vec<u8>)], claims: &str) -> Result<Answered, Err
         if !read
             .frames
             .iter()
-            .any(|frame| Card(frame.from_card) == address)
+            .any(|frame| HardwareAddress(frame.from_card) == address)
         {
             silent.push(Verdict::Finding(format!(
                 "the card {card} said nothing on its wire: none of the machine's frames \
@@ -1195,7 +1168,11 @@ pub struct Taken {
 /// datagram was the first of the two ports': what the machine asks of its
 /// own accord -- an address, the time -- and is answered is none.
 #[must_use]
-pub fn taken(capture: &Capture, Card(card): Card, Card(prober): Card) -> Vec<Taken> {
+pub fn taken(
+    capture: &Capture,
+    HardwareAddress(card): HardwareAddress,
+    HardwareAddress(prober): HardwareAddress,
+) -> Vec<Taken> {
     let own: Vec<Ipv4Addr> = capture
         .claimed
         .iter()
@@ -1295,7 +1272,7 @@ pub struct Sent {
 /// read. Where a machine's own card sent, whatever it said there: what a
 /// test holds a network to that may carry the test's own and nothing else.
 #[must_use]
-pub fn sent(capture: &Capture, Card(card): Card) -> Vec<Sent> {
+pub fn sent(capture: &Capture, HardwareAddress(card): HardwareAddress) -> Vec<Sent> {
     let read = capture
         .frames
         .iter()
@@ -1423,7 +1400,11 @@ struct Conversation {
 /// every frame of every card of its, `machine` their hardware addresses --
 /// against what `declared` says of it: a line each, the same said once.
 #[must_use]
-pub fn findings(capture: &Capture, machine: &[Card], declared: &Declared) -> Vec<String> {
+pub fn findings(
+    capture: &Capture,
+    machine: &[HardwareAddress],
+    declared: &Declared,
+) -> Vec<String> {
     classified(capture, machine, declared)
         .iter()
         .filter_map(Verdict::finding)
@@ -1433,11 +1414,11 @@ pub fn findings(capture: &Capture, machine: &[Card], declared: &Declared) -> Vec
 
 /// The machine's own addresses in `capture`, each once: what its cards,
 /// `machine`, say they have to ARP, and their source in a PPPoE session.
-fn own_addresses(capture: &Capture, machine: &[Card]) -> Vec<Ipv4Addr> {
+fn own_addresses(capture: &Capture, machine: &[HardwareAddress]) -> Vec<Ipv4Addr> {
     let mut own: Vec<Ipv4Addr> = capture
         .claimed
         .iter()
-        .filter(|(card, _)| machine.contains(&Card(*card)))
+        .filter(|(card, _)| machine.contains(&HardwareAddress(*card)))
         .map(|(_, address)| *address)
         .chain(
             capture
@@ -1445,7 +1426,8 @@ fn own_addresses(capture: &Capture, machine: &[Card]) -> Vec<Ipv4Addr> {
                 .iter()
                 .filter_map(|frame| match &frame.carries {
                     Carries::Ip(packet)
-                        if packet.in_session && machine.contains(&Card(frame.from_card)) =>
+                        if packet.in_session
+                            && machine.contains(&HardwareAddress(frame.from_card)) =>
                     {
                         Some(packet.source)
                     }
@@ -1468,15 +1450,19 @@ fn own_addresses(capture: &Capture, machine: &[Card]) -> Vec<Ipv4Addr> {
 /// the client's port or with the client's echo identifier. Of IPv6, which
 /// the machine forwards none of, every frame of its cards is its own.
 #[must_use]
-pub fn classified(capture: &Capture, machine: &[Card], declared: &Declared) -> Vec<Verdict> {
-    let ours = |frame: &Frame| machine.contains(&Card(frame.from_card));
+pub fn classified(
+    capture: &Capture,
+    machine: &[HardwareAddress],
+    declared: &Declared,
+) -> Vec<Verdict> {
+    let ours = |frame: &Frame| machine.contains(&HardwareAddress(frame.from_card));
     let own = own_addresses(capture, machine);
     // The resolvers the networks the machine joins named to it: by another
     // card than its own, which names none to itself.
     let named: Vec<Ipv4Addr> = capture
         .named
         .iter()
-        .filter(|(card, _)| !machine.contains(&Card(*card)))
+        .filter(|(card, _)| !machine.contains(&HardwareAddress(*card)))
         .map(|(_, address)| *address)
         .collect();
     let mut out: Vec<Verdict> = Vec::new();

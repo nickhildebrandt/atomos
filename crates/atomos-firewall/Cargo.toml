@@ -25,6 +25,9 @@ name = "owner"
 # The call a caller makes and the refusals it is answered with (§5d
 # rule 4).
 atomos-firewall-interface = { workspace = true }
+# A set's hardware address, read by the one reader of a hardware address
+# (roadmap M3.339): a leaf.
+atomos-hardware-address = { workspace = true }
 # nf_tables' tables, sets and elements, read and written as one
 # transaction (decisions 0312, 0360).
 atomos-netlink = { workspace = true }
