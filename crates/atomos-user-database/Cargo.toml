@@ -10,6 +10,10 @@ description = "systemd's user database, asked over Varlink through its multiplex
 
 [package.metadata.atomos]
 domain = "foundation"
+# The features only a test's build turns on, never a program's: systemd's
+# multiplexer as a test stands it up, which the `deps` stage's rule
+# C-CRYPTO-3 holds every other build root to leave off.
+test-only = ["multiplexer"]
 
 [package.metadata.atomos.origin]
 kind = "own"
