@@ -51,7 +51,7 @@ pub enum Stands {
 pub fn stands(place: Place) -> Option<Stands> {
     match place {
         Place::GateMachines => Some(Stands::EveryMachine),
-        Place::IdleBuildMachines => Some(Stands::SomeMachine),
+        Place::IdleBuildHosts => Some(Stands::SomeMachine),
         Place::RouterVm => Some(Stands::WatchingMachine),
         Place::ReleaseVm | Place::GuardVm => place.machine().map(Stands::Machine),
         Place::TestLaptop | Place::LandingPool => None,

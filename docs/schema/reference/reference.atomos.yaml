@@ -15,7 +15,7 @@ variables:
     # The value itself: any YAML value, but null. One of value, file or command.
     value: 2.4.1
   - name: revision
-    # A program by its absolute path and its arguments, run on the build machine
+    # A program by its absolute path and its arguments, run on the build host
     # by the commands that build an image alone -- build, test, install and
     # publish; every other command, validate among them, runs none and says the
     # value as a command's, not run here.
@@ -60,7 +60,7 @@ packages:
 
 # Files copied into the image at build time. Default: none.
 files:
-  # Where it comes from, relative to this file: a file of the project, never the build machine's. Required.
+  # Where it comes from, relative to this file: a file of the project, never the build host's. Required.
   - from: ./motd
     # Where it goes in the image, an absolute path. Required.
     to: /etc/motd
@@ -167,7 +167,7 @@ networks:
     priority: 1
   - network: lte
     address: 100.64.20.10/29
-    # The router, beside a fixed address on a network the internet is behind.
+    # The router, beside a static address on a network the internet is behind.
     # Default: none.
     gateway: 100.64.20.9
     socket: "a4:bb:6d:00:1f:01"

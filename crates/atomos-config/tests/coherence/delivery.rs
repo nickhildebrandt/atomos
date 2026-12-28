@@ -11,7 +11,7 @@ use crate::common::projects::alone;
 
 #[test]
 fn an_installation_with_pools_is_accepted() {
-    // Its UKI follows from the target; its disks and its installer medium
+    // Its UKI follows from the target; its disks and its installation medium
     // are the installer's (decision 0133).
     accepts(indoc! {"
         target: installation

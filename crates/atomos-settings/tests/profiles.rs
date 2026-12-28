@@ -152,7 +152,7 @@ fn every_socket_gets_its_name_and_every_network_its_profile() {
 
 #[test]
 fn settings_that_name_no_machine_are_named_before_they_are_bound() {
-    // A class's device's settings name nothing (Q-273): each profile is
+    // A class's machine's settings name nothing (Q-273): each profile is
     // written for a machine by its name, which its image gives first.
     let mut unnamed = settings("gw01");
     unnamed.hostname = None;

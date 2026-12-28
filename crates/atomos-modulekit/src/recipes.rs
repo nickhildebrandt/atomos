@@ -220,7 +220,7 @@ impl OpenZfs<'_> {
         // `TEST_JOBS` jobs, and counts the processors for it where it is not
         // given (`config/zfs-build.m4:317-321@zfs-2.4.5`,
         // `config/kernel.m4:720@zfs-2.4.5`): the sandbox answers one, so the
-        // build machine's count is given to it, among configure's
+        // build host's count is given to it, among configure's
         // arguments, where this recipe writes every setting of configure --
         // its compile's `make` takes its jobs from the run's job server,
         // with no count of its own. No byte of either half moves with it
@@ -658,7 +658,7 @@ mod tests {
     /// Verifies: REQ-BUILD-773. Technique: partition. Oracle: specification.
     ///
     /// OpenZFS's configure is told, by `TEST_JOBS` on its command line, the
-    /// build machine's count of processors, in both halves -- so that its
+    /// build host's count of processors, in both halves -- so that its
     /// kernel-interface checks are not compiled one at a time by the one
     /// processor the sandbox answers its own count with -- while its
     /// compile's `make` is given no count, its jobs the run's job server's.

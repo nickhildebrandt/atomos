@@ -185,7 +185,7 @@ mod tests {
             );
         }
         // Over a real socket, the test's own process -- the person's on a
-        // build machine -- connected to the compositor.
+        // build host -- connected to the compositor.
         let uid = atomos_syscall::process::getuid().as_raw();
         let roots = listing(&at.path().join("own"), &format!("{}\n", std::process::id()));
         let (near, _far) = std::os::unix::net::UnixStream::pair().expect("a pair");

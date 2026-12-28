@@ -10,7 +10,7 @@
 //! A bus served so gives a lone user half of what its users share, and
 //! each connection of no unit -- a test's, run under its user's manager --
 //! a place's reserve of `atomos_bus::broker::CONNECTION_DESCRIPTORS`
-//! (decision 0240, amended 2026-12-29): the build machines' hard limit,
+//! (decision 0240, amended 2026-12-29): the build hosts' hard limit,
 //! 524 288, holds 515 such connections at once, the floor of [`BUDGET`]
 //! three.
 //!
