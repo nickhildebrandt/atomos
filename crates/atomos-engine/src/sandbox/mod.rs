@@ -1244,7 +1244,7 @@ impl Sandbox {
             let staged = root.join(STAGED);
             let _ = std::fs::remove_dir_all(&staged);
             let (manifest, record) = stage(image, changed, &staged).map_err(at)?;
-            std::fs::write(self.work.join(SYNC), record.encode()).map_err(at)?;
+            std::fs::write(self.work.join(SYNC), record.written()).map_err(at)?;
             atomos_journal::event!(
                 Debug,
                 &atomos_journal::message::build::TREE_BROUGHT_UP_TO_DATE,
@@ -1257,7 +1257,7 @@ impl Sandbox {
             let _ = std::fs::remove_file(self.work.join(SYNC));
             materialise(image, &root.join(BASE)).map_err(at)?
         };
-        std::fs::write(self.work.join(MANIFEST), manifest.encode()).map_err(at)?;
+        std::fs::write(self.work.join(MANIFEST), manifest.written()).map_err(at)?;
         std::fs::write(self.work.join(TIMES), times.word()).map_err(at)?;
         std::fs::write(self.work.join(ROOM), self::room::written(bound)).map_err(at)?;
         let _ = std::fs::remove_file(self.work.join(HELD));
@@ -2015,14 +2015,13 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
 
     let root = work.join(ROOT);
     let base = root.join(BASE);
-    let manifest =
-        Manifest::decode(&std::fs::read(work.join(MANIFEST)).map_err(at)?).map_err(at)?;
+    let manifest = Manifest::read(&std::fs::read(work.join(MANIFEST)).map_err(at)?).map_err(at)?;
     match std::fs::read(work.join(SYNC)) {
         Ok(record) => sync(
             &base,
             &root.join(STAGED),
             &manifest,
-            &Staged::decode(&record).map_err(at)?,
+            &Staged::read(&record).map_err(at)?,
         )
         .map_err(at)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
