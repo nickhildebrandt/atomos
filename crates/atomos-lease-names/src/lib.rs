@@ -29,6 +29,7 @@
 //! use std::collections::BTreeMap;
 //! use std::net::Ipv4Addr;
 //!
+//! use atomos_hardware_address::HardwareAddress;
 //! use atomos_ingress_definition::leases::Lease;
 //! use atomos_lease_names::policy;
 //!
@@ -39,7 +40,7 @@
 //! )?;
 //! let lease = |host, hostname: &str| Lease {
 //!     address: Ipv4Addr::new(192, 168, 10, host),
-//!     hardware: Some([2, 0, 0, 0, 0, host]),
+//!     hardware: Some(HardwareAddress([2, 0, 0, 0, 0, host])),
 //!     hostname: hostname.to_owned(),
 //!     subnet: 7,
 //!     start: 0,

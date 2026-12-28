@@ -52,7 +52,7 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use atomos_dns::name::Name;
-use atomos_ingress_definition::leases::Hardware;
+use atomos_hardware_address::HardwareAddress;
 
 /// Where every network's file is.
 pub const DIRECTORY: &str = "/etc/atomos/lease-names";
@@ -88,7 +88,7 @@ pub struct Member {
     /// Its name, under the network's domain.
     pub name: Name,
     /// The hardware address its name is given to; none where nobody's is.
-    pub hardware: Option<Hardware>,
+    pub hardware: Option<HardwareAddress>,
     /// The names its lease is answered by besides.
     pub aliases: Vec<Name>,
 }
@@ -136,10 +136,10 @@ pub fn written(names: &Names) -> String {
             out,
             "reserved {} {}",
             member.name,
-            member.hardware.as_ref().map_or_else(
-                || "-".to_owned(),
-                atomos_ingress_definition::leases::written
-            )
+            member
+                .hardware
+                .as_ref()
+                .map_or_else(|| "-".to_owned(), HardwareAddress::to_string)
         );
         if !member.aliases.is_empty() {
             let aliases: Vec<String> = member.aliases.iter().map(Name::to_string).collect();
@@ -243,10 +243,10 @@ pub fn read(text: &str) -> Result<Names, Error> {
                 name: name(reserved).ok_or_else(|| word(1, "name"))?,
                 hardware: match *card {
                     "-" => None,
+                    // The writer writes a card in lower case alone.
                     card => Some(
-                        atomos_ingress_definition::leases::hardware(card)
-                            .filter(|_| card == card.to_ascii_lowercase())
-                            .ok_or_else(|| word(2, "hardware address"))?,
+                        HardwareAddress::read_lower_case(card)
+                            .map_err(|_| word(2, "hardware address"))?,
                     ),
                 },
                 aliases: Vec::new(),
@@ -301,6 +301,7 @@ fn name(text: &str) -> Option<Name> {
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_hardware_address::HardwareAddress;
     use proptest::prelude::*;
 
     use super::{Error, Member, Names, label, read, written};
@@ -322,7 +323,7 @@ mod tests {
             members: vec![
                 Member {
                     name: named("desk.lan.office.example.com"),
-                    hardware: Some([2, 0, 0, 0, 0, 10]),
+                    hardware: Some(HardwareAddress([2, 0, 0, 0, 0, 10])),
                     aliases: vec![named("desk.office.example.com")],
                 },
                 Member {
@@ -540,7 +541,7 @@ mod tests {
                         .into_iter()
                         .map(|(name, hardware, aliases)| Member {
                             name: under(&name),
-                            hardware,
+                            hardware: hardware.map(HardwareAddress),
                             aliases: aliases.iter().map(|alias| named(alias)).collect(),
                         })
                         .collect(),
