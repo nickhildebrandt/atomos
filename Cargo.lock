@@ -549,6 +549,7 @@ dependencies = [
  "atomos-intake",
  "atomos-json",
  "atomos-output",
+ "atomos-release-record",
  "atomos-secret-patterns",
  "atomos-statistics",
  "atomos-syscall-process",
@@ -3443,6 +3444,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-release-record"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-error",
+ "atomos-json",
+ "atomos-testkit",
+ "hex",
+ "jiff",
+ "proptest",
+ "serde",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-release-signer"
+version = "0.1.0"
+dependencies = [
+ "atomos-ci",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-release-record",
+ "atomos-secret",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-removal"
 version = "0.1.0"
 dependencies = [
@@ -4711,6 +4746,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-json",
  "atomos-recipe",
+ "atomos-release-record",
  "atomos-syscall-process",
  "atomos-testkit",
  "jobserver",
