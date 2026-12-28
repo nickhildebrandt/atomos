@@ -13,7 +13,9 @@ use std::sync::{Arc, Mutex};
 use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::XdgPositioner;
 use atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::{self, XdgWmBase};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
 
 use crate::compositor::{BufferAssignment, Role, SurfaceData, role, with_inner};
 use crate::locking::locked;
@@ -59,7 +61,11 @@ impl XdgShellState {
 
 impl<D> GlobalDispatch<XdgWmBase, (), D> for XdgShellState
 where
-    D: GlobalDispatch<XdgWmBase, ()> + Dispatch<XdgWmBase, WmBaseData> + XdgShellHandler + 'static,
+    D: GlobalDispatch<XdgWmBase, ()>
+        + Dispatch<XdgWmBase, WmBaseData>
+        + Make<XdgWmBase, WmBaseData>
+        + XdgShellHandler
+        + 'static,
 {
     fn bind(
         state: &mut D,
@@ -68,19 +74,16 @@ where
         resource: New<XdgWmBase>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        let wm_base = data_init.init(resource, WmBaseData::default());
+    ) -> Taken {
+        let (wm_base, taken) = data_init.init(resource, WmBaseData::default());
         state.xdg_shell_state().bound(wm_base);
+        taken
     }
 }
 
 impl<D> Dispatch<XdgWmBase, WmBaseData, D> for XdgShellState
 where
-    D: Dispatch<XdgWmBase, WmBaseData>
-        + Dispatch<XdgPositioner, PositionerData>
-        + Dispatch<XdgSurface, XdgSurfaceData>
-        + XdgShellHandler
-        + 'static,
+    D: Dispatch<XdgWmBase, WmBaseData> + XdgShellHandler + 'static,
 {
     fn request(
         state: &mut D,
@@ -89,72 +92,9 @@ where
         request: xdg_wm_base::Request,
         data: &WmBaseData,
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
         match request {
-            xdg_wm_base::Request::CreatePositioner { id } => {
-                data_init.init(id, PositionerData::default());
-            }
-            xdg_wm_base::Request::GetXdgSurface { id, surface } => {
-                if surface.data::<SurfaceData>().is_none()
-                    || matches!(role(&surface), Some(Role::Subsurface))
-                {
-                    shell_error(
-                        wm_base,
-                        xdg_wm_base::Error::Role,
-                        "the surface has another role than xdg-shell's",
-                    );
-                    return;
-                }
-                if with_inner(&surface, |inner| inner.xdg.is_some()).unwrap_or(true) {
-                    shell_error(
-                        wm_base,
-                        xdg_wm_base::Error::Role,
-                        "the surface already is an xdg_surface",
-                    );
-                    return;
-                }
-                // xdg-shell.xml: an xdg_surface is made of a surface with no
-                // buffer, attached or committed; its first buffer comes
-                // after the first configure.
-                let holds_buffer = with_inner(&surface, |inner| {
-                    inner.buffer_applied
-                        || matches!(inner.pending.buffer, Some(BufferAssignment::New(_)))
-                })
-                .unwrap_or(true);
-                if holds_buffer {
-                    shell_error(
-                        wm_base,
-                        xdg_wm_base::Error::InvalidSurfaceState,
-                        "the surface has a buffer attached or committed",
-                    );
-                    return;
-                }
-                // The role state names the xdg_surface, which is made with
-                // the slot the role state then goes into.
-                let slot = Arc::new(Mutex::new(None));
-                let xdg_surface = data_init.init(
-                    id,
-                    XdgSurfaceData {
-                        role: slot.clone(),
-                        surface: surface.clone(),
-                        wm_base: wm_base.clone(),
-                    },
-                );
-                let role_state = Arc::new(RoleState {
-                    inner: Mutex::new(RoleInner {
-                        xdg_surface: xdg_surface.clone(),
-                        wm_base: wm_base.clone(),
-                        kind: Kind::Undecided,
-                        configure_sent: false,
-                        configured: false,
-                        mapped: false,
-                    }),
-                });
-                *locked(&slot) = Some(role_state.clone());
-                with_inner(&surface, |inner| inner.xdg = Some(role_state));
-                locked(&data.surfaces).push(xdg_surface);
-            }
             xdg_wm_base::Request::Pong { serial } => {
                 // Only the answer to the ping pending is one: a pong of an
                 // earlier serial, which a later ping replaced, or of none
@@ -186,12 +126,97 @@ where
     }
 }
 
+impl<D> Make<XdgWmBase, WmBaseData, D> for XdgShellState
+where
+    D: Dispatch<XdgPositioner, PositionerData>
+        + Dispatch<XdgSurface, XdgSurfaceData>
+        + Make<XdgSurface, XdgSurfaceData>
+        + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        wm_base: &XdgWmBase,
+        making: xdg_wm_base::Making,
+        data: &WmBaseData,
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {
+            xdg_wm_base::Making::CreatePositioner { id } => {
+                data_init.init(id, PositionerData::default()).1
+            }
+            xdg_wm_base::Making::GetXdgSurface { id, surface } => {
+                if surface.data::<SurfaceData>().is_none()
+                    || matches!(role(&surface), Some(Role::Subsurface))
+                {
+                    return data_init.refuse_on(
+                        id,
+                        &wm_base.id(),
+                        xdg_wm_base::Error::Role,
+                        "the surface has another role than xdg-shell's",
+                    );
+                }
+                if with_inner(&surface, |inner| inner.xdg.is_some()).unwrap_or(true) {
+                    return data_init.refuse_on(
+                        id,
+                        &wm_base.id(),
+                        xdg_wm_base::Error::Role,
+                        "the surface already is an xdg_surface",
+                    );
+                }
+                // xdg-shell.xml: an xdg_surface is made of a surface with no
+                // buffer, attached or committed; its first buffer comes
+                // after the first configure.
+                let holds_buffer = with_inner(&surface, |inner| {
+                    inner.buffer_applied
+                        || matches!(inner.pending.buffer, Some(BufferAssignment::New(_)))
+                })
+                .unwrap_or(true);
+                if holds_buffer {
+                    return data_init.refuse_on(
+                        id,
+                        &wm_base.id(),
+                        xdg_wm_base::Error::InvalidSurfaceState,
+                        "the surface has a buffer attached or committed",
+                    );
+                }
+                // The role state names the xdg_surface, which is made with
+                // the slot the role state then goes into.
+                let slot = Arc::new(Mutex::new(None));
+                let (xdg_surface, taken) = data_init.init(
+                    id,
+                    XdgSurfaceData {
+                        role: slot.clone(),
+                        surface: surface.clone(),
+                        wm_base: wm_base.clone(),
+                    },
+                );
+                let role_state = Arc::new(RoleState {
+                    inner: Mutex::new(RoleInner {
+                        xdg_surface: xdg_surface.clone(),
+                        wm_base: wm_base.clone(),
+                        kind: Kind::Undecided,
+                        configure_sent: false,
+                        configured: false,
+                        mapped: false,
+                    }),
+                });
+                *locked(&slot) = Some(role_state.clone());
+                with_inner(&surface, |inner| inner.xdg = Some(role_state));
+                locked(&data.surfaces).push(xdg_surface);
+                taken
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface;
     use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
-    use wayland_server::backend::ObjectId;
-    use wayland_server::{Display, Resource};
+    use atomos_wayland_server::ObjectId;
+    use atomos_wayland_server::{Display, Resource};
 
     use crate::serial::Serial;
     use crate::xdg::XdgShellState;

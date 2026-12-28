@@ -56,7 +56,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::{Client, DisplayHandle};
+use atomos_wayland_server::{Client, DisplayHandle};
 
 use super::{
     Committed, CompositorHandler, Layer, children, exhausted, is_alive, parent, with_inner,
