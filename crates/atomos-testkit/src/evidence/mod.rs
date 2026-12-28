@@ -1324,6 +1324,26 @@ fn consoles_in(workspace: &Path) -> Vec<PathBuf> {
     })
 }
 
+/// Every line the consoles in the workspace `workspace` hold, in the order
+/// of their paths and of their lines -- each file named `serial.log` or
+/// `<machine>.serial.log` under it, no link followed: what a test asks of
+/// what its machines said -- the consoles `atomos test` keeps there of each
+/// machine it ran ([`CONSOLES`]) among them -- each line read as text, a
+/// byte that is no UTF-8 replaced. A console that cannot be read holds none.
+#[must_use]
+pub fn console_lines(workspace: &Path) -> Vec<String> {
+    consoles_in(workspace)
+        .into_iter()
+        .filter_map(|console| std::fs::read(console).ok())
+        .flat_map(|bytes| {
+            String::from_utf8_lossy(&bytes)
+                .lines()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// Every file under `workspace` whose name `named` takes, in the order of
 /// their paths. A link is not followed, and a directory that cannot be read
 /// -- an overlay's `work`, a build's sandbox -- is passed over.

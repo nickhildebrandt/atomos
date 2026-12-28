@@ -2127,6 +2127,7 @@ fn every_test_of_steps_is_a_test_of_its_own() {
 
 // --- the flagship, bound ----------------------------------------------------
 
+/// Verifies: REQ-BOOT-222. Technique: state-transition. Oracle: observation.
 #[test]
 fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     // The flagship example as an operator tests it, its file server booted
@@ -2179,6 +2180,7 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     );
     assert!(said.contains("Not built  0"), "{said}");
     assert!(said.contains("Breaking passed"), "{said}");
+    acceptance::atomos_test::the_attackers_past_their_bounds_ended_their_claims(&at);
     // None without a breaker: a claim with none is told as not broken, with
     // why, after the run counts what it breaks -- and "Breaking passed" all
     // the same.

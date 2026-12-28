@@ -133,7 +133,7 @@ unescaped is part of the field it is in.
 | `command-contains` | needle, then the argument vector |
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
 | `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
-| `attack` | what it takes besides, `workload` or `voter`, then the argument vector, answered as `command-succeeds` is: an attack, which freezes, kills or starves the workload to prove the base keeps serving (decision 0152), asked in the attack round alone -- see below. On a member of a site's cluster every attack takes its `voter` -- k3s runs in the workload -- and is made only once the other voters keep the cluster's quorum without it (below, *A voter is taken only while the others keep the quorum*); anything else takes the `workload` alone |
+| `attack` | what it takes besides, `workload` or `voter`, what its attacker is watched for, `unwatched`, `slice` or `tasks` (below, *An attacker outside its bound's reach ends its claim*), then the argument vector, answered as `command-succeeds` is: an attack, which freezes, kills or starves the workload to prove the base keeps serving (decision 0152), asked in the attack round alone -- see below. On a member of a site's cluster every attack takes its `voter` -- k3s runs in the workload -- and is made only once the other voters keep the cluster's quorum without it (below, *A voter is taken only while the others keep the quorum*); anything else takes the `workload` alone |
 | `journal`, `journal-not` | unit, a severity by `journalctl`'s name or `-`, a message identifier or `-`, and a text where a line is to hold one (M3.150); the claim is that the unit logged a line since the machine started -- a step's after an act, since the act's `mark` -- every line `journalctl --boot --unit` shows, the unit's own and systemd's about it -- that is of that severity or more severe, is an instance of that message and holds the text -- the message found by `atomos_journal::identity`, the journal's one function for it: by its `MESSAGE_ID`, or, for a message of atomos's catalogue, by the name a program of atomos's wrote at the head of its text on its stream, which a foreign program's text never counts as, the text then looked for beside that name; an identifier of another catalogue, systemd's, by its `MESSAGE_ID` alone ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) as amended 2026-12-27) -- or, `journal-not`, that none did. The journal is read whole, as every read of it is: one that left a file out fails, because a line not shown is no line absent -- and after `journalctl --sync`, which returns once journald has written every line sent before it, so that a line still in its queue is read. Where the unit's lines hold none, the lines that came with no unit are read too (`_TRANSPORT` journal, syslog or stdout without `_SYSTEMD_UNIT`): a sender that ended before journald read its line leaves it under none ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) §1), and one such that would be the line fails the claim either way, naming it, its identifier, its process and its user, and that its unit is not known. For a `journal-not` with a text or a message identifier every such line weighs -- the claim may fail once too often, never hold over the very line. Otherwise those that may be the unit's weigh: said under a `SYSLOG_IDENTIFIER` the unit's own lines this boot carry -- under its `_SYSTEMD_UNIT`, not systemd's lines about it --, under the unit's name without its type and instance, or under the name of a program known to end in it (`atomos_journal::ending`), by a process that said one of the unit's lines, or by the unit's own user other than root -- its `User=`, as `systemctl show` gives it and the accounts number it, and the users its own lines came from; a line of root's said under another program's name by a process the unit's lines never named weighs nothing there. journalctl itself leaves out what weighs nothing (its matches and `--priority=`; a `MESSAGE_ID=` match only for an identifier of another catalogue, since an entry of atomos's said on a stream carries none), so that a claim does not read the whole boot; a step's after an act reads the lines of no unit since the act's `mark` alone, and every read of it is given the daemon's minute, so that what came without a unit is said, or said unread, within what `atomos test` waits for a step's answer. Said once logged: never broken |
 | `steps` | each step's role, in order: `check`, `checked-act` -- a command, or a request of a method that changes what it reaches -- or `act`; the claim is a test of steps (decision 0277 §3), whose steps are the claims `<id>/1`, `<id>/2` and on. `atomos test` answers it in the test's own world, as its first step that did not hold, or held where every step did; the daemon says it is asked elsewhere |
 | `restart`, `disturb` | the unit, or the disturbance by its `--leave-out` word; an act among a test's steps, which `atomos test` does in the test's world and settles the machine after. The daemon says it is asked elsewhere; an `upgrade` is an `unbuilt` line around one (roadmap M3.158) |
@@ -258,6 +258,55 @@ whole run asks the attacks it does not leave out, after the other claims
 and before the breaking run; an acceptance test hands it to the one machine
 it asks them of (`atomos_testkit::qemu::attacked`) -- a router's, a
 server's and a desktop's.
+
+**An attacker outside its bound's reach ends its claim** (decision 0152,
+amended 2026-12-27). While an attack's command runs, the daemon reads its
+attacker every tenth of a second for what its second field names, in the
+machine's control groups, where the claim's own script reads the bound:
+
+- `slice`: a group of an attack's unit (`atomos-attack-<n>.service`, a
+  slice's child or its child's) outside `workload.slice` whose
+  `cgroup.events` says `populated 1` -- the workload's bounds count what is
+  charged beneath it alone, so none of them holds an attacker there, and
+  the claim starts its attacker in `workload.slice`, so one it placed
+  itself is never there. A group that held a process as the claim began,
+  left by an earlier claim, is none until it has been seen gone;
+- `tasks`: `workload.slice`'s `pids.current` above the `TasksMax=` that
+  `atomos-init` laid for the boot in
+  `/run/systemd/system/workload.slice.d/50-atomos-memory.conf` -- not its
+  `pids.max` now, which a breaker may have lifted. The kernel refuses and
+  counts every fork past `pids.max`;
+- `unwatched`: nothing, the claim's script alone.
+
+Either is a proof only while the workload counted none of its bounds met
+since the claim began -- its `memory.events`' `max` and `oom_kill`, and the
+`max` of each `pids.events` beneath it, each against its own count then --
+and only where two readings in a row show it: the kernel does not refuse a
+process written into a group's `cgroup.procs` past its `pids.max`, and
+refuses and counts the next fork. On a proof the daemon sends `SIGTERM` to
+the command's script -- the child of its `timeout`, never the `timeout`,
+whose `--kill-after` would cut the script's cleanup short -- and then to the
+script's own children, so that a command the script waits for, an inner
+`timeout` among them, ends and the script's trap runs at once; and the claim
+fails with what was seen first, then the command and how it ended:
+
+```text
+the attacker ran outside the workload's slice, beneath none of its bounds: base.slice/base-agent.slice/atomos-attack-1.service holding 7 tasks and 4096 bytes; and the workload counted none of its bounds met; and timeout --kill-after=20 ... exited with exit status: 124: ...
+```
+
+A held claim is never ended so, and is judged as before; a broken one no
+longer waits until its attacker stood still for twenty seconds or ran out
+of its time. The daemon reads where the attacker stands, not what it took:
+a `slice` proof may come before the attacker took anything, and names the
+group, not a bound passed. A bound never laid is out of its sight -- beneath
+a workload with no `MemoryMax=`, or no `TasksMax=` in the drop-in, an
+attacker is within the reach of none, and its claim waits out its time as
+before; `layers:workload_bounded` finds that one, reading the workload's
+`memory.max` and `pids.max` against the bounds its configuration works out.
+A command run under its own `timeout` that ran out -- the status 124 of
+GNU's `timeout(1)` --, an attack's or any other, while the daemon ended
+nothing, fails saying `its timeout ran out` first: its script's trap,
+written for either sender of its `TERM`, cannot tell which it was.
 
 **A voter is taken only while the others keep the quorum** (decision
 0148, amended 2026-12-26). A claim or a breaker that takes this

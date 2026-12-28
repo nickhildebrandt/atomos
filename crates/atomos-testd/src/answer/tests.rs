@@ -953,10 +953,10 @@ fn a_yes_or_no_is_asked_by_how_the_command_ends() {
         Answer::Ok(content(""))
     );
     assert_eq!(
-        about(&claim("attack", &["workload", "true"])),
+        about(&claim("attack", &["workload", "unwatched", "true"])),
         Answer::Ok(content(""))
     );
-    assert!(about(&claim("attack", &["workload", "false"])).fails());
+    assert!(about(&claim("attack", &["workload", "unwatched", "false"])).fails());
     let Answer::Failed(why) = about(&claim("command-succeeds", &["sh", "-c", "echo no; exit 1"]))
     else {
         panic!("it did not succeed");
