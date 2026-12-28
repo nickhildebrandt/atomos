@@ -19,6 +19,10 @@ kind = "own"
 # the tree's one version of Unicode (decision 0205), from ICU4X's compiled
 # data, which the tests hold to the tree's database.
 icu_properties = { workspace = true }
+# Where a line may end, and a text's graphemes, words and sentences, of
+# the tree's one version of Unicode, with ICU's dictionaries of Thai, Lao,
+# Khmer and Burmese (decision 0426).
+icu_segmenter = { workspace = true }
 # The one implementation of the bidirectional algorithm, which reads its
 # data from this crate's source alone.
 unicode-bidi = { workspace = true }

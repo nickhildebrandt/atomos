@@ -15,7 +15,12 @@ generated: `BidiBrackets.txt`, `BidiMirroring.txt`, `DerivedBidiClass.txt`,
 `NormalizationTest.txt` (its first part, each character's normal forms),
 `PropertyValueAliases.txt`, `ScriptExtensions.txt`, `Scripts.txt`,
 `SentenceBreakProperty.txt`, `VerticalOrientation.txt` and
-`WordBreakProperty.txt`. `data/character-database/sources.tsv` records where
+`WordBreakProperty.txt`. And six are Unicode's conformance tests of line
+breaking, text segmentation and the bidirectional algorithm, byte for byte as
+published, which `atomos-text`'s tests run: `LineBreakTest.txt`,
+`GraphemeBreakTest.txt`, `WordBreakTest.txt`, `SentenceBreakTest.txt`,
+`BidiCharacterTest.txt` and `BidiTest.txt`.
+`data/character-database/sources.tsv` records where
 Unicode publishes each, its SHA-256 as published, which `cargo xtask unicode`
 checks a fetched file against before it takes it in, and its SHA-256 as held,
 to which `tests/sources.rs` holds it.

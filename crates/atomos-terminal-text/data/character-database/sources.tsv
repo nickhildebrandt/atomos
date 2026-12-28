@@ -1,8 +1,10 @@
 # The files of the Unicode Character Database the width table of src/columns/table.rs is
-# generated from (archreview R26-9, REQ-OUT-4), and the properties' table atomos-text's tests
-# hold the text stack's libraries to (roadmap M22.478, REQ-TEXT-1), Unicode 18.0.0's: each
-# fetched by hand -- the width table's on 2026-12-24, fourteen on 2026-12-26, the combining
-# classes and the normal forms on 2026-12-27 -- from where the
+# generated from (archreview R26-9, REQ-OUT-4), the properties' table atomos-text's tests
+# hold the text stack's libraries to (roadmap M22.478, REQ-TEXT-1), and Unicode's conformance
+# tests of UAX #14, #29 and #9 atomos-text's segmentation and bidirectional algorithm are held
+# to (roadmap M22.480, REQ-TEXT-4 to REQ-TEXT-6), Unicode 18.0.0's: each fetched by hand -- the
+# width table's on 2026-12-24, fourteen on 2026-12-26, the combining classes and the normal
+# forms on 2026-12-27, the six conformance tests on 2026-12-28 -- from where the
 # second column says, its SHA-256 as published in the third, and
 # taken in by `cargo xtask unicode <directory>`, which checks each against that digest before
 # it writes the file as the tree holds it and records its SHA-256 as held in the fourth;
@@ -33,3 +35,9 @@ VerticalOrientation.txt	https://www.unicode.org/Public/18.0.0/ucd/VerticalOrient
 WordBreakProperty.txt	https://www.unicode.org/Public/18.0.0/ucd/auxiliary/WordBreakProperty.txt	8dbfa17063e11084201f33c3e76d485d3b9166930c71db8e39ed1c9234171aec	8dbfa17063e11084201f33c3e76d485d3b9166930c71db8e39ed1c9234171aec
 DerivedCombiningClass.txt	https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedCombiningClass.txt	ef6b2611cfb660dba3f6b458b9eb4b05f44ed2417302ee7749d7f0f348793121	ef6b2611cfb660dba3f6b458b9eb4b05f44ed2417302ee7749d7f0f348793121
 NormalizationTest.txt	https://www.unicode.org/Public/18.0.0/ucd/NormalizationTest.txt	25a50d816764b04abfb4a646d3eb2b2a803284c3873d9a06757b94fe4513dde3	25a50d816764b04abfb4a646d3eb2b2a803284c3873d9a06757b94fe4513dde3
+LineBreakTest.txt	https://www.unicode.org/Public/18.0.0/ucd/auxiliary/LineBreakTest.txt	fd9ff9eca411080085b41471bba79ae19d9db2e16924f9770b8509f1affd3f95	fd9ff9eca411080085b41471bba79ae19d9db2e16924f9770b8509f1affd3f95
+GraphemeBreakTest.txt	https://www.unicode.org/Public/18.0.0/ucd/auxiliary/GraphemeBreakTest.txt	b0cf047ee94485bbdc846de2b902f5f8a815f6b674f9d04223cddadd91c9df31	b0cf047ee94485bbdc846de2b902f5f8a815f6b674f9d04223cddadd91c9df31
+WordBreakTest.txt	https://www.unicode.org/Public/18.0.0/ucd/auxiliary/WordBreakTest.txt	3dd70c071781276067c680d87303f60434adce7b067bd063194af374edad86a5	3dd70c071781276067c680d87303f60434adce7b067bd063194af374edad86a5
+SentenceBreakTest.txt	https://www.unicode.org/Public/18.0.0/ucd/auxiliary/SentenceBreakTest.txt	84ca7516e7bd1203ab7e8d888ae77f0a0af0a254d10e09a2847000588848885c	84ca7516e7bd1203ab7e8d888ae77f0a0af0a254d10e09a2847000588848885c
+BidiCharacterTest.txt	https://www.unicode.org/Public/18.0.0/ucd/BidiCharacterTest.txt	045b24d2c8ab066951bd32fe8c6b4de34647f72b5b1c7df0265f24ab53573e01	045b24d2c8ab066951bd32fe8c6b4de34647f72b5b1c7df0265f24ab53573e01
+BidiTest.txt	https://www.unicode.org/Public/18.0.0/ucd/BidiTest.txt	9af2f882a4ab50912e388f069a673b94eacd82fa6d07d20a3ff7f3c759e905aa	9af2f882a4ab50912e388f069a673b94eacd82fa6d07d20a3ff7f3c759e905aa
