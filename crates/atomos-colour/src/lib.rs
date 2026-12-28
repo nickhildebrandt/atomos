@@ -19,8 +19,18 @@
 //! CMYK, one, three and four channels) and its refusals, each an
 //! [`Unusable`] that names the engine's reason; a panic of the engine's is
 //! its fuzz target's to find (`read_icc_profile`).
+//!
+//! Beside the engine, by the standards' arithmetic alone: a display's
+//! [`gamut`] and the linear-light matrix from one gamut onto another, what
+//! the compositor maps every sRGB surface onto a panel's own primaries by
+//! (decision 0430), and HDR content's one mapping to an ordinary display
+//! ([`tone`]: PQ, HLG and BT.2446-1's method C), the reference the programs on
+//! the card are held to.
 
 #![forbid(unsafe_code)]
+
+pub mod gamut;
+pub mod tone;
 
 use std::fmt;
 use std::sync::Arc;
