@@ -227,6 +227,64 @@ if named /dev/udmabuf; then
     setfacl -m "u:${who}:rw" /dev/udmabuf
 fi
 
+# The flakes stage's places (crate atomos-ci, flakes::conditions::Place):
+# tmpfs, XFS and ext4, each a file system of its own mounted at boot by a
+# mount unit of its own, mode 1777 as /tmp is, so that every user's run
+# makes its own directory on it and removes none of another's. XFS and ext4
+# each on a file of 8 GiB, sparse, through a loop device: root alone may
+# mount a block device's file system, so the machine lays them, once; an
+# image made before is left as it is. tmpfs beside them, at most a quarter
+# of the memory, not /dev/shm: a path below /dev is where the kernel names
+# its disks, which the installer's tests' disk files must not be. Each path
+# is short: a test's sockets below the run's directory on it must fit an
+# address (the stage's TEMPORARY_LENGTH).
+if named flakes-file-systems; then
+    mkdir -p /var/lib/atomos-flakes
+    for kind in tmpfs xfs ext4; do
+        image=/var/lib/atomos-flakes/$kind.img
+        place=/srv/flakes-$kind
+        unit=$(systemd-escape --path --suffix=mount "$place")
+        if [ "$kind" = tmpfs ]; then
+            what=tmpfs
+            options=nodev,nosuid,size=25%,mode=1777
+        else
+            what=$image
+            options=loop,nodev,nosuid
+            # Made beside its name and named once its file system is on
+            # it, so that a run stopped before -- mkfs.xfs not there yet --
+            # leaves no image that never mounts; made anew over what such a
+            # run began.
+            if [ ! -e "$image" ]; then
+                truncate -s 8G "$image.new"
+                if [ "$kind" = xfs ]; then
+                    mkfs.xfs -q -f "$image.new"
+                else
+                    mkfs.ext4 -q -F "$image.new"
+                fi
+                mv "$image.new" "$image"
+            fi
+        fi
+        mkdir -p "$place"
+        cat > "/etc/systemd/system/$unit" <<UNIT
+# atomos: the flakes stage's $kind place (ci/host-setup.sh, ci/tools.tsv's flakes-file-systems).
+[Unit]
+Description=The flakes stage's place of $kind
+
+[Mount]
+What=$what
+Where=$place
+Type=$kind
+Options=$options
+
+[Install]
+WantedBy=local-fs.target
+UNIT
+        systemctl daemon-reload
+        systemctl enable --now "$unit"
+        chmod 1777 "$place"
+    done
+fi
+
 # perf may profile one's own processes, the kernel's own default; Debian's
 # 3 forbids even that (measurement 0123, by hand).
 if named perf-events; then

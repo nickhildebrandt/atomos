@@ -212,11 +212,12 @@ impl Pin {
 }
 
 /// The settings `ci/host-setup.sh` makes, by the names the list gives them.
-pub const SETTINGS: [&str; 4] = [
+pub const SETTINGS: [&str; 5] = [
     "subordinate-ids",
     "pipewire-session",
     "perf-events",
     "dirty-ceiling",
+    "flakes-file-systems",
 ];
 
 /// The one row of memory the list may name: the room for the biggest single
@@ -617,6 +618,11 @@ pub struct Host {
     /// The person's data directory (`XDG_DATA_HOME`, else
     /// `~/.local/share`), where cargo-afl keeps its runtime of each release.
     pub data_home: Option<PathBuf>,
+    /// Each place the flakes stage lays a temporary directory on -- tmpfs,
+    /// XFS and ext4 ([`crate::flakes::conditions::Place`]) -- and what it
+    /// is where it is not there or not its kind: asked of this machine's
+    /// kernel ([`Host::this`]), none of a machine read from its files alone.
+    pub file_systems: Vec<(crate::flakes::conditions::Place, Option<String>)>,
 }
 
 impl Host {
@@ -633,11 +639,14 @@ impl Host {
     /// This machine, as its files say it.
     #[must_use]
     pub fn this() -> Self {
-        Self::read(
-            &|path| std::fs::read(path).unwrap_or_default(),
-            &|path| std::fs::read_link(path).ok(),
-            &|name| std::env::var_os(name),
-        )
+        Self {
+            file_systems: places_found(std::env::var_os(crate::flakes::places::PLACES).as_deref()),
+            ..Self::read(
+                &|path| std::fs::read(path).unwrap_or_default(),
+                &|path| std::fs::read_link(path).ok(),
+                &|name| std::env::var_os(name),
+            )
+        }
     }
 
     /// The machine whose files `read` gives, whose symbolic links `link`
@@ -693,6 +702,7 @@ impl Host {
                 None => directories.home().ok().map(|home| home.join(".rustup")),
             },
             data_home: directories.base(Base::Data).ok().map(Path::to_owned),
+            file_systems: Vec::new(),
         }
     }
 
@@ -852,6 +862,8 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
         // ceiling and where writing begins: neither a share of the memory
         // that falls with it as a tier's guests fill the host.
         Kind::Setting if tool.name == "dirty-ceiling" => unbounded_writeback(host),
+        // The flakes stage's places of tmpfs, XFS and ext4, each its kind.
+        Kind::Setting if tool.name == "flakes-file-systems" => places_lacking(host),
         // perf-events: a setting of measurements done by hand, which no
         // stage asks for (`by-hand`).
         Kind::Setting => None,
@@ -937,6 +949,37 @@ fn short_of_memory(host: &Host) -> Option<String> {
             room::gibibytes(kept.working),
         )
     })
+}
+
+/// Each of the flakes stage's places, where the machine laid it or below
+/// the directory `places` names ([`crate::flakes::places::place_at`]), with what
+/// it is where it is not there or not its kind -- said with the command
+/// that lays it.
+fn places_found(
+    places: Option<&std::ffi::OsStr>,
+) -> Vec<(crate::flakes::conditions::Place, Option<String>)> {
+    crate::flakes::conditions::Place::ALL
+        .into_iter()
+        .map(|place| {
+            let found = crate::flakes::places::place_checked(
+                place,
+                &crate::flakes::places::place_at(place, places),
+            )
+            .err();
+            (place, found.map(|error| atomos_error::said(&error)))
+        })
+        .collect()
+}
+
+/// What the flakes stage's places of `host` lack: each place that is not
+/// there or not its kind, said; none where each is.
+fn places_lacking(host: &Host) -> Option<String> {
+    let wrong: Vec<&str> = host
+        .file_systems
+        .iter()
+        .filter_map(|(_, found)| found.as_deref())
+        .collect();
+    (!wrong.is_empty()).then(|| wrong.join("; "))
 }
 
 /// What `host` says where it bounds the data waiting to be written back by
