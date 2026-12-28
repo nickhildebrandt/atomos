@@ -10,3 +10,4 @@ error[value-refused]: kiosk.url: not an http or https address
    = found:    ftp://intranet.example.com/lobby, with a query (not shown)
    = help: a kiosk shows a web page; write the address with its scheme
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html

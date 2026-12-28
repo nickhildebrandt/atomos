@@ -12,7 +12,7 @@ use super::rows;
 use super::{Action, Check, Exact, Marked, Marks, Measure, Rule, State, States, Worse};
 use crate::journal::MessageId;
 use crate::status::Verdict::{Fault, Fine, Unknown, Warning};
-use crate::{Category, Entry, Kind, Known};
+use crate::{Category, Entry, Explanation, Kind, Known};
 
 /// What shows ZFS's event daemon's lines, which name a pool's disks and say
 /// its state as ZFS does.
@@ -33,7 +33,7 @@ pub static POOL_ROOM: Entry = Entry {
     subject: Some("pool"),
     title: "A pool is filling up",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "storage.pool.<pool>",
         evaluator: "pool_room",
         inputs: &[
@@ -50,7 +50,6 @@ pub static POOL_ROOM: Entry = Entry {
         unreadable: POOL_UNREAD,
     }),
     message_id: None,
-    logged: None,
 };
 
 /// A pool not wholly healthy.
@@ -62,7 +61,7 @@ pub static POOL_HEALTH: Entry = Entry {
     subject: Some("pool"),
     title: "A pool is not healthy",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "storage.pool.<pool>",
         evaluator: "pool_health",
         inputs: &["the pool's state, as ZFS says it"],
@@ -176,7 +175,6 @@ pub static POOL_HEALTH: Entry = Entry {
         unreadable: POOL_UNREAD,
     }),
     message_id: None,
-    logged: None,
 };
 
 /// A file system of the machine's own state filling up.
@@ -188,7 +186,7 @@ pub static FILE_SYSTEM_ROOM: Entry = Entry {
     subject: Some("file system, by where it is mounted"),
     title: "The machine's state is running out of room",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "storage.state",
         evaluator: "file_system_room",
         inputs: &["node_filesystem_avail_bytes", "node_filesystem_size_bytes"],
@@ -202,7 +200,6 @@ pub static FILE_SYSTEM_ROOM: Entry = Entry {
         ),
     }),
     message_id: None,
-    logged: None,
 };
 
 /// A certificate a service shows ending soon.
@@ -214,7 +211,7 @@ pub static CERTIFICATE_EXPIRING: Entry = Entry {
     subject: Some("certificate, by the name it is issued for"),
     title: "A certificate ends soon",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "security.certificates.<certificate>",
         evaluator: "certificate_expiring",
         inputs: &["the certificate's notAfter", "the time now"],
@@ -229,7 +226,6 @@ pub static CERTIFICATE_EXPIRING: Entry = Entry {
         ),
     }),
     message_id: None,
-    logged: None,
 };
 
 /// A backup whose last good copy is late.
@@ -241,7 +237,7 @@ pub static BACKUP_LATE: Entry = Entry {
     subject: Some("backup"),
     title: "A backup's last good copy is late",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "backup.copies.<backup>",
         evaluator: "backup_late",
         inputs: &[
@@ -258,7 +254,6 @@ pub static BACKUP_LATE: Entry = Entry {
         ),
     }),
     message_id: None,
-    logged: None,
 };
 
 /// A clock off its time sources.
@@ -270,7 +265,7 @@ pub static CLOCK_OFFSET: Entry = Entry {
     subject: None,
     title: "The clock is off its time sources",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "time",
         evaluator: "clock_offset",
         inputs: &["the clock's offset from its time sources, as the time service says it"],
@@ -285,7 +280,6 @@ pub static CLOCK_OFFSET: Entry = Entry {
         ),
     }),
     message_id: None,
-    logged: None,
 };
 
 /// Memory short enough to stall the machine.
@@ -297,7 +291,7 @@ pub static MEMORY_PRESSURE: Entry = Entry {
     subject: None,
     title: "The machine stalls for memory",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "health.pressure",
         evaluator: "memory_pressure",
         inputs: &["node_pressure_memory_stalled_seconds_total"],
@@ -311,7 +305,6 @@ pub static MEMORY_PRESSURE: Entry = Entry {
         ),
     }),
     message_id: None,
-    logged: None,
 };
 
 /// Disks slow enough to stall the machine.
@@ -323,7 +316,7 @@ pub static IO_PRESSURE: Entry = Entry {
     subject: None,
     title: "The machine stalls for its disks",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "health.pressure",
         evaluator: "io_pressure",
         inputs: &["node_pressure_io_stalled_seconds_total"],
@@ -336,7 +329,6 @@ pub static IO_PRESSURE: Entry = Entry {
         ),
     }),
     message_id: None,
-    logged: None,
 };
 
 /// A battery running low while the machine runs on it.
@@ -348,7 +340,7 @@ pub static BATTERY_LOW: Entry = Entry {
     subject: None,
     title: "The battery is low",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "health.power",
         evaluator: "battery_low",
         inputs: &[
@@ -364,7 +356,6 @@ pub static BATTERY_LOW: Entry = Entry {
         ),
     }),
     message_id: None,
-    logged: None,
 };
 
 /// A sensor at or past its own marks.
@@ -376,7 +367,7 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
     subject: Some("sensor, by its chip and its label"),
     title: "A part of the machine is too hot",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "hardware",
         evaluator: "temperature_high",
         inputs: &[
@@ -480,7 +471,6 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
         unreadable: Action::said("The sensor could not be read: its driver's messages say why."),
     }),
     message_id: Some(MessageId::new(0x6963_7b4b_91d0_343b_e9ef_8a16_a79c_8626)),
-    logged: None,
 };
 
 /// A system unit that failed.
@@ -492,7 +482,7 @@ pub static UNIT_FAILED: Entry = Entry {
     subject: Some("unit"),
     title: "A system unit failed",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "health.units.<unit>",
         evaluator: "unit_failed",
         inputs: &["the unit's active state, as systemd says it"],
@@ -580,7 +570,6 @@ pub static UNIT_FAILED: Entry = Entry {
         ),
     }),
     message_id: None,
-    logged: None,
 };
 
 /// A system unit restarted in a loop.
@@ -592,7 +581,7 @@ pub static UNIT_RESTARTING: Entry = Entry {
     subject: Some("unit"),
     title: "A system unit restarts in a loop",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "health.units.<unit>",
         evaluator: "unit_restarting",
         inputs: &["node_systemd_service_restart_total"],
@@ -605,7 +594,6 @@ pub static UNIT_RESTARTING: Entry = Entry {
         ),
     }),
     message_id: None,
-    logged: None,
 };
 
 /// A sensor at or below its own low marks.
@@ -617,7 +605,7 @@ pub static TEMPERATURE_LOW: Entry = Entry {
     subject: Some("sensor, by its chip and its label"),
     title: "A part of the machine is too cold",
     impact: None,
-    check: Some(&Check {
+    explanation: crate::Explanation::Check(&Check {
         item: "hardware",
         evaluator: "temperature_low",
         inputs: &[
@@ -711,7 +699,6 @@ pub static TEMPERATURE_LOW: Entry = Entry {
         unreadable: Action::said("The sensor could not be read: its driver's messages say why."),
     }),
     message_id: Some(MessageId::new(0xcadc_fc96_d291_899e_c71f_e54f_b6d7_2519)),
-    logged: None,
 };
 
 /// Why an alarm of a hardware monitor is judged by its name: the one
@@ -765,7 +752,7 @@ pub static FAN_ALARM: Entry = Entry {
     subject: Some("fan, by its chip and its label"),
     title: "A fan of the machine raised its alarm",
     impact: None,
-    check: Some(&Check {
+    explanation: crate::Explanation::Check(&Check {
         item: "hardware",
         evaluator: "fan_alarm",
         inputs: &["node_hwmon_fan_alarm"],
@@ -814,7 +801,6 @@ pub static FAN_ALARM: Entry = Entry {
         unreadable: ALARM_UNREAD,
     }),
     message_id: Some(MessageId::new(0x0108_f64b_9db3_3cdd_5ab1_72f1_b6d4_6dcf)),
-    logged: None,
 };
 
 /// A supply voltage's alarm, raised by its driver.
@@ -826,7 +812,7 @@ pub static VOLTAGE_ALARM: Entry = Entry {
     subject: Some("voltage, by its chip and its label"),
     title: "A supply voltage of the machine is out of its limits",
     impact: None,
-    check: Some(&Check {
+    explanation: crate::Explanation::Check(&Check {
         item: "hardware",
         evaluator: "voltage_alarm",
         inputs: &["node_hwmon_in_alarm"],
@@ -874,7 +860,6 @@ pub static VOLTAGE_ALARM: Entry = Entry {
         unreadable: ALARM_UNREAD,
     }),
     message_id: Some(MessageId::new(0x6f8d_5a00_a1d0_7dc7_9f94_901f_fa8c_3d2d)),
-    logged: None,
 };
 
 /// A supply current's alarm, raised by its driver.
@@ -886,7 +871,7 @@ pub static CURRENT_ALARM: Entry = Entry {
     subject: Some("current, by its chip and its label"),
     title: "A current in the machine is out of its limits",
     impact: None,
-    check: Some(&Check {
+    explanation: crate::Explanation::Check(&Check {
         item: "hardware",
         evaluator: "current_alarm",
         inputs: &["node_hwmon_curr_alarm"],
@@ -934,7 +919,6 @@ pub static CURRENT_ALARM: Entry = Entry {
         unreadable: ALARM_UNREAD,
     }),
     message_id: Some(MessageId::new(0xf002_1c03_891e_1ddf_c897_987e_f46e_1d2a)),
-    logged: None,
 };
 
 /// A chassis opened, as its intrusion switch says.
@@ -946,7 +930,7 @@ pub static INTRUSION_DETECTED: Entry = Entry {
     subject: Some("intrusion switch, by its chip"),
     title: "The machine's case was opened",
     impact: None,
-    check: Some(&Check {
+    explanation: crate::Explanation::Check(&Check {
         item: "hardware",
         evaluator: "intrusion_detected",
         inputs: &["node_hwmon_intrusion_alarm"],
@@ -995,7 +979,6 @@ pub static INTRUSION_DETECTED: Entry = Entry {
         unreadable: ALARM_UNREAD,
     }),
     message_id: Some(MessageId::new(0x932d_1d72_f1ea_36a4_045b_c4aa_5c7d_9d6a)),
-    logged: None,
 };
 
 /// Any other alarm of a hardware monitor: a temperature's own, a power's,
@@ -1008,7 +991,7 @@ pub static SENSOR_ALARM: Entry = Entry {
     subject: Some("sensor, by its chip and its label"),
     title: "A hardware monitor raised an alarm",
     impact: None,
-    check: Some(&Check {
+    explanation: crate::Explanation::Check(&Check {
         item: "hardware",
         evaluator: "sensor_alarm",
         inputs: &[
@@ -1061,7 +1044,6 @@ pub static SENSOR_ALARM: Entry = Entry {
         unreadable: ALARM_UNREAD,
     }),
     message_id: Some(MessageId::new(0x9094_6161_902e_a1e1_fc7c_4e4c_8280_89b1)),
-    logged: None,
 };
 
 /// A memory controller that corrected errors.
@@ -1073,7 +1055,7 @@ pub static MEMORY_ERRORS_CORRECTED: Entry = Entry {
     subject: Some("memory controller"),
     title: "A memory controller corrected errors",
     impact: None,
-    check: Some(&Check {
+    explanation: crate::Explanation::Check(&Check {
         item: "hardware",
         evaluator: "memory_errors_corrected",
         inputs: &["node_edac_correctable_errors_total"],
@@ -1091,7 +1073,6 @@ pub static MEMORY_ERRORS_CORRECTED: Entry = Entry {
         ),
     }),
     message_id: Some(MessageId::new(0x12aa_bfc6_ec7d_4f5e_6ae6_b6a8_c9e3_df13)),
-    logged: None,
 };
 
 /// A memory controller that met errors it could not correct.
@@ -1103,7 +1084,7 @@ pub static MEMORY_ERRORS_UNCORRECTED: Entry = Entry {
     subject: Some("memory controller"),
     title: "A memory controller met errors it could not correct",
     impact: None,
-    check: Some(&Check {
+    explanation: crate::Explanation::Check(&Check {
         item: "hardware",
         evaluator: "memory_errors_uncorrected",
         inputs: &["node_edac_uncorrectable_errors_total"],
@@ -1120,7 +1101,6 @@ pub static MEMORY_ERRORS_UNCORRECTED: Entry = Entry {
         ),
     }),
     message_id: Some(MessageId::new(0x061a_e484_8683_d264_1a8e_a597_6d17_0079)),
-    logged: None,
 };
 
 /// Every runtime entry, in the order of their pages.

@@ -17,15 +17,14 @@ static SAID: atomos_catalogue::Entry = atomos_catalogue::Entry {
     subject: None,
     title: "The lone capture's test said a line",
     impact: None,
-    check: None,
-    message_id: Some(atomos_catalogue::journal::MessageId::new(
-        0x7a4e_19c3_d062_4f8b_b1a9_3e5d_c0f7_2864,
-    )),
-    logged: Some(&atomos_catalogue::journal::Logged {
+    explanation: atomos_catalogue::Explanation::Logged(&atomos_catalogue::journal::Logged {
         explanation: "The line the test of a capture alone in its process says.",
         remedy: "Nothing.",
         finding: None,
     }),
+    message_id: Some(atomos_catalogue::journal::MessageId::new(
+        0x7a4e_19c3_d062_4f8b_b1a9_3e5d_c0f7_2864,
+    )),
 };
 
 /// Verifies: REQ-OBSERVE-380. Technique: scenario. Oracle: specification

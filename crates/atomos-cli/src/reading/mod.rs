@@ -2302,6 +2302,9 @@ pub(crate) fn failed(output: &Output, error: &anyhow::Error) {
                     &diagnostic.rendered(&source).within(&context),
                 );
             }
+            for entry in refused.named() {
+                output.named(entry);
+            }
             output.error(&counted(diagnostics.len()));
             return;
         }

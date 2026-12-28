@@ -295,6 +295,26 @@ impl Error {
         }
     }
 
+    /// The entries its diagnostics name beside the ones their labels name:
+    /// each held finding a stop says no acknowledgement answers, in the
+    /// order they are said -- whose page is what a reader of the stop reads
+    /// on to (roadmap M14.8).
+    #[must_use]
+    pub fn named(&self) -> Vec<&'static atomos_catalogue::Entry> {
+        match self {
+            Self::Unacknowledged(unacknowledged) => unacknowledged
+                .findings
+                .iter()
+                .map(|stopped| stopped.warning.entry)
+                .filter(|entry| entry.kind != atomos_catalogue::Kind::Refused)
+                .collect(),
+            Self::Refusals(refusals) => refusals.iter().flat_map(Self::named).collect(),
+            Self::Parse { .. } | Self::Invalid(_) | Self::Contradiction(_) | Self::Unwritten(_) => {
+                Vec::new()
+            }
+        }
+    }
+
     /// The field the configuration is refused at: the one the error names
     /// first, `syntax` where the parser refused it -- what a page that shows
     /// a refused configuration names in its fence (`yaml refused syntax`).
@@ -606,6 +626,9 @@ mod tests {
         assert_eq!(flat.len(), 3);
         assert_eq!(several.field(), "syntax");
         assert_eq!(several.entry().id, "schema-mismatch");
+        // Refusals of the file name no held finding to read on to: each is
+        // its own entry's, said at its label.
+        assert_eq!(several.named(), Vec::<&atomos_catalogue::Entry>::new());
         assert_eq!(
             several.to_string(),
             "gw.yaml:1:1: b: unknown field\ngw.yaml:2:1: c: unknown field\n\

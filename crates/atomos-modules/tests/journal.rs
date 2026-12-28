@@ -236,7 +236,7 @@ fn each_message_of_the_journal_is_named_apart_from_every_finding() {
 #[test]
 fn each_finding_a_message_names_is_an_entry_of_the_configuration_s_catalogue() {
     for (_, message) in atomos_journal::message::all() {
-        if let Some(finding) = message.logged.and_then(|logged| logged.finding) {
+        if let Some(finding) = message.logged().and_then(|logged| logged.finding) {
             assert!(
                 atomos_config::warnings::entry(finding).is_some(),
                 "{} names {finding}, which is no finding of the configuration's catalogue",

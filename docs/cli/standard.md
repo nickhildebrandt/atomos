@@ -428,6 +428,7 @@ generated from the API (M6.19) one mechanical step.
 | --- | --- | --- |
 | `init` | yes | Make a project, its keys and its first administrator |
 | `validate` | no | Check a project without building anything |
+| `format` | yes | Write a project's files in their one canonical form (roadmap M3.183; not built yet, listed by the ruling of 2026-12-27) |
 | `build` | yes | Build machines' images, recording their inputs |
 | `test` | no | Test images in virtual machines against their claims |
 | `install` | yes | Install a machine onto its disks |
@@ -436,6 +437,7 @@ generated from the API (M6.19) one mechanical step.
 | `scan` | no | Hold a bill of materials to the advisories |
 | `doctor` | no | Say every requirement of this host and its state (Q-318) |
 | `diff` | no | Show what a change of the project changes in each image, against its baseline |
+| `language-server` | no | Serve an editor what `validate` says of a project's files, at their lines (roadmap M3.267; not built yet, listed by the ruling of 2026-12-27) |
 | `completion` | no | Write a shell's completion script |
 
 | Noun | What it names | Decided by |

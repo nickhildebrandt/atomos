@@ -136,9 +136,13 @@ mod tests {
             subject: None,
             title: "Less memory than recommended",
             impact: Some(atomos_catalogue::Severity::Medium),
-            check: None,
+            explanation: atomos_catalogue::Explanation::Written(&atomos_catalogue::Written {
+                says: "It says something.",
+                matters: "It matters.",
+                example: None,
+                remedy: "Mend it.",
+            }),
             message_id: None,
-            logged: None,
         };
         static INFORMATION: atomos_catalogue::Entry = atomos_catalogue::Entry {
             id: "feeds-reproduced",
@@ -148,9 +152,13 @@ mod tests {
             subject: None,
             title: "A reproduction",
             impact: None,
-            check: None,
+            explanation: atomos_catalogue::Explanation::Written(&atomos_catalogue::Written {
+                says: "It says something.",
+                matters: "It matters.",
+                example: None,
+                remedy: "Mend it.",
+            }),
             message_id: None,
-            logged: None,
         };
         let findings = [
             Finding {

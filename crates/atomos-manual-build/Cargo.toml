@@ -54,6 +54,9 @@ atomos-archive-read = { workspace = true }
 # and every recipe it reads, by their own plans (roadmap M24.8, decision
 # 0399 point 5).
 atomos-base-line = { workspace = true }
+# The catalogue's one writer of its pages, which the manual's warnings
+# reference is written by, beside `docs/warnings/` (roadmap M14.8).
+atomos-catalogue = { workspace = true }
 # The browser's seam protocol's Rust and C++, generated from its CDDL schema
 # (roadmap M22.701).
 atomos-cddl = { workspace = true }
@@ -93,9 +96,6 @@ atomos-hexadecimal = { workspace = true }
 # The website's pages, rendered from their templates by the template engine
 # atomos renders with everywhere (decision 0030).
 atomos-jinja = { workspace = true }
-# The journal's catalogue of messages, which its page of the documentation
-# is generated from (decision 0256).
-atomos-journal = { workspace = true }
 # A Wayland project's releases, as freedesktop.org's GitLab lists them.
 atomos-json = { workspace = true }
 # The manual's pictures and their pins, read and written by their one

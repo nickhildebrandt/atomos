@@ -795,9 +795,7 @@ fn every_rule_of_the_hardware_s_raises_its_entry_of_the_catalogue() {
         let listed = crate::warnings::entry(rule.id()).expect("in the catalogue");
         assert!(std::ptr::eq(entry, listed), "{}", rule.id());
         assert!(
-            crate::warnings::CATALOGUE
-                .iter()
-                .any(|catalogued| std::ptr::eq(*catalogued, entry)),
+            crate::warnings::catalogue().any(|catalogued| std::ptr::eq(catalogued, entry)),
             "{}",
             rule.id()
         );

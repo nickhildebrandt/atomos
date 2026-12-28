@@ -1419,8 +1419,8 @@ mod tests {
     /// checked on 2026-01-01.
     const DOCUMENTS: &[(&str, &str)] = &[
         (
-            "crates/atomos-config/src/warnings.rs",
-            "entries! {\n    A = \"a\", S, H, C, None, \"t\";\n}\n\nfn f() {\n    A;\n}\n",
+            "crates/atomos-config/src/warnings/security.rs",
+            "entries! {\n    S;\n    A = \"a\", S, H, C, None, \"t\";\n}\n\nfn f() {\n    A;\n}\n",
         ),
         ("docs/warnings/README.md", "- [a](a.md)\n"),
         ("docs/warnings/a.md", "# a\n"),

@@ -42,14 +42,11 @@ pub(crate) fn validate(path: &str, acknowledge: &[Acknowledgement]) -> Result<()
             );
         }
         let Some(entry) = warnings::entry(id) else {
-            return refused(
-                format!("{id:?} is no warning atomos raises"),
-                "write the identifier a warning is said with, `warning[<identifier>]`; the \
-                 catalogue is docs/warnings/README.md",
-            );
+            let (problem, remedy) = unknown(id);
+            return refused(problem, &remedy);
         };
         if let Some((problem, remedy)) = unacknowledgeable(id, entry) {
-            return refused(problem, remedy);
+            return refused(problem, &remedy);
         }
         let subject = acknowledgement
             .subject
@@ -206,10 +203,23 @@ fn bound(
 /// How many hexadecimal digits a SHA-256 digest is.
 const DIGEST_DIGITS: usize = 64;
 
+/// Why `id`, which no entry of the catalogue is, cannot be acknowledged,
+/// and what to write instead: where every identifier is listed.
+fn unknown(id: &str) -> (String, String) {
+    (
+        format!("{id:?} is no warning atomos raises"),
+        format!(
+            "write the identifier a warning is said with, `warning[<identifier>]`; the manual \
+             lists every one, {}",
+            atomos_catalogue::page::index_address()
+        ),
+    )
+}
+
 /// Why `entry`, written as `id`, cannot be acknowledged, and what to do
 /// instead -- none for a held finding, the one kind an acknowledgement is
 /// for (decision 0154).
-fn unacknowledgeable(id: &str, entry: &atomos_catalogue::Entry) -> Option<(String, &'static str)> {
+fn unacknowledgeable(id: &str, entry: &atomos_catalogue::Entry) -> Option<(String, String)> {
     match entry.kind {
         atomos_catalogue::Kind::Held => None,
         atomos_catalogue::Kind::Information => Some((
@@ -217,7 +227,7 @@ fn unacknowledgeable(id: &str, entry: &atomos_catalogue::Entry) -> Option<(Strin
                 "{id:?} cannot be acknowledged: it is information, which says what a command did \
                  and holds nothing"
             ),
-            "take the acknowledgement out: there is nothing to answer",
+            "take the acknowledgement out: there is nothing to answer".to_owned(),
         )),
         atomos_catalogue::Kind::Operational => Some((
             format!(
@@ -226,12 +236,18 @@ fn unacknowledgeable(id: &str, entry: &atomos_catalogue::Entry) -> Option<(Strin
                  (decision 0154)",
                 entry.category
             ),
-            "mend what it says -- its page under docs/warnings/ says how; it is recorded and \
-             shown, and holds nothing",
+            format!(
+                "mend what it says -- its page says how, {}; it is recorded and shown, and holds \
+                 nothing",
+                atomos_catalogue::page::address(id)
+            ),
         )),
         atomos_catalogue::Kind::Refused => Some((
             format!("{id:?} cannot be acknowledged: it is an error"),
-            "mend what it says -- its page, docs/warnings/<identifier>.md, says how",
+            format!(
+                "mend what it says -- its page says how, {}",
+                atomos_catalogue::page::address(id)
+            ),
         )),
     }
 }

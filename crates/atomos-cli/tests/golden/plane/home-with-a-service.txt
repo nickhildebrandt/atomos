@@ -13,3 +13,4 @@ error[choice-not-written]: ./atomos.project.yaml: `plane` is not written
   = or run, once the assistant is built (M3.61):
       atomos project set plane=router
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/choice-not-written.html

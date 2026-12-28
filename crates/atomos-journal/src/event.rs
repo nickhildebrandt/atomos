@@ -539,15 +539,14 @@ mod tests {
         subject: None,
         title: "A test said a line",
         impact: None,
-        check: None,
-        message_id: Some(atomos_catalogue::journal::MessageId::new(
-            0x0b1f_5c62_2f0e_4a8e_9d0d_63c2_5f3b_7a11,
-        )),
-        logged: Some(&atomos_catalogue::journal::Logged {
+        explanation: atomos_catalogue::Explanation::Logged(&atomos_catalogue::journal::Logged {
             explanation: "A line the event module's own tests say.",
             remedy: "Nothing.",
             finding: None,
         }),
+        message_id: Some(atomos_catalogue::journal::MessageId::new(
+            0x0b1f_5c62_2f0e_4a8e_9d0d_63c2_5f3b_7a11,
+        )),
     };
 
     /// What a listener of the test's own was told, one word each: `said`

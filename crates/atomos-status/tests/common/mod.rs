@@ -47,9 +47,8 @@ pub(crate) static ENTRY: Entry = Entry {
     subject: None,
     title: "The tests' check",
     impact: None,
-    check: Some(&CHECK),
+    explanation: atomos_catalogue::Explanation::Check(&CHECK),
     message_id: None,
-    logged: None,
 };
 
 /// The tests' check: [`REMEDY`] is what to do at a warning and a fault,
@@ -177,7 +176,7 @@ pub(crate) struct Stating(pub(crate) &'static Entry);
 
 impl Rule<Vec<Fact>> for Stating {
     fn verdict(&self, value: &Vec<Fact>) -> Verdict {
-        match (self.state(value), self.0.check) {
+        match (self.state(value), self.0.check()) {
             (Some(word), Some(check)) => check.judge(&runtime::Observed::State(word)),
             _ => Verdict::Unknown,
         }

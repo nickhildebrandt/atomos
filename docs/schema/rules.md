@@ -960,7 +960,7 @@ acknowledge:
   from its own impact, the machine's exposure and the project's scale --
   which changes neither its kind nor whether it holds, and one root cause
   is one finding (decision 0154, amended 2026-12-23; roadmap M4.83;
-  [severity](../warnings/README.md#severity)).
+  [severity](../findings.md#severity)).
 - **S-ACK-4. An acknowledgement answers one finding**: its identifier and,
   where the entry raises more than one -- one for each pool, network,
   account or port --, its `subject`, which is required there and refused
@@ -970,7 +970,7 @@ acknowledge:
   the acknowledgement does not answer. Written with `expires`, it answers
   until that day. Acknowledged, it is said as acknowledged, with its
   reason, at every build
-  ([acknowledging a finding](../warnings/README.md#acknowledging-a-finding)).
+  ([acknowledging a finding](../findings.md#acknowledging-a-finding)).
 - **S-ACK-5. What cannot work is an error and never acknowledgeable**;
   neither is what is about the operation rather than the file -- the
   archive's answer, the cache, a recovery key's use, a test that did not

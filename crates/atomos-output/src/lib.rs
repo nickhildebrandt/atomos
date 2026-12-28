@@ -118,6 +118,9 @@ struct Shared {
     /// Where the answers are kept, where they are: on standard output
     /// where not.
     answers: Option<kept::Buffer>,
+    /// The identifiers of the findings said, each once, in the order first
+    /// said: what [`Output::read_on`] names.
+    said: Mutex<Vec<&'static str>>,
 }
 
 /// Where the status and the answers go.
@@ -247,6 +250,7 @@ impl Output {
                 following: Mutex::new(Weak::new()),
                 timeline: OnceLock::new(),
                 answers,
+                said: Mutex::new(Vec::new()),
             }),
         }
     }
@@ -392,6 +396,7 @@ impl Output {
     /// no diagnostic is said without its identifier, or under another kind's
     /// label.
     pub fn finding(&self, entry: &'static atomos_catalogue::Entry, text: &str) {
+        self.remembered(entry);
         self.labelled(&self.label(entry), &escaped(text));
     }
 
@@ -416,6 +421,7 @@ impl Output {
     /// person wrote can hold a control sequence, which is shown, never
     /// obeyed.
     pub fn diagnostic(&self, entry: &'static atomos_catalogue::Entry, diagnostic: &Diagnostic) {
+        self.remembered(entry);
         let diagnostic = diagnostic.escaped();
         self.labelled(&self.label(entry), diagnostic.header());
         for line in diagnostic.laid_out(self.drawn_width()) {
@@ -427,6 +433,7 @@ impl Output {
     /// still said, so that what is deliberate stays visible, and grey, so
     /// that it does not stand where what is not stands (round 16).
     pub fn acknowledged(&self, entry: &'static atomos_catalogue::Entry, because: &str) {
+        self.remembered(entry);
         let label = format!("{} acknowledged:", entry.label());
         let look = self.shared.look;
         let text: Vec<String> = self
@@ -515,6 +522,56 @@ impl Output {
             " ".repeat(OUTCOME_INDENT),
             lines.join(&format!("\n{}", " ".repeat(indent)))
         ));
+    }
+
+    /// An entry a finding said names beside its own -- the held finding a
+    /// stop says no acknowledgement answers -- named in the note after the
+    /// last finding as a finding said is ([`Output::read_on`]).
+    pub fn named(&self, entry: &'static atomos_catalogue::Entry) {
+        self.remembered(entry);
+    }
+
+    /// The identifier of `entry`, kept for [`Output::read_on`] where it is
+    /// not yet.
+    fn remembered(&self, entry: &'static atomos_catalogue::Entry) {
+        let mut said = self
+            .shared
+            .said
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !said.contains(&entry.id) {
+            said.push(entry.id);
+        }
+    }
+
+    /// How to read on about every finding said since the last time it was
+    /// asked: one note after the last of them, naming each identifier once,
+    /// in the order first said, and where its page is on the web -- the
+    /// page the manual shows (roadmap M14.8; decision D-20261227-1912-7:
+    /// the only help a command gives is `--help`), as rustc names the codes
+    /// it has explanations of once after its last error. Nothing where no
+    /// finding was said.
+    pub fn read_on(&self) {
+        let said = std::mem::take(
+            &mut *self
+                .shared
+                .said
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        let text = match said.as_slice() {
+            [] => return,
+            [one] => format!(
+                "what it means and what to do: {}",
+                atomos_catalogue::page::address(one)
+            ),
+            several => format!(
+                "what each means and what to do: {}, for {}",
+                atomos_catalogue::page::address("<id>"),
+                several.join(", ")
+            ),
+        };
+        self.note(&text);
     }
 
     /// Something worth knowing that is not wrong: a fact the command decided
@@ -1548,9 +1605,13 @@ mod tests {
             subject: None,
             title: "A finding",
             impact: None,
-            check: None,
+            explanation: atomos_catalogue::Explanation::Written(&atomos_catalogue::Written {
+                says: "It says something.",
+                matters: "It matters.",
+                example: None,
+                remedy: "Mend it.",
+            }),
             message_id: None,
-            logged: None,
         }
     }
     static HELD: atomos_catalogue::Entry = of("root-over-ssh", atomos_catalogue::Kind::Held);
@@ -1803,6 +1864,54 @@ mod tests {
              warning[root-over-ssh]: root\nerror: why\n\
              ALERT: blocked\n  until approved\n"
         );
+    }
+
+    /// Verifies: REQ-OBSERVE-395. Technique: partition -- no finding, one,
+    /// several with one said twice, one acknowledged and two named beside
+    /// another's. Oracle:
+    /// specification -- one note after the last, each identifier once in
+    /// the order first said, and where its page is.
+    #[test]
+    fn every_finding_said_is_named_once_with_how_to_read_on_after_the_last() {
+        let (output, kept) = Output::kept(false);
+        output.note("a fact");
+        output.read_on();
+        assert_eq!(
+            said(&kept),
+            "note: a fact
+"
+        );
+        let (output, kept) = Output::kept(false);
+        output.finding(&REFUSED, "memory");
+        output.read_on();
+        assert_eq!(
+            said(&kept),
+            "error[below-image-minimum]: memory
+note: what it means and what to do: \
+             https://atomos.ts13.de/manual/reference/warnings/below-image-minimum.html
+"
+        );
+        let (output, kept) = Output::kept(false);
+        output.finding(&MET, "first");
+        output.acknowledged(&HELD, "remote");
+        output.finding(&MET, "again");
+        output.finding(&INFORMATION, "one");
+        // An entry a finding names beside its own is named once, as one
+        // said is: never a second time, said or named.
+        output.named(&HELD);
+        output.named(&REFUSED);
+        output.read_on();
+        // Asked again, nothing more has been said.
+        output.read_on();
+        assert_eq!(
+            said(&kept).lines().last(),
+            Some(
+                "note: what each means and what to do: \
+                 https://atomos.ts13.de/manual/reference/warnings/<id>.html, for not-kept, \
+                 root-over-ssh, package-unit-disabled, below-image-minimum"
+            )
+        );
+        assert_eq!(said(&kept).matches("note: what").count(), 1);
     }
 
     /// Run `log` with a display, and answer what it said.

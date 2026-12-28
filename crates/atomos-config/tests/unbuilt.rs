@@ -489,8 +489,7 @@ fn the_register_is_the_list_the_base_commit_holds_it_by() {
 /// the catalogue's category.
 #[test]
 fn every_warning_of_what_is_not_built_is_one_part_of_the_register() {
-    let unbuilt: Vec<&str> = atomos_config::warnings::CATALOGUE
-        .iter()
+    let unbuilt: Vec<&str> = atomos_config::warnings::catalogue()
         .filter(|entry| entry.category == atomos_catalogue::Category::Unbuilt)
         .map(|entry| entry.id)
         .collect();
