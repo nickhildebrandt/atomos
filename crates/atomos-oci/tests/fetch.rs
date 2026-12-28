@@ -12,7 +12,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_oci::fetch::controller::MOST;
-use atomos_oci::fetch::{Error, Fetcher, Scheduler, Settings, Totals, Wanted};
+use atomos_oci::fetch::{Error, Fetcher, STILL, Scheduler, Settings, Totals, Wanted};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
 use atomos_testkit::hosted::{Fault, Hosted};
@@ -1109,7 +1109,14 @@ fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
             (hosted(&host, cache.path(), &path, &content, paced), content)
         })
         .collect();
-    let fetcher = Scheduler::new(bounded()).fetcher();
+    // A host's silence given the fetch's own bound ([`STILL`]): the share
+    // is what is asked here, not the 300 ms of [`bounded`], a silence a
+    // loaded build machine's scheduler makes alone.
+    let fetcher = Scheduler::new(Settings {
+        still: STILL,
+        ..bounded()
+    })
+    .fetcher();
     let waits = fetcher.waits();
     fetcher.ahead(files.iter().map(|(one, _)| one.clone()));
     let began = std::time::Instant::now();
@@ -1126,42 +1133,125 @@ fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
     );
 }
 
+/// What `heard` asked for, held to what a fetch means: each file asked for
+/// once from its start, and again only as a range that begins past where
+/// the ask before it began and runs to the file's end -- the rest, from the
+/// byte already held, never the file anew. Says what was heard where not.
+fn asked_from_where_held(heard: &[atomos_testkit::hosted::Request], size: usize) {
+    let mut began: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for request in heard {
+        let from = match request.range.as_deref() {
+            None => 0,
+            Some(range) => {
+                let (from, to) = range
+                    .strip_prefix("bytes=")
+                    .and_then(|span| span.split_once('-'))
+                    .unwrap_or_else(|| panic!("a range of bytes: {heard:?}"));
+                assert_eq!(to, (size - 1).to_string(), "to the file's end: {heard:?}");
+                from.parse().unwrap_or_else(|_| panic!("a byte: {heard:?}"))
+            }
+        };
+        match began.insert(&request.path, from) {
+            None => assert_eq!(from, 0, "first asked from its start: {heard:?}"),
+            Some(before) => assert!(from > before, "asked again for bytes it had: {heard:?}"),
+        }
+    }
+}
+
 /// The line is shared by every host's transfers, not by one host's: a file
 /// of a second host -- security.debian.org beside deb.debian.org -- that
 /// comes at its share of a line the first host's transfers fill is had,
 /// asked once. Four transfers at 4 kB a second each, 16 kB together, above
 /// the slowest 10 kB: the second host's one was given up after 0.8 s when
-/// it was held to the whole floor, its host carrying it alone.
+/// it was held to the whole floor, its host carrying it alone. A host's
+/// silence is given the fetch's own bound ([`STILL`]): the share is what
+/// is asked here, and the 300 ms of [`bounded`] is a silence a loaded build
+/// machine's scheduler makes alone -- a crowd's file was asked again for
+/// its rest so under the coverage job (2026-12-28), which
+/// [`a_crowd_s_file_that_stands_still_is_asked_again_from_the_byte_it_held`]
+/// makes by construction.
 #[test]
 fn a_file_of_a_second_host_is_held_to_its_share_of_the_whole_line() {
     let (busy, second) = (Hosted::start(), Hosted::start());
     let cache = directory();
-    let paced = || Fault {
-        slow: Some(4_000),
-        ..Fault::default()
-    };
-    let crowd: Vec<Wanted> = (0..3u8)
-        .map(|seed| {
-            let path = format!("/pool/crowd{seed}.deb");
-            hosted(
-                &busy,
-                cache.path(),
-                &path,
-                &bytes(80 + seed, 20_000),
-                paced(),
-            )
-        })
-        .collect();
+    let crowd = crowded(&busy, cache.path(), |_| paced());
     let content = bytes(90, 8_000);
     let lone = hosted(&second, cache.path(), "/pool/lone.deb", &content, paced());
-    let fetcher = Scheduler::new(bounded()).fetcher();
+    let fetcher = Scheduler::new(Settings {
+        still: STILL,
+        ..bounded()
+    })
+    .fetcher();
     fetcher.ahead(crowd.iter().cloned().chain(std::iter::once(lone.clone())));
     assert_eq!(had(&fetcher, &lone), content);
-    assert_eq!(second.heard().len(), 1, "asked once, never given up");
+    let lone_heard = second.heard();
+    assert_eq!(
+        lone_heard.len(),
+        1,
+        "asked once, never given up: {lone_heard:?}"
+    );
     for one in &crowd {
         drop(had(&fetcher, one));
     }
-    assert_eq!(busy.heard().len(), 3, "each asked once");
+    asked_from_where_held(&busy.heard(), CROWDED);
+}
+
+/// A crowd's file whose host stands still halfway -- after 10 000 of its
+/// 20 000 bytes, nothing more sent -- is asked again for its rest alone,
+/// from the byte it held, once nothing came for [`bounded`]'s `still`; the
+/// others of the crowd, each once.
+#[test]
+fn a_crowd_s_file_that_stands_still_is_asked_again_from_the_byte_it_held() {
+    let busy = Hosted::start();
+    let cache = directory();
+    let crowd = crowded(&busy, cache.path(), |seed| {
+        if seed == 0 {
+            Fault {
+                cut_after: Some(10_000),
+                still: true,
+                times: 1,
+                ..paced()
+            }
+        } else {
+            paced()
+        }
+    });
+    let fetcher = Scheduler::new(bounded()).fetcher();
+    fetcher.ahead(crowd.iter().cloned());
+    for (seed, one) in (0..3u8).zip(&crowd) {
+        assert_eq!(had(&fetcher, one), bytes(80 + seed, CROWDED));
+    }
+    let heard = busy.heard();
+    asked_from_where_held(&heard, CROWDED);
+    let ranges: Vec<Option<&str>> = heard
+        .iter()
+        .filter(|request| request.path == "/pool/crowd0.deb")
+        .map(|request| request.range.as_deref())
+        .collect();
+    assert_eq!(ranges, [None, Some("bytes=10000-19999")], "{heard:?}");
+    assert_eq!(heard.len(), 4, "the others once each: {heard:?}");
+}
+
+/// How long each crowd's file is ([`crowded`]).
+const CROWDED: usize = 20_000;
+
+/// A host's body at 4 kB a second.
+fn paced() -> Fault {
+    Fault {
+        slow: Some(4_000),
+        ..Fault::default()
+    }
+}
+
+/// Three files of [`CROWDED`] bytes on `busy`, `/pool/crowd<seed>.deb`,
+/// each served as `fault` says of its seed, wanted into `cache`.
+fn crowded(busy: &Hosted, cache: &Path, fault: impl Fn(u8) -> Fault) -> Vec<Wanted> {
+    (0..3u8)
+        .map(|seed| {
+            let path = format!("/pool/crowd{seed}.deb");
+            hosted(busy, cache, &path, &bytes(80 + seed, CROWDED), fault(seed))
+        })
+        .collect()
 }
 
 /// A file whose line is slower than the slowest waited out is given up by
@@ -1183,9 +1273,13 @@ fn a_file_slower_than_the_floor_is_given_up_with_its_address_bytes_and_rate() {
             ..Fault::default()
         },
     );
-    // One connection: the whole floor is its share.
+    // One connection: the whole floor is its share. A host's silence is
+    // given the fetch's own bound ([`STILL`]): each attempt is to end as
+    // slower than the floor, never as standing still for the 300 ms of
+    // [`bounded`] a loaded build machine's scheduler makes alone.
     let fetcher = Scheduler::new(Settings {
         most: 1,
+        still: STILL,
         ..bounded()
     })
     .fetcher();
