@@ -17,6 +17,10 @@ mod cards;
 // The rule of a boot held by a card (decision 0086): a seam of its own.
 #[path = "audit/held.rs"]
 mod held;
+// The rule of the consoles (D-20261226-1715) -- no text login on any
+// console: a seam of its own.
+#[path = "audit/consoles.rs"]
+mod consoles;
 
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
@@ -2820,11 +2824,6 @@ fn a_part_of_sshd_s_configuration_atomos_did_not_write_is_refused() {
         .is_ok()
     );
 }
-
-/// The consoles (D-20261226-1715): every unit that holds a terminal is a
-/// declared console, and no text login.
-#[path = "audit/consoles.rs"]
-mod consoles;
 
 #[path = "audit/ending.rs"]
 mod ending;
