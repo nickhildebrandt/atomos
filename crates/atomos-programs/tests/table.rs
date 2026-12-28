@@ -60,11 +60,6 @@ fn read(path: &Path) -> Manifest {
 
 /// What a package declares of its one program.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each is one fact the manifest declares apart from the others, as the table's \
-              `Program` has them"
-)]
 struct Declared {
     name: String,
     package: String,
