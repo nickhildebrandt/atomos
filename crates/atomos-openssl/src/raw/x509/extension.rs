@@ -147,6 +147,12 @@ impl ExtendedKeyUsage {
         self
     }
 
+    /// Adds the purpose of signing code: codeSigning.
+    pub fn code_signing(&mut self) -> &mut ExtendedKeyUsage {
+        self.purposes.push("codeSigning");
+        self
+    }
+
     /// The extension.
     ///
     /// # Errors

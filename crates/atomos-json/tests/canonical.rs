@@ -16,6 +16,17 @@
 //! the unchanged `serde_json`, so that the oracle needs nothing of this
 //! crate's reader.
 //!
+//! Firefox's canonical form, `canonical::to_ascii_string`, the text
+//! Mozilla's content signatures are taken over, is held to the cases of
+//! Firefox's own test of `CanonicalJSON`
+//! (`toolkit/modules/tests/xpcshell/test_CanonicalJSON.js`, mozilla-central
+//! 652e50498933 of 2026-12-27, MPL-2.0: each case's input and the output
+//! asserted there, written below) for every case of its values -- its
+//! numbers with a fraction are none of them --, to the cases of the
+//! serializer Mozilla's server signs the same text by (canonicaljson-rs,
+//! with its full example in `tests/fixtures/canonicaljson-rs/`), and to
+//! RFC 8785's form for every text that is printable ASCII.
+//!
 //! The repository's text is held to ASCII letters (CONTRIBUTING §1), so
 //! what is not ASCII is escaped where it is kept: in the outputs by Rust's
 //! `\u{..}`, whose bytes are the published file's, as its hash shows; in
@@ -682,6 +693,365 @@ fn each_refusal_says_its_cause_and_its_place() {
     assert!(std::error::Error::source(&data).is_some());
 }
 
+/// The canonical text of `value` as Firefox writes it, which has one.
+fn written_ascii<T: serde::Serialize>(value: &T) -> String {
+    canonical::to_ascii_string(value).expect("canonical")
+}
+
+/// Verifies: REQ-SIGN-223. Technique: partition, differential. Oracle: reference.
+/// Each case of Firefox's own test of `CanonicalJSON` whose values are the
+/// form's is written as the test asserts.
+#[test]
+fn firefox_s_cases_are_written_as_its_test_asserts() {
+    let cases = [
+        (
+            atomos_json::json!(["one", "two", "three"]),
+            r#"["one","two","three"]"#,
+        ),
+        (
+            atomos_json::json!([{"b": ["two", "three"], "a": ["zero", "one"]}]),
+            r#"[{"a":["zero","one"],"b":["two","three"]}]"#,
+        ),
+        (
+            atomos_json::json!([{"b": {"d": "d", "c": "c"}, "a": {"b": "b", "a": "a"}}]),
+            r#"[{"a":{"a":"a","b":"b"},"b":{"c":"c","d":"d"}}]"#,
+        ),
+        (
+            atomos_json::json!([{"key": "\u{2713}"}]),
+            r#"[{"key":"\u2713"}]"#,
+        ),
+        (
+            atomos_json::json!([{"key": "\u{e9}"}]),
+            r#"[{"key":"\u00e9"}]"#,
+        ),
+        (
+            atomos_json::json!([{"\u{e9}": "check"}]),
+            r#"[{"\u00e9":"check"}]"#,
+        ),
+        (
+            atomos_json::json!([
+                {"foo": "bar", "last_modified": "12345", "id": "1"},
+                {"bar": "baz", "last_modified": "45678", "id": "2"}
+            ]),
+            r#"[{"foo":"bar","id":"1","last_modified":"12345"},{"bar":"baz","id":"2","last_modified":"45678"}]"#,
+        ),
+        (atomos_json::json!({}), "{}"),
+        (atomos_json::json!([]), "[]"),
+        (atomos_json::json!(""), r#""""#),
+        (atomos_json::json!("This\\and this"), r#""This\\and this""#),
+        (atomos_json::json!(0), "0"),
+        (
+            atomos_json::json!([{
+                "a": {
+                    "b": "b",
+                    "a": "a",
+                    "c": {
+                        "b": "b",
+                        "a": "a",
+                        "c": ["b", "a", "c"],
+                        "d": {"b": "b", "a": "a"},
+                        "id": "1",
+                        "e": 1,
+                        "f": [2, 3, 1],
+                        "g": {"2": 2, "3": 3, "1": {"b": "b", "a": "a", "c": "c"}}
+                    }
+                },
+                "id": "1"
+            }]),
+            concat!(
+                r#"[{"a":{"a":"a","b":"b","c":{"a":"a","b":"b","c":["b","a","c"],"#,
+                r#""d":{"a":"a","b":"b"},"e":1,"f":[2,3,1],"g":{"#,
+                r#""1":{"a":"a","b":"b","c":"c"},"2":2,"3":3},"id":"1"}},"id":"1"}]"#
+            ),
+        ),
+    ];
+    for (value, text) in cases {
+        assert_eq!(written_ascii(&value), text, "{value}");
+    }
+}
+
+/// Verifies: REQ-SIGN-223. Technique: differential. Oracle: reference.
+/// The text Mozilla's server signs is the text written here. The
+/// remote-settings server's signer writes it by canonicaljson-rs
+/// (`kinto_remote_settings/signer/serializer.py`, mozilla/remote-settings
+/// 1ff84eedceaa of 2026-12-23, Apache-2.0); each case of that serializer's
+/// own test (`src/ser.rs`'s `test_to_string`, mozilla-services/
+/// canonicaljson-rs 8b4a6559dc1b of 2026-10-08, MIT) whose values are the
+/// form's is written as it asserts -- its values and strings here, its
+/// objects and lists below -- and, below too, its full example,
+/// `testsuite/search-config-v2.json`, as its
+/// `search-config-v2.canonical.json` (both in
+/// `tests/fixtures/canonicaljson-rs/` with the project's licence; the
+/// input written again with its letters beyond ASCII as JSON's escapes,
+/// the same JSON value, its published file's SHA-256
+/// `2a4313efd0582f1e9e487e32f970ecb49297a72a587d804e54ec5736865b9f29`).
+/// A fraction the server writes as `2.31E1` where Firefox writes `23.1`:
+/// no text of one verifies by the other, and the form refuses every one.
+#[test]
+fn the_remote_settings_server_s_values_and_strings_are_written_as_its_serializer_writes_them() {
+    let cases = [
+        (atomos_json::json!(null), "null"),
+        (atomos_json::json!(true), "true"),
+        (atomos_json::json!(false), "false"),
+        (atomos_json::json!(0), "0"),
+        (atomos_json::json!(123), "123"),
+        (atomos_json::json!(-123), "-123"),
+        (atomos_json::json!(23), "23"),
+        (atomos_json::json!(2300), "2300"),
+        (atomos_json::json!(""), r#""""#),
+        (
+            atomos_json::json!(" Preserve single quotes'in string"),
+            r#"" Preserve single quotes'in string""#,
+        ),
+        (
+            atomos_json::json!(" Escapes quotes \" "),
+            r#"" Escapes quotes \" ""#,
+        ),
+        (atomos_json::json!("test"), r#""test""#),
+        (atomos_json::json!("This\\and this"), r#""This\\and this""#),
+        (
+            atomos_json::json!("I \u{2764} testing"),
+            r#""I \u2764 testing""#,
+        ),
+        (
+            atomos_json::json!("This is a sentence.\n"),
+            r#""This is a sentence.\n""#,
+        ),
+        (
+            atomos_json::json!("This is a \t tab."),
+            r#""This is a \t tab.""#,
+        ),
+        (
+            atomos_json::json!("This is a \r carriage return char."),
+            r#""This is a \r carriage return char.""#,
+        ),
+        (atomos_json::json!("image/jpeg"), r#""image/jpeg""#),
+        (atomos_json::json!("image//jpeg"), r#""image//jpeg""#),
+        (
+            atomos_json::json!("frequency at 10.0e+04"),
+            r#""frequency at 10.0e+04""#,
+        ),
+        (
+            atomos_json::json!("I \\u{} testing"),
+            r#""I \\u{} testing""#,
+        ),
+        (
+            atomos_json::json!("I \\u{1234 testing"),
+            r#""I \\u{1234 testing""#,
+        ),
+        (
+            atomos_json::json!("I \\u{{12345}} testing"),
+            r#""I \\u{{12345}} testing""#,
+        ),
+        (atomos_json::json!("\u{1d11e}"), r#""\ud834\udd1e""#),
+        (
+            atomos_json::json!("\u{1d5e0}\u{1d5fc}\u{1d607}"),
+            r#""\ud835\udde0\ud835\uddfc\ud835\ude07""#,
+        ),
+        (
+            atomos_json::json!("\u{10000} \u{10ffff}"),
+            r#""\ud800\udc00 \udbff\udfff""#,
+        ),
+    ];
+    for (value, text) in cases {
+        assert_eq!(written_ascii(&value), text, "{value}");
+    }
+}
+
+/// Verifies: REQ-SIGN-223. Technique: differential. Oracle: reference.
+/// Each case of canonicaljson-rs's own test of objects and lists -- the
+/// serializer Mozilla's server signs by, as above -- is written as it
+/// asserts: members sorted at every depth, lists in their order.
+#[test]
+fn the_remote_settings_server_s_objects_and_lists_are_written_as_its_serializer_writes_them() {
+    let cases = [
+        (
+            atomos_json::json!({"a": {}, "b": "b"}),
+            r#"{"a":{},"b":"b"}"#,
+        ),
+        (
+            atomos_json::json!({"a": "a", "id": "1", "b": "b"}),
+            r#"{"a":"a","b":"b","id":"1"}"#,
+        ),
+        (
+            atomos_json::json!({
+                "a": {
+                    "b": "b",
+                    "a": "a",
+                    "c": {
+                        "b": "b",
+                        "a": "a",
+                        "c": ["b", "a", "c"],
+                        "d": {"b": "b", "a": "a"},
+                        "id": "1",
+                        "e": 1,
+                        "f": [2, 3, 1],
+                        "g": {"2": 2, "3": 3, "1": {"b": "b", "a": "a", "c": "c"}}
+                    }
+                },
+                "id": "1"
+            }),
+            concat!(
+                r#"{"a":{"a":"a","b":"b","c":{"a":"a","b":"b","c":["b","a","c"],"#,
+                r#""d":{"a":"a","b":"b"},"e":1,"f":[2,3,1],"#,
+                r#""g":{"1":{"a":"a","b":"b","c":"c"},"2":2,"3":3},"id":"1"}},"id":"1"}"#
+            ),
+        ),
+        (
+            atomos_json::json!({"b": ["two", "three"], "a": ["zero", "one"]}),
+            r#"{"a":["zero","one"],"b":["two","three"]}"#,
+        ),
+        (
+            atomos_json::json!({"b": {"d": "d", "c": "c"}, "a": {"b": "b", "a": "a"}}),
+            r#"{"a":{"a":"a","b":"b"},"b":{"c":"c","d":"d"}}"#,
+        ),
+        (
+            atomos_json::json!({"\u{e9}": "check"}),
+            r#"{"\u00e9":"check"}"#,
+        ),
+        (atomos_json::json!([]), "[]"),
+        (
+            atomos_json::json!(["one", "two", "three"]),
+            r#"["one","two","three"]"#,
+        ),
+        (
+            atomos_json::json!([{"key": "\u{2713}"}]),
+            r#"[{"key":"\u2713"}]"#,
+        ),
+        (
+            atomos_json::json!([{"key": "\u{119}"}]),
+            r#"[{"key":"\u0119"}]"#,
+        ),
+        (
+            atomos_json::json!([{"key": "\u{e9}"}]),
+            r#"[{"key":"\u00e9"}]"#,
+        ),
+        (
+            atomos_json::json!([
+                {"foo": "bar", "last_modified": "12345", "id": "1"},
+                {"bar": "baz", "last_modified": "45678", "id": "2"}
+            ]),
+            r#"[{"foo":"bar","id":"1","last_modified":"12345"},{"bar":"baz","id":"2","last_modified":"45678"}]"#,
+        ),
+        (
+            atomos_json::json!(["z-one", "two", "three"]),
+            r#"["z-one","two","three"]"#,
+        ),
+        (
+            atomos_json::json!({"z": 1, "a": 2, "m": 3}),
+            r#"{"a":2,"m":3,"z":1}"#,
+        ),
+    ];
+    for (value, text) in cases {
+        assert_eq!(written_ascii(&value), text, "{value}");
+    }
+}
+
+/// Verifies: REQ-SIGN-223. Technique: differential. Oracle: reference.
+/// canonicaljson-rs's full example is written as its canonical text, byte
+/// for byte; and a fraction, which the server writes apart from Firefox,
+/// has no text in the form.
+#[test]
+fn the_remote_settings_server_s_full_example_is_written_as_its_serializer_writes_it() {
+    for fraction in [23.1, 5.6, 0.000_99, 0.000_000_930_258_908] {
+        assert!(
+            canonical::to_ascii_string(&atomos_json::json!(fraction)).is_err(),
+            "{fraction}"
+        );
+    }
+    let fixture = |name: &str, pin: &str| {
+        let path = format!(
+            "{}/tests/fixtures/canonicaljson-rs/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let bytes = std::fs::read(&path).expect("the fixture is there");
+        assert_eq!(sha256(&bytes), pin, "{path} is not the file pinned");
+        bytes
+    };
+    let input = fixture(
+        "search-config-v2.input.json",
+        "76e70e5e20750feb0eaaad25b51defff80e22934ea3a6853aa6cc44db60a3a30",
+    );
+    let expected = fixture(
+        "search-config-v2.canonical.json",
+        "c5c170f14cd98b0e3af40c82d3a2f3e34ebec800d873b573722819dbaaf86151",
+    );
+    let value = canonical::value_of(&input).expect("the server's example reads");
+    assert_eq!(written_ascii(&value).as_bytes(), expected.as_slice());
+}
+
+/// Verifies: REQ-SIGN-223. Technique: partition, boundary. Oracle: specification.
+/// Every code unit outside printable ASCII is escaped in lowercase, the
+/// letters' escapes kept, a character beyond the Basic Multilingual Plane
+/// as its two surrogates, and the printable characters' edges as
+/// themselves.
+#[test]
+fn what_is_no_printable_ascii_is_escaped_by_its_utf16_code_units() {
+    let value = Value::from(
+        "\u{8}\t\n\u{c}\r\u{0}\u{1f} ~\u{7f}\u{80}\"\\/\u{2028}\u{ffff}\u{1f600}\u{10ffff}",
+    );
+    assert_eq!(
+        written_ascii(&value),
+        concat!(
+            r#""\b\t\n\f\r\u0000\u001f ~\u007f\u0080\"\\/"#,
+            r#"\u2028\uffff\ud83d\ude00\udbff\udfff""#
+        )
+    );
+    // Names are escaped as values are, and sorted by their code units
+    // before: U+1F600's surrogates lie below U+FB33.
+    let members = atomos_json::json!({"\u{fb33}": 1, "\u{1f600}": 2});
+    assert_eq!(written_ascii(&members), r#"{"\ud83d\ude00":2,"\ufb33":1}"#);
+}
+
+/// Verifies: REQ-SIGN-223. Technique: partition. Oracle: specification.
+/// A value with no canonical text has none in Firefox's form either.
+#[test]
+fn a_value_with_no_canonical_text_has_no_ascii_text_either() {
+    assert!(matches!(
+        canonical::to_ascii_string(&atomos_json::json!([1.5])),
+        Err(Error::Number { .. })
+    ));
+    assert!(matches!(
+        canonical::to_ascii_string(&atomos_json::json!({"a": EXACT + 1})),
+        Err(Error::Number { .. })
+    ));
+}
+
+/// Verifies: REQ-SIGN-223. Technique: partition. Oracle: specification.
+/// A text of any form is read as its value, its spaces and its order and
+/// its escapes as they come, and held to the form's values each by its
+/// cause and its place.
+#[test]
+fn a_text_of_any_form_is_read_as_its_value_held_to_the_form_s_values() {
+    let text = b" { \"b\" : [ 2 , \"\\u00e9\" ] ,\n \"a\" : null } ";
+    assert_eq!(
+        canonical::value_of(text).ok(),
+        Some(atomos_json::json!({"a": null, "b": [2, "\u{e9}"]}))
+    );
+    assert!(matches!(
+        canonical::value_of(b"{\"a\": 1,\n \"a\": 2}"),
+        Err(Error::Twice { at, name }) if name == "a" && (at.line(), at.column()) == (2, 2)
+    ));
+    assert!(matches!(
+        canonical::value_of(b"[1, 2.5]"),
+        Err(Error::Fraction { at }) if at.offset() == 4
+    ));
+    assert!(matches!(
+        canonical::value_of(b"[9007199254740992]"),
+        Err(Error::Inexact { at }) if at.offset() == 1
+    ));
+    assert!(matches!(
+        canonical::value_of(b"[-0]"),
+        Err(Error::NotCanonical { at }) if at.offset() == 1
+    ));
+    let deep = format!("{}{}", "[".repeat(DEPTH + 1), "]".repeat(DEPTH + 1));
+    assert!(matches!(
+        canonical::value_of(deep.as_bytes()),
+        Err(Error::Deep { at }) if at.offset() == DEPTH
+    ));
+    assert!(matches!(canonical::value_of(b"[1,]"), Err(Error::Json(_))));
+}
+
 /// Any value of the form, a few levels deep.
 fn values() -> impl Strategy<Value = Value> {
     let leaf = prop_oneof![
@@ -731,6 +1101,30 @@ proptest! {
     fn the_canonical_text_is_what_another_json_reader_reads_as_the_same_value(value in values()) {
         let text = written(&value);
         proptest::prop_assert_eq!(read_by_another(text.as_bytes()), value);
+    }
+
+    /// Verifies: REQ-SIGN-223. Technique: property, differential. Oracle: reference.
+    /// Firefox's text of a value is ASCII, read back by another reader as
+    /// the value, and RFC 8785's text where every string is printable ASCII.
+    #[test]
+    fn firefox_s_text_is_ascii_and_another_reader_reads_it_as_the_value(value in values()) {
+        let ascii = written_ascii(&value);
+        proptest::prop_assert!(ascii.bytes().all(|byte| (0x20..0x7f).contains(&byte)), "{:?}", ascii);
+        proptest::prop_assert_eq!(read_by_another(ascii.as_bytes()), value.clone());
+        proptest::prop_assert_eq!(canonical::value_of(ascii.as_bytes()).ok(), Some(value.clone()));
+        let unicode = written(&value);
+        if unicode.bytes().all(|byte| (0x20..0x7f).contains(&byte)) {
+            proptest::prop_assert_eq!(ascii, unicode);
+        }
+    }
+
+    /// Verifies: REQ-SIGN-223. Technique: property. Oracle: relation.
+    /// A value read from any text of it, spaced as a person writes it, is
+    /// the value written.
+    #[test]
+    fn a_value_is_read_from_its_pretty_text(value in values()) {
+        let pretty = atomos_json::to_string_pretty(&value).expect("written");
+        proptest::prop_assert_eq!(canonical::value_of(pretty.as_bytes()).ok(), Some(value));
     }
 
     /// Verifies: REQ-DOCUMENT-1. Technique: property. Oracle: specification.
