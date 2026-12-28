@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use atomos_device_simulator::PATIENCE;
 use atomos_escl_simulator::{Device, Log, Scanner};
 use atomos_json::{Value, json};
 use atomos_mdns::browse::{MULTICAST, PORT as MDNS};
@@ -236,16 +237,24 @@ fn joined(card: &str, first: Ipv4Addr) -> Result<(UdpSocket, u32), String> {
 
 /// Every request the scanner numbered `index` hears, read from its `log`
 /// and said as it hears it, on a thread of its own for as long as the
-/// scanner stands: the thread waits for the scanner's word alone, and ends
-/// when the scanner is gone.
+/// scanner stands: the thread waits for the scanner's word, each wait
+/// bounded by [`PATIENCE`], and ends when the scanner is gone. A wait that
+/// ends unanswered is a scanner nobody asked meanwhile, which a standing
+/// scanner may well be: the thread waits again.
 fn logged(index: usize, log: Log) -> JoinHandle<()> {
     std::thread::spawn(move || {
         let mut heard = 0;
-        while let Some(new) = log.after(heard) {
-            for request in &new {
-                say(&json!({ "scanner": index, "heard": request }));
+        loop {
+            match log.after(heard, PATIENCE) {
+                Ok(Some(new)) => {
+                    for request in &new {
+                        say(&json!({ "scanner": index, "heard": request }));
+                    }
+                    heard += new.len();
+                }
+                Ok(None) => break,
+                Err(_quiet) => {}
             }
-            heard += new.len();
         }
     })
 }
