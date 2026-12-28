@@ -847,7 +847,7 @@ mod tests {
             said.contains("asked to be left alone for 2 more minutes"),
             "{said}"
         );
-        std::fs::remove_file(kept::waiting_file(&world.state(), Feed::Collection))
+        std::fs::remove_file(kept::waiting_file(&world.state(), Feed::Collection.word()))
             .expect("forgotten");
         // A server that says it has more without end.
         let endless = Document {
