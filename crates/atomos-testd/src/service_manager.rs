@@ -411,6 +411,26 @@ mod tests {
         Value::Array(Array::new(unit.type_of(), vec![unit]).expect("units"))
     }
 
+    /// The played manager's `JobRemoved`, sent as `sender`, of the job of
+    /// `unit`, ended with `result`.
+    fn job_removed(sender: &str, unit: &str, result: &str) -> Message {
+        Message::signal(
+            "/org/freedesktop/systemd1",
+            ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager"),
+            "JobRemoved",
+        )
+        .and_then(|signal| signal.with_sender(sender))
+        .and_then(|signal| {
+            signal.with_body(vec![
+                Value::Uint32(7),
+                Value::ObjectPath(ObjectPath::read(JOB).expect("a path")),
+                unit.into(),
+                result.into(),
+            ])
+        })
+        .expect("a signal")
+    }
+
     /// What the played manager answers `call`, and the signals it sends
     /// after, by the call's member and first argument.
     fn answer_of(call: &Message, sender: &str) -> (Message, Vec<Message>) {
@@ -464,26 +484,7 @@ mod tests {
             // FreezeUnit, ThawUnit and Subscribe, which answer nothing.
             _ => reply(Vec::new()),
         };
-        let removed = |result: &str| {
-            Message::signal(
-                "/org/freedesktop/systemd1",
-                ReverseDomainName::standard(
-                    Standard::FreeDesktop,
-                    "org.freedesktop.systemd1.Manager",
-                ),
-                "JobRemoved",
-            )
-            .and_then(|signal| signal.with_sender(sender))
-            .and_then(|signal| {
-                signal.with_body(vec![
-                    Value::Uint32(7),
-                    path(JOB),
-                    first.into(),
-                    result.into(),
-                ])
-            })
-            .expect("a signal")
-        };
+        let removed = |result: &str| job_removed(sender, first, result);
         let unit = UnitPath::read(call.path().map_or_default(ToString::to_string).as_str())
             .and_then(|path| path.name())
             .unwrap_or_default();
