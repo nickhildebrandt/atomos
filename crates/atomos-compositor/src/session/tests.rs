@@ -150,10 +150,10 @@ fn a_disconnection_names_its_process_only_where_the_kernel_said_it() {
         pid: None,
         objects: 65_537,
     };
-    let names = |fields: Vec<(atomos_journal::entry::FieldName, &str)>| {
+    let names = |fields: Vec<atomos_journal::field::Field>| {
         fields
             .into_iter()
-            .map(|(name, value)| (name.word().to_owned(), value.to_owned()))
+            .map(|field| (field.name().word().to_owned(), field.value().to_owned()))
             .collect::<Vec<_>>()
     };
     assert_eq!(

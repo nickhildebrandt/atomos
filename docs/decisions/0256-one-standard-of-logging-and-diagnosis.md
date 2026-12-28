@@ -1,6 +1,6 @@
 # 0256 -- One standard of logging and diagnosis: structured entries, a catalogue of messages, checks that say what is wrong
 
-**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22, amended 2026-12-25 (every entry a message; the two catalogues ruled, [below](#amended-2026-12-25-every-entry-a-message-the-two-catalogues-ruled-one-say)), amended 2026-12-26 (the unit decides how its processes reach the journal, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)), amended 2026-12-28 (what the build says, [below](#amended-2026-12-28-what-the-build-says-messages-of-the-one-catalogue)): the standard as
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22, amended 2026-12-25 (every entry a message; the two catalogues ruled, [below](#amended-2026-12-25-every-entry-a-message-the-two-catalogues-ruled-one-say)), amended 2026-12-26 (the unit decides how its processes reach the journal, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)), amended 2026-12-28 (what the build says, [below](#amended-2026-12-28-what-the-build-says-messages-of-the-one-catalogue)), amended by [0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md) (a debug level raised by the image): the standard as
 such, its reach (every component, read centrally through atomos's own
 tools, the desktop telling its person) by the owner's voice (~09:05, the
 laptop's desktop drawn in software without a word); the facade, the
@@ -14,7 +14,10 @@ for everywhere, speed beside security), carried by roadmap M15.102 on
 2026-12-25: "Stated openly" of point 2, the catalogue compiled in the build;
 D-20261227-1953-2 (the owner, 2026-12-27 19:53: `tracing` replaced by
 atomos's own library), carried by roadmap M0.553 on 2026-12-28: the Context
-and point 1, the build side's events messages of the one catalogue
+and point 1, the build side's events messages of the one catalogue;
+[0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md) (§1: a debug
+entry is sent without waiting; §4: a debug level, raised by the image; §5:
+the journal split by person; "Open": no switch at run time)
 
 **Amended 2026-12-25 (D-20261224-0545-5; roadmap M15.102, the block
 imagecaches), in "Stated openly" of point 2:** no start compiles the catalogue any more. The build
@@ -98,6 +101,11 @@ identity or fields, from its one `say` (rule 27):
   while journald's queue is full, as a write to its stream waits and as
   `sd_journal_send` does: journald's pace holds the program back, and no
   entry is dropped on the way.
+
+  > **Amended 2026-12-27** (diagnosticdetail, [decision 0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md) §5):
+  > a debug entry, and every entry of a latency-bound thread's unwaiting
+  > journal, is sent without waiting, and dropped and counted where
+  > journald is behind.
 - **A test's journal is any `std::io::Write`.** The programs that hand
   their journal through their code (`&mut dyn Journal`) are given
   `atomos_journal::Process` by `main` and a `Vec<u8>` by a test, which
@@ -239,6 +247,11 @@ no debug level, because no program has debug lines, and nothing debugs by
 default. A switch per component in the project file is not built: see
 "Open" below.
 
+> **Amended 2026-12-27** (diagnosticdetail, [decision 0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md)):
+> debug is a level of every program, off unless the image's `diagnostics`
+> block raises the program's component, and its entries go to the
+> diagnostic record, journald's namespace `atomos-record`.
+
 ### 5. Reading it centrally (the next steps; designed here, built later)
 
 - **One query model** over journald's files, read by
@@ -252,7 +265,13 @@ default. A switch per component in the project file is not built: see
   setting: a person's file of its own breaks the seals), and only root and
   the members of `systemd-journal` and `adm` read it; a person is given
   neither group (the owner, voice, 2026-12-22 ~13:05, the journalseal
-  block). There is no read path for a person's entries: no wrapper and no
+  block).
+
+  > **Amended 2026-12-27** (diagnosticdetail, [decision 0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md) §9):
+  > no longer so. The journal module writes `SplitMode=uid` (Q-557,
+  > D-20261222-2155-2) and seals nothing (roadmap M4.123): each person
+  > reads the entries of their own programs, and administrators, through
+  > `adm`, all of them. There is no read path for a person's entries: no wrapper and no
   service that filters by `_UID` (the owner, ~10:55: no home-made read
   path). An administrator reads everything, through `atomos doctor` or
   `journalctl`.
@@ -338,6 +357,13 @@ notification, and a finding already shown is not shown again.
   line for one `-v`. Where a component gains detail worth asking for, the
   standard is a switch at run time, as systemd's own services take one
   (`systemctl service-log-level`), not a rebuild.
+
+  > **Amended 2026-12-27** (diagnosticdetail, [decision 0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md)):
+  > answered the other way. The owner asked for a debug mode of the whole
+  > system (D-20261224-1439, which overtakes the coordinator's "not now",
+  > D-20261222-2332-2), and a running machine's state is never changed by
+  > hand (D-20261224-1421): the switch is the image's `diagnostics` block,
+  > and there is none at run time.
 
 > **Amended 2026-12-26** (journalreaders): the trusted fields of §1 are
 > journald's, never the program's, but "no program can forge" them holds
@@ -477,6 +503,14 @@ lines, and the Open item's that no program has lines below info to switch
 on, hold for every other program; the level per component in the
 project file stays not built, its recommendation unchanged.
 
+> **Amended 2026-12-29** (diagnosticdetail, [decision 0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md)):
+> the level gate is built, and takes the argument's place: `--frame-records`
+> is gone, and the compositor's records, its diagnosis of ends and frames
+> and its attribution of frames are debug lines, said through
+> `atomos_journal::debug_to` where the image's `diagnostics` block raises
+> the compositor (`DEBUG_INVOCATION`, read once at its start). The check of
+> every frame stays a test's argument.
+
 ## Amendment of 2026-12-25: the first entry below info, switched at run time
 
 **Waiting for the owner's answer ([Q-703](../QUESTIONS.md)).** How a
@@ -504,6 +538,13 @@ answer. While on, an interval in which nothing was drawn and
 nothing committed says nothing, so that a desktop at rest stays asleep and
 its journal quiet. Nothing else changes: the priorities a program says
 unasked stay critical to info, and logging at them is never off.
+
+> **Amended 2026-12-29** (diagnosticdetail, [decision 0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md);
+> [Q-703](../QUESTIONS.md) settled): the attribution is no catalogue message
+> any more -- `frames-attributed` is deleted -- but a debug line of the
+> constant text "frames attributed to whom they are for", its counts as
+> fields, said at the compositor's detail, which the image raises; there
+> is no switch at run time.
 
 ## Amendment (2026-12-25, block desktopjournal): what the libraries a program links say
 
@@ -617,9 +658,9 @@ it ends, is the case roadmap M0.206 measures and mends, and until then
 `SYSLOG_IDENTIFIER`) finds it.
 
 **Only atomos-journal writes a priority's digits (amends §1).** `Priority`
-has no `Display` any more: a word, a level, and the one record of the
-kernel's log (`kernel_log_record`) for the programs that run before
-journald. A program that wrote `<N>` text past atomos-journal -- the time
+has no `Display` any more: a word, and a level only atomos-journal reads;
+the one record of the kernel's log for the programs that run before
+journald is an entry's (`Entry::kernel_record`, since 2026-12-29). A program that wrote `<N>` text past atomos-journal -- the time
 service, the realtime broker, the reflector, a confined helper (found at
 foldh by archreview-r41) -- says its entries over a `Journal`, so that
 every entry carries its place and its identity; the text scan of rule 27

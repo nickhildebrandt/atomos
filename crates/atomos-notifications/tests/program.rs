@@ -45,17 +45,21 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-notifications");
 /// How long the bus, the daemon and each answer are waited for.
 const PATIENCE: Duration = Timeout::Answer.duration();
 
-/// What begins a line the daemon says on its standard error as an entry of
-/// `message` at `priority`, `<6>[notifications-serving] `: how its entries
-/// are read, by their identity, never by their prose (decision 0256).
-fn entry_of(priority: Priority, message: &atomos_journal::message::Message) -> String {
-    format!("<{}>[{}] ", priority.level(), message.name)
-}
-
-/// Holds `line` an entry of `message` at `priority`; what it says after.
+/// Holds `line`, which the daemon said on its standard error, an entry of
+/// `message` at `priority` -- `<6>[notifications-serving] ` and its text, as
+/// the journal writes that entry on a stream: how its entries are read, by
+/// their identity, never by their prose (decision 0256); what it says after.
 #[track_caller]
-fn said_as(line: &str, priority: Priority, message: &atomos_journal::message::Message) -> String {
-    line.strip_prefix(&entry_of(priority, message))
+fn said_as(
+    line: &str,
+    priority: Priority,
+    message: &'static atomos_journal::message::Message,
+) -> String {
+    line.split_once("] ")
+        .map(|(_, text)| text)
+        .filter(|text| {
+            atomos_journal::entry::Entry::new(priority, message, text).text() == format!("{line}\n")
+        })
         .unwrap_or_else(|| {
             panic!(
                 "no entry of {} at {}: {line}",

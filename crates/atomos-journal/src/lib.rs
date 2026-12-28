@@ -2,7 +2,7 @@
 
 //! An entry for the journal: its [`Priority`], named as `sd-daemon(3)`
 //! names the prefixes a program writes before a line on its standard error,
-//! its catalogue's [`message`], its fields and its place. An error said
+//! its catalogue's [`message`], its [`field`]s and its place. An error said
 //! with every cause under it is `atomos_error::said`'s, beneath this crate,
 //! which the CI's driver reaches without it (decision 0200).
 //!
@@ -18,7 +18,8 @@
 //! program's standard error is journald's stream, and as `<N>` text on
 //! standard error elsewhere -- a person's terminal, a test -- each line of
 //! the source held to a [`limit`]. Only this crate writes a priority's
-//! digits: a [`Priority`] is a word and a level, never a prefix. A program
+//! digits: a [`Priority`] is a word, never a prefix, and its number is the
+//! crate's own ([`Priority`] has no `Display`). A program
 //! not yet converted to the catalogue says its free text as an
 //! [`Entry::unidentified`](entry::Entry::unidentified), which Clippy
 //! refuses beyond the debts
@@ -28,14 +29,29 @@
 //! from another thread as it is said through a [`Sending`]. A reader of the
 //! journal finds an entry's message by one function, [`identity`](mod@identity):
 //! by its `MESSAGE_ID`, or by the name a program of atomos's wrote at the
-//! head of its text on a stream. `atomos-init` alone writes the kernel's
-//! log, before journald runs.
+//! head of its text on a stream.
+//!
+//! How much a process says is one gate, [`detail`]: every priority but
+//! debug always, debug where systemd's `DEBUG_INVOCATION` asks for it --
+//! a debug line, said by [`debug`], makes its fields only then -- and debug
+//! entries go to the diagnostic record without waiting (decision 0352). A
+//! field's value is said through one trait, [`field::FieldValue`], whose
+//! type states its class: technical, or personal detail; a secret is none
+//! of them, and is no field. A piece of work across components is said
+//! as an entry of its own, its identities and times fields of it, kept or
+//! not by one sampling rule ([`span`]).
+//! `atomos-init` alone writes the kernel's log, before journald runs, each
+//! record in the one form [`Entry::kernel_record`](entry::Entry::kernel_record)
+//! writes.
 //!
 //! The build side says the same entries, messages of the same catalogue at
 //! the same priorities, to whoever listens -- a person's display, a test's
 //! capture -- rather than to a journal: its [`event`](mod@event)s, a line
 //! and the spans of the work it times, said by [`event!`] and [`span!`]
-//! (decision 0023 as amended 2026-12-28).
+//! (decision 0023 as amended 2026-12-28). Its debug is what its listener
+//! hears, not a process's detail; outside this crate a debug priority is
+//! never written there either, only heard and compared by
+//! [`event::EVERY`] (decision 0352), and its fields are technical.
 //!
 //! The crate depends on nothing of this project but atomos-error,
 //! atomos-syscall, and atomos-programs, whose table tells a program of
@@ -59,9 +75,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod detail;
 pub mod ending;
 pub mod entry;
 pub mod event;
+pub mod field;
 pub mod file;
 pub mod identity;
 pub mod limit;
@@ -70,12 +88,13 @@ pub mod notify;
 pub mod per_connection;
 pub mod reader;
 mod recording;
+pub mod span;
 mod system;
 
 pub use recording::{Recorded, Recording, Sending};
 pub use system::{
-    Journal, Process, SOCKET, STREAM, Stream, System, failed_if, failure, keep_the_stream, record,
-    say, say_to,
+    Detailed, Journal, Process, RECORD, SOCKET, STREAM, Stream, System, debug, debug_to, failed_if,
+    failure, keep_the_stream, record, say, say_to, send,
 };
 
 /// An entry to say, held until it is said: its priority, the message of the
@@ -87,11 +106,30 @@ pub type Said = (Priority, &'static message::Message, String);
 /// How much a line matters, as syslog and the journal count it: its level,
 /// which the journal's `PRIORITY` field and the prefix `sd-daemon(3)` names
 /// write, and the name `journalctl --priority` and a test's `severity` read
-/// it by. All eight of syslog's: a program of atomos says six of them, and a
-/// test may ask a unit's lines at any. It has no prefix of its own to show:
-/// only an [`entry`] writes `<N>`, so that a line said past this crate
-/// cannot carry a priority.
+/// it by. All eight of syslog's: a program of atomos says seven of them,
+/// debug only where its detail is raised ([`detail`]), and a test may ask a
+/// unit's lines at any. It has no prefix of its own to show: only an
+/// [`entry`] writes `<N>`, so that a line said past this crate cannot carry
+/// a priority.
+///
+/// Its number and its prefix are the crate's own: a program outside it
+/// cannot write the prefix by hand, past the facade.
+///
+/// ```compile_fail
+/// let prefix = format!("{}", atomos_journal::Priority::Warning);
+/// ```
+///
+/// ```compile_fail
+/// let number = atomos_journal::Priority::Warning.level();
+/// ```
+///
+/// Its word, which a reader asks by, is anybody's:
+///
+/// ```
+/// assert_eq!(atomos_journal::Priority::Warning.word(), "warning");
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u8)]
 pub enum Priority {
     /// `SD_EMERG`: the system cannot be used.
     Emergency = 0,
@@ -109,9 +147,42 @@ pub enum Priority {
     Notice = 5,
     /// `SD_INFO`: what was done.
     Info = 6,
-    /// `SD_DEBUG`: what only whoever looks for a fault needs.
-    Debug = 7,
+    /// `SD_DEBUG`: what only whoever looks for a fault needs. Made by this
+    /// crate alone (decision 0352): outside it a debug line is said only
+    /// through [`debug`] and [`debug_to`], whose message is a constant and
+    /// whose fields are made only where the process's detail is debug, and
+    /// read back -- [`Priority::of_level`], [`Priority::of_word`], a
+    /// pattern `Priority::Debug(_)` -- never written: its [`Sealed`] is the
+    /// crate's to make.
+    ///
+    /// ```compile_fail
+    /// let said = &atomos_journal::message::journal::ENTRIES_LEFT_OUT;
+    /// atomos_journal::say(atomos_journal::Priority::Debug, said, "a line");
+    /// ```
+    ///
+    /// ```compile_fail
+    /// let said = &atomos_journal::message::journal::ENTRIES_LEFT_OUT;
+    /// let debug = atomos_journal::entry::Entry::new(atomos_journal::Priority::Debug, said, "a line");
+    /// ```
+    ///
+    /// The one way, and a debug priority read back:
+    ///
+    /// ```
+    /// atomos_journal::debug("a line", Vec::new);
+    /// let read = atomos_journal::Priority::of_level(7);
+    /// assert!(matches!(read, Some(atomos_journal::Priority::Debug(_))));
+    /// ```
+    Debug(Sealed) = 7,
 }
+
+/// What [`Priority::Debug`] holds: nothing, made by this crate alone, so
+/// that a debug priority is written only by the crate's own ways
+/// (decision 0352), and read back anywhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Sealed(());
+
+/// The debug priority, the crate's to write.
+pub(crate) const DEBUG: Priority = Priority::Debug(Sealed(()));
 
 impl Priority {
     /// Every priority, from the most severe.
@@ -123,13 +194,23 @@ impl Priority {
         Self::Warning,
         Self::Notice,
         Self::Info,
-        Self::Debug,
+        DEBUG,
     ];
 
-    /// The number syslog counts it by, from 0, the most urgent.
+    /// The number syslog counts it by, from 0, the most urgent: the
+    /// crate's own, for the prefix and the field `PRIORITY` it writes.
     #[must_use]
-    pub fn level(self) -> u8 {
-        self as u8
+    pub(crate) fn level(self) -> u8 {
+        match self {
+            Self::Emergency => 0,
+            Self::Alert => 1,
+            Self::Critical => 2,
+            Self::Error => 3,
+            Self::Warning => 4,
+            Self::Notice => 5,
+            Self::Info => 6,
+            Self::Debug(_) => 7,
+        }
     }
 
     /// The name syslog and `journalctl --priority` give it: `emerg`,
@@ -144,7 +225,7 @@ impl Priority {
             Self::Warning => "warning",
             Self::Notice => "notice",
             Self::Info => "info",
-            Self::Debug => "debug",
+            Self::Debug(_) => "debug",
         }
     }
 
@@ -155,16 +236,6 @@ impl Priority {
         Self::ALL
             .into_iter()
             .find(|priority| priority.word() == word)
-    }
-
-    /// `text` as one record of the kernel's log, `/dev/kmsg`: the
-    /// priority's digits `<N>` before it, as `dev-kmsg` reads a record's
-    /// level. How a program that runs before journald -- `atomos-init`, a
-    /// generator -- says a line (decision 0256 §1); every other line is an
-    /// [`entry`].
-    #[must_use]
-    pub fn kernel_log_record(self, text: &str) -> String {
-        format!("<{}>{text}", self.level())
     }
 
     /// The priority of that level, `0` to `7`, as the journal's `PRIORITY`
@@ -180,6 +251,56 @@ impl Priority {
 #[cfg(test)]
 mod tests {
     use super::Priority;
+    use crate::entry::Entry;
+    use crate::message::journal::ENTRIES_LEFT_OUT;
+
+    /// The prefix the crate writes before a line, as `sd-daemon(3)` names
+    /// it -- the twin of the documentation's refusals: inside the crate the
+    /// number and the prefix are written, outside they do not compile.
+    #[test]
+    fn each_priority_is_the_prefix_sd_daemon_names() {
+        let written: Vec<String> = Priority::ALL
+            .iter()
+            .map(|priority| Entry::new(*priority, &ENTRIES_LEFT_OUT, "x").text())
+            .collect();
+        assert_eq!(
+            written,
+            [
+                "<0>[entries-left-out] x\n",
+                "<1>[entries-left-out] x\n",
+                "<2>[entries-left-out] x\n",
+                "<3>[entries-left-out] x\n",
+                "<4>[entries-left-out] x\n",
+                "<5>[entries-left-out] x\n",
+                "<6>[entries-left-out] x\n",
+                "<7>[entries-left-out] x\n"
+            ]
+        );
+        let prefix = format!("<{}>", Priority::Warning.level());
+        assert_eq!(prefix, "<4>");
+        // What the refused `Display` would be asked for, by the form that
+        // stands: the format's machinery takes a priority, only not as text.
+        assert_eq!(format!("{:?}", Priority::Warning), "Warning");
+    }
+
+    /// The twin of the refusals of a debug line said by hand: the same
+    /// text compiles inside the crate, which makes the debug priority, and
+    /// what it makes is a debug entry -- dropped by the process at normal
+    /// detail like every one.
+    #[test]
+    fn a_debug_line_by_hand_is_the_crate_s_own() {
+        crate::say(crate::DEBUG, &ENTRIES_LEFT_OUT, "a line");
+        let debug = crate::entry::Entry::new(
+            crate::Priority::Debug(super::Sealed(())),
+            &ENTRIES_LEFT_OUT,
+            "a line",
+        );
+        assert_eq!(debug.text(), "<7>[entries-left-out] a line\n");
+        assert!(matches!(
+            Priority::of_level(7),
+            Some(crate::Priority::Debug(_))
+        ));
+    }
 
     /// Specification: syslog's levels (RFC 5424, section 6.2.1, table 2)
     /// and the names `journalctl --priority` reads (journalctl(1)), each
@@ -207,22 +328,7 @@ mod tests {
             assert_eq!(Priority::of_word(priority.word()), Some(priority));
             assert_eq!(Priority::of_level(priority.level()), Some(priority));
         }
-        assert!(
-            Priority::Emergency < Priority::Debug,
-            "the more severe first"
-        );
-    }
-
-    /// Specification: the kernel's `dev-kmsg` ABI
-    /// (Documentation/ABI/testing/dev-kmsg): a record written is its level
-    /// as `<N>`, then its text.
-    #[test]
-    fn a_record_of_the_kernel_s_log_begins_with_its_level() {
-        assert_eq!(
-            Priority::Warning.kernel_log_record("atomos-init: slow"),
-            "<4>atomos-init: slow"
-        );
-        assert_eq!(Priority::Emergency.kernel_log_record(""), "<0>");
+        assert!(Priority::Emergency < crate::DEBUG, "the more severe first");
     }
 
     /// Equivalence partition: the names journalctl takes beside syslog's own
