@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/error.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/error.rs`; changed for atomos, whose `fault` and
+//! `location` are its own.
+//!
 //! What goes wrong reading or writing JSON: the error, its position and its
 //! category.
 

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-ccitt's `lib.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the parameters of ISO 32000-2 table 11, the budget and the damaged rows
-// are atomos's own.
 
+//! Follows `hayro-ccitt`: `hayro-ccitt/src/lib.rs`; the parameters of ISO
+//! 32000-2 table 11, the budget and the damaged rows are atomos's own.
+//!
 //! The one decoder of CCITT fax images: ITU-T T.4 (Group 3, one- and
 //! two-dimensional) and T.6 (Group 4), as PDF's `CCITTFaxDecode` filter
 //! and JBIG2's MMR coding use them (decision 0254), adopted from
-//! hayro-ccitt at upstream commit abc33a272 (ATTRIBUTION.md).
+//! hayro-ccitt (ATTRIBUTION.md). It is adopted ahead of its product
+//! callers: only `atomos-pdf-image` and `atomos-jbig2` link it, which fuzz
+//! targets alone link until roadmap M22.402 is done (their row of
+//! `ci/dependency-direction.tsv`), and the PDF interpreter, roadmap
+//! M22.192, is the code that will call it.
 //!
 //! [`decode`] reads the coded rows under the codec's part of ISO 32000-2
 //! table 11 ([`Parameters`]) and gives each to a [`RowSink`] as the

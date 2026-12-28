@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, written from the kernel's UAPI header `linux/udmabuf.h`
-// (Linux 6.12).
 
+//! atomos's own.
+//!
+//! Written from the kernel's UAPI header `linux/udmabuf.h` (Linux 6.12).
+//!
 //! The request that makes a DMA-BUF of a memfd's pages: `/dev/udmabuf`'s
 //! `UDMABUF_CREATE`, with the structure the kernel's header declares it
 //! with, which glibc does not.

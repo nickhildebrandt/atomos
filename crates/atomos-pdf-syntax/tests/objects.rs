@@ -335,7 +335,11 @@ fn a_long_real_is_rounded_correctly() {
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
 /// specification (the number leniencies of `Number`'s documentation,
-/// after pdf.js issues 9252, 1753983 and 1953099).
+/// after pdf.js issue 9252
+/// (<https://github.com/mozilla/pdf.js/issues/9252>), Mozilla bug 1753983
+/// (<https://bugzilla.mozilla.org/show_bug.cgi?id=1753983>) and
+/// Mozilla bug 1953099
+/// (<https://bugzilla.mozilla.org/show_bug.cgi?id=1953099>)).
 #[test]
 fn a_lone_sign_or_period_reads_as_zero() {
     for text in [
@@ -1962,8 +1966,8 @@ fn a_real_read_where_an_integer_is_required_is_said() {
 /// Oracle: specification (ISO 32000-2 section 7.3.8.2: a stream's `/F`
 /// names an external file; section 8.9.7, Table 91: the abbreviations
 /// stand for the full names in an inline image's dictionary alone, and
-/// where both stand there, the abbreviation is read, as upstream's #2180
-/// reads it).
+/// where both stand there, the abbreviation is read, as
+/// hayro-syntax pull request 2180 reads it).
 #[test]
 fn f_is_a_filter_in_an_inline_image_alone() {
     let document = document(

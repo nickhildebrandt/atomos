@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/program/mod.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the program's identity by a serial number in place of
-// a SipHash-128 of its bytes, the repaired `loca` drawn from the document's
-// budget and each glyph's length read from its own data, the checked
-// offsets, the values of `head` the specification rules out refused, the
-// glyphs that break their table's rules drawn as nothing, every choice and
-// every refusal said, and the absence of hinting are atomos's own.
 
+//! Follows `hayro-font`: `hayro-font/src/program/mod.rs`; the program's
+//! identity by a serial number in place of a SipHash-128 of its bytes, the
+//! repaired `loca` drawn from the document's budget and each glyph's length
+//! read from its own data, the checked offsets, the values of `head` the
+//! specification rules out refused, the glyphs that break their table's rules
+//! drawn as nothing, every choice and every refusal said, and the absence of
+//! hinting are atomos's own.
+//!
 //! A font program -- the bytes of a Type 1, CFF, TrueType or OpenType font
 //! (ISO 32000-2 section 9.9) -- read by `skrifa`, its glyphs drawn
 //! unhinted at one thousand units to the em (decision 0254 section 5).
@@ -25,7 +24,8 @@
 //! version 3.0, without glyph names, as pdf.js reads it. A program of
 //! TrueType outlines whose `head` gives an `indexToLocFormat` other than 0
 //! or 1 has its `loca` read by its length, by the lengths pdf.js guesses
-//! the format by -- real files carry such a value (pdf.js issue 2537) --,
+//! the format by -- real files carry such a value (pdf.js issue 2537
+//! (<https://github.com/mozilla/pdf.js/issues/2537>)) --,
 //! and is refused where the length fits neither format, or where its long
 //! offsets cannot be rewritten; a `unitsPerEm` outside 16 to 16384 is
 //! refused, as FreeType refuses the face. A refused program's font is

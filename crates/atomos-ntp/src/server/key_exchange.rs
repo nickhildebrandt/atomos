@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! NTS's key exchange as a server answers it (RFC 8915 section 4), without
 //! the TLS around it: whether what has come is the whole request yet, the
 //! request read, and the answer -- or the error -- written. The caller

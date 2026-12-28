@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `page` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the page index in place of its self-referential cache and the content
-// streams read as listed are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/page.rs`; the page index in place
+//! of its self-referential cache and the content streams read as listed are
+//! atomos's own.
+//!
 //! The page tree (ISO 32000-2 section 7.7.3).
 //!
 //! The tree is walked once, iteratively, when a document is opened, into a

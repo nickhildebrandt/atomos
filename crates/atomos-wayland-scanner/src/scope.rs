@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What a name in a protocol refers to, as a path in the generated code.
 //!
 //! wayland-scanner leaves a reference to another interface as `super::name`

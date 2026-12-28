@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's libc backend (`backend/libc/pty`) by Dan
-// Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/linux_raw/pty/syscalls.rs`; changed by atomos
+//! as the crate's `ATTRIBUTION.md` says file by file.
+//!
 //! A pseudo-terminal's lock and number.
 
 use std::os::fd::{AsRawFd as _, BorrowedFd};

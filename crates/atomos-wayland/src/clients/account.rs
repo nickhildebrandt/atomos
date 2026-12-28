@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What a dispatch's processor time went to: each kind of message handled
 //! -- a request by its interface and name, an object's destruction by its
 //! interface, a global bound -- with how many there were and the

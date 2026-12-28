@@ -16,11 +16,12 @@ kind = "adopted"
 
 [[package.metadata.atomos.origin.upstream]]
 checksum = "6401fb0161ebf988b07b23e5b65589f130b3aa4cc812d474af5792729f468af6"
-follows = "0.5.0"
+follows = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 licence = "Apache-2.0 OR MIT"
 name = "hayro-jbig2"
-source = "crates.io"
-version = "0.5.0"
+published = "0.5.0"
+source = "git+https://github.com/LaurenzV/hayro"
+version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 
 [dependencies]
 # Every bitmap's bytes reserved and every region's work spent before they are
