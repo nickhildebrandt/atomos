@@ -14,6 +14,8 @@
 //! process takes what it inherited once, so only the child, started as
 //! systemd starts the program, takes anything.
 
+mod common;
+
 use std::cell::RefCell;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
@@ -32,6 +34,7 @@ use atomos_journal::message::time::{
     NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_SERVICE_ENDED,
     TIME_SERVICE_NOT_STARTED, TIME_SERVING_STARTED, TIME_STATUS_UNREADABLE,
 };
+use atomos_journal::notify::Systemd;
 use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_ntp::algorithm::kalman::AlgorithmConfiguration;
 use atomos_ntp::configuration::{SourceConfiguration, SourceId, Synchronisation};
@@ -50,6 +53,8 @@ use atomos_time::key_exchange::{Agreed, exchange};
 use atomos_time::serve::{self, CERTIFICATE, Error, Journal, KEY, Refused};
 use atomos_time::synchronise::timestamp;
 use atomos_time_record::{LeapSecond, Status};
+
+use common::watching::Watching;
 
 /// Set in the child this test binary starts as systemd would.
 const CHILD: &str = "ATOMOS_TIME_SERVE_HANDED";
@@ -201,7 +206,15 @@ impl World {
         let (shared, journal) = Heard::journal();
         let serving = {
             let path = path.clone();
-            std::thread::spawn(move || serve::serve(sockets, Some(server), keys, &path, &shared))
+            std::thread::spawn(move || {
+                serve::serve(
+                    sockets,
+                    Some(server),
+                    keys,
+                    &path,
+                    (&shared, &mut Systemd::default()),
+                )
+            })
         };
         Self {
             directory,
@@ -757,7 +770,12 @@ fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
     let record = directory.path().join("status");
     let (shared, journal) = Heard::journal();
     assert_eq!(
-        serve::run(Ok(Vec::new()), Some(directory.path()), &record, &shared),
+        serve::run(
+            Ok(Vec::new()),
+            Some(directory.path()),
+            &record,
+            (&shared, &mut Systemd::default())
+        ),
         ExitCode::FAILURE
     );
     assert_eq!(
@@ -765,7 +783,7 @@ fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
             Err(Error::Unhanded),
             Some(directory.path()),
             &record,
-            &shared
+            (&shared, &mut Systemd::default())
         ),
         ExitCode::FAILURE
     );
@@ -798,7 +816,12 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
     let copy = socket.try_clone().expect("a copy");
     let (shared, journal) = Heard::journal();
     let serving = std::thread::spawn(move || {
-        serve::run(Ok(vec![OwnedFd::from(socket)]), None, &record, &shared)
+        serve::run(
+            Ok(vec![OwnedFd::from(socket)]),
+            None,
+            &record,
+            (&shared, &mut Systemd::default()),
+        )
     });
     // Plain, as the record says the clock is (Q-263's fallback).
     let mut plain = vec![0_u8; 48];
@@ -830,7 +853,7 @@ fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
         Ok(vec![OwnedFd::from(listener)]),
         None,
         Path::new("/nonexistent"),
-        &shared,
+        (&shared, &mut Systemd::default()),
     );
     assert_eq!(code, ExitCode::FAILURE);
     let said = journal.said();
@@ -853,7 +876,12 @@ fn a_child_handed_descriptors_takes_them_and_refuses_what_is_no_socket() {
     );
     println!("handed: {}", handed.as_ref().map_or(0, Vec::len));
     let (shared, journal) = Heard::journal();
-    let code = serve::run(handed, None, Path::new("/nonexistent"), &shared);
+    let code = serve::run(
+        handed,
+        None,
+        Path::new("/nonexistent"),
+        (&shared, &mut Systemd::default()),
+    );
     println!("ended: {}", code == ExitCode::FAILURE);
     for entry in journal.said().entries {
         let name = entry.message.map_or("-", |message| message.name);
@@ -913,5 +941,55 @@ fn the_program_serves_only_what_systemd_hands_it() {
                 atomos_error::said(&Error::Unhanded)
             )
         );
+    }
+}
+
+/// Requirement: D-20261224-1434-20 item 1 -- the server tells systemd it is
+/// alive every half of its watchdog from the loop that watches its sockets'
+/// threads, though nobody asks the time and no key is due; and nothing
+/// where nothing watches. Technique: a server of one socket, watched for
+/// 40 ms, then the same unwatched; each ended by its socket shut down.
+/// Oracle: the words told, watched as they come and unwatched all of them
+/// once the server ended.
+#[test]
+fn a_server_tells_systemd_it_is_alive_at_every_beat_where_it_is_watched() {
+    for watchdog in [Some(Duration::from_millis(40)), None] {
+        let directory =
+            tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        let record = directory.path().join("status");
+        atomos_time_record::write(&record, &keeping(0)).expect("a record");
+        let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+        let copy = socket.try_clone().expect("a copy");
+        let (shared, _heard) = Heard::journal();
+        let (told, heard) = std::sync::mpsc::channel();
+        let serving = std::thread::spawn(move || {
+            let mut systemd = Watching { told, watchdog };
+            serve::run(
+                Ok(vec![OwnedFd::from(socket)]),
+                None,
+                &record,
+                (&shared, &mut systemd),
+            )
+        });
+        // Watched, two beats, each within the time an answer has;
+        // unwatched, every word told until the server ended, which is none.
+        let mut beats: Vec<String> = if watchdog.is_some() {
+            (0..2)
+                .map_while(|_| heard.recv_timeout(Timeout::Answer.duration()).ok())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let _ = shutdown(&copy, Shutdown::Read);
+        assert_eq!(serving.join().expect("it ended"), ExitCode::FAILURE);
+        if watchdog.is_none() {
+            beats.extend(heard.try_iter());
+        }
+        let wanted: &[&str] = if watchdog.is_some() {
+            &["WATCHDOG=1", "WATCHDOG=1"]
+        } else {
+            &[]
+        };
+        assert_eq!(beats, wanted, "{watchdog:?}");
     }
 }

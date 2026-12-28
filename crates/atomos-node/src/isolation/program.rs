@@ -28,12 +28,13 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::node::{ISOLATION_LEAK, ISOLATION_LEAK_CLEARED};
+use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_syscall_process::Errno;
 
 use super::evidence::{self, Change, Findings, HardwareAddress};
 use super::kernel::{self, Announcements};
 use super::settings::{self, Kept, Settings};
-use crate::program::{BEAT, Supervisor, Systemd, say};
+use crate::program::{beat_of, say};
 
 /// The least time between two rounds: a burst of announcements is one
 /// round, and a network whose neighbours change all the time is read once
@@ -212,7 +213,7 @@ pub fn serve(
     (out, spacing): (&mut dyn atomos_journal::Journal, Duration),
     rounds: Option<u64>,
 ) {
-    let beat = supervisor.watchdog().map_or(BEAT, |watchdog| watchdog / 2);
+    let beat = beat_of(supervisor);
     let mut round = 0;
     loop {
         let began = Instant::now();
@@ -284,10 +285,7 @@ pub fn observe_isolation(
         machine: atomos_syscall::system::nodename(),
         kernel: Machine::joined(),
     };
-    let mut systemd = Systemd::named(
-        std::env::var("NOTIFY_SOCKET").ok(),
-        std::env::var("WATCHDOG_USEC").ok().as_deref(),
-    );
+    let mut systemd = Systemd::of_the_process();
     observed(path, started, (&mut systemd, out), rounds)
 }
 
@@ -358,6 +356,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr};
     use std::time::Duration;
 
+    use atomos_journal::notify::Supervisor;
     use atomos_netlink::NeighbourState;
     use atomos_netlink::route::KernelNeighbour;
     use atomos_syscall_process::Errno;
@@ -366,7 +365,6 @@ mod tests {
     use crate::isolation::evidence::{Change, HardwareAddress, Leak};
     use crate::isolation::kernel;
     use crate::isolation::settings::{Kept, Settings};
-    use crate::program::Supervisor;
 
     /// A kernel that answers each round with the next table of a script.
     #[derive(Debug, Default)]
