@@ -23,8 +23,10 @@ use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::{
 };
 use atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::{self, AtomosKeysV1};
 use atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{ClientId, GlobalId};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
 
 use super::{Inner, SeatState};
 use crate::locking::locked;
@@ -149,7 +151,10 @@ pub(super) fn forget(inner: &mut Inner, keyboard: &WlKeyboard) {
 
 impl<D> GlobalDispatch<AtomosKeysV1, KeysData, D> for SeatState
 where
-    D: GlobalDispatch<AtomosKeysV1, KeysData> + Dispatch<AtomosKeysV1, KeysData> + 'static,
+    D: GlobalDispatch<AtomosKeysV1, KeysData>
+        + Dispatch<AtomosKeysV1, KeysData>
+        + Make<AtomosKeysV1, KeysData>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -158,51 +163,70 @@ where
         resource: New<AtomosKeysV1>,
         global_data: &KeysData,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        let _keys = data_init.init(
-            resource,
-            KeysData {
-                inner: Arc::clone(&global_data.inner),
-            },
-        );
+    ) -> Taken {
+        data_init
+            .init(
+                resource,
+                KeysData {
+                    inner: Arc::clone(&global_data.inner),
+                },
+            )
+            .1
     }
 }
 
 impl<D> Dispatch<AtomosKeysV1, KeysData, D> for SeatState
 where
-    D: Dispatch<AtomosKeysV1, KeysData> + Dispatch<AtomosKeyboardV1, ResolvingData> + 'static,
+    D: Dispatch<AtomosKeysV1, KeysData> + 'static,
 {
     fn request(
         _state: &mut D,
         _client: &Client,
-        keys: &AtomosKeysV1,
+        _keys: &AtomosKeysV1,
         request: atomos_keys_v1::Request,
-        data: &KeysData,
+        _data: &KeysData,
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
         match request {
-            atomos_keys_v1::Request::GetKeyboard { id, keyboard } => {
-                let resolving = data_init.init(
-                    id,
-                    ResolvingData {
-                        keyboard: keyboard.clone(),
-                        inner: Arc::clone(&data.inner),
-                    },
-                );
-                let mut inner = locked(&data.inner);
-                if resolving_of(&inner, &keyboard).is_some() {
-                    keys.post_error(
-                        atomos_keys_v1::Error::KeyboardTaken,
-                        "the keyboard's keys are resolved for it already",
-                    );
-                    return;
-                }
-                inner.resolving.push(resolving);
-            }
             // The destructor: the keyboards made stay.
             atomos_keys_v1::Request::Destroy => {}
         }
+    }
+}
+
+impl<D> Make<AtomosKeysV1, KeysData, D> for SeatState
+where
+    D: Dispatch<AtomosKeyboardV1, ResolvingData> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        keys: &AtomosKeysV1,
+        making: atomos_keys_v1::Making,
+        data: &KeysData,
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let atomos_keys_v1::Making::GetKeyboard { id, keyboard } = making;
+        let mut inner = locked(&data.inner);
+        if resolving_of(&inner, &keyboard).is_some() {
+            return data_init.refuse_on(
+                id,
+                &keys.id(),
+                atomos_keys_v1::Error::KeyboardTaken,
+                "the keyboard's keys are resolved for it already",
+            );
+        }
+        let (resolving, taken) = data_init.init(
+            id,
+            ResolvingData {
+                keyboard,
+                inner: Arc::clone(&data.inner),
+            },
+        );
+        inner.resolving.push(resolving);
+        taken
     }
 }
 

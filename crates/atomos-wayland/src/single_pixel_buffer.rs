@@ -18,8 +18,10 @@ use atomos_wayland_protocols::single_pixel_buffer::server::wp_single_pixel_buffe
     self, WpSinglePixelBufferManagerV1,
 };
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
-use wayland_server::backend::GlobalId;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New};
+use atomos_wayland_server::GlobalId;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Taken,
+};
 
 /// The version of `wp_single_pixel_buffer_manager_v1` served: 1, the only
 /// one.
@@ -119,6 +121,7 @@ impl<D> GlobalDispatch<WpSinglePixelBufferManagerV1, (), D> for SinglePixelBuffe
 where
     D: GlobalDispatch<WpSinglePixelBufferManagerV1, ()>
         + Dispatch<WpSinglePixelBufferManagerV1, ()>
+        + Make<WpSinglePixelBufferManagerV1, ()>
         + 'static,
 {
     fn bind(
@@ -128,14 +131,14 @@ where
         resource: New<WpSinglePixelBufferManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<WpSinglePixelBufferManagerV1, (), D> for SinglePixelBufferState
 where
-    D: Dispatch<WpSinglePixelBufferManagerV1, ()> + Dispatch<WlBuffer, SinglePixel> + 'static,
+    D: Dispatch<WpSinglePixelBufferManagerV1, ()> + 'static,
 {
     fn request(
         _state: &mut D,
@@ -144,12 +147,32 @@ where
         request: wp_single_pixel_buffer_manager_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        if let wp_single_pixel_buffer_manager_v1::Request::CreateU32RgbaBuffer { id, r, g, b, a } =
-            request
-        {
-            data_init.init(
+        match request {
+            // Destroy: the buffers it made live on.
+            wp_single_pixel_buffer_manager_v1::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<WpSinglePixelBufferManagerV1, (), D> for SinglePixelBufferState
+where
+    D: Dispatch<WlBuffer, SinglePixel> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _manager: &WpSinglePixelBufferManagerV1,
+        making: wp_single_pixel_buffer_manager_v1::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let wp_single_pixel_buffer_manager_v1::Making::CreateU32RgbaBuffer { id, r, g, b, a } =
+            making;
+        data_init
+            .init(
                 id,
                 SinglePixel {
                     colour: Rgba {
@@ -160,9 +183,8 @@ where
                     },
                     holds: AtomicUsize::new(0),
                 },
-            );
-        }
-        // Destroy: the buffers it made live on.
+            )
+            .1
     }
 }
 
@@ -173,9 +195,10 @@ where
 #[macro_export]
 macro_rules! delegate_single_pixel_buffer {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::single_pixel_buffer::server::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1: ()] => $crate::single_pixel_buffer::SinglePixelBufferState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::single_pixel_buffer::server::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1: ()] => $crate::single_pixel_buffer::SinglePixelBufferState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer: $crate::single_pixel_buffer::SinglePixel] => $crate::compositor::Inert);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::single_pixel_buffer::server::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1: ()] => $crate::single_pixel_buffer::SinglePixelBufferState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::single_pixel_buffer::server::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1: ()] => $crate::single_pixel_buffer::SinglePixelBufferState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::single_pixel_buffer::server::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1: ()] => $crate::single_pixel_buffer::SinglePixelBufferState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer: $crate::single_pixel_buffer::SinglePixel] => $crate::compositor::Inert);
     };
 }
 

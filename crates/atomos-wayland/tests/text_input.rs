@@ -1654,7 +1654,7 @@ mod properties {
     use atomos_wayland::text_input::{Sent, TextInputData};
     use atomos_wayland_protocols::text_input::client::zwp_text_input_v3;
     use proptest::prelude::*;
-    use wayland_server::Resource;
+    use atomos_wayland_server::Resource;
 
     use super::{AROUND, Held, Model, Said, Seen, World, a_request, actions_array, text_events};
     use crate::common::typist::Typist;

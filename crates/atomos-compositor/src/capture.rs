@@ -96,7 +96,7 @@ use atomos_wayland::access;
 use atomos_wayland::geometry::{Logical, Rectangle};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::Resource as _;
+use atomos_wayland_server::Resource as _;
 
 use crate::desktop::{Desktop, FrameTime, Transition};
 use crate::paint::{self, View};

@@ -49,7 +49,7 @@ use atomos_syscall::fs::{
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{
-    Attributes, Existing, Name, Replacement, Uncommitted, moved,
+    Attributes, Existing, Name, Replacement, Uncommitted, directory_synced, moved,
 };
 use jiff::civil::DateTime;
 
@@ -380,12 +380,12 @@ impl Directory {
                     // handed in as `O_PATH` (the portal's), which cannot be
                     // synced and whose file system orders the two changes
                     // of one rename together anyway.
-                    sync_entries(opened.files.as_fd())
+                    directory_synced(opened.files.as_fd())
                         .map_err(system_failure(Step::Put, &files))?;
                     let only_a_path = atomos_syscall::fs::fcntl_getfl(folder)
                         .is_ok_and(|flags| flags.contains(OFlags::PATH));
                     if !only_a_path {
-                        sync_entries(folder).map_err(system_failure(Step::Put, &original))?;
+                        directory_synced(folder).map_err(system_failure(Step::Put, &original))?;
                     }
                     return Ok(Trashed {
                         directory: self.clone(),
@@ -530,7 +530,7 @@ impl Directory {
             }
             Err(error) => return Err(system_failure(Step::Restore, original)(error)),
         }
-        sync_entries(folder.as_fd()).map_err(system_failure(Step::Restore, original))?;
+        directory_synced(folder.as_fd()).map_err(system_failure(Step::Restore, original))?;
         self.forgotten(&opened, name, Step::Restore)?;
         Ok(original.to_owned())
     }
@@ -940,12 +940,6 @@ fn swept(info: &OwnedFd) {
     }
 }
 
-/// has the entries of the open `directory` reach the disk, through a duplicate of
-/// its descriptor.
-fn sync_entries(directory: BorrowedFd<'_>) -> Result<(), io::Error> {
-    File::from(directory.try_clone_to_owned()?).sync_all()
-}
-
 /// for `step` and `path`, a closure turning a system error into [`Error::Io`].
 fn system_failure<E: Into<io::Error>>(step: Step, path: &Path) -> impl FnOnce(E) -> Error + use<E> {
     let path = path.to_path_buf();
@@ -1026,6 +1020,7 @@ mod tests {
 
     use atomos_syscall::fs::{FileType, fstat};
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::replacement::directory_synced;
     use jiff::civil::date;
     use proptest::prelude::*;
 
@@ -1033,7 +1028,7 @@ mod tests {
     use super::{
         Making, PRIVATE, Unopened, directory_status, is_single_name, open_beneath,
         open_containing_folder, open_directory_following_links, open_subdirectory,
-        open_subdirectory_for, read_information, staging_prefix, swept, sync_entries,
+        open_subdirectory_for, read_information, staging_prefix, swept,
         system_failure, whole_second,
     };
     use crate::info::Info;
@@ -1498,7 +1493,7 @@ mod tests {
     fn a_directorys_entries_reach_the_disk() {
         let dir = temporary();
         let top = open(dir.path());
-        done(sync_entries(top.as_fd()));
+        done(directory_synced(top.as_fd()));
     }
 
     /// Verifies: a system error is said with its step and path, as section 5 asks: "it MUST

@@ -414,9 +414,10 @@ where
 #[macro_export]
 macro_rules! delegate_seat {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::AtomosKeysV1: $crate::seat::KeysData] => $crate::seat::SeatState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::AtomosKeysV1: $crate::seat::KeysData] => $crate::seat::SeatState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::AtomosKeyboardV1: $crate::seat::ResolvingData] => $crate::seat::SeatState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::AtomosKeysV1: $crate::seat::KeysData] => $crate::seat::SeatState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::AtomosKeysV1: $crate::seat::KeysData] => $crate::seat::SeatState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::AtomosKeysV1: $crate::seat::KeysData] => $crate::seat::SeatState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::AtomosKeyboardV1: $crate::seat::ResolvingData] => $crate::seat::SeatState);
         atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
         atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
         atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);

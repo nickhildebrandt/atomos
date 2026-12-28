@@ -1,7 +1,7 @@
 # 0393 -- atomos's own user interface library replaces GTK, libadwaita and GLib
 
 **Date:** 2026-12-26 · **Status:** amended 2026-12-27 by 0407 (F1's
-every modern card Intel's and AMD's, no NVIDIA's); amended; accepted; the owner's order, dictated
+every modern card Intel's and AMD's, no NVIDIA's); accepted; the owner's order, dictated
 in chat on 2026-12-26 at 12:11 and registered as D-20261226-1736 (one user
 interface library of atomos's own, in Rust, replaces GTK, libadwaita and
 GLib and what hangs on them in atomos's programs), and his
@@ -56,7 +56,7 @@ a function of the service's state, now the whole library's model),
 [0311](0311-no-plugins-and-no-webassembly.md),
 [0323](0323-one-description-per-program-on-systemd.md) · **Amended
 by:** [0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27, D-20261227-1051: the graphics card a program
-draws on is any but NVIDIA's; no NVIDIA graphics in 1.0) · **Amended by:**
+draws on is any but NVIDIA's; no NVIDIA graphics in 1.0);
 [0397](0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md),
 2026-12-27: point 9's tables are the libraries' own, held to the tree's one
 Unicode database over every code point

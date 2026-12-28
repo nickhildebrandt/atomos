@@ -1244,7 +1244,7 @@ fn a_client_is_asked_once_an_event_with_the_answer_both_recorded_and_awaited() {
     world.button(BTN_LEFT, true);
     world.button(BTN_LEFT, false);
     let id = {
-        use wayland_server::Resource as _;
+        use atomos_wayland_server::Resource as _;
         world.session.desktop().windows()[0]
             .toplevel
             .wl_surface()
@@ -1657,7 +1657,7 @@ fn a_window_shown_and_one_focused_ask_nothing() {
     let configures = world.told.toplevel.len();
     let first_id = {
         use wayland_client::Proxy as _;
-        use wayland_server::Resource as _;
+        use atomos_wayland_server::Resource as _;
         let id = first.surface.id().protocol_id();
         world
             .session

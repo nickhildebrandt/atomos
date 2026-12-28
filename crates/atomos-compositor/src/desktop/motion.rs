@@ -52,8 +52,8 @@ use atomos_wayland::compositor::{parent, surface_tree};
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 use atomos_wayland::motion::{Running, Start};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::Resource;
-use wayland_server::backend::ObjectId;
+use atomos_wayland_server::Resource;
+use atomos_wayland_server::ObjectId;
 
 use super::pointer::root_of;
 use super::{Changed, Desktop, FrameTime, Placed, outputs};
