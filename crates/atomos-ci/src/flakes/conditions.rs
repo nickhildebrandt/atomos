@@ -34,6 +34,11 @@
 //! same, so that a run given the seed a failure's run said
 //! (`ATOMOS_FLAKES_SEED`, [`super`]) draws its rounds again.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "debt (ci/owners.tsv, until 2027-01-31, M3.248): the flakes' own generator of draws, a double of atomos_cryptography::random::Seeded, until M3.248 moves its draws onto it"
+)]
+
 use std::time::Duration;
 
 /// A round's thread count, as libtest is asked for it.
