@@ -35,7 +35,8 @@
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
-use crate::message::HardwareAddress;
+use atomos_hardware_address::HardwareAddress;
+
 use crate::server::ClientKey;
 
 /// The longest host name kept: a name's longest text (RFC 1035, section

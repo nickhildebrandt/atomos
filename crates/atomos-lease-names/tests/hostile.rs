@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_dns::name::Name;
+use atomos_hardware_address::HardwareAddress;
 use atomos_journal::notify::Told;
 use atomos_lease_names::policy::{Holder, Named};
 use atomos_lease_names::program::{self, Context, Wait, Woken};
@@ -184,7 +185,7 @@ fn neighbouring() -> Names {
         ],
         members: vec![Member {
             name: name("desk.lan.office.example.com"),
-            hardware: Some([2, 0, 0, 0, 0, 0x0a]),
+            hardware: Some(HardwareAddress([2, 0, 0, 0, 0, 0x0a])),
             aliases: vec![name("desk.office.example.com")],
         }],
     }
@@ -217,7 +218,7 @@ fn hostile_machine(at: &Path, card: &str) -> Context {
             "scanner.lan.office.example.com".parse().expect("a name"),
             Holder {
                 address: Ipv4Addr::new(192, 168, 10, 105),
-                hardware: atomos_ingress_definition::leases::hardware(card),
+                hardware: HardwareAddress::read(card).ok(),
             },
         )]),
         ..Named::default()

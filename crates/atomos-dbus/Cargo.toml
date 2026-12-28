@@ -40,6 +40,9 @@ atomos-syscall-process = { workspace = true }
 # An address's values percent-encoded and read back by the one codec
 # (decision 0366), over D-Bus's own set of bytes written as themselves.
 atomos-uri = { workspace = true }
+# The machine's ID a served bus tells, read as machine-id(5) writes it by
+# the one reader, which refuses all noughts (coretech-r5, coretech-r105).
+atomos-uuid = { workspace = true }
 # A message's flags, as atomos-syscall's calls take theirs.
 bitflags = { workspace = true }
 thiserror = { workspace = true }
