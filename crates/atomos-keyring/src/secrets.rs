@@ -74,7 +74,8 @@ pub fn read(text: &str) -> Result<Table, Malformed> {
         let [uuid, network, setting, key, entry] = fields[..] else {
             return Err(malformed("five fields, apart by tabs"));
         };
-        if !is_uuid(uuid) {
+        // A uuid as the profiles' maker writes one, in lower case.
+        if atomos_uuid::Uuid::read_lower_case(uuid).is_err() {
             return Err(malformed("a uuid first"));
         }
         if network.is_empty() || network.chars().any(char::is_whitespace) {
@@ -104,18 +105,6 @@ pub fn read(text: &str) -> Result<Table, Malformed> {
         }
     }
     Ok(table)
-}
-
-/// Whether `text` is a uuid as the profiles' maker writes one: lower-case
-/// hexadecimal, eight, four, four, four and twelve.
-fn is_uuid(text: &str) -> bool {
-    let groups: Vec<&str> = text.split('-').collect();
-    groups.iter().map(|group| group.len()).eq([8, 4, 4, 4, 12])
-        && groups.iter().all(|group| {
-            group
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        })
 }
 
 #[cfg(test)]

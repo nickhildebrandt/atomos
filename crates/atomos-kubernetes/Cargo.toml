@@ -29,6 +29,9 @@ atomos-json = { workspace = true }
 # every secret of atomos's is (decision 0156); the test client's
 # certificate and key held as a program's credential holds them.
 atomos-secret = { workspace = true }
+# A pod's uid read in the lower-case form the API writes, by the one UUID
+# (coretech-r5).
+atomos-uuid = { workspace = true }
 # A Lease's `renewTime` and `acquireTime` written, by the calendar every
 # moment is counted in (decision 0107).
 jiff = { workspace = true }

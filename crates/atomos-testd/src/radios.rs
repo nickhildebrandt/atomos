@@ -18,6 +18,8 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_hardware_address::HardwareAddress;
+
 use crate::answer::output_within;
 use crate::claim::unescape;
 
@@ -90,11 +92,8 @@ fn read(text: &str) -> Vec<Point> {
 /// machine's are the first, one a network, and the access points' after
 /// them.
 fn simulated(index: usize) -> String {
-    format!(
-        "02:00:00:{:02x}:{:02x}:00",
-        (index >> 8) & 0xff,
-        index & 0xff
-    )
+    let [.., high, low] = index.to_be_bytes();
+    HardwareAddress([0x02, 0x00, 0x00, high, low, 0x00]).to_string()
 }
 
 /// What `wpa_supplicant` is told to be: an access point on the 2.4 GHz

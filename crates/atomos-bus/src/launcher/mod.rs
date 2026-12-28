@@ -329,16 +329,15 @@ impl Places<'static> {
 }
 
 /// The machine's ID `text` says (`machine-id(5)`): 32 lowercase
-/// hexadecimal digits and a newline; `None` for anything else, as for a
-/// machine that has none yet (`uninitialized`).
+/// hexadecimal digits and a newline, read by the one reader
+/// (`atomos_uuid::MachineId`); `None` for anything else, as for a machine
+/// that has none yet (`uninitialized`) or one of all noughts, which systemd
+/// reads as none.
 #[must_use]
 pub fn machine_id(text: &str) -> Option<String> {
-    let id = text.strip_suffix('\n').unwrap_or(text);
-    (id.len() == 32
-        && id
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
-    .then(|| id.to_owned())
+    atomos_uuid::MachineId::read(text)
+        .ok()
+        .map(|id| id.to_string())
 }
 
 /// The launcher's program: its arguments and the socket systemd handed it
@@ -1498,11 +1497,12 @@ mod tests {
         }
     }
 
-    /// Requirement: the machine's ID is read as machine-id(5) writes it.
-    /// Technique: partition, boundary (31, 32, 33 digits). Oracle:
-    /// machine-id(5).
+    /// Verifies: REQ-BOOT-232. Technique: partition, boundary (31, 32, 33
+    /// digits; all noughts). Oracle: specification (machine-id(5), and
+    /// systemd, which reads all noughts as no ID).
+    /// The machine's ID is read as machine-id(5) writes it.
     #[test]
-    fn the_machine_s_id_is_32_lowercase_hexadecimal_digits() {
+    fn the_machine_s_id_is_32_lowercase_hexadecimal_digits_not_all_noughts() {
         let id = "0123456789abcdef0123456789abcdef";
         assert_eq!(machine_id(&format!("{id}\n")).as_deref(), Some(id));
         assert_eq!(machine_id(id).as_deref(), Some(id));
@@ -1512,6 +1512,7 @@ mod tests {
             "0123456789ABCDEF0123456789ABCDEF\n",
             "0123456789abcdef0123456789abcde\n",
             "0123456789abcdef0123456789abcdef0\n",
+            "00000000000000000000000000000000\n",
         ] {
             assert_eq!(machine_id(refused), None, "{refused:?}");
         }

@@ -546,6 +546,7 @@ mod tests {
     use atomos_config::coverage::record::Connection;
     use atomos_config::schema::firewall::Port;
     use atomos_config::schema::vault::Unlock;
+    use atomos_hardware_address::HardwareAddress;
     use atomos_output::Output;
     use atomos_packet::capture;
 
@@ -556,10 +557,10 @@ mod tests {
     use crate::command_line::arguments::{Report, ReportFormat};
 
     /// The six octets of a hardware address as the plan writes it.
-    fn octets(card: &str) -> Vec<u8> {
-        card.split(':')
-            .map(|pair| u8::from_str_radix(pair, 16).expect("a hexadecimal pair"))
-            .collect()
+    fn octets(card: &str) -> [u8; 6] {
+        HardwareAddress::read_lower_case(card)
+            .expect("a hardware address")
+            .0
     }
 
     /// `frames` in a capture of pcap's format, as the leaf writes one:

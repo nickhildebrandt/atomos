@@ -86,6 +86,9 @@ atomos-syscall-process = { workspace = true }
 # The machine's USB: the devices attached, their descriptors, and the
 # interfaces of IPP over USB claimed as channels (roadmap M22.95).
 atomos-usb = { workspace = true }
+# A device's advertised UUID read, its URN or its text in either case, and
+# written in lower case as its id, by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
 # de.ts13.atomos.Scanner: Varlink, atomos's own (decision 0136).
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).

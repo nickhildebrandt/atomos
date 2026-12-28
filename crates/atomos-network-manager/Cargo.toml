@@ -56,6 +56,9 @@ atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # A person's profile's SSID and file name, in hexadecimal (roadmap M21.31).
 atomos-hexadecimal = { workspace = true }
+# The one hardware address of the workspace: a served client's, read from
+# Kea's leases and the model, and an LLDP neighbour's, as written.
+atomos-hardware-address = { workspace = true }
 # The prefixes and families every address and route is said in (decision
 # 0364).
 atomos-ip-address = { workspace = true }

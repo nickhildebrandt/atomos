@@ -54,9 +54,10 @@ use atomos_dhcp::acd::{self, Authority, Detector};
 use atomos_dhcp::client::{Client, Configuration, Input, Output, Probe};
 use atomos_dhcp::lease::Link;
 use atomos_dhcp::link_local::{self, LinkLocal};
-use atomos_dhcp::message::{self, HardwareAddress, Kind, Op};
+use atomos_dhcp::message::{self, Kind, Op};
 use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::arp;
 
 /// The card the client speaks through.
