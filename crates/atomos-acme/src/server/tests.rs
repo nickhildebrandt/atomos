@@ -1911,7 +1911,7 @@ fn an_authorization_whose_challenge_the_store_lost_is_the_server_s_fault() {
 /// A request of `header`'s members, `payload` and a signature that holds
 /// for no key: the server reads it no further than its header.
 fn unsigned(header: &str, payload: &[u8]) -> Vec<u8> {
-    json::write(&crate::jws::Jws {
+    json::write(&atomos_cryptography::jose::Jws {
         protected: encode_url(header.as_bytes()),
         payload: encode_url(payload),
         signature: encode_url(b"no signature"),

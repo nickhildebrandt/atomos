@@ -156,7 +156,7 @@ fn mapped(maps: &str) -> Vec<String> {
 /// The file at `path` held, and its size.
 fn kept(path: &str) -> Result<(Kept, u64), Unheld> {
     let owned = || path.to_owned();
-    let (open, stat) = fs::open(path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())
+    let (open, stat) = fs::open(path, OFlags::RDONLY, Mode::empty())
         .and_then(|open| fs::fstat(&open).map(|stat| (open, stat)))
         .map_err(|errno| Unheld::Opened {
             path: owned(),
@@ -222,7 +222,7 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let directory = tempfile::tempdir().expect("a directory");
-        let page = atomos_syscall::system::page_size().expect("a page size");
+        let page = atomos_syscall_process::memory::page_size().expect("a page size");
         let path = |name: &str| directory.path().join(name).display().to_string();
         let mut file = std::fs::File::create(path("program")).expect("a file");
         file.write_all(&vec![1; 2 * page + 3]).expect("written");

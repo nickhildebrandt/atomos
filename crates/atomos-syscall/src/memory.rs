@@ -65,9 +65,9 @@ impl Mapping {
     ///
     /// # Errors
     ///
-    /// As [`crate::system::page_size`].
+    /// As [`atomos_syscall_process::memory::page_size`].
     pub fn pages(&self) -> Result<usize, Errno> {
-        Ok(self.length().div_ceil(crate::system::page_size()?))
+        Ok(self.length().div_ceil(atomos_syscall_process::memory::page_size()?))
     }
 
     /// Every page of it read into memory where it was not, and kept there
@@ -111,7 +111,7 @@ mod tests {
     fn written(pages: usize) -> (tempfile::TempDir, std::path::PathBuf) {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("file");
-        let page = crate::system::page_size().expect("a page size");
+        let page = atomos_syscall_process::memory::page_size().expect("a page size");
         let mut file = std::fs::File::create(&path).expect("a file");
         file.write_all(&vec![7; pages * page + 1]).expect("written");
         file.sync_all().expect("synced");
@@ -132,7 +132,7 @@ mod tests {
     fn a_file_s_mapping_locked_is_in_memory_whole() {
         let (_directory, path) = written(3);
         let file = std::fs::File::open(&path).expect("opened");
-        let page = crate::system::page_size().expect("a page size");
+        let page = atomos_syscall_process::memory::page_size().expect("a page size");
         let mapping = Mapping::of(&file, 3 * page + 1).expect("mapped");
         drop(file);
         assert_eq!(mapping.pages(), Ok(4));

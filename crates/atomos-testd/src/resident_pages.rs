@@ -139,7 +139,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let tree = directory.path().join("tree");
         std::fs::create_dir_all(tree.join("lib")).expect("a tree");
-        let page = atomos_syscall::system::page_size().expect("a page size");
+        let page = atomos_syscall_process::memory::page_size().expect("a page size");
         let mut file = std::fs::File::create(tree.join("lib/a")).expect("a file");
         file.write_all(&vec![1; 3 * page]).expect("written");
         std::fs::File::create(tree.join("empty")).expect("an empty file");

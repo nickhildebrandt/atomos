@@ -129,6 +129,8 @@ pub static AUTHENTICATION_FAILED: Message = Message {
              slows down: find who asked, and whether the account's password \
              must be changed. A stack that could not judge needs its PAM \
              configuration and the entries around this one read.",
+};
+
 /// The login daemon gave up an authentication because Linux-PAM's next step
 /// did not come within its bound, or the transaction's thread was gone
 /// (REQ-LOGIN-44): the person or program that asked was answered
@@ -584,8 +586,8 @@ pub static SENSORS_WITHIN_LIMITS: Message = Message {
 pub static MESSAGES: &[&Message] = &[
     &ACCESS_DECISION,
     &AUTHENTICATION_FAILED,
-    &AUTHENTICATION_SUCCEEDED,
     &AUTHENTICATION_STEP_MISSING,
+    &AUTHENTICATION_SUCCEEDED,
     &ENTRIES_LEFT_OUT,
     &FRAME_RATE_FELL,
     &FRAMES_ATTRIBUTED,

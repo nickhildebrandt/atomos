@@ -827,7 +827,7 @@ fn the_way_s_lines_are_those_between_the_lid_and_the_sleep_s_entry() {
 pub(crate) fn a_closing_on_a_pool_waits_for_the_way_s_own_lines(at: &Path) {
     use super::login::{handed_as, logged_in_as};
     use super::pooled::{as_root, booted_on_its_pool};
-    let (_machine, port, root, _) = booted_on_its_pool(at);
+    let (_machine, port, root, _, _) = booted_on_its_pool(at);
     as_root(port, &root, "mkdir -p -m 0700 /run/atomos-hardware-harness");
     let (written, said) = handed_as(
         "root",

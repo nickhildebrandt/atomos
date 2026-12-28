@@ -888,13 +888,10 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
         ),
         "{said}"
     );
-    assert_eq!(
-        started_apart(&["serve", "--seat", "seat0"], &root, refused, None).0,
-        1
-    );
     // On a seat, logind waits for its delay lock on the way to sleep: its
     // own program and libraries are held first (decision 0400).
-    let said = String::from_utf8_lossy(&journal);
+    let (status, said) = started_apart(&["serve", "--seat", "seat0"], &root, refused, None);
+    assert_eq!(status, 1, "{said}");
     assert!(
         said.contains("<6>atomos-hotplug: holds its own ")
             && said.contains(" KiB, in memory while logind waits for it\n"),

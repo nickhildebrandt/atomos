@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// atomos's own, written from mmap(2) and munmap(2) (Linux 6.12, glibc 2.41).
+// atomos's own, written from mmap(2), munmap(2), mlock(2) and mincore(2)
+// (Linux 6.12, glibc 2.41), and, for secret memory, from memfd_secret(2) and
+// Linux 6.12's mm/secretmem.c.
 
 //! The one `mmap(2)` of atomos, each use of it a [`Kind`] of its own, and
 //! `munmap(2)` at the end; and what is asked of a mapping's whole range --
@@ -20,8 +22,10 @@ use crate::Errno;
 use crate::mapping::{Kind, SMALLEST_PAGE};
 
 /// Memory mapped, at `address` for `length` bytes; unmapped when it is
-/// dropped. Owned by this value alone (SC-20): its address never leaves
-/// it, and no memory of it is read or written through it by this crate.
+/// dropped. Owned by this value alone (SC-20): its address leaves it only
+/// for the secret memory laid in a reservation, whose parts lend its bytes
+/// (SC-18), and no memory of the shared kind is read or written through it
+/// by this crate.
 #[derive(Debug)]
 pub struct Mapping {
     /// Where the kernel mapped it.
@@ -41,6 +45,63 @@ pub struct Mapping {
 /// hold.
 pub fn map(length: usize, kind: Kind<'_>) -> Result<Mapping, Errno> {
     let address = match kind {
+        Kind::Reserved => {
+            // SAFETY: SC-20, the reserved kind -- integers and a null
+            // address, which lets the kernel choose a place no other memory
+            // of the process holds, so nothing of ours is replaced; no file,
+            // and no memory of the process is read; what it maps can be
+            // neither read, written nor run (`PROT_NONE`), and is owned by
+            // the one `Mapping` made of it.
+            unsafe {
+                libc::mmap(
+                    std::ptr::null_mut(),
+                    length,
+                    libc::PROT_NONE,
+                    libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE,
+                    -1,
+                    0,
+                )
+            }
+        }
+        Kind::SecretOver {
+            file,
+            within,
+            offset,
+        } => {
+            // Within the reservation, whole: a run that would reach past its
+            // end is refused here, and the reservation goes with the kind.
+            let end = offset.checked_add(length).ok_or(Errno::INVAL)?;
+            if length == 0 || end > within.mapping.length {
+                return Err(Errno::INVAL);
+            }
+            let at = within.mapping.address.wrapping_byte_add(offset);
+            // SAFETY: SC-2 -- the descriptor is borrowed for the call;
+            // SC-20, the secret kind -- `MAP_FIXED` replaces the pages from
+            // `at` for `length` bytes, which lie inside the reservation
+            // `within`, as checked above: a mapping of the reserved kind,
+            // untouchable, that this call was given by value, so that
+            // nothing else maps, reads or writes there, and no memory but
+            // its own is replaced. The protection and the sharing are
+            // constants, the one way secret memory is mapped; the file's
+            // length is the caller's, given before (`ftruncate`).
+            let laid = unsafe {
+                libc::mmap(
+                    at,
+                    length,
+                    libc::PROT_READ | libc::PROT_WRITE,
+                    libc::MAP_SHARED | libc::MAP_FIXED,
+                    file.as_raw_fd(),
+                    0,
+                )
+            };
+            if laid == libc::MAP_FAILED {
+                return Err(Errno::last());
+            }
+            debug_assert_eq!(laid, at, "MAP_FIXED maps where it is told");
+            // The reservation's own mapping, the secret memory over it: one
+            // value, unmapped whole by its `Drop`.
+            return Ok(within.mapping);
+        }
         Kind::Shared {
             file,
             offset,
@@ -91,6 +152,13 @@ impl Mapping {
         self.address.addr()
     }
 
+    /// Where it starts, for this crate's secret memory alone, whose parts
+    /// lend its bytes (SC-18): the shared kind's memory is never reached
+    /// through it.
+    pub(crate) fn start(&self) -> *mut u8 {
+        self.address.cast()
+    }
+
     /// `mlock(2)`: every page of it read in, where it was not, and kept in
     /// memory until it is unmapped.
     ///
@@ -129,9 +197,12 @@ impl Mapping {
 impl Drop for Mapping {
     fn drop(&mut self) {
         // SAFETY: SC-20 -- the mapping is this value's own, made by `map`
-        // with this address and length, and no reference into it outlives
-        // the value, so no other memory is unmapped. An error is not possible for a mapping the kernel made with these
-        // bounds, and none could be acted on at a drop.
+        // with this address and length: for a reservation, with the secret
+        // memory laid inside it, which goes with it, so no hole is left and
+        // no other memory is unmapped. No reference into it outlives the
+        // value: the parts lent of secret memory hold the value that owns
+        // it (SC-18). An error is not possible for a mapping the kernel
+        // made with these bounds, and none could be acted on at a drop.
         let _unmapped = unsafe { libc::munmap(self.address, self.length) };
     }
 }

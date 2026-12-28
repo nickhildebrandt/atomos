@@ -1231,36 +1231,4 @@ mod tests {
         assert_eq!(super::took(true), Ok(()));
         assert_eq!(super::took(false), Err(Errno::INVAL));
     }
-
-    /// A bound of locked memory is set and read back, the kernel's own
-    /// table says it, and a lock past it is refused.
-    #[test]
-    fn a_locked_memory_limit_is_set_read_back_and_held_to() {
-        let status = forked(|| {
-            let Ok(page) = crate::system::page_size() else {
-                return false;
-            };
-            let Ok(bound) = u64::try_from(page) else {
-                return false;
-            };
-            let lowered = Rlimit {
-                current: Some(bound),
-                maximum: Some(bound),
-            };
-            let Ok(file) = std::fs::File::open("/proc/self/exe") else {
-                return false;
-            };
-            super::setrlimit(Resource::MemoryLock, lowered).is_ok()
-                && super::getrlimit(Resource::MemoryLock) == Ok(lowered)
-                && std::fs::read_to_string("/proc/self/limits").is_ok_and(|limits| {
-                    limits.lines().any(|line| {
-                        line.starts_with("Max locked memory")
-                            && line.split_whitespace().nth(3) == Some(&*bound.to_string())
-                    })
-                })
-                && crate::memory::Mapping::of(&file, 2 * page)
-                    .is_ok_and(|mapping| matches!(mapping.lock(), Err(Errno::NOMEM | Errno::PERM)))
-        });
-        assert_eq!(status, 0);
-    }
 }

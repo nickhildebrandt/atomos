@@ -285,7 +285,7 @@ pub(crate) fn a_desktop_with(
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let fixture = match target {
-        Target::Vm => BOUNDED_CONFIGURATION,
+        Target::Vm | Target::TestWorld => BOUNDED_CONFIGURATION,
         Target::Installation => HELD_CONFIGURATION,
     };
     let configuration = changed_in_its_project(at, fixture, |fixture| {
@@ -298,7 +298,7 @@ pub(crate) fn a_desktop_with(
     let image = build_from(at, &configuration.display().to_string());
     fitted(at, &configuration);
     let disk = match target {
-        Target::Vm => started_from(at),
+        Target::Vm | Target::TestWorld => started_from(at),
         Target::Installation => {
             let disk = at.join("installed.qcow2");
             around(&disk, &image, &[], Starting::Built(&output(at, "efi")));

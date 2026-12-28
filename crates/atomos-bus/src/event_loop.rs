@@ -1657,7 +1657,8 @@ mod tests {
         );
         let received = |length, descriptors_cut| atomos_syscall::net::Received {
             length,
-            came: length,
+            full_length: length,
+            data_cut: false,
             from: None,
             time: None,
             descriptors: Vec::new(),

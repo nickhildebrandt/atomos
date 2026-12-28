@@ -22,7 +22,6 @@ use std::io::Write as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::Stdio;
-use std::time::Duration;
 
 use atomos_journal::entry::Entry;
 use atomos_journal::{Journal as _, Priority, System, keep_the_stream, say};

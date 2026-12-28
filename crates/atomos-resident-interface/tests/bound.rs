@@ -12,7 +12,7 @@ use atomos_syscall_process::Errno;
 #[test]
 fn a_file_past_the_bound_is_refused_and_said_with_its_size() {
     let directory = tempfile::tempdir().expect("a directory");
-    let page = atomos_syscall::system::page_size().expect("a page size");
+    let page = atomos_syscall_process::memory::page_size().expect("a page size");
     let small = directory.path().join("small").display().to_string();
     let large = directory.path().join("large").display().to_string();
     std::fs::write(&small, vec![1; page]).expect("written");
