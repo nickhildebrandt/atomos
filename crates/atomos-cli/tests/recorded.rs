@@ -110,7 +110,13 @@ fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String)
     // before it fetches anything.
     let programs = common::stand_ins(
         at,
-        &["atomos-init", "atomos-time", "atomos-setup", "atomos-power"],
+        &[
+            "atomos-init",
+            "atomos-time",
+            "atomos-setup",
+            "atomos-power",
+            "atomos-node-health",
+        ],
     );
     let produced = common::atomos()
         .env(
