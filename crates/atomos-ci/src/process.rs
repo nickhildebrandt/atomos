@@ -230,7 +230,7 @@ fn file_system_named(magic: i64) -> String {
         )
 }
 
-/// The run's temporary directory -- the caller's `TMPDIR`, or [`TEMPORARY`]
+/// The run's temporary directory -- the caller's `TMPDIR`, or `/tmp`
 /// -- and the run's note of it: where it lies and on which file system.
 /// Every program the run starts is handed it as `TMPDIR`, so that each
 /// makes its files on the one file system the run says: the same tests may
