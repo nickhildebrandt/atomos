@@ -449,14 +449,16 @@ PAM):
   D-20261224-1337: the link attestation, roadmap M4.189). The
   exception did not grow in kind: the same module, the same library.
 
-- `atomos-media-codec`, its `raw` module (`src/raw/`), in exactly five
-  submodules: the one place atomos talks to FFmpeg -- libavcodec,
-  libavformat, libavutil and libswresample of atomos's own build, dav1d
-  behind libavcodec, and for the converter and the video thumbnails
-  libswscale and libavfilter with their named filters. In an image only
-  atomos Media's confined worker links it, `atomos-media-host` and the
-  same program linked to the `_pool` build; on the build VMs test code
-  may too, the test kit's corpus generator and the metadata engine's
+- `atomos-media-codec`, its `raw` module (`src/raw/`), in five
+  submodules and a sixth granted (below): the one place atomos talks to
+  FFmpeg -- libavcodec, libavformat, libavutil and libswresample of
+  atomos's own build, dav1d behind libavcodec, and libavfilter with its
+  named source stages for the converter (libswscale is not built:
+  decision 0399 as amended 2026-12-27, the one renderer
+  `atomos-media-render` scales, crops, turns and converts colour). In an
+  image only atomos Media's confined worker links it, `atomos-media-host`
+  and the same program linked to the `_pool` build; on the build VMs test
+  code may too, the test kit's corpus generator and the metadata engine's
   decoding oracle (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240
   and -2250, with his rule for C libraries, D-20261222-2036, in the
   coordinator's ruling of 23:11, D-20261226-2311; [decision
@@ -471,11 +473,14 @@ PAM):
   memory; `raw/hardware` a VA-API device from a render node's descriptor
   and a frame's DRM PRIME descriptor read into a description it owns.
   Each `SAFETY:` comment names the preconditions (MC-1 to MC-n) it relies
-  on. A submodule beyond the five goes to the coordinator before it is
-  built.
+  on. A sixth, libswresample's calls for atomos Media's one sample-rate
+  conversion, the owner granted (2026-12-27 15:26, D-20261227-1526-40;
+  decision 0399 as amended 2026-12-27, its item 6): the block
+  samplerateconversion names it, builds it and counts it here. Any
+  further submodule goes to the coordinator before it is built.
   The crate is the brief 02-mediacodec's; until it lands, the `unsafe`
-  stage below holds the seven exceptions that exist, and the block that
-  makes the crate adds its module to the stage.
+  stage below holds the seven crates' exceptions that exist, and the
+  block that makes the crate adds its module to the stage.
 
 A further exception is argued on its own, never a widening of these eight.
 
