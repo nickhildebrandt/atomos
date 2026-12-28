@@ -76,7 +76,7 @@ fn claims(config: &Config, test: &Test) -> Vec<Expectation> {
         breaker: Breaker::Unbreakable(Why::Elsewhere, BROKEN_BY_ITS_LAST_CHECK),
         id: super::operators_test(&test.name.value),
         level: Level::Three,
-        origin: Origin::located("tests.steps", steps.defined),
+        origin: Origin::placed("tests.steps", steps),
         check: Check::Steps(
             steps
                 .value
@@ -128,7 +128,7 @@ fn acted(check: &Test, act: Act<'_>) -> Expectation {
         breaker: Breaker::Unbreakable(Why::Operators, AN_ACT),
         id: super::operators_test(&check.name.value),
         level: Level::Three,
-        origin: Origin::located(field, written.defined),
+        origin: Origin::placed(field, written),
         check: check_of_it,
     }
 }
@@ -783,10 +783,9 @@ fn answered_otherwise(config: &Config, asked: &NameFrom) -> Breaker {
 /// as `atomos_modules::networks` has Unbound serve each, under the
 /// instance's domain, which a machine that provides one has (Q-278).
 fn serves(config: &Config, network: &str) -> bool {
-    config
-        .networks
-        .iter()
-        .any(|declared| declared.name.value == network && declared.role.value == NetworkRole::Provider)
+    config.networks.iter().any(|declared| {
+        declared.name.value == network && declared.role.value == NetworkRole::Provider
+    })
 }
 
 /// A file there -- holding `contains`, where it says -- or not.

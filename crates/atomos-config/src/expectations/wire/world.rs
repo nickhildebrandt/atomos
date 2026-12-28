@@ -9,6 +9,7 @@ use atomos_test_world::Kind;
 
 use super::{Error, line};
 use crate::schema::Config;
+use crate::schema::secret_floor::SecretField;
 
 /// What a world section says that a test stands in for: the providers the
 /// image dials and how its vault opens -- read back by `atomos test`, which

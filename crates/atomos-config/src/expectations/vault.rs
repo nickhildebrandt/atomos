@@ -209,7 +209,7 @@ fn kept_on_its_pool(config: &Config) -> Vec<Expectation> {
     let Some(pool) = config.device_vault_pool() else {
         return Vec::new();
     };
-    let origin = || Origin::declared("pools", pool.name.defined.line());
+    let origin = || Origin::placed("pools", &pool.name);
     vec![
         Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
@@ -297,7 +297,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             _ => None,
         });
     claims.extend(kept_on_its_pool(config));
-    if let Some((field, line)) = secret {
+    if let Some((field, reference)) = secret {
         claims.push(Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
             id: "vault:known_to_networkmanager".to_owned(),

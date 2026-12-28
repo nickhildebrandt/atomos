@@ -568,7 +568,7 @@ fn a_router_claims_its_resolver_asks_nobody_in_the_clear_but_whom_it_names() {
         .find(|claim| claim.id == "firewall:resolver_walled")
         .expect("claimed");
     assert_eq!(claim.level, Level::Four);
-    assert_eq!(claim.origin.field, "dns.upstream");
+    assert_eq!(claim.origin.field(), "dns.upstream");
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("{:?}", claim.check);
     };

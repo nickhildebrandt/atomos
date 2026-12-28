@@ -262,15 +262,14 @@ impl Origin {
     /// Said as the field it is written as in the file its line is in: a
     /// machine of a project is assembled from two files, and a line number
     /// is a line of one of them -- by the field the project file writes,
-    /// where it is the project's ([`crate::project::written_in_the_project`]);
+    /// where it is the project's ([`Config::written_in_the_project`]);
     /// and a network's line in a machine of a project's own file by the
     /// field that file writes there, `network`, the project's network it is
     /// on (round 15), where a configuration of a single file writes the
     /// `name` of a network of its own. One way for a claim and an opening.
     pub fn attribute(&mut self, config: &Config) {
-        if let Some(line) = self.line
-            && let Some(written) =
-                crate::project::written_in_the_project(config, &self.field, line, self.column)
+        if let Some(at) = self.at
+            && let Some(written) = config.written_in_the_project(&self.field, at)
         {
             self.field = written;
             self.in_project = true;

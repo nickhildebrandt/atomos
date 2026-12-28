@@ -108,7 +108,7 @@ fn an_account_s_written_id_is_claimed_its_id_on_the_machine() {
             "{name}"
         );
         assert_eq!(
-            (claim.origin.field.as_str(), claim.origin.line, claim.level),
+            (claim.origin.field(), claim.origin.line(), claim.level),
             ("users.uid", Some(line), Level::Two)
         );
         let atomos_config::expectations::Breaker::Commands { breaks, .. } = &claim.breaker else {
