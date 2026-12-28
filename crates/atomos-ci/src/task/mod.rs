@@ -2248,6 +2248,8 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         // The table and the continuous jobs' tables of the index, judged
         // now; a strict run refuses its skips.
         Work::Outstanding => crate::outstanding::run(root, log, within.strict),
+        // The apps' looks against the same base.
+        Work::Looks => crate::looks::run(root, log, base),
         // The flakes stage's rounds, in the scope the run started it in.
         Work::Flakes => crate::flakes::run(root, log, within),
         // The tests of the change's crates, or of every crate.
