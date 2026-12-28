@@ -753,6 +753,20 @@ fn environment(out: &mut String, service: &Service) {
 /// stopping says so, or its case of root's
 /// ([`atomos_program_manifest::Root::answers_its_stop`]) -- is stopped by
 /// it there too, and only one that does not by `SIGKILL`.
+///
+/// **A stop by `SIGKILL` stands as a failure, and is never made a
+/// success** (no `SuccessExitStatus=SIGKILL`): a oneshot without a handler
+/// that a halt or a shutdown cuts short is failed in that boot's journal,
+/// which is true -- it did not do its work. Counted a success, it would
+/// hold the halt again: systemd 257 starts a oneshot's next `ExecStart=`
+/// when a step ends as a success during a stop, and signals that step
+/// not at all, so it runs under the stop bounded by the start limit alone
+/// -- measurement 0358's debug run read it in systemd's own lines,
+/// `Main process exited, code=killed, status=9/KILL (success)` and then
+/// `Running next main command for state stop-sigkill`, for a step whose
+/// failure was ignored (`ExecStart=-`). A step that fails by its
+/// `SIGKILL` ends the unit there, which is what keeps the halt at 1.58 s
+/// (measurement 0358).
 fn stopping(out: &mut String, service: &Service) {
     let first = first_of_its_own(service);
     let answered = service
