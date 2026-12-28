@@ -727,7 +727,7 @@ fn a_row_outside_the_glossary_s_closed_sets_is_refused_at_its_line() {
     );
     assert_eq!(error.location().line(), 7, "{}", atomos_error::said(&error));
     assert!(
-        matches!(error.kind(), atomos_yaml::Kind::UnknownField { field, .. } if field == "default"),
+        matches!(error.kind(), atomos_yaml::Kind::UnknownField { field, .. } if field.as_str() == "default"),
         "{}",
         atomos_error::said(&error)
     );

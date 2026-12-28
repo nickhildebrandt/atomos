@@ -225,16 +225,14 @@ fn every_word_of_every_closed_enumeration_is_written_and_read_as_its_word() {
     assert_eq!(
         word::<Kind>("gadget"),
         Err(
-            "invalid value: string \"gadget\", expected one of CycloneDX's words for a \
-             component's type"
+            "invalid value: text, expected one of CycloneDX's words for a component's type"
                 .to_owned()
         )
     );
     assert_eq!(
         word::<State>("affected"),
         Err(
-            "invalid value: string \"affected\", expected one of CycloneDX's words for an \
-             analysis's state"
+            "invalid value: text, expected one of CycloneDX's words for an analysis's state"
                 .to_owned()
         ),
         "a word of OpenVEX's"
@@ -415,7 +413,7 @@ fn a_member_of_the_wrong_type_is_refused_saying_what_was_expected() {
     // CycloneDX 1.7's schema.
     assert!(
         refused("5").starts_with(
-            "invalid type: integer `5`, expected a CycloneDX document at line 1 column"
+            "invalid type: an integer, expected a CycloneDX document at line 1 column"
         ),
         "{}",
         refused("5")
@@ -484,7 +482,7 @@ fn a_member_of_the_wrong_type_is_refused_saying_what_was_expected() {
         let said = refused(&format!(r#"{{"bomFormat": "CycloneDX", {member}}}"#));
         assert!(
             said.starts_with(&format!(
-                "invalid type: integer `5`, expected {expected} at line 1 column"
+                "invalid type: an integer, expected {expected} at line 1 column"
             )),
             "{member}: {said}"
         );

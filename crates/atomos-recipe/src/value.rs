@@ -26,7 +26,11 @@ pub enum Malformed {
          letter, at most 64 characters"
     )]
     Name(String),
-    /// No [`Https`] address.
+    /// No [`Https`] address: the text as a refusal says it, without user
+    /// information, a query or a fragment, any of which can hold a token or
+    /// a password (the coordinator's ruling of 2026-12-28) -- by
+    /// [`Reference::said`] where atomos-uri reads it, else by
+    /// [`Https::stripped`].
     #[error(
         "{text:?} is no HTTPS address: https://, a host's name or an IPv4 address without a \
          port or a user, and a path of printable ASCII"
@@ -129,6 +133,35 @@ impl fmt::Display for Name {
 pub struct Https(String);
 
 impl Https {
+    /// `text`, an address or what was written as one, as a refusal says
+    /// it: without its user information -- what stands before an `@` in
+    /// the part after `://` -- and without its query and what follows it,
+    /// either of which can hold a token or a password. The address itself
+    /// says them, where it is fetched. What atomos-uri reads is said by
+    /// its [`Reference::said`]; this is for the text it refuses, which no
+    /// reader splits into its parts.
+    #[must_use]
+    pub fn stripped(text: &str) -> String {
+        let without_query = |text: &str| {
+            text.split_once('?')
+                .map_or(text, |(before, _)| before)
+                .to_owned()
+        };
+        let Some((scheme, rest)) = text.split_once("://") else {
+            return without_query(text);
+        };
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        // A password may hold a `/`, a `?` or a `#` where the address is
+        // malformed: past a `user:` the information ends at the last `@`,
+        // more taken away rather than less.
+        let after_user = match authority.rfind('@') {
+            Some(at) => rest.get(at + 1..),
+            None if authority.contains(':') => rest.rfind('@').and_then(|at| rest.get(at + 1..)),
+            None => None,
+        };
+        format!("{scheme}://{}", without_query(after_user.unwrap_or(rest)))
+    }
+
     /// The last part of its path: the file it names, if it names one.
     #[must_use]
     pub fn file(&self) -> Option<&str> {
@@ -148,7 +181,7 @@ impl TryFrom<String> for Https {
             Ok(reference) => reference,
             Err(why) => {
                 return Err(Malformed::Https {
-                    text,
+                    text: Self::stripped(&text),
                     why: Some(why),
                 });
             }
@@ -164,7 +197,10 @@ impl TryFrom<String> for Https {
         if well_formed {
             Ok(Self(text))
         } else {
-            Err(Malformed::Https { text, why: None })
+            Err(Malformed::Https {
+                text: reference.said(),
+                why: None,
+            })
         }
     }
 }
@@ -723,6 +759,37 @@ mod tests {
         }
     }
 
+    /// Requirement: a refused address is said without its user information
+    /// and its query, which can hold a password or a token -- by atomos-uri's
+    /// shown form where it reads the address, else by [`Https::stripped`].
+    /// Technique: partition -- each part present and absent, an address
+    /// read and one refused. Oracle: the coordinator's ruling of 2026-12-28
+    /// (a refused URL names no token or password).
+    #[test]
+    fn a_refused_address_is_said_without_what_may_be_a_secret() {
+        let https = |text: &str| Https::try_from(text.to_owned());
+        for (refused, stripped) in [
+            ("https://ada:hunter2@a.org/x?y", "https://a.org/x"),
+            ("https://token@a.org", "https://a.org"),
+            ("http://a.org/x?key=hunter2#part", "http://a.org/x"),
+            ("ftp://a@b@c.org/#x@y", "ftp://c.org/#x@y"),
+            ("https://deploy:s3cr/et@git.a.org/x", "https://git.a.org/x"),
+            ("https://u:p?ss@h.org/", "https://h.org/"),
+            ("https://u:p#ss@h.org/", "https://h.org/"),
+            ("a.org/x?hunter2", "a.org/x"),
+            ("https://a b/", "https://a b/"),
+        ] {
+            assert_eq!(
+                https(refused).map_err(|refused| refused.to_string()),
+                Err(format!(
+                    "{stripped:?} is no HTTPS address: https://, a host's name or an IPv4 \
+                     address without a port or a user, and a path of printable ASCII"
+                )),
+                "{refused:?}"
+            );
+        }
+    }
+
     /// Requirement: a recipe's values are read or refused by their grammar
     /// (decision 0282, S1 and E1); a release's address names its file. Technique: equivalence partitioning with
     /// boundary values. Oracle: each type's grammar as its documentation
@@ -749,20 +816,20 @@ mod tests {
         let directory = https("https://example.org/").expect("a directory");
         assert_eq!(HttpsFile::try_from(directory.clone()), Err(directory));
         assert!(https("https://192.0.2.1/a.tar.xz").is_ok());
-        for refused in [
-            "http://a.org/x",
-            "https:/a.org/x",
-            "https://",
-            "https://a_b.org/x",
-            "https://u@a.org/x",
-            "https://a.org:443/x",
+        for (refused, said) in [
+            ("http://a.org/x", "http://a.org/x"),
+            ("https:/a.org/x", "https:/a.org/x"),
+            ("https://", "https://"),
+            ("https://a_b.org/x", "https://a_b.org/x"),
+            ("https://u@a.org/x", "https://a.org/x"),
+            ("https://a.org:443/x", "https://a.org:443/x"),
             // An IPv6 literal, read as one: no host's name.
-            "https://[2001:db8::1]/x",
+            ("https://[2001:db8::1]/x", "https://[2001:db8::1]/x"),
         ] {
             assert_eq!(
                 https(refused),
                 Err(Malformed::Https {
-                    text: refused.to_owned(),
+                    text: said.to_owned(),
                     why: None
                 }),
                 "{refused:?}"

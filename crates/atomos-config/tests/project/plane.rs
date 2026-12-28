@@ -526,7 +526,7 @@ fn nothing_of_the_plane_is_switched_off_listed_or_written_twice() {
     }
     let twice = read_refused(&format!("{base}plane: alpha\nplane: beta\n"));
     assert!(
-        twice.contains("the key `plane` is written twice in one table"),
+        twice.contains("a key is written twice in one table"),
         "{twice}"
     );
     let list = read_refused(&format!("{base}plane: [alpha, beta]\n"));
