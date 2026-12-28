@@ -64,10 +64,21 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The program run, and what it is linked against (decision 0039).
 atomos-testkit = { workspace = true }
+# The pair test's compositor: the reference compositor, which grants an
+# activation token for its latest serial alone (`harness`).
+atomos-wayland = { features = ["harness"], workspace = true }
+# The client sides of xdg-activation, for the pair test's shell and app,
+# and the server side of a surface, as the reference compositor holds it.
+atomos-wayland-protocols = { features = ["client", "server"], workspace = true }
+# The pair test's display, which the reference compositor serves on.
+atomos-wayland-server = { workspace = true }
 proptest = { workspace = true }
 # The directories the tests write into and the bus listens in (§5d rule
 # 31).
 tempfile = { workspace = true }
+# The pair test's shell and app: clients speaking to the compositor over a
+# socket pair, as real ones would.
+wayland-client = { workspace = true }
 
 [lints]
 workspace = true
