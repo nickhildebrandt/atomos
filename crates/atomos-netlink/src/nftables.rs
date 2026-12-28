@@ -16,9 +16,8 @@
 //! of `nfnetlink` asks `CAP_NET_ADMIN` over the network namespace's user
 //! namespace, a read included: without it the kernel answers `EPERM`.
 
-use netlink_packet_core::{NetlinkDeserializable, NetlinkHeader, NetlinkSerializable};
-
 use crate::attributes::{self, Malformed};
+use crate::{Buffer, Payload, Readable};
 
 /// `NFNL_SUBSYS_NFTABLES`, shifted into a message type's high byte.
 const SUBSYSTEM: u16 = 10 << 8;
@@ -119,11 +118,9 @@ pub enum NfTables {
     Table(Table),
 }
 
-impl NetlinkDeserializable for NfTables {
-    type Error = Malformed;
-
-    fn deserialize(header: &NetlinkHeader, payload: &[u8]) -> Result<Self, Malformed> {
-        if header.message_type != NEW_TABLE {
+impl Readable for NfTables {
+    fn read(message_type: u16, payload: &[u8]) -> Result<Self, Malformed> {
+        if message_type != NEW_TABLE {
             return Err(Malformed);
         }
         let (generic, bytes) = payload.split_at_checked(HEADER).ok_or(Malformed)?;
@@ -151,31 +148,24 @@ impl NetlinkDeserializable for NfTables {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Tables;
 
-impl NetlinkSerializable for Tables {
+impl Payload for Tables {
     fn message_type(&self) -> u16 {
         GET_TABLE
     }
 
-    fn buffer_len(&self) -> usize {
-        HEADER
-    }
-
-    fn serialize(&self, buffer: &mut [u8]) {
-        buffer.copy_from_slice(&[0, VERSION, 0, 0]);
+    fn write(&self, bytes: &mut Buffer) {
+        bytes.extend_from_slice(&[0, VERSION, 0, 0]);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use netlink_packet_core::{
-        DoneMessage, NLM_F_DUMP, NLM_F_MULTIPART, NetlinkDeserializable, NetlinkHeader,
-        NetlinkMessage, NetlinkPayload, NetlinkSerializable,
-    };
     use proptest::prelude::{any, proptest};
 
     use super::{NfTables, Table, TableFamily, Tables};
     use crate::attributes::{Malformed, Writer};
-    use crate::{Heard, Requests};
+    use crate::flags::{DUMP, MULTIPART};
+    use crate::{CONTROL_DONE, Heard, Payload, Readable, Requests, frame};
 
     /// A table's message's payload as `nf_tables_fill_table_info` writes
     /// it: `nfgenmsg`, then the name, flags, use and handle in network
@@ -190,20 +180,14 @@ mod tests {
         if let Some(port) = owner {
             writer.u32_network(7, port);
         }
-        [vec![family, 0, 0, 0], writer.bytes().expect("written")].concat()
-    }
-
-    fn header(message_type: u16) -> NetlinkHeader {
-        let mut header = NetlinkHeader::default();
-        header.message_type = message_type;
-        header
+        [&[family, 0, 0, 0][..], &writer.bytes().expect("written")].concat()
     }
 
     /// Verifies: REQ-NETLINK-25. Technique: partition. Oracle: specification.
     #[test]
     fn a_table_is_read_with_its_family_flags_and_owner() {
         assert_eq!(
-            NfTables::deserialize(&header(0x0a00), &table(1, "atomos", 0x6, Some(77))),
+            NfTables::read(0x0a00, &table(1, "atomos", 0x6, Some(77))),
             Ok(NfTables::Table(Table {
                 family: TableFamily::Inet,
                 name: "atomos".to_owned(),
@@ -215,8 +199,7 @@ mod tests {
                 owner: Some(77),
             }))
         );
-        let Ok(NfTables::Table(dormant)) =
-            NfTables::deserialize(&header(0x0a00), &table(10, "filter", 0x1, None))
+        let Ok(NfTables::Table(dormant)) = NfTables::read(0x0a00, &table(10, "filter", 0x1, None))
         else {
             panic!("a table");
         };
@@ -236,38 +219,29 @@ mod tests {
     fn what_is_no_table_is_malformed() {
         // Another message of the subsystem, another subsystem's.
         assert_eq!(
-            NfTables::deserialize(&header(0x0a03), &table(1, "atomos", 0, None)),
+            NfTables::read(0x0a03, &table(1, "atomos", 0, None)),
             Err(Malformed)
         );
         assert_eq!(
-            NfTables::deserialize(&header(0x0100), &table(1, "atomos", 0, None)),
+            NfTables::read(0x0100, &table(1, "atomos", 0, None)),
             Err(Malformed)
         );
         // A family no table has, no `nfgenmsg`, no flags.
         assert_eq!(
-            NfTables::deserialize(&header(0x0a00), &table(0, "atomos", 0, None)),
+            NfTables::read(0x0a00, &table(0, "atomos", 0, None)),
             Err(Malformed)
         );
-        assert_eq!(
-            NfTables::deserialize(&header(0x0a00), &[1, 0]),
-            Err(Malformed)
-        );
+        assert_eq!(NfTables::read(0x0a00, &[1, 0]), Err(Malformed));
         let mut writer = Writer::new();
         writer.string(1, "atomos");
-        let flagless = [vec![1, 0, 0, 0], writer.bytes().expect("written")].concat();
-        assert_eq!(
-            NfTables::deserialize(&header(0x0a00), &flagless),
-            Err(Malformed)
-        );
+        let flagless = [&[1, 0, 0, 0][..], &writer.bytes().expect("written")].concat();
+        assert_eq!(NfTables::read(0x0a00, &flagless), Err(Malformed));
         // An owner's port that is no 32-bit number.
         let mut short_owner = table(1, "atomos", 0x2, None);
         let mut writer = Writer::new();
         writer.put(7, &[0, 1]);
-        short_owner.extend(writer.bytes().expect("written"));
-        assert_eq!(
-            NfTables::deserialize(&header(0x0a00), &short_owner),
-            Err(Malformed)
-        );
+        short_owner.extend_from_slice(&writer.bytes().expect("written"));
+        assert_eq!(NfTables::read(0x0a00, &short_owner), Err(Malformed));
     }
 
     /// Verifies: REQ-NETLINK-25. Technique: partition. Oracle: specification.
@@ -301,34 +275,26 @@ mod tests {
     /// a dump; and its answer read by the one reader.
     #[test]
     fn every_table_is_asked_in_one_dump_and_read_by_the_one_reader() {
-        let asked = Requests::default().framed(Tables, NLM_F_DUMP);
+        let asked = Requests::default().framed(&Tables, DUMP);
         assert_eq!(&asked.bytes()[16..], [0, 0, 0, 0]);
         assert_eq!(asked.bytes().len(), 20);
-        let mut reply = NetlinkHeader::default();
-        reply.message_type = 0x0a00;
-        reply.flags = NLM_F_MULTIPART;
-        reply.sequence_number = asked.sequence();
-        let payload = table(1, "atomos", 0, None);
-        let mut bytes = vec![0; 16];
-        bytes[..4].copy_from_slice(
-            &u32::try_from(16 + payload.len())
-                .expect("short")
-                .to_ne_bytes(),
+        let bytes = frame(
+            0x0a00,
+            MULTIPART,
+            asked.sequence(),
+            &table(1, "atomos", 0, None),
         );
-        bytes[4..6].copy_from_slice(&0x0a00_u16.to_ne_bytes());
-        bytes[6..8].copy_from_slice(&NLM_F_MULTIPART.to_ne_bytes());
-        bytes[8..12].copy_from_slice(&asked.sequence().to_ne_bytes());
-        bytes.extend(payload);
         let mut answer = asked.answer();
         let mut read = Vec::new();
         let heard = answer.read(&bytes, |NfTables::Table(table)| read.push(table.name));
         assert_eq!(heard.expect("read"), Heard::Continues);
         assert_eq!(read, ["atomos"]);
-        let mut done =
-            NetlinkMessage::<Tables>::new(reply, NetlinkPayload::Done(DoneMessage::default()));
-        done.finalize();
-        let mut end = vec![0; done.buffer_len()];
-        done.serialize(&mut end);
+        let end = frame(
+            CONTROL_DONE,
+            MULTIPART,
+            asked.sequence(),
+            &0_i32.to_ne_bytes(),
+        );
         assert_eq!(
             answer.read(&end, |_: NfTables| {}).expect("read"),
             Heard::Dumped
@@ -342,7 +308,7 @@ mod tests {
     #[test]
     fn the_fuzzers_seeds_are_read() {
         let read = |name: &str| {
-            let mut answer = Requests::default().framed(Tables, NLM_F_DUMP).answer();
+            let mut answer = Requests::default().framed(&Tables, DUMP).answer();
             let mut tables = Vec::new();
             let heard = answer.read(
                 &crate::seed("read_nftables_table", name),
@@ -389,7 +355,7 @@ mod tests {
         fn any_bytes_are_read_as_a_table_or_refused(
             bytes in proptest::collection::vec(any::<u8>(), 0..256),
         ) {
-            let _ = NfTables::deserialize(&header(0x0a00), &bytes);
+            let _ = NfTables::read(0x0a00, &bytes);
         }
     }
 }

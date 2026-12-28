@@ -39,7 +39,12 @@ use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::Instant;
 
-use atomos_netlink::route::{self, KernelLink, LINK_ANNOUNCEMENTS};
+use atomos_netlink::attributes::{NESTED, Writer};
+use atomos_netlink::route::{
+    self, AddressMessage, KernelLink, LINK_ANNOUNCEMENTS, LinkMessage, RouteNetlinkMessage,
+    address_attribute, link_attribute, link_information, veth,
+};
+use atomos_netlink::{Buffer, family, flags};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::MemfdFlags;
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
@@ -47,12 +52,6 @@ use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal};
-use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL};
-use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
-use netlink_packet_route::link::{
-    InfoData, InfoKind, InfoVeth, LinkAttribute, LinkInfo, LinkMessage,
-};
-use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
 use crate::network_namespace::{self, Rtnetlink};
 use crate::timeout::Timeout;
@@ -126,7 +125,7 @@ pub fn transmitting_within(name: &str, within: std::time::Duration) -> Result<()
             // which it is, answered once the link watch let the lock go.
             return kernel
                 .asked(
-                    RouteNetlinkMessage::SetLink(network_namespace::up(card.index)),
+                    &RouteNetlinkMessage::SetLink(network_namespace::up(card.index)),
                     0,
                     drop,
                 )
@@ -164,13 +163,15 @@ pub fn observed(name: &str) -> Result<KernelLink, Error> {
 /// The card `name`, as `kernel` says it now: an answer without it is the
 /// refusal of a card not there (`ENODEV`).
 fn asked(kernel: &mut Rtnetlink, name: &str) -> Result<KernelLink, Error> {
-    let mut message = LinkMessage::default();
-    message
-        .attributes
-        .push(LinkAttribute::IfName(name.to_owned()));
+    let mut writer = Writer::new();
+    writer.string(link_attribute::NAME, name);
+    let message = LinkMessage {
+        attributes: written(name, writer)?,
+        ..LinkMessage::default()
+    };
     let mut found = None;
     kernel
-        .asked(RouteNetlinkMessage::GetLink(message), 0, |answer| {
+        .asked(&RouteNetlinkMessage::GetLink(message), 0, |answer| {
             found = route::link_in(&answer).or(found.take());
         })
         .and_then(|()| found.ok_or_else(|| Errno::NODEV.into()))
@@ -275,39 +276,44 @@ fn conversed(child: &mut Child) -> Result<(ExitStatus, Vec<u8>), std::io::Error>
 ///
 /// [`Error`] where the kernel refused to make the wire: a name taken.
 pub fn wire(one: &str, other: &str) -> Result<(), Error> {
-    let mut peer = LinkMessage::default();
-    peer.attributes
-        .push(LinkAttribute::IfName(other.to_owned()));
-    let information = vec![
-        LinkInfo::Kind(InfoKind::Veth),
-        LinkInfo::Data(InfoData::Veth(InfoVeth::Peer(peer))),
-    ];
-    created(one, information, Vec::new())
+    let mut named = Writer::new();
+    named.string(link_attribute::NAME, other);
+    let peer = LinkMessage {
+        attributes: written(other, named)?,
+        ..LinkMessage::default()
+    };
+    let mut peered = Buffer::new();
+    peer.write(&mut peered);
+    let mut data = Writer::new();
+    data.put(veth::PEER, &peered);
+    created(one, "veth", Some(&written(one, data)?), None)
 }
 
-/// A card of `kind` -- one that needs nothing but its name: a dummy card,
-/// a `WireGuard` card, a wire's end whose peer the kernel names -- made
+/// A card of `kind` -- the word the kernel names the kind with
+/// (`IFLA_INFO_KIND`), of one that needs nothing but its name: `dummy`,
+/// `wireguard`, `veth` for a wire's end whose peer the kernel names -- made
 /// down in the calling thread's network namespace under `name`.
 ///
 /// # Errors
 ///
 /// [`Error`] where the kernel refused to make it: a name taken, or a kind
 /// whose module the kernel has not loaded and cannot load (`EOPNOTSUPP`).
-pub fn made(name: &str, kind: InfoKind) -> Result<(), Error> {
-    created(name, vec![LinkInfo::Kind(kind)], Vec::new())
+pub fn made(name: &str, kind: &str) -> Result<(), Error> {
+    created(name, kind, None, None)
 }
 
-/// A card of `information` (`IFLA_LINKINFO`) made over the card `lower`
-/// -- a VLAN device, a macvlan link -- down in the calling thread's
-/// network namespace under `name`.
+/// A card of `kind` -- the word the kernel names it with
+/// (`IFLA_INFO_KIND`): `vlan`, `macvlan` -- and `data`, the kind's
+/// attributes as written (`IFLA_INFO_DATA`), made over the card `lower`
+/// down in the calling thread's network namespace under `name`.
 ///
 /// # Errors
 ///
 /// [`Error`] where `lower` is not there, or the kernel refused to make the
 /// card: a name taken, information its kind does not take.
-pub fn made_over(name: &str, lower: &str, information: Vec<LinkInfo>) -> Result<(), Error> {
+pub fn made_over(name: &str, lower: &str, kind: &str, data: &[u8]) -> Result<(), Error> {
     let lower = observed(lower)?;
-    created(name, information, vec![LinkAttribute::Link(lower.index)])
+    created(name, kind, Some(data), Some(lower.index))
 }
 
 /// The card `member` made a port of the card `controller` -- a bridge's
@@ -320,13 +326,15 @@ pub fn attached(member: &str, controller: &str) -> Result<(), Error> {
     let mut kernel = Rtnetlink::new().map_err(failed(member, "a route netlink socket"))?;
     let card = asked(&mut kernel, member)?;
     let controlling = asked(&mut kernel, controller)?;
-    let mut message = LinkMessage::default();
-    message.header.index = card.index;
-    message
-        .attributes
-        .push(LinkAttribute::Controller(controlling.index));
+    let mut writer = Writer::new();
+    writer.u32(link_attribute::MASTER, controlling.index);
+    let message = LinkMessage {
+        index: card.index,
+        attributes: written(member, writer)?,
+        ..LinkMessage::default()
+    };
     kernel
-        .asked(RouteNetlinkMessage::SetLink(message), 0, drop)
+        .asked(&RouteNetlinkMessage::SetLink(message), 0, drop)
         .map_err(failed(member, &format!("made a port of {controller}")))
 }
 
@@ -340,11 +348,15 @@ pub fn attached(member: &str, controller: &str) -> Result<(), Error> {
 pub fn mtu(name: &str, mtu: u32) -> Result<(), Error> {
     let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
     let card = asked(&mut kernel, name)?;
-    let mut message = LinkMessage::default();
-    message.header.index = card.index;
-    message.attributes.push(LinkAttribute::Mtu(mtu));
+    let mut writer = Writer::new();
+    writer.u32(link_attribute::MTU, mtu);
+    let message = LinkMessage {
+        index: card.index,
+        attributes: written(name, writer)?,
+        ..LinkMessage::default()
+    };
     kernel
-        .asked(RouteNetlinkMessage::SetLink(message), 0, drop)
+        .asked(&RouteNetlinkMessage::SetLink(message), 0, drop)
         .map_err(failed(name, &format!("its MTU set to {mtu}")))
 }
 
@@ -358,7 +370,7 @@ pub fn up(name: &str) -> Result<(), Error> {
     let card = asked(&mut kernel, name)?;
     kernel
         .asked(
-            RouteNetlinkMessage::SetLink(network_namespace::up(card.index)),
+            &RouteNetlinkMessage::SetLink(network_namespace::up(card.index)),
             0,
             drop,
         )
@@ -376,48 +388,69 @@ pub fn up(name: &str) -> Result<(), Error> {
 pub fn addressed(name: &str, address: IpAddr, length: u8) -> Result<(), Error> {
     let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
     let card = asked(&mut kernel, name)?;
-    let mut message = AddressMessage::default();
-    message.header.index = card.index;
-    message.header.prefix_len = length;
-    message.header.family = match address {
-        IpAddr::V4(_) => AddressFamily::Inet,
-        IpAddr::V6(_) => {
-            message.header.flags = AddressHeaderFlags::Nodad;
-            AddressFamily::Inet6
-        }
+    let (address_family, address_flags) = match address {
+        IpAddr::V4(_) => (family::INET, 0),
+        IpAddr::V6(_) => (family::INET6, address_attribute::HEADER_NO_DAD),
     };
-    message.attributes.push(AddressAttribute::Local(address));
-    message.attributes.push(AddressAttribute::Address(address));
+    let mut writer = Writer::new();
+    writer
+        .address(address_attribute::LOCAL, address)
+        .address(address_attribute::ADDRESS, address);
+    let message = AddressMessage {
+        family: address_family,
+        prefix_length: length,
+        flags: address_flags,
+        index: card.index,
+        attributes: written(name, writer)?,
+        ..AddressMessage::default()
+    };
     kernel
         .asked(
-            RouteNetlinkMessage::NewAddress(message),
-            NLM_F_CREATE | NLM_F_EXCL,
+            &RouteNetlinkMessage::NewAddress(message),
+            flags::CREATE | flags::EXCLUSIVE,
             drop,
         )
         .map_err(failed(name, &format!("{address}/{length} put on it")))
 }
 
-/// The card `name` made with `information` (`IFLA_LINKINFO`) and the
-/// attributes `beside` it, refused where one of the name is there.
-fn created(
-    name: &str,
-    information: Vec<LinkInfo>,
-    beside: Vec<LinkAttribute>,
-) -> Result<(), Error> {
+/// The card `name` made as a `kind` (`IFLA_INFO_KIND`), with the kind's
+/// `data` where there is some (`IFLA_INFO_DATA`), over the link of index
+/// `lower` where there is one (`IFLA_LINK`); refused where one of the name
+/// is there. Its information and its kind's data are flagged as nests
+/// (`NLA_F_NESTED`), as `atomos-netlink` writes every nest.
+fn created(name: &str, kind: &str, data: Option<&[u8]>, lower: Option<u32>) -> Result<(), Error> {
     let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
-    let mut message = LinkMessage::default();
-    message
-        .attributes
-        .push(LinkAttribute::IfName(name.to_owned()));
-    message
-        .attributes
-        .push(LinkAttribute::LinkInfo(information));
-    message.attributes.extend(beside);
+    let mut information = Writer::new();
+    information.string(link_information::KIND, kind);
+    if let Some(data) = data {
+        information.put(link_information::DATA | NESTED, data);
+    }
+    let mut writer = Writer::new();
+    writer
+        .string(link_attribute::NAME, name)
+        .nested(link_attribute::INFORMATION, &information);
+    if let Some(lower) = lower {
+        writer.u32(link_attribute::LINK, lower);
+    }
+    let message = LinkMessage {
+        attributes: written(name, writer)?,
+        ..LinkMessage::default()
+    };
     kernel
         .asked(
-            RouteNetlinkMessage::NewLink(message),
-            NLM_F_CREATE | NLM_F_EXCL,
+            &RouteNetlinkMessage::NewLink(message),
+            flags::CREATE | flags::EXCLUSIVE,
             drop,
         )
         .map_err(failed(name, "made"))
+}
+
+/// What `writer` wrote of a request about the card `name`: never too long
+/// in practice, a card's name and a kind's few attributes being far below
+/// what an attribute's length says.
+fn written(name: &str, writer: Writer) -> Result<Vec<u8>, Error> {
+    writer
+        .bytes()
+        .map(Buffer::into_vec)
+        .map_err(failed(name, "its request framed"))
 }
