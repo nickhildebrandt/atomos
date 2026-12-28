@@ -49,7 +49,7 @@ fn present(
 }
 
 /// The times the feedback told presented, in microseconds.
-fn presented(feedback: &[Feedback]) -> Vec<u64> {
+fn presented_times(feedback: &[Feedback]) -> Vec<u64> {
     feedback
         .iter()
         .map(|told| match told {
@@ -73,7 +73,7 @@ fn a_client_paced_by_fifo_is_shown_one_update_a_refresh() {
         present(&world, &fifo, &window.surface, (100, 80), pixel);
     }
     world.until(|told| told.feedback.len() == 4, "every present answered");
-    let times = presented(&world.told.feedback);
+    let times = presented_times(&world.told.feedback);
     let interval_us = u64::try_from(world.session.clock().refresh_interval_us()).expect("a time");
     for pair in times.windows(2) {
         assert_eq!(pair[1] - pair[0], interval_us, "{times:?}");
@@ -101,7 +101,7 @@ fn a_client_paced_by_fifo_whose_presents_change_nothing_is_shown_one_a_refresh()
         window.surface.commit();
     }
     world.until(|told| told.feedback.len() == 3, "every present answered");
-    let times = presented(&world.told.feedback);
+    let times = presented_times(&world.told.feedback);
     let interval_us = u64::try_from(world.session.clock().refresh_interval_us()).expect("a time");
     for pair in times.windows(2) {
         assert_eq!(pair[1] - pair[0], interval_us, "{times:?}");
@@ -126,7 +126,7 @@ fn an_update_timed_for_a_blank_is_shown_at_that_blank() {
     let _feedback = world.feedback(&window.surface);
     window.surface.commit();
     world.until(|told| told.feedback.len() == 1, "the first present shown");
-    let [blank] = presented(&world.told.feedback)[..] else {
+    let [blank] = presented_times(&world.told.feedback)[..] else {
         panic!("{:?}", world.told.feedback);
     };
     let interval = u64::try_from(world.session.clock().refresh_interval_us()).expect("a time");
@@ -143,7 +143,7 @@ fn an_update_timed_for_a_blank_is_shown_at_that_blank() {
     let _feedback = world.feedback(&window.surface);
     window.surface.commit();
     world.until(|told| told.feedback.len() == 2, "the timed present shown");
-    let [_, time_us] = presented(&world.told.feedback)[..] else {
+    let [_, time_us] = presented_times(&world.told.feedback)[..] else {
         panic!("{:?}", world.told.feedback);
     };
     assert!(
@@ -220,7 +220,7 @@ fn a_timed_update_is_shown_by_the_first_frame_at_or_after_its_time() {
     let _feedback = world.feedback(&window.surface);
     window.surface.commit();
     world.until(|told| !told.feedback.is_empty(), "the timed update shown");
-    let [time_us] = presented(&world.told.feedback)[..] else {
+    let [time_us] = presented_times(&world.told.feedback)[..] else {
         panic!("{:?}", world.told.feedback);
     };
     let interval = u64::try_from(interval_us).expect("an interval");
