@@ -378,7 +378,7 @@ impl Carried {
             None => None,
         };
         let object = match &pinned.authentication {
-            Authentication::Tag(signed) => Some(self.tag(&url, signed.file.as_str())?),
+            Authentication::Tag(tagged) => Some(self.tag(&url, tagged.file.as_str())?),
             _ => None,
         };
         Ok(Release {

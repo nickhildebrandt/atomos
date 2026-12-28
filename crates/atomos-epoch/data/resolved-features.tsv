@@ -7,7 +7,7 @@
 # workspace with its tests' dependencies, the release -- every program of
 # release-set.tsv beside this file, built in one cargo invocation -- and
 # each program whose build works out a cache epoch.
-inputs	e9ce9729a949f672
+inputs	37e4e953b226d7fd
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -141,6 +141,7 @@ workspace	atomos-jpeg 0.1.0	-
 workspace	atomos-jpeg2000 0.1.0	-
 workspace	atomos-json 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
+workspace	atomos-kernel-firmware 0.1.0	-
 workspace	atomos-kernel-modules 0.1.0	-
 workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
@@ -304,6 +305,7 @@ workspace	atomos-wake-interface 0.1.0	-
 workspace	atomos-wayland 0.1.0	-
 workspace	atomos-wayland-protocols 0.1.0	client,default,server
 workspace	atomos-wayland-scanner 0.1.0	-
+workspace	atomos-wayland-server 0.1.0	-
 workspace	atomos-weather 0.1.0	-
 workspace	atomos-weather-model 0.1.0	-
 workspace	atomos-xml 0.1.0	-
@@ -594,11 +596,10 @@ workspace	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace	version-compare 0.2.2	-
 workspace	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 workspace	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
-workspace	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
+workspace	wayland-backend 0.3.17	-
 workspace	wayland-client 0.31.15	-
 workspace	wayland-scanner 0.31.11	-
-workspace	wayland-server 0.31.14	-
-workspace	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
+workspace	wayland-sys 0.31.11	-
 workspace	web_atoms 0.2.6	-
 workspace	winnow 1.0.5	-
 workspace	winnow 1.0.5	alloc,ascii,binary,default,parser,std
@@ -752,6 +753,7 @@ workspace-tests	atomos-jpeg 0.1.0	-
 workspace-tests	atomos-jpeg2000 0.1.0	-
 workspace-tests	atomos-json 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
+workspace-tests	atomos-kernel-firmware 0.1.0	-
 workspace-tests	atomos-kernel-modules 0.1.0	-
 workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
@@ -915,6 +917,7 @@ workspace-tests	atomos-wake-interface 0.1.0	-
 workspace-tests	atomos-wayland 0.1.0	harness
 workspace-tests	atomos-wayland-protocols 0.1.0	client,default,server
 workspace-tests	atomos-wayland-scanner 0.1.0	-
+workspace-tests	atomos-wayland-server 0.1.0	-
 workspace-tests	atomos-weather 0.1.0	-
 workspace-tests	atomos-weather-model 0.1.0	-
 workspace-tests	atomos-xml 0.1.0	-
@@ -1142,8 +1145,10 @@ workspace-tests	rustix 1.1.7	alloc,default,event,fs,net,process,std
 workspace-tests	rustversion 1.0.23	-
 workspace-tests	scopeguard 1.2.0	-
 workspace-tests	serde 1.0.228	alloc,default,derive,serde_derive,std
+workspace-tests	serde 1.0.228	default,derive,serde_derive,std
 workspace-tests	serde_bytes 0.11.19	default,std
 workspace-tests	serde_core 1.0.228	alloc,result,std
+workspace-tests	serde_core 1.0.228	result,std
 workspace-tests	serde_derive 1.0.228	default
 workspace-tests	serde_json 1.0.157	default,float_roundtrip,std
 workspace-tests	serde_spanned 1.1.3	alloc,serde,std
@@ -1210,11 +1215,10 @@ workspace-tests	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace-tests	version-compare 0.2.2	-
 workspace-tests	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 workspace-tests	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
-workspace-tests	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
+workspace-tests	wayland-backend 0.3.17	-
 workspace-tests	wayland-client 0.31.15	-
 workspace-tests	wayland-scanner 0.31.11	-
-workspace-tests	wayland-server 0.31.14	-
-workspace-tests	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
+workspace-tests	wayland-sys 0.31.11	-
 workspace-tests	web_atoms 0.2.6	-
 workspace-tests	winnow 1.0.5	-
 workspace-tests	winnow 1.0.5	alloc,ascii,binary,default,parser,std
@@ -1254,6 +1258,7 @@ release	atomos-archive-manager-model 0.1.0	-
 release	atomos-archive-read 0.1.0	-
 release	atomos-archive-reader 0.1.0	-
 release	atomos-backup-moment 0.1.0	-
+release	atomos-base-line 0.1.0	-
 release	atomos-brake 0.1.0	-
 release	atomos-budget 0.1.0	-
 release	atomos-bus-policy 0.1.0	-
@@ -1330,6 +1335,7 @@ release	atomos-journal 0.1.0	-
 release	atomos-jpeg 0.1.0	-
 release	atomos-json 0.1.0	-
 release	atomos-jsonpath 0.1.0	-
+release	atomos-kernel-firmware 0.1.0	-
 release	atomos-kernel-modules 0.1.0	-
 release	atomos-keyring 0.1.0	-
 release	atomos-kiosk-options 0.1.0	-
@@ -1457,6 +1463,7 @@ release	atomos-wake-interface 0.1.0	-
 release	atomos-wayland 0.1.0	-
 release	atomos-wayland-protocols 0.1.0	client,server
 release	atomos-wayland-scanner 0.1.0	-
+release	atomos-wayland-server 0.1.0	-
 release	atomos-xml 0.1.0	-
 release	atomos-yaml 0.1.0	-
 release	atomos-yaml-edit 0.1.0	-
@@ -1721,11 +1728,10 @@ release	vcpkg 0.2.15	-
 release	version-compare 0.2.2	-
 release	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 release	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
-release	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
+release	wayland-backend 0.3.17	-
 release	wayland-client 0.31.15	-
 release	wayland-scanner 0.31.11	-
-release	wayland-server 0.31.14	-
-release	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
+release	wayland-sys 0.31.11	-
 release	web_atoms 0.2.6	-
 release	winnow 1.0.5	-
 release	winnow 1.0.5	alloc,ascii,binary,default,parser,std
@@ -1752,6 +1758,7 @@ atomos-cli	atomos-archive-decoder 0.1.0	bzip2
 atomos-cli	atomos-archive-encoder 0.1.0	-
 atomos-cli	atomos-archive-read 0.1.0	-
 atomos-cli	atomos-backup-moment 0.1.0	-
+atomos-cli	atomos-base-line 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-bus-policy 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
@@ -1796,6 +1803,7 @@ atomos-cli	atomos-jinja 0.1.0	-
 atomos-cli	atomos-journal 0.1.0	-
 atomos-cli	atomos-json 0.1.0	-
 atomos-cli	atomos-jsonpath 0.1.0	-
+atomos-cli	atomos-kernel-firmware 0.1.0	-
 atomos-cli	atomos-kernel-modules 0.1.0	-
 atomos-cli	atomos-keyring 0.1.0	-
 atomos-cli	atomos-kiosk-options 0.1.0	-
@@ -1872,6 +1880,7 @@ atomos-cli	atomos-version 0.1.0	-
 atomos-cli	atomos-wake-interface 0.1.0	-
 atomos-cli	atomos-wayland 0.1.0	-
 atomos-cli	atomos-wayland-protocols 0.1.0	server
+atomos-cli	atomos-wayland-server 0.1.0	-
 atomos-cli	atomos-xml 0.1.0	-
 atomos-cli	atomos-yaml 0.1.0	-
 atomos-cli	atomos-yaml-edit 0.1.0	-
@@ -1965,10 +1974,8 @@ atomos-cli	ureq 3.4.2	-
 atomos-cli	ureq-proto 0.6.4	client
 atomos-cli	utf8-zero 0.8.1	default,std
 atomos-cli	vcpkg 0.2.15	-
-atomos-cli	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
-atomos-cli	wayland-scanner 0.31.11	-
-atomos-cli	wayland-server 0.31.14	-
-atomos-cli	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
+atomos-cli	wayland-backend 0.3.17	-
+atomos-cli	wayland-sys 0.31.11	-
 atomos-cli	zerocopy 0.8.66	derive,zerocopy-derive
 atomos-cli	zerocopy-derive 0.8.66	-
 atomos-cli	zeroize 1.9.2	alloc,default,zeroize_derive
@@ -1990,6 +1997,7 @@ atomos-manual-build	atomos-archive-decoder 0.1.0	bzip2
 atomos-manual-build	atomos-archive-encoder 0.1.0	-
 atomos-manual-build	atomos-archive-read 0.1.0	-
 atomos-manual-build	atomos-backup-moment 0.1.0	-
+atomos-manual-build	atomos-base-line 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-budget 0.1.0	-
 atomos-manual-build	atomos-bus-policy 0.1.0	-
@@ -2039,6 +2047,7 @@ atomos-manual-build	atomos-journal 0.1.0	-
 atomos-manual-build	atomos-jpeg 0.1.0	-
 atomos-manual-build	atomos-json 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-
+atomos-manual-build	atomos-kernel-firmware 0.1.0	-
 atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-keyring 0.1.0	-
 atomos-manual-build	atomos-kiosk-options 0.1.0	-
@@ -2127,6 +2136,7 @@ atomos-manual-build	atomos-wake-interface 0.1.0	-
 atomos-manual-build	atomos-wayland 0.1.0	-
 atomos-manual-build	atomos-wayland-protocols 0.1.0	server
 atomos-manual-build	atomos-wayland-scanner 0.1.0	-
+atomos-manual-build	atomos-wayland-server 0.1.0	-
 atomos-manual-build	atomos-xml 0.1.0	-
 atomos-manual-build	atomos-yaml 0.1.0	-
 atomos-manual-build	atomos-yaml-edit 0.1.0	-
@@ -2306,10 +2316,8 @@ atomos-manual-build	ureq 3.4.2	-
 atomos-manual-build	ureq-proto 0.6.4	client
 atomos-manual-build	utf8-zero 0.8.1	default,std
 atomos-manual-build	vcpkg 0.2.15	-
-atomos-manual-build	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
-atomos-manual-build	wayland-scanner 0.31.11	-
-atomos-manual-build	wayland-server 0.31.14	-
-atomos-manual-build	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
+atomos-manual-build	wayland-backend 0.3.17	-
+atomos-manual-build	wayland-sys 0.31.11	-
 atomos-manual-build	web_atoms 0.2.6	-
 atomos-manual-build	winnow 1.0.5	-
 atomos-manual-build	zerocopy 0.8.66	derive,zerocopy-derive

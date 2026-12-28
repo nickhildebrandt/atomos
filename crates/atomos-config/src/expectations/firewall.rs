@@ -1636,7 +1636,7 @@ fn resolver_walled(config: &Config) -> Option<Expectation> {
         breaker: without_rules("output", &format!("counter name \"{ASKED_IN_THE_CLEAR}\"")),
         id: "firewall:resolver_walled".to_owned(),
         level: Level::Four,
-        origin: Origin::placed("dns.upstream", &block),
+        origin: Origin::placed("dns.upstream", block),
         check: Check::CommandSucceeds {
             // Bounded as a whole, a name at a time by `dig`'s own wait: the
             // daemon gives the command what its `timeout` gives it.

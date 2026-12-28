@@ -45,11 +45,11 @@
 //!   the program names it as handed its default, and the claim fails
 //!   saying so.
 
+use atomos_secret::credential::NOT_GIVEN;
+
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::expectations::reading::{LATE, TESTD, cursor, read, says};
 use crate::expectations::{BROKEN_DROP_IN, CopiedUnit, DropIn, Section, quoted};
-use atomos_secret::credential::NOT_GIVEN;
-
 use crate::schema::update::{CREDENTIALS_ASKED, ETCD_CREDENTIALS, RENEWAL};
 
 /// The claim's name.
