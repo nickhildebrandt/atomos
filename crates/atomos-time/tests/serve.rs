@@ -19,7 +19,7 @@ use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{ExitCode, Stdio};
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -988,4 +988,62 @@ fn the_program_serves_only_what_systemd_hands_it() {
             )
         );
     }
+}
+
+/// Verifies: REQ-ARG-17, M5.7. Technique: scenario --
+/// the program started by its unit's start line, `serve <record>`, as
+/// systemd starts it: `LISTEN_PID` its own, `LISTEN_FDS` one, a datagram
+/// socket at descriptor 3. Oracle: specification -- RFC 5905's server
+/// answer, of the stratum the record says, on the socket handed, the
+/// program still serving after it.
+#[test]
+fn the_program_started_as_systemd_starts_it_serves_on_the_socket_handed() {
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let record = directory.path().join("status");
+    atomos_time_record::write(&record, &keeping(0)).expect("a record");
+    let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let ntp = socket.local_addr().expect("its address");
+    // The port held by the test as well, until the program has ended.
+    let held = socket.try_clone().expect("a copy");
+    // The socket handed as the shell's standard input, which puts it at 3,
+    // open across the program's start, as systemd does, and is the process
+    // the program then is.
+    let mut server = atomos_testkit::run::orphanless("sh")
+        .args([
+            "-c".as_ref(),
+            "LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" serve \"$1\" 3<&0 0</dev/null".as_ref(),
+            env!("CARGO_BIN_EXE_atomos-time").as_ref(),
+            record.as_os_str(),
+        ])
+        .env("LISTEN_FDS", "1")
+        .env_remove("LISTEN_FDNAMES")
+        .env_remove("CREDENTIALS_DIRECTORY")
+        .stdin(Stdio::from(OwnedFd::from(socket)))
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Plain, as the record says the clock is (Q-263's fallback); the
+    // request waits in the socket until the program reads it.
+    let mut plain = vec![0_u8; 48];
+    plain[0] = (4 << 3) | 3;
+    let answer = packet::read_unopened(&asked_at(ntp, &plain).0).expect("a packet");
+    assert_eq!(answer.mode(), NtpAssociationMode::Server);
+    assert_eq!(answer.stratum(), 2);
+    let running = server.try_wait().expect("its state");
+    atomos_testkit::run::ended_with_its_group(&mut server);
+    drop(held);
+    let mut said = String::new();
+    server
+        .stderr
+        .take()
+        .expect("its standard error")
+        .read_to_string(&mut said)
+        .expect("what it said");
+    assert!(running.is_none(), "it ended: {running:?}\n{said}");
+    assert!(
+        said.contains("<6>[time-serving-started] answering NTP at 127.0.0.1:"),
+        "{said}"
+    );
+    assert!(!said.contains("handed it none"), "{said}");
 }

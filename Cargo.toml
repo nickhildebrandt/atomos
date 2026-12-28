@@ -670,6 +670,7 @@ atomos-cyclonedx = { path = "crates/atomos-cyclonedx", version = "0.1.0" }
 atomos-cyclonedx-form = { path = "crates/atomos-cyclonedx-form", version = "0.1.0" }
 atomos-debian = { path = "crates/atomos-debian", version = "0.1.0" }
 atomos-ecosystem = { path = "crates/atomos-ecosystem", version = "0.1.0" }
+atomos-device-signer = { path = "crates/atomos-device-signer", version = "0.1.0" }
 atomos-device-simulator = { path = "crates/atomos-device-simulator", version = "0.1.0" }
 atomos-diff = { path = "crates/atomos-diff", version = "0.1.0" }
 atomos-doc-model = { path = "crates/atomos-doc-model", version = "0.1.0" }
@@ -776,6 +777,7 @@ atomos-password-policy = { path = "crates/atomos-password-policy", version = "0.
 atomos-pdf-lab = { path = "crates/atomos-pdf-lab", version = "0.1.0" }
 atomos-matching = { path = "crates/atomos-matching", version = "0.1.0" }
 atomos-search = { path = "crates/atomos-search", version = "0.1.0" }
+atomos-search-feed = { path = "crates/atomos-search-feed", version = "0.1.0" }
 atomos-terminal-text = { path = "crates/atomos-terminal-text", version = "0.1.0" }
 atomos-search-feed-interface = { path = "crates/atomos-search-feed-interface", version = "0.1.0" }
 atomos-wake-interface = { path = "crates/atomos-wake-interface", version = "0.1.0" }
@@ -843,8 +845,11 @@ atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-scand = { path = "crates/atomos-scand", version = "0.1.0" }
 atomos-secret = { path = "crates/atomos-secret", version = "0.1.0" }
 atomos-secret-patterns = { path = "crates/atomos-secret-patterns", version = "0.1.0" }
+atomos-secret-service = { path = "crates/atomos-secret-service", version = "0.1.0" }
+atomos-session-manager = { path = "crates/atomos-session-manager", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
 atomos-settingsd = { path = "crates/atomos-settingsd", version = "0.1.0" }
+atomos-shell = { path = "crates/atomos-shell", version = "0.1.0" }
 atomos-shell-interface = { path = "crates/atomos-shell-interface", version = "0.1.0" }
 atomos-shell-model = { path = "crates/atomos-shell-model", version = "0.1.0" }
 atomos-status = { path = "crates/atomos-status", version = "0.1.0" }
@@ -856,6 +861,7 @@ atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
 atomos-test-harness = { path = "crates/atomos-test-harness", version = "0.1.0" }
 atomos-test-image = { path = "crates/atomos-test-image", version = "0.1.0" }
 atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }
+atomos-testd = { path = "crates/atomos-testd", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
 atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
 atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version = "0.1.0" }
@@ -879,6 +885,7 @@ atomos-update = { path = "crates/atomos-update", version = "0.1.0" }
 atomos-update-interface = { path = "crates/atomos-update-interface", version = "0.1.0" }
 atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
+atomos-wake = { path = "crates/atomos-wake", version = "0.1.0" }
 atomos-programs = { path = "crates/atomos-programs", version = "0.1.0" }
 atomos-motion = { path = "crates/atomos-motion", version = "0.1.0" }
 atomos-layout = { path = "crates/atomos-layout", version = "0.1.0" }

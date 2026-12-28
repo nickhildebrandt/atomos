@@ -56,6 +56,9 @@ atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+# A program's start lines read by its command line's tree, and its answers
+# to `--help` and `--version` held to it (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The D-Bus bus of a test's own: atomos's own broker, the one the images
 # run (roadmap M22.39), its loop on a thread of the test's process -- the
 # broker a test meets is the broker atomos ships (the owner, 2026-12-22).
@@ -180,6 +183,9 @@ atomos-test-harness = { workspace = true }
 # record and AppArmor's refusals in it, read on every machine's serial line
 # by the one reader both sides share (roadmap M4.97).
 atomos-test-world = { workspace = true }
+# A unit's start lines read as the words its program receives, by the one
+# reader of unit files (REQ-ARG-17).
+atomos-unit-file = { workspace = true }
 # The printer-uri an IPP request names, read by the one reader of URI
 # references (RFC 3986): the printer judges its path alone (ipp).
 atomos-uri = { workspace = true }
@@ -274,6 +280,9 @@ atomos-network-manager = { workspace = true }
 atomos-network-plan = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# The test daemon's command line's tree, which the guest's start of it is
+# read by (D-20261223-0659-4).
+atomos-testd = { workspace = true }
 
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first

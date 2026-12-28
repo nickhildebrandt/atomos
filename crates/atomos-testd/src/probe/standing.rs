@@ -12,7 +12,7 @@ use std::time::Duration;
 use super::clock::Keeping;
 use super::lookup::{a_card, found_by_card, looked_up};
 use super::ssh::keys;
-use super::world::{Beyond, timekept, zone};
+use super::world::{Beyond, resolver, timekept};
 use super::{
     ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, port, run,
 };
@@ -174,19 +174,9 @@ impl Prober {
             "dev",
             "wire",
         ])?;
-        self.serving(
-            Service::Dns,
-            &[
-                "ip",
-                "netns",
-                "exec",
-                namespace,
-                &itself()?,
-                "serve-dns",
-                &own.to_string(),
-                &zone(),
-            ],
-        )?;
+        let resolver = resolver(namespace, &itself()?, own, None);
+        let resolver: Vec<&str> = resolver.iter().map(String::as_str).collect();
+        self.serving(Service::Dns, &resolver)?;
         self.own.insert(name.clone(), own);
         self.targets.insert(name, target);
         Ok(())
@@ -984,6 +974,14 @@ mod tests {
                 .map(String::as_str),
             Some("lldp/private"),
             "every side tells, the networks of no claim among them"
+        );
+        // Each read by the daemon's tree as `listen` (REQ-ARG-17).
+        assert_eq!(
+            crate::program::tests::reached(
+                &super::listener(&side, own, &claims, "/testd"),
+                "/testd"
+            ),
+            ["listen"]
         );
     }
 

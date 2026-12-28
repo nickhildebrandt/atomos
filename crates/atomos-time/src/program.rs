@@ -10,9 +10,9 @@
 //! - `wait SECONDS`: until the kernel says the clock is synchronised, or
 //!   the seconds are up;
 //! - `steer`: the steerer, on the socket systemd hands it;
-//! - `retain-journal DAYS steered|unsettable [-]DIRECTORY...`: the
-//!   journal kept for its days by the clock as the time service set it
-//!   (decision 0295);
+//! - `retain-journal DAYS steered|unsettable DIRECTORY...
+//!   [--optional=DIRECTORY]...`: the journal kept for its days by the clock
+//!   as the time service set it (decision 0295);
 //! - `trusted`: the time trusted, for what destroys by the clock -- the
 //!   backup's thinning -- or why none is ([`crate::trust`]);
 //! - `vouched [forget]`: the latest time the machine vouches for, as the
@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::Invocation;
 use atomos_error::said;
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
@@ -47,6 +48,7 @@ use atomos_syscall_process::Errno;
 use atomos_time_record::waiting::{self, Waited};
 use atomos_time_record::{BootMoment, Status};
 
+use crate::command_line::{self, Role};
 use crate::configuration::{self, Configuration};
 use crate::lookup;
 use crate::record::Record;
@@ -156,6 +158,94 @@ impl Context {
             saved: PathBuf::from(saved::FILE),
         }
     }
+}
+
+/// Runs the role `invocation` asks for on the machine, its journal lines
+/// in the process's journal; its exit code. An invocation that plays no
+/// role -- which the tree's reading never gives -- ends with the usage
+/// status before anything is opened.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a program inside an image answers the unit that runs it on its standard output -- `status` its record, `trusted` its time -- never a person (CONTRIBUTING.md §6b); the steerer's socket is its standard input, as systemd hands it"
+)]
+pub fn run(invocation: &Invocation) -> ExitCode {
+    let Some(role) = command_line::role(invocation) else {
+        return ExitCode::from(command_line::COMMAND_LINE.usage);
+    };
+    let context = Context::of_the_machine();
+    let journal = &mut atomos_journal::Process;
+    match role {
+        Role::Check(file) => check(
+            file.as_deref().unwrap_or(&context.configuration),
+            &context.suffixes,
+            journal,
+        ),
+        Role::Status => status(&context, &mut std::io::stdout(), journal),
+        Role::Trusted => trusted(
+            &context,
+            crate::trust::read(),
+            &mut std::io::stdout(),
+            journal,
+        ),
+        Role::Wait(within) => wait_on_the_machine(within, journal),
+        // systemd's socket, handed as the standard input; the TPM's record
+        // of the time the machine vouches for, through the kernel's
+        // resource manager.
+        Role::Steer => steer_handed(
+            &context,
+            std::io::stdin().as_fd().try_clone_to_owned(),
+            (
+                crate::kernel::Clock,
+                Box::new(crate::vouched::InTheTpm(
+                    atomos_cryptography::tpm::Device::Kernel,
+                )),
+            ),
+            journal,
+        ),
+        Role::Vouched { forget } => vouched(
+            &mut crate::vouched::InTheTpm(atomos_cryptography::tpm::Device::Kernel),
+            forget,
+            &mut std::io::stdout(),
+            journal,
+        ),
+        Role::RetainJournal(retained) => {
+            retain_journal(&retained, &mut crate::kernel::Clock, journal)
+        }
+        // Until systemd's word to stop, SIGTERM, read from a signalfd -- its
+        // mask set first, before any thread is started -- so that the clock's
+        // time is saved as it stops; the kernel's routes heard from before
+        // the first key exchange, so that none made after it is missed.
+        Role::Synchronise => {
+            let stop = crate::synchronise::stop_signal();
+            let routes = crate::synchronise::routes::announcements();
+            crate::synchronise::synchronise(
+                &context,
+                (atomos_cryptography::tls::NtsClient::machine(), stop, routes),
+                &mut crate::hypervisor::Device::at(
+                    Path::new(crate::hypervisor::DEVICE),
+                    Path::new(crate::hypervisor::CLOCKS),
+                ),
+                journal,
+            )
+        }
+        Role::Serve(record) => serve(
+            record
+                .as_deref()
+                .unwrap_or(Path::new(atomos_time_record::FILE)),
+        ),
+    }
+}
+
+/// `atomos-time serve`, answering with the time the record at `record`
+/// says: systemd's sockets taken first, before the program opens any
+/// descriptor of its own, and its credentials' directory read.
+fn serve(record: &Path) -> ExitCode {
+    let handed = crate::serve::handed();
+    let credentials = atomos_secret::credential::directory();
+    let journal = std::sync::Arc::new(crate::serve::Journal::new(Box::new(
+        atomos_journal::Process,
+    )));
+    crate::serve::run(handed, credentials.as_deref(), record, &journal)
 }
 
 /// `atomos-time steer`: the steerer over `kernel`, bounded by the
@@ -520,17 +610,9 @@ pub const VOUCHED: &str = "vouched";
 /// The word after [`VOUCHED`] that forgets it.
 pub const FORGET: &str = "forget";
 
-/// Whether the words after [`VOUCHED`], `words`, forget the time vouched
-/// for -- [`FORGET`] alone -- or print it -- none: `None` for any other
-/// words, which the program's usage answers.
-#[must_use]
-pub fn forgetting(words: &[&str]) -> Option<bool> {
-    match words {
-        [] => Some(false),
-        [FORGET] => Some(true),
-        _ => None,
-    }
-}
+/// Where the machine's ID is, which journald names the directory of this
+/// machine's journal by, in each of its directories.
+pub const MACHINE_ID: &str = "/etc/machine-id";
 
 /// The word that tells [`RETAIN_JOURNAL`] the time service's steerer keeps
 /// the machine's clock and records each step and setting in the journal.
@@ -558,18 +640,6 @@ pub enum Keeper {
     Nothing,
 }
 
-impl Keeper {
-    /// The keeper `word` names: [`STEERED`] or [`UNSETTABLE`].
-    #[must_use]
-    pub fn named(word: &str) -> Option<Self> {
-        match word {
-            STEERED => Some(Self::Steerer),
-            UNSETTABLE => Some(Self::Nothing),
-            _ => None,
-        }
-    }
-}
-
 /// A directory of journald's, in which this machine's journal is the
 /// directory its ID names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -577,30 +647,14 @@ pub struct Directory {
     /// Where it is: `/var/log/journal`, `/run/log/journal`.
     pub path: PathBuf,
     /// Whether this machine's journal must be there -- the pool's, where
-    /// the journal is kept on one -- so that its absence is said; written
-    /// `-` before the path where it may be missing, as systemd writes it.
+    /// the journal is kept on one -- so that its absence is said: an
+    /// operand of the command, where one that may be missing is named by
+    /// `--optional` ([`crate::command_line::OPTIONAL`]).
     pub required: bool,
 }
 
-impl Directory {
-    /// The directory a word of the command names.
-    #[must_use]
-    pub fn named(word: &str) -> Self {
-        match word.strip_prefix('-') {
-            Some(path) => Self {
-                path: PathBuf::from(path),
-                required: false,
-            },
-            None => Self {
-                path: PathBuf::from(word),
-                required: true,
-            },
-        }
-    }
-}
-
-/// What `atomos-time retain-journal DAYS steered|unsettable
-/// [-]DIRECTORY...` is told.
+/// What `atomos-time retain-journal DAYS steered|unsettable DIRECTORY...
+/// [--optional=DIRECTORY]...` is told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Retained {
     /// How many days an entry is kept: `retention.security_evidence`.
@@ -663,8 +717,8 @@ pub trait Clocks {
     fn reading(&mut self) -> Result<Reading, Errno>;
 }
 
-/// `atomos-time retain-journal DAYS steered|unsettable
-/// [-]DIRECTORY...`: the journal kept for `retained`'s days by the clock as
+/// `atomos-time retain-journal DAYS steered|unsettable DIRECTORY...
+/// [--optional=DIRECTORY]...`: the journal kept for `retained`'s days by the clock as
 /// the time service set it (decision 0295) -- in each of its directories,
 /// this machine's journal there, the archived files whose newest entry was
 /// written longer ago removed ([`retention`]), each said.
@@ -1395,6 +1449,20 @@ mod tests {
     use super::answer;
     use crate::steering::{Bounds, Change, Kernel, Leap, Moment, Request, Steerer};
 
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of the
+    /// root, which only a hand-made invocation is. Oracle: specification
+    /// (the tree's usage status; nothing opened before it).
+    #[test]
+    fn an_invocation_of_no_role_ends_with_the_usage_status() {
+        let invocation = atomos_arguments::Invocation {
+            path: vec![crate::command_line::COMMAND_LINE.root],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        assert_eq!(super::run(&invocation), std::process::ExitCode::from(2));
+    }
+
     /// A kernel that takes every change and says the epoch's moment.
     #[derive(Debug, Default)]
     struct Taking(Vec<Change>);
@@ -1699,18 +1767,6 @@ mod tests {
         let mut journal = Recording::default();
         answer(&connection, steerer, &mut None, &mut journal);
         journal
-    }
-
-    /// Verifies: REQ-TIME-268. Technique: partition, syntax. Oracle:
-    /// specification: `vouched` prints, `vouched forget` forgets, and any
-    /// other word is the usage's.
-    #[test]
-    fn the_words_after_vouched_print_or_forget_and_no_other() {
-        assert_eq!(super::forgetting(&[]), Some(false));
-        assert_eq!(super::forgetting(&[super::FORGET]), Some(true));
-        for words in [&["forgot"][..], &["forget", "now"], &[""]] {
-            assert_eq!(super::forgetting(words), None, "{words:?}");
-        }
     }
 
     /// Verifies: REQ-TIME-269. Technique: partition -- a raise to the time

@@ -12,7 +12,7 @@
 //! its kept key; the boot is the one systemd hands on
 //! ([`atomos_signer::BOOT`], `%b`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_cryptography::public_key::{self, Curve as KeyCurve};
@@ -27,21 +27,42 @@ const SAID: &str = "SIGNER";
 /// signer signs is its own message around it, whatever it is.
 const EPOCH_KEY: &[u8] = b"the test's epoch";
 
-/// `ask-signer <early|late> <kept key's file>` or `ask-signer stranger`:
-/// the signer at its socket asked as the mode says, its answers said; 0
-/// where each answer is the one the mode expects.
+/// How the signer is asked: in the moment, after it -- each with the file
+/// the key is kept in -- or by a unit admitted to nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// `early KEPT`.
+    Early(PathBuf),
+    /// `late KEPT`.
+    Late(PathBuf),
+    /// `stranger`.
+    Stranger,
+}
+
+impl Mode {
+    /// Its command's word, which each line it says names.
+    fn word(&self) -> &'static str {
+        match self {
+            Self::Early(_) => "early",
+            Self::Late(_) => "late",
+            Self::Stranger => "stranger",
+        }
+    }
+}
+
+/// `ask-signer early KEPT`, `ask-signer late KEPT` or `ask-signer
+/// stranger`: the signer at its socket asked as `mode` says, its answers
+/// said; 0 where each answer is the one the mode expects.
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn ask(arguments: &[String]) -> ExitCode {
+pub(crate) fn ask(mode: &Mode) -> ExitCode {
     let boot = std::env::var(atomos_signer::BOOT).ok();
-    let mode = arguments.first().map_or("", String::as_str);
-    let kept = arguments.get(1).map(Path::new);
     let asker = |request: &Request| client::ask(Path::new(atomos_signer::SOCKET), request);
-    let (lines, came) = asked(mode, kept, boot.as_deref(), asker);
+    let (lines, came) = asked(mode, boot.as_deref(), asker);
     for line in lines {
-        println!("{SAID} {mode} {line}");
+        println!("{SAID} {} {line}", mode.word());
     }
     ExitCode::from(u8::from(!came))
 }
@@ -49,17 +70,15 @@ pub(crate) fn ask(arguments: &[String]) -> ExitCode {
 /// The lines `mode` says, asking by `asker`, and whether every answer was
 /// the one expected.
 fn asked(
-    mode: &str,
-    kept: Option<&Path>,
+    mode: &Mode,
     boot: Option<&str>,
     mut asker: impl FnMut(&Request) -> Result<Answer, client::Error>,
 ) -> (Vec<String>, bool) {
     let mut lines = Vec::new();
-    let came = match (mode, kept) {
-        ("early", Some(kept)) => early(kept, boot, &mut asker, &mut lines),
-        ("late", Some(kept)) => late(kept, boot, &mut asker, &mut lines),
-        ("stranger", None) => stranger(&mut asker, &mut lines),
-        _ => Err("asked as `early <file>`, `late <file>` or `stranger`".to_owned()),
+    let came = match mode {
+        Mode::Early(kept) => early(kept, boot, &mut asker, &mut lines),
+        Mode::Late(kept) => late(kept, boot, &mut asker, &mut lines),
+        Mode::Stranger => stranger(&mut asker, &mut lines),
     };
     match came {
         Ok(()) => (lines, true),
@@ -171,7 +190,7 @@ mod tests {
     use atomos_signer::client;
     use atomos_signer::protocol::{Answer, Curve, KeyPublic, Request};
 
-    use super::asked;
+    use super::{Mode, asked};
 
     /// The boot of every case: as systemd says one.
     const BOOT: &str = "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a";
@@ -236,7 +255,7 @@ mod tests {
             Request::SignBootStart { .. } => Answer::Signed(signature()),
             Request::CheckJournalAnchor { .. } => Answer::Refused("unasked".to_owned()),
         });
-        let (lines, came) = asked("early", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert!(came, "{lines:?}");
         assert_eq!(
             lines,
@@ -271,7 +290,7 @@ mod tests {
             },
             _ => Answer::Signed(another.clone()),
         });
-        let (lines, came) = asked("early", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert!(!came);
         assert_eq!(
             lines.last().map(String::as_str),
@@ -285,7 +304,7 @@ mod tests {
             (Answer::Signed(vec![1]), "failed: no key made: Signed([1])"),
         ] {
             let (asker, _) = signer(move |_| answer.clone());
-            let (lines, came) = asked("early", Some(&kept), Some(BOOT), asker);
+            let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
             assert!(!came);
             assert_eq!(lines, [said]);
         }
@@ -296,7 +315,7 @@ mod tests {
             },
             _ => Answer::Refused("the TPM refused".to_owned()),
         });
-        let (lines, _) = asked("early", Some(&kept), Some(BOOT), asker);
+        let (lines, _) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert_eq!(
             lines.last().map(String::as_str),
             Some("failed: not signed: Refused(\"the TPM refused\")")
@@ -313,7 +332,7 @@ mod tests {
             },
             _ => Answer::Signed(signature()),
         });
-        let (lines, came) = asked("early", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert!(!came, "{lines:?}");
         assert!(
             lines
@@ -327,7 +346,11 @@ mod tests {
             kept: b"kept".to_vec(),
             public: public(),
         });
-        let (lines, _) = asked("early", Some(directory.path()), Some(BOOT), asker);
+        let (lines, _) = asked(
+            &Mode::Early(directory.path().to_path_buf()),
+            Some(BOOT),
+            asker,
+        );
         assert!(lines[0].contains("not written"), "{lines:?}");
         let (asker, _) = signer(move |request| match request {
             Request::CreateJournalAnchor => Answer::Created {
@@ -336,7 +359,7 @@ mod tests {
             },
             _ => Answer::Signed(vec![0x30]),
         });
-        let (lines, came) = asked("early", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert!(!came, "{lines:?}");
     }
 
@@ -351,7 +374,7 @@ mod tests {
             Request::CheckJournalAnchor { .. } => Answer::Checked(public()),
             _ => Answer::Refused("the TPM refused: a policy check failed".to_owned()),
         });
-        let (lines, came) = asked("late", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Late(kept.clone()), Some(BOOT), asker);
         assert!(came, "{lines:?}");
         assert_eq!(
             lines,
@@ -371,19 +394,18 @@ mod tests {
             Request::CheckJournalAnchor { .. } => Answer::Checked(public()),
             _ => Answer::Signed(vec![1]),
         });
-        let (lines, came) = asked("late", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Late(kept.clone()), Some(BOOT), asker);
         assert!(!came);
         assert_eq!(
             lines.last().map(String::as_str),
             Some("failed: answered after the moment: Signed([1])")
         );
         let (asker, _) = signer(|_| Answer::Refused("no".to_owned()));
-        let (lines, _) = asked("late", Some(&kept), Some(BOOT), asker);
+        let (lines, _) = asked(&Mode::Late(kept.clone()), Some(BOOT), asker);
         assert_eq!(lines, ["failed: not checked: Refused(\"no\")"]);
         let (asker, _) = signer(|_| Answer::Refused("no".to_owned()));
         let (lines, _) = asked(
-            "late",
-            Some(&directory.path().join("none")),
+            &Mode::Late(directory.path().join("none")),
             Some(BOOT),
             asker,
         );
@@ -394,11 +416,11 @@ mod tests {
     #[test]
     fn a_stranger_expects_to_be_refused_and_fails_where_it_is_answered() {
         let (asker, _) = signer(|_| Answer::Refused("not admitted".to_owned()));
-        let (lines, came) = asked("stranger", None, None, asker);
+        let (lines, came) = asked(&Mode::Stranger, None, asker);
         assert!(came);
         assert_eq!(lines, ["refused: not admitted"]);
         let (asker, _) = signer(|_| Answer::Checked(public()));
-        let (lines, came) = asked("stranger", None, None, asker);
+        let (lines, came) = asked(&Mode::Stranger, None, asker);
         assert!(!came);
         assert!(lines[0].starts_with("failed: answered a unit admitted to nothing"));
     }
@@ -417,36 +439,23 @@ mod tests {
                 "failed: \"not hex\" is no boot's identifier",
             ),
         ] {
-            assert_eq!(asked("early", Some(&kept), boot, never).0, [said]);
-            assert_eq!(asked("late", Some(&kept), boot, never).0, [said]);
+            assert_eq!(asked(&Mode::Early(kept.clone()), boot, never).0, [said]);
+            assert_eq!(asked(&Mode::Late(kept.clone()), boot, never).0, [said]);
         }
         // With dashes, as the kernel says it, the same boot.
         let (asker, requests) = signer(|_| Answer::Refused("no".to_owned()));
         asked(
-            "early",
-            Some(&kept),
+            &Mode::Early(kept.clone()),
             Some("5a5a5a5a-5a5a-5a5a-5a5a-5a5a5a5a5a5a"),
             asker,
         );
         assert_eq!(requests.borrow().len(), 1);
-        for (mode, kept) in [
-            ("early", None),
-            ("stranger", Some(kept.as_path())),
-            ("", None),
-        ] {
-            let (lines, came) = asked(mode, kept, Some(BOOT), never);
-            assert!(!came);
-            assert_eq!(
-                lines,
-                ["failed: asked as `early <file>`, `late <file>` or `stranger`"]
-            );
-        }
         let unasked = |_: &Request| -> Result<Answer, client::Error> {
             Err(client::Error::Unasked(std::io::Error::from(
                 std::io::ErrorKind::NotFound,
             )))
         };
-        let (lines, came) = asked("stranger", None, None, unasked);
+        let (lines, came) = asked(&Mode::Stranger, None, unasked);
         assert!(!came);
         assert!(
             lines[0].starts_with("failed: the signer could not be asked"),
