@@ -668,6 +668,9 @@ msgstr "Hauptmenü"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr "Die Glieder eines Kettenbruchs sind ganze Zahlen, nach dem ersten positiv"
+
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "Ein Arbeitsblatt fasst höchstens %s Funktionen: zuerst eine löschen"
 
@@ -700,6 +703,12 @@ msgstr "Avogadro-Konstante"
 
 msgid "Bars"
 msgstr "Bar"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr "Bester Bruch mit Nenner höchstens n"
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr "Der beste Bruch braucht eine reelle Zahl und eine positive ganze Schranke"
 
 msgid "Bits"
 msgstr "Bit"
@@ -772,6 +781,12 @@ msgstr "Vergleich (Kronecker-Delta)"
 
 msgid "Complex"
 msgstr "Komplex"
+
+msgid "Continued Fraction"
+msgstr "Kettenbruch"
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr "Kettenbruch ist nur für reelle Zahlen definiert"
 
 msgid "Cubic Meters"
 msgstr "Kubikmeter"
@@ -884,6 +899,9 @@ msgstr "Abrunden ist nur für reelle Zahlen definiert"
 
 msgid "Foot-Pounds"
 msgstr "Foot-pound"
+
+msgid "Fractions"
+msgstr "Brüche"
 
 msgid "Frequency"
 msgstr "Frequenz"
@@ -1407,6 +1425,9 @@ msgstr "Die 0-te Wurzel einer Zahl ist nicht definiert"
 msgid "Thermodynamics"
 msgstr "Thermodynamik"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr "Diese Zahl bestimmt ihren besten Bruch nur bis zu einem Nenner von %s"
+
 msgid "Tonnes"
 msgstr "Tonnen"
 
@@ -1439,6 +1460,9 @@ msgstr "Unbekannte Einheit »%s«"
 
 msgid "Unknown variable “%s”"
 msgstr "Unbekannte Variable »%s«"
+
+msgid "Value of a Continued Fraction"
+msgstr "Wert eines Kettenbruchs"
 
 msgid "Volume"
 msgstr "Volumen"
@@ -2451,6 +2475,9 @@ msgstr "Ergebnis als Bruch oder Dezimalzahl anzeigen"
 
 msgid "Show as Decimal"
 msgstr "Als Dezimalzahl anzeigen"
+
+msgid "Show as Recurring Decimal"
+msgstr "Als periodische Dezimalzahl anzeigen"
 
 msgid "Show as Fraction"
 msgstr "Als Bruch anzeigen"
