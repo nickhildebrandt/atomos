@@ -1,0 +1,870 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `gd`:
+# 865 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%A %e %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a %R
+360	%a %R:%S
+360	%a %l:%M %p
+360,800	%a %l:%M%P
+360	%a %l:%M:%S %p
+360	%d
+360,800	%d %b %Y
+360,800	%d %b %l:%M%P
+360,800	%d dpi
+360,800	%d dpi (bun-roghainn)
+360,800	%d dpi (dreachd)
+360,800	%d dpi (dùmhlachd-bhreacaidh àrd)
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %P
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360,800	%s (PID %u)
+360,1050	%s / %s
+360,1050	%s, %s
+360,800	%s/s
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,800	4×6
+360	=
+360,800	A bheil thu airson an sgrìobhainn a shàbhaladh mus dèan sinn fàgail?
+360,800	A bheil thu airson an sgrìobhainn làithreach a shàbhaladh?
+360,960	A bheil thu airson seo a chur an àite an fhaidhle “%s”?
+360,890	A bheil thu cinnteach gu bheil thu airson a h-uile faidhle fhosgladh?
+360,800	A h-aghaidh
+360,800	A' lorg sganairean…
+360,870	A-màireach
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	Acair
+360,980	Ai_nm
+360,960	Ai_nm ùr an fhaidhle:
+360,960	Ai_nm ùr a’ phasgain:
+360,1050	Aimsir
+360,870,890,960	Ainm
+360,800	Ainm an fhaidhle
+360	Ainm a’ chaochladair
+360,800	Air a chleachdadh
+360,980	Air a làn-teairrdseadh
+360,800	Air a sgur
+360,800	Air a thòiseachadh
+360,890	Air adhart
+360,890	Air ais
+360,890,960	Air atharrachadh
+360,800	Air fhaighinn
+360	Aitheamh
+360,980	Aithnichear a’ phanail roghainnean mu dheireadh a thèid fhosgladh
+360,800	Am buidheann smachd
+360	Am fòrmat san tèid àireamhan a shealltainn
+360	Am mìos roimhe
+360,960	Am pasgan a thèid a chleachdadh a ghnàth airson nan àitheantan “--add” agus “--extract”
+360,800	Am pasgan san dèid na faidhlichean a shàbhaladh ann
+360,800	Am pasgan san dèid na faidhlichean a shàbhaladh ann. Thèid an sàbhaladh ann am pasgan nan sgrìobhainnean a ghnàth mur an deach seo atharrachadh.
+360	An ath mhìos
+360,800	An dà chuid
+360,800	An dùmhlachd-bhreacaidh airson sganadh teacsa
+360,960	An leud tùsail air colbh an ainm ann an liosta nam faidhlichean.
+360,800	An seanail fuirich
+360,890	An sgudal
+360	An siostam
+360,890	An t-atharrachadh mu dheireadh
+360,800	An t-uidheam a nì an sganadh
+360,800	An t-àm ann an mille-dhiogan eadar ùrachaidhean de liosta nan uidheaman
+360,800	An t-àm ann an mille-dhiogan eadar ùrachaidhean nan grafaichean
+360,800	An t-àm ann an mille-dhiogan eadar ùrachaidhean sealladh nam pròiseasan
+360	An uiread de dh’àireamhan a thèid a shealltainn às dèidh na puinge àireamhail
+360,800	An-diugh %l:%M%P
+360,870	An-dè
+360,800	An-dè %l:%M%P
+360	Aonad reul-eòlach
+360,1050	Aplacaid bheag a leigeas leat sùil a chumail air staid na h-aimsire sa bhaile agad no àite sam bith air an t-saoghal.
+360,960	Ath-chruthaich na pasganan a tha san tasglann
+360,870,890	Ath-ghoiridean a’ _mheur-chlàir
+360,800,870,890,960,980,1050	Ath-ghoiridean a’ mheur-chlàir
+360,1050	Ath-nuadhaich
+360,870	Ath-shuidhich
+360,1024	Ath-thòisich
+360,800	Atharrachadh sgrìobhainne
+360,980	Atharraich ìre na fuaime, fuaimean ion-chuir, às-chuir is chaismeachdan
+360,890	A’ _chiad atharrachadh
+360,980	A’ ceangal
+360,960	A’ cruthachadh “%s”
+360,890	A’ cur %'d faidhle dhan sgudal
+360,890	A’ cur %'d faidhlichean dhan sgudal
+360,890	A’ cur %'d fhaidhle dhan sgudal
+360,890	A’ cur lethbhreac de %'d faidhle gu “%s”
+360,890	A’ cur lethbhreac de %'d faidhlichean gu “%s”
+360,890	A’ cur lethbhreac de %'d fhaidhle gu “%s”
+360,890	A’ cur lethbhreac de “%s” gu “%s”
+360,960	A’ cur na faidhlichean ri “%s”
+360,890	A’ cur “%s” dhan sgudal
+360,960	A’ dearbhadh “%s”
+360,960	A’ dì-dhùmhlachadh na faidhlichean o “%s”
+360,960	A’ faighinn liosta nam faidhlichean
+360,890	A’ falamhachadh an sgudail
+360,890	A’ gluasad %'d faidhle gu “%s”
+360,890	A’ gluasad %'d faidhlichean gu “%s”
+360,890	A’ gluasad %'d fhaidhle gu “%s”
+360,890	A’ gluasad “%s” gu “%s”
+360,960	A’ luchdadh “%s”
+360,980	A’ phanail a thèid a shealltainn
+360	A’ phongalachd inntearnail a thèid a chleachdadh leis an leabharlann MPFR
+360,800	A’ ruith
+360,890	A’ sguabadh às %'d faidhle
+360,890	A’ sguabadh às %'d faidhlichean
+360,890	A’ sguabadh às %'d fhaidhle
+360,960	A’ sguabadh às na faidhlichean o “%s”
+360,890	A’ sguabadh às “%s”
+360,960	A’ sàbhaladh “%s”
+360,980	A’ teairrdseadh
+360,960	A’ toirt ainm ùr air na faidhlichean ann an “%s”
+360	Baidht
+360	Barrachd fhoincseanan
+360,980	Bataraidh
+360,800	Beag
+360	Beantan
+360	Beantan os-bhoileach
+360	Biod
+360	Bliadhna
+360	Bliadhna solais
+360,980	Bluetooth
+360,800	Brataichean
+360	Bàr a’ bharra
+360	Bìnearaidh
+360,800	CPU
+360,800	CPU%d
+360,960	C_ruthaich
+360,870	Caismeachd
+360,870	Caismeachd ùr
+360	Caochladair neo-aithnichte “%s”
+360,980	Ceangailte
+360,800	Ceangal lìonraidh IPv4
+360,800	Ceangal lìonraidh IPv6
+360,980	Ceann-là ⁊ an t-àm
+360	Celsius
+360	Ceudad [%]
+360	Ceudameatair
+360	Ceudameatair ceàrnagach
+360	Ceuman
+360	Ceàrn
+360	Ceàrnagach [Ctrl+R]
+360,1050	Ceò
+360,960	Cha an t-ainm ùr co-ionnann ris an seann ainm, cuir a-steach ainm eile.
+360,800	Cha b’ urrainn dhuinn a shàbhaladh ann am faidhle
+360,960	Cha b’ urrainn dhuinn ainm ùr a thoirt air an fhaidhle
+360,890	Cha b’ urrainn dhuinn ainm ùr a thoirt air an nì.
+360,960	Cha b’ urrainn dhuinn ainm ùr a thoirt air a’ phasgan
+360,890	Cha b’ urrainn dhuinn am faidhle a dh’iarr thu a lorg, Thoir sùil air an litreachadh ’s feuch ris a-rithist.
+360,960	Cha b’ urrainn dhuinn am pasgan-uidhe a chruthachadh: %s.
+360,890	Cha b’ urrainn dhuinn an t-ionad tùsail de “%s” a dhearbhadh\u{20}
+360,960	Cha b’ urrainn dhuinn an t-obrachadh a dhèanamh
+360,960	Cha b’ urrainn dhuinn an tasglann a chruthachadh
+360,960	Cha b’ urrainn dhuinn an tasglann “%s” a shàbhaladh
+360,800	Cha b’ urrainn dhuinn ceangal ris an sganair.
+360,800	Cha b’ urrainn dhuinn duilleag %i a chòdachadh
+360	Cha b’ urrainn dhuinn “%s” a chur gu dol
+360,800	Cha b’ urrainn tòiseachadh air an sganadh
+360,960	Cha chuirear taic ris an seòrsa tasglainn.
+360,980	Cha deach Bluetooth a lorg
+360	Cha deach am foincsean “%s” a mhìneachadh
+360,960	Cha deach an dì-dhùmhlachadh a dhèanamh
+360,960	Cha deach an tasglann a lorg
+360,960	Cha deach leinn na faidhlichean a chur ris an tasglann
+360,960	Cha deach leinn “%s” fhosgladh
+360,890	Cha deach toradh a lorg
+360,890	Cha ghabh an nì aiseag on sgudal
+360,960	Cha ghabh an seòrsa tasglainn seo atharrachadh
+360,800	Cha_n eil gin
+360,960	Chaidh an dì-dhùmhlachadh a choileanadh
+360,890	Chaidh an rionnag a toirt air falbh o %d faidhle
+360,890	Chaidh an rionnag a toirt air falbh o %d faidhlichean
+360,890	Chaidh an rionnag a toirt air falbh o %d fhaidhle
+360,890	Chaidh an rionnag a toirt air falbh o “%s”
+360,1050	Chaidh na bailtean a rèiteachadh gus an aimsir a shealltainn airson
+360,960	Chaidh “%s” a chruthachadh
+360,890	Chan e ainm dligheach a tha ann an “%s”. Cleachd ainm eile.
+360,960	Chan eil am pasgan-uidhe “%s” ann.\n\nA bheil thu airson a chruthachadh?
+360,980	Chan eil an càball a-staigh
+360,960	Chan eil an t-ainm “%s” dligheach on a tha co-dhiù aon dhe na caractaran a leanas na bhroinn: %s, cuir a-steach ainm eile.
+360,890	Chan eil cead agad an t-ainm air “%s” atharrachadh.
+360,960	Chan eil cead agad gus tasglann a chruthachadh sa phasgan seo
+360,890	Chan eil cead againn inntrigeadh a dhèanamh dhan ionad a dh’iarr thu.
+360,980	Chan eil fhios
+360,980	Chan eil fhios dè an staid
+360	Chan eil luach ciallach ri ghlèidheadh ann
+360,960	Chan eil na ceadan iomchaidh agad.
+360,980	Chan eil seo ri fhaighinn
+360,890	Chan eil taic ri ionadan “%s”.
+360,890	Chan eil “%s” an-seo. ’S dòcha gun deach a ghluasad no a sguabadh às?
+360,890	Chan urrainn dhuinn cothrom fhaighinn air “%s”
+360,890	Chan urrainn dhuinn ionadan dhen t-seòrsa seo a làimhseachadh.
+360,890	Chan urrainn dhut lethbhreac de phasgan a ghluasad ’na bhroinn fhèin.
+360,890	Chan urrainn dhut pasgan a ghluasad ’na bhroinn fhèin.
+360,960	Chan urrainn dhut tasglann a chur na broinn fhèin.
+360,870	Chrìochnaich cunntadh sìos an tìmeir
+360,960	Chuir faidhlichean ris an tasglann shònraichte agus fàg am prògram
+360,960	Chuir faidhlichean ris a’ faighneachd airson ainm na tasglainn agus fàg am prògram
+360	Ci
+360	Cileabaidht
+360	Cileagram
+360	Cilebiod
+360	Cilemeatair
+360,960	Cleachd siostam nam brathan airson brath mu choileanas an obrachaidh
+360,960	Cleachd “all-files” gus na h-uile faidhle san tasglann a shealltainn air an aon liosta, cleachd “as-folder” gus an tasglann a sheòladh mar phasgan.
+360,800	Cleachdaiche
+360,980	Cleachdaichean
+360,980	Clock;Timezone;Location;gleoc;cleoc;roinn-tìde;ionad;àite;
+360,960	Co-dhiù am bi an seòrsachadh a’ dìreadh no a’ teàrnadh. Seo na luachan a dh’fhaodadh a bhith ann: ascending, descending.
+360,960	Co-dhiù an dèid am bàr-taoibh a shealltainn gus nach dèid.
+360,800	Co-dhiù an seallar fiosrachadh air gach siostam fhaidhlichean gus nach seall (a’ gabhail a-steach seòrsachan mar “autofs” agus “procfs”). Tha seo feumail ma tha liosta de gach siostam fhaidhlichean munntaichte a dhìth ort.
+360,800	Co-dhiù an seallar fiosrachadh mu shiostaman fhaidhlichean gus nach seall
+360,890	Co-dhùin am bi uinneag na seòladaireachd ’na làn-mheud a ghnàth gus nach bi.
+360,890	Co-dhùin am bi uinneag na seòladaireachd ’na làn-mheud gus nach bi
+360	Co-phàirt bloigh
+360	Co-phàirt fhìor
+360	Co-phàirt mhac-meanmnach
+360	Co-phàirt àireimh slàine
+360	Co-shlànachadh dà
+360	Co-shìneas
+360	Co-shìneas os-bhoileach
+360,800	Co-theacsa na tèarainteachd
+360,870,960	Cob_hair
+360,800,870,890,960,980,1050	Coitcheann
+360,800	Colbh an t-seòrsachaidh ann an sealladh nam pròiseasan
+360,800	Colbh an t-seòrsachaidh ann an sealladh nan diosga
+360,800	Contrarra
+360	CrDù
+360,960	Cruthaich _pasgan
+360,960	Cruthaich agus atharraich tasglann
+360,960	Cruthaich pasgan-uidhe gun a bhith ag iarraidh dearbhadh
+360	Cu_ir a-steach
+360,800,960	Cui_r ’na àite
+360,800	Cuimhne
+360,800	Cuimhne bhiortail
+360,800	Cuimhne cho-roinnte
+360,800	Cuimhne còmhnaidh
+360,800	Cuimhne sho-sgrìobhte
+360,980	Cuir Bluetooth air is dheth is ceangail na h-uidheaman agad ris
+360	Cuir a-steach còd caractair
+360,800	Cuir an comas/à comas ath-nuadhachadh rèidh
+360,960	Cuir an àite n_a h-uile
+360,800	Cuir còmhla na duilleagan
+360,800	Cuir còmhla na duilleagan (ann an òrdugh contrarra)
+360,1024	Cuir dheth
+360,960	Cuir faidhlichean ris
+360	Cuir ris [+]
+360	Cuir ’na dhàil
+360,960	Cuiridh Manaidsear nan tasglannan taic ri roghainn fharsaing de dh’fhaidhlichean tasglainn, a’ gabhail a-steach:
+360	Cuiridh am modh ionmhais taic ris caochladh de chunntaidhean, a’ gabhail a-steach luadh-rèidh o àm gu àm, luach làithreach ’s ri teachd, dìmeasadh crìonaidh dhùbailte ’s loidhne dìrich agus mòran a bharrachd.
+360,980	Cumhachd
+360	Cunntaidh seo an dìmeasadh a tha ceadaichte air maoin thar ùine socraichte le modh an dìmeasaidh crìonaidh dhùbailte.
+360	Cunntaidh seo an luach ri teachd aig inbheisteadh, stèidhichte air sreath de phàighidhean co-ionnann le luach-rèidh o àm gu àm thar an uiread de dh’fhaidean-ùine pàighidh san teirm.
+360	Cunntaidh seo an àireamh de dh’fhaidean-ùine fillte air a bhios feum gus inbheisteadh a mheudachadh on luach làithreach gu luach ri teachd, le luach-rèidh socraichte rè gach faid-ùine fillte.
+360	Cunntaidh seo an àireamh de dh’fhaidean-ùine pàighidh air a bhiodh feum rè teirm bliadhnachais àbhaistich gus an luach ri teachd a chruinneachadh le luach-rèidh o àm gu àm.
+360	Cunntaidh seo a’ phrìs ath-reic aig bathar, stèidhichte air cosgaisean a’ bhathair agus marghan na prothaid iomlain a tha fainear dhut.
+360,800	Cur
+360	Càball
+360,800	Càileachd
+360,980	Cùlaibh
+360	Da
+360,800	Dath na cuimhne air graf bunaiteach
+360,800	Dath na trafaig a thig a-steach air graf bunaiteach
+360,800	Dath na trafaig a thèid a-mach air graf bunaiteach
+360,800	Dath suaip air graf bunaiteach
+360,800	Dathan CPU
+360	Dearbhaich
+360,960	Dearbhaich an _treibhdhireas
+360	Deas-bhòrd
+360,870	Deasaich a’ chaismeachd
+360	Deicheach
+360,800	Deireadh a’ VM
+360,800	Deiseil ri sganadh
+360,890	Dhachaigh
+360,980	Dh’fhàillig an ceangal
+360,800	Dh’fhàillig an sganadh
+360	Diog
+360,800	Do-bhriste
+360,800	Dàil de mille-dhiog eadar na duilleagan
+360,800	Dè taobh na duilleige a tha ri sganadh
+360,800	Dè taobh na duilleige a tha ri sganadh.
+360,890	Dèan _lethbhreac
+360,800	Dèan cinnteach gu bheil sganair ceangailte ris agus gu bheil e air
+360	Dèan cunntadh àireamhachd, saidheansail no ionmhais
+360,870	Dèan dùsal
+360,960	Dì-dhù_mhlaich
+360,960	Dì-dhùmhlaich
+360,960	Dì-dhùmhlaich susbaint nan tasglannan ann am pasgan na tasglainn agus fàg am prògram
+360,960	Dì-dhùmhlaich tasglannan a’ faighneachd airson a’ phasgain-uidhe agus fàg am prògram
+360,960	Dì-dhùmhlaich tasglannan dhan phasgan shònraichte agus fàg am prògram
+360	DìmBl
+360	Dìmeasadh crìonaidh dhùbailte
+360	Dìmeasadh loidhne dìrich
+360	Dò
+360,800	Dùmhlachd-bhreacaidh, ann a dotagan gach òirleach, a chleachdar airson sganadh teacsa.
+360,800	Eachdraidh an lìonraidh
+360,800	Eachdraidh a’ CPU
+360,800	Eachdraidh na cuimhne ’s nan suaipean
+360	Eas-preisean mì-dhligheach
+360	Easponant
+360	Easponant [^ no **]
+360	Exa-baidht
+360	Exa-biod
+360	Exbi-baidht
+360	Exbi-biod
+360,960	F_osgail
+360,960	F_osgail an tasglann
+360,960	F_osgail le
+360,1024	Facal-faire\u{20}
+360	Factaraich [Ctrl+F]
+360	Factarail
+360	Factarail [!]
+360	Fahrenheit
+360	Faid
+360	Faid-ùine a’ phàighidh
+360	Faid-ùine fhillte
+360,890	Faidhlichean
+360,800	Faidhlichean fosgailte
+360,890	Faigh cothrom air faidhlichean is rianaich iad
+360,890	Falamhaich an _sgudal
+360	Falamhaich an sealladh [Escape]
+360,960	Feuch an cleachd thu ainm eile.
+360,960	Feumaidh tu ainm na tasglainn a thoirt seachad.
+360	Foir-shealladh
+360,960	Fosgail
+360,890	Fosgail ann an _taba ùr
+360,890	Fosgail ann an uinneag ùr
+360,960	Fosgail, atharraich is cruthaich tasglannan dùmhlaichte de dh’fhaidhlichean
+360,890	Fosglaidh seo %d taba fa leth.
+360,890	Fosglaidh seo %d tabaichean fa leth.
+360,890	Fosglaidh seo %d thaba fa leth.
+360,890	Fosglaidh seo %d uinneag fa leth.
+360,890	Fosglaidh seo %d uinneagan fa leth.
+360,980	Fuaim
+360	Fuasgail an co-aontar air a thoirt seachad
+360	Fuirich air
+360,800,870,890,960,980,1050	Fàg an-seo
+360	Fòrmat àireamhan
+360	FùFh
+360,870	Gach DiCiadain
+360,870	Gach DiDòmhnaich
+360,870	Gach DiLuain
+360,870	Gach DiMàirt
+360,870	Gach DiSathairne
+360,870	Gach DiarDaoin
+360,870	Gach DihAoine
+360,800	Gach duilleag a tha san _bhiathadair
+360,870	Gach latha
+360,870	Gach latha deiridh-sheachdaine
+360,870	Gach latha obrach
+360,960	Gearr leum thairi_s air
+360	Gibi-baidht
+360	Gibi-biod
+360	Giga-baidht
+360	Giga-biod
+360,800	Giùlan
+360,890	Gl_uais dhan sgudal
+360,800	Glè bheag
+360,800	Glè mhòr
+360	Glèidh luach ann an caochladair ùr no ann am fear a tha ann
+360	Gnìomhachdan
+360,800	Goireasan
+360	Grama
+360	Grèidean
+360,800	Gu fèin-obrachail
+360	Gun eachdraidh ath-dhèanaimh
+360	Gun eachdraidh neo-dhèanaimh
+360,980	Gun stiùireadh
+360,870,960	GunChleoc
+360,1050	GunChleoc http://www.foramnagaidhlig.net
+360	Heactair
+360,800	ID
+360,980	Innleadan
+360,800	Inode
+360,800	Io_madh duilleag o sganair flatbed
+360	Iomadaich [*]
+360,800	Iomlan
+360	Iomlan an dìmeasaidh fhigearan aig a’ bhliadhna
+360,800	Iomlan dhe na chuireadh
+360,800	Iomlan dhe na fhuaradh
+360	Iompachadh neo-aithnichte
+360,1024	Iomsgaradh àrd
+360,980	Ion-chur
+360,890,960,980	Ionad
+360,1050	Ionad fèin-obrachail
+360,800	JPEG (dùmhlaichte)
+360	Kelvin
+360	Kibibaidht
+360	Kibibiod
+360,870	Laighe na grèine
+360	Latha
+360,800	Launchpad Contributions\nAkerbeltz\nalasdair caimbeul
+360,800	Launchpad Contributions:\n  Akerbeltz https://launchpad.net/~fios\n  GunChleoc https://launchpad.net/~gunchleoc\n  alasdair caimbeul https://launchpad.net/~alexd-deactivatedaccount
+360,890	Launchpad Contributions:\n  Akerbeltz https://launchpad.net/~fios\n  alasdair caimbeul https://launchpad.net/~alexd\nGunChleoc
+360,800	Le_gal
+360	Leth-bhaidht
+360,960	Leud aig colbh an ainm
+360,800	Leud a’ phàipeir ann an deicheamhan de mm
+360,800	Leud a’ phàipeir ann an deicheamhan de mm (no 0 airson mothachadh fèin-obrachail do leud a’ phàipeir).
+360,870	Liosta de uaireadairean an t-saoghail ri an sealltainn.
+360	Liotair
+360	Log-àireamh
+360	Log-àireammh nàdarra
+360	Loidhn
+360,800	Loidhne-àithne
+360,890,980	Lorg
+360,980	Lorg an t-sreang
+360,1050	Lorg baile
+360	Lu
+360	Luach absaloideach
+360	Luach an-dràsta
+360	Luach na pongalachd
+360	Luach ri teachd
+360	Làith
+360,980	Lìonra
+360	MPI
+360,800	Ma thaghas tu TRUE, obraichidh system-monitor sa mhodh “Solaris” far a bheil cleachdadh a’ CPU le saothair ’ga roinneadh le àireamh iomlan nan CPU. Air neo bidh e sa mhodh “Irix”.
+360,800	Ma thaghas tu TRUE, seallaidh system-monitor cairt a’ CPU mar chairt-raoin stacaichte an àite cairt-loidhnichean,
+360,890	Ma thaghas tu “true” air a shon, thèid faidhlichean ann an uinneagan ùra a sheòrsachadh ann an òrdugh contrarra. ’S e sin, ma sheòrsaicheas tu iad a-rèir ainm, bidh iad a’ dol o “z” gu “a” seach an caochladh dòigh; ma sheòrsaicheas tu iad a-rèir meud, bidh an fheadhainn as motha aig an toiseach seach an fheadhainn as lugha.
+360,960	Manaidsear nan tasglann
+360,800	Mapa cuimhne
+360,960	Mar a sheòrsaichear na faidhlichean
+360	Marghan na prothaid iomlain
+360	Meaga-baidht
+360	Mearachd fo-thuileachaidh
+360,1024	Mearachd leis an dearbhadh
+360	Mearachd taosgaidh
+360	Mearachd: feumaidh uiread nam faidean-ùine a bhith ’na àireamh dhearbh
+360	Meatair
+360	Meatair ceàrnagach
+360	Meatair ciùbach
+360	Mebi-baidht
+360	Mebi-biod
+360	Mega-biod
+360,890,960	Meud
+360,890	Meud as motha dhealbhan a nithear dealbhagan air an son
+360,800	Meud a’ VM
+360,980	Meur-chlàr
+360	Micreo-dhiog
+360	Micreo-liotair
+360	Micreo-mheatair
+360	Micreofon
+360	Mille-dhiog
+360	Milleliotair
+360	Millemeatair
+360	Millemeatair ceàrnagach
+360	Mionaid
+360,800	Modh Solaris airson ceudad a’ CPU
+360,960	Modh liosta
+360,800	Monatair an t-siostaim
+360,800	Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;Monatair;Siostam;Pròiseas;Cuimhne;Lìonra;Eachdraidh;Cleachdadh;Saothair;Saothraichean;Manaidsear;Gnìomhachd;
+360,980	Mu dhèidhinn
+360,800	Mur an sàbhail thu e, thèid atharrachadh sam bith a rinn thu air chall.
+360	Mà
+360	Mìle
+360	Mìle mara
+360,800	Mòr
+360	Mùiteach [Ctrl+I]
+360,960	N_a h-uile faidhle
+360,960	Na _faidhlichean a thagh thu
+360,960	Na cuspairean-deuchainn a thèid a chleachdadh gus faidhlichean a sheòrsachadh. Seo na luachan a dh’fhaodadh a bhith ann: name, size, type, time, path.
+360,960	Na h-uile faidhle
+360,960	Na h-uile tasglann
+360,960	Na sgrì_obh thairis air faidhlichean nas ùire
+360,960	Na sgrìobh thairis air faidhlichean nas ùire
+360,1024	Nach eil d’ ainm air an liosta?
+360	Nano-mheatair
+360,890	Neo-dhèan
+360,800	Nice
+360	Ochdach
+360,800	Oibseact
+360,960	PASGAN
+360,800	PDF {sgrìobhainn ioma-dhuilleagach}
+360,800	PNG (gun chall càileachd)
+360,870	Panail làithreach an uaireadair.
+360	Parsec
+360,800,960	Pasgan
+360,890	Pasgan ùr
+360,960	Pasganan
+360	Pebi-baidht
+360	Pebi-biod
+360	Peta-baidht
+360	Peta-biod
+360	Pi [Ctrl+P]
+360	Pongalachd inntearnail
+360,800	Prìomhachas
+360,800	Pròiseasan
+360	Punnd
+360	PÀm
+360	Pàigheadh o àm gu àm
+360,980	R_oinn-tìde
+360	Rankine
+360,800	Raointean fiosrachaidh
+360	Raon
+360	Reat
+360	Reat na rèidh o àm gu àm
+360,800	Ri làimh
+360	Rianaire
+360,890	Rionnag ris
+360,800,960,980	Roghainnean
+360,980	Roghainnean;
+360	Roinn [/]
+360	Rèideanan
+360,800	Rèitichidh seo dè na pròiseasan a thèid a shealltainn.
+360,800	Saor
+360	Seachdain %V
+360,980	Seall ainmean a ghabhas a chleachdadh is dèan fàgail
+360,960	Seall am bàr-taoibh
+360,960	Seall am meud
+360,1050	Seall an aimsir an-dràsta agus ro-aithris
+360,960	Seall an seòrsa
+360,960	Seall an t-slighe
+360,960	Seall an t-àm
+360,870	Seall an t-àm ann an iomadh bhaile air an t-saoghal
+360,960	Seall an tionndadh
+360,800	Seall cairt a’ CPU mar chairt-raoin stacaichte
+360,960	Seall colbh an seòrsa sa phrìomh uinneag.
+360,960	Seall colbh a’ mheud sa phrìomh uinneag.
+360,960	Seall colbh na h-ama sa phrìomh uinneag.
+360,960	Seall colbh na slighe sa phrìomh uinneag.
+360,800	Seall còmhradh rabhaidh nuair a mharbhar pròiseas
+360,800	Seall eisimeileachdan a’ phròiseis an cruth craoibhe
+360,890	Seall faidhlichean _falaichte
+360,800,870,1050	Seall fiosrachadh an tionndaidh is fàg an-seo
+360,980	Seall fiosrachadh mun t-siostam agad
+360,800	Seall is stiùirich goireasan an t-siostaim
+360,960	Seall na h-uile _faidhle
+360,960	Seall na phas_gan
+360,800	Seall na pròiseasan làithreach agus cum sùil air staid an t-siostaim
+360,800	Seall taba nam pròiseasan
+360,800	Seall taba nan goireasan
+360,800	Seall taba nan siostaman fhaidhlichean
+360,800	Seall tionndadh an sgaoilidh
+360,890	Seall tionndadh a’ phrògraim.
+360,800	Seall trafaig an lìonraidh ann bits
+360,980	Seall àireamh an tionndaidh
+360,980	Seall ìre a’ bhataraidh agad is atharraich roghainnean caomhnadh na cumhachd
+360,890	Sealladair bunaiteach nam pasganan
+360,1050	Sealladh an t-saoghail
+360,890	Sealladh liosta
+360,890	Sealladh susbaint
+360,800	Seallaidh gleus grafaichean nan goireasan dhut foir-shealladh luath dhe na tha a’ tachairt air a’ choimpiutair agad, a’ sealltainn na chaidh a chleachdadh dhen lìonra, cuimhne is pròiseasar o chionn ghoirid.
+360,800,960	Seòrsa
+360,960	Seòrsa an t-seòrsachaidh
+360,800	Seòrsa na sgrìobhainne a tha ’ga sganadh
+360,890	Seòrsaich
+360,800	Sganadh
+360,800	Sganair sgrìobhainnean
+360,870,960	Sguab às
+360,800,890,980,1024	Sguir dheth
+360	Sia-dheicheach
+360,980	Siostam
+360,800	Siostaman fhaidhlichean
+360	Slat
+360,1024	So-ruigsinneachd
+360	Soilleireachd
+360	Spàrr fàgail air
+360,800,870	Stad
+360,870	Stad-uaireadair
+360,800	Staid
+360,870	Staid a’ phanail
+360,800	Stiùireadh nan sgrìobhainnean
+360,980	Stiùirich an dòigh a cheanglas tu ri lìonraidhean WiFi
+360,980	Stiùirich an dòigh a cheanglas tu ris an eadar-lìon
+360	Stòras digiteach
+360,800	Suaip
+360,980	Subwoofer
+360,870	Suidhich caismeachdan gus do dhùsgadh
+360,870	Suidhich tìmear ach an dèan thu còcaireachd mar bu chòir
+360,960	Sàbhail
+360,800	Sàbhail mar
+360,800	Sàbhailidh sep an taba a tha thu a’ coimhead air an-dràsta
+360	Sìneas
+360	Sìneas os-bhoileach
+360	Sònraichidh seo co dhiubh an tèid neonithean a shealltainn aig an deireadh às dèidh na puinge àireamhail gus nach tèid.
+360,960	TASGLANN
+360,960	Tachair mearachd le dì-dhùmhlachadh nam faidhlichean.
+360,800	Tagh dath airson “%s”
+360,980	Tagh mar a thèid monatairean is proiseactaran a tha ceangailte ris a chleachdadh
+360,890	Tagh n_a h-uile
+360	Taosgadh. Feuch meud fhaclan as motha
+360,960	Tasgla_nn ùr
+360,960	Tasglann ùr
+360	Teachd
+360,890	Teachdaireachd mearachd nach gabh a làimhseachadh: %s
+360,1024	Teacsa mòr
+360	Tebi-baidht
+360	Tebi-biod
+360	Teirm
+360	Teirm ionmhais
+360	Teothachd
+360	Tera-baidht
+360	Tera-biod
+360,890	Th_oir ainm ùr air
+360,980	Tha Bluetooth dheth
+360	Tha am beantan mùiteach os-bhoileach gun mhìneachadh airson luachan taobh a-muigh [-1, 1]
+360,960	Tha am faidhle ann an “%s” mar-thà. Ma chuireas tu seo na àite, thèid sgrìobhadh thairis air an t-susbaint a tha ann.
+360,890	Tha am pasgan cinn-uidhe am broinn a’ phasgain thùsail.
+360,890	Tha am pasgan falamh
+360	Tha an argamaid gun mhìneachadh airson neoni
+360	Tha an co-shìneas mùiteach gun mhìneachadh airson luachan taobh a-muigh [-1, 1]
+360	Tha an co-shìneas mùiteach os-bhoileach gun mhìneachadh airson luachan nas lugha na aon
+360	Tha an cumhachd de neoni gun mhìneachadh le easponant àicheil
+360	Tha an neonitheamh freumh aig àireamh gun mhìneachadh
+360,890	Tha an sgudal falamh
+360	Tha an sìneas mùiteach gun mhìneachadh airson luachan taobh a-muigh [-1, 1]
+360,960	Tha an t-ainm ùr falamh, cuir a-steach ainm.
+360,890	Tha an t-ainm “%s” ro fhada. Cleachd ainm eile.
+360,890	Tha an t-ainm “%s” ’ga chleachdadh san ionad seo mu thràth. Cleachd ainm eile.
+360,870	Tha an ùine seachad!
+360	Tha beantan gun mhìneachadh airson cheàrnan a bhios ’nan iomadach aig π (180°) o π∕2 (90°)
+360,890	Tha coltas nach eil an t-ionad seo ’na phasgan.
+360,960	Tha faidhle air a bheil “%s” ann mar-thà.\n\n%s
+360,800	Tha faidhle air a bheil “%s” ann mu thràth. A bheil thu airson am fear ùr a chur ’na àite?
+360,960	Tha faidhle air a bheil “%s” ann mu thràth. A bheil thu airson seo a chur ’na àite?
+360,960	Tha faidhle eile ann an “%s” mar-thà air a bheil an aon ainm.
+360	Tha feum air dearbhadh
+360	Tha feum air àireamh shlàin airson an fhactarachaidh
+360	Tha log-àireamh airson neoni gun mhìneachadh
+360	Tha neoni air a thogail do neoni gun mhìneachadh
+360,960	Tha pasgan air a bheil “%s” ann mar-thà.\n\n%s
+360	Tha roinneadh le neoni gun mhìneachadh
+360,890	Tha sinn duilich ach cha b’ urrainn dhuinn “%2$s” a thoirt air “%1$s”: %3$s
+360,1024	Tha sinn duilich ach cha do dh’obraich sin. Am feuch thu ris a-rithist?
+360,890	Thachair mearachd fhad a bha sinn a’ gluasad faidhlichean dhan sgudal.
+360,960	Thachair mearachd le dearbhadh na tasglainn.
+360,960	Thachair mearachd le sguabadh às fhaidhlichean on tasglann.
+360,800	Thachair mearachd nuair a bha sinn a’ conaltradh ris an sganair
+360,890	Thachair mearachd nuair a bha sinn a’ cruthachadh a’ phasgain ann an %s.
+360,890	Thachair mearachd nuair a bha sinn a’ dèanamh gluasad.
+360,890	Thachair mearachd nuair a bha sinn a’ dèanamh lethbhreac.
+360,890	Thachair mearachd nuair a bha sinn a’ gluasad an fhaidhle gu %s.
+360,890	Thachair mearachd nuair a bha sinn ’gan sguabadh às.
+360,890	Thachair mearachd nuair a chuir sinn lethbhreac dhan fhaidhle ann an %s.
+360,960	Thachair mearachd.
+360,890,960	Thoi_r ainm ùr air
+360,960	Thoir ainm ùr air
+360	Thoir air falbh [-]
+360,800	Toiseach a’ VM
+360,870	Tomhais àm a chaidh seachad le stad-uaireadair pongail
+360	Tomhas-lìonaidh
+360,960	Toradh an dearbhaidh
+360	Troigh
+360	Tunna
+360,870	Tìmear
+360,870	Tòisich
+360	Tòisich leis a’ cho-aontar air a thoirt seachad
+360,980	Tùsan ion-chuir
+360	Uair
+360,870	Uaireadairean
+360,870	Uaireadairean airson àm an t-saoghail le caismeachdan, stad-uaireadair ’s tìmear
+360,870	Uaireadairean an t-saoghail
+360,870	Uaireadairean an t-saoghail air an rèiteachadh
+360,800	Uidheam
+360,980	Uidheaman-taisbeanaidh
+360,1024	Uinneag a’ chlàraidh a-steach
+360,890	Uinneag ùr
+360	Uinneagan
+360	Unnsa
+360,980	Uèirichte
+360,800	VM Offset
+360,1050	Weather;Forecast;aimsir;sìde;ro-aithris;
+360,980	WiFi
+360	Yobi-baidht
+360	Yobi-biod
+360	Yotta-baidht
+360	Yotta-biod
+360	Zebi-baidht
+360	Zebi-biod
+360	Zetta-baidht
+360	Zetta-biod
+360,800	Zombie
+360,890	[URI…]
+360,960	[ri leughadh a-mhàin]
+360,890	_A-U
+360,890	_Aisig on sgudal
+360,890	_Ath-dhèan
+360,890	_Ath-dhèan a ghluasad
+360,890	_Ath-dhèan a ghluasad dhan sgudal
+360,890	_Ath-dhèan an dùblachadh
+360,890	_Ath-dhèan an leth-bhreac
+360,890	_Ath-dhèan an lethbhreac a chaidh a dhèanamh de %d nithean
+360,890	_Ath-dhèan an lethbhreac a chaidh a dhèanamh de %d nì
+360,890	_Ath-dhèan an t-ath-ainmeachadh
+360,890	_Ath-dhèan cruthachadh a’ phasgain
+360,890	_Ath-dhèan dùblachadh nan nithean (%d)
+360,890	_Ath-dhèan gluasad nan nitnean (%d)
+360,800	_Ath-nuadhaich
+360,800,890	_Cobhair
+360,800	_Crìochnaich
+360,800	_Cuairtich an raon bearraidh
+360,890	_Cuir ann
+360,870	_Cuir ris
+360,960	_Cum structar nam pasganan
+360,870	_Dèanta
+360,800,960	_Dùin
+360,800	_Dùmhlachd-bhreacaidh an teacsa
+360,960	_Faidhlichean:
+360,890	_Fosgail
+360,980	_Fòrmat an ama
+360,890	_Gearr
+360,800	_Gnàthaichte
+360,800	_Litir
+360,800	_Mapaichean cuimhne
+360,890	_Meud
+360,890	_Neo-dhèan
+360,890	_Neo-dhèan a ghluasad
+360,890	_Neo-dhèan a ghluasad dhan sgudal
+360,890	_Neo-dhèan an dùblachadh
+360,890	_Neo-dhèan an leth-bhreac
+360,890	_Neo-dhèan an lethbhreac a chaidh a dhèanamh de %d nithean
+360,890	_Neo-dhèan an lethbhreac a chaidh a dhèanamh de %d nì
+360,890	_Neo-dhèan an t-ath-ainmeachadh
+360,890	_Neo-dhèan cruthachadh a’ phasgain
+360,890	_Neo-dhèan dùblachadh nan nithean (%d)
+360,890	_Neo-dhèan gluasad nan nitnean (%d)
+360,800	_Roghainnean
+360,960	_Seall na faidhlichean
+360,890	_Seòrsa
+360,890,960	_Sguab às
+360,800,870,890,960	_Sguir dheth
+360,800	_Sàbhail
+360,890	_U-A
+360,890	_Uinneag ùr
+360	acair,acraichean
+360	aitheamh,aitheamhan,ftm
+360	au
+360	baidht,B
+360	biod,biodan,b
+360	bliadhna solais,bliadhnaichean solais,ly
+360	bliadhna,bliadhnaichean
+360	ceudameatair,ceudameatairean,cm
+360	ceum,ceuman,deg
+360,800	chan eil seo ri fhaighinn
+360	cileabaidht,kB,KB
+360	cileabiod,kb,Kb
+360	cileagram,cileagramaichean,kg
+360	cilemeatair,cilemeatairean,km
+360	cm²
+360	cunntadh;àireamhachadh;àireamhachd;saidheans;saidheansail;ionmhas;ionmhais;
+360	càball,càballan,cb
+360	càrt,càrtan,qt
+360	diog,diogan,s
+360	exa-baidht,EB
+360	exa-biod,exa-biodan,Eb
+360	exbi-baidht,EiB
+360	exbi-biod,exbi-biodan,Eib
+360,800	faidhle
+360	galan,galanan,gal
+360	gibi-baidht,GiB
+360	gibi-biod,gibi-biodan,Gib
+360	giga-baidht,GB
+360	giga-biod,giga-biodan,Gb
+360	grama,gramaichean,g
+360	grèidean,grèideanan,grad,gon
+360	hA
+360	heactair,heactairean,ha
+360	k,K,Kelvin,kelvin
+360	kibibaidht,KiB
+360	kibibiod,kibibiodan,Kib
+360	leth-bhaidht,nibble,nibbles
+360	liotair,liotairean,l
+360	là,latha,làithean
+360	meaga-baidht,MB
+360	meaga-biod,meaga-biodan,Mb
+360	meatair,meatairean,m
+360	mebi-baidht,MiB
+360	mebi-biod,Mib
+360	micreo-dhiog,micreo-dhiogan,us,μs
+360	micreo-mheatair,micreo-mheatairean,um,μm
+360	mille-dhiog,mille-diogan,ms
+360	milleliotair,milleliotairean,ml,cm³
+360	millemeatair,millemeatairean,mm
+360	mionaid,mionaidean,mion
+360	mm²
+360	mm³,μl,ul
+360	m²
+360	m³
+360	mìle,mìltean,mi
+360	nano-mheatair,nano-mheatairean,nm
+360	nmi
+360	parsec,pc
+360,890	pasgan;manaidsear;rannsaich;diosg;siostam-faidhle;
+360	pebi-baidht,PiB
+360	pebi-biod,pebi-biodan,Pib
+360	peta-baidht,PB
+360	peta-biod,peta-biodan,Pb
+360	pinnt,pinntean,pt
+360	puing,pt,puingean,pts
+360,800	pìob
+360	rèidean,rèideanan,rad
+360,800	scan;scanner;flatbed;adf;sganair;sganaich;sganadh;
+360,800	seòrsa nach aithne dhuinn
+360,980	share;sharing;bluetooth;obex;co-roinn;co-roinneadh;
+360	slat,slatan,yd
+360,800	socaid ionadail
+360,960	tasglannan gzip (.tar.gz, .tgz)
+360,960	tasglannan xz (.tar.xz)
+360,960	tasglannan zip (.zip)
+360	tebi-baidht,TiB
+360	tebi-biod,tebi-biodan,Tib
+360	tera-baidht,TB
+360	tera-biod,tera-biodan,Tb
+360,870	time;timer;alarm;world clock;stopwatch;time zone;àm;ùine;tìmear;uaireadair an t-saoghail;uaireadair;saoghal;cleoc;gleoc;stad-uaireadair;roinn-tìde;
+360	troigh,troighean,ft
+360	tunna,tunnaichean,t
+360	uair,uairean
+360	unnsa,unnsachan,oz
+360	x
+360	yobi-baidht,YiB
+360	yobi-biod,yobi-biodan,Yib
+360	yotta-baidht,YB
+360	yotta-biod,yotta-biodan,Yb
+360	zebi-baidht,ZiB
+360	zebi-biod,zebi-biodan,Zib
+360	zetta-baidht,ZB
+360	zetta-biod,zetta-biodan,Zb
+360,960	zip;tar;extract;unpack;dì-dhùmhlaich;dùmhlaichte;dùmhlachadh;
+360,980	À comas
+360,800	Àbhaisteach
+360,800	Àirde a’ phàipeir ann an deicheamhan de mm
+360,800	Àirde a’ phàipeir ann an deicheamhan de mm (no 0 airson mothachadh fèin-obrachail do dh’àirde a’ phàipeir).
+360	Àirde na fuaime
+360	Àire_amhaich
+360	Àireamh Euler
+360	Àireamhaich an toradh
+360	Àireamhair
+360,1050	Àiteachan
+360,800	Àm a’ CPU
+360,980	Às-chur
+360,870	Èirigh na grèine
+360,890	Ìoc! Chaidh rudeigin cearr.
+360,960	Ìre an dùmhlachaidh
+360,960	Ìre an dùmhlachaidh a thèid a chleachdadh nuair a chuirear faidhle ri tasglann. Seo na luachan a dh’fhaodadh a bhith ann: very-fast, fast, normal, maximum.
+360,800	Ìre na càileachd a thèid a chleachdadh airson dùmhlachdh JPEG
+360,800	Ìre na càileachd a thèid a chleachdadh airson dùmhlachdh JPEG.
+360	Òirleach
+360,800	Òrdugh an t-seòrsachaidh ann an sealladh nam pròiseasan
+360,800	Òrdugh an t-seòrsachaidh ann an sealladh nan diosga
+360,890	Òrdugh bunaiteach an t-seòrsachaidh
+360,800	Òrdugh nan colbhan ann an sealladh nam pròiseasan
+360,800	Òrdugh nan colbhan ann an sealladh nan diosgan
+360,890	Òrdugh seòrsachaidh contrarra ann an uinneagan ùra
+360	òirleach,òirlich,in
+360,980	’Ga dhì-theairrdseadh
+360,890	’Ga lorg…
+360,890	’Ga luchdadh…
+360	’Ga àireamhachadh
+360,800	’Na chadal
+360,870	’Na stad
+360,800	’S e sealladair phròiseasan is monatair an t-siostam le eadar-aghaidh eireachdail is furasta cleachdadh a th’ ann am Monatair an t-siostaim

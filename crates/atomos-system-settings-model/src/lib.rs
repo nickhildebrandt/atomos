@@ -24,15 +24,23 @@
 //! - [`sound`]: the output and input devices and their volumes, from
 //!   PipeWire's `PulseAudio` server, spoken to by `atomos_pulseaudio`;
 //! - [`users`]: the person's picture and name, from accountsservice;
+//! - [`appearance`]: light or dark and the background picture, as the
+//!   desktop's keys hold them, and the chooser of the person's pictures;
+//!   its page is drawn by the desktop's own interface library, and its
+//!   panel listed with it;
 //! - [`waiting`]: the page of a panel that waits;
-//! - [`text`] and [`view`]: what a page says and shows.
+//! - [`text`] and [`view`]: what a page says and shows;
+//! - [`command_line`]: what the program is started with -- the panel to
+//!   show, a search, or the panels' words listed.
 //!
 //! [`messages`] lists every message the crate can return, which the
 //! program's translation template is made from.
 
 #![forbid(unsafe_code)]
 
+pub mod appearance;
 pub mod bluetooth;
+pub mod command_line;
 pub mod datetime;
 pub mod keyboard;
 pub mod network;
@@ -55,6 +63,11 @@ pub fn messages() -> Vec<Message> {
     for panel in panel::ALL {
         all.extend([panel.title(), panel.description(), panel.keywords()]);
     }
+    all.extend([
+        panel::messages::APPEARANCE,
+        panel::messages::APPEARANCE_COMMENT,
+        panel::messages::APPEARANCE_KEYWORDS,
+    ]);
     all.extend(power::all());
     all.extend(network::all());
     all.extend(system::all());
@@ -63,6 +76,7 @@ pub fn messages() -> Vec<Message> {
     all.extend(sound::all());
     all.extend(users::all());
     all.extend(bluetooth::all());
+    all.extend(appearance::all());
     all.extend([waiting::NOT_YET, waiting::UNREACHABLE, waiting::DENIED]);
     all
 }
@@ -74,8 +88,9 @@ mod tests {
     #[test]
     fn the_panels_and_their_pages_list_every_message_of_theirs() {
         let all = messages();
-        // The panels' 33, the Sound page's 39 (sound::all), the other
-        // pages' 62 and the waiting pages' 3.
-        assert_eq!(all.len(), 137);
+        // The panels' 33 and Appearance's 3, the Sound page's 39
+        // (sound::all), the other pages' 72 -- Appearance's 10 among them --
+        // and the waiting pages' 3.
+        assert_eq!(all.len(), 150);
     }
 }

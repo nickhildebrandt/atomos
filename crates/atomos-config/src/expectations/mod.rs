@@ -76,6 +76,7 @@ use crate::schema::firewall::Port;
 
 pub use desktop::SCREEN_COMMAND_LINE;
 pub use engines::{ENGINE_UNIT, engines};
+pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use hardening::{
     AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE,
     CLIPBOARD_HISTORY_EXPOSURE, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS,

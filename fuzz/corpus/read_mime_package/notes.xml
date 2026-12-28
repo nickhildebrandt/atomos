@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mime-info [
+  <!ELEMENT mime-info (mime-type)+>
+  <!ATTLIST glob weight CDATA "50">
+]>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/x-note">
+    <comment>Note</comment>
+    <comment xml:lang="de">Notiz</comment>
+    <alias type="text/x-memo"/>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.note"/>
+    <glob pattern="*.N" case-sensitive="true" weight="80"/>
+    <glob pattern="NOTES"/>
+    <glob pattern="note-[0-9]*.txt"/>
+    <generic-icon name="text-x-generic"/>
+    <magic priority="60">
+      <match type="string" value="NOTE\n" offset="0">
+        <match type="big16" value="0x0102" mask="0xff00" offset="8:12"/>
+      </match>
+      <match type="host32" value="7" offset="4"/>
+    </magic>
+    <root-XML namespaceURI="urn:example:notes" localName="notes"/>
+  </mime-type>
+</mime-info>

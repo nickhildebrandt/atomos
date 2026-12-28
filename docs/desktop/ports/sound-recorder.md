@@ -50,7 +50,7 @@ the recording, the playback, the durations and the waveforms.
 | Upstream file (lines) | What it holds | Rust target |
 |---|---|---|
 | `src/main.ts` (34) | `main()` | app `main.rs` |
-| `src/application.ts` (197) | `Adw.Application`: directories, settings, `--version`, actions and keys, about dialog, `PULSE_PROP_*` environment | app `application.rs`, `keys.rs`, `places.rs`, `settings.rs`, `devices.rs` (the session's source, sink and device provider); new in the port: `meter.rs` (a microphone's level), `preferences/`; model `location.rs`; the session's sources in the shared crate `atomos-microphones` (`choice.rs`, `found.rs`, `provider/`), which the Camera uses too |
+| `src/application.ts` (197) | `Adw.Application`: directories, settings, `--version`, actions and keys, about dialog, `PULSE_PROP_*` environment | app `application.rs`, `keys.rs`, `places.rs`, `settings.rs`, `devices.rs` (the session's source, sink and device provider); new in the port: `meter.rs` (a microphone's level), `preferences/`; model `location.rs` and `command_line.rs` (the tree); the session's sources in the shared crate `atomos-microphones` (`choice.rs`, `found.rs`, `provider/`), which the Camera uses too |
 | `src/window.ts` (254) | the window: empty, list or recorder page; the delete toasts and their undo; closing | app `window/`; model `deletions.rs` |
 | `src/recorder.ts` (343) | the capture pipeline (`pulsesrc ! audioconvert ! level ! encodebin ! filesink`), the encoding profiles, the next free name, the peaks | app `recorder/` (pipeline), model `profile.rs`, `naming.rs`, `peaks.rs`, `recorder.rs` (states) |
 | `src/recorderWidget.ts` (211) | the recorder page: time, waveform, the `recorder.*` actions, the delete question | app `recorder_page/`, `window/` (the question) |
@@ -151,6 +151,31 @@ GTK it raced GTK's writes to GLib's unlocked table of value
 transformations (measurement 0345). A GStreamer that cannot start is
 journaled, and each action that needs it fails and is said. Nothing else;
 the application is unique, and a second start presents the first window.
+
+The tree is declared in the model, `atomos-sound-recorder-model`'s
+`command_line` (`COMMAND_LINE`, D-20261223-0659-4), and is what the
+program will read its words by, as GNU's `getopt_long` reads them and
+before the toolkit sees any, once the own application library takes the
+hand-over to the first instance (uiapplication1); until then GLib reads
+the command line as above. The tree says `atomos-sound-recorder
+[OPTION]...`: no option of the Sound Recorder's own and no operand, so
+that every launch it takes is an activation, which shows the window.
+`--help` is written from the tree, in English as every atomos command
+line's help (CLI-074); `--version` prints `atomos-sound-recorder` and the
+version and exits 0; a word the tree does not take is refused on standard
+error in GNU's words, with status 2. Its unit tests read each word through
+it.
+
+What the tree changes, and why: the version is GNU's `--version` alone, as
+in every program of atomos, and the app's `-v` is refused; none of
+GApplication's own options is taken but `--gapplication-service`, the
+switch every app's unit starts it with, which every app's tree takes from
+its one declaration beside the help and the version
+(`atomos_arguments::APP_SERVICE`, decision 0239): its name is GLib's as
+long as GLib reads the words, and the own application library changes that
+one declaration (uiapplication1); the help of `--version`, which upstream
+did not mark for translation, goes with GLib's option parser, as the help
+is the tree's, in English.
 
 ## 7. Tests
 
@@ -449,7 +474,7 @@ release (R23.14).
 | Header bar (R23.1) | Record (suggested, icon and label) at the start, the title, the main menu at the end | the same; at the compact width Record is its icon alone, its tooltip and accessible name "Record", and the title "Sound Recorder" is whole at 360 pixels, where the labelled button cut it to "Sound …" | The labelled, suggested Record button stays: the app's single defining action, which §23.1 allows. While a recording runs the header bar hides, as upstream's |
 | Primary menu (R23.2) | Audio Profile ▸ and Channels ▸ submenus of radio items, then Keyboard Shortcuts and "About Vocalis"; tooltip "Open menu" | the kit's standard group alone: _Preferences, _Keyboard Shortcuts, _Help, _About Sound Recorder; tooltip and accessible name "Main Menu", `open-menu-symbolic`, `primary` (F10) | Fixed. No Windows group: the owner wants no New Window and no tabs. The format and the channels are Preferences (R23.10); the radio actions `win.audio-profile` and `win.audio-channel` are gone |
 | Keys (R7.3, R23.9) | an accelerator per action, Space and Delete each given to several actions, which GTK tried in turn; no F1, no Ctrl+, | one table of the kit's type, a row per key: the common keys with the kit's (Ctrl+Q, Ctrl+W, Ctrl+?, F1, Ctrl+,, F10), the recorder's and the recording's. Space and Delete are rows without an action that the window carries out itself, before any widget sees the key: the recorder where a recording runs, else the row the focus is in, else the key goes on to the focused widget, so that a space typed into a name stays a space | Fixed |
-| Breakpoints (R23.7) | an `AdwSqueezer` (deprecated) chose between a row's buttons and a menu | the kit's compact width, `max-width: 400sp` (was `450sp`): below it an open row's Export and Rename fold into "More Options" and Record shows its icon alone: the breakpoint hides the labelled button and shows an icon button of the same action in its place, in the template alone. A test holds the options unfolded and Record labelled, fitting, at 401, 450 and 600 pixels, and at 360 the options folded, Record an icon with its tooltip and accessible name, and the title not ellipsized, on the empty page and the list | Fixed |
+| Breakpoints (R23.7) | an `AdwSqueezer` (deprecated) chose between a row's buttons and a menu | the desktop's compact width (`atomos_layout::Breakpoint::Compact`), `max-width: 400sp` (was `450sp`): below it an open row's Export and Rename fold into "More Options" and Record shows its icon alone: the breakpoint hides the labelled button and shows an icon button of the same action in its place, in the template alone. A test holds the options unfolded and Record labelled, fitting, at 401, 450 and 600 pixels, and at 360 the options folded, Record an icon with its tooltip and accessible name, and the title not ellipsized, on the empty page and the list | Fixed |
 | Smallest size (R23.7) | the window asked for 480 pixels of height | 360 by 294. The recorder's page gave its waveform and clock a box of 230 pixels, which with the buttons and margins asked for 344: the waveform now takes the height the window has, so the page works at 294 (about 110 pixels of waveform) and the waveform is taller in a larger window. The empty page, the list and the recorder are held to 360 by 294 with no warning | Fixed; the taller waveform is a visible change from upstream |
 | Search (R23.4) | none | a `GtkSearchBar` under the header bar: Ctrl+F, typing anywhere in the window (the bar's key capture) and an `edit-find-symbolic` toggle beside the main menu button, while there are recordings and none is being made, and closed as a recording starts; the rows whose name holds every word of the text, in any order, case and accents aside by the desktop's one matching (`atomos-matching`, decision 0205; 2026-12-22), a rename followed whether its row shows or not; "No Results Found" where none does. Held at 780 and 360 pixels by pictures | At the compact width the toggle hides: beside Record, the main menu and the close button it cut the title to 90 pixels, against R23.7's whole title; Ctrl+F and typing still search there. R23.1 and R23.7 cannot both hold at 360 pixels for an app with a labelled action and a search |
 | Long work (R23.5) | none | none | None needed: a recording's encoding is the recording itself, and the operations indicator is for work that outlasts a second |

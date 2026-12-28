@@ -56,6 +56,8 @@ use atomos_dbus::value::{self, Array, Value};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_portal_interface::Direction;
+use atomos_trash::Trash;
 
 use crate::call::{self, Call, Method, PATH};
 use crate::dconf::{self, Databases};
@@ -125,10 +127,16 @@ pub struct Places {
     pub schemas: PathBuf,
     /// The desktops `XDG_CURRENT_DESKTOP` names, in order.
     pub desktops: Vec<String>,
+    /// The way the session's language is written, which side of a header
+    /// bar is its right.
+    pub direction: Direction,
     /// `$XDG_DATA_HOME`, whose `Trash` is the person's.
     pub data: PathBuf,
     /// The processes' files, `/proc`.
     pub processes: PathBuf,
+    /// The kernel's mount table, the portal's own: the file systems whose
+    /// trashes a file handed over may go in.
+    pub mount_table: PathBuf,
 }
 
 /// The portal: where it reads, and the Settings portal's schemas and the
@@ -372,12 +380,17 @@ impl Portal {
                 return Answer::Refusal(ACCESS_DENIED, "the caller could not be told".to_owned());
             }
         };
-        let result = match trash::trashed(file, &app, &self.places.data) {
-            Ok(name) => {
+        // The person's trash, the other file systems' read from the mount
+        // table.
+        let person = Trash::new(&self.places.data, self.places.uid, &self.places.mount_table);
+        let result = match trash::trashed(file, &app, &person) {
+            // The file's name is the person's and stays out of the journal
+            // (§12d).
+            Ok(_) => {
                 say(
                     journal,
                     Priority::Info,
-                    format_args!("{app} trashed a file, as {name}"),
+                    format_args!("{app} trashed a file"),
                 );
                 1_u32
             }
@@ -548,5 +561,5 @@ fn taken(
     }
     *before = now;
     let desktops: Vec<&str> = places.desktops.iter().map(String::as_str).collect();
-    Snapshot::of(schemas, &databases, &desktops)
+    Snapshot::of(schemas, &databases, &desktops, places.direction)
 }

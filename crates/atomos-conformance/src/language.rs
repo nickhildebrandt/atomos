@@ -49,13 +49,22 @@ const ALLOWED: [&str; 2] = [
 /// releases it and pinned so (roadmap M22.74); and AWS's Smithy model of
 /// S3 and its error codes, byte for byte as AWS publishes them and pinned
 /// so (decision 0348), whose documentation quotes names in the letters
-/// they are spelled with.
-const PATTERNS: [&str; 5] = [
+/// they are spelled with; Unicode's normalization test of the tree's
+/// one database, byte for byte as Unicode releases it and pinned by its
+/// SHA-256 (decision 0397), whose comments show each form in the
+/// characters it is of; and the goldens of Pango's positions, which hold
+/// every catalogue's translations as they are laid out (roadmap M22.462),
+/// and their fixed corpus, the translations as they were written once,
+/// their invisible characters escaped in both.
+const PATTERNS: [&str; 8] = [
     "atomos-*/po/*.po",
     "atomos-*/tests/fixtures/translation/*.po",
     "atomos-*/ATTRIBUTION.md",
     "atomos-wayland-protocols/protocols/*.xml",
     "atomos-s3/model/*.json",
+    "atomos-terminal-text/data/character-database/NormalizationTest.txt",
+    "atomos-desktop-testkit/tests/golden/positions/*.txt",
+    "atomos-desktop-testkit/tests/fixtures/positions/*.txt",
 ];
 
 /// `path` from the directory its crate is in: the crate's folder and the
@@ -272,10 +281,19 @@ pub(crate) const RULE: Rule = Rule {
             files: &[("crates/atomos-alpha/po/de.po", "\u{feff}msgid \"\"\n")],
             links: &[],
         },
+        Case {
+            name: "a mark of direction unescaped in a golden of Pango's positions",
+            files: &[(
+                "crates/atomos-desktop-testkit/tests/golden/positions/fa.txt",
+                "S \u{5e9}\u{200f}\n",
+            )],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "English, typography, symbols, a catalogue's letters and marks, a proper name's \
-               place, and what is no text",
+               place, a golden of Pango's positions' letters and its corpus's, and what is no \
+               text",
         files: &[
             (
                 "notes.txt",
@@ -292,6 +310,19 @@ pub(crate) const RULE: Rule = Rule {
             (
                 "crates/atomos-wayland-protocols/protocols/xdg-shell.xml",
                 "<copyright>H\u{f8}gsberg</copyright>\n",
+            ),
+            (
+                "crates/atomos-terminal-text/data/character-database/NormalizationTest.txt",
+                "00C0;00C0;0041 0300;00C0;0041 0300; # (\u{c0}; \u{c0}; A\u{300}; \u{c0}; \
+                 A\u{300}; ) LATIN CAPITAL LETTER A WITH GRAVE\n",
+            ),
+            (
+                "crates/atomos-desktop-testkit/tests/golden/positions/de.txt",
+                "S gel\u{f6}scht\n",
+            ),
+            (
+                "crates/atomos-desktop-testkit/tests/fixtures/positions/de.txt",
+                "360\tgel\u{f6}scht\n",
             ),
             ("images/layer.bin", "\0caf\u{e9}"),
             ("empty.txt", "\n\n"),
@@ -376,8 +407,9 @@ mod tests {
     /// Verifies: REQ-CI-46, roadmap M3.82. Technique: partition (each
     /// pattern; a crate flat, under a flat domain, under a component; a
     /// crate no pattern names; a file of no crate). Oracle: specification
-    /// (the places a catalogue, an attribution and the protocols' XML lie
-    /// in a crate, wherever the crate is).
+    /// (the places a catalogue, an attribution, the protocols' XML and
+    /// Unicode's normalization test lie in a crate, wherever the crate
+    /// is).
     /// A file is not English by definition by where it lies in its crate,
     /// the same before the move and after it.
     #[test]
@@ -388,6 +420,14 @@ mod tests {
                 ("atomos-a/tests/fixtures/translation/de.po", true),
                 ("atomos-a/ATTRIBUTION.md", true),
                 ("atomos-wayland-protocols/protocols/a.xml", true),
+                (
+                    "atomos-terminal-text/data/character-database/NormalizationTest.txt",
+                    true,
+                ),
+                (
+                    "atomos-terminal-text/data/character-database/Scripts.txt",
+                    false,
+                ),
                 ("atomos-a/protocols/a.xml", false),
                 ("atomos-a/src/de.po", false),
                 ("other/po/de.po", false),

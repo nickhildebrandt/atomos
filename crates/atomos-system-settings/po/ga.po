@@ -125,6 +125,15 @@ msgstr ""
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
 
+msgid "Appearance"
+msgstr ""
+
+msgid "Change your background image or the UI colors"
+msgstr ""
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr ""
+
 msgid "Battery Level"
 msgstr ""
 
@@ -438,6 +447,42 @@ msgstr ""
 
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
+msgstr ""
+
+msgid "Style"
+msgstr ""
+
+msgid "_Default"
+msgstr ""
+
+msgid "Da_rk"
+msgstr ""
+
+msgid "Background"
+msgstr "Cúlra"
+
+msgid "_Add Picture…"
+msgstr ""
+
+msgid "Select Picture"
+msgstr ""
+
+msgid "Remove Background"
+msgstr ""
+
+msgid "Background removed"
+msgstr ""
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+
+msgid "_Undo"
 msgstr ""
 
 msgid "This setting is not available yet."

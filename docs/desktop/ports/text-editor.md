@@ -589,7 +589,51 @@ outside Vim mode and while the view is editable.
 
 ## 6. Command line
 
-Upstream's options, through GApplication: `-i`/`--ignore-session`,
+The command line is declared as its tree in `atomos-arguments`' model, in
+the model crate (`command_line::COMMAND_LINE`, D-20261223-0659-4): GNU's
+`getopt_long` grammar -- options before, between or after the files,
+clustered (`-in`), long names by any unambiguous prefix, `--` ending
+them --, `-i`/`--ignore-session`, `-n`/`--new-window`,
+`-s`/`--standalone` and the operands `[FILE]...`, each word of which the
+model reads as today (`arguments::Arguments::of`: a file or an address,
+`-` for standard input, `+`, `+N`, `+N:M` beside a file; an empty word a
+file too). `--help` is written from the tree, in English as every atomos
+command line's (CLI-074); the version is GNU's `--version` alone, which
+the reader answers. What a command line read by the tree asks is the
+model's `command_line::launch`, without the toolkit: the process
+(`Process::Shared`, keeping the session unless `--ignore-session`, or
+`Process::Apart` for `--standalone` and for standard input), the
+application's actions in order -- one that opens a file's word at its
+target for each position, `new-window` for `--new-window` without files --,
+the files, whether they open in a new window (the hint `new-window`), and
+whether standard input was named twice. The tree is what the program will
+read its command line by, and the launch what it will hand its first
+instance, once the desktop's own application library takes that
+hand-over (05-uiapplication1); until then GLib reads the command line as
+described below. What the tree changes, then:
+
+- The version only as GNU's `--version`, read anywhere on the line
+  (`--standalone --version` answers it too); `--help` lists the tree's
+  options in English rather than GOption's translated ones.
+- Upstream's hidden `--exit-after-startup` and GLib's own options
+  (`--gapplication-service`, `--help-all`) are refused in GNU's words with
+  status 2.
+- A position goes to the running instance by an action of its own (new:
+  its name the own application library's to give, 05-uiapplication1),
+  before the files are opened: opening files carries files and a hint alone.
+- `--new-window` is taken only from a process that shares the instance;
+  the instance is to honour it only where it shows a window already (a
+  launch it is handed, not its own first), as upstream's
+  first instance ignored it (`editor_application_command_line` honours
+  it only from a remote command line, `editor-application.c:562-568`).
+- Standard input (`-`) is read by a process apart, as `--standalone` runs,
+  which neither restores nor writes the shared session; the launching
+  process says "Standard input was requested multiple times" itself.
+  Upstream's opens it in the running instance; this needs a file
+  descriptor passed over the bus, which `org.freedesktop.Application`
+  has not; the own application library (05-uiapplication1) may carry it.
+
+Today the program reads upstream's options through GApplication: `-i`/`--ignore-session`,
 `-n`/`--new-window`, `-s`/`--standalone` (read with the local options,
 before registration, where the kit's `program::separate` makes the
 instance `NON_UNIQUE` -- upstream pre-scans `argv` for it), `--version`;
@@ -736,8 +780,9 @@ port's:
 - **R22.13** (`[pending DQ-5]`): see section 4.
 - **R16.1**: start-up and memory are measured against Debian's
   `gnome-text-editor` 48.3, which neither build VM has installed yet.
-- **R22.14, R22.15**: no `sandbox.toml` and no seccomp list, as for the
-  Calculator: the sandbox helper and its profile format do not exist yet.
+- **R22.14, R22.15**: its app profile is laid with every section at the
+  closed end ([the app profile](../app-profile.md)); no right in it and no
+  seccomp list until the sandbox (M22.3), as for the Calculator.
 
 ## 11. Improvement list
 
@@ -1389,7 +1434,7 @@ release (R23.14).
 | Primary menu (R23.2) | the style selector, the zoom row, New Window, Show Open Tabs, Save, Save As, Discard Changes, Find/Replace, Print, Fullscreen, then Preferences, Keyboard Shortcuts, About (no Help) | the zoom row; _New Window, New _Tab; _Save, Save _As, _Discard Changes, _Find/Replace, P_rint, F_ullscreen (no entry ends in an ellipsis, R23.6) (hidden in fullscreen, where the header's button leaves it); the file actions' _More Actions (filled as the menu opens); the kit's _Preferences, _Keyboard Shortcuts, _Help, A_bout Text Editor | The style selector is gone (R23.10). Show Open Tabs gives way to the tab button. The zoom row is a custom row the rulebook now names (R23.2). P_rint takes R, as the kit's _Preferences takes P in the same popover (R9.5: no two items of a menu, its sections together, share a key) |
 | Tab menu (R23.3) | Move Left, Move Right, Move to New Window, Close Other Tabs, Close | Move to New Window, Close Other Tabs, Close | Move Left and Right dropped: no "left" or "right" (R23.3); `AdwTabView`'s keys move a tab |
 | Keys (R7.3, R23.9) | an accelerator per action; F1 still opens help | the app's table (`keys::TABLE`), in the kit's `Shortcut` type, each row scoped (`shortcuts::Scope`): the application's accelerators, the keys the page and the editing view bind (`Shortcut::bound`) and GTK's own; F10 a capture-phase shortcut of the window, ahead of GtkWindow's own, so that it opens the primary menu over the tabs' overview too; the common keys with the kit's: Ctrl+N New Window, Ctrl+T a document, Ctrl+W the tab and the window with its last, F1 Help, Ctrl+, Preferences, F9 the folder pane and Alt+Return the properties (the HIG's side-pane and Properties keys, roadmap M12.22), Shift+Ctrl+O Open Folder, F11 fullscreen, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H find and replace | Ctrl+L keeps upstream's Select Line: the editor has no location to edit |
-| Breakpoints (R23.7) | narrow at 650sp: the properties in a bottom sheet; compact at 400sp | the kit's widths: narrow at `600sp` (the tab button), compact at `400sp` (Open as an icon, New Tab and the properties' toggle out of the header); the folder and the properties are the kit's utility panes, laid out by the room they are given at the kit's widths by themselves: beside the text above the two-column width, over it below that, bottom sheets from the narrow width down (roadmap M22.184); the properties go by the room the folder leaves them, so from 721 to about 1000 px a shown folder moves them over the text, and both are 280 to 360 `sp` wide where the window's former split views gave the properties at least 350 and the folder 220 | Fixed. The kit's pane scrolls a hidden pane sideways where libadwaita lays it out narrower than itself while a breakpoint changes (R23.7) |
+| Breakpoints (R23.7) | narrow at 650sp: the properties in a bottom sheet; compact at 400sp | the desktop's widths (`atomos_layout::Breakpoint`): narrow at `600sp` (the tab button), compact at `400sp` (Open as an icon, New Tab and the properties' toggle out of the header); the folder and the properties are the kit's utility panes, laid out by the room they are given at the kit's widths by themselves: beside the text above the two-column width, over it below that, bottom sheets from the narrow width down (roadmap M22.184); the properties go by the room the folder leaves them, so from 721 to about 1000 px a shown folder moves them over the text, and both are 280 to 360 `sp` wide where the window's former split views gave the properties at least 350 and the folder 220 | Fixed. The kit's pane scrolls a hidden pane sideways where libadwaita lays it out narrower than itself while a breakpoint changes (R23.7) |
 | Smallest size (R23.7) | 360 by 294 | 360 by 294 with one document and with two and the search bar, nothing warned of; pictures at 360 by 294 and at 1280 by 800 (`tests/golden/one-document`, `two-documents`) | Fixed |
 | Search (R23.4) | a find and replace bar in the page | the same, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H | None |
 | Long work (R23.5) | a progress bar over the page while a document loads | the same | The kit's operations indicator does not exist yet (`[pending]` in R23.5); loading and saving become its operations with step 4 |

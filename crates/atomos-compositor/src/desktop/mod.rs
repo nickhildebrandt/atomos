@@ -65,6 +65,7 @@ pub mod handover;
 mod input_method;
 mod liveness;
 mod lock;
+mod motion;
 mod occlusion;
 mod outputs;
 mod overview;
@@ -72,9 +73,12 @@ pub mod place;
 mod pointer;
 mod popup;
 mod prompt;
+pub mod responsiveness;
 mod sandbox;
 mod shell;
+mod single_pixel;
 mod switcher;
+mod termination;
 mod transfer;
 mod transition;
 mod window;
@@ -91,6 +95,7 @@ use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Tex
 use atomos_journal::Priority;
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
+use atomos_wayland::alpha_modifier::{self, AlphaModifierState};
 use atomos_wayland::clients::connections::Holder;
 use atomos_wayland::clipboard_history::ClipboardHistoryState;
 use atomos_wayland::compositor::{
@@ -104,6 +109,7 @@ use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
+use atomos_wayland::motion::{MotionHandler, MotionState};
 use atomos_wayland::output::Output;
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
@@ -116,6 +122,7 @@ use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::SessionLockState;
 use atomos_wayland::shell::ShellState;
 use atomos_wayland::shm::{self, ShmState};
+use atomos_wayland::single_pixel_buffer::{SinglePixel, SinglePixelBufferState};
 use atomos_wayland::text_input::TextInputState;
 use atomos_wayland::viewporter::{self, ViewporterState};
 use atomos_wayland::virtual_keyboard::VirtualKeyboardManagerState;
@@ -123,11 +130,12 @@ use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
 use atomos_wayland::{
-    delegate_activation, delegate_clipboard_history, delegate_compositor, delegate_data_control,
-    delegate_data_device, delegate_fractional_scale, delegate_input_method, delegate_linux_dmabuf,
-    delegate_output, delegate_pointer_gestures, delegate_presentation, delegate_primary_selection,
-    delegate_seat, delegate_security_context, delegate_session_lock, delegate_shm,
-    delegate_text_input, delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
+    delegate_activation, delegate_alpha_modifier, delegate_clipboard_history, delegate_compositor,
+    delegate_data_control, delegate_data_device, delegate_fractional_scale, delegate_input_method,
+    delegate_linux_dmabuf, delegate_motion, delegate_output, delegate_pointer_gestures,
+    delegate_presentation, delegate_primary_selection, delegate_seat, delegate_security_context,
+    delegate_session_lock, delegate_shm, delegate_single_pixel_buffer, delegate_text_input,
+    delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
@@ -141,20 +149,24 @@ use wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::attribution::Attribution;
 use crate::cursor;
+use crate::input::composition::TextComposer;
+use crate::input::keyboard::TypedBack;
 use crate::scene::Opaque;
 use crate::scene::region::Region as Covered;
 use overview::{between, close_place, miniature, scaled};
 use pointer::Pointer;
 
 pub use bar::BAR_AWAITED_US;
+pub use input_method::{INPUT_METHOD_ANSWER_BOUND_US, INPUT_METHOD_MISSES_PASSED_OVER};
 pub use liveness::{ANSWER_BOUND_US, DIMMED, dimming};
-pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension, drawn_anew};
+pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension};
 pub use outputs::RETIRED_FOR;
 pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Caption, Direction};
 pub use pointer::Cursor;
 pub use popup::Popup;
 pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
 pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
+pub use termination::Placing;
 pub(crate) use transition::Transition;
 pub use transition::{Before, FrameTime, PresentationTime};
 pub use window::{Mode, Side, Snap, Window};
@@ -273,6 +285,9 @@ struct Content {
     /// another, never more than the region holds ([`opaque_rectangles`]).
     opaque_from: Option<atomos_wayland::compositor::Region>,
     opaque: Vec<Rect>,
+    /// The factor it was drawn at at its last commit
+    /// (`wp_alpha_modifier_surface_v1`): nought before its first.
+    multiplier: u32,
 }
 
 /// How a surface's level of the tree is laid out: its window geometry, its
@@ -518,6 +533,14 @@ pub struct Desktop {
     input_method_keys: Vec<u32>,
     /// The modifiers the keyboard holds, as XKB read them last.
     modifiers: Modifiers,
+    /// The seat's one composer: dead keys, compose sequences and Unicode
+    /// entry, for every client's keys.
+    text_composer: TextComposer,
+    /// The keys the input method types back, resolved with the modifiers
+    /// it says.
+    typed_back: TypedBack,
+    /// The watchdog over the input method's answers.
+    input_method_watch: input_method::Watch,
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
@@ -538,6 +561,10 @@ pub struct Desktop {
     /// Whom the frames are for, counted while the attribution is switched
     /// on ([`Desktop::set_attributing`]).
     attribution: Option<Attribution<ObjectId>>,
+    /// When the session took the input event it hands on now, in
+    /// microseconds of its screen's clock: when a key is handed to the
+    /// input method, from which its answer is waited for.
+    pub(crate) input_us: i64,
     /// `zwp_linux_dmabuf_v1`, once served, and the importer of clients'
     /// DMA-BUFs it is served with: the one never without the other, so a
     /// client's buffer is only ever made while the importer is held.
@@ -557,6 +584,15 @@ pub struct Desktop {
     /// The clients asked whether they answer, and those that did not
     /// (`liveness`).
     unanswered: liveness::Unanswered,
+    /// Where a client's process is placed, and its app's unit ended, as
+    /// Force Quit ends it ([`termination`]): the machine's, unless a test
+    /// names its own.
+    unit_placing: Placing,
+    /// `atomos_motion_manager_v1`'s global and the repeating motions each
+    /// client holds.
+    motion: MotionState,
+    /// The motions apps' layers run (`motion`).
+    motions: motion::Motions,
 }
 
 /// Whose windows a desktop lays out.
@@ -592,9 +628,19 @@ pub(crate) enum Placed {
         rect: Rectangle<Logical>,
         colour: Colour,
     },
-    /// The close button of a window highlighted in the overview, at
-    /// `opacity`, under the pointer where `hovered`.
+    /// A rectangle of colour over the window whose root surface is `of` --
+    /// its dimming while its client does not answer --, blended over what
+    /// is beneath as a fill is, and left out wherever its window is.
+    Shade {
+        of: WlSurface,
+        rect: Rectangle<Logical>,
+        colour: Colour,
+    },
+    /// The close button of the window whose root surface is `of`,
+    /// highlighted in the overview, at `opacity`, under the pointer where
+    /// `hovered`: left out wherever its window is.
     Close {
+        of: WlSurface,
         place: Rectangle<Logical>,
         hovered: bool,
         opacity: f64,
@@ -639,7 +685,9 @@ pub enum Drawn<'a> {
 
 impl Desktop {
     /// The globals made on `display`, `outputs` shown to clients, the
-    /// primary first, and a seat whose keyboard has `keymap`. The pointer
+    /// primary first, and a seat whose keyboard has `keymap`, its keys
+    /// composed by `composer` and those an input method types back
+    /// resolved by `typed_back`, both of the same keymap. The pointer
     /// starts in the middle of the primary output and shows `cursor`, the
     /// theme's cursor as [`cursor::load`] read it: the caller reads it,
     /// once for as many desktops as it makes; where it could not be had,
@@ -649,6 +697,7 @@ impl Desktop {
         display: &DisplayHandle,
         outputs: Vec<Output>,
         keymap: KeymapFile,
+        (text_composer, typed_back): (TextComposer, TypedBack),
         cursor: Result<cursor::Theme, cursor::Error>,
     ) -> Self {
         let serials = Arc::new(SerialCounter::new());
@@ -672,6 +721,7 @@ impl Desktop {
         let _viewporter = ViewporterState::new::<Self>(display).global();
         let _fractional_scale = FractionalScaleState::new::<Self>(display).global();
         let _presentation = PresentationState::new::<Self>(display).global();
+        let motion = Self::library_globals(display);
         let mut said = Vec::new();
         let image = cursor
             .map_err(|error| {
@@ -686,21 +736,7 @@ impl Desktop {
             .ok();
         let middle = outputs::centred(primary, Size::default());
         let seat = SeatState::new::<Self>(display, SEAT, keymap, REPEAT, Arc::clone(&serials));
-        // The input method's globals are seen by the client served in the
-        // input method's role alone (`access::ROLES`, desktop-quality SE-16,
-        // SE-17).
-        let input_method = InputMethodState::new::<Self>(
-            display,
-            seat.keymap(),
-            seat.repeat(),
-            Arc::clone(&serials),
-            Box::new(|client| access::permits(client, Privilege::InputMethod)),
-        );
-        let _virtual_keyboard = VirtualKeyboardManagerState::new::<Self>(
-            display,
-            seat.keymap(),
-            Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
-        );
+        let input_method = Self::typing_globals(display, &seat, &serials);
         let desktop = Self {
             xdg: XdgShellState::new::<Self>(display, Arc::clone(&serials)),
             seat,
@@ -709,6 +745,9 @@ impl Desktop {
             serving: None,
             input_method_keys: Vec::new(),
             modifiers: Modifiers::default(),
+            text_composer,
+            typed_back,
+            input_method_watch: input_method::Watch::default(),
             session_lock: SessionLockState::new::<Self>(display, Arc::clone(&serials)),
             lock: lock::Lock::default(),
             activation: ActivationState::new::<Self>(display),
@@ -750,12 +789,16 @@ impl Desktop {
             descriptors: Descriptors::new(),
             retained: Retained::new(),
             attribution: None,
+            input_us: 0,
             dmabuf: None,
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
             prompting: prompt::Prompting::default(),
             profile: Profile::Desktop,
             unanswered: liveness::Unanswered::default(),
+            unit_placing: Placing::machine(),
+            motion,
+            motions: motion::Motions::default(),
         };
         Self::globals_made_last(display, &desktop.seat);
         desktop
@@ -782,6 +825,43 @@ impl Desktop {
         // told to the client under it alone. Made last, so that every
         // global before it is announced at the place it had.
         let _pointer_gestures = PointerGesturesState::new::<Self>(display, seat).global();
+    }
+
+    /// The globals of typing beside `seat`, made on `display` in this
+    /// order, and the input method's state: keys resolved and composed
+    /// once, for every client that reads them so (`atomos_keys_v1`) --
+    /// public, as a client learns of its own keys alone --; and the input
+    /// method's globals, seen by the client served in the input method's
+    /// role alone (`access::ROLES`, desktop-quality SE-16, SE-17).
+    fn typing_globals(
+        display: &DisplayHandle,
+        seat: &SeatState,
+        serials: &Arc<SerialCounter>,
+    ) -> InputMethodState {
+        let _keys = seat.serve_keys::<Self>(display);
+        let input_method = InputMethodState::new::<Self>(
+            display,
+            seat.keymap(),
+            seat.repeat(),
+            Arc::clone(serials),
+            Box::new(|client| access::permits(client, Privilege::InputMethod)),
+        );
+        let _virtual_keyboard = VirtualKeyboardManagerState::new::<Self>(
+            display,
+            seat.keymap(),
+            Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
+        );
+        input_method
+    }
+
+    /// A layer of one colour, the factor a surface is drawn at, and the
+    /// desktop's motions run on an app's layers while it sleeps: public
+    /// globals the atomos user interface library uses (decision 0393), made
+    /// on `display` in this order, and the motions' state.
+    fn library_globals(display: &DisplayHandle) -> MotionState {
+        let _single_pixel_buffer = SinglePixelBufferState::new::<Self>(display).global();
+        let _alpha_modifier = AlphaModifierState::new::<Self>(display).global();
+        MotionState::new::<Self>(display)
     }
 
     /// Serves `zwp_linux_dmabuf_v1` on `display`: each format and modifier
@@ -842,6 +922,25 @@ impl Desktop {
     /// parent full screen from its first configure, and kept so.
     pub const fn set_kiosk(&mut self) {
         self.profile = Profile::Kiosk;
+    }
+
+    /// Places clients' processes, and ends their apps' units, under
+    /// `placing` from here on, not the machine's: a test's own files, so
+    /// that what is ended is nothing of the machine it runs on.
+    pub fn place_units_under(&mut self, placing: Placing) {
+        self.unit_placing = placing;
+    }
+
+    /// Where `process`, the process the kernel named as a client of user
+    /// `uid`'s connected, where it named one, runs: read once, as the
+    /// connection is accepted, and kept with the client
+    /// ([`termination::placed`]).
+    pub(crate) fn placed_as_connected(
+        &self,
+        process: Option<&std::os::fd::OwnedFd>,
+        uid: u32,
+    ) -> Option<atomos_wayland::access::Placed> {
+        process.and_then(|process| termination::placed(process, uid, &self.unit_placing))
     }
 
     /// Whether the windows are laid out as a kiosk's.
@@ -1093,6 +1192,7 @@ impl Desktop {
             .into_iter()
             .chain(self.overview_deadline())
             .chain(self.suspension_deadline())
+            .chain(self.motion_deadline())
             .min()
     }
 
@@ -1104,15 +1204,24 @@ impl Desktop {
         self.advance_switcher(now_us);
         self.advance_overview(now_us);
         self.advance_suspension(now_us);
+        self.advance_motions(now_us);
     }
 
     /// Whether something moves at the frame being drawn, or is to start
     /// moving with the next: the overview's passage, a window of it lifting
     /// or settling, moving to a new slot or fading as it closes, the
-    /// switcher's component fading out, or the handover frame revealing or
-    /// concealing the content (decision 0269).
+    /// switcher's component fading out, the handover frame revealing or
+    /// concealing the content (decision 0269), or an app's layer whose
+    /// motion a person sees changing (`motion`).
     #[must_use]
     pub fn is_animating(&self) -> bool {
+        self.is_animating_own() || self.motion_moving()
+    }
+
+    /// Whether something of the compositor's own moves at the frame being
+    /// drawn, or is to start moving with the next: [`Self::is_animating`]
+    /// but the apps' layers.
+    fn is_animating_own(&self) -> bool {
         self.management
             .overview
             .passage
@@ -1130,13 +1239,15 @@ impl Desktop {
     /// passage runs, every output, which it covers. Each frame of a head
     /// that shows any of it asks for that head's next, as Clutter's
     /// timelines keep their stage's frame clock ticking while they run; a
-    /// head that shows none of it draws nothing for it.
+    /// head that shows none of it draws nothing for it. An app's layer in
+    /// motion asks where its window's tree is drawn.
     #[must_use]
     pub fn moving_areas(&self) -> Vec<Rectangle<Logical>> {
-        if !self.is_animating() {
-            return Vec::new();
+        let mut areas = self.motion_areas();
+        if !self.is_animating_own() {
+            return areas;
         }
-        let mut areas = vec![self.output_rect()];
+        areas.push(self.output_rect());
         if self.handover_moving() {
             areas.extend(self.areas());
         }
@@ -1177,6 +1288,7 @@ impl Desktop {
             .passage
             .is_moving(self.management.frame_us);
         self.management.frame_us = at_us;
+        self.start_motions(frame, area);
         if area.intersection(self.output_rect()).is_some() {
             self.management.overview.passage.start(frame);
             self.start_overview_motion(frame);
@@ -1195,7 +1307,10 @@ impl Desktop {
     /// each of gnome-shell's durations to 0. An animation under way goes
     /// on as it was asked.
     pub fn set_reduced_motion(&mut self, reduced: bool) {
-        self.management.reduced_motion = reduced;
+        if self.management.reduced_motion != reduced {
+            self.management.reduced_motion = reduced;
+            self.reduced_motion_changed();
+        }
     }
 
     /// `duration_us`, or none where the person asked for reduced motion.
@@ -1254,7 +1369,7 @@ impl Desktop {
             .into_iter()
             .filter_map(|placed| match placed {
                 Placed::Surface { root, .. } => Some(root),
-                Placed::Fill { .. } | Placed::Close { .. } => None,
+                Placed::Fill { .. } | Placed::Shade { .. } | Placed::Close { .. } => None,
             })
             .chain(self.drag_icon().map(|(icon, _)| icon))
             .chain(self.pointer.cursor_surface())
@@ -1435,7 +1550,7 @@ impl Desktop {
         if !withheld.is_empty() {
             placed.retain(|placed| match placed {
                 Placed::Surface { root, .. } => !withheld.contains(&root.id()),
-                Placed::Fill { .. } | Placed::Close { .. } => true,
+                Placed::Fill { .. } | Placed::Shade { .. } | Placed::Close { .. } => true,
             });
         }
         placed
@@ -1676,6 +1791,7 @@ impl Desktop {
             if overlay > 0.0 {
                 // Its close button fades in as it lifts.
                 placed.push(Placed::Close {
+                    of: root.clone(),
                     place: close_place(into),
                     hovered: self.management.overview.on_close && highlighted == Some(&root.id()),
                     opacity: overlay,
@@ -1762,26 +1878,40 @@ impl Desktop {
     /// no client's menu covers another window further than its shadow
     /// reaches (D-8). A drag's icon comes last, above every window.
     pub fn visible(&self, area: Rectangle<Logical>) -> impl Iterator<Item = Drawn<'_>> {
-        self.drawn_of(self.placed(), area)
+        self.drawn_of(self.placed(), area, every_surface)
     }
 
     /// What `placed` draws on `area`, as [`Desktop::visible`] draws what a
-    /// frame shows.
-    fn drawn_of(
+    /// frame shows, of the surfaces' trees whose root `kept` keeps -- a
+    /// window's, a popup's, a lock surface's and a drag's icon's -- alone,
+    /// with what is drawn for a window kept -- its dimming, its close
+    /// button: nothing else of a window is drawn, and what lies beneath it
+    /// shows in its place (what a capture leaves out,
+    /// [`crate::capture::elements`]).
+    pub(crate) fn drawn_of(
         &self,
         placed: Vec<Placed>,
         area: Rectangle<Logical>,
+        kept: fn(&WlSurface) -> bool,
     ) -> impl Iterator<Item = Drawn<'_>> {
         let output = area;
         placed
             .into_iter()
+            .filter(move |placed| match placed {
+                Placed::Surface { root, .. } => kept(root),
+                Placed::Shade { of, .. } | Placed::Close { of, .. } => kept(of),
+                Placed::Fill { .. } => true,
+            })
             .flat_map(move |placed| -> Vec<Drawn<'_>> {
                 match placed {
-                    Placed::Fill { rect, colour } => vec![Drawn::Fill { rect, colour }],
+                    Placed::Fill { rect, colour } | Placed::Shade { rect, colour, .. } => {
+                        vec![Drawn::Fill { rect, colour }]
+                    }
                     Placed::Close {
                         place,
                         hovered,
                         opacity,
+                        ..
                     } => self
                         .close_button
                         .textures()
@@ -1822,7 +1952,7 @@ impl Desktop {
                 // it takes no input, so is in no list `pick` reads. None
                 // while the pointer is the compositor's own.
                 self.drag_icon()
-                    .filter(|_| !self.guards_pointer())
+                    .filter(|(icon, _)| !self.guards_pointer() && kept(icon))
                     .into_iter()
                     .flat_map(move |(icon, at)| {
                         self.drawn_tree(&icon, at, None, None, output, alpha(1.0))
@@ -1856,20 +1986,26 @@ impl Desktop {
             .into_iter()
             .filter_map(|(surface, offset)| {
                 let (texture, size) = self.drawn(&surface)?;
-                let natural = Rectangle::new(origin.offset(offset), size);
+                // Its motion and those of the layers above it, at the frame's
+                // time, and the factor its client set (`alpha_modifier`).
+                let moved = self.motion_effect(&surface);
+                let multiplier = with_state(&surface, |state| state.alpha_multiplier)
+                    .unwrap_or(alpha_modifier::OPAQUE);
+                let natural = Rectangle::new(origin.offset(offset).offset(moved.offset), size);
                 // A window in the overview is drawn scaled into its slot,
                 // each of its surfaces resampled anyway: placed as a region,
                 // its edges where its slot's outline has them.
                 let (anchor, place) = into.map_or((Some(origin), natural), |into| {
                     (None, scaled(natural, window, into))
                 });
+                let factor = moved.factor(multiplier);
                 Some(Drawn::Texture {
                     texture,
                     source: self.source_of(&surface, texture),
                     anchor,
                     place,
                     shown,
-                    alpha,
+                    alpha: alpha * factor,
                     opaque: self.opaque_of(&surface, size),
                     surface: Some(surface.id()),
                 })
@@ -1883,9 +2019,21 @@ impl Desktop {
     /// ([`Self::guards_pointer`]).
     #[must_use]
     pub fn cursor(&self, scale: Scale) -> Option<Cursor<'_>> {
+        self.cursor_of(scale, every_surface)
+    }
+
+    /// What the pointer shows on an output of `scale`, as
+    /// [`Desktop::cursor`] says, where a client's cursor surface shows only
+    /// where `kept` keeps it: none in its place, as nothing of a surface
+    /// left out of a capture is drawn ([`crate::capture::elements`]).
+    pub(crate) fn cursor_of(
+        &self,
+        scale: Scale,
+        kept: fn(&WlSurface) -> bool,
+    ) -> Option<Cursor<'_>> {
         self.pointer.drawn(
             self.guards_pointer(),
-            |surface| self.cursor_drawn(surface),
+            |surface| self.cursor_drawn(surface).filter(|_| kept(surface)),
             scale,
         )
     }
@@ -1916,6 +2064,15 @@ impl Desktop {
             texture,
             Size::new(logical(pixels.width), logical(pixels.height)),
         ))
+    }
+
+    /// Whether `surface` has something to draw at the frame being drawn:
+    /// its texture, or a buffer committed since, which the frame reads
+    /// before it draws ([`Desktop::upload`]).
+    fn has_pixels(&self, surface: &WlSurface) -> bool {
+        self.contents
+            .get(&surface.id())
+            .is_some_and(|content| content.texture.is_some() || content.pending.is_some())
     }
 
     /// The texture `surface` shows and its size in logical pixels: the
@@ -2013,6 +2170,13 @@ impl Desktop {
             .iter()
             .position(|window| window.toplevel.wl_surface() == surface)
     }
+}
+
+/// Every surface is kept: what the person in front of the screen is shown,
+/// where a capture keeps only what it does not leave out
+/// ([`crate::capture::elements`]).
+const fn every_surface(_surface: &WlSurface) -> bool {
+    true
 }
 
 /// An opacity from 0 to 1 as the painter's alpha.
@@ -2207,6 +2371,9 @@ fn refresh(
             read: 0,
         });
     }
+    if let Some(pixel) = buffer.data::<SinglePixel>() {
+        return single_pixel::texture(renderer, content, pixel, holding);
+    }
     let layout = buffer
         .data::<shm::BufferData>()
         .ok_or(Refused::Foreign)?
@@ -2268,7 +2435,7 @@ fn refresh(
 #[derive(Debug, thiserror::Error)]
 enum Refused {
     /// It is of no protocol the compositor serves buffers of.
-    #[error("it is neither a shared-memory nor a DMA-BUF buffer")]
+    #[error("it is neither a shared-memory, a DMA-BUF nor a single-pixel buffer")]
     Foreign,
     /// Its client destroyed it, a DMA-BUF buffer, before a frame showed it:
     /// what was imported of it went with it.
@@ -2367,10 +2534,40 @@ impl Desktop {
             _ => {}
         }
     }
+
+    /// What a commit of `surface` applied of how it is drawn, not of what:
+    /// a motion run with it, which runs from it (`motion`); the factor it
+    /// is drawn at and its opaque region, whose change changes its pixels,
+    /// as the scene finds -- and where it is seen anew.
+    fn commit_drawing(&mut self, surface: &WlSurface) {
+        if let Some(running) = with_state(surface, |state| state.motion.take()).flatten() {
+            self.apply_motion(surface, running);
+        }
+        let multiplier =
+            with_state(surface, |state| state.alpha_multiplier).unwrap_or(alpha_modifier::OPAQUE);
+        let opaque_from = with_state(surface, |state| state.opaque_region.clone()).flatten();
+        let content = self.contents.entry(surface.id()).or_default();
+        let factor_changed = mem::replace(&mut content.multiplier, multiplier) != multiplier;
+        if content.take_opaque(opaque_from) || factor_changed {
+            self.changed = self.changed.max(Changed::Pixels);
+        }
+    }
+
+    /// Whether `buffer`, committed to `surface`, unmaps a window that
+    /// showed a buffer.
+    fn unmaps(&self, surface: &WlSurface, buffer: Option<&BufferAssignment>) -> bool {
+        matches!(buffer, Some(BufferAssignment::Removed))
+            && self
+                .window_of(surface)
+                .is_some_and(|index| self.windows[index].location.is_some())
+    }
 }
 
 impl CompositorHandler for Desktop {
     fn commit(&mut self, surface: &WlSurface) {
+        // A cursor rectangle a field held aside for this commit applies
+        // with it (text-input version 2).
+        self.text_surface_committed(surface);
         // A surface is always the compositor's own here: the module calls
         // this for its own surfaces alone.
         let (buffer, releases, damage, scale, callbacks, feedback) = with_state(surface, |state| {
@@ -2395,23 +2592,17 @@ impl CompositorHandler for Desktop {
         // what changed before it once reckoned: the commit's own, for the
         // attribution of the frame it wants.
         let before = mem::replace(&mut self.changed, Changed::Nothing);
+        // How the commit draws the surface -- a motion, the factor, the
+        // opaque region -- is this commit's own change too.
+        self.commit_drawing(surface);
         // This commit unmaps a window that showed a buffer: Mutter answers
         // the commit after it, not this one.
-        let unmapping = matches!(buffer, Some(BufferAssignment::Removed))
-            && self
-                .window_of(surface)
-                .is_some_and(|index| self.windows[index].location.is_some());
+        let unmapping = self.unmaps(surface, buffer.as_ref());
         let drew = matches!(buffer, Some(BufferAssignment::New(_)));
-        let opaque_from = with_state(surface, |state| state.opaque_region.clone()).flatten();
         let content = self.contents.entry(surface.id()).or_default();
         content.scale = scale;
         content.client = client;
         content.holder = holder;
-        if content.take_opaque(opaque_from) {
-            // Drawn anew where pixels changed, which the scene finds, and
-            // seen anew.
-            self.changed = self.changed.max(Changed::Pixels);
-        }
         let pixels = committed_size(buffer.as_ref(), content.size);
         let layout = Layout::of(surface, scale, pixels);
         if layout != content.layout {
@@ -2494,6 +2685,7 @@ impl CompositorHandler for Desktop {
     fn destroyed(&mut self, surface: &WlSurface) {
         self.pointer_lost(surface);
         self.attribution_forgets(surface);
+        self.stop_motion(&surface.id());
         for shown in &self.outputs {
             shown.output.forget(surface);
         }
@@ -2601,7 +2793,7 @@ impl XdgShellHandler for Desktop {
             }
             self.window_gone(&gone, toplevel.parent().as_ref());
         }
-        self.forget_gone_clients();
+        self.forget_gone_clients(self.dispatched_us);
     }
 }
 
@@ -2647,6 +2839,16 @@ impl Answer {
             // The window menu comes with the shell's own menu.
             WindowRequest::WindowMenu(..) => Self::Ignored,
         }
+    }
+}
+
+impl MotionHandler for Desktop {
+    fn motion_state(&mut self) -> &mut MotionState {
+        &mut self.motion
+    }
+
+    fn motion_stopped(&mut self, surface: &WlSurface) {
+        self.stop_motion(&surface.id());
     }
 }
 
@@ -2761,146 +2963,10 @@ delegate_security_context!(Desktop);
 delegate_presentation!(Desktop);
 delegate_viewporter!(Desktop);
 delegate_fractional_scale!(Desktop);
+delegate_single_pixel_buffer!(Desktop);
+delegate_alpha_modifier!(Desktop);
+delegate_motion!(Desktop);
 atomos_wayland::delegate_shell!(Desktop);
 
 #[cfg(test)]
-mod tests {
-    use atomos_journal::Priority;
-    use atomos_wayland::compositor::{Damage, SurfaceState};
-    use atomos_wayland::geometry::{Point, Rectangle, Size, Transform};
-    use atomos_wayland::output::{Identity, Mode, Output, State};
-    use atomos_wayland::seat::KeymapFile;
-    use atomos_wayland::viewporter::Viewport;
-    use wayland_server::Display;
-
-    use super::{Desktop, WireString, buffer_damage, grown, sampled_on};
-
-    #[test]
-    fn a_device_is_named_by_its_major_and_minor_numbers_and_none_is_said_too() {
-        // glibc's makedev(226, 128): the first render node.
-        assert_eq!(
-            sampled_on(Some((226 << 8) | 128)),
-            "sampled on the DRM device 226:128"
-        );
-        assert_eq!(
-            sampled_on(None),
-            "on no DRM device, so clients draw in software"
-        );
-    }
-
-    #[test]
-    fn without_an_importer_no_dmabuf_is_served_and_that_is_said() {
-        let display = Display::<Desktop>::new().expect("a display");
-        let output = Output::new(
-            Identity {
-                name: WireString::new("HEADLESS-1").expect("no NUL"),
-                description: WireString::new("a screen of no device").expect("no NUL"),
-                make: WireString::new("atomos").expect("no NUL"),
-                model: WireString::new("headless").expect("no NUL"),
-                size_millimetres: Size::default(),
-            },
-            State {
-                mode: Mode {
-                    size: Size::new(64, 48),
-                    refresh: 60_000,
-                },
-                transform: Transform::Normal,
-                scale: atomos_display_scale::Scale::ONE,
-                location: Point::default(),
-            },
-        );
-        let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
-        // No cursor theme read: what is served does not depend on one.
-        let cursor = Err(crate::cursor::Error::Missing);
-        let mut desktop = Desktop::new(&display.handle(), vec![output], keymap, cursor);
-        let said = desktop.serve_dmabuf(
-            &display.handle(),
-            Err(atomos_graphics::Error::EglExtension {
-                name: "EGL_EXT_image_dma_buf_import_modifiers",
-            }),
-        );
-        assert_eq!(
-            said,
-            (
-                Priority::Warning,
-                String::from(
-                    "DMA-BUF buffers are not served, so clients draw in software into shared memory: the EGL display lacks EGL_EXT_image_dma_buf_import_modifiers"
-                )
-            )
-        );
-        assert!(desktop.dmabuf.is_none());
-    }
-
-    #[test]
-    fn a_rectangle_grows_by_its_margin_on_every_side_and_saturates() {
-        let menu = Rectangle::new(Point::new(10, 20), Size::new(40, 30));
-        assert_eq!(
-            grown(menu, 5),
-            Rectangle::new(Point::new(5, 15), Size::new(50, 40))
-        );
-        let far = Rectangle::new(Point::new(i32::MIN, 0), Size::new(i32::MAX, 1));
-        let huge = grown(far, 32);
-        assert_eq!(huge.location.x, i32::MIN);
-        assert_eq!(huge.size.width, i32::MAX);
-    }
-
-    #[test]
-    fn damage_is_bounded_and_kept_inside_the_buffer() {
-        let size = Size::new(100, 50);
-        let at = |scale: i32| SurfaceState {
-            buffer_scale: scale,
-            ..SurfaceState::default()
-        };
-        assert_eq!(buffer_damage(&[], size, &at(1)), None);
-        let surface = Damage::Surface(Rectangle::new(Point::new(10, 10), Size::new(5, 5)));
-        assert_eq!(
-            buffer_damage(&[surface], size, &at(2)),
-            Some(Rectangle::new(Point::new(20, 20), Size::new(10, 10)))
-        );
-        let buffer = Damage::Buffer(Rectangle::new(Point::new(90, 40), Size::new(50, 50)));
-        assert_eq!(
-            buffer_damage(&[buffer], size, &at(1)),
-            Some(Rectangle::new(Point::new(90, 40), Size::new(10, 10)))
-        );
-        assert_eq!(
-            buffer_damage(&[buffer, Damage::Whole], size, &at(1)),
-            Some(Rectangle::from_size(size))
-        );
-        let outside = Damage::Buffer(Rectangle::new(Point::new(200, 200), Size::new(5, 5)));
-        assert_eq!(buffer_damage(&[outside], size, &at(1)), None);
-    }
-
-    /// Verifies: the porting record's W2-3 (damage through the viewport).
-    /// Technique: partition -- a viewport that halves, a quarter turn.
-    /// Oracle: wlroots' and Weston's mapping, worked by hand.
-    #[test]
-    fn surface_damage_names_the_pixels_through_the_viewport_and_the_transform() {
-        let size = Size::new(200, 200);
-        let halved = SurfaceState {
-            viewport: Viewport {
-                source: None,
-                destination: Some(Size::new(100, 100)),
-            },
-            ..SurfaceState::default()
-        };
-        let lower_right = Damage::Surface(Rectangle::new(Point::new(50, 50), Size::new(50, 50)));
-        assert_eq!(
-            buffer_damage(&[lower_right], size, &halved),
-            Some(Rectangle::new(Point::new(100, 100), Size::new(100, 100)))
-        );
-        let turned = SurfaceState {
-            buffer_transform: Transform::Rotated90,
-            ..SurfaceState::default()
-        };
-        let wide = Size::new(200, 100);
-        // The surface is 100 wide and 200 high; its top left square of 10
-        // is the buffer's bottom left: the buffer turned 90 degrees
-        // counter-clockwise shows its left edge at the surface's top
-        // (Weston's `weston_transformed_coord`).
-        let corner = Damage::Surface(Rectangle::new(Point::new(0, 0), Size::new(10, 10)));
-        assert_eq!(
-            buffer_damage(&[corner], wide, &turned),
-            Some(Rectangle::new(Point::new(0, 90), Size::new(10, 10)))
-        );
-    }
-}
+mod tests;

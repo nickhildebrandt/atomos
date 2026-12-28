@@ -125,6 +125,15 @@ msgstr "รายละเอียดฮาร์ดแวร์และรุ
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "อุปกรณ์;ระบบ;ข้อมูล;ชื่อโฮสต์;หน่วยความจำ;หน่วยประมวลผล;รุ่น;เริ่มต้น;แอปพลิเคชัน;ปรับแต่ง;ซีดี;ดีวีดี;usb;เสียง;วิดีโอ;ดิสก์;ถอดเสียบ;สื่อ;autorun;winver;"
 
+msgid "Appearance"
+msgstr "รูปโฉม"
+
+msgid "Change your background image or the UI colors"
+msgstr "เปลี่ยนภาพพื้นหลังหรือสี UI ของคุณ"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "พื้นหลัง;วอลล์เปเปอร์;หน้าจอ;เดสก์ท็อป;ลักษณะ;สว่าง;มืด;รูปโฉม;"
+
 msgid "Battery Level"
 msgstr "ระดับแบตเตอรี่"
 
@@ -437,6 +446,38 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "ลักษณะ"
+
+msgid "_Default"
+msgstr "ค่าเ_ริ่มต้น"
+
+msgid "Da_rk"
+msgstr "_มืด"
+
+msgid "Background"
+msgstr "ภาพพื้นหลัง"
+
+msgid "_Add Picture…"
+msgstr "เ_พิ่มรูปภาพ…"
+
+msgid "Select Picture"
+msgstr "เลือกรูปภาพ"
+
+msgid "Remove Background"
+msgstr "ลบภาพพื้นหลังออก"
+
+msgid "Background removed"
+msgstr "ลบภาพพื้นหลังออกแล้ว"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "ลบภาพพื้นหลัง %d ภาพออกแล้ว"
+
+msgid "_Undo"
+msgstr "เ_ลิกทำ"
 
 msgid "This setting is not available yet."
 msgstr ""

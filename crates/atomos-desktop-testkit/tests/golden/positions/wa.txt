@@ -1,0 +1,73 @@
+# Pango's layout of the strings `wa`, in language `wa`: atomos-desktop-testkit's
+# tests/positions.rs, blessed with ATOMOS_BLESS=1 (roadmap M22.462). The form is
+# tests/positions/record.rs's. Pango 1.56.3, GTK 4's automatic font rendering,
+# the interface's font `Cantarell 14.667px`, the desktop image's faces and configuration.
+# Each string is laid out raw, as its catalogue or test writes it: a mnemonic's
+# `_`, a tag and an entity of markup are glyphs here, not what a label shows.
+# 21 strings frozen, 0 not (U: a glyph in no face).
+F 0 Cantarell 11
+N 0 1:9402 29:9462 37:10679 45:8771 69:10739 76:10829 115:11264 162:8861 165:9312 173:8306 187:8501 222:9056 244:7690 267:7690 272:8561 273:7014 280:8561 287:7930 288:7930 292:7930 311:5106 319:8516 324:3695 329:3695 341:3695 349:4175 358:13307 360:8516 370:8516 374:8516 406:8576 409:5662 417:6969 430:5422 438:8381 466:7209 467:11760 473:7209 483:6969 1085:7509 1099:3665 1109:3304
+M 0 20:1109 27:1099 41:1 42:29 44:37 45:45 47:69 48:76 4e:115 50:162 52:165 53:173 54:187 56:222 5f:1085 61:244 62:272 63:273 64:280 65:287 66:311 68:319 69:324 6a:341 6c:349 6d:358 6e:360 6f:370 70:406 72:409 73:417 74:430 75:438 76:466 77:467 79:473 7a:483 a0:1109 e5:267 e9:288 ea:292 ee:329 f4:374
+S Batch
+L 0 5 0 0 38104 18023 14764
+R 0 5 0 0 0 .....
+S Dismetou
+L 0 8 0 0 64899 18023 14764
+R 0 8 0 0 0 ........
+S En _erî
+L 0 8 0 0 45387 18023 14764
+R 0 8 0 0 0 .......
+S Evoyî å _batch
+L 0 16 0 0 94410 18023 14764
+R 0 16 0 0 0 ..............
+S Grandeu
+L 0 7 0 0 57479 18023 14764
+R 0 7 0 0 0 .......
+S Håynaedje do contnou
+L 0 21 0 0 148616 18023 14764
+R 0 21 0 0 0 ....................
+S No
+L 0 2 0 0 19780 18023 14764
+R 0 2 0 0 0 ..
+S Prémetou håyneu di ridants
+L 0 28 0 0 182934 18023 14764
+R 0 28 0 0 0 ..........................
+S Prémetou ôre po relére
+L 0 25 0 0 154410 18023 14764
+R 0 25 0 0 0 ......................
+S Rascourtis del taprece
+L 0 22 0 0 147128 18023 14764
+R 0 22 0 0 0 ......................
+S Relére dins l' ôte sinse po les noveas purneas
+L 0 49 0 0 297619 18023 14764
+R 0 49 0 0 0 ..............................................
+S Rinoncî
+L 0 8 0 0 49264 18023 14764
+R 0 8 0 0 0 .......
+S Son
+L 0 3 0 0 25338 18023 14764
+R 0 3 0 0 0 ...
+S Taprece
+L 0 7 0 0 53303 18023 14764
+R 0 7 0 0 0 .......
+S Tchoezi _totafwait
+L 0 18 0 0 122677 18023 14764
+R 0 18 0 0 0 ..................
+S Vuwe e djivêye
+L 0 15 0 0 97894 18023 14764
+R 0 15 0 0 0 ..............
+S _Aidance
+L 0 8 0 0 60317 18023 14764
+R 0 8 0 0 0 ........
+S _Disfacer
+L 0 9 0 0 62254 18023 14764
+R 0 9 0 0 0 .........
+S _Disfé
+L 0 7 0 0 41888 18023 14764
+R 0 7 0 0 0 ......
+S _Drovi
+L 0 6 0 0 43270 18023 14764
+R 0 6 0 0 0 ......
+S _Vudî l' batch
+L 0 16 0 0 88853 18023 14764
+R 0 16 0 0 0 ..............

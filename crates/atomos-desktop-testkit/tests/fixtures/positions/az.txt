@@ -1,0 +1,731 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `az`:
+# 726 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	"%s" adlı fayl artıq mövcuddur. Onu əvəzləmək istəyirsiniz?
+360,890	"%s" adı bu məkanda artıq istifadə olunur. Xahiş olunur başqa ad seçin.
+360,890	"%s" adı doğru deyil. Xahiş olunur başqa ad istifadə edin.
+360,890	"%s" adı çox uzundur. Xahiş olunur başqa ad seçin.
+360,890	"%s" adını dəyişmək mümkün olmadı, çünki fayldan proses istifadə edir. Başqa tətbiqdə açıqdırsa, adını dəyişməzdən əvvəl bağlayın.
+360,890	"%s" adını dəyişmək üçün zəruri icazəniz yoxdur.
+360,890	"%s" daimi silinsin?
+360,890	"%s" faylları üçün heç bir proqram quraşdırılmayıb
+360,890	"%s" faylı "%s" yerinə kopyalanır
+360,890	"%s" faylı "%s" yerinə köçürülür
+360,890	"%s" faylına giriş mümkün deyil
+360,890	"%s" faylının orijinal mövqeyi müəyyən edilə bilmədi\u{20}
+360,890	"%s" göstərilə bilmədi
+360,890	"%s" silinir
+360,890	"%s" tapılmadı. Zəhmət olmasa yazılışı yoxlayın və təkrar edin.
+360,890	"%s" ulduzsuz edildi
+360,890	"%s" yerləri dəstəklənmir.
+360,890	"%s" zibil qutusuna atılır
+360,890	"%s" zibil qutusuna köçürüldü
+360,980	"Ayarlar" _haqqında
+360,980	"Ayarlar" sisteminizi konfiqurasiya etmək üçün ilkin interfeysdir.
+360,720,800,890,960,980,1050	"Yardım"ı göstər
+360,890	%'d fayl "%s" yerinə kopyalanır
+360,890	%'d fayl "%s" yerinə köçürülür
+360,890	%'d fayl silinir
+360,890	%'d fayl zibil qutusuna atılır
+360,890	%'d seçilmiş element daimi silinsin?
+360,980	%d arxa plan yığışdırıldı
+360,1050	%d ay əvvəl yenilənib.
+360,800	%d dpi
+360,800	%d dpi (qaralama)
+360,800	%d dpi (varsayılan)
+360,800	%d dpi (yüksək ayıretmə)
+360,1050	%d dəqiqə əvvəl yenilənib.
+360,890	%d elementi _geri köçür
+360,890	%d elementi _yenidən köçür
+360,890	%d fayl ulduzsuz edildi
+360,890	%d fayl zibil qutusuna köçürüldü
+360,1050	%d gün əvvəl yenilənib.
+360,1050	%d həftə əvvəl yenilənib.
+360,890	%d kopyanı _geri al
+360,890	%d kopyanı _təkrarla
+360,1050	%d saat əvvəl yenilənib.
+360,890	%d surətlənməni geri al
+360,890	%d surətlənməni yenidən et
+360,980	%d%%
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360,1050	%e %b
+360,800	%i. səhifə kodlaşdırıla bilmir
+360,1050	%l∶%M %p
+360,1050	%s / %s
+360,890	%s içində qovluğu yaratmaq mümkün olmadı.
+360,1050	%s, %s
+360,720	--command və mövqe parametrləri birlikdə istifadə oluna bilməz
+360,720	--command üçün arqument yoxdur
+360,800	10 san
+360,720	10-cu vərəqəyə keç
+360,720	1–9 vərəqəsinə keç
+360,800	3 san
+360,800	4×6
+360,720	<b>Başlamaq alınmadı</b> — %s
+360,720	<b>Yalnız Oxuma</b> — Əmr %i kodu ilə başa çatdı
+360,720	<b>Yalnız Oxuma</b> — Əmr başa çatdı
+360	=
+360,960	ARXİV
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,800,890	Ad
+360,890	Adı "." ilə başlayan fayllar gizlidir
+360,890	Adı "." ilə başlayan qovluqlar gizlidir
+360,890	Adını Dəyiş
+360,890	Adını dəyiş
+360,980	Arxa fon
+360,980	Arxa fon yığışdırıldı
+360,980	Arxa fon şəklinizi və ya istifadəçi interfeysi rənglərini dəyişin
+360,980	Arxa fonu yığışdır
+360,980	Arxa;Fon;Divar;Kağızı;Ekran;Masa;Üstü;Tərz;Açıq;Tünd;Görünüş;
+360,960	Arxiv növü dəstəklənmir.
+360,960	Arxiv sınananda xəta yarandı.
+360,960	Arxiv yaradıla bilmədi.
+360,960	Arxiv yaradın və açın
+360,960	Arxiv İdarəçisi
+360,960	Arxivi müəyyən edilən cərgəyə aç və proqramdan çıx
+360	Autentifikasiya tələb olunur
+360,800	Avadanlıq
+360,980	Avadanlıq məlumatları və proqram versiyaları
+360,800	Avtomatik
+360,980	Avtomatik _Tarix və Saat
+360,720,890,980	Axtar
+360,890	Axtarılır…
+360,890	Axtarış
+360,980	Axtarışı ləğv et
+360,890	Axx! Nəsə səhv getdi.
+360,1050	Axşam
+360,980	Ayarlar
+360,980	Ayarlarda axtar
+360,980	Azaldılmış məhsuldarlıq və enerji sərfiyyatı
+360,890	Aç
+360,960	Açma əməliyyatı bacarılmadı
+360,720	Açmaq üçün Ctrl-klik edin:\n%s
+360,980	Aşağı batareya səviyyəsinə görə enerjiyə qənaət rejimi aktiv edildi. Batareya doldurulduqda əvvəlki rejim bərpa olunacaq.
+360,720	BAŞLIQ
+360,980	Ba_lanslı
+360	Backspace
+360,980	Balans
+360,980	Batareya
+360,980	Batareya səviyyəsi
+360,980	Batareyanızın vəziyyətinə baxın və enerjiyə qənaət ayarlarını dəyişin
+360,890	Baxılan elementlər üçün varsayılan sıralama ardıcıllığı.
+360,800	Bayraqlar
+360,980	Bağlandı
+360,890	Bağlanmış vərəqəni bərpa et
+360,980	Bağlantı uğursuz oldu
+360,980	Bağlı
+360,890	Bağışlayın, "%s" → "%s" ad dəyişdirilməsi mümkün olmadı: %s
+360,1050	Başlamaq üçün bir məkan seçin.
+360,960	Bir arxiv adı verməlisiniz.
+360,890	Bir qovluğu öz içinə kopyalaya bilməzsiniz.
+360,890	Bir qovluğu öz içinə köçürə bilməzsiniz.
+360,800	Birdən çox səhifə skan elə
+360,980	Bluetooth
+360,980	Bluetooth söndürülüb
+360,980	Bluetooth tapılmadı
+360,980	Bluetooth-dan istifadə etmək üçün çeviricini cihaza qoşun
+360,980	Bluetooth-u açıb-söndürün və cihazlarınızı qoşun
+360,980	Boşalır
+360,890	Bu adda fayl artıq mövcuddur
+360,890	Bu adda qovluq artıq mövcuddur
+360,890	Bu məkan qovluq kimi görünmür.
+360,890	Bu məkanda "%s" yoxdur. Ola bilsin köçürülüb və ya silinib?
+360,890	Bu növ məkanı idarə etmək mümkün deyil.
+360,720	Bu seçimə aid arqumenti terminal daxilində icra et
+360,890	Bu ölçüdən (meqabaytlarla) böyük olan şəkillərə miniatür yaradılmayacaq. Bu parametrin məqsədi çox vaxt və yaddaş tələb edən iri şəkillərin miniatürlərinin yaradılmasının qarşısını almaqdır.
+360,890	Bu, %d ayrı pəncərə açacaqdır.
+360,890	Bu, %d ayrı pəncərələr açacaqdır.
+360,890	Bu, %d ayrı tab açacaq.
+360,890	Bu, %d ayrı tab və pəncərə açacaq.
+360,890	Bu, %d ayrı tab və pəncərələr açacaq.
+360,890	Bu, %d ayrı tablar açacaq.
+360,800	Buraxılış versiyasını göstər
+360,800	Bölüşülmüş Yaddaş
+360,890	Bütün _vərəqələri göstər
+360,960	Bütün arxivlər
+360,960	Bütün fayllar
+360,720,890	Bütün vərəqələri göstər
+360,720	Bəzi əmrlər hələ də işləyir, bu pəncərəni bağlamaq onları dayandıracaq və gözlənilməz nəticələrə səbəb ola bilər
+360,720	Bəzi əmrlər hələ də işləyir, bu vərəqi bağlamaq onları dayandıracaq və gözlənilməz nəticələrə səbəb ola bilər
+360,800	CPU İstifadə Keçmişi
+360,890	Cari qovluqda axtar
+360,980	Cihazlar
+360	Ctrm
+360,800	Cüt səhifələri başı aşağı çevir.
+360,890	Cədvəl görünüşü
+360,800	Cəmi
+360,800	Cərgə
+360,890	Daimi sil
+360,890	Daimi silinmiş elementləri geri qaytarmaq mümkün deyil
+360,800	Davam edən skanı dayandır
+360,720,800	Davranış
+360,800	Dayan
+360,800	Dayandırılıb
+360	Ddb
+360,980	Diz üstü aşkarlanıb: məhsuldarlıq rejimi müvəqqəti əlçatan deyil. Bərpa etmək üçün cihazı sabit səthə qoyun.
+360	Doğrula
+360,1050	Dünya görünüşü
+360,890	Dəyişdirilib
+360,800	Dəyişiklikləri _ləğv et
+360,980	Ekranlar
+360,890	Elementi zibil qutusundan bərpa etmək mümkün deyil
+360,980	Enerji
+360,980	Enerji yığmır
+360,980	Enerji yığır
+360,980	Enerji;Yuxu;Gözləmə;Mürgülə;Batareya;Parlaqlıq;Qaralma;Boş;Monitor;DPMS;Enerji;
+360,980	Enerjiyə qənaət rejimi "%s" tərəfindən aktivləşdirildi
+360,800	Error communicating with scanner
+360,890	Ev
+360,890	Ev məkanlı yol paneli
+360,890	Ev qovluğuna get
+360	Faiz
+360	Faktorial
+360,890	Fayl "." və ya ".." kimi adlandırıla bilməz
+360,890	Fayl adlarında "/" ola bilməz
+360,800	Fayl adı
+360,890	Fayl adı çox uzundur
+360,800	Fayl saxlanıla bilmədi
+360,800	Fayl skan oluna bilmədi
+360,960	Fayl yenidən adlandırıla bilmədi
+360,890,960	Fayllar
+360,890	Fayllar _haqqında
+360,960	Fayllar arxivdən açılanda xəta yarandı.
+360,960	Fayllar arxivdən silinəndə xəta yarandı.
+360,960	Fayllar arxivə əlavə edilə bilmədi
+360,890	Fayllara giriş və onların idarə edilməsi
+360,890	Faylları Sonuncular qovluğuna yapışdırmaq olmaz
+360,890	Faylları Ulduzlanmış qovluğa yapışdırmaq olmaz
+360,890	Faylları Zibil qutusuna yapışdırmaq olmaz
+360,960	Faylları açacaq cərgənin adını soruşaraq arxivədən aç et və proqramdan çıx
+360,960	Faylları müəyyən edilən arxivə əlavə et və proqramdan çıx
+360,890	Faylları zibil qutusuna atarkən xəta baş verdi.
+360,960	Faylları əlavə ediləcək arxivin adını soruşaraq arxivə əlavə et və proqramdan çıx
+360,800	Faylların saxlanılacağı kataloq
+360,800	Faylların saxlanılacağı kataloq. Ayarlanmadıqda varsayılan olaraq sənədlər kataloquna keçir.
+360,960	Faylların siyahısı alınır
+360,890	Faylı %s-ə kopyalayarkən xəta baş verdi.
+360,890	Faylı %s-ə köçürərkən xəta baş verdi.
+360,890	Faylın adını dəyiş
+360,800	Foto və sənədlərinizin rəqəmsal nüsxəsini yaradın
+360,800	Foto çəkmək üçün geri sayımın müddəti (saniyə ilə)
+360	Fv
+360,800	Fəal
+360,720	Fərdi _şrift
+360,800	Fərqli saxla
+360,720	GNOME masaüstü üçün sadə və istifadəçi dostu terminal emulatoru.
+360,1050	Gecə
+360,890	Geri
+360,890	Geri al
+360,890	Geri qaytar
+360,890	Geri qayıt
+360,800	Geri sayım
+360,800	Geri sayım taymeri
+360,980	Giriş
+360,980	Giriş mənbələri
+360,980	Giriş qurğusu
+360,980	Giriş;Ad;Barmaq;İzi;Avatar;Loqo;Üz;Şifrə;Valideyn;Nəzarəti;İstifadə;Uşaq;
+360,890	Gizli faylları göstər/gizlə
+360,890,980	Görünüş
+360,890	Görünüş seçimləri
+360,890	Görünüşü yenilə
+360,980	Göstəriləcək panel
+360,980	Güc rejimi
+360,1050	Gündəlik proqnoz
+360,1050	Günorta
+360,980	GƏ / _GS
+360,890	Hamısını seç
+360,980	Haqqında
+360,1050	Hava
+360,1050	Hava _haqqında
+360,1050	Hava tətbiqinə xoş gəlmisiniz!
+360,1050	Hava şəraitini və proqnozunu göstər
+360,1050	Hava;Proqnoz;Hava durumu;Hava proqnozu;
+360,1050	Havası göstəriləcək tənzimlənmiş şəhərlər
+360,800	Hazırda baş verən gedişatları göstər və sistemin vəziyyətinə nəzarət et
+360,800	Hazırki sənəd saxlanılsın?
+360,800	Height of paper in tenths of a mm
+360,980	Hesabınız
+360	Hesaplayıcı
+360,980	Heç bir giriş qurğusu yoxdur
+360,800	Heç bir skaner aşkarlanmadı
+360,1050	Hiss edilən: %.0f°
+360,890	Hədəf qolvuğu mənbə qovluğunun içindədir.
+360,960	Hədəf qovluq yaradıla bilmədi: %s.
+360,890	Həqiqətən də bütün faylları açmaq istəyirsiniz?
+360,800	ID
+360,800	Inode
+360,800	JPEG (sıxılmış)
+360,800	JPEG sıxılması üçün istifadə olunacaq keyfiyyət dəyəri
+360,800	JPEG sıxılması üçün istifadə olunacaq keyfiyyət dəyəri.
+360,800	Kamera
+360,800	Kamera _haqqında
+360,800	Kamera axınını oxutmaq mümkün olmadı
+360,800	Kamera icazəsi yoxdur
+360,800	Kamera qurğusu qoşun
+360,800	Kamera seçin
+360,800	Kamera tapılmadı
+360,800	Kameradan istifadə edərkən kompozisiya xətlərinin göstərilib-göstərilməməsi
+360,800	Kameranı dəyiş
+360,980	Kart;Mikrofon;Səs;Solğunluq;Balans;Bluetooth;Mikrofonlu qulaqlıq;Səs;Çıxış;Giriş;
+360,800	Kağızın eni mm-in onda bir hissəsi ilə
+360,800	Kağızın eninin millimetrin onda biri ilə (və ya avtomatik kağız aşkarlanması üçün 0).
+360,800	Kağızın hündürlüyü millimetrin onda biri ilə (və ya avtomatik kağız aşkarlanması üçün 0).
+360,800	Keyfiyyət
+360,720	Keçid ü_nvanını köçür
+360,720	Keçidi _aç
+360,800	Keçidi aç
+360,720	Keçidi açmaq olmadı
+360	Kimlik
+360,980	Klaviatura
+360,980	Klaviatura Qısa Yolları
+360,720,800,960,980,1050	Klaviatura qısayolları
+360,980	Klaviatura qısayollarını dəyişin, eləcə də yazma tərcühlərinizi, klaviatura düzümlərini və daxilolma mənbələrini təyin edin
+360,800	Kod aşkarlandı
+360,800	Kompozisiya xətlərini göstər
+360,800	Kompozisiya xətlərini göstər/gizlət
+360,800	Kompüterinizdə, planşetinizdə və ya telefonunuzda şəkil və video çəkin.
+360,720	Konsol
+360,720	Konsolda Aç
+360,890	Kopyalanarkən xəta baş verdi.
+360,890	Kök məkanlı yol paneli
+360,720,890	Köçür
+360,890	Köçürülərkən xəta baş verdi.
+360,890	Kəs
+360,800	Kəsilməni _fırlat
+360,890	Launchpad Contributions:\n  Elmin Alirzayev https://launchpad.net/~elminalirzayev\n  Elxan İsmayılov https://launchpad.net/~elxan\n  Emin Mastizada https://launchpad.net/~emin25\n  Metin Amiroff https://launchpad.net/~amiroff\n  Metin Amiroff https://launchpad.net/~metin-karegen\n  Nicat Məmmədov https://launchpad.net/~nicat\n  Said Babayev https://launchpad.net/~phoenix49\n  nadir https://launchpad.net/~nadir-ultel
+360,800	Launchpad Contributions:\n  Emin Mastizada https://launchpad.net/~emin25\n  Nicat Xalid <nicat.m@pm.me>
+360,980	Launchpad Contributions:\n  Metin Amiroff https://launchpad.net/~amiroff\n  Metin Amiroff https://launchpad.net/~metin-karegen\n  Nicat Məmmədov https://launchpad.net/~nicat
+360,890	Ləğv edildi
+360,890	Ləğv et
+360,800	Menyunu aç
+360,800	Minimum ölçü
+360,960	Mövqe
+360,800	Mübadilə buferinə köçür
+360,800	Mübadilə buferinə köçürüldü
+360,980	Mümkün panel adlarını siyahıla və çıx
+360,980	Məhsuldarlıq rejimi "%s" tərəfindən aktivləşdirildi
+360,980	Məhsuldarlıq rejimi müvəqqəti deaktiv edilib
+360,1050	Məkanlar
+360,720	Mətn axtar
+360,800	Mətn skanı üçün ayırdetmə bacarığı
+360,720	Mətni böyüt
+360,720	Mətni kiçilt
+360,720	Mətni əlavə etmək mümkün olmadı
+360,800	Mətnləri skan edərkən istifadə olunacaq nöqtə/düym (DPI) ilə ölçülən təsvir ölçüsü.
+360,800	Məzmun
+360,890	Məzmun Görünüşü
+360,890	Məzmun menyusunu aç
+360,980	Naməlum
+360,980	Naqil qoşulmayıb
+360,890	Naviqasiya
+360,890	Naviqasiya pəncərəsinin tam ekran açılıb-açılmaması
+360,890	Naviqasiya pəncərəsinin varsayılan olaraq tam ekran açılıb-açılmaması.
+360,980	Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Şəbəkə;Genişzolaqlı;İnternet;
+360,800	Nice
+360,800,960	Növ
+360,720	Növbəti uyğunluq
+360,720	Növbəti vərəq
+360,890	Nəticə tapılmadı
+360,890	Obyektin adı dəyişdirilə bilmədi.
+360,800	PDF (çoxsəhifəli sənəd)
+360,800	PNG (itkisiz)
+360,980	Panellər
+360	Pmt
+360,890	Proqramın versiyasını göstər.
+360,720	Proses siyahısı
+360	Pv
+360,720	Pəncərə
+360,1050	Pəncərə böyüdülüb
+360,890	Pəncərələr və vərəqələr
+360,720,800,960,980,1050	Pəncərəni bağla
+360,720	Pəncərəni bağlamaq?
+360,890	Pəncərəni və ya vərəqəni bağla
+360,1050	Pəncərənin böyüdülüb-böyüdülməməsi.
+360,960	QOVLUQ
+360,720	QOVLUQ_ADI
+360,800	QR kod skan etmə rejimi
+360,960	Q_ovluq olaraq göstər
+360,800	Qalereya
+360,960	Qeyd Et
+360,960	Qovluq
+360,890	Qovluq "." və ya ".." kimi adlandırıla bilməz
+360,890	Qovluq adlarında "/" ola bilməz
+360,890	Qovluq adı çox uzundur
+360,890	Qovluq açıldıqda bu göstərici istifadə olunur. Mümkün dəyərlər: “list-view” və “icon-view”.
+360,890	Qovluq boşdur
+360,890	Qovluq yarat
+360,960	Qovluq yenidən adlandırıla bilmədi
+360,720	Qovluğu açmaq mümkün olmadı
+360,890	Qovluğun adını dəyiş
+360,980	Qoşulur
+360,800	Qurğu siyahısını yenilə
+360,980	Qısayol;İş;Sahəsi;Pəncərə;Ölçünü;Dəyiş;Yaxınlaşdır;Uzaqlaşdır;Kontrast;Daxiletmə;Mənbə;Kilidlə;Səs;Qaynar;Düymə;Klaviş;Yarat;Simvol;
+360,890	Qısayollar
+360,800	Qısayolları göstər
+360,800	Ramal Rəhimov
+360,720	Ramal Rəhimov\nNicat Xalid
+360,1050	Ramal Rəhimov <jhonaluman@gmail.com>
+360	Rate
+360,980	Saat Formatı
+360,980	Saat Q_urşağı
+360,980	Saat qurşağı və saat ayarları
+360,980	Saat;Saat qurşağı;Məkan;
+360,1050	Saatlıq proqnoz
+360,800	Saniyə ilə _gecikmə
+360,800	Saxlamadan _çıx
+360,800	Sağa fırlat (saat əqrəbi istiqamətində)
+360,890	Seç
+360,800	Seçilmiş səhifəni kəs
+360,800	Seçilmiş səhifəni sil
+360,800	Seçimlər
+360,960	Sil
+360,890	Silinərkən xəta baş verdi.
+360,980	Simli
+360,980	Sistem
+360,800	Sistem İzləyicisi
+360,980	Sisteminiz haqqında məlumatlara baxın
+360,890	Siyahı görünüşü
+360,720	Siz idarəçi kimi işləyən bir əmri yapışdırırsınız
+360,800	Skan başladıla bilmir
+360,800	Skan ediləcək cihaz
+360,800	Skan ediləcək səhifənin tərəfi.
+360,800	Skan olunacaq səhifənin tərəfi
+360,800	Skan olunan sənədin növü
+360,800	Skan olunmuş sənəd
+360,800	Skan olunmuş sənədi saxla
+360,800	Skan olunur
+360,800	Skan seçimləri
+360,800	Skana hazırdır
+360,800	Skaner axtarılır…
+360,800	Skaner pəncərəsindən davamlı skan et
+360,800	Skanerə bağlanıla bilmir
+360	Sln
+360,800	Sola fırlat (saat əqrəbinin əksi)
+360,980	Solma
+360,890	Son
+360,890	Son Fayllar
+360,890	Son _dəyişdirilmə
+360,980	Son açılmış "Ayarlar" panelinin identifikatoru
+360,890	Son fayl yoxdur
+360,890	Sonrakı vərəqəyə get
+360,800	Sonuncu istifadə edilmiş kameranı göstərən ID
+360,800	Sonuncu istifadə edilmiş kameranın ID-si
+360,980	Standart məhsuldarlıq və enerji sərfiyyatı
+360,980	Subwoofer
+360,890	Surət
+360,890	Surət %zu
+360	Syd
+360,960	Sınaq Nəticəsi
+360,800	Sıxılma
+360,800	Səhifələr arasında millisaniyə ilə gecikmə
+360,800	Səhifələri yenidən sı_rala
+360,800	Səhifələri yenidən sırala
+360,800	Səhifəni sağa daşı
+360,800	Səhifəni sağa fırlat (saat əqrəbi istiqamətində)
+360,800	Səhifəni sil
+360,800	Səhifəni sola daşı
+360,800	Səhifəni sola fırlat (saat əqrəbinin əksi)
+360,1050	Səhər
+360,800	Sənəd idarəetməsi
+360,800	Sənəd lentindən bütün səhifələri skan edin
+360,800	Sənəd redaktəsi
+360,800	Sənəd saxlanıldı
+360,800	Sənəd skaneri
+360,800	Sənəd skaneri _haqqında
+360,800	Sənəd vericisi boşdur
+360,980	Səs
+360,980	Səs oxudulmur
+360,980	Səs səviyyələri
+360,980	Səs səviyyələrini, giriş və çıxış cihazlarını, eləcə də xəbərdarlıq səslərini dəyişin
+360,800	Səs yazısını aktivləşdir
+360,980	Səsi aç
+360,980	Səssiz
+360,980	Səsucaldan seç
+360,980	Səsucaldanı yoxla
+360,980	Sətr axtar
+360,980	Tam dolub
+360,720	Tam ekran
+360,800	Tam təfərrüat
+360,980	Tarix və Vaxt
+360,980	Tarix və _Saat
+360	Term
+360,720	Terminal
+360,720	Terminal emulyatoru
+360,720	Terminal zəngi
+360,720	Terminalda axtar
+360,800	Tək səhifə skan elə
+360,800	Tək səhifələri başı aşağı çevir.
+360,890	Təkrarla
+360,890	Tələb olunan fayl tapılmadı. Zəhmət olmasa yazılışı yoxlayın və təkrar edin.
+360,890	Tələb olunan məkana giriş icazəniz yoxdur.
+360,800	Tənzimləmələrdə kameradan istifadəyə icazə verin
+360,800	Tənzimləmələri aç
+360,980	Tərcihlər;Ayarlar;
+360,720,800,890,960,980,1050	Tərcihləri göstər
+360,800	Tərsinə çevir
+360,980	Tərz
+360,800	Tərəfləri birləşdir
+360,800	Tərəfləri birləşdir (tərsinə)
+360,960	Təsdiqləmədən hədəf qovluğu yarat
+360,800	Təsvir skanı üçün ayırdetmə bacarığı
+360,800	Təsvirləri skan edərkən istifadə olunacaq nöqtə/düym (DPI) ilə ölçülən təsvir ölçüsü.
+360,980	Tətbiq haqqında məlumat
+360,720	Tətbiqetmə
+360	Təəssüf ki, alınmadı. Lütfən yenidən cəhd edin.
+360,890	Ulduzlanmış
+360,890	Ulduzlanmış fayl yoxdur
+360,890	Ulduzlu Fayllar
+360,800	VM Başı
+360,800	VM Böyüklüyü
+360,800	VM Offseti
+360,800	VM Sonu
+360,890	Varsayılan qovluq nümayişçisi
+360,890	Varsayılan sıralama ardıcıllığı
+360,980	Versiya nömrəsini göstər
+360,800	Video yazarkən səsin yazılıb-yazılmaması
+360,800	Video yazmaq mümkün olmadı
+360,800	Video yazısı
+360,720	Vərəqi bağlamaq?
+360,720	Vərəqə %i
+360,890	Vərəqə aç
+360,720	Vərəqələr
+360,720,800,890,960,980,1050	Vərəqəni bağla
+360,720,890	Vərəqəni sağa daşı
+360,720,890	Vərəqəni sola daşı
+360,800	Vəziyyət
+360,980	Vəziyyət bilinmir
+360,980	Wi-Fi
+360,980	Wi-Fi şəbəkəsinə necə qoşulduğunuzu idarə edin
+360,960	Xahiş edirik, başqa ad seçin.
+360,720	Xəbərdarlıqların necə göstərildiyinə nəzarət et
+360,800	Yaddaş
+360,800	Yaddaş Xəritələri
+360,800	Yaddaş və Dəyiş-toqquş Sahəsi İstifadə Keçmişi
+360,890	Yan paneli göstər
+360,890	Yan paneli göstər/gizlə
+360,800	Yatır
+360,800	Yazı rejimi
+360,800	Yazını başlat
+360,800	Yazını dayandır
+360,890	Yeni Qovluq
+360,890	Yeni _Pəncərədə Aç
+360,890	Yeni _Vərəqdə Aç
+360,890	Yeni _pəncərə
+360,890	Yeni _vərəqə
+360,890	Yeni fayl adı
+360,720,890	Yeni pəncərə
+360,890	Yeni pəncərədə aç
+360,890	Yeni pəncərələrdə tərs sıralama ardıcıllığı
+360,890	Yeni qovluq
+360,800	Yeni sənədə başla
+360,720,890	Yeni vərəqə
+360,890	Yeni vərəqədə aç
+360,960	Yeni_dən Adlandır
+360,960	Yenidən Adlandır
+360,1050	Yenilə
+360,890	Yer daxil et
+360,800	Yerləşmiş Yaddaş
+360,980	Yerləşmə
+360,800	Yoxdur
+360,890	Yuxarı get
+360,890	Yüklənir…
+360,980	Yüksək iş temperaturuna görə məhsuldarlıq rejimi müvəqqəti dayandırılıb
+360,980	Yüksək məhsuldarlıq və enerji sərfiyyatı
+360,890	Zibil
+360,890	Zibil Qutusundan Bərpa Et
+360,890	Zibil boşaldılsın?
+360,890	Zibil qutusu boşaldılır
+360,890	Zibil qutusu boşdur
+360,890	Zibil qutusuna _köçür
+360,890	Zibil qutusuna at
+360,890	Zibil qutusundakı bütün elementlər daimi silinəcək
+360,890	Zibili Aç
+360,800	Zəhmət olmasa, skanerin qoşulduğunu və yanılı vəziyyətdə olduğunu yoxlayın
+360,890	[URI…]
+360,960	[sırf oxunan]
+360,980	_24 saat
+360,890	_A-Z
+360,980	_Ad
+360,890	_Ad dəyişməni geri al
+360,890	_Ad dəyişməni təkrarla
+360,890	_Adını Dəyiş
+360,960	_Arxiv Xətalarını Yoxla
+360,890,960	_Aç
+360,980	_Balans
+360,720,800,890	_Bağla
+360,960	_Bütün Faylları Göstər
+360,960	_Bütün fayllar
+360,720	_Bütün vərəqələri göstər
+360	_Daxil Et
+360,800	_Dayan
+360,890	_Digər vərəqələri bağla
+360,980	_Enerjiyə qənaət
+360,960	_Fayllar:
+360,720	_Fayllarda göstər
+360,800	_Fərdi
+360,890	_Geri köçür
+360,890,980	_Geri qaytar
+360,720	_Geri sarma sətirləri
+360,980	_Giriş qurğusu
+360,980	_Giriş səsi
+360,890	_Gizli faylları göstər
+360,1050	_Gündəlik
+360,890	_Hamısını Aç
+360,890	_Hamısını Seç
+360,720	_Hamısını seç
+360,980	_Haqqında
+360,800	_Heç biri
+360,800	_Hüquqi
+360,720,800,890,980	_Klaviatura qısayolları
+360,800	_Kompozisiya xətləri
+360,980	_Konfiqurasiya
+360,720	_Konsol haqqında
+360,890	_Kopyala
+360,890	_Kopyanı geri al
+360,890	_Kopyanı təkrarla
+360,720	_Köçür
+360,800	_Lentdən bütün səhifələr
+360,720	_Limitsiz geri sarma
+360,720,890	_Ləğv et
+360,980	_Məhsuldarlıq
+360,800	_Məktub
+360,800	_Mətn
+360,800	_Mətn ayırdetmə qabiliyyəti
+360,890	_Növ
+360,980	_Qaranlıq
+360,960	_Qovluq Yarat
+360,890	_Qovluq adı
+360,890	_Qovluq yaratmanı geri al
+360,890	_Qovluq yaratmanı təkrarla
+360,1050	_Saatlıq
+360,800	_Saxla
+360,960	_Seçili fayllar:
+360,890	_Sil
+360,720	_Sistem varsayılanını istifadə et
+360,800	_Skan
+360,800	_Skaner pəncərəsindən çoxlu səhifə
+360,980	_Solğunlaşdır
+360,980	_Subwoofer
+360,890	_Surətlənməni geri al
+360,890	_Surətlənməni yenidən et
+360,980	_Sına
+360,800	_Səhifə ölçüsü
+360,720	_Səs oxut
+360,800	_Səsi yaz
+360,720	_Tam ekran
+360,720	_Tam ekrandan çıx
+360,980	_Tarix və vaxt
+360,800	_Tək səhifə
+360,890	_Təkrarla
+360,800	_Tənzimləmələr
+360,720,800,890	_Tərcihlər
+360,800	_Tərəfləri skan elə
+360,800	_Təsvir
+360,800	_Təsvir ayırdetmə bacarığı
+360,980	_Varsayılan
+360,720	_Vizual effektlər
+360,800	_Yaddaş Xəritələri
+360,890	_Yapışdır
+360,890,960	_Yarat
+360,800,890,960,980	_Yardım
+360,720	_Yeni pəncərə
+360,890	_Yenidən köçür
+360,890	_Z-A
+360,890	_Zibil qutusubu boşalt
+360,890	_Zibili boşalt
+360,890	_Zibilə daşımanı geri al
+360,890	_Zibilə daşımanı təkrarla
+360,980	_Çıxış qurğusu
+360,980	_Çıxış səsi
+360,800	_Çəkiliş səsi
+360,890	_Ölçü
+360,890	_İlk dəyişdirilmə
+360,800	_İmtina
+360,980	_İstifadəçilər
+360,980	_Şəkil əlavə et…
+360,720	_Əlavə et
+360,800	_Əvəz et
+360,980	cihaz;sistem;məlumat;host;adı;yadaş;prosessor;versiya;varsayılan;tətbiq;tərcih;cd;dvd;usb;səs;video;disk;çıxarıla;bilən;media;avto;icra;winver;
+360,980	paylaş;paylaşma;bluetooth;obex;
+360,800	picture;photos;camera;webcam;snapshot;şəkil;foto;kamera;vebkamera;
+360,980	quröu;sistem;məlumat;təfərrüatlar;host adı;yaddaş;prosessor;versiya;proqram təminatı;əməliyyat;əs;model;dil;bölgə;ölkə;formatlar;nömrələr;vahidlər;saat;qurşağı;tarix;yerləşmə;uzaq;masaüstü;rdp;vnc;ssh;
+360,800	{date} tarixli foto
+360,800	{date} tarixli yazı
+360,890	Çeşidlə
+360,800	Çoxsaylı səhifələri skan etmək üçün aralıq
+360,720,800,890,960,980,1050	Çıx
+360,800	Çıxmadan öncə sənəd saxlanılsın?
+360	Çıxılsın
+360,980	Çıxış
+360,980	Çıxış cihazı
+360,980	Çıxış cihazı mövcud deyil
+360,800	Çəkiliş rejimi
+360,800	Çəkiliş səsini oxut
+360,890	Ölçü
+360,720	Ölçünü sıfırla
+360,980	Öncəki panelə qayıt
+360,720	Öncəki uyğunluq
+360,720	Öncəki vərəqə
+360,890	Öncəki vərəqəyə get
+360,890	Önizləmə (thumbnail) üçün maksimum şəkil ölçüsü
+360,720,800,890,960,980,1050	Ümumi
+360,890	İdarə olunmamış səhv mesajı: %s
+360,980	İdarə olunmayan
+360,720	İlkin pəncərə başlığını təyin et
+360,800,980	İmtina
+360,1050	İndi
+360,1050	İndicə yenilənib.
+360,980	İnternetə necə qoşulduğunuzu idarə edin
+360	İnzibatçı
+360,890	İrəli
+360,890	İrəli get
+360,800	İstifadədə
+360,800	İstifadəçi
+360,980	İstifadəçilər
+360,800	İxrac
+360,720	İşçi qovluğu təyin et
+360	Şifrə
+360,720	Şrift
+360,720	Şrift təyin edilməyib
+360,980	Şəbəkə
+360,980	Şəbəkə;Simsiz;Wi-Fi;Wifi;Vayfay;IP;LAN;Broadband;Genişzolaqlı;İnternet;DNS;Hotspot;Giriş;Nöqtəsi;
+360,1050	Şəhər axtar
+360,1050	Şəhər və ya ölkə axtar
+360,1050	Şəhərinizdə və ya dünyanın istənilən yerində cari hava şəraitini izləməyə imkan verən kiçik tətbiq.
+360,800	Şəkil fayllarını saxlamaq üçün istifadə olunan fayl formatı
+360,800	Şəkil formatı
+360,800	Şəkil rejimi
+360,980	Şəkil seç
+360,800	Şəkil və video çəkin
+360,800	Şəkil və ya video çəkilməsi
+360,800	Şəkil çək
+360,800	Şəkil çək və ya yazını başlat
+360,800	Şəkil çəkmək mümkün olmadı
+360,800	Şəkil çəkərkən çəkiliş səsinin oxudulub-oxudulmaması
+360,800	Şəkillərin png və ya jpeg kimi saxlanılması
+360,890	Şəxsi Qovluğu Aç
+360,720	ƏMR
+360,890	Əgər true seçilərsə, yeni pəncərələrdə fayllar tərs qaydada sıralanacaq. Məsələn, ada görə sıralama "a"-dan "z"-yə deyil, "z"-dən "a"-ya olacaq; ölçüyə görə sıralama isə artan deyil, azalan olacaq.
+360,800	Əgər yadda saxlamasanız, dəyişikliklər birdəfəlik itəcək.
+360	Əlavə Et
+360,720,890	Əlavə et
+360,980	Əlçatmaz
+360,720	Əmr hələ də işləyir, bu pəncərəni bağlamaq onu dayandıracaq və gözlənilməz nəticələrə səbəb ola bilər
+360,720	Əmr hələ də işləyir, bu vərəqi bağlamaq onu dayandıracaq və gözlənilməz nəticələrə səbəb ola bilər
+360,720	Əmrin nə etdiyini bildiyinizə əmin olun:\n%s
+360,960	Əməliyyat aparıla bilmədi
+360,890	Əməliyyat sistemi
+360,980	Əməliyyat sistemi adı
+360,980	Əməliyyat sistemi versiyası
+360,890	Əməliyyatlar
+360,720,800,890,960,980,1050	Əsas menyu
+360,1050	Əsas pəncərənin eni.
+360,1050	Əsas pəncərənin hündürlüyü.
+360,720	əmr;komanda;cmd;komanda xətti;işə sal;shell;terminal;kgx;kings cross;
+360,890	“%s” qovluğunu yaratmaq mümkün olmadı.

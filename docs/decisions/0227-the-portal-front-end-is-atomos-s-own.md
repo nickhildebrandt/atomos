@@ -96,7 +96,7 @@ the process behind the pidfd is still there
   template's prefix, escaped). *Amended by decision 0239 (2026-12-22):*
   an app runs in its one unit, `app-<id>.service` directly in
   `app.slice`, `<id>` its desktop file ID without `.desktop`, a D-Bus
-  well-known name (`atomos_peer::unit::AppId`); that unit is the
+  well-known name (`atomos_app_id::AppId`); that unit is the
   confined app `<id>`, and an app's unit in a slice of its own is refused
   below. The form alone is read: a unit of the person's own named so is
   the app it names, which restricts and grants nothing. *Amended
@@ -182,7 +182,8 @@ must hold both, and its breakers must show it.
   whole.
 - It derives `org.freedesktop.appearance` as GNOME's back end derives it:
   `color-scheme`, `accent-color` from libadwaita's colours, `contrast`,
-  `reduced-motion` and `button-placement`.
+  `reduced-motion` and `button-placement`. *Amended 2026-12-26 (below):
+  `button-layout` and `button-placement` are the desktop's.*
 - When dconf says on the bus that it wrote (`ca.desrt.dconf.Writer.Notify`),
   the portal reads the settings again and sends `SettingChanged` once for
   each value that differs. It heeds the notice only from the holder of
@@ -380,7 +381,7 @@ below refuses: no unit of atomos's is placed so (the image's units say
 (D-20261223-0822 and the brief 12-appunits, row claimed, not yet
 written).
 
-- **One writer.** `atomos_peer::unit::app_unit` names an app's own unit,
+- **One writer.** `atomos_app_id::app_unit` names an app's own unit,
   `app-<AppID>.service` -- no launcher, no instance: the image's unit per
   app is single and not transient, for which the convention leaves the
   `<RANDOM>` out. The desktop module's units and the session bus's files
@@ -392,7 +393,7 @@ written).
   person's root-owned slice; D-20261223-0822 and the brief 12-appunits,
   row claimed, not yet written) is the convention's instance
   `app-<AppID>@<uid>.service`, the instance the person's user ID, named by
-  `atomos_peer::unit::app_unit_for`, which 12-appunits only calls; an app's
+  `atomos_app_id::app_unit_for`, which 12-appunits only calls; an app's
   ID is short enough that this name, of the longest user ID, is a unit's
   name too (`AppId`), and `app_named` reads it back to the app. The
   former template `app-atomos-<id>@<n>.service` carried a launcher
@@ -401,13 +402,13 @@ written).
   launcher's -- is told by what a name cannot say: the unit's file under
   `/usr` and its transience (decision 0216, R22.35) and the slice it runs
   in.
-- **One reader.** `atomos_peer::unit::app_named` reads a unit's name back
+- **One reader.** `atomos_app_id::app_named` reads a unit's name back
   to the AppID it names, exactly as systemd v263's `unit_name_to_app_id`
   does, every name it takes and refuses alike; its tests hold it to
   systemd's own cases of that function. `Placement::app` reads a process
   of the apps' slice through it: a unit it reads as an app's, directly in
   `app.slice`, whose AppID is a D-Bus well-known name
-  (`atomos_peer::unit::AppId`, decision 0239), is that app -- the image's
+  (`atomos_app_id::AppId`, decision 0239), is that app -- the image's
   own unit, an instance, a launcher's unit or a scope of the app's, such
   as the scope `app-org.chromium.Chromium-<pid>.scope` Chromium moves
   itself into where a person's service manager answers on the bus.
@@ -572,3 +573,97 @@ portal and the permission model tell an app by), and then the name:
 Tests: a caller whose unit is app X posting as app Y, refused; the host
 posting as the app it names; a `LauncherEntry` update for another app,
 ignored; the same process named as another user's, refused by `app_of`.
+
+## Amended 2026-12-26: the window's controls are the desktop's
+
+*Block closebutton, roadmap M22.317, carrying the owner's "the close
+button always top right; of the look only the background picture can be
+set" (D-20261223-0742), whose word is literal: the close button stays at
+the top right in a language written right to left too.* The portal no
+longer forwards the person's `org.gnome.desktop.wm.preferences`
+`button-layout`. It serves every app that reads it the desktop's layout in
+place of what the person, a site or a vendor's default for a desktop set:
+the close button alone at the window's top right (`settings::controls`).
+GTK lays a header bar's start at its left in a language written left to
+right and at its right in one written right to left, so the layout is
+`:close` in the one and `close:` in the other; the session's direction is
+its language's as GTK 4 reads it (`LC_ALL`, `LC_CTYPE`, `LANG`; the
+languages Pango 1.56 writes in the Arabic, Hebrew, Thaana, Syriac and N'Ko
+scripts). `org.freedesktop.appearance` `button-placement` is derived from
+the same controls. Both are served whether or not the image's compiled
+schemas have the key, so that no image's content moves the button either.
+Since they never change, no `SettingChanged` ever names them: a write of
+the person's `button-layout` is said to no app.
+
+Why the key is served rather than left out: GTK takes its own default
+where the portal serves no value, and GTK's default
+(`menu:minimize,maximize,close`) shows minimise and maximise beside the
+close button, as any GTK window shows it where nothing serves the key.
+Serving the desktop's layout keeps the rule for every atomos app on GTK until atomos's
+own UI library lays the controls out itself.
+
+The one program that departs, named: Chromium, the images' browser as
+Debian builds it (156.0.8078.159). It draws its own frame and orders its
+caption buttons by GTK's `gtk-decoration-layout`
+(`ui/gtk/settings_provider_gtk.cc`); it loads GTK 4 only where
+`XDG_CURRENT_DESKTOP` names GNOME (`ui/gtk/gtk_compat.cc`), which no
+atomos session does, so it runs on GTK 3. GTK 3.24 asks the Settings
+portal only inside a sandbox or with `GTK_USE_PORTAL=1`, and otherwise
+reads GSettings itself (`gdk/gdk.c` `gdk_should_use_portal`). So
+Chromium's buttons follow the person's own `button-layout`, and, as
+Chromium mirrors its frame in a language written right to left, its close
+button stands at the top left there. No lock in dconf is built for it:
+dconf leaves atomos (D-20261226-2224-2). Its carrier is 03-chromiumbuild,
+the images' own build of Chromium with `use_gtk=false`, which reads no
+GSettings; its acceptance holds the close button at the top right and no
+other, whatever a GSettings key says. Until it lands, no text says the
+rule holds for every window.
+
+Tests: the settings' unit tests (a schema whose default and whose default
+for the desktop named lead with the close button; no schema at all; each
+direction; Arabic, Hebrew and the languages Pango's table names, and the
+precedence of the locale variables), the portal's tests on atomos's broker
+(the vendor's default for the desktop named; a person's write of another
+layout, told by dconf by its key's path, said to no app and read back as
+the desktop's; an Arabic and a Hebrew session told `close:`), and the
+desktop test kit's window test, in which GTK draws a header bar in German,
+Arabic and Hebrew with the layout the portal tells each: the close button
+right of every other part, the header bar's start and end swapping sides.
+
+## Amended 2026-12-26: the Trash is the desktop's one, on every file system
+
+The archreview-r45 finding F2-3 (row R45-8): Files, the Trash portal and
+the Image Viewer's Save plan each kept a trash writer of its own, with
+three rules for a file on another file system. The trash is now one leaf
+crate, `atomos-trash` (Apache-2.0, without a toolkit), which Files and the
+portal link and the Image Viewer's Save is to call; it builds the
+trash-on-another-file-system half of M22.99.
+
+- **Where a file goes.** The portal still judges the descriptor as above
+  and opens the file's directory as above. The trash is then
+  `atomos-trash`'s choice, as Files makes it: the person's own trash for a
+  file on the data directory's file system, else the trash of the file's
+  own file system at its top directory -- `$topdir/.Trash/$uid` where the
+  administrator made `.Trash` a sticky directory, else
+  `$topdir/.Trash-$uid` -- and none on a file system that is no person's
+  disk (`atomos_trash::mounts::may_keep_trash`, by its type and options),
+  where the file is not trashed. "A file on
+  a removable disk is refused for now" no longer holds.
+- **One name at a time, no `openat2`.** The file's directory is opened
+  from `/` one name at a time, each `O_PATH` and `O_NOFOLLOW`; `Trash`,
+  `.Trash`, `$uid`, `.Trash-$uid`, `files` and `info` each from their
+  parent's descriptor with `O_NOFOLLOW`. `openat2`'s resolution is refused
+  (`ENOSYS`) under the `RestrictSUIDSGID=` of a person's unit, which the
+  portal's will carry (M22.107). The record is synced, with its name in
+  `info`, before the move; it is written, and read in a listing, by the
+  key file's one reader and writer (decision 0342), as the portal wrote it.
+- **The name a file has in the trash** is its own name's bytes, numbered
+  as GIO numbers it; the portal named a file that is no UTF-8 by a lossy
+  text before.
+
+Tests: the specification's cases in `atomos-trash` (the home trash; a top
+directory's trash made with its mode and owner; a `.Trash` passed over
+where it is not sticky or is a link; a name taken; restores that never
+replace; nothing in a trash followed), a property over generated names,
+and `read_trash_info` fuzzing the information reader; the portal's own
+cases as before, their errors the trash's.

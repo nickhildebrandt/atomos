@@ -233,9 +233,9 @@ opens, and **the browser** it opens in, offline.
 - **The apps** the image carries -- the Settings and the applications
   chosen --, each a unit of the person's service manager,
   `app-<identifier>.service` in `app.slice` (systemd's convention for an
-  app's unit, named by `atomos_peer::unit::app_unit`, which the Console's
+  app's unit, named by `atomos_app_id::app_unit`, which the Console's
   host service admits the Console's own by, and read back by the portal
-  and the permission service through `atomos_peer::unit::app_named`,
+  and the permission service through `atomos_app_id::app_named`,
   decision 0227), wanted by `atomos-desktop.target`, which binds
   `graphical-session.target`. The compositor starts the target itself,
   once it serves and every monitor on has presented its first frame after
@@ -273,6 +273,18 @@ opens, and **the browser** it opens in, offline.
   environment of the launcher's
   ([decision 0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md),
   [decision 0239](../decisions/0239-every-app-is-activatable-by-its-own-unit.md)).
+  Beside each app's unit is its profile (Q-591), written from the same
+  description of the app the unit is: `/usr/share/atomos/app-profiles/<identifier>.yaml`,
+  root's and `0644`, which the sandbox, the bus's launcher and the firewall
+  read by the app's ID -- today every section at the closed end, each
+  filled by the block that owns it ([the app profile](../desktop/app-profile.md)).
+  The image's test
+  `every_app_the_desktop_image_carries_has_exactly_one_profile_but_those_named_without_one_yet`
+  holds that every app of atomos's own the image carries with a desktop
+  entry has exactly one, its own by the one reader, and that the directory
+  holds no other. Chromium, which the image carries with its entry, has no
+  profile yet -- its table ID, `chromium`, is no app's ID -- and the test
+  names it so: block 06-browserconfine brings its profile.
   These units, like every unit and drop-in the image lays for a
   person's service manager, are under `/usr/lib/systemd/user`, which only
   the image writes: what an image ships is the vendor's, `/etc` is what a
@@ -363,8 +375,10 @@ opens, and **the browser** it opens in, offline.
   `~/.local/share/atomos-secret-service`, hands a secret out on the bus
   only encrypted to its caller's session, `plain` only on its own socket
   in the person's runtime directory, and serves the Secret portal's back
-  end to the portal's front end alone. With it come OpenSSL, which it
-  links, and libsecret's `secret-tool`, the person's own client of it.
+  end to the portal's front end alone. With it comes OpenSSL, which it
+  links. Its clients are the apps, over the bus or the portal, and no
+  command-line client is laid: no `secret-tool`, and with it no
+  libsecret, which nothing else in the image links.
 - **Realtime scheduling** ([decision 0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md),
   rulebook R22.47): a thread that must keep a deadline -- the sound
   server's data threads, and the compositor's KMS thread once it has one
@@ -377,7 +391,16 @@ opens, and **the browser** it opens in, offline.
     `RestrictRealtime=` -- setting another user's thread's realtime policy
     is its work -- and `ProtectProc=` -- it reads the caller's
     `/proc/<pid>/limits` and task list -- (`Exception::RealtimeGrant`),
-    reaching local sockets alone;
+    reaching local sockets alone, in the base's agent layer,
+    `base-agent.slice` ([decision 0152](../decisions/0152-layer-isolation.md)):
+    its canary guards the machine's processors and has to see realtime
+    threads alone, where in the workload the exhaustion catalogue's fork
+    bomb kept the canary unheard past its 750 ms in 10 of 20 storms
+    ([measurement 0424](../measurements/0424-the-realtime-grant-s-canary-beside-a-fork-bomb.md));
+    the claim `exhaustion:realtime_grant_beside_fork_bomb` holds it, while that
+    bomb is at its bound, below `base.slice` as the kernel says of its
+    process, answering within the canary's 750 ms, the same run, its canary
+    never said starved;
   - the system bus starts it for its name's first call
     (`/usr/share/dbus-1/system-services/org.freedesktop.RealtimeKit1.service`,
     through systemd), and its policy
@@ -1260,5 +1283,7 @@ class with Files, the Calculator and the Console alone.
 - [`kiosk`](kiosk.md) -- the browser installed the same way, and the screen
   given to one page instead of to people
 - [`system-file`](system-file.md) -- which writes `mimeapps.list`
+- [The app profile](../desktop/app-profile.md) -- each app's rights, laid
+  with its unit
 - [`users`](users.md) -- the people the session is for
 - [The `desktop` block](../schema/README.md#a-desktop-session-is-for-the-people-it-names)

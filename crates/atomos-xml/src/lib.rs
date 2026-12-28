@@ -16,16 +16,30 @@
 //! caller's namespace, never a copy of the URI: a document of many
 //! elements in a long namespace costs its reader no more than its bytes.
 //!
+//! A format that keeps every namespace a document uses, those it does not
+//! know among them -- XMP, whose packets carry any schema anyone wrote --
+//! reads a document with its namespaces open ([`read_open`]): each name
+//! is resolved into a [`Namespace`], an index into the document's own
+//! table of namespaces ([`Opened`]), which holds each distinct URI once
+//! with the first prefix the document bound to it. Every entry comes from
+//! a declaration of the document's, at most [`LONGEST_NAMESPACE`] bytes
+//! and written in its bytes, or is XML's own namespace, which needs none:
+//! so the table, too, costs no more than the document's bytes.
+//!
 //! A document type declaration is refused: it is how a document declares
 //! entities of its own, an entity that expands into others the oldest way
 //! to make a small document large (the "billion laughs"). A format whose
 //! documents declare their type by convention -- polkit's actions name
 //! `policyconfig` and its DTD in every file -- is read by
-//! [`read_declared`], which takes a declaration of that one type with no
-//! internal subset, by its external identifier or by its name alone:
-//! entities are declared in a document's internal subset, which is
-//! refused, or in the external DTD, which is never fetched, so that no
-//! entity of its own reaches the reader either way. Every reference
+//! [`read_declared`], which takes a declaration of that one type, by its
+//! external identifier or by its name alone, and an internal subset only
+//! where it declares element types and attribute lists and nothing else --
+//! shared-mime-info's definitions carry their DTD so: entities are
+//! declared in a document's internal subset, where one is refused with the
+//! whole document, or in the external DTD, which is never fetched, so that
+//! no entity of its own reaches the reader either way. The defaults an
+//! attribute-list declaration gives are not applied: a format whose
+//! documents declare them states its own defaults. Every reference
 //! but XML's five predefined entities and a character's is refused, and so
 //! is an encoding other than UTF-8, a byte that is no UTF-8 wherever it
 //! stands, a character XML 1.0 cannot hold, a
@@ -49,8 +63,9 @@
 #![forbid(unsafe_code)]
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
+use std::marker::PhantomData;
 
 use atomos_text_location::{Lines, Location};
 use quick_xml::NsReader;
@@ -58,7 +73,7 @@ use quick_xml::XmlVersion;
 use quick_xml::errors::IllFormedError;
 use quick_xml::escape::EscapeError;
 use quick_xml::events::{BytesDecl, BytesStart, Event};
-use quick_xml::name::{NamespaceError, ResolveResult};
+use quick_xml::name::{NamespaceError, PrefixDeclaration, ResolveResult};
 
 /// The longest a namespace's name, its URI, may be: 256 bytes. The
 /// longest any format atomos reads uses is under a hundred; bounding it
@@ -68,6 +83,10 @@ pub const LONGEST_NAMESPACE: usize = 256;
 /// The namespace of a declaration, `xmlns` and `xmlns:<prefix>`, as
 /// Namespaces in XML names it: what tells a declaration given twice.
 const DECLARATIONS: &[u8] = b"http://www.w3.org/2000/xmlns/";
+
+/// XML's own namespace, of `xml:lang`, which the prefix `xml` is bound to
+/// without a declaration (Namespaces in XML, section 3).
+const XML: &str = "http://www.w3.org/XML/1998/namespace";
 
 /// The most characters of a name a refusal shows.
 const ABRIDGED: usize = 64;
@@ -99,6 +118,178 @@ pub trait Spaces: Copy + Eq + Debug {
     /// The namespace whose URI is `namespace`; `None` for a name in no
     /// namespace.
     fn named(namespace: Option<&[u8]>) -> Self;
+}
+
+/// A namespace of a document read with its namespaces open
+/// ([`read_open`]): an index into the document's table, or none, for a
+/// name in no namespace. Its URI and its prefix are the document's
+/// ([`Opened::uri`], [`Opened::prefix`]); two names are in one namespace
+/// exactly when their URIs are one, whatever prefixes they were written
+/// with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Namespace(Option<usize>);
+
+/// A document read with its namespaces open: its root element, each name
+/// in it resolved into a [`Namespace`], and the table of the namespaces
+/// it uses and declares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    /// The root element.
+    root: Element<Namespace>,
+    /// The namespaces, by their index: each distinct URI once.
+    namespaces: Vec<Declared>,
+}
+
+/// A namespace of a document's table: its URI and the first prefix the
+/// document bound to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Declared {
+    /// Its URI.
+    uri: String,
+    /// The first prefix bound to it; none where only a default
+    /// declaration (`xmlns="..."`) named it.
+    prefix: Option<String>,
+}
+
+impl Opened {
+    /// The root element.
+    #[must_use]
+    pub fn root(&self) -> &Element<Namespace> {
+        &self.root
+    }
+
+    /// The URI of `namespace`; none for no namespace.
+    #[must_use]
+    pub fn uri(&self, namespace: Namespace) -> Option<&str> {
+        self.declared(namespace)
+            .map(|declared| declared.uri.as_str())
+    }
+
+    /// The first prefix the document bound to the URI of `namespace`,
+    /// which a writer may write it with again: `xml` for XML's own; none
+    /// for no namespace, and for one only a default declaration
+    /// (`xmlns="..."`) named.
+    #[must_use]
+    pub fn prefix(&self, namespace: Namespace) -> Option<&str> {
+        self.declared(namespace)
+            .and_then(|declared| declared.prefix.as_deref())
+    }
+
+    /// The namespace whose URI is `uri`, where the document uses or
+    /// declares it; looked for through the table, one comparison per
+    /// namespace, so a reader looks up the few it means once.
+    #[must_use]
+    pub fn namespace(&self, uri: &str) -> Option<Namespace> {
+        self.namespaces
+            .iter()
+            .position(|declared| declared.uri == uri)
+            .map(|index| Namespace(Some(index)))
+    }
+
+    /// The entry of `namespace` in the table.
+    fn declared(&self, namespace: Namespace) -> Option<&Declared> {
+        namespace.0.and_then(|index| self.namespaces.get(index))
+    }
+}
+
+/// How the reader resolves a name's namespace: into the caller's closed
+/// set ([`Spaces`]), or into the document's own table ([`Table`]).
+trait Resolver {
+    /// What a name's namespace is resolved into.
+    type Space: Copy;
+
+    /// The space of the URI `namespace`, none for no namespace.
+    fn space(&mut self, namespace: Option<&[u8]>) -> Result<Self::Space, Invalid>;
+
+    /// The declaration binding `prefix` -- none for the default
+    /// namespace -- to the URI `namespace`, as written, noted.
+    fn declared(&mut self, prefix: Option<&[u8]>, namespace: &[u8]) -> Result<(), Invalid>;
+
+    /// The space of the namespace `resolved` names; a prefix bound to
+    /// nothing is an error.
+    fn resolved(&mut self, resolved: &ResolveResult<'_>) -> Result<Self::Space, Invalid> {
+        namespace(resolved).and_then(|namespace| self.space(namespace))
+    }
+}
+
+/// The resolver into a caller's closed set of namespaces.
+struct Closed<S>(PhantomData<S>);
+
+impl<S: Spaces> Resolver for Closed<S> {
+    type Space = S;
+
+    fn space(&mut self, namespace: Option<&[u8]>) -> Result<S, Invalid> {
+        Ok(S::named(namespace))
+    }
+
+    fn declared(&mut self, _prefix: Option<&[u8]>, _namespace: &[u8]) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The resolver into the document's own table: each URI kept once, by
+/// its index, with the first prefix bound to it.
+#[derive(Default)]
+struct Table {
+    /// The index of each URI met.
+    indices: HashMap<String, usize>,
+    /// The first prefix bound to each, by its index.
+    prefixes: Vec<Option<String>>,
+}
+
+impl Table {
+    /// The index of `uri`, entered where it is new.
+    fn entered(&mut self, uri: &[u8]) -> Result<usize, Invalid> {
+        let uri = std::str::from_utf8(uri).map_err(|_| Invalid::Character)?;
+        if let Some(index) = self.indices.get(uri) {
+            return Ok(*index);
+        }
+        let index = self.prefixes.len();
+        self.indices.insert(uri.to_owned(), index);
+        self.prefixes.push((uri == XML).then(|| "xml".to_owned()));
+        Ok(index)
+    }
+
+    /// The table, each URI moved to its index: the indices are the
+    /// numbers from nought, one each, so the URIs in their order stand
+    /// beside the prefixes.
+    fn namespaces(self) -> Vec<Declared> {
+        let mut uris: Vec<(usize, String)> = self
+            .indices
+            .into_iter()
+            .map(|(uri, index)| (index, uri))
+            .collect();
+        uris.sort_unstable_by_key(|(index, _)| *index);
+        uris.into_iter()
+            .zip(self.prefixes)
+            .map(|((_, uri), prefix)| Declared { uri, prefix })
+            .collect()
+    }
+}
+
+impl Resolver for Table {
+    type Space = Namespace;
+
+    fn space(&mut self, namespace: Option<&[u8]>) -> Result<Namespace, Invalid> {
+        Ok(Namespace(match namespace {
+            Some(uri) => Some(self.entered(uri)?),
+            None => None,
+        }))
+    }
+
+    fn declared(&mut self, prefix: Option<&[u8]>, namespace: &[u8]) -> Result<(), Invalid> {
+        // `xmlns=""` takes the default namespace away, and binds nothing.
+        if namespace.is_empty() {
+            return Ok(());
+        }
+        let index = self.entered(namespace)?;
+        if let (Some(prefix), Some(slot)) = (prefix, self.prefixes.get_mut(index))
+            && slot.is_none()
+        {
+            *slot = Some(named(prefix)?);
+        }
+        Ok(())
+    }
 }
 
 /// An element: its namespace and local name, its place, its attributes,
@@ -142,12 +333,6 @@ pub struct Attribute<S> {
 }
 
 impl<S: Spaces> Element<S> {
-    /// Whether it is named `name` in `space`.
-    #[must_use]
-    pub fn is(&self, space: S, name: &str) -> bool {
-        self.space == space && self.name == name
-    }
-
     /// The value of its attribute `name` in no namespace.
     #[must_use]
     pub fn attribute(&self, name: &str) -> Option<&str> {
@@ -156,6 +341,16 @@ impl<S: Spaces> Element<S> {
             .iter()
             .find(|attribute| attribute.space == none && attribute.name == name)
             .map(|attribute| attribute.value.as_str())
+    }
+}
+
+/// What tells names apart alone: a caller's set ([`Spaces`]) or a
+/// document's own table ([`Namespace`]).
+impl<S: Copy + Eq> Element<S> {
+    /// Whether it is named `name` in `space`.
+    #[must_use]
+    pub fn is(&self, space: S, name: &str) -> bool {
+        self.space == space && self.name == name
     }
 
     /// Its children named `name` in `space`, in order.
@@ -235,8 +430,9 @@ pub enum Invalid {
         /// The bound.
         limit: usize,
     },
-    /// A document type declaration, where none is read, or one with an
-    /// internal subset.
+    /// A document type declaration, where none is read, or one whose
+    /// internal subset declares more than element types and attribute
+    /// lists.
     #[error(
         "the document declares a document type, and so entities of its own, which are not read"
     )]
@@ -404,16 +600,18 @@ struct Tree<S> {
     comment: Option<String>,
 }
 
-impl<S: Spaces> Tree<S> {
+impl<S> Tree<S> {
     /// The element `start`, in `space`, at `at`, opened inside the
-    /// innermost one, within `bounds`.
-    fn opened(
+    /// innermost one, within `bounds`, its attributes' names resolved by
+    /// `naming`.
+    fn opened<R: Resolver<Space = S>>(
         &mut self,
         reader: &NsReader<&[u8]>,
         start: &BytesStart<'_>,
         space: S,
         at: Location,
         bounds: &Bounds,
+        naming: &mut R,
     ) -> Result<(), Invalid> {
         let comment = self.comment.take();
         let refused = |failed: Failed| match failed {
@@ -441,7 +639,7 @@ impl<S: Spaces> Tree<S> {
                 limit: bounds.declarations,
             });
         }
-        let attributes = attributes(reader, start).map_err(refused)?;
+        let attributes = attributes(reader, start, naming).map_err(refused)?;
         self.open.push(Open {
             element: Element {
                 space,
@@ -522,16 +720,37 @@ impl<S: Spaces> Tree<S> {
 /// [`Error`], naming the bound exceeded or what is malformed, and the
 /// place in `input` where the reader met it.
 pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Error> {
-    document(input, bounds, None)
+    document(input, bounds, None, &mut Closed(PhantomData))
+}
+
+/// `input` read as [`read`] reads it, with its namespaces open: every
+/// name resolved into the document's own table of namespaces, each URI it
+/// uses or declares kept -- those no caller knows among them -- with the
+/// first prefix bound to it.
+///
+/// # Errors
+///
+/// [`Error`], as [`read`] refuses the document.
+pub fn read_open(input: &[u8], bounds: &Bounds) -> Result<Opened, Error> {
+    let mut table = Table::default();
+    let root = document(input, bounds, None, &mut table)?;
+    Ok(Opened {
+        root,
+        namespaces: table.namespaces(),
+    })
 }
 
 /// The root element of `input`, as [`read`] reads it, where the document
-/// may declare that its type is `root` with no internal subset --
+/// may declare that its type is `root` --
 /// `<!DOCTYPE policyconfig PUBLIC "..." "...">`, or with no external
-/// identifier either -- or declare none: the
-/// external DTD is never fetched, and a declaration with an internal
-/// subset is refused as [`read`] refuses every one. A document that
-/// declares its type has a root element of that name.
+/// identifier either, and with an internal subset only where it declares
+/// element types and attribute lists and holds comments between them,
+/// nothing else -- or declare none: the external DTD is never fetched, an
+/// internal subset that declares an entity, a notation or anything but
+/// those two is refused as [`read`] refuses every declaration, and the
+/// defaults an attribute-list declaration gives are not applied, so that
+/// the caller states its own. A document that declares its type has a
+/// root element of that name.
 ///
 /// # Errors
 ///
@@ -544,16 +763,17 @@ pub fn read_declared<S: Spaces>(
     bounds: &Bounds,
     root: &str,
 ) -> Result<Element<S>, Error> {
-    document(input, bounds, Some(root))
+    document(input, bounds, Some(root), &mut Closed(PhantomData))
 }
 
 /// [`read`] where `taken` is none, [`read_declared`] of `taken` where it is
-/// one.
-fn document<S: Spaces>(
+/// one, each name resolved by `naming`.
+fn document<R: Resolver>(
     input: &[u8],
     bounds: &Bounds,
     taken: Option<&str>,
-) -> Result<Element<S>, Error> {
+    naming: &mut R,
+) -> Result<Element<R::Space>, Error> {
     if input.len() > bounds.bytes {
         // Refused before a byte is looked at: its start is its place.
         return Err(Error {
@@ -595,7 +815,7 @@ fn document<S: Spaces>(
     loop {
         let before = reader.buffer_position();
         let (resolved, event) = match reader.read_resolved_event() {
-            Ok((resolved, event)) => (namespace(&resolved).map(S::named), event),
+            Ok((resolved, event)) => (naming.resolved(&resolved), event),
             Err(error) => {
                 return Err(places.refused(reader.error_position(), refusal(error, bounds)));
             }
@@ -604,7 +824,7 @@ fn document<S: Spaces>(
         match event {
             Event::Start(start) => {
                 let space = resolved.map_err(refused)?;
-                tree.opened(&reader, &start, space, places.at(before), bounds)
+                tree.opened(&reader, &start, space, places.at(before), bounds, naming)
                     .map_err(refused)?;
             }
             Event::End(_) => tree.closed(),
@@ -685,16 +905,30 @@ fn declared(declaration: &BytesDecl<'_>, before: u64) -> Result<(), Invalid> {
 }
 
 /// The type a document type declaration, the text between `<!DOCTYPE` and
-/// its `>`, declares, where it is `taken` given by its name and an external
-/// identifier alone: a declaration where none is taken, or one with an
-/// internal subset, is [`Invalid::Declared`], and one of another type
-/// [`Invalid::Typed`].
+/// its `>`, declares, where it is `taken` given by its name, an external
+/// identifier and an internal subset of element types and attribute lists
+/// ([`markup_only`]): a declaration where none is taken, or one whose
+/// internal subset declares more, is [`Invalid::Declared`], and one of
+/// another type [`Invalid::Typed`].
 fn typed<'t>(declaration: &[u8], taken: Option<&'t str>) -> Result<&'t str, Invalid> {
     let taken = taken.ok_or(Invalid::Declared)?;
-    if declaration.contains(&b'[') {
-        return Err(Invalid::Declared);
-    }
-    let found = declaration
+    let named = match declaration.iter().position(|byte| *byte == b'[') {
+        Some(start) => {
+            let subset = &declaration[start + 1..];
+            let end = subset
+                .iter()
+                .rposition(|byte| *byte == b']')
+                .ok_or(Invalid::Declared)?;
+            if !subset[end + 1..].iter().all(u8::is_ascii_whitespace)
+                || !markup_only(&subset[..end])
+            {
+                return Err(Invalid::Declared);
+            }
+            &declaration[..start]
+        }
+        None => declaration,
+    };
+    let found = named
         .split(u8::is_ascii_whitespace)
         .find(|word| !word.is_empty())
         .unwrap_or_default();
@@ -706,6 +940,53 @@ fn typed<'t>(declaration: &[u8], taken: Option<&'t str>) -> Result<&'t str, Inva
             found: abridged(found),
         })
     }
+}
+
+/// Whether `subset`, a document type declaration's internal subset
+/// without its brackets, holds nothing but element type and attribute-list
+/// declarations, comments and whitespace (XML 1.0, sections 3.2 and 3.3):
+/// no entity or notation is declared, no processing instruction stands in
+/// it, and no parameter entity is referred to outside a quoted literal.
+fn markup_only(subset: &[u8]) -> bool {
+    let mut rest = subset;
+    loop {
+        rest = rest.trim_ascii_start();
+        if rest.is_empty() {
+            return true;
+        }
+        let ended = if let Some(after) = rest.strip_prefix(b"<!--") {
+            after
+                .windows(3)
+                .position(|window| window == b"-->")
+                .map(|end| &after[end + 3..])
+        } else if rest.starts_with(b"<!ELEMENT") || rest.starts_with(b"<!ATTLIST") {
+            declaration_end(rest).map(|end| &rest[end + 1..])
+        } else {
+            None
+        };
+        match ended {
+            Some(after) => rest = after,
+            None => return false,
+        }
+    }
+}
+
+/// The index of the `>` that ends `declaration`, a markup declaration from
+/// its `<!`: the first outside a quoted literal; none where a parameter
+/// entity is referred to before it, outside a literal, or where nothing
+/// ends it.
+fn declaration_end(declaration: &[u8]) -> Option<usize> {
+    let mut quote = None;
+    for (index, byte) in declaration.iter().enumerate() {
+        match (quote, *byte) {
+            (Some(open), byte) if byte == open => quote = None,
+            (None, b'"' | b'\'') => quote = Some(*byte),
+            (None, b'%') => return None,
+            (None, b'>') => return Some(index),
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Why an element's attributes could not be read: the reader's own
@@ -743,18 +1024,21 @@ fn counted(start: &BytesStart<'_>, bounds: &Bounds) -> Result<usize, Failed> {
     Ok(declarations)
 }
 
-/// The attributes of `start`, each resolved by `reader`; namespace
-/// declarations passed over, and an expanded name given twice refused.
-fn attributes<S: Spaces>(
+/// The attributes of `start`, each resolved by `reader` into `naming`'s
+/// spaces; namespace declarations told to `naming` and passed over, and
+/// an expanded name given twice refused.
+fn attributes<R: Resolver>(
     reader: &NsReader<&[u8]>,
     start: &BytesStart<'_>,
-) -> Result<Vec<Attribute<S>>, Failed> {
+    naming: &mut R,
+) -> Result<Vec<Attribute<R::Space>>, Failed> {
     let mut out = Vec::new();
     let mut names = HashSet::new();
     for attribute in start.attributes().with_checks(false) {
         let attribute = attribute.map_err(|error| Failed::Read(error.into()))?;
         let key = attribute.key;
-        let (space, local) = if key.as_namespace_binding().is_some() {
+        let binding = key.as_namespace_binding();
+        let (space, local) = if binding.is_some() {
             (Some(DECLARATIONS), key.into_inner())
         } else {
             let (resolved, local) = reader.resolver().resolve_attribute(key);
@@ -766,7 +1050,14 @@ fn attributes<S: Spaces>(
         if !names.insert((space, local)) {
             return Err(Failed::Refused(Invalid::Repeated(abridged(local))));
         }
-        if space == Some(DECLARATIONS) {
+        if let Some(binding) = binding {
+            let prefix = match binding {
+                PrefixDeclaration::Default => None,
+                PrefixDeclaration::Named(prefix) => Some(prefix),
+            };
+            naming
+                .declared(prefix, &attribute.value)
+                .map_err(Failed::Refused)?;
             continue;
         }
         let value = attribute
@@ -774,7 +1065,7 @@ fn attributes<S: Spaces>(
             .map_err(Failed::Read)?;
         held(&value).map_err(Failed::Refused)?;
         out.push(Attribute {
-            space: S::named(space),
+            space: naming.space(space).map_err(Failed::Refused)?,
             name: named(local).map_err(Failed::Refused)?,
             value: value.into_owned(),
         });
@@ -866,7 +1157,151 @@ pub fn escaped(text: &str) -> Cow<'_, str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{abridged, is_whitespace, predefined};
+    use super::{
+        Bounds, Invalid, Opened, abridged, declaration_end, is_whitespace, markup_only, predefined,
+        read_open, typed,
+    };
+
+    /// Bounds no document of these tests comes near.
+    const OPEN: Bounds = Bounds {
+        bytes: 1024,
+        depth: 8,
+        elements: 16,
+        attributes: 8,
+        declarations: 8,
+        text: 64,
+    };
+
+    /// `text` read with its namespaces open.
+    fn opened(text: &str) -> Opened {
+        read_open(text.as_bytes(), &OPEN)
+            .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
+    }
+
+    /// Verifies: REQ-METADATA-11. Technique: partition. Oracle: specification.
+    /// A namespace no caller names is kept with its URI and the first
+    /// prefix the document bound to it (Namespaces in XML, sections 3 and
+    /// 6), the element's and the attribute's alike.
+    #[test]
+    fn an_unknown_namespace_is_kept_with_its_uri_and_first_prefix() {
+        let read =
+            opened("<u:a xmlns:u=\"urn:unknown\" xmlns:v=\"urn:other\" v:b=\"1\"><u:c/></u:a>");
+        let root = read.root();
+        assert_eq!(read.uri(root.space), Some("urn:unknown"));
+        assert_eq!(read.prefix(root.space), Some("u"));
+        let attribute = &root.attributes[0];
+        assert_eq!(
+            (read.uri(attribute.space), read.prefix(attribute.space)),
+            (Some("urn:other"), Some("v"))
+        );
+        assert!(root.children[0].is(root.space, "c"));
+        assert_eq!(read.namespace("urn:other"), Some(attribute.space));
+        assert_eq!(read.namespace("urn:absent"), None);
+    }
+
+    /// Verifies: REQ-METADATA-11. Technique: partition. Oracle: specification.
+    /// One URI is one namespace whatever prefixes bind it (Namespaces in
+    /// XML, section 2.3: names are compared by their URIs); its prefix is
+    /// the first bound to it, a default declaration binding none.
+    #[test]
+    fn one_uri_under_two_prefixes_is_one_namespace() {
+        let read =
+            opened("<a xmlns=\"urn:d\"><p:b xmlns:p=\"urn:d\"><q:c xmlns:q=\"urn:d\"/></p:b></a>");
+        let root = read.root();
+        let inner = &root.children[0];
+        assert_eq!(inner.space, root.space);
+        assert_eq!(inner.children[0].space, root.space);
+        assert_eq!(read.uri(root.space), Some("urn:d"));
+        assert_eq!(read.prefix(root.space), Some("p"));
+        let unprefixed = opened("<a xmlns=\"urn:d\"/>");
+        assert_eq!(unprefixed.prefix(unprefixed.root().space), None);
+    }
+
+    /// Verifies: REQ-METADATA-11. Technique: partition. Oracle: specification.
+    /// A name in no namespace has no URI and no prefix, an element's and
+    /// an attribute's alike, and a default namespace taken away by
+    /// `xmlns=""` leaves its elements in none.
+    #[test]
+    fn a_name_in_no_namespace_has_no_uri_and_no_prefix() {
+        let read = opened("<a b=\"1\"><c xmlns=\"\"/></a>");
+        let root = read.root();
+        assert_eq!(
+            (read.uri(root.space), read.prefix(root.space)),
+            (None, None)
+        );
+        assert_eq!(root.attributes[0].space, root.space);
+        let taken = opened("<a xmlns=\"urn:d\"><c xmlns=\"\"/></a>");
+        let child = &taken.root().children[0];
+        assert_eq!(taken.uri(child.space), None);
+        assert_ne!(child.space, taken.root().space);
+    }
+
+    /// Verifies: REQ-METADATA-11. Technique: partition. Oracle: specification.
+    /// The prefix `xml` is bound to XML's namespace without a declaration
+    /// (Namespaces in XML, section 3), so `xml:lang` resolves.
+    #[test]
+    fn the_xml_prefix_resolves_without_a_declaration() {
+        let read = opened("<a xml:lang=\"de\"/>");
+        let attribute = &read.root().attributes[0];
+        assert_eq!(
+            (
+                read.uri(attribute.space),
+                read.prefix(attribute.space),
+                attribute.name.as_str(),
+                attribute.value.as_str()
+            ),
+            (
+                Some("http://www.w3.org/XML/1998/namespace"),
+                Some("xml"),
+                "lang",
+                "de"
+            )
+        );
+    }
+
+    /// Verifies: REQ-METADATA-11. Technique: partition. Oracle: specification.
+    /// A document read open is refused as a closed one is: a prefix no
+    /// declaration binds.
+    #[test]
+    fn a_document_read_open_is_refused_as_a_closed_one_is() {
+        let error = read_open(b"<a><p:b/></a>", &OPEN).expect_err("refused");
+        assert!(matches!(error.why, Invalid::Unbound(ref prefix) if prefix == "p"));
+    }
+
+    /// Verifies: XML 1.0 section 2.8 (production 28b, the internal subset),
+    /// read where it holds element types' and attribute lists' declarations
+    /// and comments alone, and refused otherwise. Technique: equivalence
+    /// classes of each declaration's kind, quotes and comments holding `>`
+    /// and `]`, a parameter entity, and what follows the subset. Oracle:
+    /// the specification's grammar.
+    #[test]
+    fn an_internal_subset_reads_where_it_declares_element_types_and_attribute_lists_alone() {
+        for subset in [
+            &b""[..],
+            b" \n",
+            b"<!ELEMENT a (b)*><!-- c --><!ATTLIST a v CDATA '>' w CDATA \"%\">",
+        ] {
+            assert!(markup_only(subset), "{}", String::from_utf8_lossy(subset));
+        }
+        for subset in [
+            &b"<!ENTITY x \"y\">"[..],
+            b"<!-- unended -",
+            b"<!ELEMENT a ANY",
+            b"<!ATTLIST a v CDATA \"unended>",
+            b"text",
+        ] {
+            assert!(!markup_only(subset), "{}", String::from_utf8_lossy(subset));
+        }
+        assert_eq!(declaration_end(b"<!ELEMENT a ANY>"), Some(15));
+        assert_eq!(declaration_end(b"<!ELEMENT a %b;>"), None);
+        // What follows the subset's end is whitespace, or the declaration is refused.
+        assert_eq!(typed(b"a [] ", Some("a")).ok(), Some("a"));
+        assert!(matches!(
+            typed(b"a [] x", Some("a")),
+            Err(Invalid::Declared)
+        ));
+        assert!(matches!(typed(b"a [", Some("a")), Err(Invalid::Declared)));
+    }
 
     #[test]
     fn xml_s_whitespace_is_its_four_characters_and_no_other() {

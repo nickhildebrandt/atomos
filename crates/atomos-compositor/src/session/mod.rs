@@ -72,7 +72,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use atomos_graphics::{Readbacks, Rect, Ticket};
+use atomos_graphics::{Readbacks, Ticket};
 use atomos_journal::entry::Entry;
 use atomos_journal::{Journal, Priority};
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
@@ -93,7 +93,7 @@ use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
 
 use crate::attribution::{Outcome, Summary};
-use crate::capture::{Delivery, Flash};
+use crate::capture::Flash;
 use crate::compose::Check;
 use crate::cursor;
 use crate::desktop::{Before, Desktop, FrameTime, PresentationTime};
@@ -443,9 +443,8 @@ pub struct Session<S> {
     /// The renderer's read backs: every capture's pixels come through
     /// them.
     readbacks: Readbacks,
-    /// The captures whose pixels the GPU has still to finish: the area
-    /// each is of, and where its picture goes.
-    capturing: BTreeMap<Ticket, (Rect, Delivery)>,
+    /// The captures whose pixels the GPU has still to finish.
+    capturing: BTreeMap<Ticket, captures::Pending>,
     /// A kiosk's blanking of the screen, where it blanks.
     blanking: Option<Blanking>,
     /// The kiosk's program's connection, while it is connected.
@@ -482,7 +481,8 @@ impl<S: Screen> Session<S> {
         let renderer = frame_record::Renderer::of(screen.renderer().is_software());
         let frames = FrameRecord::new(&shown, renderer, screen.hardware(), screen.now_us()?);
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
-        let desktop = Desktop::new(&display.handle(), outputs, keymap, cursor::load());
+        let typing = keyboard.typing();
+        let desktop = Desktop::new(&display.handle(), outputs, keymap, typing, cursor::load());
         let mut session = Self {
             display,
             clients: Clients::new()?,
@@ -856,7 +856,9 @@ impl<S: Screen> Session<S> {
     /// detail of a busy session -- a record for every frame, a line for
     /// every client's end -- spends its own share, never the share of the
     /// lines a person and a test read, such as being asked to stop and
-    /// each step of the end.
+    /// each step of the end. And it records each answer a client owed for
+    /// a quarter second or longer since as its entry of the catalogue
+    /// ([`Desktop::take_overdue`]).
     pub fn say_said(&mut self, say: &mut impl FnMut(Priority, &str), journal: &mut dyn Journal) {
         for (priority, line) in self.take_said() {
             if priority == Priority::Debug {
@@ -864,6 +866,9 @@ impl<S: Screen> Session<S> {
             } else {
                 say(priority, &line);
             }
+        }
+        for overdue in self.desktop.take_overdue() {
+            overdue.say();
         }
     }
 
@@ -1027,12 +1032,19 @@ impl<S: Screen> Session<S> {
     }
 
     /// What a socket brought, a client served with the access `access`
-    /// makes, and the process the kernel named as it connected: what the
-    /// person's Force Quit ends (`desktop::liveness`).
+    /// makes, the process the kernel named as it connected, and where that
+    /// process runs, read once now: what the person's Force Quit ends
+    /// (`desktop::liveness`, `desktop::termination`).
     fn accept_as(&mut self, accepted: Accepted, access: impl FnOnce() -> ClientAccess) {
         match accepted {
             Accepted::Client { stream, process } => {
-                self.serve(stream, access().with_process(process.map(Arc::new)));
+                let placed = self.desktop.placed_as_connected(process.as_ref(), self.uid);
+                self.serve(
+                    stream,
+                    access()
+                        .with_process(process.map(Arc::new))
+                        .with_placed(placed),
+                );
             }
             Accepted::Resumed(said)
             | Accepted::Shut(said)
@@ -1105,7 +1117,12 @@ impl<S: Screen> Session<S> {
         let connected_us = self.now_us().unwrap_or(self.desktop.dispatched_us);
         // A client of the public socket, as every client of the kiosk's
         // is; what the display holds of it says once it left.
-        let access = Arc::new(ClientAccess::public().with_process(process.map(Arc::new)));
+        let placed = self.desktop.placed_as_connected(process.as_ref(), self.uid);
+        let access = Arc::new(
+            ClientAccess::public()
+                .with_process(process.map(Arc::new))
+                .with_placed(placed),
+        );
         match self.clients.insert(
             &mut self.display.handle(),
             stream,
@@ -1241,6 +1258,7 @@ impl<S: Screen> Session<S> {
             Event::Motion { time_us, .. } | Event::Position { time_us, .. } => Some(*time_us),
             _ => None,
         };
+        self.desktop.input_us = now_us;
         if let Some(request) = self.input.handle(event, &mut self.desktop) {
             self.request(request, now_us);
         }
@@ -1616,11 +1634,18 @@ impl<S: Screen> Session<S> {
         self.clients.await_room(&self.desktop.shell_waiting());
     }
 
+    /// When the input method's watchdog is due (one of [`Self::deadline`]'s).
+    #[must_use]
+    pub fn input_method_deadline(&self) -> Option<i64> {
+        self.desktop.input_method_deadline()
+    }
+
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
     /// global gone, the switcher's list shown, a window asked to close
-    /// from the overview come back, or a client's ping reaching its bound
-    /// --, in microseconds.
+    /// from the overview come back, a client's ping reaching its bound, or
+    /// the answer a client owes reaching a quarter second unrecorded --, in
+    /// microseconds.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
         self.heads
@@ -1648,6 +1673,8 @@ impl<S: Screen> Session<S> {
             .chain(self.desktop.retired_deadline())
             .chain(self.desktop.deadline())
             .chain(self.desktop.answer_deadline())
+            .chain(self.desktop.record_deadline())
+            .chain(self.desktop.input_method_deadline())
             .chain(self.blank_deadline())
             .chain(self.desktop.handover_deadline())
             .chain(self.desktop.bar_deadline())
@@ -1725,11 +1752,13 @@ impl<S: Screen> Session<S> {
     }
 
     /// Does what is due at `now_us`, once the loop read every client: the
-    /// clients whose ping reached its bound marked, a component of the
-    /// shell among them ended -- so that no client is marked whose answer
-    /// only waited to be read --; then commits the frames held for their
-    /// blanks whose points have come, follows logind's answer where a
-    /// switch it accepted was not said made in time ([`SWITCH_WAIT_US`]), the
+    /// answers owed for a quarter second recorded, and the clients whose
+    /// ping reached its bound marked, a component of the shell among them
+    /// ended, the presses an input method left unanswered past its bound
+    /// sent on -- so that no client is recorded or marked whose answer only
+    /// waited to be read --; then commits the frames held for their blanks
+    /// whose points have come, follows logind's answer where a switch it
+    /// accepted was not said made in time ([`SWITCH_WAIT_US`]), the
     /// desktop's own -- the switcher's list shown, a departed window come
     /// back --, presents the frames whose time has come, and dispatches the
     /// frames the clocks ask for, head by head.
@@ -1744,6 +1773,7 @@ impl<S: Screen> Session<S> {
     /// left the bus.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
         self.desktop.expire_pings(now_us);
+        self.desktop.expire_input_method(now_us);
         self.step(now_us)
     }
 
@@ -1769,6 +1799,9 @@ impl<S: Screen> Session<S> {
         self.follow_darkness(now_us);
         self.desktop.advance(now_us);
         self.attributed.extend(self.desktop.take_attributed(now_us));
+        if self.desktop.take_motion_woken() {
+            self.statistics.record_motion_wakeup();
+        }
         // The handover frame waited for content until its deadline: what
         // there is is revealed, from the next frame where one is drawn --
         // away from the front, the deadline is past all the same.
@@ -2200,8 +2233,7 @@ impl<S: Screen> Session<S> {
         };
         head.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
-        let output = u64::from(view.size.width) * u64::from(view.size.height);
-        self.count_drawn(index, neutral, done_us - started_us, output);
+        self.count_drawn(index, &view, neutral, done_us - started_us);
         let recorded = self.frames.drawn(index, started_us, done_us, detail);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
@@ -2236,11 +2268,12 @@ impl<S: Screen> Session<S> {
         Ok(())
     }
 
-    /// What the frame just drawn on the head at `index`, of `output`
-    /// pixels, cost in `took_us`, counted: said where the diagnosis is on,
-    /// toward the pace unless it drew the handover frame alone
-    /// (`neutral`), and in the frame statistics.
-    fn count_drawn(&mut self, index: usize, neutral: bool, took_us: i64, output: u64) {
+    /// What the frame just drawn on the head at `index`, of `view`, cost in
+    /// `took_us`, counted: said where the diagnosis is on, toward the pace
+    /// unless it drew the handover frame alone (`neutral`), in the frame
+    /// statistics, and as a motion's frame where it shows one.
+    fn count_drawn(&mut self, index: usize, view: &View, neutral: bool, took_us: i64) {
+        let output = u64::from(view.size.width) * u64::from(view.size.height);
         let painted = self.screen.painted(index);
         if self.switched.diagnosing && !self.records_withheld() {
             self.diagnose_frame(index, took_us, &painted);
@@ -2257,6 +2290,9 @@ impl<S: Screen> Session<S> {
         }
         self.statistics
             .record_drawn(took_us, output, painted.damaged, painted.drawn);
+        if self.desktop.take_motion_frame(view.area()) {
+            self.statistics.record_motion_frame();
+        }
     }
 
     /// Hands the desktop the capture's flash as the frame of the head at

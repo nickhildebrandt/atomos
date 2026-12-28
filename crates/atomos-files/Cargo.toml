@@ -75,6 +75,9 @@ atomos-shell-model = { workspace = true }
 # end opened without waiting (`O_NONBLOCK`, which the standard library does
 # not name).
 atomos-syscall = { workspace = true }
+# The person's trash -- the home trash and each other file system's -- a
+# file put in, listed and restored by (archreview-r45 F2-3).
+atomos-trash = { workspace = true }
 gio = { workspace = true }
 # A desktop entry's `DBusActivatable` key, which GIO reads for the app a
 # file opens in (decision 0238).
@@ -93,6 +96,8 @@ atomos-desktop-testkit = { workspace = true }
 # it is started under the thumbnailer's name, confined as the thumbnailer
 # confines itself: the thumbnails the windows draw are the helper's.
 atomos-files-thumbnailer = { workspace = true }
+# The desktop's smallest size (R23.7), which the window is held to.
+atomos-layout = { workspace = true }
 # The person's search service's names of Files -- its identifier and the
 # actions it asks Files for -- held to Files's own (decision 0205 point 8):
 # a library without GLib, a development dependency alone.

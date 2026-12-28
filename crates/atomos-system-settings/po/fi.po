@@ -129,6 +129,15 @@ msgstr "Laitteistotiedot ja ohjelmistoversiot"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;laite;järjestelmä;tiedot;isäntänimi;konenimi;laitenimi;muisti;prosessori;suoritin;versio;oletus;sovellus;ensisijainen;ääni;levy;irrotettava;poistettava;automaattikäynnistys;"
 
+msgid "Appearance"
+msgstr "Ulkoasu"
+
+msgid "Change your background image or the UI colors"
+msgstr "Vaihda taustakuva tai käyttöliittymän värejä"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Taustakuva;Näyttö;Työpöytä;tyyli;vaalea;tumma;ulkoasu;ulkonäkö;"
+
 msgid "Battery Level"
 msgstr "Akun taso"
 
@@ -453,6 +462,39 @@ msgstr "Ei yhdistetty"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Ei määritetty"
+
+msgid "Style"
+msgstr "Tyyli"
+
+msgid "_Default"
+msgstr "_Oletus"
+
+msgid "Da_rk"
+msgstr "_Tumma"
+
+msgid "Background"
+msgstr "Taustakuva"
+
+msgid "_Add Picture…"
+msgstr "_Lisää kuva…"
+
+msgid "Select Picture"
+msgstr "Valitse kuva"
+
+msgid "Remove Background"
+msgstr "Poista taustakuva"
+
+msgid "Background removed"
+msgstr "Taustakuva poistettu"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d taustakuva poistettu"
+msgstr[1] "%d taustakuvaa poistettu"
+
+msgid "_Undo"
+msgstr "_Kumoa"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

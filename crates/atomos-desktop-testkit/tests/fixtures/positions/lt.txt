@@ -1,0 +1,2085 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `lt`:
+# 2080 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%A, %Y m. %B %d
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%Y %B %-d
+360,980	%Y %B %d, %R
+360,980	%Y %B %d, %l:%M %p
+360,800	%Y %b %d
+360	%a %R
+360	%a %R:%S
+360	%a %b %-e_%R
+360	%a %b %-e_%R:%S
+360	%a %b %-e_%l:%M %p
+360	%a %b %-e_%l:%M:%S %p
+360,800	%a %k∶%M
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360,1024	%b %-e_%R
+360	%b %-e_%R:%S
+360	%b %-e_%l:%M %p
+360	%b %-e_%l:%M:%S %p
+360,800	%b %d %k∶%M
+360,1050	%b %e
+360	%d
+360,980	%d %%
+360,800	%d dpi
+360,890	%d failai perkelti į šiukšlinę
+360,890	%d failas perkeltas į šiukšlinę
+360,890	%d failų perkelta į šiukšlinę
+360,980	%d fonai pašalinti
+360,980	%d fonas pašalintas
+360,980	%d fonų pašalinta
+360,800	%d tašk./col. (didelė raiška)
+360,800	%d tašk./col. (juodraštis)
+360,800	%d tašk./col. (numatytoji)
+360	%d-bito
+360	%d-bitų
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Tekstų redaktorius
+360	%s (Administratorius)
+360,800	%s (PID %u)
+360	%s (naujas)
+360,1050	%s / %s
+360,870	%s diena
+360,870	%s dienos
+360,870	%s dienų
+360,870	%s minutė
+360,870	%s minutės
+360,870	%s minučių
+360,870	%s valanda
+360,870	%s valandos
+360,870	%s valandų
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: Užmigdyta iki %s
+360	%u iš %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,870	1 h
+360,870	1 m
+360,870	1 minutė
+360,870	10 minučių
+360,800	10s
+360,870	15 m
+360,870	15 minučių
+360	16-bitų
+360,870	2 m
+360,870	20 minučių
+360,870	3 m
+360,870	30 m
+360,870	30 minučių
+360	32-bitų
+360,800	3s
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minutės
+360	64-bitų
+360	8-bitų
+360,720	<b>Nepavyko paleisti</b> – %s
+360,720	<b>Tik skaitymui</b> – komanda baigėsi
+360,720	<b>Tik skaitymui</b> – komanda baigėsi su kodu %i
+360	=
+360,870	A
+360,960	APLANKAS
+360,960	ARCHYVAS
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	A_pie Tekstų redaktorių
+360	A_utomatinė įtrauka
+360	Administratorius
+360,800	Ak_tyvūs procesai
+360	Akmenys
+360	Akrai
+360,980	Akumuliatorius
+360	Algimantas Markevičius\nAurimas Černius\nRimas Kudelis\nŽygimantas Beručka\nJustina Klingaitė\nGintautas Miliauskas\nTomas Kuliavas\nGediminas Paulauskas
+360	Amžiai
+360	Ankstesnis mėnuo
+360	Ankstesnis rezultatas
+360,720	Ankstesnė atitiktis
+360,720	Ankstesnė kortelė
+360	Antkainis
+360,870	Antradieniais
+360,980	Aparatinės įrangos informacija bei programinės įrangos versijos
+360	Apatinio indekso veiksena [Alt]
+360	Apatinis sveikasis (⌊⌋)
+360	Apatinis sveikasis [Alt+[]]
+360	Apatinis sveikasis apibrėžtas tik realiems skaičiams
+360	Apačia
+360	Apibrėžti kintamieji
+360	Apibrėžtos funkcijos
+360,980	Apie
+360,1050	Apie orus
+360,800	Apkirpti pažymėtą puslapį
+360,960	Aplankai
+360,890	Aplankai bus rodomi šiuo rodiniu. Galimos reikšmės: „list-view“ ir „icon-view“.
+360,890	Aplankai, kurių pavadinimai prasideda „.“, yra slepiami
+360,800,960	Aplankas
+360,890	Aplankas negali vadintis „.“ arba „..“
+360,960	Aplankas pavadinimu „%s“ jau yra.\n\n%s
+360,890	Aplankas tuo pačiu vardu jau yra
+360,890	Aplankas yra tuščias
+360,890	Aplanko pavadinimas yra per ilgas
+360,890	Aplankų pavadinimuose negali būti „/“
+360,800	Aptiktas kodas
+360	Aptikti failo nuostatas
+360,980	Aptikti keliai: našumo veiksena laikinai išjungta. Perkelkite įrenginį ant stabilaus paviršiaus, jei norite atstatyti.
+360	Aptikti neleistini simboliai
+360	Apvalinimas
+360	Apvalinimas apibrėžtas tik realiesiems skaičiams
+360	Apvalinti
+360	Apvalinti [[]]
+360	Apversti [Vald+I]
+360,800	Apversti lyginius puslapius aukštyn kojomis
+360,800	Apversti nelyginius puslapius aukštyn kojomis
+360	Apžvalga
+360,800	Ar groti fotoaparato garsą fotografuojant
+360,800	Ar informacija apie visas failų sistemas turėtų būti rodoma (įskaitant tokių tipų kaip „autofs“ ir „procfs“). Tai naudinga norint gauti šiuo metu prijungtų failų sistemų sąrašą.
+360	Ar kiekvienai eilutei turėtų būti rodomas numeris.
+360,870	Ar langas išdidintas.
+360,1050	Ar langas yra išdidintas.
+360,890	Ar naršymo langas turi būti numatytai išdidintas.
+360,890	Ar naršymo langas turėtų būti išdidintas
+360	Ar paraštės linija turi būti rodoma redaktoriaus dešinėje.
+360	Ar redaktorius turėtų įterpti daugelį tarpų vietoje tabuliacijos.
+360,960	Ar rikiuoti didėjimo, ar mažėjimo tvarka. Galimo reikšmės: ascending, descending.
+360,800	Ar rodyti komponavimo gaires naudojant kamerą
+360,960	Ar rodyti šoninę juostą.
+360	Ar tekstas turi būti laužomas.
+360,890	Ar tikrai norite atverti visus failus?
+360	Ar turėtų būti naudojamas sistemos numatytasis lygiaplotis šriftas.
+360,800	Ar turėtų būti rodoma informacija apie visas failų sistemas
+360,800	Ar įrašyti garsą filmuojant
+360,800	Ar įrašyti paveikslėlius kaip png, ar jpeg
+360,960	Archyvas
+360,960	Archyvas nerastas.
+360,960	Archyvo tipas nepalaikomas.
+360,960	Archyvų tvarkymo programa
+360	Argumentas negali būti nulis
+360	Arkkosinusas
+360	Arkkosinusas neapibrėžtas reikšmėms už intervalo [-1, 1]
+360	Arksinusas
+360	Arksinusas neapibrėžtas reikšmėms už intervalo [-1, 1]
+360	Arktangentas
+360	Arktangento funkcija neapibrėžta reikšmėms i ir -i
+360	Astronominiai vienetai
+360	At_kurti seansą
+360,800	At_mesti pakeitimus
+360,890	Atgal
+360,870	Atidėti
+360	Atimti [-]
+360	Atitikti tik _visą žodį
+360	Atitolinti
+360	Atkurti anksčiau užvertą kortelę
+360	Atlikti aritmetinius, mokslinius ar finansinius skaičiavimus
+360,800	Atminties sritys
+360,800	Atmintis
+360,800	Atmintis ir mainų sritis
+360,1050	Atnaujinta prieš %d dienas.
+360,1050	Atnaujinta prieš %d dieną.
+360,1050	Atnaujinta prieš %d dienų.
+360,1050	Atnaujinta prieš %d minutes.
+360,1050	Atnaujinta prieš %d minutę.
+360,1050	Atnaujinta prieš %d minučių.
+360,1050	Atnaujinta prieš %d mėnesius.
+360,1050	Atnaujinta prieš %d mėnesių.
+360,1050	Atnaujinta prieš %d mėnesį.
+360,1050	Atnaujinta prieš %d savaites.
+360,1050	Atnaujinta prieš %d savaitę.
+360,1050	Atnaujinta prieš %d savaičių.
+360,1050	Atnaujinta prieš %d valandas.
+360,1050	Atnaujinta prieš %d valandą.
+360,1050	Atnaujinta prieš %d valandų.
+360,800,960,1050	Atnaujinti
+360,890	Atnaujinti rodinį
+360,800	Atnaujinti įrenginių sąrašą
+360	Atominiai ir branduoliniai
+360	Atomo masės vienetas
+360,870	Atsargūs žingsniai
+360	Atsijungti…
+360,1024	Atsiprašome, tai nesuveikė. Bandykite dar kartą.
+360,890	Atsisakyta
+360,800,890,980,1024	Atsisakyti
+360,980	Atsisakyti paieškos
+360,720,780,800,870,1050	Atspausdinti versijos informaciją ir išeiti
+360,870	Atstatyti
+360,720	Atstatyti dydį
+360	Atstatyti mastelį
+360	Atstatyti seansą
+360,960	Atverkite archyvą arba sukurkite naują.
+360,890,960	Atverti
+360,960	Atverti _su
+360,960	Atverti archyvą
+360,890	Atverti asmeninį aplanką
+360	Atverti dokumentai turi neįrašytų pakeitimų. Neįrašyti pakeitimai bus negrįžtamai prarasti.
+360	Atverti dokumento savybes
+360	Atverti dokumentą
+360,960	Atverti elemento _vietą
+360,800	Atverti failai
+360	Atverti failų valdyklę
+360,890	Atverti ir tvarkyti failus
+360	Atverti kaip _Administrator
+360,890	Atverti kontekstinį meniu
+360,890	Atverti kortelę
+360,780,800,870	Atverti meniu
+360,890	Atverti naujame _lange
+360,890	Atverti naujame lange
+360,890	Atverti naujoje _kortelėje
+360,890	Atverti naujoje kortelėje
+360	Atverti naują dokumentą
+360	Atverti naują langą
+360,800	Atverti nuostatas
+360	Atverti pateiktus failus naujame lange
+360,800	Atverti saitą
+360,720	Atverti terminale
+360,890	Atverti šiukšlinę
+360,960	Atverti, keisti ar sukurti suspaustus archyvų failus
+360,890	Atvirkštine rikiavimo tvarka naujuose languose
+360	Atvirkštinio perpildymo klaida
+360,800	Atvirkščiai
+360,980	Atša_ukti
+360,780,890	Atšaukti
+360,890	Atšaukti %d elemento perkėlimą
+360,890	Atšaukti %d elementų perkėlimą
+360	Atšaukti ankstesnę komandą
+360	Atšaukti ir pakartoti
+360,780	Audio kanalas
+360	Auksinė proporcija
+360,800	Aukštas
+360,960	Aukštyn
+360,800	Aurimas Fišeras https://launchpad.net/~aurimas-gmail\nJohnsonas https://launchpad.net/~uran54\nLaunchpad Translations Administrators https://launchpad.net/~rosetta\nMantas Kriaučiūnas https://launchpad.net/~mantas\nMoo https://launchpad.net/~mooo\nRytis Usalis https://launchpad.net/~rytis-usalis\nVincas Dargis https://launchpad.net/~talkless\nromasg https://launchpad.net/~romasg\nAurimas Černius <aurimas.cernius@mailo.com>
+360,720	Aurimas Černius
+360,980	Aurimas Černius <aurimas.cernius@mailo.com>
+360	Automatinio įrašymo delsa
+360,800	Automatinis
+360,980	Automatinė _data ir laikas
+360,1050	Automatinė vieta
+360	Automatinė įtrauka
+360	Automatiškai įtraukti naujas eilutes nukopijuojant ankstesnės eilutės įtrauką.
+360	Avogadro skaičius
+360	Aštuonetainis
+360	BITŲ NEARBA
+360,980	Ba_lansuotas
+360,800	Baigti %d pasirinktus procesus?
+360,800	Baigti %d pasirinktą procesą?
+360,800	Baigti %d pasirinktų procesų?
+360,800	Baigti %s?
+360,800	Baigti proc_esą
+360	Baitai
+360,980	Balansas
+360,960	Bandomas „%s“
+360,870	Bandykite kitą paiešką
+360	Barai
+360	Baras,baras,bar
+360,980	Baterijos lygis
+360,980	Belaidis
+360,800,870,960	Bendra
+360	Bendras grynasis pelnas
+360,800	Bendroji atmintis
+360,800	Bendroji nešvari
+360,800	Bendroji švari
+360	Bgp
+360	Bitai
+360	Bitų ARBA
+360	Bitų ARBA apibrėžtas tik neneigiamiems sveikiems skaičiams
+360	Bitų IR
+360	Bitų IR apibrėžtas tik neneigiamiems sveikiems skaičiams
+360	Bitų NE
+360	Bitų NE apibrėžtas tik neneigiamiems sveikiems skaičiams
+360	Bitų NE-ARBA apibrėžta tik neneigiamiems sveikiems skaičiams
+360	Bitų NEIR
+360	Bitų NEIR apibrėžta tik neneigiamiems sveikiems skaičiams
+360	Bitų atvirkštinė griežta disjunkcija apibrėžta tik neneigiamiems sveikiems skaičiams
+360	Bitų griežta atvirkštinė disjunkcija
+360	Bitų griežta disjunkcija
+360	Bitų griežta disjunkcija apibrėžta tik neneigiamiems sveikiems skaičiams
+360	Blogai suformuota išraiška
+360,980	Bluetooth
+360,980	Bluetooth išjungtas
+360	Bolcmano konstanta
+360	Britų galonai
+360	Britų pintos
+360	Britų temperatūros vienetai
+360,870	Burbuliukai
+360,890	Bus atverta %d atskira kortelė.
+360,890	Bus atverta %d atskirų kortelių ir langų.
+360,890	Bus atverta %d atskirų kortelių.
+360,890	Bus atverta %d atskirų langų.
+360,890	Bus atvertas %d atskira kortelė ir langas.
+360,890	Bus atvertas %d atskiras langas.
+360,890	Bus atverti %d atskiri langai.
+360,890	Bus atverti %d atskiros kortelės ir langai.
+360,890	Bus atvertos %d atskiros kortelės.
+360	Buvo atkurti neįrašyti dokumento pakeitimai.
+360	Bv
+360,800	Būsena
+360,980	Būsena nežinoma
+360	Būsimoji vertė
+360,800	CPU
+360,800	CPU laikas
+360,800	CPU procentų „Solaris“ veiksena
+360,800	CPU spalvos
+360,800	CPU%d
+360	Celcijaus
+360	Centimetrų
+360,870	Chronometras
+360	Coliai gyvsidabrio
+360	Colis gyvsidabrio,Coliai gyvsidabrio,inHg
+360	Colių
+360,980	Da_ta ir laikas
+360,1050	Dabar
+360,870	Dabartinis laikrodžio skydelis.
+360,870	Dabartinė laiko juosta
+360	Dabartinė vertė
+360	Dalinti (/)
+360	Dalinti [/]
+360	Dalyba iš nulio neapibrėžta
+360	Dalyba su liekana
+360	Dalyba su liekana apibrėžta tik sveikiems skaičiams
+360	Darbalaukio paskelbimo taškai
+360,870	Darbo dienomis
+360,980	Data ir laikas
+360,800	Daugiau veiksmų
+360	Dauginti (*)
+360	Dauginti [*]
+360	Dažnis
+360	Dekados
+360	Delsa sekundėmis, kiek laukti prieš įrašant juodraštį.
+360,800	Delsa tarp puslapių milisekundėmis
+360,800	Detaliausias
+360,800	Detalės
+360	Dešimtainė
+360	Dešimtainė eksponentė
+360	Dešinės paraštės padėtis
+360,1024	Didelis kontrastas
+360,980	Didelis našumas ir energijos suvartojimas
+360,1024	Didelis tekstas
+360	Didžiausias bendras daliklis apibrėžtas tik sveikiems skaičiams
+360	Didžiausias bendras vardiklis
+360,980	Diena / _Naktis
+360	Dienos
+360,1050	Dieną
+360,800	Diskas
+360,800	Disko rašymas
+360,800	Disko skaitymas
+360,800	Diskų rodinio rikiavimo stulpelis
+360,800	Diskų rodinio stulpelių tvarka
+360	Dmn
+360	Dokumentai
+360	Dokumentas atkurtas
+360,800	Dokumentas įrašytas
+360,800	Dokumento pateikėjas yra tuščias
+360	Dokumento savybės
+360	Dokumento tipas
+360,800	Dokumento valdymas
+360,800	Dokumentų pakeitimas
+360,800	Dokumentų skeneris
+360	Dujų molio konstanta
+360	Dvejetainis logaritmas
+360	Dvejetainis papildymas
+360	Dvejetainė
+360	Dvejetainė eksponentė
+360,870	Dvi minutės
+360	Dviejų papildinys apibrėžtas tik teigiamiems sveikiems skaičiams
+360	Dvigubai mažėjančios vertės nusidėvėjimas
+360,890,960	Dydis
+360	Džaulis
+360	Džaulis,J,džaulis,džauliai
+360,870	Džiaugsmas
+360	Egzabaitai
+360	Egzabitai
+360	Egzbibaitai
+360	Egzbibitai
+360	Ei_lutės pabaiga
+360	Eil
+360	Eil %u, Stulp %u
+360	Eilutės
+360	Eilutės aukštis
+360	Eiti
+360,780	Eiti 10s pirmyn
+360,890	Eiti atgal
+360,890	Eiti aukštyn
+360,780,890	Eiti pirmyn
+360,890	Eiti į ankstesnę kortelę
+360	Eiti į eilutę
+360,890	Eiti į kitą kortelę
+360,890	Eiti į namų aplanką
+360,980	Ekranai
+360	Eksponentinis [^ arba **]
+360	Eksponentė yra per didelė
+360,780,800	Eksportuoti
+360,780	Eksportuoti įrašą
+360	Elektromagnetizmas
+360	Elektrono masė
+360	Elektronvoltai
+360	Elementarus krūvis
+360,720	Elgsena
+360	Endianiškumo keitimas galimas tik sveikiems skaičiams
+360,980	Energij_os taupymas
+360,980	Energija
+360,980	Energija;Miegoti;Pristabdyti;Užmigdyti;Akumuliatorius;šviesumas;Pritemdyti;Tuščias;Monitorius;DPMS;Laisva;
+360,980	Energijos taupymo veikseną įjungė „%s“.
+360	Ergs
+360,720,780,800,890,960,980,1050	Esmė
+360	Ev
+360,800	FD
+360,780	FLAC
+360,890	Failai
+360,960	Failai dedami į „%s“
+360,960	Failai išskleidžiami iš „%s“
+360,890	Failai su žvaigždute
+360,890	Failai, kurių pavadinimai prasideda „.“, yra slepiami
+360,960	Failas
+360,960	Failas jau yra aplanke „%s“.  Jo pakeitimas perrašys turinį.
+360,890	Failas negali vadintis „.“ arba „..“
+360	Failas pakeistas diske
+360,960	Failas pavadinimu „%s“ jau yra.\n\n%s
+360,800	Failas pavadinimu „%s“ jau yra.  Ar norite jį perrašyti?
+360,960	Failas pavadinimu „%s“ jau yra. Ar norite jį perrašyti?
+360,890	Failas tuo pačiu vardu jau yra
+360	Failas: %s
+360,800	Failo formatas, naudojamas paveikslėlių failų įrašymui
+360,800	Failo pavadinimas
+360,890	Failo pavadinimas yra per ilgas
+360,890	Failų pavadinimuose negali būti „/“
+360,800	Failų sistemos
+360,960	Failų skaičius
+360	Faktorialas [!]
+360	Faktorialas neapibrėžtas neigiamiems sveikiesiems skaičiams
+360	Faktorialas yra per didelis
+360	Farenheito
+360	Fatomas
+360,800	Filmavimas
+360,800	Filmavimo veiksena
+360,800	Filmuoti nuo {date}
+360	Finansinis
+360	Finansinis terminas
+360	Finansų veiksena palaiko keletą skaičiavimų, tolių kaip periodinė palūkanų norma, dabartinė ir ateities vertė, dvigubo mažėjimo ir tiesinį nusidėvėjimą bei daug kitų.
+360,960	Fokusuoti vietą
+360,980	Fonas
+360,980	Fonas pašalintas
+360,980	Fonas;Ekranas;Darbastalis;Darbalaukis;Stilius;Šviesus;Tamsus;Išvaizda;
+360,800	Fotografuokite ir filmuokite
+360,800	Fotografuokite ir filmuokite savo kompiuteriu, planšete ar telefonu.
+360,800	Fotografuoti
+360,800	Fotografuoti ar filmuoti
+360,800	Fotografuoti ar pradėti filmuoti
+360	Funkcijai „%s“ reikia %d argumento
+360	Funkcijai „%s“ reikia %d argumentų
+360	Funkcijai „%s“ reikia bent dviejų argumentų
+360	Funkcijai „%s“ reikia dviejų argumentų
+360	Funkcijai „%s“ reikia vieno argumento
+360	Funkcijai „%s“ trūksta argumentų
+360	Funkcijos pavadinimas
+360	Funkcijos pavadinimas gali susidėti tik iš skaitmenų, raidžių bei pabraukimų
+360	Funkcijos pavadinimas negali prasidėti skaitmeniu
+360,800	Galerija
+360,980	Galinga veiksena
+360	Galite dar palaukti ir duoti programai laiko arba galite priverstinai išjungti programą
+360,980	Garsas
+360,780	Garsas;Programa;Įrašyti;
+360	Garso išvestis
+360,980	Garso lygiai
+360,780	Garso įrašymas
+360,780	Garso įrašymas automatiškai apdoroja įrašymo procesą, tad nereikia rūpintis, kad netyčia neišmestumėt ankstesnio įrašo.
+360	Garso įvestis
+360,980	Garsumas
+360,800	Gaunama
+360,960	Gaunamas failų sąrašas
+360	Gibibaitai
+360	Gibibitai
+360	Gigabaitai
+360	Gigabitai
+360	Gigahercas
+360,870	Gitara
+360,960	Glaudinimo lygis
+360,960	Glaudinimo santykis
+360	Gradientai
+360	Gramai
+360	Gravitacija
+360	Gravitacinė konstanta
+360,890	Gražinti užvertą kortelę
+360,870	Greitai paleisti
+360	Greitis
+360,780	Groti
+360,780	Groti / pristabdyti / tęsti
+360,800	Groti fotografavimo garsą
+360	Grupuoti skaitmenis
+360	Grupė [()]
+360	Grynasis tekstas
+360	Grįžtamasis trynimas
+360,960	Grįžti
+360,780	Grįžti 10s atgal
+360,780	Grįžti atgal
+360	Grįžti į ankstesnį seansą, kai Tekstų redaktorius paleidžiamas
+360,980	Grįžti į ankstesnį skydelį
+360	Gyvenimo trukmė
+360	Hektarai
+360	Hektopaskaliai
+360	Hektopaskalis,hektopaskalis,hPa
+360	Hercai
+360	Hiperbolinis arkkosinusas
+360	Hiperbolinis arkkosinusas neapibrėžtas reikšmėms, mažesnėms arba lygioms vienetui
+360	Hiperbolinis arksinusas
+360	Hiperbolinis arktangentas
+360	Hiperbolinis arktangentas neapibrėžtas reikšmėms už intervalo [-1, 1]
+360	Hiperbolinis kosinusas
+360	Hiperbolinis sinusas
+360	Hiperbolinis tangentas
+360,800	ID
+360,800	ID, nusakantis paskutinę naudotą kamerą
+360,800	IPv4 tinklo ryšys
+360,800	IPv6 tinklo ryšys
+360,800	Ieškoma skenerių…
+360,890	Ieškoma…
+360,800,890,960	Ieškoti
+360,890	Ieškoti dabartiniame aplanke
+360	Ieškoti dokumente
+360	Ieškoti dokumentų
+360,980	Ieškoti eilutės
+360	Ieškoti ir pakeisti
+360	Ieškoti ir pakeisti dokumente
+360,1050	Ieškoti miesto
+360,1050	Ieškoti miesto arba rajono
+360,870	Ieškoti miestų
+360,980	Ieškoti nuostatų
+360,800	Ieškoti procesų ir naudotojų
+360	Ilgis
+360,800	Informacijos laukeliai
+360,800	Inodas
+360	Integruoti raktažodžiai
+360,800	Intervalas daugelio puslapių skenavimui
+360	Inversijos modifikatorius [Lyg2]
+360	Invertuoti (⁻¹)
+360,800	Iš viso
+360,800	Iš viso gauta
+360,800	Iš viso išsiųsta
+360,800	Iš viso nuskaityta
+360,800	Iš viso įrašyta
+360,960	Iš „%s“ šalinami failai
+360,800	Iš_eiti neįrašant
+360,980	Iš_nykimas
+360,800	Iš_tekliai
+360,890,960	Iš_trinti
+360,870	Iš_valyti
+360	Iš_valyti istoriją
+360	Iš_valyti viską
+360,890	Iš_valyti šiukšlinę
+360,980	Iš_vesties garsumas
+360,720,780,800,870,890,960,980,1050	Išeiti
+360,720	Išeiti iš _viso ekrano
+360,1024	Išjungimo meniu
+360,980	Išjungta
+360,1024	Išjungti
+360	Išjungti…
+360,890	Iški_rpti
+360,890	Iškirpti
+360	Iškirpti pažymėtą tekstą į iškarpinę
+360,960	Išlai_kyti katalogų struktūrą
+360	Išmesti „%s“ pakeitimus?
+360,890	Išmetama %'d failų
+360,890	Išmetamas %'d failas
+360,890	Išmetamas „%s“
+360,890	Išmetami %'d failai
+360,980	Išnykti
+360	Išplėstinis skaičiuotuvas palaiko daug veiksmų, tokių kaip logaritmai, faktorialai, trigonometrinės bei hiperbolinės funkcijos, dalyba su liekana, kompleksiniai skaičiai, atsitiktinių skaičių generavimas bei skaidymas pirminiais dauginamaisiais.
+360,800	Išsaugo dabar žiūrimą kortelę
+360	Išskaidyti [Ctrl+F]
+360	Išskaidyti dauginamaisiais
+360,960	Išskleidimas neatliktas
+360,960	Išskleidimas sėkmingai baigtas
+360,960	Išskleisti
+360,960	Išskleisti archyvus paklausus paskirties aplanko ir uždaryti programą
+360,960	Išskleisti archyvus į archyvų aplanką ir užverti programą
+360,960	Išskleisti archyvus į nurodytą aplanką ir uždaryti programą
+360,960	Išskleisti failus
+360,960	Išskleisti failus iš archyvo
+360	Išspręsti lygtį
+360,800	Ištekliai
+360,800	Išteklių grafikai parodo greitą apžvalgą, kas vysta jūsų kompiuteryje, pateikdami paskutinį tinklo, atminties ir procesoriaus naudojimą.
+360,780,870,960	Ištrinti
+360	Ištrinti dabartinę eilutę
+360	Ištrinti nuo žymeklio iki pastraipos pabaigos
+360	Ištrinti nuo žymeklio iki pastraipos pradžios
+360	Ištrinti nuo žymeklio iki žodžio pabaigos
+360	Ištrinti nuo žymeklio iki žodžio pradžios
+360,800	Ištrinti pasirinktą puslapį
+360,800	Ištrinti puslapį
+360,780	Ištrinti įrašą
+360,980	Išvaizda
+360,890	Išvaloma šiukšlinė
+360	Išvalyti ekraną
+360	Išvalyti ekraną [Escape]
+360	Išvalyti failo istoriją?
+360	Išvalyti istoriją
+360	Išvalyti lauką
+360,890	Išvalyti šiukšlinę?
+360,980	Išvardinti galimus skydelių pavadinimus ir išeiti
+360,780,800	Išvertė:\nAurimas Černius
+360,980	Išvesties įrenginys
+360,980	Išvestis
+360	JAV galonai
+360	JAV kvortos
+360	JAV pintos
+360,800	JPEG (suglaudintas)
+360	Jardas
+360,870	Jau turite žadintuvą šiam laikui
+360,1050	Jaučiama kaip %.0f°
+360,800	Jei TEIGIAMA, system-monitor rodys CPU grafiką kaip juostinę diagramą vietoj linijinės.
+360,800	Jei TEIGIAMA, system-monitor vietoj linijinės diagramos, CPU, atminties, tinklo bei disko diagramas rodys kaip glotnius grafikus.
+360,890	Jei reikšmė teigiama, elementai naujuose languose įprastai rikiuojami atvirkštine tvarka. Pvz., jei rikiuojama pagal pavadinimą, tai vietoj rikiavimo nuo „a“ iki „ž“ bus rikiuojama nuo „ž“ iki „a“; jei rikiuojama pagal dydį, vietoj didėjančios tvarkos bus naudojama mažėjanti.
+360	Jei įjungta, Tekstų redaktorius bandys aptikti failo nuostatas modeliams, redaktoriaus konfigūracijai ar kalbos nuostatoms.
+360	Jei įjungta, dabartinė eilutė bus paryškinta.
+360	Jei įjungta, šalia redaktoriaus bus rodomas failo žemėlapis.
+360,800	Jeigu TEIGIAMA, system-monitor veikia „Solaris veiksenoje“, kur užduoties CPU naudojimas yra padalintas iš viso CPU skaičiaus. Priešingu atveju programa veikia „Irix veiksenoje“.
+360,800	Jeigu neįrašysite, pakeitimai bus negrįžtamai prarasti.
+360	Jobibaitai
+360	Jobibitai
+360	Jotabaitai
+360	Jotabitai
+360	Judėjimai
+360,980	Jungiamasi
+360	Juodraštis
+360	Juodraštis: %s
+360	Juodraščio pakeitimai atkurti
+360	Jūrmylės
+360,720	Jūs įdėjote komandą, kuri vykdoma kaip administratoriaus
+360,980	Jūsų paskyra
+360,870	K
+360,720	KATALOGAS
+360	KJ,kilodžaulis,kilodžauliai
+360,720	KOMANDA
+360,980	Kabelis neįjungtas
+360	Kabeltovas
+360	Kai tekstų redaktorius paleidžiamas, atkurti ankstesnį seansą.
+360,960	Kaip rikiuoti failus
+360	Kalorijos
+360,870	Kambarys
+360,800	Kamera
+360,800	Kamera nerasta
+360,800	Kameros veiksena
+360	Kampų matavimo vienetai
+360	Kampų vienetai: %s
+360,870	Kartojama
+360,870	Kartoti
+360,1050	Kas _valandą
+360,1050	Kas_dien
+360,870	Kasdien
+360,1050	Kasdienė prognozė
+360,1050	Kasvalandinė prognozė
+360,800	Katalogas failams įrašyti. Jei nenustatyta, numatytoji reikšmė yra dokumentų katalogas.
+360	Katalogas, paskutinį kartą naudotas įrašymo dialoge.
+360,800	Katalogas, į kurį įrašyti failus
+360	Kaštai
+360	Keisti
+360	Keisti _koduotę
+360,980	Keisti garso garsumą, įvedimą ir įvykių garsus
+360,800	Keisti kamerą
+360,980	Keisti klaviatūros trumpinius bei nustatyti rašymo nuostatas, klaviatūrų išdėstymus bei įvesties šaltinius
+360	Keisti koduotę
+360	Keisti skaičiavimo sistemą
+360	Keisti vertimo vienetus
+360	Keisti ženklą
+360	Keisti žodžio dydį
+360	Keiti dokumento tipą
+360,960	Keitimo data
+360	Kelvino
+360,870	Keturiasdešimt penkios minutės
+360,870	Ketvirtadieniais
+360	Kibibaitai
+360	Kibibitai
+360	Kiek tarpų naudoti įtraukai arba -1 tab-width naudojimui.
+360	Kiek tarpų reprezentuoja tabuliacijos simbolis.
+360	Kilobaitai
+360	Kilobitai
+360	Kilodžauliai
+360	Kilogramai
+360	Kilohercai
+360	Kilokalorijos
+360	Kilometrai
+360	Kilometrai per valandą
+360	Kilopaskaliai
+360	Kilopaskalis,kilopaskalis,kPa
+360	Kilot koduotės keitimo klaida, todėl buvo naudojamas atsarginis simbolis.
+360	Kilovatvalandė
+360	Kintamieji ir konstantos
+360	Kintamojo pavadinimas gali susidėti tik iš skaitmenų, raidžių bei pabraukimų
+360	Kintamojo pavadinimas negali prasidėti skaitmeniu
+360	Kintamojo vardas
+360,720	Kita atitiktis
+360,720	Kita kortelė
+360	Kita programa pakeitė fialą.
+360,960	Kitas failas tuo pačiu pavadinimu jau yra vietoje „%s“.
+360	Kitas mėnuo
+360	Kitas rezultatas
+360	Kiti dokumentų tipai
+360,890	Klaida kopijuojant failą į %s.
+360,890	Klaida kopijuojant.
+360,890	Klaida kuriant aplanką vietoje %s.
+360,890	Klaida kuriant aplanką „%s“.
+360,890	Klaida perkeliant failus į šiukšlinę.
+360,890	Klaida perkeliant failą į %s.
+360,890	Klaida perkeliant.
+360,800	Klaida susisiekiant su skeneriu
+360,890	Klaida trinant.
+360	Klaida, pasikartojimų skaičius turi būti teigiamas
+360,870	Klasė
+360,980	Klaviatūros trumpiniai
+360,980	Klaviatūra
+360,720,780,800,870,960,1050	Klaviatūros trumpiniai
+360	Klaviatūros įvedimo laukas
+360	Klavišų susiejimai
+360	Klavišų susiejimai, naudojami Tekstų redaktoriuje.
+360	Kokiu formatu rodyti skaičius
+360,960	Koks kriterijus turi būti naudojamas failų rikiavimui. Galimo reikšmės: name, size, type, time, path.
+360,800	Kokybė
+360,800	Kokybės reikšmė JPEG glaudinimui
+360,800	Kokybės reikšmė, naudojama JPEG glaudinimui.
+360,800	Komandų eilutė
+360	Kombinacija
+360	Kombinacija apibrėžta tik natūraliems skaičiams
+360	Kombinacija neapibrėžta jei n yra mažiau už r
+360	Kompleksinis
+360	Kompleksinis argumentas
+360	Kompleksinių skaičių faktorialas nepalaikomas
+360	Kompleksinė konjunkcija
+360,980	Kon_figūracija
+360,720	Konsolė
+360	Konstantos
+360	Konversija
+360	Konvertuoti į
+360,890	Kopijuojama %'d failų į „%s“
+360,890	Kopijuojama „%s“ į „%s“.
+360,890	Kopijuojamas %'d failas į „%s“
+360,890	Kopijuojami %'d failai į „%s“
+360,720,890	Kopijuoti
+360,890	Kopijuoti %zu
+360,720	Kopijuoti _saito adresą
+360	Kopijuoti ir įdėti
+360	Kopijuoti pažymėtą tekstą į iškarpinę
+360	Kopijuoti viską į iškarpinę
+360,800	Kopijuoti į iškarpinę
+360,720	Kortelė %i
+360,980	Kortelė;Mikrofonas;Garsumas;Silpnėjimas;Balansas;Bluetooth;Ausinės;Garsas;Išvestis;Įvestis;
+360,720	Kortelės
+360	Kosinusas
+360	Kubiniai metrai
+360,960	Kuriamas „%s“
+360,960	Kurti ir modifikuoti archyvą
+360	Kvadratas [Ctrl+2]
+360	Kvadratiniai centimetrai
+360	Kvadratiniai kilometrai
+360	Kvadratiniai metrai
+360	Kvadratiniai milimetrai
+360	Kvadratinė pėda
+360	Kvadratinė šaknis (√)
+360	Kvadratinė šaknis [Ctrl+R]
+360	Kvadratinės mylios
+360	Kvadratų suma
+360	Ką tik
+360,1050	Ką tik atnaujinta.
+360,800	Labai aukštas
+360,800	Labai žemas
+360,980	Laidinis
+360,870	Laikas
+360,800	Laikas milisekundėmis tarp grafikų atnaujinimų
+360,800	Laikas milisekundėmis tarp procesų rodinio atnaujinimų
+360,800	Laikas milisekundėmis tarp įrenginių sąrašo atnaujinimų
+360,870	Laikas!
+360,800	Laikinai pristabdyti %s?
+360,800,870	Laikmatis
+360,870	Laikmačio skaičiavimas baigėsi
+360,800	Laikmačio trukmė sekundėmis fotografuojant
+360,980	Laiko _formatas
+360,980	Laiko ju_osta
+360,980	Laiko juosta ir laikrodžio nuostatos
+360,800	Laiko tarpas duomenų taškams išteklių grafikuose
+360,980	Laikrodis;Laiko juosta;Vietovė;
+360,870	Laikrodžiai
+360,870	Laikrodžis
+360	Laipsniai
+360	Laipsniai (L°M′S″)
+360	Laipsniai (dešimtainiai)
+360	Laipsniai (°)
+360	Laipsniai, minutės, sekundės
+360,800	Laisva
+360	Langai
+360,890	Langai ir kortelės
+360,720	Langas
+360,870,1050	Langas išdidintas
+360,800	Laukimo kanalas
+360	Laukti
+360,870	Laužas
+360	Laužyti eilutes
+360,800	Leiskite naudoti kamerą Nustatymuose
+360	Likvidacinė vertė
+360	Litrai
+360	Logaritmas
+360	MJ,megadžaulis,megadžauliai
+360,780	MP3
+360	MPFR bibliotekos naudojamas vidinis tikslumas
+360	Mac OS klasikinės (CR)
+360,800	Mainų sritis
+360	Maksimali reikšmė
+360	Maksimali reikšmė apibrėžta tik realiesiems skaičiams
+360,890	Maksimalus paveikslėlio dydis miniatiūrų kūrimui
+360,870	Malonumas
+360	Mastelis
+360	Masė
+360	Matematika
+360,870	Matuoti praėjusį laiką tiksliu chronometru
+360,800	Matyti ir tvarkyti sistemos išteklius
+360	Mazgai
+360,1050	Maža programa, kuri jums leidžia stebėti orų sąlygas jūsų mieste arba bet kur pasaulyje.
+360	Maždaug prieš %u metus
+360	Maždaug prieš %u metų
+360	Maždaug prieš metus
+360	Mažiausias kartotinis
+360	Mažiausias kartotinis apibrėžtas tik sveikiems skaičiams
+360,800	Mažiausio dydžio
+360	Mebibaitai
+360	Mebibitai
+360	Mediana
+360	Mediana apibrėžta tik realiesiems skaičiams
+360	Megabaitai
+360	Megabitai
+360	Megadžauliai
+360	Megahercai
+360	Menamoji dalis
+360	Metai
+360	Metrai
+360	Metrai per sekundę
+360	Metriniai puodeliai
+360,800	Miega
+360	Mikrofonas
+360	Mikrogramai
+360	Mikrolitrai
+360	Mikrometrai
+360	Mikrosekundės
+360	Miligramai
+360	Mililitrai
+360	Milimetrai
+360	Milimetrai gyvsidabrio
+360	Milimetras gyvsidabrio,milimetrai gyvsidabrio,mmHg
+360	Milisekundės
+360	Minimali reikšmė
+360	Minimali reikšmė apibrėžta tik realiesiems skaičiams
+360	Minutė
+360,870	Minutės
+360,870	Mistika
+360	Modulio eksponentė
+360	Modulio eksponentė yra per didelė
+360	Modulis
+360	Modulis [||]
+360,870	Mokyklos skambutis
+360	Mokėjimo periodas
+360,800	Monitorius;Sistema;Procesas;CPU;Atmintis;Tinklas;Retrospektyva;Naudojimas;Našumas;Užduotis;Tvarkytuvė;Veikla;
+360,780	Mono
+360	Msn
+360	Mylios
+360	Mylios per valandą
+360	Mėginio nuokrypis
+360	Mėginio standartinis nuokrypis
+360	Mėnesiai
+360	N-oji šaknis
+360,960	N_aujas failo pavadinimas:
+360,980	Na_udotojai
+360,1050	Naktį
+360,890	Namai
+360,960	Namų aplankas
+360	Nanometrai
+360	Nanosekundės
+360,890	Naršymas
+360	Naršyti dokumentus
+360	Natūralioji eksponentė
+360	Natūrinis logaritmas
+360,800	Naudojama
+360,800	Naudojimas
+360,960	Naudokite kitą pavadinimą.
+360,780	Naudokite mygtuką <b>Įrašyti</b> garso įrašams padaryti
+360,960	Naudokite „all-files“ visiems archyvo failams rodyti viename sąraše, naudokite „as-folder“ archyvo naršymui kaip po aplanką.
+360,720	Naudoti _sistemos numatytąjį
+360,960	Naudoti pranešimų sistemą pranešti apie veiksmo užbaigimą
+360	Naudoti sisteminį šriftą
+360,980	Naudotojai
+360,800	Naudotojas
+360,1024	Naudotojo vardas
+360,890	Nauja _kortelė
+360	Nauja funkcija
+360,720,890	Nauja kortelė
+360,890	Naujas _langas
+360,890	Naujas a_plankas
+360,890	Naujas aplankas
+360,960	Naujas archyvas
+360	Naujas dokumentas
+360,870	Naujas laikmatis
+360,720,890	Naujas langas
+360,960	Naujas vardas tuščias, įveskite vardą.
+360,960	Naujas vardas yra toks pat kaip ir senas, įveskite kitą vardą.
+360,870	Naujas žadintuvas
+360,890	Naujo failo pavadinimas
+360,980	Našumo veiksena išjungta nes senka baterija. Ankstesnė veiksena bus atstatyta, kai baterija bus pakankamai įkrauta.
+360,980	Našumo veiksena laikinai išjungta
+360,980	Našumo veiksena laikinai išjungta dėl didelės temperatūros
+360,980	Našumo veikseną įjungė „%s“.
+360,890	Neapdorotos klaidos pranešimas: %s
+360	Neapibrėžta funkcija „%s“
+360	Neatkurti seanso paleidžiant
+360	Negalima naudoti apibrėžtų funkcijų ar operatorių pavadinimų
+360	Negalima naudoti apibrėžtų kintamųjų ar konstantų pavadinimų
+360	Negalima naudoti integruotų funkcijų ar operatorių pavadinimų
+360	Negalima naudoti integruotų kintamųjų ar konstantų pavadinimų
+360,720	Negalima naudoti ir --command, ir pozicinių parametrų
+360,890	Negalima nukopijuoti aplanko į jį patį.
+360,890	Negalima perkelti aplanko į jį patį.
+360,960	Negalima įdėti archyvo į jį patį.
+360,890	Negalima įdėti failų į neseniai naudotus
+360,890	Negalima įdėti failų į pažymėtus žvaigždute
+360,890	Negalima įdėti failų į šiukšlinę
+360,980	Negrojamas joks garsas
+360,890	Negrįžtamai ištrinti %'d pažymėtus elementus?
+360,890	Negrįžtamai ištrinti %'d pažymėtą elementą?
+360,890	Negrįžtamai ištrinti %'d pažymėtų elementų?
+360,890	Negrįžtamai ištrinti „%s“?
+360,890	Negrįžtamai ištrintų elementų negalima atstatyti iš šiukšlinės
+360,980	Nekraunamas
+360,980	Nepasiekiamas
+360,890	Nepavyko apdoroti šio tipo vietos.
+360,960	Nepavyko atlikti operacijos
+360,720	Nepavyko atverti aplanko
+360	Nepavyko atverti failo
+360,720	Nepavyko atverti saito
+360,960	Nepavyko atverti „%s“
+360,800	Nepavyko groti kameros srauto
+360,800	Nepavyko nufotografuoti
+360,890	Nepavyko nustatyti originalios „%s“ vietos\u{20}
+360,800	Nepavyko nutraukti %i: %s
+360,800	Nepavyko nutraukti proceso
+360	Nepavyko paleisti „%s“
+360,890	Nepavyko parodyti „%s“
+360,890	Nepavyko pasiekti „%s“
+360,960	Nepavyko pervadinti aplanko
+360,890	Nepavyko pervadinti elemento.
+360,960	Nepavyko pervadinti failo
+360,890	Nepavyko pervadinti „%s“ į „%s“: %s
+360,890	Nepavyko pervadinti „%s“, nes jį naudoja kitas procesas. Jei jis atvertas kita programa, užverkite prie pervadindami.
+360,800	Nepavyko pradėti skenavimo
+360,800	Nepavyko prisijungti prie skenerio
+360,890	Nepavyko rasti prašomo failo. Patikrinkite rašybą ir bandykite vėl.
+360,890	Nepavyko rasti „%s“. Patikrinkite rašybą ir bandykite vėl.
+360,960	Nepavyko sukurti archyvo
+360,960	Nepavyko sukurti paskirties aplanko: %s.
+360,800	Nepavyko užkoduoti puslapio %i
+360,960	Nepavyko įdėti failų į archyvą
+360,720	Nepavyko įdėti teksto
+360,960	Nepavyko įrašyti archyvo „%s“
+360	Nepavyko įrašyti dokumento
+360,800	Nepavyko įrašyti failo
+360,800	Nepavyko įrašyti vaizdo
+360,960	Neper_rašyti naujesnių failų
+360,960	Neperrašyti naujesnių failų
+360,800	Nepertraukiamas
+360	Nerasta atitikmenų
+360,870,890	Nerasta rezultatų
+360,890	Neseni
+360	Neseniai naudoti dokumentai
+360,890	Neseniai naudoti failai
+360	Netrukdyti
+360,960	Neturite leidimo sukurti archyvą šiame aplanke
+360,960	Neturite reikiamų teisių.
+360,890	Neturite teisių prieiti prašomos vietos.
+360,890	Neturite teisių, reikalingų pervadinti „%s“.
+360,980	Netvarkomas
+360,890	Neįdiegta programa „%s“ failams
+360	Neįrašytas dokumentas buvo atkurtas.
+360	Neįrašyti pakeitimai bus negrįžtamai prarasti.
+360	Nežinoma konversija
+360,980	Nežinomas
+360	Nežinomas kintamasis „%s“
+360	Nežinomas vienetas „%s“
+360,960	Nežymėti nieko
+360,980	Nėra Bluetooth adapterių
+360	Niblai
+360,890	Nuimta žvaigždutė nuo %d failo
+360,890	Nuimta žvaigždutė nuo %d failų
+360,800	Nukopijuotą į iškarpinę
+360	Nulinis laipsnis neapibrėžtas neigiamai eksponentei
+360	Nulio ir vieneto logaritmas neapibrėžtas
+360	Nulio logaritmas neapibrėžtas
+360	Nulis nuliniu laipsniu neapibrėžtas
+360,960	Numatytas pavadinimo stulpelio plotis failų sąraše.
+360,960	Numatytasis aplankas, naudojamas „--add“ ir „--extract“ komandų
+360,890	Numatytoji aplankų peržiūros programa
+360,800	Numatytoji atminties grafiko spalva
+360,800	Numatytoji disko rašymo grafiko spalva
+360,800	Numatytoji disko skaitymo grafiko spalva
+360,800	Numatytoji gaunamo tinklo srauto grafiko spalva
+360,800	Numatytoji mainų srities grafiko spalva
+360,800	Numatytoji perduodamo tinklo srauto grafiko spalva
+360,890	Numatytoji rikiavimo tvarka
+360,800	Nuostatos
+360,980	Nuostatos;Nustatymai;
+360,800	Nuotrauka iš {date}
+360	Nurodo, ar dideliems skaičiams skaitmenys yra grupuojami.
+360	Nurodo, ar turėtų būti rodomi nuliai pabaigoje po kablelio.
+360,800	Nurodo, kuriuos procesus rodyti.
+360	Nusidėvėjimas metų skaičiaus metodu
+360	Nusidėvėjimas metų skaičiaus skaitiniu metodu
+360,800	Nuskenuotas dokumentas
+360,980	Nustatymai
+360,980	Nustatymai yra pirminė sąsaja jūsų sistemos konfigūravimui.
+360,720	Nustatyti darbinį katalogą
+360,870	Nustatyti laikmatį
+360,1050	Nustatyti miestai orams rodyti
+360,870	Nustatyti pasaulio laikrodžiai
+360,720	Nustatyti pradinį lango pavadinimą
+360,870	Nustatyti žadintuvus
+360,870	Nutildymo trukmė
+360,980	Nutildyti
+360,800	Nutraukiant procesus rodyti perspėjimo dialogą
+360,800	Nėra
+360,960	Nėra atverto archyvo
+360	Nėra atšaukimo istorijos
+360,890	Nėra failų su žvaigždute
+360,980	Nėra išvesties įrenginių
+360	Nėra nesenų dokumentų
+360,890	Nėra nesenų failų
+360	Nėra sveikos reikšmės saugojimui
+360,1024	Nėra sąraše?
+360,980	Nėra įvesties įrenginių
+360,800	Objektas
+360,890	Oi! Atsitiko kažkas negero.
+360	Oilerio skaičius
+360,890	Operacinė sistema
+360,980	Operacinės sistemos kūrimas
+360,980	Operacinės sistemos pavadinimas
+360,780	Opus
+360,1050	Orai
+360,1050	Orai;Prognozė;
+360	P
+360,720	PAVADINIMAS
+360,800	PDF (kelių puslapių dokumentas)
+360,800	PNG (nenuostolingasis)
+360,960	P_akeisti visus
+360,870	P_leisti
+360,960	P_raleisti
+360,960	Pa_keisti
+360	Pa_ryškinti dabartinę eilutę
+360	Padidinti skaičių tiek žymekliu
+360,720	Padidinti tekstą
+360	Padėtis simboliais, kur turi būti rodoma dešinė paraštė.
+360,780	Pageidaujamas formatas
+360,1050	Pagrindinio lango aukštis.
+360,1050	Pagrindinio lango plotis.
+360	Pagrindinis
+360,720,800,870,890,960,980,1050	Pagrindinis meniu
+360,980	Paieška
+360	Paieškos koduotės
+360,800	Paieškos parametrai
+360,870	Paieškos rezultatai bus matomi čia
+360,890	Paka_rtoti
+360,890	Paka_rtoti %d elemento kopijos sukūrimą
+360,890	Paka_rtoti %d elemento nukopijavimą
+360,890	Paka_rtoti %d elemento perkėlimą
+360,890	Paka_rtoti %d elementų kopijų sukūrimą
+360,890	Paka_rtoti %d elementų nukopijavimą
+360,890	Paka_rtoti %d elementų perkėlimą
+360,890	Paka_rtoti aplanko sukūrimą
+360,890	Paka_rtoti dubliavimą
+360,890	Paka_rtoti kopijavimą
+360,890	Paka_rtoti perkėlimą
+360,890	Paka_rtoti perkėlimą į šiukšlinę
+360,890	Paka_rtoti pervadinimą
+360,890	Pakartoti
+360	Pakartoti ankstesnę komandą
+360,980	Pakeiskite fono paveikslėlį arba sąsajos spalvas
+360,890	Pakeistas
+360	Pakeisti
+360	Pakeisti _visur
+360,960	Pakeisti failą „%s“?
+360,800	Pakeisti puslapių tvarką
+360,780	Palaikomi garso formatai:
+360	Paleidimo sritis
+360,800	Paleista
+360,870	Paleisti
+360,1024	Paleisti iš naujo
+360	Paleisti naują teksto redaktoriaus vienetą (reiškia --ignore-session)
+360	Palikti viso ekrano veikseną
+360	Palyginimas (Kronekerio delta)
+360	Papildomos funkcijos
+360,870	Paprasta ir elegantiškai laikrodžių programa. Ji turi pasaulio laikrodžius, žadintuvus, chronometrą ir laikmačius.
+360	Paprastas
+360,720	Paprastas terminalo emulatorius GNOME darbalaukio naudotojams.
+360,800	Parametrai
+360	Parsekų
+360	Paryškinti dabartinę eilutę
+360	Paryškinti porinius skliaustus
+360	Paryškinti porinius skliaustus.
+360,870	Pasaulio laikrodžiai
+360,870	Pasaulio laikų laikrodžiai, taip pat žadintuvai, chronometras ir laikmatis
+360,1050	Pasaulio vaizdas
+360	Pasirinkite argumentų skaičių
+360,980	Pasirinkite garsiakalbį
+360,980	Pasirinkite paveikslėlį
+360,800	Pasirinkite „%s“ spalvą
+360	Pasirinktam šriftui naudojamas eilutės aukštis.
+360,800	Pasirinkti kamerą
+360,720	Pasirinktinis šri_ftas
+360	Pasirinktinis šriftas
+360	Pasirinktinis šriftas, naudojamas redaktoriuje.
+360,800	Pasiruošta skenavimui
+360	Paskaliai
+360	Paskalis,paskalis,Pa
+360,960	Paskirties aplankas „%s“ neegzistuoja.\n\nAr norite jį sukurti?
+360,980	Paskutinio atverto Nustatymų skydelio identifikatorius
+360	Paskutinio įrašymo katalogas
+360,890	Paskutinis _keitimas
+360,800	Paskutinės naudotos kameros ID
+360,800	Pasukti dešinėn (pagal laikrodžio rodyklę)
+360,800	Pasukti kairėn (prieš laikrodžio rodyklę)
+360,800	Pasukti puslapį dešinėn (pagal laikrodžio rodyklę)
+360,800	Pasukti puslapį kairėn (prieš laikrodžio rodyklę)
+360,800	Patikrinkite ar skeneris yra prijungtas ir įjungtas
+360	Patvirtinti tapatybę
+360,870	Paukštis
+360,800,870,890,960	Pavadinimas
+360,890	Pavadinimas „%s“ jau naudojamas šioje vietoje. Pasirinkite kitokį pavadinimą.
+360,890	Pavadinimas „%s“ netinkamas. Naudokite kitą pavadinimą.
+360,890	Pavadinimas „%s“ per ilgas. Naudokite kitą pavadinimą.
+360,960	Pavadinimas „%s“ yra netinkamas, nes jame yra bent vienas iš šių simbolių: %s, įveskite kitą vardą.
+360,960	Pavadinimo stulpelio plotis
+360,890	Paveikslėliams, didesniems už šį dydį, nebus kuriamos miniatiūros. Šio nustatymo tikslas yra išvengti didelių paveikslėlių miniatiūrų kūrimo, kas gali ilgai užtrukti ir naudoti daug atminties.
+360,800	Paveikslėlio formatas
+360,800	Paveikslėlio skenavimo raiška
+360,800	Paveikslėlio veiksena
+360	Pašalinti
+360,980	Pašalinti foną
+360,890	Pažymėti
+360,890	Pažymėti _viską
+360,890	Pažymėti viską
+360,890	Pe_rvadinti
+360,960	Pe_rvardinti
+360	Pebibaitai
+360	Pebibitai
+360,870	Penkiolika minučių
+360,870	Penkios minutės
+360,870	Penktadieniais
+360,800	Per_rašyti
+360,870	Pereiti prie ankstesnės skilties
+360,870	Pereiti prie chronometro skilties
+360,870	Pereiti prie kitos skilties
+360,870	Pereiti prie laikmačio skilties
+360,870	Pereiti prie pasaulio skilties
+360,870	Pereiti prie žadintuvų skilties
+360	Pereiti į ankstesnės pastraipos pradžią
+360	Pereiti į dokumento pabaigą
+360	Pereiti į dokumento pradžią
+360	Pereiti į kitos pastraipos pabaigą
+360,720	Pereiti į kortelę 1-9
+360,720	Pereiti į kortelę 10
+360	Peri
+360	Periodas
+360	Periodinis mokėjimas
+360	Periodinė palūkanų norma
+360	Periodų kiekis
+360	Perjungti perrašymą
+360	Perjungti teksto laužymą
+360	Perjungti įterpimo žymeklio matomumą
+360,890	Perke_lti į šiukšlinę
+360,890	Perkeliama %'d failų į „%s“
+360,890	Perkeliama „%s“ į „%s“.
+360,890	Perkeliamas %'d failas į „%s“
+360,890	Perkeliami %'d failai į „%s“
+360	Perkelti dabartinę arba pažymėtas eilutes aukštyn
+360	Perkelti dabartinę arba pažymėtas eilutes žemyn
+360	Perkelti dokumentą į naują langą
+360,720,890	Perkelti kortelę dešinėn
+360,720,890	Perkelti kortelę kairėn
+360	Perkelti po kitos kortelės
+360	Perkelti prieš ankstesnę kortelę
+360,800	Perkelti puslapį dešinėn
+360,800	Perkelti puslapį kairėn
+360	Perkelti į ankstesnę kortelę
+360	Perkelti į kitą kortelę
+360,890	Perkelti į šiukšlinę
+360,960	Perkurti aplankus iš archyvo
+360,1024	Perleisti
+360	Perleisti…
+360	Permutacija
+360	Permutacija apibrėžtas tik natūraliems skaičiams
+360	Permutacija neapibrėžta jei n yra mažiau r
+360	Permutacija yra per didelė
+360	Perpildymas. Mėginkite didesnį žodžio ilgį
+360	Perpildymo klaida
+360,800	Perspėti prieš užbaigiant arba _priverstinai nutraukiant procesus
+360,890	Pervadi_nti
+360,960	Pervadinami „%s“ failai
+360,780,890,960	Pervadinti
+360,890	Pervadinti aplanką
+360,890	Pervadinti failą
+360,960	Pervadinti failą ar aplanką archyve
+360,870	Perėjos skambutis
+360,960	Peržiūrėti _visus failus
+360	Petabaitai
+360	Petabitai
+360	Pi
+360	Pi (π)
+360	Pi [Vald+P]
+360,800	Piešti diagramas kaip _glotnius grafikus
+360	Piešti redaktoriuje įvairius tarpų tipus.
+360	Piešti tarpus
+360,980	Pilnai įkrautas
+360,870	Ping ping
+360,870	Pirmadieniais
+360,890,960	Pirmyn
+360	Planko konstanta
+360	Plotas
+360,960	Plėtinys
+360	Pmk
+360,870	Pn
+360,870	Po %s valandos
+360,870	Po %s valandų
+360,800	Podėlis %s
+360,800	Popieriaus aukštis dešimtosiomis milimetro dalimis
+360,800	Popieriaus aukštis dešimtosiomis milimetro dalimis (arba 0 automatiniam popieriaus aptikimui).
+360,800	Popieriaus plotis dešimtosiomis milimetro dalimis
+360,800	Popieriaus plotis dešimtosiomis milimetro dalimis (arba 0 automatiniam popieriaus aptikimui).
+360	Populiacijos nuokrypis
+360	Populiacijos standartinis nuokrypis
+360	Poslinkis į dešinę [>>]
+360	Poslinkis į dešinę be ženklo [>>>]
+360	Poslinkis į kairę [<<]
+360	Postūmis galimas tik sveikiems skaičiams
+360,870	Pr
+360,960	Pradinis dydis
+360,800	Pradėti filmuoti
+360	Pradėti lygtimi
+360,800	Pradėti naują dokumentą
+360,1050	Pradžiai, pasirinkite vietą.
+360,780	Praeitais metais
+360,780	Praeitą mėnesį
+360,780	Praeitą savaitę
+360,980	Pri_dėti paveikslėlį…
+360	Priartinti
+360,960	Pridėti
+360	Pridėti [+]
+360,960	Pridėti failus į archyvą paklausus archyvo vardo ir uždaryti programą
+360,960	Pridėti failų į archyvą
+360,870	Pridėti p_asaulio laikrodį
+360,870	Pridėti pasaulio laikrodį
+360,780	Pridėti įrašus
+360,870	Pridėti ž_adintuvą
+360,870	Pridėti žadintuvą
+360	Prie valandą
+360,800	Prieinama
+360,780	Prieinami kanalai
+360,780	Prieš %d dienas
+360,780	Prieš %d dieną
+360,780	Prieš %d dienų
+360,780	Prieš %d metus
+360,780	Prieš %d metų
+360,780	Prieš %d mėnesius
+360,780	Prieš %d mėnesių
+360,780	Prieš %d mėnesį
+360,780	Prieš %d savaites
+360,780	Prieš %d savaitę
+360,780	Prieš %d savaičių
+360,870	Prieš %s valandas
+360,870	Prieš %s valandą
+360,870	Prieš %s valandų
+360,800	Prijungti kameros įrenginį
+360,800	Priklausomybes
+360,800	Prioritetas
+360,980	Prisijungimas;Pavadinimas;Piršto atspaudas;Atvaizdas;Logo;Veidas;Slaptažodis;Tėvų kontrolė;Ribojimai;Naudojimas;Vaikas;Vaikai;
+360,1024	Prisijungimo langas
+360,980	Prisijungta
+360,980	Prisijungti nepavyko
+360,780,870	Pristabdyti
+360,870	Pristabdyti viską
+360,780	Pristabdyti įrašymą
+360	Pritaikyti nuostatas naudojant modelius, redaktoriaus nuostatas ar numatytąsias nuostatas
+360,800	Privačioji nešvari
+360,800	Privačioji švari
+360	Priverstinai išjungti
+360,800	Priverstinai nutraukti %s?
+360,800	Priverstinai pristabdyti %d pasirinktus procesus?
+360,800	Priverstinai pristabdyti %d pasirinktą procesą?
+360,800	Priverstinai pristabdyti %d pasirinktų procesų?
+360,800	Priverstinai stabdyti %d pasirinktus procesus?
+360,800	Priverstinai stabdyti %d pasirinktą procesą?
+360,800	Priverstinai stabdyti %d pasirinktų procesų?
+360,800	Priverstinis procesų stabdymas gali sukelti duomenų praradimus, lūžimus bei sistemos klaidas
+360	Proc
+360	Procentai [%]
+360,800	Procesai
+360,800	Proceso ID
+360,800	Procesų rodinio rikiavimo stulpelis
+360,800	Procesų rodinio rikiavimo tvarka
+360,800	Procesų rodinio stulpelių tvarka
+360,800	Procesų stabdymas (pauzė) gali sukelti duomenų praradimus, lūžimus bei sistemos klaidas
+360,720	Procesų sąrašas
+360,800	Procesų užbaigimas gali sukelti duomenų praradimus, lūžimus bei sistemos klaidas
+360,720	Programa
+360	Programavimo
+360	Programavimo veiksena
+360	Programavimo veiksena palaiko konvertavimą tarp pagrindinių skaičiavimo sistemų (dvejetainės, aštuonetainės, dešimtainės ir šešioliktainės), veiksmus su bitais, dvejetų papildinius, simbolių kodų konvertavimą ir kt.
+360,980	Programinės įrangos informaciją
+360	Protono masė
+360,800	Puslapio pusė, kurią skenuoti.
+360	Puslapis %N iš %Q
+360,870	Pypt-pypt
+360	Pėda
+360	Pėdos per sekundę
+360	Pėdų-svarai
+360,800	QR kodo skenavimo veiksena
+360	Radianai
+360,800	Raiška taškais colyje skenuojant paveikslėlius.
+360,800	Raiška taškais colyje skenuojant tekstą.
+360	Rankino
+360,720,960	Rasti
+360	Rasti dokumentą pagal pavadinimą
+360	Rasti ir pakeisti
+360,720	Rasti tekstą
+360,720	Rasti terminale
+360,870	Ratas %i
+360,800	Rašoma
+360,800	Rašoma atmintis
+360	Rašykite, ko ieškote
+360	Re_guliarios išraiškos
+360	Realioji dalis
+360	Redagavimas
+360	Redaguoti tekstinius failus
+360,870	Redaguoti žadintuvą
+360	Reikia patvirtinti tapatybę
+360	Reikšmė
+360,800	Rezidentinė atmintis
+360	Rezultatas
+360	Rezultatas yra per ilgas rodymui fiksuotu formatu. Bandykite kitus rezultato formatus
+360	Rezultato formatas
+360,960	Rikiavimo tipas
+360,890	Rikiuoti
+360,800	Rodiniai
+360,890	Rodinys
+360,800	Rodo šiuo metu paleistus procesus ir sistemos būseną
+360,980	Rodomas skydelis
+360,870	Rodomų pasaulio laikrodžių sąrašas.
+360,890	Rodymo parinktys
+360,960	Rodyti
+360,800	Rodyti CPU grafiką kaip juostinę diagramą
+360,800	Rodyti CPU, atminties, tinklo bei disko diagramas kaip glotnius grafikus naudojantį Bezjė kreives
+360	Rodyti _apžvalgos žemėlapį
+360	Rodyti _dešinę paraštę
+360,720	Rodyti _failuose
+360,800	Rodyti _suminį tinklo srautą bitais
+360,800	Rodyti _visas failų sistemas
+360,960	Rodyti aplankų medį šoniniame skydelyje
+360	Rodyti apžvalgos žemėlapį
+360,960	Rodyti archyvo savybes
+360,960	Rodyti archyvo turinį kaip aplankų struktūrą
+360,960	Rodyti archyvo turinį kaip failų sąrašą
+360,800	Rodyti atmintį ir mainų sritį su priešdėliais
+360,800	Rodyti atmintį logaritmine skale
+360,800	Rodyti atmintį su priešdėliais
+360,980	Rodyti baterijos būseną ir keisti energijos taupymo nustatymus
+360	Rodyti dešinę paraštę
+360,960	Rodyti dydį
+360,960	Rodyti dydžio stulpelį pagrindiniame lange.
+360	Rodyti ei_lučių numerius
+360	Rodyti eilučių numerius
+360,800	Rodyti failų sistemas
+360,800	Rodyti failų sistemų kortelę
+360,980	Rodyti informaciją apie sistemą
+360	Rodyti ir redaguoti tekstinius failus
+360,800	Rodyti išteklius
+360,960	Rodyti kelio stulpelį pagrindiniame lange.
+360,960	Rodyti kelią
+360	Rodyti klaviatūros trumpinius
+360,800	Rodyti komponavimo gaires
+360,800	Rodyti laidos versiją
+360,960	Rodyti laiko stulpelį pagrindiniame lange.
+360,960	Rodyti laiką
+360	Rodyti leidimo versiją
+360	Rodyti nulius skaičiaus gale
+360,720,780,800,870,890,960,980,1050	Rodyti nuostatas
+360,1050	Rodyti orų sąlygas ir prognozes
+360,800	Rodyti p_riklausomybes
+360,890	Rodyti pa_slėptus failus
+360,800	Rodyti proceso priklausomybes medžio forma
+360,800	Rodyti procesus
+360,800	Rodyti procesų kortelę
+360,890	Rodyti programos versiją.
+360,800	Rodyti resursų kortelę
+360,800	Rodyti tinklo srautą bitais
+360,960	Rodyti tipo stulpelį pagrindiniame lange.
+360,960	Rodyti tipą
+360,800	Rodyti trumpinius
+360,980	Rodyti versijos numerį
+360,960	Rodyti versiją
+360,890	Rodyti visas _korteles
+360,720,890	Rodyti visas korteles
+360,870	Rodyti įvairių pasaulio miestų laiką
+360,890,960	Rodyti šoninę juostą
+360,720,780,800,870,890,960,980,1050	Rodyti žinyną
+360,800	Rodyti/slėpti komponavimo gaires
+360,890	Rodyti/slėpti paslėptus failus
+360,890	Rodyti/slėpti šoninę juostą
+360,1050	Ryte
+360,870	Rytoj
+360	Ryškumas
+360,870	S
+360	S_pausdinti
+360,800	S_tabdyti
+360,800	Saugos kontekstas
+360,870	Saulėlydis
+360,870	Saulėtekis
+360,870	Savaitgaliai
+360	Savaitė %V
+360	Savaitės
+360,800,960	Savybės
+360,870	Sekmadieniais
+360,870	Sekti laiką
+360,870	Sekundės
+360	Simboliai, be tarpų
+360	Simbolis
+360	Sinusas
+360,980	Sistema
+360,800	Sistemos monitorius
+360,800	Sistemos monitorius yra procesų stebyklė bei sistemos monitorius su patrauklia ir paprasta naudoti sąsaja.
+360,800	Siunčiama
+360,800	Siųsti nutraukimo (priverstinio sustabdymo) signalą
+360,800	Siųsti pratęsimo signalą
+360,800	Siųsti stop (pauzės) signalą
+360,800	Siųsti užbaigimo (proceso pabaigos) signalą
+360	Sk_aičiuoti
+360	Skaidymui reikalingas sveikas skaičius
+360,870	Skaitmeninis tonas
+360	Skaitmeninė saugykla
+360	Skaitmenų po kablelio skaičius
+360,800	Skaitoma
+360	Skaičiaus formatas
+360	Skaičiaus nulinio laipsnio šaknis yra neapibrėžta
+360	Skaičiavimo sistema
+360	Skaičiuojama
+360	Skaičiuojama esamoji investicijos vertė, remiantis eile vienodų mokėjimų, diskontuotų periodine palūkanų norma per tam tikrą termino mokėjimo periodų skaičių.
+360	Skaičiuojama investicijos būsimoji vertė vienodų mokėjimų su periodine palūkanų norma per tam tikrą mokėjimo periodų skaičių pagrindu.
+360	Skaičiuojama periodinė palūkanų norma, reikalinga padidinti investicijai iki būsimosios vertės per sudėtinių periodų skaičių.
+360	Skaičiuojama produkto pardavimo kaina, remiantis produkto kaštais ir pageidaujama bendro grynojo pelno norma.
+360	Skaičiuojamas sudėtinių periodų skaičius, reikalingas esamosios vertės padidinimui iki būsimosios vertės, esant fiksuotai palūkanų sudėtinio periodo metu.
+360	Skaičiuojamas termino mokėjimo periodų skaičius, kurio reiks paprastojo anuiteto būdu sukaupti būsimąją vertę esant periodinei palūkanų normai.
+360	Skaičiuojamas turto nusidėvėjimas per nurodytą laiko periodą dvigubai mažėjančios vertės būdu.
+360	Skaičiuojamas turto nusidėvėjimas per nurodytą laiko periodą metų skaičiaus skaitiniu metodu. Naudojant šį metodą, ankstesniesiems periodams suskaičiuojamas didesnis nusidėvėjimas negu vėlesniesiems. Dažniausiai naudojamas laikotarpis yra periodų (paprastai metų) skaičius, per kuriuos turtas nusidėvi.
+360	Skaičiuojamas turto nusidėvėjimas per nurodytą laiko periodą tiesioginio nusidėvėjimo būdu. Naudojant šį būdą, nusidėvėjimo kaštai išdalinami lygiomis dalimis visam laikotarpiui. Dažniausiai naudojamas laikotarpis yra periodų (paprastai metų) skaičius, per kuriuos turtas nusidėvi.
+360	Skaičiuoti rezultatą
+360	Skaičiuotuvas
+360	Skaičiuotuvas yra matematinių skaičiavimų sprendimo programa. Nors iš pirmo žvilgsnio tai yra paprastas skaičiuotuvas, turintis tik paprastus aritmetinius veiksmus, galima įjungti išplėstinę, finansų arba programavimo veikseną, kurioje atsiskleidžia įspūdingos galimybės.
+360,870	Skamba žadintuvas
+360,870	Skambėjimo trukmė
+360,800	Skenavimas nepavyko
+360,800	Skenavimo įrenginys
+360,800	Skenerių neaptikta
+360,800	Skenuojama
+360,800	Skenuojama puslapio pusė
+360,800	Skenuojamo dokumento tipas
+360,800	Skenuoti _skaidres
+360,800	Skenuoti daugelį puslapių
+360,800	Skenuoti nenutrūkstamai nuo skenavimo plokštumos
+360,800	Skenuoti vieną puslapį
+360,800	Skenuoti visus puslapius iš dokumento dėklo
+360,870	Skirtumas
+360,980	Skydeliai
+360,870	Skydelio būsena
+360,1024	Slaptažodis
+360	Slėgis
+360,870	Sonaras
+360,720	Spauskite atvėrimui:\n%s
+360,800	Stabdyti
+360,800	Stabdyti filmavimą
+360,800	Stabdyti skenavimą
+360,980	Standartinis našumas ir energijos suvartojimas
+360	Standartinė atmosfera,Standartinė atmosfera,standartinė atmosfera,Atm,atm
+360	Standartinės atmosferos
+360	Standartinės įvesties paprašyta kelis kartus. Nepaisoma.
+360	Statistika
+360	Stelažo vienetai
+360,780	Stereo
+360,870	Stiklinis varpas
+360,980	Stilius
+360	Strm
+360	Stulp
+360,890	Su žvaigždute
+360,890	Su_kurti
+360	Sudėtinis terminas
+360,960	Suglaudinto dydis
+360	Sukeisti endianiškumą
+360,960	Suku_rti
+360	Sukurkite naują dokumentą (Vald+N) arba atverkite esamą (Vald+O)
+360,960	Sukurti _aplanką
+360,890	Sukurti aplanką
+360,800	Sukurti jūsų nuotraukų bei dokumentų skaitmeninę kopiją
+360,960	Sukurti naują archyvą
+360,960	Sukurti paskirties aplanką neklausiant patvirtinimo
+360	Suma
+360,980	Sumažinta galia ir energijos suvartojimas
+360	Sumažinti skaičių tiek žymekliu
+360,720	Sumažinti tekstą
+360,780	Susieja daugialypės terpės tipus su garso koduotojų vardais.
+360,780	Susieja daugialypės terpės tipus su garso koduotojų vardais. Jei nėra atitinkančio daugialypės terpės tipo, bus naudojamas numatytasis koduotojas.
+360	Suskaičiuoja paskolos periodinių mokėjimų skaičių, jei mokama kiekvieno mokėjimo periodo pabaigoje.
+360,800	Suskirstyti puses
+360,800	Suskirstyti puses (atvirkščiai)
+360,800	Suspaudimas
+360,960	Suspaudimo lygis, naudojamas pridedant failus į archyvą. Galimo reikšmės: very-fast, fast, normal, maximum.
+360,800	Sustabdyta
+360,870	Sustabdyti
+360,780	Sustabdyti įrašymą
+360,870	Svajonė
+360	Svarai
+360	Svarai kvadratiniame colyje
+360	Svaras kvadratiniame colyje,svaras kvadratiniame colyje,psi
+360,1050	Sveiki pradėję naudoti orus!
+360	Sveikoji dalis
+360,890	Sąrašo rodinys
+360,890	Sąrašo vaizdas
+360,960	Sąrašo veiksena
+360,870	T
+360	Tab plotis
+360	Tabuliacija
+360	Tangentas
+360	Tangentas neapibrėžtas kampams, kurie yra π (180°) kartotiniai nuo π∕2 (90°)
+360	Tapatybė
+360,1024	Tapatybės patvirtinimo klaida
+360	Tarpai
+360	Tarpai _tabuliacijai
+360	Tarpai į_traukai
+360	Tau
+360	Tebibaitai
+360	Tebibitai
+360,800	Tei_sinis
+360	Teksto laužymas
+360,800	Teksto skenavimo raiška
+360	Tekstų redaktorius
+360	Temperatūra
+360	Terabaitai
+360	Terabitai
+360	Terahercas
+360,720	Terminalas
+360,720	Terminalo emuliatorius
+360,720	Terminalo skambutis
+360	Termodinamika
+360	Tiesiogiai proporcingas nusidėvėjimas
+360,960	Tikrinimo rezultatas
+360,980	Tikrinti garsiakalbius
+360	Tikslios struktūros konstanta
+360	Tikslumo reikšmė
+360,800,980	Tinklas
+360,980	Tinklas;Belaidis;Wi-Fi;Wifi;IP;LAN;Plačiajuostis;DNS;Hotspot;
+360,980	Tinklas;IP;LAN;Proxy;WAN;Plačiajuostis;Modemas;Bluetooth;vpn;DNS;
+360,890	Tinklelio rodinys
+360,800,960	Tipas
+360	Tnd
+360	Tonos
+360,870	Trečiadieniais
+360	Trigonometrija
+360,890	Trinama %'d failų
+360,890	Trinamas %'d failas
+360,890	Trinamas „%s“
+360,890	Trinami %'d failai
+360,960	Trinti failus ar aplankus iš archyvo
+360,870	Trisdešimt minučių
+360	Trojos uncija,trojos uncijos,ozt
+360	Trojos uncijos
+360	Trukmė
+360,890	Trumpiniai
+360,980	Trumpinys;Darbo sritis;Langas;Dydžio keitimas;Mastelis;Kontrastas;Įvestis;Šaltinis;Rakinimas;Garsas;Karštasis klavišas;Rašymas;Simbolis;
+360	Trupmeninė dalis
+360	Trynimas
+360,870	Trys minutės
+360,720	Trūksta argumento parametrui --command
+360,800	Trūksta kameros leidimo
+360	Trūksta minutės simbolio (')
+360	Trūksta sekundės simbolio (")
+360	Trūksta skaitmenų po kablelio
+360	Trūksta skaitmenų po minuso ženklo
+360,890	Turinio vaizdas
+360,800	Turinys
+360,960	Turite nurodyti archyvo pavadinimą.
+360,870	Tvarkingai nustatyti laikmačius maisto ruošimui
+360,870	Tylus
+360,780	Tęsti įrašymą
+360	U
+360	UTF-16 koduotė
+360	UTF-8 koduotė
+360	Uncijos
+360	Unikodo kodo taškas
+360,1024	Universali prieiga
+360	Unix/Linux (LF)
+360,720	Už_verti
+360	Užbaigimo siūlymų tipai, rodomi automatinio užbaigimo sąraše.
+360,870	Užmigdyta iki %s
+360,890	Užverti _kitas korteles
+360	Užverti dokumentą
+360,720,780,800,870,890,960,980,1050	Užverti kortelę
+360,720	Užverti kortelę?
+360,720,780,800,870,960,980,1050	Užverti langą
+360,890	Užverti langą ar kortelę
+360,720	Užverti langą?
+360	Užverti paiešką
+360	Užverti programą
+360,800	VM dydis
+360,800	VM pabaiga
+360,800	VM poslinkis
+360,800	VM pradžia
+360,780,870	Vakar
+360,800	Vakar %k∶%M
+360,1050	Vakare
+360	Vakuumo laidumas
+360	Vakuumo pralaidumas
+360	Vakuumo varža
+360,870	Valandos
+360,720	Valdo, kai rodomi pranešimai
+360,980	Valdykite, kaip jungiatės prie belaidžių tinklų
+360,980	Valdykite, kaip jungiatės prie interneto
+360,800	Valdymo grupė
+360,800	Veikia
+360,800	Veikimas
+360,890	Veiksmai
+360	Vidinis tikslumas
+360	Vidurkis
+360,870	Viena minutė
+360,870	Viena valanda
+360,800	Vieną  _puslapį
+360,960,980	Vieta
+360,1050	Vietos
+360,890	Vietos juosta su namų vieta
+360,890	Vietos juosta su šaknimi
+360,870	Virpėjimas
+360,800	Virtualioji atmintis
+360	Viršus
+360	Viršutinio indekso veiksena [Vald]
+360	Viršutinis sveikasis (⌈⌉)
+360	Viršutinis sveikasis [Vald+[]]
+360	Viršutinis sveikasis apibrėžtas tik realiesiems skaičiams
+360	Viršutinė juosta
+360,720	Visame ekrane
+360,800	Visas disko rašymas
+360,800	Visas disko skaitymas
+360	Visas ekranas
+360,960	Visi archyvai
+360,890	Visi elementai iš šiukšlinės bus negrįžtamai ištrinti
+360,960	Visi failai
+360,800	Visi pro_cesai
+360	Visi simboliai
+360,800	Visus puslapius iš _padaviklio
+360,780	Vorbis
+360,870	Vykdyti paiešką
+360,720	Vykdyti šio parametro argumentą terminale
+360	Windows (CR+LF)
+360	Yra neįrašytų dokumentų
+360,720	Yra veikianti komanda, kortelės užvėrimas jas nutrauks su nenuspėjamu rezultatu
+360,720	Yra veikianti komanda, šio lango užvėrimas jas nutrauks su nenuspėjamu rezultatu
+360,720	Yra veikiančių komandų, kortelės užvėrimas jas nutrauks su nenuspėjamu rezultatu
+360,720	Yra veikiančių komandų, šio lango užvėrimas jas nutrauks su nenuspėjamu rezultatu
+360	Zebibaitai
+360	Zebibitai
+360	Zetabaitai
+360	Zetabitai
+360,800	Zombis
+360	[FAILAI…]
+360,890	[URI…]
+360,960	[tik skaitymui]
+360,980	_24 valandų
+360,890	_A-Z
+360,980	_Apie
+360,980	_Apie Nustatymus
+360,800	_Apie dokumentų skenerį
+360,890	_Apie failus
+360,800	_Apie kamerą
+360,720	_Apie konsolę
+360,870	_Apie laikrodžius
+360,800	_Apie sistemos monitorių
+360	_Apie skaičiuotuvą
+360,890	_Aplanko pavadinimas
+360	_Aptikti dokumento nuostatas
+360,870	_Atidėti
+360,870	_Atlikta
+360	_Atmesti
+360	_Atmesti pakeitimus
+360	_Atmesti pakeitimus ir įkelti iš naujo
+360	_Atmesti viską
+360,800	_Atminties sritys
+360,800	_Atnaujinimo intervalas sekundėmis
+360,800	_Atnaujinti
+360,720,800,870,890,960	_Atsisakyti
+360,890	_Atstatyti iš šiukšlinės
+360,890,960	_Atverti
+360,960	_Atverti archyvą
+360,800	_Atverti failai
+360,720	_Atverti saitą
+360,890	_Atverti viską
+360,890	_Atšaukti
+360,890	_Atšaukti %d elemento kopijos sukūrimą
+360,890	_Atšaukti %d elemento nukopijavimą
+360,890	_Atšaukti %d elementų kopijų sukūrimą
+360,890	_Atšaukti %d elementų nukopijavimą
+360,890	_Atšaukti aplanko sukūrimą
+360,890	_Atšaukti dubliavimą
+360,890	_Atšaukti nukopijavimą
+360,890	_Atšaukti perkėlimą
+360,890	_Atšaukti perkėlimą į šiukšlinę
+360,890	_Atšaukti pervadinimą
+360	_Automatinis
+360,800	_Baigti
+360,980	_Balansas
+360	_Bandyti vėl
+360,870	_Chronometras
+360,800	_Dalyti procesoriaus naudojimą iš procesorių skaičiaus
+360,980	_Data ir laikas
+360,800	_Daug puslapių nuo skenavimo plokštumos
+360,800	_Delsa sekundėmis
+360,800	_Diagramos duomenų taškai
+360	_Dokumento tipas
+360,890	_Dydis
+360,780	_Eksportuoti
+360,960	_Failai:
+360,800	_Failų sistemos
+360	_Fiksuotas
+360,800	_Fotografavimo garsas
+360,720	_Groti garsą
+360	_Grupuoti skaitmenis
+360,720	_Grįžtamojo slinkimo eilutės
+360	_Inžinerinis
+360,960	_Išskleisti
+360,890	_Ištrinti negrįžtamai
+360,980	_Išvesties įrenginys
+360,800	_Keisti puslapių tvarką
+360,980	_Klaviatūros trumpiniai
+360,720,780,800,870,890,960	_Klaviatūros trumpiniai
+360	_Koduotė
+360,800	_Komponavimo gairės
+360,980	_Konfigūracija
+360,720,890	_Kopijuoti
+360,870	_Laikmatis
+360,800	_Laiškas
+360	_Laužyti eilutes automatiškai (Alt+W)
+360,800	_Mano procesai
+360	_Mokslinis
+360,960	_Naujas aplanko pavadinimas:
+360,960	_Naujas archyvas
+360,720	_Naujas langas
+360	_Naujas tuščias failas
+360,980	_Našumas
+360,720	_Neribota sliktis
+360,960	_Nieko nepakeisti
+360	_Nulius skaičiaus gale
+360,980	_Numatyta
+360,720,800	_Nuostatos
+360,890	_Nustatymai
+360,800	_Nėra
+360,980	_Pagalba
+360	_Pakeisti
+360	_Paraštės padėtis
+360,870	_Pasaulis
+360,960	_Pasirinkti failai
+360,800	_Pasirinktinis
+360,800	_Pasukti apkirpimą
+360,980	_Pavadinimas
+360,800	_Paveikslėlio raiška
+360,800	_Paveikslėlis
+360,870	_Pašalinti žadintuvą
+360,890	_Perkelti į naują langą
+360,800	_Piešti CPU grafiką kaip juostinę diagramą
+360,890	_Pirmas pakeitimas
+360,870	_Pridėti
+360,800,870	_Pristabdyti
+360,800	_Priverstinai stabdyti
+360,800	_Procesai
+360,800	_Puslapio dydis
+360	_Rasti ir pakeisti
+360,870	_Ratas
+360,960	_Rodyti failus
+360,800	_Rodyti tinklo spartą bitais
+360,720	_Rodyti visas korteles
+360,800,960	_Savybės
+360	_Simbolis
+360	_Skaitmenų po kablelio
+360,800	_Skenuoti
+360	_Skirti raidžių dydį
+360,870	_Stabdyti
+360,980	_Tamsi
+360,800	_Tekstas
+360,800	_Teksto raiška
+360,980	_Testas
+360,960	_Tikrinti vientisumą
+360,890	_Tipas
+360,800,870	_Tęsti
+360,720,800,890,960	_Užverti
+360,720	_Vaizdo efektai
+360,720	_Visame ekrane
+360,960	_Visi failai
+360,890	_Z-A
+360,800,870,890,960	_Žinynas
+360	akmuo,akm,akmenų
+360	akras,akrai
+360	amžius,amžiai
+360	av
+360	baitas,baitai,B
+360	bitas,bitai,b
+360	btu,BTU
+360	centimetras,centimetrai,cm
+360	cm²
+360	colis,coliai,col
+360,980	dalinimasis;dalytis;bendrinti;bluetooth;obex;
+360	dekada,dekados
+360	diena,dienos
+360	egzabaitas,egzabaitai,EB
+360	egzabitas,egzabitai,Eb
+360	egzbibaitas,egzbibaitai,EiB
+360	egzbibitas,egzbibitai,Eib
+360	elektronvoltas,elektronvoltai,ev
+360	erg
+360,800	failas
+360	fatomas,fatomai,ftm
+360	ft²
+360	galonas,galonai,gal
+360	gibibaitas,gibibaitai,GiB
+360	gibibitas,gibibitai,Gib
+360	gigabaitas,gigabaitai,GB
+360	gigabitas,gigabitai,Gb
+360	gigahercas,GHz
+360	gradientas,gradientai,grad
+360	gramas,gramai,g
+360,960	gzip archyvai (.tar.gz, .tgz)
+360	hektaras,hektarai,ha
+360	hercas,Hz
+360	imp_galonas,imp_galonai,imp_gal
+360	imp_pinta,imp_pintos,imp_pt
+360,870	išvertė:\nAurimas Černius
+360,1050	išvertė:\nAurimas Černius <aurisc4@gmail.com>
+360	jardas,jardai,jd
+360	jm
+360	jobibaitas,jobibaitai,YiB
+360	jobibitas,jobibitai,Yib
+360	jotabaitas,jotabaitai,YB
+360	jotabitas,jotabitai,Yb
+360	k,K,Kelvino,kelvino
+360	kalorijos,kalorija,kal
+360	kibibaitas,kibibaitai,KiB
+360	kibibitas,kibibitai,Kib
+360	kilobaitas,kilobaitai,kB,KB
+360	kilobitas,kilobitai,kb,Kb
+360	kilogramas,kilogramai,kg
+360	kilohercas,kHz
+360	kilokalorijos,kilokalorija,kkal
+360	kilometrai per valandą,kmh
+360	kilometras,kilometrai,km
+360	km²
+360,720	komandų;eilutė;cmd;komanda;vykdyti;apvalkalas;terminalas;kgx;kings cross;
+360,800	konvejeris
+360	kvorta,kvortos,kvort
+360	kwh,kWh,kilovatvalandė
+360,870	laikas;laikmatis;žadintuvas;pasaulio laikrodis;chronometras;laiko juosta;
+360	laipsC,°C,˚C,C,c,Celsijus,celsijus
+360	laipsF,°F,˚F,F,f,Farenheito,farenheito
+360	laipsR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360	laipsnis, laipsniai,laips
+360	litras,litrai,l
+360	mazgai,mzg
+360	mebibaitas,mebibaitai,MiB
+360	mebibitas,mebibitai,Mib
+360	megabaitas,megabaitai,MB
+360	megabitas,megabitai,Mb
+360	megahercas,MHz
+360	metai
+360	metrai per sekundę,mps
+360	metras,metrai,m
+360	mikrogramas,mikrogramai,μg,ug
+360	mikrometras,mikrometrai,um
+360	mikrosekundė,mikrosekundės,us,μs
+360	miligramas,miligramai,mg
+360	mililitras,mililitrai,ml,cm³
+360	milimetras,milimetrai,mm
+360	milisekundė,milisekundės,ms
+360	minutė,minutės
+360	mi²
+360	mm²
+360	mm³,μl,ul
+360	mylia,mylios,myl
+360	mylios per valandą,myl/h
+360	m²
+360	m³
+360	mėnuo,mėnesiai
+360	nanometras,nanometrai,nm
+360	nanosekundė,nanosekundės,ns
+360,800	neprieinama
+360,800	nežinomas tipas
+360	niblas,niblai
+360,890	nuimta žvaigždutė „%s“
+360	parsekas,parsekai,pc
+360,800	paveikslėlis;nuotraukos;kamera;internetinė;
+360	pebibaitas,pebibaitai,PiB
+360	pebibitas,pebibitai,Pib
+360	petabaitas,petabaitai,PB
+360	petabitas,petabitai,Pb
+360	pinta,pintos,pt
+360	puod
+360	pėda,pėdos,pėd
+360	pėda-svaras,pėdos-svarai,pėd-sv
+360	pėds/pėdos per sekundę
+360	radianas,radianai,rad
+360	rašyti;užrašinė;
+360	savaitė,savaitės
+360	sekundė,sekundės,s
+360	sieksnis,sieksniai,siek
+360	skaičiavimai;aritmetika;moksliniai;finansiniai;
+360	svaras,svarai,lb
+360	taškas,tšk,taškai
+360	tebibaitas,tebibaitai,TiB
+360	tebibitas,tebibitai,Tib
+360	terabaitas,terabaitai,TB
+360	terabitas,terabitai,Tb
+360	terhercas,THz
+360	tona,tonos
+360	uncija,uncijos,oz
+360	valanda,valandos
+360	valiuta
+360,800	vietinis lizdas
+360	x
+360,960	xz archyvai (.tar.xz)
+360	zebibaitas,zebibaitai,ZiB
+360	zetabaitas,zetabaitai,ZB
+360	zetabitas,zetabitai,Zb
+360,960	zip archyvai (.zip)
+360,960	zip;tar;išskleisti;išpakuoti;
+360	zrbibitas,zebibitai,Zib
+360,870	Čirpimas
+360,720,890	Į_dėti
+360,800	Į_rašyti
+360,800	Į_rašyti garsą
+360,960	Į_rašyti kaip
+360,980	Į_vesties garsumas
+360,980	Į_vesties įrenginys
+360,720,890	Įdėti
+360,960	Įdėti failus
+360,960	Įdėti failus į nurodytą archyvą ir uždaryti programą
+360	Įdėti tekstą iš iškarpinės
+360,800	Įjungti _tolygų atnaujinimą
+360	Įjungti aštuonetainę
+360	Įjungti dešimtainę
+360	Įjungti dvejetainę
+360,800	Įjungti garso įrašymą
+360	Įjungti garsą
+360	Įjungti iškarpas
+360	Įjungti su GTKSourceView registruotas iškarpas redaktoriuje.
+360	Įjungti užbaigimą
+360	Įjungti šešioliktainę
+360,870	Įjungti žadintuvą
+360,800	Įjungti/išjungti tolygų atnaujinimą
+360,980	Įjunkite arba išjunkite Bluetooth ir junkitės prie savo įrenginių
+360,960	Įkeliamas „%s“
+360,890	Įkeliama…
+360,980	Įkiškite Bluetooth prietaisą
+360,980	Įkraunama
+360,800	Įprastinis
+360,780	Įrašas
+360,780	Įrašas %d
+360,960	Įrašomas „%s“
+360,780	Įrašykite garsą mikrofonu ir jį grokite
+360,780,960	Įrašyti
+360	Įrašyti _taip
+360,800	Įrašyti dokumentą prieš baigiant programos darbą?
+360,960	Įrašyti kitu pavadinimu
+360,800	Įrašyti nuskenuotą dokumentą
+360	Įrašyti pakeitimus?
+360	Įrašyti reikšmę į esamą ar naują kintamąjį
+360,800	Įrašyti taip
+360,800	Įrašyti šį dokumentą?
+360	Įrašyti „%s“ pakeitimus?
+360,980	Įrenginiai
+360,800	Įrenginys
+360,720	Įsitikinkite, kad žinote, ką komanda daro:\n%s
+360	Įterpt_i
+360	Įterpti simbolio kodą
+360	Įterpti į dokumentą emoji
+360	Įtrauka
+360	Įtraukos plotis
+360	Įtraukos stilius
+360	Įvairūs
+360	Įveskite skaičius moksline forma
+360,890	Įveskite vietą
+360	Įvesti vardiklio skaičius
+360	Įvesti viršutinio indekso minuso ženklą
+360	Įvesti viršutinio indekso skaičius
+360,980	Įvesties įrenginys
+360,980	Įvesties šaltiniai
+360,980	Įvestis
+360,960	Įvyko klaida išskleidžiant failus.
+360,960	Įvyko klaida testuojant archyvą.
+360,960	Įvyko klaida šalinant failus iš archyvo.
+360,960	Įvyko klaida.
+360,980	Įšsikrauna
+360	į
+360,980	įrenginys;sistema;informacija;detalės;pavadinimas;atmintis;procesorius;versija;programa;operacinė;os;modelis;kalba;regionas;šalis;formatai;skaičiai;vienetai;laikrodis;juosta;data;vietovė;nuotolinis;darbastalis;vnc;ssh;
+360,980	įrenginys;sistema;informacija;pavadinimas;atmintis;procesorius;versija;numatyta;programa;pageidaujama;cd;dvd;usb;audio;video;diskas;išimama;laikmena;automatinis;paleidimas;winver;
+360,870	Š
+360	Šaknis yra per didelė
+360	Šešioliktainis
+360,870	Šeštadieniais
+360,890	Ši vieta yra ne aplankas.
+360,800	Šiandien %k∶%M
+360,890	Šio elemento negalima atstatyti iš šiukšlinės
+360,960	Šio tipo archyvai negali būti keičiami
+360	Šio veiksmo negali atšaukti
+360,890	Šioje vietoje nėra „%s“. Galbūt jis neseniai buvo perkeltas arba ištrintas?
+360,890	Šis paskirties aplankas yra šaltinio aplanke.
+360,890	Šiukšlinė
+360,890	Šiukšlinė yra tuščia
+360,870	Šokinėjimas
+360,720	Šriftas
+360,720	Šriftas nenustatytas
+360	Štefano-Bolcmano konstanta
+360	Šviesmečiai
+360	Šviesos greitis
+360	šviesmetis,šviesmečiai,šm
+360,870	Ž_adintuvai
+360,870	Žadintuvas
+360,870	Žadintuvas %s buvo praleistas
+360,870	Žadintuvas nustatytas %s nuo dabar
+360,870	Žadintuvo garsas
+360,870	Žadintuvų buvo praleistas
+360,870	Žaislai
+360,800	Žemas
+360	Žemės pagreitis
+360,980	Žemų garsų _stiprintuvas
+360,980	Žemų garsų stiprintuvas
+360	Ženklas
+360,800	Žinynas
+360,960	Žiūrėti k_aip aplanką
+360	Žodžiai
+360,960	Žygimantas Beručka\nAurimas Černius
+360,800	Žygimantas Beručka\nJustina Klingaitė\nGintautas Miliauskas\nTomas Kuliavas\nAurimas Černius
+360,890	Žygimantas Beručka <zygis@gnome.org>,\nJustina Klingaitė <justina.klingaite@gmail.com>,\nMantas Kriaučiūnas <mantas@akl.lt>,\nEglė Girinaitė <egle@akl.lt>,\nGediminas Paulauskas <menesis@chatsubo.lt>,\nAurimas Černius <aurimas.cernius@mailo.com>
+360	Žymėjimai
+360,720	Žymėti _viską
+360	Žymėti dabartinę eilutę
+360,960	Žymėti viską
+360,780	„%s“ ištrintas
+360	„%s“ neatsiliepia
+360,890	„%s“ perkeltas į šiukšlinę
+360,960	„%s“ sėkmingai sukurtas
+360,890	„%s“ vietos nepalaikomos.
+360,800	„Nice“

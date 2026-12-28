@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!DOCTYPE a [
+  <!-- the elements -->
+  <!ELEMENT a (b)*>
+  <!ATTLIST b c CDATA "d" e (f|g) #IMPLIED>
+]>
+<a><b c="1" e="f"/></a>

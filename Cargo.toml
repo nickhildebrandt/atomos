@@ -64,6 +64,9 @@ members = [
     "crates/atomos-palette",
     "crates/atomos-monitor",
     "crates/atomos-display-scale",
+    "crates/atomos-semantics",
+    "crates/atomos-view",
+    "crates/atomos-layout",
     "crates/atomos-xtask",
     "crates/atomos-ci",
     "crates/atomos-conformance",
@@ -207,6 +210,7 @@ members = [
     "crates/atomos-compositor-interface",
     "crates/atomos-forecasts-interface",
     "crates/atomos-portal",
+    "crates/atomos-portal-interface",
     "crates/atomos-shell-model",
     "crates/atomos-shell-interface",
     "crates/atomos-shell",
@@ -300,6 +304,12 @@ members = [
     "crates/atomos-quic",
     "crates/atomos-zfs-model",
     "crates/atomos-zfs",
+    "crates/atomos-app-id",
+    "crates/atomos-app-profile",
+    "crates/atomos-scene",
+    "crates/atomos-text",
+    "crates/atomos-trash",
+    "crates/atomos-mime",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -510,6 +520,29 @@ vte4 = { version = "0.10.0", features = ["v0_80"] }
 # Unicode's decompositions and marks, which the one folding of every
 # search and list of the desktop is made of (decisions 0108 and 0205).
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
+# The text stack's Unicode properties (decision 0393's text, roadmap
+# M22.478): ICU4X's compiled data of the tree's one version of Unicode
+# (decision 0205), which atomos-text's tests hold to the tree's Unicode
+# Character Database code point by code point. Without its feature
+# unicode_bidi, which would make its map of classes a second data source
+# of unicode-bidi's, one whose bracket pairs are unicode-bidi's own of
+# Unicode 16 (decision 0397 point 3, C-UNICODE-2).
+icu_properties = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+# The Unicode Bidirectional Algorithm (UAX #9), the one atomos runs for
+# the user interface and the terminal alike (design R27): without its
+# own table of classes (Unicode 16), so that its data is atomos-text's
+# source, of the tree's one version, which gives the bracket pairs too
+# rather than the crate's compiled-in table of Unicode 16.
+unicode-bidi = { version = "0.3.18", default-features = false }
+# The shaper of the user interface library (decision 0393), here a
+# development dependency of atomos-text, whose tests hold its script
+# table, of Unicode 18.0.0 as its other tables are, to the tree's
+# database.
+harfrust = "0.16.2"
+# XID_Start and XID_Continue, by which syn reads an identifier: a
+# development dependency of atomos-text, whose tests hold its tables to the
+# tree's database (decision 0397), the version proc-macro2 and syn bring.
+unicode-ident = "1.0.26"
 ureq = { version = "3.4.2", default-features = false }
 # ureq's own reader of an HTTP response's head, which the one client's
 # transport over a link that never closes -- IPP over USB -- follows a
@@ -723,6 +756,8 @@ atomos-provider-simulator = { path = "crates/atomos-provider-simulator", version
 atomos-qemu = { path = "crates/atomos-qemu", version = "0.1.0" }
 atomos-qr = { path = "crates/atomos-qr", version = "0.1.0" }
 atomos-recovery = { path = "crates/atomos-recovery", version = "0.1.0" }
+atomos-app-id = { path = "crates/atomos-app-id", version = "0.1.0" }
+atomos-app-profile = { path = "crates/atomos-app-profile", version = "0.1.0" }
 atomos-microphones = { path = "crates/atomos-microphones", version = "0.1.0" }
 atomos-gstreamer = { path = "crates/atomos-gstreamer", version = "0.1.0" }
 atomos-realtime = { path = "crates/atomos-realtime", version = "0.1.0" }
@@ -747,6 +782,7 @@ atomos-syscall = { path = "crates/atomos-syscall", version = "0.1.0" }
 atomos-system-monitor-model = { path = "crates/atomos-system-monitor-model", version = "0.1.0" }
 atomos-syscall-process = { path = "crates/atomos-syscall-process", version = "0.1.0" }
 atomos-system-clock = { path = "crates/atomos-system-clock", version = "0.1.0" }
+atomos-mime = { path = "crates/atomos-mime", version = "0.1.0" }
 atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
 atomos-test-harness = { path = "crates/atomos-test-harness", version = "0.1.0" }
 atomos-test-image = { path = "crates/atomos-test-image", version = "0.1.0" }
@@ -774,6 +810,7 @@ atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
 atomos-programs = { path = "crates/atomos-programs", version = "0.1.0" }
 atomos-motion = { path = "crates/atomos-motion", version = "0.1.0" }
+atomos-layout = { path = "crates/atomos-layout", version = "0.1.0" }
 atomos-namespace = { path = "crates/atomos-namespace", version = "0.1.0" }
 atomos-notifications = { path = "crates/atomos-notifications", version = "0.1.0" }
 atomos-palette = { path = "crates/atomos-palette", version = "0.1.0" }
@@ -797,6 +834,8 @@ atomos-tree-digest = { path = "crates/atomos-tree-digest", version = "0.1.0" }
 atomos-roadmap = { path = "crates/atomos-roadmap", version = "0.1.0" }
 atomos-zfs-model = { path = "crates/atomos-zfs-model", version = "0.1.0" }
 atomos-zfs = { path = "crates/atomos-zfs", version = "0.1.0" }
+atomos-portal-interface = { path = "crates/atomos-portal-interface", version = "0.1.0" }
+atomos-trash = { path = "crates/atomos-trash", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code

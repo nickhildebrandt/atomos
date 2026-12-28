@@ -1,0 +1,668 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `kw`:
+# 663 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,1050	%.0f° dell omglewir
+360,1050	%b %e
+360,1050	%l∶%M %p
+360	%s
+360,1050	%s / %s
+360,870	%s eur war-lergh
+360,870	%s eur war-rag
+360,870	%s euryow war-lergh
+360,870	%s euryow war-rag
+360,1050	%s, %s
+360,870	%s: Koskys bys dhe %s
+360,870	1 e
+360,870	1 m
+360,870	1 mynysen
+360,870	10 mynysennow
+360,800	10e
+360,870	15 m
+360,870	15 mynysennow
+360,870	2 m
+360,870	20 mynysennow
+360,870	3 m
+360,870	30 m
+360,870	30 mynysennow
+360,800	3e
+360,870	45 m
+360,870	5 m
+360,870	5 mynysennow
+360,720	<b>Fyllys dhe dhalleth</b> — %s
+360,720	<b>Redya-Hepken</b> — Arghadow kwytys
+360,720	<b>Redya-Hepken</b> — Arghadow kwytys gans kod %i
+360,870	A-vorow
+360	AND Bitwise yw styrys rag kowlniverow annegedhek hepken
+360,720	ARGHADOW
+360,870	A_stel
+360,870	Akt Klass
+360,870	Ala_rmow
+360,870	Alarm
+360,870	Alarm %s o fyllis
+360,870	Alarm Nowydh
+360,870	Alarm Ow Seni
+360,870	Alarm o fyllis
+360,870	Alarm settys rag %s wosa lemmyn
+360	An eghennow a profyansow kowlwrians rag diskwedhes y'n rol awto-kowlwrians.
+360	An esponent a mann yw anstyrys rag unn esponent negedhek
+360	An furvas rag diskwedhes niverow yn
+360	An gwreydhen mann a unn niver yw anstyrys
+360	An kewerder pervedhek devnydhys gans an medhelweyth MPFR
+360,1050	An lester a'n pennfenester.
+360	An niver a niverow diskwedhys wosa an poynt
+360	An reknell avonsys skoodhya meur a oberyansow, ow komprehendya: nasyow logrymow, faktoriellow, trigonometrek ha hyperbolek, rannans modulus, niverow komplek, dinythyans niver chonsus ha faktorans.
+360	An sewyans yw re hir rag diskwedhes yn furvas stag. Assaya furvasow sewyans aral
+360,870	An sewyansow hwithrans a wra diskwedhes omma
+360,800	An termyn a'n termynador rag ow kemeres skeusennow, yn eylennow
+360,1050	An ughelder a'n pennfenester.
+360,720	App
+360,1050	App byghan ow kasa dhywgh mires orth an studh kewer a-lemmyn rag agas cita, po neb le y'n bys.
+360,870	App klock sempel hag afinys. Y a syns klockow bys, alarmow, hedheuryer, ha termynadoryon.
+360	Arenebedh
+360	Arwodh eylen fyllel (″)
+360	Arwodh mynysen fyllel (′)
+360	Asleans
+360,870	Assayewgh hwithrans aral
+360,870	Astel
+360,800	Astel Rekordyans
+360	Atomek & Nuklerek
+360,870	Barrlen %i
+360	Baytys
+360,870	Beep-Beep
+360	Bledhynnyow
+360	Bledhynnyow Golow
+360,870	Boudoir
+360	Byttys
+360,870	Bywhe Alarm
+360,800	Bywhe ow rekordya son
+360	Celsius
+360	Centimetrow
+360	Centimetrow Pedrek
+360,1050	Citys selys rag diskwedhes kewer
+360	Dalghedh
+360,870	Dalleth
+360,800	Dalleth Rekordyans
+360,870	Dalleth Uskis
+360,1050	Dargan Dedhyek
+360,1050	Dargan Euryek
+360	Darn Dysmygel
+360	Darn Gwir
+360	Darn Kowlniver
+360	Darn Rannel
+360,720	Dasgorra Braster
+360,870	Dasleverel
+360,870	Dassettya
+360,720	Dasskrifa
+360,870	De
+360	Dedhyow
+360,870	Dedhyow Gweyth
+360,870	Deg warn ugens mynysennow
+360,720,800,870,1050	Degea Fenester
+360,720	Degea Fenester?
+360,720,800,870,1050	Degea Tabb
+360,720	Degea Tabb?
+360	Degvledhynnyow
+360,720	Devnydhya Defowt an _Kevreyth
+360	Dewenadow a Gwagva
+360,800	Dewis Kamera
+360,720	Diberth _Leun-skrin
+360,870	Digiton
+360,870	Dihevelepter
+360,870	Dilea
+360,1050	Disegha
+360,720,800,870,1050	Diskwedhes Gweres
+360,800	Diskwedhes Kesunyansow Bysowek
+360,720	Diskwedhes Oll Tabbys
+360,720	Diskwedhes Oll _Tabbys
+360,870	Diskwedhes an termyn yn citys dyffrans dres oll an bys
+360,800	Diskwedhes gidys komposyans
+360	Diskwedhes mannow a sew
+360,1050	Diskwedhes studh kewer ha dargan
+360,720	Diskwedhes yn _Restrennow
+360,800	Diskwedhes/Kudha Gidys Komposyans
+360	Divaren Boltzmann
+360	Divaren Fine-Structure
+360	Divaren Gass Kildhans
+360	Divaren Gravedh
+360	Divaren Planck
+360	Divaren Stefan-Boltzmann
+360,870	Diw mynysennow
+360,1050	Dohajydh
+360,1050	Dynnargh dhe Gewer!
+360,870	Edhen
+360,720	Effeythyow _Gwelesek
+360,720	Eksekutyewgh an arghadow dhe'n dewis ma y'n termynal
+360	Elektrotennvenieth
+360	Elin
+360	Error digorliva
+360	Error gorliva
+360	Error: an niver a spysow res bos posedhek
+360	Erryans Savonek Poblans
+360	Erryans Savonek Sampel
+360	Erwi
+360	Esponentans Modulek
+360,870	Euryow
+360,870	Eylennow
+360	Fahrenheit
+360	Faktorial yw anstyrys rag kowlniverow negedhek
+360	Faktoriel a niverow komplek yw anskoodhys
+360,720	Fara
+360,720	Fenester
+360,720	Fenester Nowydh
+360,720	Fenester _Nowydh
+360,870	Fenester gowlvoghhys
+360	Fenna. Assaya braster ger brassa
+360,720,800,870,1050	Flynn
+360,720	Font
+360,800	Fordh Arhwilyans QR-Kod
+360,800	Fordh Skeusennow
+360,800	Fordh Wydhyowyow
+360	Fordh arghansek skoodhya meur a amontyansow, ow komprehendya kevradh oker periodek, talvosogeth a-lemmyn ha a dheu, ow deklinya dewblek ha iselheans kompes-linen, hag aral moy.
+360,800	Fordh rekordyans
+360	Fordh towlennans skoodhya kalkyansow ow devnydhya benyow kemmyn (dewek, ethek, degek, ha hwetekek), oberyansow bitwise, two’s complement, treylyans kod lytheren dhe lytheren, ha moy.
+360	Furvas niver
+360,800	Furvas skeusennow
+360,870	G
+360	Gallons Amerikanek
+360	Gallons Bretennek
+360	Gasadow a Gwagva
+360,800	Gasewgh usadow kamera yn Settyansow
+360	Ger-tremena
+360,800	Gid _Komposyans
+360,870	Gitar
+360,870	Golegi Alarm
+360,720	Gorra an restrenva ober
+360,720	Gorra titel kynsa an fenester
+360	Gorra yn bagas rivennow
+360	Gorthkosin hyperbolek yw anstyrys rag niverow le es unn
+360	Gorthkosin yw anstyrys rag niverow a-ves dhe [-1, 1]
+360	Gorthsin yw anstyrys rag niverow a-ves dhe [-1, 1]
+360	Gorthtavlinen hyperbolek yw anstyrys rag niverow a-ves dhe [-1, 1]
+360	Gorthtavlinen yw anstyrys rag niverow i hag -i
+360,1050	Gorthugher
+360	Gradhow (Degek)
+360	Gradhow (D°M′S″)
+360	Gradogyon
+360	Grammow
+360	Gravedh
+360	Gronnedh
+360	Gronnedh Elektron
+360	Gronnedh Proton
+360,800	Gwari sownd shutter
+360,870	Gwariellow
+360	Gwaskedh
+360,720	Gwaya Tabb A-Dhyghow
+360,720	Gwaya Tabb A-Gledh
+360,1050	Gwel Bys
+360	Gwithva Besyel
+360	Gwreydhen Bedrek
+360,720	HANOWRESTRENVA
+360	Hanafow Metrek
+360,870	Hanow
+360	Hanterbaytys
+360,870	Hedheuryer
+360	Hedhi
+360	Hektaryow
+360	Hirder
+360,870	Holya termyn
+360	Honanieth
+360,870	Howldrehevel
+360,870	Howlsedhes
+360,870	Hudel
+360,870	Hunros Dydh
+360,870	Hwilas
+360,1050	Hwilas cita po bro
+360,870	Hwilas citys
+360,1050	Hwilas rag cita
+360,800	ID Kamera Devnydhys Diwettha
+360,800	ID ow representya an kamera devnydhys diwettha
+360	Istori daswulyans vyth
+360	Istori digelmans vyth
+360,870	Jolif
+360,800	Junya devis kamera
+360	Kalkya kalkyans niveroniethel, godhoniethek po arghansek
+360,870	Kamennow War
+360,800	Kamera
+360,800	Kamera Kevys Vyth
+360	Kansbledhynnyow
+360	Kargedh Elvennek
+360,720	Kavos
+360,720	Kavos tekst
+360,720	Kavos yn Termynal
+360	Kehevelyans (Kronecker Delta)
+360	Kelvin
+360,800	Kemeres Skeusen
+360,800	Kemeres Skeusen po Dalleth Ow Rekordya
+360,800	Kemeres skeusennow ha gwydhyowyow
+360,800	Kemeres skeusennow ha gwydhyowyow war agas amontyell, leghen, po klapkodh.
+360,870	Keniver Dydh
+360	Keschanjya Endiander
+360	Kesunyans
+360	Kesunyans yw anstyrys mar n yw le es r
+360	Kesunyans yw styrys rag kowlniverow annegedhek hepken
+360,720,870,1050	Kesunyansow Bysowek
+360	Kesyewa Komplek
+360,1050	Kewer
+360,1050	Kewer;Dargan;
+360	Kewerder pervedhek
+360,870	Keworra A_larm
+360,870	Keworra Alarm
+360,870	Keworra Klock Bys
+360	Kibibaytys
+360	Kibibyttys
+360	Kilobaytys
+360	Kilobyttys
+360	Kilogrammow
+360	Kilometrow
+360	Kilometrow Pedrek
+360	Kilometrow der Eur
+360,870	Klock
+360,870	Klockow
+360,870	Klockow Bys
+360,870	Klockow rag termynyow bys, hag alarmow, hedheuryer, ha termynador
+360,870	Klockys bys selys
+360,870	Klogh Gweder
+360,870	Klogh Skol
+360,720	Klogh Termynal
+360,870	Klogh Treusva
+360,800	Kod Helerghys
+360	Kollenwel Dew
+360	Kolmow
+360	Komparriv Owrek
+360	Komplek
+360,720	Konsolen
+360,720	Kopia
+360,720	Kopia Trigva _Worgevren
+360,800	Kopia war Astel Glypp
+360,800	Kopys war astel glypp
+360	Korsennow
+360	Kosin
+360	Kosin Hyperbolek
+360	Kosin Kontrari
+360	Kosin Kontrari Hyperbolek
+360,870	Koska
+360,870	Koskys bys dhe %s
+360,1050	Kowlvoghhys fenester
+360	Kowlwrians byw
+360	Kresek
+360	Kresriv
+360	Kresriv yw styrys rag niverow gwir hepken
+360,720	Ktrl-klyck rag ygeri:\n%s
+360,800	Kummyas Kamera yw ow Fyllel
+360	Kwartrys Amerikanek
+360,720,800,870,1050	Kwytya
+360,870	L
+360	Lathow
+360,720	Lehe Tekst
+360,1050	Lemmyn
+360	Lettyans a Gwagva
+360,720	Leun-skrin
+360	Leur
+360	Leur yw styrys hepken rag niverow gwir
+360	Liesek Kemmyn Lyha
+360	Liesek kemmyn an lyha yw styrys rag kowlniverow hepken
+360,720	Linennow _Scrollback
+360	Litrow
+360	Logrym
+360	Logrym Gnasek
+360	Logrym a mann yw anstyrys
+360	Logrym gans ben 0 po 1 yw anstyrys
+360,870	M
+360	Mann drehevel dhe mann yw anstyrys
+360,800	Mar gwari sownd shutter pan ow kemeres skeusennow
+360,800	Mar kemeres skeusennow po gwydhyowyow
+360,800	Mar rekordya son pan ow rekordya gwydhyow
+360,800	Mar sawya skeusennow avel png po jpeg
+360,800	Mar tiskwedhes gidys komposyans pan ow tevnydhya an kamera
+360,870,1050	Mars an fenester yw kowlvoghhys.
+360	Mathematik
+360	Men
+360	Menegyn ankoth
+360	Menowghedh
+360	Menystrer
+360	Metrow
+360	Metrow Kubek
+360	Metrow Pedrek
+360	Metrow der Eylen
+360	Meusvaow
+360	Mikroeylennow
+360	Mikrogrammow
+360	Mikrolitrow
+360	Mikrometrow
+360	Mildiryow
+360	Mildiryow Morek
+360	Mildiryow Pedrek
+360	Mildiryow der Eur
+360	Millieylennow
+360	Milligrammow
+360	Millilitrow
+360	Millimetrow
+360	Millimetrow Pedrek
+360,800	Mirva
+360	Misyow
+360,720	Moghhe Tekst
+360,870	Mos dhe'n Tregh Alarmow
+360,870	Mos dhe'n Tregh Bys
+360,870	Mos dhe'n Tregh Hedheuryer
+360,870	Mos dhe'n Tregh Kyns
+360,870	Mos dhe'n Tregh Nessa
+360,870	Mos dhe'n Tregh Termynador
+360,870	Musura termyn gans hedheuryer kewar
+360,870	Mynysennow
+360,1050	Myttin
+360	NAND Bitwise yw styrys rag kowlniverow annegedhek hepken
+360	NOR Bitwise yw styrys rag kowlniverow annegedhek hepken
+360	NOT Bitwise yw styrys rag kowlniverow annegedhek hepken
+360	Nanoeylennow
+360	Nanometrow
+360	Nen
+360	Nen yw styrys hepken rag niver gwir
+360	Nerthedh
+360	Niver Absolut
+360	Niver Avogadro
+360	Niver Euler
+360	Niver Lyha
+360	Niver Moyha
+360	Niver fur vyth rag gwitha
+360	Niver kewerder
+360	Niver lyha yw styrys rag niver gwir hepken
+360	Niver moyha yw styrys rag niver gwir hepken
+360	Niverow fyllel wosa poynt
+360	Niverow fyllel wosa sin marnas
+360,1050	Nos
+360,1050	Nowedhys namnygen.
+360,1050	Nowedhys nans yw %d dedhyow.
+360,1050	Nowedhys nans yw %d dydh.
+360,1050	Nowedhys nans yw %d eur.
+360,1050	Nowedhys nans yw %d euryow.
+360,1050	Nowedhys nans yw %d mis.
+360,1050	Nowedhys nans yw %d misyow.
+360,1050	Nowedhys nans yw %d mynysen.
+360,1050	Nowedhys nans yw %d mynysennow.
+360,1050	Nowedhys nans yw %d seythen.
+360,1050	Nowedhys nans yw %d seythennow.
+360	Nowejyn ankoth “%s”
+360,720	Ny Yllir Dasskrifa Tekst
+360,720	Ny Yllir Ygeri Gorgevren
+360,720	Ny Yllir Ygeri Restrenva
+360,720	Ny yllir devnydhya an dhew --command ha parametrow leyek
+360,800	Ny yllir gwari strem kamera
+360,800	Ny yllir kemeres skeusen
+360,800	Ny yllir rekordya gwydhyow
+360,720	Nyns eus Font Gorrys
+360,870	Nyns eus Sewyansow Kevys
+360	OR Bitwise yw styrys rag kowlniverow annegedhek hepken
+360	Oberadow Komplek
+360	Oberadow anstyrys rag mann
+360	Oberyans “%s” kemeres %d oberadow
+360	Oberyans “%s” kemeres %d oberadowyow
+360	Oberyans “%s” kemeres 1 oberadow
+360	Oberyans “%s” kemeres 1 po 2 oberadowyow
+360	Oberyans “%s” kemeres dhe'n lyha 2 oberadow
+360	Oberyans “%s” re oberadowyow fyllel
+360	Oberyans “%s” yw anstyrys
+360,720,800,870,1050	Ollgemmyn
+360	Omgelmi
+360	Omgelmyans a Res
+360,720	Omhevelell Dermynal
+360,720	Omhevelell dermynal sempel devnydhyer-kowethek rag GNOME.
+360	Ouns Troy,ounsyow Troy,ozt
+360	Ounsyow
+360	Ounsyow Troy
+360	Ow Kalkya
+360,870	Ow Kosa
+360,870	Ow Kryllya
+360,870	Owth Aslamma
+360,870	Panel klock a-lemmyn.
+360,720	Par Kyns
+360,720	Par Nessa
+360	Parsecs
+360,870	Parth-termyn a-lemmyn
+360,720,800,870,1050	Pennrol
+360,870	Pennseythennyow
+360	Permutyans yw anstyrys mar n yw le es r
+360	Permutyans yw styrys rag kowlniverow annegedhek hepken
+360	Peunsow
+360	Pi
+360,870	Ping Ping
+360	Pintys Amerikanek
+360	Pintys Bretennek
+360,870	Powes
+360,870	Powes Oll
+360	Poyntys Dyllans Desktop
+360,720,800,870,1050	Pryntya kedhlow dyllans ha kwytya
+360,870	Pymp mynysennow
+360,870	Pymp warn dew ugens mynysennow
+360,870	Pymthek mynysennow
+360,870	R_emova Alarm
+360	Radogyon
+360,1050	Rag dalleth, dewisewgh tyller.
+360	Rankine
+360	Rannans Modulus
+360	Rannans gans mann yw anstyrys
+360	Rannans modulus yw styrys rag niverow gwir hepken
+360	Ranner Kemmyn Moyha
+360	Ranner kemmyn an brassa yw styrys rag kowlniverow hepken
+360	Reknell
+360	Reknell yw unn app may digelmi kehavalennow mathematigel. Kynth yth heveli wostalleth bos unn reknell sempel gans oebryansow niveroniethel elvennek, ty a yll skwychella yn fordh Avonsys, Arghansek, po townlennans rag kavos unn sett teythi revedh.
+360,800	Rekordyans Gwydhyow
+360,800	Rekordyans dhyworth {date}
+360	Res unn kowlniver rag faktorya
+360,870	Rin
+360,870	Rol a glockys bys dhe dhiskwedhes.
+360,720	Rol argerdh
+360	Rond
+360	Rond yw styrys hepken rag niverow gwir
+360	Rondyans
+360,720	Routya fatel yw diskwedhys gwarnyansow
+360,870	S
+360,720	Scrollback _Difinweth
+360,720	Seni _Son
+360,870	Settya Termynador
+360,870	Settya alarmow rag omdhifuna
+360,870	Settya termynadoryon rag kegi agas boos yn ta
+360	Seythennyow
+360	Shift yw possybyl war kowlniverow hepken
+360	Signum
+360	Sin
+360	Sin Hyperbolek
+360	Sin Kontrari
+360	Sin Kontrari Hyperbolek
+360	Sinya mar neb mannow a sew wosa an poynt kodh bos diskwedhys y'n niver displetyans.
+360	Sinya mar rivennow yw gorrys yn bagas yn niverow bras.
+360,800	Skeusen dhyworth {date}
+360,800	Skwychella Kamera
+360,720	Skwychella dhe Dabb 1-9
+360,720	Skwychella dhe Dabb 10
+360	Somm
+360	Somm a Pedrogow
+360,870	Son Alarm
+360,870	Sonar
+360	Sondyansow
+360	Soweth, ny oberys henna. Assayewgh arta mar pleg.
+360	Statystygyon
+360,870	Studh panel
+360	Sundry
+360,720	Surhewgh y hwodhowgh pan'dra wul an arghadow:\n%s
+360	Swap endianness yw possybyl war kowlniverow hepken
+360,800	Synsas
+360,720	TITEL
+360,720	Tabb %i
+360,720	Tabb Kyns
+360,720	Tabb Nessa
+360,720	Tabb Nowydh
+360,720	Tabbys
+360,870	Tansys
+360	Tau
+360	Tavlinen
+360	Tavlinen Hyperbolek
+360	Tavlinen Kontrari
+360	Tavlinen Kontrari Hyperbolek
+360	Tavlinen yw anstyrys rag elinyow yw liesegow a π (180°) dhyworth π∕2 (90°)
+360,870	Tawesek
+360	Tempredh
+360,870	Terlentrus
+360,870	Termyn
+360,870	Termyn Kosk
+360,870	Termyn Senyans
+360,870	Termyn yw gorfennys!
+360,800,870	Termynador
+360,870	Termynador Nowydh
+360,870	Termynador deu
+360,720	Termynal
+360,870	Teyr mynysennow
+360	Thermodynamegieth
+360	Tonasow
+360	Tooth
+360	Tooth Golow
+360	Towlennans
+360	Treylyans ankoth
+360	Trigonometrek
+360	Troos-Hys
+360	Troos-Hys Pedrek
+360	Troos-Hys der Eylen
+360	Two’s complement yw styrys rag kowlniverow annegedhek hepken
+360,1050	Tylleryow
+360	U
+360,870	Unn eur
+360,870	Unn mynysen
+360	Unsys Gronnedh Atomek
+360	Unsys Rack
+360	Unsys Steroniethel
+360	Unsys ankoth “%s”
+360	Uskisheans an Nor
+360	Varyans Poblans
+360	Varyans Sampel
+360,800	Vyth
+360	XNOR Bitwise yw styrys rag kowlniverow annegedhek hepken
+360	XOR Bitwise yw styrys rag kowlniverow annegedhek hepken
+360,870	Y
+360,800	Ygeri Dewisyow
+360,800	Ygeri Gorgevren
+360,870	Ygeri Rol
+360,870	Yma alarm dhywgh rag an termyn ma seulabrys
+360,720	Yma arghadow owth eksekutya hwath, ow tegea an fenester ma a wra y ladha hag y fydh martesen sewyansow angwaytys
+360,720	Yma arghadow owth eksekutya hwath, ow tegea an tabb ma a wra y ladha hag y fydh martesen sewyansow angwaytys
+360,720	Yma arghadowyow owth eksekutya hwath, ow tegea an fenester ma a wra aga ladha hag y fydh martesen sewyansow angwaytys
+360,720	Yma arghadowyow owth eksekutya hwath, ow tegea an tabb ma a wra aga ladha hag y fydh martesen sewyansow angwaytys
+360,720	Yma oberadow ow fyllel rag --command
+360,720	Yth esowgh ow tasskrifa arghadow neb a eksekut avel menystrer
+360,800	_A-dro dhe Gamera
+360,1050	_A-dro dhe Gewer
+360,870	_A-dro dhe Glockow
+360,720	_A-dro dhe Gonsolen
+360,870	_Bys
+360,870	_Dalleth
+360,870	_Daskemeres
+360,720	_Dasskrifa
+360,1050	_Dedhyek
+360,720	_Degea
+360,720	_Dewis Oll
+360,720,800	_Dewisyow
+360,1050	_Euryek
+360,720	_Font A-vusur
+360,870	_Gweres
+360,870	_Gwrys
+360,870	_Hedheuryer
+360,720,870	_Hedhi
+360,720,800,870	_Kesunyansow Bysowek
+360,870	_Keworra
+360,870	_Keworra Klock Bys
+360,720	_Kopia
+360,870	_Koska
+360,870	_Lapya
+360,720	_Leun-skrin
+360,870	_Powes
+360,800	_Rekordya Son
+360,800	_Sownd Shutter
+360,870	_Termynador
+360,720	_Ygeri Gorgevren
+360,720	arghadow;lostleverel;cmd;linenarghadow;eksekutya;shell;termynal;kgx;kings cross;
+360	au
+360,800	aven;skeusen;skeusennow;kamera;
+360	bayt,baytys,B
+360	bledhen,bledhynnyow
+360	bledhengolow,bledhynnyowgolow,bg,lightyear,lightyears,ly
+360	bytt,byttys,b
+360	centimeter,centimetrow,cm
+360	cm²
+360	degC,°C,˚C,C,c,Celsius,celsius
+360	degF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360	degvledhen,degvledhynnyow
+360	dhe
+360,870	dy'Gwener
+360,870	dy'Lun
+360,870	dy'Mergher
+360,870	dy'Meurth
+360,870	dy'Sadorn
+360,870	dy'Sul
+360,870	dy'Yow
+360	dydh,dedhyow
+360	erow,erwi,erewi
+360	eur,our,euryow,ourys
+360	eylen,eylennow,e
+360	fde,troos-hys der eylen,troos-hysde
+360	ft², th²
+360	gallon,gallons,gal
+360	gradh,gradhow,degre,degreys
+360	gradiek,gradogyon;grad
+360	gramm,grammow,g
+360	hanaf,hanafow,cp,hanath,hanathow
+360	hanterbayt,hanterbaytys
+360	hektar,hektaryow,ha
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pint,imp_pints,imp_pt
+360	k,K,Kelvin,kelvin
+360	kalkyans;niveroniethel;godhoniethek;arghansek;
+360	kansbledhen,kansbledhynnyow
+360	kibibayt,kibibaytys,KiB
+360	kibibytt,kibibyttys,Kib
+360	kilobayt,kilobaytys,kB,KB
+360	kilobytt,kilobyttys,kb,Kb
+360	kilogram,kilogrammow,kg
+360	kilometer,kilometrow,km
+360	kilometrow der eur,kmde,kme,kde
+360	km²
+360	korsen,korsennow,cb
+360	kt,kn,nk,kolm,kolmow
+360	kwart,kwartrys,qt
+360	lath,lathow,yd
+360	liter,litrow,L
+360	men,st,meyn
+360	meter,metrow,m
+360	metrow der eylen,mde
+360	meusva,meusvaow,in
+360	mikroeylen,mikroeylennow,ue,μe
+360	mikrogramm,mikrogrammow,μg,ug
+360	mikrometer,mikrometrow,um
+360	mildir,mildiryow,mi
+360	mildiryowpe,mildiryow der eur,mi/e,mide,mde,mi/h,miph,mph
+360	millieylen,millieylennow,me,ms
+360	milligramm,milligrammow,mg
+360	milliliter,millilitrow,mL,cm³
+360	millimeter,millimetrow,mm
+360	mis,misyow
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	mynysen,mynysennow
+360	m²
+360	m³
+360	nanoeylen,nanoeylennow,ne
+360	nanometer,nanometrow,nm
+360	nmi
+360	ouns,ounsyow,oz
+360	parsec,parsecs,pc
+360	peuns,peunsow,lb,lbs
+360	pinta,pintys,pt
+360	poynt,pt,poyntys,pts
+360	radiek,radogyon;rad
+360	seythen,seythennyow
+360	sondyans,sondyansow,ftm
+360,870	termyn;termynador;alarm;klock bys;hedheuryer;parth-termyn;
+360	tonnas,tonasow
+360	troos-hys,ft
+360	yn

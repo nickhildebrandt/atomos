@@ -11,6 +11,8 @@
 
 mod common;
 
+use atomos_engine::plan::{self, Auxiliary};
+
 use common::build;
 use common::files::text;
 use common::sandboxes::Recording;
@@ -428,8 +430,9 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
 /// and each app of the kit has its one.
 #[test]
 fn every_app_s_unit_the_image_lays_is_read_back_as_its_app_and_none_as_another() {
+    use atomos_app_id::app_named;
     use atomos_config::expectations::PERSON_UNITS;
-    use atomos_peer::unit::{APP_SLICE, Placement, app_named};
+    use atomos_peer::unit::{APP_SLICE, Placement};
 
     let image = build(&desktop(""), &Recording::default());
     let own = format!("{}/", PERSON_UNITS.trim_start_matches('/'));
@@ -464,6 +467,78 @@ fn every_app_s_unit_the_image_lays_is_read_back_as_its_app_and_none_as_another()
         .collect();
     kit.sort();
     assert_eq!(apps, kit);
+}
+
+/// The apps the desktop image carries with a desktop entry and no profile
+/// yet, each with the block that brings its profile: Chromium, Debian's
+/// package, whose table ID is no app's ID (block 06-browserconfine).
+const WITHOUT_A_PROFILE_YET: [(&str, &str); 1] = [("chromium", "06-browserconfine")];
+
+/// Verifies: REQ-PERM-269, R22.14. Technique: scenario. Oracle: specification.
+///
+/// The desktop image's claim of the apps' profiles (Q-591): every app the
+/// image carries with a desktop entry -- each app of atomos's own the
+/// Desktop root takes, whose entry the build lays from the table, and the
+/// browser, Chromium, whose entry its package lays and the image opens web
+/// pages in -- has exactly one profile, at its place, root's and read-only
+/// to everybody else, which the one reader reads for that app, but for the
+/// apps named as without one yet ([`WITHOUT_A_PROFILE_YET`]), which have
+/// none; and the profiles' directory holds no other file.
+#[test]
+fn every_app_the_desktop_image_carries_has_exactly_one_profile_but_those_named_without_one_yet() {
+    use atomos_app_id::AppId;
+    use atomos_modulekit::rootfs::Owner;
+
+    let image = build(&desktop(""), &Recording::default());
+    let directory = format!("{}/", atomos_app_profile::DIRECTORY.trim_start_matches('/'));
+    let mut laid: Vec<String> = image
+        .entries()
+        .keys()
+        .filter_map(|key| key.strip_prefix(&directory).map(str::to_owned))
+        .collect();
+    laid.sort();
+    let browser = atomos_config::schema::desktop::BROWSER
+        .strip_suffix(".desktop")
+        .expect("a desktop file ID");
+    assert!(
+        text(&image, "/usr/share/applications/mimeapps.list")
+            .contains(atomos_config::schema::desktop::BROWSER),
+        "the image opens web pages in the browser it carries"
+    );
+    let mut carried: Vec<&str> = atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == atomos_programs::Role::App && program.entry().is_some())
+        .map(|app| app.identifier.expect("an app's identifier").word())
+        .collect();
+    carried.push(browser);
+    let mut entered: Vec<String> = Vec::new();
+    for app in carried {
+        if let Some((_, block)) = WITHOUT_A_PROFILE_YET
+            .iter()
+            .find(|(without, _)| *without == app)
+        {
+            assert!(
+                !laid.iter().any(|file| file.starts_with(&format!("{app}."))),
+                "{app} has a profile, and {block} is named as bringing it"
+            );
+            continue;
+        }
+        let id: AppId = app.parse().expect("an app's ID");
+        let place = atomos_app_profile::place(&id);
+        let entry = image.entries().get(&place[1..]).expect(&place);
+        assert_eq!((entry.mode, entry.owner), (0o644, Owner::ROOT), "{place}");
+        let profile =
+            atomos_app_profile::read(&text(&image, &place), &id).expect("the app's own profile");
+        assert_eq!(profile, atomos_app_profile::AppProfile::new(id.clone()));
+        entered.push(format!("{id}.yaml"));
+    }
+    entered.sort();
+    assert_ne!(
+        entered,
+        Vec::<String>::new(),
+        "no app with an entry, so nothing claimed"
+    );
+    assert_eq!(laid, entered);
 }
 
 #[test]
@@ -1070,6 +1145,18 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
     assert_eq!(secrets_unit().file(), "atomos-secret-service.service");
     // The specification's name, which the program takes.
     assert_eq!(SECRETS_BUS_NAME, "org.freedesktop.secrets");
+    // The step installs what the service links and the bus it serves on,
+    // and nothing else: its clients are the apps.
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan =
+        plan::derive(&common::alone(&desktop("")), &registry, &Auxiliary::new()).expect("a plan");
+    let installs: Vec<Option<&str>> = plan
+        .steps
+        .iter()
+        .filter(|planned| planned.step.summary == "Install ada's Secret Service")
+        .map(|planned| planned.step.inputs.get("packages").map(String::as_str))
+        .collect();
+    assert_eq!(installs, [Some("libssl3t64 dbus-user-session")]);
     let sandbox = Recording::default();
     let image = build(&desktop(""), &sandbox);
     let asked = sandbox.installed();
@@ -1762,6 +1849,9 @@ fn a_desktop_session_s_machine_grants_realtime_scheduling_by_a_service_of_its_ow
         "MemoryMax=96M\n",
         "StartLimitIntervalSec=0\n",
         "Restart=on-failure\nRestartSec=1s\nRestartSteps=6\nRestartMaxDelaySec=1min\n",
+        // In the base's agent layer, beside no flood of the workload's
+        // (decision 0152, measurement 0424).
+        "Slice=base-agent.slice\n",
     ] {
         assert!(unit.contains(line), "{line:?} in {unit}");
     }
@@ -1803,6 +1893,45 @@ fn a_desktop_session_s_machine_grants_realtime_scheduling_by_a_service_of_its_ow
     assert!(!bare.exists("/etc/systemd/system/atomos-realtime.service"));
     assert!(!bare.exists(REALTIME_POLICY));
     assert!(!bare.exists(REALTIME_BUS_FILE));
+}
+
+/// Requirement: the configuration claims the grant of realtime scheduling
+/// (`exhaustion:realtime_grant_beside_fork_bomb`) where, and as, the desktop
+/// module lays it: on a machine with a desktop session and on no other, by
+/// the name, object and interface the program owns and answers on, and
+/// within the bound its canary goes unheard for before it demotes, by the
+/// words its journal says a starvation with.
+/// Technique: the one value each, from each side; a desktop session and
+/// none. Oracle: the program's own constants, `atomos_realtime::service`
+/// and `atomos_realtime::canary::{STARVED, UNHEARD}`.
+#[test]
+fn the_grant_is_where_and_as_the_configuration_claims_it() {
+    use atomos_config::expectations::GRANT_ANSWERS_WITHIN_MS;
+    use atomos_config::schema::desktop::{
+        REALTIME_BUS_NAME, REALTIME_CANARY_UNHEARD, REALTIME_OBJECT, realtime,
+    };
+
+    assert_eq!(REALTIME_CANARY_UNHEARD, atomos_realtime::canary::UNHEARD);
+    assert_eq!(REALTIME_BUS_NAME, atomos_realtime::service::NAME);
+    assert_eq!(
+        REALTIME_BUS_NAME,
+        atomos_realtime::service::INTERFACE.word()
+    );
+    assert_eq!(REALTIME_OBJECT, atomos_realtime::service::PATH);
+    assert_eq!(
+        std::time::Duration::from_millis(u64::from(GRANT_ANSWERS_WITHIN_MS)),
+        atomos_realtime::canary::STARVED
+    );
+    for (source, runs) in [(desktop(""), true), (String::new(), false)] {
+        let config = common::alone(&source);
+        let image = common::build_config(&config, &Recording::default());
+        assert_eq!(realtime(&config), runs, "{source}");
+        assert_eq!(
+            image.exists("/etc/systemd/system/atomos-realtime.service"),
+            runs,
+            "{source}"
+        );
+    }
 }
 
 #[test]

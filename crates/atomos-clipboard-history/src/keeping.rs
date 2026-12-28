@@ -30,16 +30,13 @@
 use std::sync::Arc;
 
 use atomos_secret::Bounded;
+use atomos_wayland_protocols::selection::SECRET_MARK;
 
 /// The types the clipboard's text is read and offered as, the first the
 /// copy offers read: the MIME type of UTF-8 text, X11's name for it that
 /// `Xwayland`'s programs offer, and the bare text type, which GTK and Qt
 /// offer beside the first in the locale's encoding, UTF-8 on atomos.
 pub const TEXT_TYPES: [&str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
-
-/// The mark of a secret a source may offer (decision 0303, item 7), which
-/// the compositor tells the history as no copy at all.
-pub const SECRET_MARK: &str = "x-kde-passwordManagerHint";
 
 /// The most bytes of one copy kept: 4 MiB, a long document's text, so that
 /// what a person copies to paste is kept whole while a program that offers

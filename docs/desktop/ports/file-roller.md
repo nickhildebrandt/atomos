@@ -365,6 +365,32 @@ with its work, runs apart. Started by the bus, its unit runs it as a
 on 2026-12-25): for an `Open` it shows the archive's window alone, as
 upstream's service does.
 
+The command line is declared as a tree in `atomos-arguments`' model
+(`atomos-archive-manager-model`'s `command_line`, D-20261223-0659-4), with
+what a start asks as a plain value of the model (`Launch`: the batch, if
+any, and the files named as their words); the program reads by it once the
+desktop's own application library takes the hand-over to the first
+instance (`uiapplication1`), and until then GLib reads the command line as
+above. The tree says `atomos-archive-manager [OPTION]... [FILE]...`: the
+options above with upstream's letters and meanings, read as GNU's
+`getopt_long` reads them -- options and files in any order, `--` ending
+the options --, `--help` written from the tree, in English as every atomos
+command line's help (CLI-074), and a refused word said in GNU's words with
+status 2. What it changes, and why: the version is GNU's `--version`
+alone, as in every program of atomos, and upstream's `-v` is refused; `-h`
+is `--extract-here`'s alone, as the help is `--help` alone; GApplication's
+own options are not taken but `--gapplication-service`, the switch every
+app's unit starts it with, which every app's tree takes from its one
+declaration beside the help and the version
+(`atomos_arguments::APP_SERVICE`, decision 0239; its name is GLib's as
+long as GLib reads the words, and the own application library changes that
+one declaration, uiapplication1); a long option is taken by an unambiguous
+prefix, as `getopt_long` takes it, where GLib takes whole names only; a
+refused command line ends with 2, where GLib's ends with 1; and an empty
+word for a file or a path is refused as no path. The paths `--add-to`,
+`--extract-to` and `--default-dir` name stay as given, unresolved, as
+GLib's `G_OPTION_ARG_FILENAME` gives them.
+
 ## 6. Tests
 
 | Upstream | Rows | Port |
@@ -693,7 +719,7 @@ is decided.
 |---|---|
 | R16.3, R22.9 budgets | not measured yet: File Roller is not installed where the port was made, and nothing may be installed there; to be measured as the Calculator's was (measurement 0103) |
 | R20.3, R22.12 fluidity | no fluidity harness exists yet (FL-3, DQ-7) |
-| R22.14, R22.15 sandbox | no `sandbox.toml`: the helper and its format do not exist yet |
+| R22.14, R22.15 sandbox | its app profile is laid with every section at the closed end ([the app profile](../app-profile.md)); no right in it until the sandbox (M22.3) |
 
 ## 10. Interaction review
 

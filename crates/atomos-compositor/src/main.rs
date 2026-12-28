@@ -82,6 +82,7 @@ use atomos_compositor::ending;
 use atomos_compositor::firmware_logo;
 use atomos_compositor::frame_clock::FALLBACK_REFRESH_MILLIHERTZ;
 use atomos_compositor::headless::Headless;
+use atomos_compositor::input::composition::{self, ComposeTable};
 use atomos_compositor::input::keyboard::{self, Keyboard};
 use atomos_compositor::input::{capabilities, layout};
 use atomos_compositor::interfaces;
@@ -389,6 +390,8 @@ fn run() -> Result<(), Error> {
             };
             let screen = Headless::new(size, Scale::ONE, FALLBACK_REFRESH_MILLIHERTZ, Monotonic)
                 .map_err(Error::Headless)?;
+            let (priority, line) = screen.said();
+            say(priority, &line);
             serve(screen, serving, None)
         }
         Screen::Device(path) => {
@@ -425,9 +428,11 @@ fn run() -> Result<(), Error> {
 
 /// The machine's keyboard, what was said of it said.
 fn machine_keyboard() -> Result<Keyboard, Error> {
+    let locale = composition::session_locale(|name| std::env::var(name).ok());
     let (keyboard, said) = Keyboard::machine(
         std::fs::read_to_string(layout::PATH),
         capabilities::of_devices(Path::new(capabilities::DEVICES)),
+        ComposeTable::for_locale(Path::new(composition::LOCALE_DATA), &locale),
     )?;
     for (priority, line) in said {
         say(priority, &line);

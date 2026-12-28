@@ -16,7 +16,8 @@ crates/atomos-wayland-protocols/
   protocols/pins.yaml          what is generated, from which release, each file's SHA-256
   protocols/*.xml              upstream's XML, byte for byte as the release ships it --
                                wayland's, wayland-protocols' and wlroots';
-                               and atomos's own, atomos-desktop-shell-v1.xml, written here
+                               and atomos's own, atomos-desktop-shell-v1.xml,
+                               atomos-motion-v1.xml and atomos-keys-v1.xml, written here
   protocols/keys/<project>.pgp the release signers' primary keys, pinned in pins.yaml
   src/generated/               the code: never edited by hand
 
@@ -35,11 +36,15 @@ ci/generated.tsv               its row: the code, the generator and the XML it i
 ```
 
 A protocol of atomos's own -- `atomos_desktop_shell_v1`, between the compositor
-and its desktop shell's components -- is pinned the same way but names no
-release: its XML is written in `protocols/` and held to its SHA-256 like
-upstream's, and its code, both sides, is generated and checked with the
-rest (module `desktop_shell`). Nothing of atomos generates protocol code
-at build time, its own protocol included.
+and its desktop shell's components,
+[`atomos_motion_v1`](motion-protocol.md), the desktop's motions run on an
+app's layers, and `atomos_keys_v1`, keys resolved once for every client
+([keys resolved once](atomos-keys.md)) -- is pinned the same way but names
+no release: its XML is written in `protocols/` and held to its SHA-256
+like upstream's, and its code, both sides, is generated and checked with
+the rest (modules `desktop_shell`, `atomos_motion` and `atomos_keys`).
+Nothing of atomos generates protocol code at build time, its own protocols
+included.
 
 ### The version generated
 
@@ -55,13 +60,15 @@ receives -- arms of a `match` no test can reach. So a pin may name the
     upstream: wayland-protocols
     path: unstable/text-input/text-input-unstable-v3.xml
     sha256: ea054823...
-    version: 1
+    version: 2
 ```
 
 Every interface's version is capped to it, and each request, event,
 enumeration and value whose `since` is newer is left out: the code is
-exactly the version served -- `zwp_text_input_v3` version 1 here, which
-decision 0222 serves, where wayland-protocols 1.50 says version 2. A
+exactly the version served -- `zwp_text_input_v3` version 2 here, which
+decision 0222 serves since its amendment of 2026-12-27, and which
+wayland-protocols 1.50 says too: the pin holds the code there when a later
+release adds a version 3 the compositor does not serve. A
 protocol adds messages at the end of an interface, so the ones left out
 are the last and every kept message keeps its opcode; XML that adds a
 message before one it keeps cannot be capped there, and is refused. A pin

@@ -70,16 +70,23 @@ A message catalogue is not an exemption from this rule but its object: the
 owner decided on 2026-12-18 that atomos Desktop is always fully translated, and
 a translation is text in another language by definition. The catalogues -- a
 desktop crate's `po/<language>.po` and a test's catalogue fixture under
-`tests/fixtures/translation/` -- are the only such files. Everything around
-them, the msgids included, is English.
+`tests/fixtures/translation/` -- are the only such files, with the goldens
+that hold their translations as Pango lays them out
+(`crates/atomos-desktop-testkit/tests/golden/positions/`, roadmap M22.462),
+their invisible characters escaped. Everything around them, the msgids
+included, is English.
 
 **Enforcement:** the `lint` stage's rule of §1 (atomos-conformance's
 `language`, decision 0200) rejects non-ASCII letters in every file of the
 index, with a narrow allowlist for proper names and unit symbols that must be
 spelled correctly -- their authors' names in a desktop crate's
 `ATTRIBUTION.md` among them -- the letters pi, tau and micro, which are
-symbols in a calculator's keys and units, and two path patterns for the
-catalogues above. Every text file is held to it, read as characters under
+symbols in a calculator's keys and units, three path patterns for the
+catalogues and the goldens above, and the upstream files kept byte for byte
+and pinned by their hash whose text quotes letters as they are spelled --
+the Wayland protocols' XML, AWS's model of S3, and Unicode's
+`NormalizationTest.txt`, whose comments show each normal form in its
+characters (decision 0397). Every text file is held to it, read as characters under
 no locale, and a text that is not UTF-8 is refused, as no check could read its letters. A
 catalogue may hold the invisible characters translations are written with
 -- joiners, the word separator of Khmer and Lao, the soft hyphen, the marks
@@ -284,7 +291,7 @@ PAM):
   talks to Mesa -- EGL, GLES and GBM -- which the atomos Desktop's
   compositor draws through (the owner, 2026-12-18; decision 0113). Each of
   its functions makes one foreign call and nothing else, and each `SAFETY:`
-  comment names the preconditions (GR-1 to GR-20) it relies on.
+  comment names the preconditions (GR-1 to GR-21) it relies on.
 - `atomos-textdomain`, its `raw` module (`src/raw.rs`): the C library's
   `bindtextdomain(3)` and `bind_textdomain_codeset(3)`, which bind an app
   of the atomos Desktop's message domain to its catalogues and to UTF-8
@@ -705,10 +712,10 @@ calls. There are three:
   that makes the image's caches (`atomos_engine::image_caches`), which
   calls it once, over the finished tree, and to the tests that go through
   it. It is given the sandbox, the tree and the moment, and names no
-  program: each of the seven the tree holds runs from its path in the tree
+  program: each of the six the tree holds runs from its path in the tree
   with the arguments the closed type `Cache` fixes, a path changed that
   none of those that ran declares stops the build, and `ldconfig`'s
-  auxiliary cache is taken out again. An eighth builder is a change to
+  auxiliary cache is taken out again. A seventh builder is a change to
   that type and to §15.18.
 
 A sandbox that passes on the grant it is given passes on its commands and
@@ -1757,7 +1764,18 @@ update's rollout across a project's machines -- the wave plan derived as
 data, its one text and its course halted at any deviation from it -- a
 pure crate of its own, `atomos-rollout`, so that `atomos publish` without a
 Management Server and the executor of `atomos-migrate` with one carry out
-one plan one way, and the updater on the machine links none of it.
+one plan one way, and the updater on the machine links none of it;
+and the owner's Q-591 of 2026-12-20, by which the sandbox and the broker
+read one profile per app, and decision 0323, by which the build writes it
+from the app's one description: its format, its three typed sections --
+the bus, the confinement and the network, each one block fills -- and the
+one reader of it a leaf, `atomos-app-profile`, which the build, the
+sandbox, the bus's launcher and the firewall read alike, in place of a
+reader each block of a section would have written for itself, and the ID
+it is of a leaf on nothing of this project, `atomos-app-id`, taken out of
+`atomos-peer` so that a reader of a profile links no kernel interface for
+one validated string (the coordinator, 2026-12-26, granting the change of
+`atomos-peer`).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1817,6 +1835,7 @@ can test.
 | `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control, which no image carries: for the threat feeds' loader, the lease names, Unbound's own reload and the claims' breakers |
 | `atomos-resample` | The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by |
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
+| `atomos-scene` | The UI's drawing primitives as one closed, serialisable type |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; never shipped |
 | `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
 | `atomos-jpeg2000` | The one decoder of JPEG 2000 (decision 0254), adopted from hayro-jpeg2000: codestreams and JP2 files of ITU-T T.800 decoded to 8-bit samples, every plane reserved from a budget before it is allocated and every code-block fuelled, at a reduced resolution where less is drawn |
@@ -1870,6 +1889,7 @@ can test.
 | `atomos-grafana` | Grafana's formats as atomos writes and reads them (roadmap M5.167): the uids atomos gives, file provisioning of data sources and dashboards, the settings people's dashboards rely on, dashboards of schema v2 written as Grafana 13's resource files, and a person's dashboard file of the classic model or of schema v2 read as hostile input, checked against what it may name and rewritten -- the one generator of Grafana's formats, which the plane's pages (M7.23) extend |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, and the columns every character takes, from a table generated from the Unicode Character Database |
+| `atomos-text` | Text: shaping, fonts and outlines, segmentation, bidi, paragraph layout |
 | `atomos-catalogue` | The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts and categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what every program of atomos asks over, each by its policy in the register of them all |
@@ -1924,10 +1944,13 @@ can test.
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies: a thread per processor, each with its own listener and event loop, every connection's buffers and deadlines bounded, TLS without blocking, and datagrams steered to the thread that holds their connection |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
-| `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
-| `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
+| `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations, settings and the marking of copied secrets, on GTK 4 and libadwaita |
+| `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- and the table of motions apps' layers run, the caret's blink among them: a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-palette` | The atomos Desktop's colours: libadwaita's nine accent colours, one type by their words and sRGB bytes -- the label colour a person gives an item they name (decision 0267, R23.16), the accent the portal tells apps -- the overview's backdrop and the background where no window is; a leaf on nothing, which the compositor draws by, the kit draws label colours by, the apps' and the desktop shell's models keep them by, and the tests look for |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for, and a name Kubernetes qualifies by the domain (decision 0386); a leaf on nothing |
+| `atomos-semantics` | What tests find an element by: its role, name, states and value, with strict queries and a text golden |
+| `atomos-layout` | Layout: constraints down, sizes up, in one pass |
+| `atomos-view` | The view runtime: models, view functions, the element tree and its keyed diff |
 | `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
 | `atomos-display-scale` | The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
@@ -1949,7 +1972,7 @@ can test.
 | `atomos-console-host` | The Console's host service: the person's shell started outside the app's sandbox as a user service of their own, on a pseudo-terminal whose controlling side it passes to the Console over the session bus |
 | `atomos-console` | The Console of the atomos Desktop: GNOME Console ported to Rust on GTK 4, libadwaita and VTE |
 | `atomos-image-viewer-model` | The Image Viewer's model, without a screen: a picture's zoom, place and turns in the window and the pictures of its folder in order; a photo's edit as parameters in one fixed order, its geometry and its pixels rendered in linear light by region and scale, its automatic correction and styles, its histogram, undo, draft and save plan, its metadata written on export through `atomos-metadata` |
-| `atomos-metadata` | A picture's metadata, the one reader and writer of it: the EXIF of a JPEG, a PNG or a TIFF read bounded through its allow-list, the orientation the picture is shown in, and a fresh EXIF block written into a JPEG or a PNG |
+| `atomos-metadata` | A file's metadata, the one reader and writer of it (decision 0315): a lossless container layer that reads a JPEG, a PNG or a TIFF into regions and writes a plan of them with its inverse delta, the EXIF, XMP and IPTC models, the semantic view of properties and their classes, and the three operations that alone change metadata -- edit, transform and strip; and the allow-list of before 0315 until the image editor's save leaves it |
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
 | `atomos-colour` | ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; no type of the engine in its interface |
@@ -1969,6 +1992,7 @@ can test.
 | `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller, judges each connection by its unit before its `Hello` is answered and starts a person's activatable names as the person's units of the system's manager (decision 0228); its work is `atomos-bus`'s `launcher` |
 | `atomos-bus-policy` | The D-Bus bus's policy, one library its two sides share: dbus-daemon's configuration language read by one reader, compiled by one compiler into one typed policy per bus of its kind, and its wire form -- which the bus judges every name owned and every message sent and received by, and the image's build and the modules compile what they ship and write with (decision 0228) |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
+| `atomos-portal-interface` | What the portal front end tells every app of a window and what the apps' tests hold it to: the window's controls, the close button alone at the top right in a language written either way, and the way a session's language is written |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
@@ -2008,11 +2032,12 @@ can test.
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
+| `atomos-trash` | The freedesktop.org Trash Specification 1.0, the one way a file is put in the trash, listed there and restored: the home trash and each other file system's top directory trash, information files written first and read as key files, nothing in a trash followed, without a toolkit |
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; and the one FNV-1a, of 64 and of 128 bits, a non-cryptographic hash the cache epochs, a cache root's file, a USB device's mark and a test's directory are named by |
 | `atomos-monotonic` | The one monotonic clock a wait is counted on (§5d rule 28): the time a wait that asks again until a bound reads, and the pauses it takes, through one seam -- the kernel's monotonic clock and a sleep in a program, a clock only its pauses move in a test, so that the test holds the bound by its cause (§5d rule 45) |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
-| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
+| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no entity of its own and no document type but one the caller names, whose internal subset declares element types and attribute lists alone, every element and every refusal at its line and column; and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
 | `atomos-desktop-entry` | The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
@@ -2070,6 +2095,9 @@ can test.
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
+| `atomos-app-profile` | The one app profile (Q-591): an app's ID and its rights on the bus, in its confinement and on the network, three typed sections each one block fills and every right with its reason, one format laid read-only at its app's place and the one reader of it, which the build, the sandbox, the bus's launcher and the firewall share |
+| `atomos-app-id` | An app's ID (decision 0239): the one type every service tells an app by -- its desktop file ID, its name on the bus, its unit's and its profile's -- and the names of its unit by systemd's convention, written and read back; a leaf on nothing of this project |
+| `atomos-mime` | The shared MIME database: its cache read and written |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2381,17 +2409,22 @@ inherited from the workspace, each by the crate it is:
 - `atomos-portal` depends on `atomos-dbus`, the session's bus it serves
   on and asks who a caller is, on `atomos-peer`, which reads the unit a
   caller's pidfd runs in, on `atomos-syscall` and `atomos-syscall-process`,
-  whose descriptors, `openat2` and `renameat2` move a file to the trash and
-  whose error number they fail with, on `atomos-error`, which says
-  an error whole, on `atomos-palette`, whose libadwaita accent colours it
-  tells apps the person's accent in, on `atomos-desktop-entry`, the one
-  writer of a trashed file's record (decision 0342), and on
-  `atomos-journal` and `atomos-version`, as every program of atomos does;
-  of the libraries, on
-  `hex`, which escapes a path, and `jiff`, the local time a trashed file's
-  record says (decision 0227). It runs on the target, a user service of
-  the person's in `session.slice`, and links no GLib: it reads dconf's
-  databases and the compiled schemas itself. None of the atomos Desktop's
+  whose descriptors, opened one name at a time through no link, judge a
+  file handed over and whose error number they fail with, on
+  `atomos-trash`, the desktop's one trash, which the file is put in and
+  whose record it writes by `atomos-desktop-entry`, the one writer of a
+  key file (decision 0342), and `atomos-mounts`, which names the mount
+  table it finds the other file systems' trashes by, on `atomos-error`,
+  which says an error whole, on `atomos-palette`, whose libadwaita accent
+  colours it tells apps the person's accent in, on `atomos-journal`
+  and `atomos-version`, as every program of atomos does, and on
+  `atomos-portal-interface`, the window's controls it tells every app,
+  which the desktop's harness holds drawn by the same definition; of the
+  libraries, on `jiff`, the local time a trashed file's record says
+  (decision 0227). `atomos-portal-interface` depends on nothing: a pure
+  leaf (§5d rule 4). It runs on the target, a user service of the person's
+  in `session.slice`, and links no GLib: it reads dconf's databases and
+  the compiled schemas itself. None of the atomos Desktop's
   GTK crates is its, and it starts no program.
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
   Norway, on `atomos-forecasts-interface`, the interface it serves by the
@@ -2469,9 +2502,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-display-scale` depends on nothing: the one type of a monitor's
   scale, in 120ths from 1 to 4, and the arithmetic it is drawn by -- its
   ceiling for a client without fractional scaling, a logical coordinate on
-  the nearest pixel and a mode's logical size -- which `atomos-monitor`
-  chooses and keeps, `atomos-wayland` tells clients and the compositor
-  draws at, so that no part of the desktop holds a scale of another kind
+  the nearest pixel or part of one and a mode's logical size -- which
+  `atomos-monitor` chooses and keeps, `atomos-wayland` tells clients, the
+  compositor draws at and `atomos-scene` snaps a window's edges by, so
+  that no part of the desktop holds a scale of another kind
   (decision 0341). An Apache leaf, so that the GPL monitors' crate and
   compositor and the Apache `atomos-wayland` all reach it (§11).
 - `atomos-palette` depends on nothing: the desktop's colours --
@@ -2491,9 +2525,39 @@ inherited from the workspace, each by the crate it is:
   0296, M22.213). Apache-2.0 and free of GTK and `GStreamer`, so that it is
   tested to every line; the kit shows its choices by `choice_row`, which
   takes an app's words and depends on nothing of it.
+- `atomos-semantics` depends on `atomos-terminal-text` alone of this
+  project, whose one quoted form of another's text writes an element's
+  name and text on its golden line: what tests find an element by, its
+  role, name, states and value (decision 0393, design §1 C6). It holds no
+  tree of its own: the view runtime's nodes implement its `Source`, and a
+  query or a golden reads them when a test or the development inspector
+  asks. It speaks no protocol and reaches no bus, so the tree never leaves
+  the process (the owner, D-20261226-1638: no accessibility).
+- `atomos-view` depends on `atomos-terminal-text` alone of this project,
+  whose one quoted form of another's text says a key of text in its
+  refusal: the view runtime of the user interface library (decision 0393,
+  the desktop's rulebook R4.3). It owns a window's state, its models and
+  scopes, and gives the retained tree the changes of each flush; it draws,
+  lays out and connects nothing, so that its rules are tested alone, and
+  the retained nodes, the layout, the events and the clock build on it.
+- `atomos-layout` depends on `atomos-motion` alone of this project, whose
+  curve of what moves -- libadwaita's ease-out cubic -- a clamp's child
+  grows along, one curve for the desktop (decision 0257): layout in one
+  pass, constraints down and sizes up, and the desktop's one table of
+  widths (R23.7), which the view runtime lays its nodes out by, the kit's
+  utility pane changes at, and the apps and the harness read their
+  breakpoints and smallest size from (decision 0393). A leaf's measures
+  come through its `Content` trait, which the text's paragraph
+  implements, so that layout reaches no text, drawing or runtime.
 - `atomos-namespace` depends on nothing: the one namespace, which every
   crate that coins a name, serves an interface or owns a bus name reaches,
   PID 1's side and the build's alike (decision 0319).
+- `atomos-app-id` depends on nothing of this project: an app's ID and its unit's names by
+  systemd's convention (decision 0239), which the reader of a caller's unit,
+  the build that names an app's unit and every reader of an app's profile
+  reach -- the last without the kernel's interface a caller is judged by.
+  Not `atomos-namespace`'s: an app's ID is any app's, another vendor's too,
+  where the namespace is the names atomos coins.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
@@ -2702,8 +2766,9 @@ inherited from the workspace, each by the crate it is:
   `SO_PEERPIDFD` and `poll(2)` name the peer and tell that it is still
   there (decision 0216), on `atomos-syscall-process`, the error number
   they fail with, and on `atomos-accounts`, the one reader of the account
-  databases (decision 0290), by which it names the account a caller is.
-  It reads the files that say who a process is -- its
+  databases (decision 0290), by which it names the account a caller is,
+  and on `atomos-app-id`, by which a unit a process runs in is read as an
+  app's (decision 0239). It reads the files that say who a process is -- its
   pidfd's information, logind's record of its person and its sessions, the
   processes of a control group, the process's own control group -- and
   judges a caller by one typed rule each service gives as data
@@ -2715,10 +2780,7 @@ inherited from the workspace, each by the crate it is:
   a caller's process takes a `Judged` caller; each service's handler
   takes the one it judges by.
   `atomos-testd` depends on it too, to place the machine's processes in
-  the units that hold them by the same reader. `atomos-modules` reads its
-  writer of an app's unit's name, `unit::app_unit` -- a pure function --
-  so that the unit the image writes and the name every service reads back
-  to the app are one description (decisions 0227 and 0239).
+  the units that hold them by the same reader.
   `atomos-console-model` and `atomos-console` read its `unit::Unit`, a
   unit as its manager describes it, and its one judgement of whether the
   image installed that unit, `Unit::installed` (R22.35) -- pure, over
@@ -2982,6 +3044,17 @@ inherited from the workspace, each by the crate it is:
   handed to it and does no input or output and reads no PDF (decision
   0254 §2): the PDF engine, the drawing kit and the image editor each
   make a list, and each draws it the same way.
+- `atomos-scene` depends on `atomos-display-scale` alone of this
+  project: the one type of a scale and its rounding onto device pixels,
+  so that a scene's edges land where the compositor places the same
+  logical edges (decision 0341; D-20261226-2153, a core technology stands
+  once). It holds what a window draws as data -- a closed set of
+  primitives, no trait object and no callback -- with its writer and its
+  reader, and draws nothing and links no graphics library (decision
+  0393): the runtime builds a scene, the renderer draws it, and a
+  confined drawing service could read it one day, each linking the scene
+  and the scale's leaf alone. PDF's imaging model stays `atomos-paint`'s;
+  a document reaches a window as textures.
 - `atomos-pdf-lab` depends on `atomos-oci`, whose one fetch scheduler
   fetches every corpus file, on `atomos-archive-read`, which reads a file
   out of the ZIP or tar archive that holds it, on `atomos-archive`, for a
@@ -3046,9 +3119,9 @@ inherited from the workspace, each by the crate it is:
   a key file, a desktop entry and an `Exec` line as text, opens no file
   and starts no program, so that the build reading an image's tree and
   auditing it, the manual's build, the test daemon on a machine, the
-  desktop's harness and Files' model read the same files by one code, and
-  the build's MIME cache, the desktop module's entry, the portal's and
-  Files' trash records are written by one. It links no GLib: the desktop's
+  desktop's harness and the desktop's one trash, `atomos-trash`, read the
+  same files by one code, and the build's MIME cache, the desktop module's
+  entry and the trash's records are written by one. It links no GLib: the desktop's
   harness, which does, holds it to GLib as an oracle test.
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
   the descriptors beside them, on `atomos-syscall-process`, the error
@@ -3092,6 +3165,11 @@ inherited from the workspace, each by the crate it is:
   Character Database's files the crate holds (archreview R26-9), so that
   every crate that shows another's text -- `atomos-output`, the planned
   core commands' quoting -- shares one classification and one width.
+- `atomos-text` depends on nothing of this project: the user interface
+  library's text (decision 0393) stands on its libraries -- ICU4X's
+  properties, unicode-bidi -- whose Unicode its tests hold to the tree's
+  one database (decision 0397), so that the components, the editor and the
+  terminal reach one bidirectional algorithm and one version of Unicode.
 - `atomos-catalogue` depends on nothing of this project: the shape of an
   entry of the catalogue of findings and the one severity (decision 0154,
   roadmap M3.114), which `atomos-config` declares its entries in and
@@ -3172,6 +3250,16 @@ inherited from the workspace, each by the crate it is:
   place is counted over. It is a language as YAML is, read by
   `atomos-bus-policy`, `atomos-escl`, `atomos-openraster`, `atomos-wayland-scanner` and `atomos-exchange-rates`, so it carries no
   process, file or socket either (decision 0248).
+- `atomos-mime` depends on `atomos-xml`, by which the packages'
+  definitions of MIME types and each type's document are read and the
+  documents written, and on `atomos-text-location`, whose place a refusal
+  names, and
+  of the libraries on `thiserror` alone. The cache is bytes its caller
+  read, so it carries no process, file or socket either: `atomos-engine`
+  writes the database through it into every image that holds
+  shared-mime-info's definitions, in place of
+  update-mime-database, and every program that asks a file's type reads
+  it (decision 0393).
 - `atomos-code-coverage` depends of this project on `atomos-xml`, whose
   escaping Cobertura's XML is written with, `atomos-error`, by which a
   refusal of V8's JSON is said whole, and `atomos-json`, V8's coverage
@@ -4034,7 +4122,9 @@ inherited from the workspace, each by the crate it is:
   of the rest of atomos depends on any of them. An app is two crates: its
   model, `atomos-<app>-model`, which depends on no GTK and on nothing of
   this project but `atomos-gettext`, whose filler puts the values into a
-  message's placeholders, and `atomos-matching`, by which every list and
+  message's placeholders, `atomos-arguments`, in whose model the program's
+  command line is declared (`command_line::COMMAND_LINE`,
+  D-20261223-0659-4), and `atomos-matching`, by which every list and
   search of the desktop matches what is typed and orders names (decision 0205), the
   Calculator's on `atomos-multiprecision`
   too, whose numbers it counts with, the Archive Manager's on
@@ -4052,9 +4142,11 @@ inherited from the workspace, each by the crate it is:
   of a unit -- it judges the host service's unit and a caller's by, one
   type and not a second of the model's own (D-20261223-0653), and the
   Image Viewer's on `atomos-metadata`, the one reader and writer of a
-  picture's metadata, on `atomos-png` alone and Apache-2.0, which the
-  decode helper and Files's thumbnailer link too, as no app's helper may
-  link another app's model (decision 0233) --
+  file's metadata (decisions 0233 and 0315), on `atomos-png`,
+  `atomos-xml` with `atomos-yaml`'s place, `atomos-cryptography`'s MD5
+  and `atomos-error` alone and Apache-2.0,
+  which the decode helper and Files's thumbnailer link too, as no app's
+  helper may link another app's model --
   what the app knows without a screen, tested to every line and fuzzed --
   and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
@@ -4066,7 +4158,9 @@ inherited from the workspace, each by the crate it is:
   launcher of D-Bus activation, on GLib and GIO alone (decision 0239);
   where it provides the desktop shell or offers the actions apps declare on files,
   on `atomos-shell-interface` and `atomos-shell-model` (decisions 0262
-  and 0329);
+  and 0329), and the shell, whose components' roles are its own, on
+  `atomos-arguments`, in whose model its command line is declared beside
+  them;
   where it asks systemd's manager -- the Console, which asks the person's
   manager which unit its host service runs in -- on `atomos-systemd-client`
   and `atomos-dbus`, the one client of the manager writing and reading the
@@ -4087,7 +4181,9 @@ inherited from the workspace, each by the crate it is:
   on `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain`,
   `atomos-motion`, the desktop's one motion, which it gives libadwaita's
   animations (decision 0257), `atomos-palette`, whose accents it
-  draws as the label colours (decision 0267), `atomos-matching`, the one
+  draws as the label colours (decision 0267), `atomos-arguments`, whose
+  tree of an app's command line its program names (D-20261223-0659-4),
+  `atomos-matching`, the one
   order of names its sorter of names orders by (decision 0205), and
   `atomos-gettext` alone -- the last for the one message type every message
   of the desktop is named by (rule 28) -- and on GTK and libadwaita.
@@ -4183,6 +4279,16 @@ inherited from the workspace, each by the crate it is:
   Viewer's pictures of a folder, which a person walks in the order Files
   shows them, so that a second copy of the order cannot let the two
   disagree about which picture comes next.
+  `atomos-trash` depends on `atomos-syscall` and `atomos-syscall-process`,
+  through which it reaches each trash one name at a time through no link,
+  on `atomos-mounts`, whose table says a file's own file system and the
+  file systems of the system's own, and on `atomos-desktop-entry`, the one
+  reader and writer of a key file, which its information files are
+  (decision 0342), and on nothing else of this project: it is the
+  freedesktop.org Trash Specification once, Apache-2.0 and without a
+  toolkit, so that Files, the Image Viewer and the Trash portal --
+  atomos's own, beneath which no GPL crate may be (§11) -- put a file in
+  the trash one way (archreview-r45 F2-3).
   `atomos-arguments` depends on nothing of this project: it reads words,
   and every program with a command line may depend on it.
   `atomos-test-harness` depends on `atomos-arguments`, which reads a test
@@ -4206,7 +4312,12 @@ inherited from the workspace, each by the crate it is:
   it, and on nothing else of this project: it reads, writes, shows and
   records nothing itself, and every program that makes, shows or reads a
   recovery code -- `atomos-vault` and `atomos-cli` for the project's key
-  today -- asks it. `atomos-search` depends on `atomos-matching`, on
+  today -- asks it. `atomos-app-profile` depends on `atomos-app-id`, whose
+  `AppId` is the one ID a profile is of and read for, and on `atomos-yaml`,
+  which reads it -- two leaves -- and on nothing else of this project: it reads a text it
+  is handed and writes a text, and opens nothing; `atomos-modules` writes
+  each app's profile with its unit, and the sandbox, the bus's launcher and
+  the firewall read it on the machine. `atomos-search` depends on `atomos-matching`, on
   `atomos-syscall` for the walk and the changes, and on
   `atomos-search-feed-interface`, the feed's protocol and its client; no
   app depends on it -- an app is a provider the desktop shell asks over
@@ -4234,7 +4345,9 @@ inherited from the workspace, each by the crate it is:
   checks find, on `atomos-palette`, whose accents it measures as drawn
   and holds to libadwaita's, on `atomos-journal`, whose process's journal
   it gives a place of its own and keeps each entry of for a window test to
-  wait for, and on `atomos-testkit`, whose timeouts it
+  wait for, on `atomos-arguments` and `atomos-version`, by which it reads
+  an app's start lines with its tree and holds a program's answers to
+  `--help` and `--version`, and on `atomos-testkit`, whose timeouts it
   waits by. Every
   app's tests make its conformance check, which the `lint` stage's rule of
   the desktop's rulebook §23 enforces. The check holds each app to D-Bus activation, the one way the
@@ -4879,22 +4992,27 @@ source until the base's SDK lays that library's headers in the sysroot
 4. **A program is `src/main.rs`.** There is no `src/bin/`. A `src/lib.rs`
    beside it holds what a fuzz target, an integration test or the
    workspace's own tasks (`atomos-manual-build`) must link, and its `//!`
-   says which; for a command-line tool that is its
-   whole run, which its tests link: its `main` reads its command line by its
-   tree in `atomos-arguments`' model and hands over to `program::run`
-   (`atomos`, decision 0285, on clap until M3.220; every program, M3.85).
-   **A program's library is no other program's dependency** (C-DEPS-3), nor
-   any crate's a build links but the workspace's tasks, a build script's
+   says which; for a command-line tool that is its whole run, which its
+   tests link: its `main` reads its command line by its tree in
+   `atomos-arguments`' model and hands over to `program::run` (`atomos`,
+   decision 0285, on clap until M3.220; every program, M3.85) -- through
+   `atomos_arguments::invoked`, which answers `--help` and `--version` and
+   says a refusal, the one way; an app of the desktop declares its tree
+   in its model, which its start lines are held to and which the own
+   application library reads it by (05-uiapplication1; until then GLib
+   reads its words, the coordinator's ruling of 2026-12-26, M3.223). **A program's
+   library is no other program's dependency** (C-DEPS-3), nor any crate's a
+   build links but the workspace's tasks, a build script's
    among them (the sysroot's check is a crate of its own,
    `atomos-sysroot-check`, so that a build script links `atomos-sysroot`, a
-   library alone). What another needs
-   of it -- a protocol, a record, a socket's place -- moves into the pure
-   interface crate §5's direction names, `atomos-<service>-interface`, which
-   the program and its consumers depend on alike (archreview-r3 R3-7). Nor
-   is it another crate's development dependency: a test that runs the
-   program end to end with its consumer is the program's own, the consumer
-   a development dependency of it, and the vectors the interface crate's,
-   which both sides run.
+   library alone). What another needs of it -- a
+   protocol, a record, a socket's place -- moves into the pure interface
+   crate §5's direction names, `atomos-<service>-interface`, which the
+   program and its consumers depend on alike (archreview-r3 R3-7). Nor is it
+   another crate's development dependency: a test that runs the program end
+   to end with its consumer is the program's own, the consumer a development
+   dependency of it, and the vectors the interface crate's, which both sides
+   run.
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** (C-RUSTDOC-1) No
    crate has a README. Every source file opens with the SPDX line and a `//!`
    saying what it holds. **A library shows how it is used** (learned from
@@ -4983,8 +5101,8 @@ it.
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, compliance, config, confinement,
     cryptography, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, lease-names, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, oscal, paint, peer, permissions, plugin-registries, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control, diagram. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
-    network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-text. A crate may
+    oci, oscal, paint, peer, permissions, plugin-registries, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, trash, unbound-control, diagram. A crate with a small surface keeps its modules private behind the root: app-profile, cbor, http, jinja,
+    layout, mime, network-pppoe, output, provider-simulator, resample, semantics, settings, statistics, template, terminal-text, view. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
@@ -6816,7 +6934,8 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | The one append-only log engine, `atomos-ledger` (decision 0307), and nothing else | `ledger` | for the CI's share of the machine `ledger` (it is the `allotment`), for the archive manager's marks of half-written files `ledger` (they are its `register`) |
 | The one log of signed acts on whether a subject is admitted (decision 0379), and its crate | the admission `register`, `atomos-register` | `approval list` and `device directory` for its acts, which the register replaced (decision 0379 item 1); the archive manager's marks of half-written files keep their own `register` inside that crate |
 | A log's signed head (decision 0307), and a secret bound to a machine's TPM | `checkpoint`, `seal` -- two things, two words | `seal` for a checkpoint, `sealing` for a journal's checkpoints |
-| The files the build makes over the finished image for its programs to read -- by the image's seven cache builders (`sandbox::Cache`, one of them) and by atomos (the journal's catalogue) -- and the build's own store of what it fetched and made (`store::Cache`) | `image_caches` for the phase that makes the image's, and `Cache` qualified by its module: `sandbox::Cache`, `store::Cache` | `image_caches` for the build's store; a bare `Cache` where both modules are in reach |
+| The files the build makes over the finished image for its programs to read -- by the image's six cache builders (`sandbox::Cache`, one of them) and by atomos (the shared MIME database, the journal's catalogue) -- and the build's own store of what it fetched and made (`store::Cache`) | `image_caches` for the phase that makes the image's, and `Cache` qualified by its module: `sandbox::Cache`, `store::Cache` | `image_caches` for the build's store; a bare `Cache` where both modules are in reach |
+| An app's ID and rights as the sandbox, the bus's launcher and the firewall read them (Q-591), `atomos-app-profile` | `app profile`, `AppProfile` -- "profile" alone is a power, a cargo, a cryptography, a tunnel's or a browser's profile | `sandbox.toml`, `sandbox profile` (the build sandbox's word, M12.24) |
 | A machine's actual state apart from its plan (§11e) | `deviation` (the owner's word, 04:23); §11e's prose keeps his verb, "departs" | `departure`, `drift` -- the network's records keep `drift` until 47-netreconciler |
 | Whoever supplies a piece of software, as CycloneDX, NTIA and CISA say it (decision 0281) | `supplier` | `maker` |
 | A Debian userland a person develops and runs foreign programs in ([decision 0298](docs/decisions/0298-development-environments.md)) | `environment` (development environment in prose); every other sense is qualified: environment variables, a test environment, a build environment | `container`, `toolbox`, `box`, `devenv` |
@@ -7232,11 +7351,36 @@ table, and no second Unicode version. The database's files are taken in by
 checked against their published SHA-256 first; the table is written by
 `cargo xtask ci --fix`, never by hand.
 
+**Every property of Unicode the text stack reads is the same database's**
+(decision 0397, amending 0393 point 9): the libraries keep their own
+tables -- ICU4X's compiled data, harfrust's, unicode-normalization's,
+unicode-ident's -- and every property each reads is held to the tree's
+database over every code point, never a sample, through the second table
+its one generator makes, `atomos-text`'s
+`tests/fixtures/character-database/properties.tsv`. Every library
+`atomos-text` is built or tested with is a row of
+`ci/unicode-libraries.tsv`, with tables of its own or without: a new
+dependency waits for its row, one with tables for its comparison, and one
+whose tables no interface lets a test reach all of is a development
+dependency alone. A library of another version is not taken in, and the
+tree moves to a new version of Unicode with its libraries, rules and data
+together. The bidirectional algorithm is unicode-bidi's alone, without its
+own table of classes, on `atomos_text::bidirectional::Properties`, which
+gives the bracket pairs too: for the user interface now, and for the
+terminal once its own emulator replaces VTE, which runs fribidi meanwhile
+(REQ-TEXT-3); no second source, ICU4X's glue to unicode-bidi refused.
+
 **Enforcement:** the lint stage's rule of this section
-(`atomos_conformance::character_database`) fails a width table that is not,
-byte for byte, what the files beside it make, and files that do not read or
-are of two versions; `atomos-terminal-text`'s tests hold every file to its
-recorded SHA-256, and the columns to glibc's table over every Unicode scalar
+(`atomos_conformance::character_database`) fails a width table or a
+properties' table that is not, byte for byte, what the files beside it
+make, and files that do not read or are of two versions; the deps stage's
+C-UNICODE-2 (`atomos_conformance::character_database::libraries`) fails a
+library of the text stack without its row, a row of no such library, a
+test of a row that is not there, a library of unreached tables a crate is
+built with and ICU4X's glue to unicode-bidi turned on; `atomos-text`'s
+tests hold each library's tables to the properties' table over every code
+point;
+`atomos-terminal-text`'s tests hold every file to its recorded SHA-256, and the columns to glibc's table over every Unicode scalar
 value; `atomos-output`'s property test hands the display any bytes through
 every entry and finds nothing that acts.
 
@@ -9744,7 +9888,7 @@ than after a QEMU boot, and the tiers that run each:
 | `format` | rustfmt | commit, feature, release |
 | `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the compositor's one delegation (C-DISPATCH-1, §5d.53), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every budget a row of `ci/budgets.tsv` in its form, on its measurement record, its instrument and breaker in the crates, every scenario of the bench with its shift (C-BUDGETS-1, §5d rule 45); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once and a test's body written once (C-TESTCODE-3 and C-TESTCODE-19, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7), every absolute budget a row of `ci/budgets.tsv` the judgement measures, scoped to its test, and every such row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGETS-3, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), every literal duration of a test a pause or its subject on `ci/test-durations.tsv`, never a timeout (C-TEST-35, §5d rule 35), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
-| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
+| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3; the text stack's libraries and their tables of Unicode, C-UNICODE-2, §6b), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
@@ -13416,7 +13560,10 @@ its first line or its magic is the format's name alone --
 `atomos-brake-record`, `atomos-cache` -- one constant its writer writes and
 its reader compares; a table's first line is its column header, naming its
 columns and no version. A text format's reader refuses any other first line
-at line 1 by that name; a binary one takes a file with another magic for none
+at line 1 by that name. A format of ours in YAML writes its name as a comment,
+`# atomos-app-profile`, so that what follows is one YAML table its one
+reader reads (the app profile, 2026-12-26). A binary one takes a file with
+another magic for none
 of its own. A JSON document of ours has no member naming the version of its
 form, and a release's version is never written to decide whether a file is
 read.
@@ -14120,23 +14267,29 @@ and the fifth narrowed to dpkg when apt left:
     block greetermode left in greeter mode (`shell::greeter`) is gone; the
     greeter is a unit of the system manager, `atomos-greeter.service`,
     granted its role by its unit, and the compositor starts no program.
-18. **The build may run the image's seven cache builders, last**
+18. **The build may run the image's six cache builders, last**
     ([Q-664](docs/QUESTIONS.md), granted by the owner on 2026-12-24,
-    D-20261224-1427; roadmap M22.390). Exactly these seven programs, each
+    D-20261224-1427; roadmap M22.390). Exactly these six programs, each
     the image's own, never the host's: `fc-cache`, the icon cache's
     builder of the GTK the image ships (`gtk-update-icon-cache`, which
     GTK 4 names `gtk4-update-icon-cache`: one program under its two
     names), `glib-compile-schemas`, `gio-querymodules`,
-    `update-mime-database`, `gdk-pixbuf-query-loaders` and `ldconfig`.
+    `gdk-pixbuf-query-loaders` and `ldconfig`. *(Amended 2026-12-27,
+    decision 0393, block uimime: the seventh, `update-mime-database`, is
+    gone; the build writes the shared MIME database itself, by
+    `atomos-mime`, after the six have run, where the image holds
+    shared-mime-info's `freedesktop.org.xml` -- the shrinking of
+    D-20261224-1427 that decision 0393's design records, ratified by the
+    coordinator on 2026-12-27; a list that shrinks needs no new grant.)*
     Each is called by its absolute path in the image, with the arguments a
-    closed type of these seven fixes, in the build sandbox (§14): no shell,
+    closed type of these six fixes, in the build sandbox (§14): no shell,
     no `PATH`, no network. They run once, after every step and after
     atomos's own files are laid, over the finished tree at the times it
     ships with, each only where the image holds its program's package and
     the data it reads. The tree is compared before and after: a change
     outside the caches' declared paths stops the build, naming it. Two
-    builds of one state make the same bytes. The seven are the whole of
-    it: an eighth program takes a new word of the owner's, and neither the
+    builds of one state make the same bytes. The six are the whole of
+    it: a seventh program takes a new word of the owner's, and neither the
     type nor this text admits one. It replaces the caches dpkg's triggers
     make during the steps, which fontconfig deletes again under the
     build's `SOURCE_DATE_EPOCH` and which name the tree as it stood before

@@ -19,7 +19,8 @@
 //!   [`crate::selection`]: whatever client has the keyboard's focus, as
 //!   the protocol has it.
 //! - **A selection marked sensitive is told as none** (decision 0303, item
-//!   7): its source offers [`crate::selection::SECRET_MARK`], or it was set
+//!   7): its source offers
+//!   [`atomos_wayland_protocols::selection::SECRET_MARK`], or it was set
 //!   from a sensitive field. A `receive` on an offer made of a selection
 //!   that is marked since asks nothing of its source. The history cannot
 //!   keep what it is never given; the client with the focus is offered it

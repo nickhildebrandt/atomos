@@ -1,0 +1,134 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `br`:
+# 129 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,960	Adenvel
+360,960	An diell-mañ n'hall ket bezañ daskemmet
+360,890	An elfenn n'hall ket bezañ adtapet diouzh al lastez
+360,960	An holl dielloù
+360,960	An holl restroù
+360,890	An teuliad pal a zo e-barzh an teuliad orin.
+360,890,960	Anv
+360,960	Anv an teul _nevez :
+360,960	Anv an teuliad _nevez :
+360,960	Ardoer dielloù
+360,980	Arventennoù
+360,980	Arveriaded
+360,890,960,980	Berradennoù ar c'hlavier
+360,980	Bluetooth
+360,960	DIELL
+360,890	Degouezhet ez eus bet ur fazi e-pad ma oa o kas restroù d'al lastez.
+360,960	Degouezhet ez eus bet ur fazi en ur eztennañ ar restroù.
+360,960	Degouezhet ez eus bet ur fazi.
+360,980	Deiziad hag eur
+360,960	Di_geriñ gant
+360,960	Di_skouez ar restroù
+360,980	Dianav
+360,960	Dibosupl eo kas ar gwezhiadur da benn
+360,960	Diell kavet ebet
+360,960	Diell nevez
+360,890	Digeriñ e-barzh un _ivinell nevez
+360,890	Digeriñ er _prenestr nevez
+360,890	Digoret e vo %d a brenestroù rannet
+360,890	Digoret e vo %d ivinell rannet
+360,890	Digoret e vo %d prenestr rannet
+360,960	Dilemel
+360,960	Diskouez an amzer
+360,960	Diskouez an handelv
+360,960	Diskouez an treug
+360,890	Diskouez ar restroù _kuzh
+360,960	Diskouez ar rizh
+360,960	Diskouez ar vent
+360,890	Diskouez handelv ar goulev.
+360,960	Disoc'h an taol arnod
+360,890	Diuz _an Holl
+360,960	Diwar-benn an Ardoer Dielloù
+360,980	Diweredekaet
+360,980	Drekleur
+360,960	E_rlec'hiañ
+360,890	Eilpennañ an urzh rummañ er prenistri nevez
+360,960	Erlec'hiañ an _Holl
+360,960	Eztennañ an dielloù e-barzh an teuliad erspizet ha kuitaat ar goulev
+360,960	Eztennañ dielloù e-barzh un teuliad arvoned ha mont kuit eus ar goulev
+360,960	Eztennañ echuet gant berzh
+360,960	Eztennañ endalc'hadoù an dielloù e-barzh an teuliad-mañ ha mont kuit eus ar goulev
+360,960	Fazi en ur arnodiñ an diell.
+360,890	Fazi en ur eilañ.
+360,890	Fazi en ur zilec'hiañ.
+360,960	Fazi en ur zilemel restroù diouzh an diell.
+360,890	Fazi en ur ziverkañ.
+360,960	Goullo eo an anv nevez, roit un anv
+360,890	Goullonderiñ al las_tez
+360,960	Gwarediñ
+360,890	Gwel an endalc'had
+360,890	Gwel dre roll
+360,960	Gwel_out evel un teuliad
+360,890	Gweler teuliadoù dre-ziouer
+360,980	Gwellvezioù;Arventennoù;
+360,960	Gwelout an holl _restroù
+360,890	Ha sur oc'h e fell deoc'h digeriñ an holl restroù ?
+360,960	Implijit an anv all mar plij.
+360,960	Jérémy Ar Floc'h\n\nLaunchpad Contributions:\n  Alan\n  Denis\n  Jérémy Le Floc'h\n  Oublieuse\n  Robert Ancell\n  Sebastien Bacher
+360,960	K_rouiñ
+360,890	Ka_s d'al lastez
+360,960	Kemmet
+360,890,980	Klask
+360,980	Klavier
+360,960	Krouiñ an _teuliad
+360,960	Krouiñ ha daskemmañ un diell
+360,960	Krouiñ un teuliad arvoned hep kadarnaat
+360,890	Lastez
+360,890	Launchpad Contributions:\n  Alan https://launchpad.net/~alan-monfort\n  Gwenael https://launchpad.net/~bedbrezhoneg\n  Jérémy Le Floc'h https://launchpad.net/~jeremy-lefloch
+360,890,960	Lec'hiadur
+360,960	Ledander ar bannoù anv
+360,960	Live ar c'hoazhadur
+360,890,960	Ment
+360,890	Ment _uc'hek ar restroù skeudenn evit ar melvennoù :
+360,960	Mod roll
+360,960	N'eo ket bet eztennet
+360,960	N'eo ket skoret rizh an diell.
+360,960	N'eus ket tu da adenvel an teuliad
+360,960	N'eus ket tu da adenvel ar restr
+360,960	N'eus ket tu da grouiñ an diell
+360,960	N'eus ket tu da grouiñ an teuliad arvoned : %s.
+360,960	N'eus ket tu da ouzhpennañ ar restroù e-barzh an diell
+360,890	N'hallit ket dilec'hiañ un teuliad davetañ e-unan.
+360,890	N'hallit ket eilañ un teuliad davetañ e-unan.
+360,890	N_ullañ
+360,960	Ne flastrañ ket ar restroù nevesoc'h
+360,890	Ne oa ket tu da adenvel an elfenn.
+360,890	Nullañ
+360,890	O c'houllonderiñ al lastez
+360,960	O kerc'hat roll ar restroù
+360,960	Ouzhpennañ restroù  e-barzh un diell ha mont kuit eus ar goulev
+360,960	Ouzhpennañ restroù e-barzh an diell erspizet ha mont kuit eus ar goulev
+360,960	Penaos silañ ar restroù
+360,980	Reizhiad
+360,960	Ret eo deoc'h reiñ un anv evit an diell.
+360,960	Rizh
+360,960	Rummañ dre rizh
+360,980	Son
+360,960	TEULIAD
+360,960	Teuliad
+360,960	Teuliadoù
+360,980	Trobarzhelloù
+360,890	Urzh rummañ dre-ziouer
+360,960	[lenn hepken]
+360,960	_Adenvel
+360,960	_An holl restroù
+360,980	_Anv
+360,890	_Digeriñ
+360,960	_Digeriñ an diell
+360,890	_Dilemel
+360,890	_Distreiñ
+360,960	_Eztennañ
+360,890	_Ivinell nevez
+360,960	_Mont e biou
+360,890	_Prenestr nevez
+360,960	_Prouadiñ an anterinder
+360,960	_Restroù :
+360,960	_Restroù diuzet
+360,890	_Serriñ
+360,890,960	_Skoazell
+360,960	zip;tar;eztennañ;dispakañ;

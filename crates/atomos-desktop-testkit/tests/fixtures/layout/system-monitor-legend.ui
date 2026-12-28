@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Source: crates/atomos-system-monitor/data/ui/resources_page.ui and
+     legend_entry in crates/atomos-system-monitor/src/resources_page/mod.rs,
+     the processors' legend: a flow box of up to eight entries a line, 18
+     apart and 6 between lines, here with six processors' entries. Each
+     entry is the flow box's child, measured by GTK with its theme's
+     padding: its colour button and words are a label here. -->
+<interface>
+  <object class="GtkFlowBox" id="root">
+    <property name="selection-mode">none</property>
+    <property name="column-spacing">18</property>
+    <property name="row-spacing">6</property>
+    <property name="max-children-per-line">8</property>
+    <child>
+      <object class="GtkLabel">
+        <property name="label">■ CPU 1  4.2 %</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel">
+        <property name="label">■ CPU 2  18.0 %</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel">
+        <property name="label">■ CPU 3  0.5 %</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel">
+        <property name="label">■ CPU 4  100.0 %</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel">
+        <property name="label">■ CPU 5  7.7 %</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel">
+        <property name="label">■ CPU 6  31.3 %</property>
+      </object>
+    </child>
+  </object>
+</interface>

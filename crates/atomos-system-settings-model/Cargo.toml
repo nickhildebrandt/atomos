@@ -22,6 +22,9 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-control-center"
 version = "636312669359ad271317248032734f688c822da2"
 
 [dependencies]
+# The one reader of command lines, whose model the program's tree is
+# declared in (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
@@ -32,6 +35,10 @@ atomos-matching = { workspace = true }
 # The settings daemon's Bluetooth methods, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The decode helper's formats, declared once in its protocol (decision
+# 0247): the Appearance page lists only a picture the helper decodes, told
+# by its first bytes as the helper tells them.
+atomos-picture = { workspace = true }
 # The one reader of a PNG's framing (decision 0251): a person's picture
 # walked to its pixels for GNOME's mark of the initials, nothing decoded
 # (decision 0241, amended 2026-12-24).

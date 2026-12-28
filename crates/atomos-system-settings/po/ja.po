@@ -126,6 +126,15 @@ msgstr "ハードウェアの詳細とソフトウェアのバージョン"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;デバイス;システム;情報;ホスト名;メモリ;プロセッサ;バージョン;デフォルト;アプリケーション;設定;オーディオ;音声;音楽;ミュージック;ビデオ;動画;ディスク;リムーバブルメディア;媒体;自動起動;オートラン;Details;詳細;ホスト名;バージョン;"
 
+msgid "Appearance"
+msgstr "外観"
+
+msgid "Change your background image or the UI colors"
+msgstr "背景画像や UI の色を変更します"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;背景;壁紙;スクリーン;デスクトップ;スタイル;ライト;明るい;ダーク;暗い;外観;見た目;はいけい;かべがみ;すくりーん;ですくとっぷ;すたいる;らいと;だーく;くらい;がいかん;みため;haikei;kabegami;sukuri-n;desukutoppu;sutairu;raito;da-ku;kurai;gaikan;mitame;"
+
 msgid "Battery Level"
 msgstr "バッテリーレベル"
 
@@ -450,6 +459,38 @@ msgstr "未接続"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "未設定"
+
+msgid "Style"
+msgstr "スタイル"
+
+msgid "_Default"
+msgstr "デフォルト(_D)"
+
+msgid "Da_rk"
+msgstr "ダーク(_R)"
+
+msgid "Background"
+msgstr "背景"
+
+msgid "_Add Picture…"
+msgstr "画像を追加(_A)…"
+
+msgid "Select Picture"
+msgstr "画像を選択"
+
+msgid "Remove Background"
+msgstr "背景を削除"
+
+msgid "Background removed"
+msgstr "背景を削除しました"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d 個の背景を削除しました"
+
+msgid "_Undo"
+msgstr "元に戻す(_U)"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
