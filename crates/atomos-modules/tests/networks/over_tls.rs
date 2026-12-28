@@ -42,8 +42,16 @@ fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
         .filter(|name| name.starts_with("tls-"))
         .collect();
     assert_eq!(said, ["tls-cert-bundle"], "{upstream}");
-    let plain = gateway(PROJECT, &in_the_clear());
-    assert!(!text(&plain, RESOLVER).contains("tls"));
+    // Asked in the clear upstream, it speaks no TLS at all: its networks'
+    // DNS over TLS is its service's, which hands Unbound each query on the
+    // loopback.
+    let plain = text(&gateway(PROJECT, &in_the_clear()), RESOLVER);
+    assert!(!plain.contains("forward-tls-upstream"), "{plain}");
+    assert!(!plain.contains("tls-protocols"), "{plain}");
+    assert!(
+        plain.contains("\n    proxy-protocol-port: 8853\n"),
+        "{plain}"
+    );
 }
 
 /// Verifies: REQ-SEC-248. Technique: partition -- a machine that asks

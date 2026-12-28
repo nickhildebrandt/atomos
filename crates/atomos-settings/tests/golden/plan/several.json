@@ -5,8 +5,7 @@
       "name": "attic",
       "link": "attic",
       "addressing": "learnt",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     },
     {
       "name": "backup",
@@ -18,8 +17,7 @@
           "table": 1004
         },
         "congestion": "bbr"
-      },
-      "resolvers": []
+      }
     },
     {
       "name": "cable",
@@ -31,8 +29,7 @@
           "table": 1003
         },
         "congestion": "bbr"
-      },
-      "resolvers": []
+      }
     },
     {
       "name": "external",
@@ -44,22 +41,19 @@
           "table": 1002
         },
         "congestion": "bbr"
-      },
-      "resolvers": []
+      }
     },
     {
       "name": "guests",
       "link": "guests",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     },
     {
       "name": "lab",
       "link": "lab",
       "addressing": "learnt",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     },
     {
       "name": "office",
@@ -71,17 +65,13 @@
           "table": 1001
         },
         "congestion": "bbr"
-      },
-      "resolvers": [
-        "9.9.9.9"
-      ]
+      }
     },
     {
       "name": "private",
       "link": "private",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     },
     {
       "name": "spare",
@@ -93,15 +83,13 @@
           "table": 1005
         },
         "congestion": "bbr"
-      },
-      "resolvers": []
+      }
     },
     {
       "name": "vpn",
       "link": "vpn",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     }
   ],
   "links": [
