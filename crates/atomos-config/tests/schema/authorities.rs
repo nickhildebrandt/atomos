@@ -396,7 +396,7 @@ fn a_desktop_s_browser_is_told_every_authority_for_the_domain_alone() {
         path,
         "/etc/chromium/policies/managed/atomos-authorities.json"
     );
-    let policy: serde_json::Value = serde_json::from_str(content).expect("JSON");
+    let policy: atomos_json::Value = atomos_json::from_str(content).expect("JSON");
     let entries = policy["CACertificatesWithConstraints"]
         .as_array()
         .expect("a list");
@@ -411,7 +411,7 @@ fn a_desktop_s_browser_is_told_every_authority_for_the_domain_alone() {
         );
         assert_eq!(
             entry["constraints"],
-            serde_json::json!({
+            atomos_json::json!({
                 "permitted_dns_names": ["office.example.com"],
                 "permitted_cidrs": ["0.0.0.0/32", "::/128"],
             })

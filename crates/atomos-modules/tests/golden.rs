@@ -826,10 +826,10 @@ fn a_desktop_s_browser_is_told_the_organisation_s_authority_for_the_domain_alone
     )
     .and_then(|certificate| certificate.der())
     .expect("its DER");
-    let read: serde_json::Value = serde_json::from_slice(policy).expect("JSON");
+    let read: atomos_json::Value = atomos_json::from_slice(policy).expect("JSON");
     assert_eq!(
         read,
-        serde_json::json!({
+        atomos_json::json!({
             "CACertificatesWithConstraints": [{
                 "certificate": atomos_cryptography::base64::encode(&der),
                 "constraints": {

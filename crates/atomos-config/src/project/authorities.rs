@@ -260,7 +260,7 @@ pub fn browser_policy(
     let mut entries = Vec::with_capacity(certificates.len());
     for (pem, names) in certificates {
         let certificate = atomos_cryptography::certificate::Certificate::read_pem(pem.as_bytes())?;
-        entries.push(serde_json::json!({
+        entries.push(atomos_json::json!({
             "certificate": atomos_cryptography::base64::encode(&certificate.der()?),
             "constraints": {
                 "permitted_dns_names": names,
@@ -268,7 +268,7 @@ pub fn browser_policy(
             },
         }));
     }
-    let policy = serde_json::json!({ "CACertificatesWithConstraints": entries });
+    let policy = atomos_json::json!({ "CACertificatesWithConstraints": entries });
     Ok(Some(format!("{policy:#}\n")))
 }
 
