@@ -914,4 +914,75 @@ messages! {
         remedy: "Nothing.",
         finding: None,
     };
+
+    /// The provider took no PPPoE session with the password given: it is
+    /// dialled again only after a wait.
+    KEYRING_DIAL_REFUSED = Message {
+        id: 0x3bb1_2797_6b0c_4ec1_a585_7492_79a4_d579,
+        name: "keyring-dial-refused",
+        subject: "The provider took no PPPoE session with its password",
+        explanation: "NetworkManager was given the PPPoE session's password, and its \
+                      activation ended without coming up: most likely the provider \
+                      refused the password. A provider may lock an account that keeps \
+                      trying (quirk Q-11), so the keyring lets the session dial again \
+                      only after half a minute, doubling with each refusal in a row to \
+                      five minutes. The first refusal of a row is said; the keyring's \
+                      status shows the count while it lasts.",
+        remedy: "Where the password is wrong, set the vault's entry the entry names \
+                 (`atomos vault set` and the entry) where the configuration is, and \
+                 install the image built with it.",
+        finding: None,
+    };
+
+    /// A PPPoE session came up after activations that did not.
+    KEYRING_DIAL_UP_AGAIN = Message {
+        id: 0xe349_9a18_f44c_4879_b812_91d0_aea1_a3d0,
+        name: "keyring-dial-up-again",
+        subject: "A PPPoE session came up after refusals",
+        explanation: "The PPPoE session the entry names came up after activations in a \
+                      row that did not: the provider took its password, and the keyring \
+                      lets it dial again at once whenever its line is gone.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A PPPoE session's activation was not found: its end is not followed.
+    KEYRING_DIAL_UNFOLLOWED = Message {
+        id: 0x98a7_a0e2_b879_4ce5_85a6_2218_9bba_52c3,
+        name: "keyring-dial-unfollowed",
+        subject: "A PPPoE session's activation was not found",
+        explanation: "NetworkManager was given the PPPoE session's password, but no \
+                      activation of the session was found to follow: whether the \
+                      provider takes the password is not known, and a refusal is dialled \
+                      again at once, as NetworkManager does by itself.",
+        remedy: "Nothing, where it does not repeat. Where it does, read NetworkManager's \
+                 entries for the session's activations.",
+        finding: None,
+    };
+
+    /// A PPPoE session is let dial again, its wait over.
+    KEYRING_DIAL_LET_AGAIN = Message {
+        id: 0xde63_3659_56ed_4c88_bf41_98b1_c8f7_cf67,
+        name: "keyring-dial-let-again",
+        subject: "A PPPoE session is let dial again, its wait over",
+        explanation: "The wait after the provider took no session with the PPPoE \
+                      session's password is over: the keyring let the session the entry \
+                      names dial again.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A PPPoE session could not be held back from dialling again by itself.
+    KEYRING_DIAL_NOT_HELD = Message {
+        id: 0x8f90_b1c7_5c73_4c8d_94ad_9c58_8242_888a,
+        name: "keyring-dial-not-held",
+        subject: "A PPPoE session could not be held back",
+        explanation: "The keyring holds a PPPoE session back from dialling by itself \
+                      while its activation decides whether the provider takes its \
+                      password, and NetworkManager refused to change its profile or did \
+                      not answer: a refusal may be dialled again at once.",
+        remedy: "Read NetworkManager's entries. Where the provider refuses the password, \
+                 set the vault's entry, so that it is not dialled without end.",
+        finding: None,
+    };
 }

@@ -60,6 +60,23 @@ pub(crate) enum Out {
 struct Account {
     name: Vec<u8>,
     password: SecretBox<[u8]>,
+    /// Whether it refuses the account whatever the password -- as a
+    /// provider does whose authentication server refuses it, or that locked
+    /// it out.
+    refusing: bool,
+    /// Its verdicts on the account, in order: when each was given, and
+    /// whether it let it in.
+    verdicts: Vec<(Instant, bool)>,
+}
+
+impl Account {
+    /// Whether the account `name` proved by `right` is let in at `now`,
+    /// the verdict kept.
+    fn judged(&mut self, name: &[u8], right: bool, now: Instant) -> bool {
+        let taken = name == self.name.as_slice() && right && !self.refusing;
+        self.verdicts.push((now, taken));
+        taken
+    }
 }
 
 /// The provider's side of the machine's sessions.
@@ -82,6 +99,9 @@ pub(crate) struct Provider {
     /// a provider's pool hands an address to a line that proved who it is
     /// alone, so a session refused before IPCP moves none.
     handed: Option<Ipv4Addr>,
+    /// When the machine looked for a provider, in order: each PADI it
+    /// sent, answered or not.
+    looked: Vec<Instant>,
 }
 
 /// One session, and its LCP and IPCP.
@@ -133,6 +153,8 @@ impl Provider {
             account: Account {
                 name: account.as_bytes().to_vec(),
                 password,
+                refusing: false,
+                verdicts: Vec::new(),
             },
             asking: proof.method(),
             verified: proof.verified(),
@@ -141,6 +163,7 @@ impl Provider {
             session: None,
             last: None,
             handed: None,
+            looked: Vec::new(),
         }
     }
 
@@ -200,20 +223,25 @@ impl Provider {
         }
     }
 
-    /// What a provider whose line is dead hears of `frame`: nothing it
-    /// answers, but what it was is seen -- the machine looking for it again,
-    /// or asking whether it is still there.
-    pub(crate) fn unheard(&self, frame: &[u8]) {
+    /// What a provider whose line is dead hears of `frame` at `now`:
+    /// nothing it answers, but what it was is seen -- the machine looking
+    /// for it again, which is kept with its time, or asking whether it is
+    /// still there.
+    pub(crate) fn unheard(&mut self, frame: &[u8], now: Instant) {
         let Ok(read) = ethernet::read(frame) else {
             return;
         };
         let what = match read.ethertype {
-            ethernet::PPPOE_DISCOVERY => match discovery::read(read.payload)
-                .map(|packet| packet.code)
-            {
-                Ok(code @ (Code::Initiation | Code::Request | Code::Termination)) => code.word(),
-                _ => return,
-            },
+            ethernet::PPPOE_DISCOVERY => {
+                match discovery::read(read.payload).map(|packet| packet.code) {
+                    Ok(Code::Initiation) => {
+                        self.looked.push(now);
+                        Code::Initiation.word()
+                    }
+                    Ok(code @ (Code::Request | Code::Termination)) => code.word(),
+                    _ => return,
+                }
+            }
             ethernet::PPPOE_SESSION => match lcp_code(read.payload) {
                 Some(code::ECHO_REQUEST) => "LCP echo",
                 Some(code::TERMINATE_REQUEST) => "LCP terminate",
@@ -226,6 +254,24 @@ impl Provider {
         if seen.last() != Some(&line) {
             seen.push(line);
         }
+    }
+
+    /// The account refused from now on whatever its password, or let in
+    /// again with it, as `refusing` says.
+    pub(crate) fn refuse(&mut self, refusing: bool) {
+        self.account.refusing = refusing;
+    }
+
+    /// Its verdicts on the account so far, in order: when each was given,
+    /// and whether it let it in.
+    pub(crate) fn verdicts(&self) -> &[(Instant, bool)] {
+        &self.account.verdicts
+    }
+
+    /// When the machine looked for a provider so far, in order: each PADI
+    /// it sent, answered or not.
+    pub(crate) fn looked(&self) -> &[Instant] {
+        &self.looked
     }
 
     /// The provider ends the session, as one does at night or when its line
@@ -297,6 +343,7 @@ impl Provider {
             .collect();
         match asked.code {
             Code::Initiation => {
+                self.looked.push(now);
                 saw(&self.seen, "PADI".to_owned());
                 let mut answer = vec![Tag {
                     kind: tag::AC_NAME,
@@ -677,7 +724,7 @@ impl Session {
     fn pap(
         &mut self,
         information: &[u8],
-        account: &Account,
+        account: &mut Account,
         seen: &Seen,
         now: Instant,
     ) -> Vec<Out> {
@@ -690,11 +737,10 @@ impl Session {
         let (name, password) = pap::read(packet.data).map_or((&b""[..], &b""[..]), |request| {
             (request.account.slice(), request.password.slice())
         });
-        if self.lcp.options().method() == Some(Method::Pap)
+        let right = self.lcp.options().method() == Some(Method::Pap)
             && self.lcp.options().verifies(Method::Pap)
-            && name == account.name.as_slice()
-            && atomos_cryptography::secret::equal(password, account.password.expose_secret())
-        {
+            && atomos_cryptography::secret::equal(password, account.password.expose_secret());
+        if account.judged(name, right, now) {
             saw(seen, "PAP accepted".to_owned());
             let ack = control::write(
                 pap::code::ACK,
@@ -725,7 +771,7 @@ impl Session {
     fn chap(
         &mut self,
         information: &[u8],
-        account: &Account,
+        account: &mut Account,
         seen: &Seen,
         now: Instant,
     ) -> Vec<Out> {
@@ -745,7 +791,7 @@ impl Session {
                 md5::verified(packet.identifier, &account.password, &challenge, value)
                     .unwrap_or(false)
             });
-        if name == account.name.as_slice() && right {
+        if account.judged(name, right, now) {
             saw(seen, "CHAP accepted".to_owned());
             let success = control::write(chap::code::SUCCESS, packet.identifier, b"welcome");
             return self.accepted(&success, protocol::CHAP, seen, now);
@@ -1322,6 +1368,59 @@ mod tests {
             seen.iter().all(|line| !line.contains("the ISP's password")),
             "what it saw never says the password: {seen:?}"
         );
+    }
+
+    /// Verifies: REQ-PPPOE-13. Technique: state-transition. Oracle:
+    /// specification. The provider plays the refusal a machine is to wait
+    /// out (quirk Q-11) -- its account refused whatever the password until
+    /// it is taken again -- and keeps each verdict with its time, which a
+    /// test counts the machine's tries by: RFC 1334's Authenticate-Nak and
+    /// -Ack.
+    #[test]
+    fn a_refused_account_is_refused_with_its_password_until_it_is_taken_again() {
+        let mut line = Line::new(Proof::Pap);
+        line.dial();
+        let asked = line.begun();
+        line.acknowledge(&asked);
+        line.provider.refuse(true);
+        let refused = line.send(
+            PAP,
+            pap::code::REQUEST,
+            2,
+            &pap_request(b"atomos", PASSWORD),
+        );
+        assert_eq!(
+            refused,
+            [(
+                PAP,
+                pap::code::NAK,
+                2,
+                pap::write_message(pap::Field::fixed(b"wrong"))
+            )]
+        );
+        line.provider.refuse(false);
+        let accepted = line.send(
+            PAP,
+            pap::code::REQUEST,
+            3,
+            &pap_request(b"atomos", PASSWORD),
+        );
+        assert_eq!(
+            accepted[0],
+            (
+                PAP,
+                pap::code::ACK,
+                3,
+                pap::write_message(pap::Field::fixed(b"welcome"))
+            )
+        );
+        let verdicts: Vec<bool> = line
+            .provider
+            .verdicts()
+            .iter()
+            .map(|(_, taken)| *taken)
+            .collect();
+        assert_eq!(verdicts, [false, true]);
     }
 
     /// Verifies: REQ-PPPOE-9. Technique: partition. Oracle: specification.
@@ -2165,8 +2264,13 @@ mod tests {
             frame(0x0800, b""),
             frame(ethernet::PPPOE_DISCOVERY, b"\x11"),
         ] {
-            line.provider.unheard(&heard);
+            line.provider.unheard(&heard, line.now);
         }
+        assert_eq!(
+            line.provider.looked(),
+            [line.now],
+            "its look kept, with its time"
+        );
         let seen = line.seen();
         assert_eq!(
             seen[seen.len() - 5..],

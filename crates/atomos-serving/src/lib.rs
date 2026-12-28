@@ -83,7 +83,7 @@ mod conversation;
 mod service;
 mod serving;
 
-pub use backoff::Backoff;
+pub use backoff::{Backoff, spread};
 pub use caps::{Caps, Place};
 pub use conversation::{Conversation, HighWater, Queued, Turn};
 pub use service::{Ended, Error, Service};

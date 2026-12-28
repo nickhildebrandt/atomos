@@ -58,6 +58,8 @@ use atomos_packet::ethernet::Address;
 use atomos_pppoe::negotiation;
 use atomos_pppoe::ppp::Method;
 use atomos_pppoe::ppp::lcp::PPPOE_MRU;
+use atomos_pppoe::redial::{REFUSED_FIRST, REFUSED_LONGEST, SPREAD};
+use atomos_serving::Backoff;
 
 use crate::authentication::{Credentials, Policy};
 use crate::discovery::{Discovery, Outcome, Wanted};
@@ -71,14 +73,13 @@ pub use link::Watch;
 /// ordinary hang-up, dialled again at once (quirk Q-10).
 pub const STABLE: Duration = Duration::from_secs(60);
 
-/// The waits before dialling again after a failure, doubling from the first
-/// to the last.
-const RETRY: (Duration, Duration) = (Duration::from_secs(1), Duration::from_secs(60));
+/// The waits before dialling again after a failure, doubling from a
+/// second to a minute.
+const RETRY: Backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60)).spread(SPREAD);
 
-/// The waits after the concentrator refused the method or the password,
-/// doubling from the first to the last: some lock an account or a card out
-/// that keeps trying (quirk Q-11).
-const RETRY_REFUSED: (Duration, Duration) = (Duration::from_secs(30), Duration::from_mins(5));
+/// The waits after the concentrator refused the session, the method or the
+/// password: the one rule's (quirk Q-11).
+const REFUSED: Backoff = Backoff::new(REFUSED_FIRST, REFUSED_LONGEST).spread(SPREAD);
 
 /// The wait after a line refused IPv4 and offered IPv6: a DS-Lite line
 /// does not change by dialling again.
@@ -544,19 +545,29 @@ pub(crate) fn escaped(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// The waits after failures, doubling.
-#[derive(Debug, Default)]
-struct Backoff {
+/// The waits after failures, each run the one doubling backoff's.
+#[derive(Debug)]
+struct Pauses {
     /// Failures in a row since the last stable session.
-    failures: u32,
-    /// Refusals of the method or the password in a row.
-    refusals: u32,
+    failures: Backoff,
+    /// Refusals of the session, the method or the password in a row.
+    refusals: Backoff,
     /// Whether the one ending by the concentrator dialled again at once
     /// since the last stable session was had.
     ended_once: bool,
 }
 
-impl Backoff {
+impl Default for Pauses {
+    fn default() -> Self {
+        Self {
+            failures: RETRY,
+            refusals: REFUSED,
+            ended_once: false,
+        }
+    }
+}
+
+impl Pauses {
     /// The wait before dialling again after `failure`, the session having
     /// been `stable`, spread by `random`.
     fn after(&mut self, failure: &Failure, stable: bool, random: &mut dyn Randomness) -> Duration {
@@ -575,21 +586,19 @@ impl Backoff {
             return Duration::ZERO;
         }
         if *failure == Failure::Ipv6Only {
-            return drawn::spread(random, RETRY_IPV6_ONLY, 20);
+            return drawn::spread(random, RETRY_IPV6_ONLY, SPREAD);
         }
-        let ((first, last), count) = if matches!(
+        let run = if matches!(
             failure,
             Failure::SessionRefused { .. }
                 | Failure::MethodRefused { .. }
                 | Failure::AuthenticationRefused { .. }
         ) {
-            (RETRY_REFUSED, &mut self.refusals)
+            &mut self.refusals
         } else {
-            (RETRY, &mut self.failures)
+            &mut self.failures
         };
-        let wait = first.saturating_mul(1 << (*count).min(16)).min(last);
-        *count = count.saturating_add(1);
-        drawn::spread(random, wait, 20)
+        run.failed_drawn(drawn::number(random))
     }
 }
 
@@ -627,7 +636,7 @@ pub struct Client {
     authentication: Authentication,
     watch: Watch,
     left_behind: Option<LeftBehind>,
-    backoff: Backoff,
+    backoff: Pauses,
     stage: Stage,
     /// The driver's clock, as the event being handled came.
     now: Duration,
@@ -683,7 +692,7 @@ impl Client {
             authentication,
             watch,
             left_behind,
-            backoff: Backoff::default(),
+            backoff: Pauses::default(),
             stage: Stage::Idle,
             now: Duration::ZERO,
             round_trip: None,
@@ -944,7 +953,7 @@ impl Client {
                 // A renewal dials at once; a stable session renewed still
                 // clears the counts, as any stable session does.
                 if stable {
-                    self.backoff = Backoff::default();
+                    self.backoff = Pauses::default();
                 }
                 actions.push(Action::Report(Fact::Ended {
                     failure,
