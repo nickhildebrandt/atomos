@@ -99,6 +99,7 @@
 //! [§12]: ../../../CONTRIBUTING.md
 
 use std::fmt::Write as _;
+use std::time::Duration;
 
 use atomos_config::expectations::{
     ADMISSION_UNIT, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, GENERATORS,
@@ -116,12 +117,14 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Kind, Network, Output, Preserved, ProgramManifest, Restart, Root, Shown, Stopped, User,
+    Kind, Network, Output, Patience, Preserved, ProgramManifest, Restart, Root, Shown, Stopped,
+    User,
 };
 
 use crate::apt;
 use crate::systemd::{self, Service, Stage};
 use crate::systemfile::{self, SystemFile};
+use crate::tries::TRIED;
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("hardening");
@@ -414,7 +417,10 @@ pub fn admission(seated: bool) -> Service {
     program.kind = Kind::Notify;
     program.user = User::Root(Root::Peripherals);
     program.restart = Restart::Always;
-    program.stopped = Stopped::WithinSeconds;
+    // A start that hangs is ended at each try's timeout and given up after
+    // its tries, and its failure opens the gates (`OnFailure=` below).
+    program.start_patience = Some(Patience::Tried(TRIED));
+    program.stopped = Stopped::Within(Duration::from_secs(5));
     program.private_devices = true;
     program.directories.runtime = vec![ADMISSION_RUNTIME.to_owned()];
     program.directories.runtime_preserved = Preserved::Yes;
