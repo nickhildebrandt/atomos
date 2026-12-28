@@ -484,8 +484,14 @@ mod tests {
             "/etc/ssh/ssh_host_ed25519_key",
             "/etc/ssh/ssh_host_ed25519_key.pub",
         ];
-        assert_eq!(judged("/etc/ssh\t28\tcopied\n", &declared, ""), Answer::Ok);
-        assert_eq!(judged("/etc/ssh\t\tcopied\n", &declared, ""), Answer::Ok);
+        assert_eq!(
+            judged("/etc/ssh\t28\tcopied\n", &declared, ""),
+            Answer::Ok(crate::answer::content("/etc/ssh\t28\tcopied\n"))
+        );
+        assert_eq!(
+            judged("/etc/ssh\t\tcopied\n", &declared, ""),
+            Answer::Ok(crate::answer::content("/etc/ssh\t\tcopied\n"))
+        );
         assert_eq!(
             judged("/etc/ssh/moduli.new\t30\n", &declared, ""),
             Answer::Failed(
