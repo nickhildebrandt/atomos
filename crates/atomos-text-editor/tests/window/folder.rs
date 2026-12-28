@@ -21,6 +21,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_kit::utility_pane::Presentation;
+use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::until_telling;
@@ -777,10 +778,6 @@ fn toggled() {
 /// (requirement: "Open Folder (Shift+Ctrl+O)", M12.22; technique: state
 /// transition through the chooser, closed and answered; oracle: the
 /// chooser's own folder and the pane's).
-#[expect(
-    deprecated,
-    reason = "GTK's own file chooser, which the file dialog shows where no portal is, is read only through its deprecated interface"
-)]
 fn chosen_folder() {
     let root = scratch();
     let [first, second] = ["first", "second"].map(|name| root.path().join(name));
@@ -789,39 +786,24 @@ fn chosen_folder() {
     }
     let (window, pane) = folder_opened(&first);
     activate(&window, "win.open-folder");
-    let shown = super::shell::chooser(&window);
-    let begun = shown
-        .clone()
-        .downcast::<gtk::FileChooserDialog>()
-        .ok()
-        .and_then(|chooser| chooser.current_folder());
+    let shown = Chooser::over(&window);
+    let begun = shown.folder();
     assert!(
-        begun.is_some_and(|folder| folder.equal(&gio::File::for_path(&first))),
-        "the chooser begins elsewhere"
+        begun.equal(&gio::File::for_path(&first)),
+        "the chooser begins in {:?}",
+        begun.path()
     );
-    shown.close();
-    until("the chooser closing", || !shown.is_visible());
+    shown.answered(gtk::ResponseType::DeleteEvent);
     assert!(
         pane.folder()
             .is_some_and(|folder| folder.equal(&gio::File::for_path(&first)))
     );
     activate(&window, "win.open-folder");
-    let chooser = super::shell::chooser(&window)
-        .downcast::<gtk::FileChooserDialog>()
-        .unwrap_or_else(|_| panic!("not GTK's file chooser"));
-    let chosen = gio::File::for_path(&second);
-    chooser
-        .set_current_folder(Some(&chosen))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the chooser in the folder", || {
-        chooser
-            .current_folder()
-            .is_some_and(|folder| folder.equal(&chosen))
-    });
+    let shown = Chooser::over(&window);
+    shown.moved(&second);
     // A folder chooser answers its own folder where nothing in it is
     // selected.
-    chooser.response(gtk::ResponseType::Accept);
-    until("the chooser closing", || !chooser.is_visible());
+    shown.answered(gtk::ResponseType::Accept);
     until("the chosen folder shown", || {
         pane.folder()
             .is_some_and(|folder| folder.equal(&gio::File::for_path(&second)))
