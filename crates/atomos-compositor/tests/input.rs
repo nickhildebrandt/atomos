@@ -23,8 +23,8 @@ use atomos_display_scale::Scale;
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_GRAB_REFUSED, COMPOSITOR_INPUT_DEVICE_ADDED, COMPOSITOR_INPUT_HELD_BACK,
-    COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_NOT_MADE,
+    COMPOSITOR_GRAB_REFUSED, COMPOSITOR_INPUT_HELD_BACK, COMPOSITOR_SESSION_AWAY,
+    COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_NOT_MADE, INPUT_DEVICE_TAKEN,
 };
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::Point;
@@ -1871,7 +1871,7 @@ fn the_devices_found_when_the_seat_is_taken_are_read_at_once() {
         named(world.session.take_said()),
         [(
             Priority::Info,
-            COMPOSITOR_INPUT_DEVICE_ADDED.name,
+            INPUT_DEVICE_TAKEN.name,
             "the input device touchpad is found".to_owned()
         )]
     );
@@ -1946,7 +1946,7 @@ fn leaving_the_front_hands_on_the_releases_then_the_clients_hear_they_left_and_b
         [
             (
                 Priority::Info,
-                COMPOSITOR_INPUT_DEVICE_ADDED.name,
+                INPUT_DEVICE_TAKEN.name,
                 "the input device touchpad is found".to_owned()
             ),
             said_in_front(),

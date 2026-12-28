@@ -524,18 +524,32 @@ messages! {
         finding: None,
     };
 
-    /// An input device of the seat is the session's.
-    COMPOSITOR_INPUT_DEVICE_ADDED = Message {
-        id: 0x0ac3_5705_1a61_4385_8aa8_e3cc_7d8c_647a,
-        name: "compositor-input-device-added",
-        subject: "An input device is the session's",
-        explanation: "logind opened an input device of the seat for the \
-                      session -- the entry names it and its kernel name -- \
-                      and the compositor reads it.",
-        remedy: "Nothing, where the device works. Where a keyboard, a \
-                 pointer or a touchpad does nothing, look for its entry: \
-                 one missing means the seat never handed the device over, \
-                 and an entry of compositor-input-device-refused says why.",
+    /// The compositor took an input device for its session: every device
+    /// libinput added to the seat, each time it added one -- a device
+    /// plugged in, made, or taken again as the session came back to the
+    /// front. Its fields name the device as the kernel does: [`INPUT_NAME`]
+    /// and [`INPUT_NODE`]. Once it is said, libinput has read the device's
+    /// state and hears what it does from then on: the hardware test harness
+    /// plays a virtual device only after this entry (decision 0263,
+    /// amendment of 2026-12-26).
+    INPUT_DEVICE_TAKEN = Message {
+        id: 0x1918_cb86_9546_f147_2cfb_23c0_b4d8_73c7,
+        name: "input-device-taken",
+        subject: "An input device taken by the session",
+        explanation: "The session's compositor took an input device -- a \
+                      keyboard, a mouse, a touchpad -- from the seat, through \
+                      logind and libinput, and reads it from now on. \
+                      ATOMOS_INPUT_NAME is the device's name and \
+                      ATOMOS_INPUT_NODE its event node, as the kernel names \
+                      them. A device is taken each time it is added: plugged \
+                      in, and again whenever the session comes back to the \
+                      front of its seat.",
+        remedy: "Nothing: it says what the session reads. Where a device does \
+                 nothing in the session, this entry says whether the session \
+                 was given it: with one, look at the device's settings; \
+                 without, read logind's and the compositor's entries around \
+                 the time it was plugged in, an entry of \
+                 compositor-input-device-refused among them.",
         finding: None,
     };
 
@@ -2007,9 +2021,37 @@ pub const PICTURE_SIZE: FieldName = FieldName::new("ATOMOS_COMPOSITOR_PICTURE_SI
 /// `busy` or `unjudged`.
 pub const REFUSAL: FieldName = FieldName::new("ATOMOS_COMPOSITOR_REFUSAL");
 
+/// The field of an [`INPUT_DEVICE_TAKEN`] entry that names the device, as
+/// the kernel does (`EVIOCGNAME`); its name is decision 0263's, as amended
+/// 2026-12-26.
+pub const INPUT_NAME: FieldName = FieldName::new("ATOMOS_INPUT_NAME");
+
+/// The field of an [`INPUT_DEVICE_TAKEN`] entry that is the device's event
+/// node, `/dev/input/eventN`; its name is decision 0263's, as amended
+/// 2026-12-26.
+pub const INPUT_NODE: FieldName = FieldName::new("ATOMOS_INPUT_NODE");
+
+/// Whether an entry, by its fields as `field` gives them, is an
+/// [`INPUT_DEVICE_TAKEN`] of the device `name` at `node`: the message's
+/// identifier in `MESSAGE_ID`, the device's name in [`INPUT_NAME`] and its
+/// node in [`INPUT_NODE`]. Read here, beside the message, so that the one
+/// place that says it stays the one place its constant is used (C-WARNINGS-2):
+/// the hardware test harness waits for the entry before it plays a device
+/// (decision 0263, amendment of 2026-12-26).
+#[must_use]
+pub fn says_input_device_taken<'a>(
+    field: impl Fn(&str) -> Option<&'a [u8]>,
+    name: &str,
+    node: &str,
+) -> bool {
+    field("MESSAGE_ID") == Some(INPUT_DEVICE_TAKEN.id().as_bytes())
+        && field(INPUT_NAME.word()) == Some(name.as_bytes())
+        && field(INPUT_NODE.word()) == Some(node.as_bytes())
+}
+
 /// Every field of the compositor's entries, each named once: what a reader
 /// of the journal asks for by name.
-pub const FIELDS: [FieldName; 12] = [
+pub const FIELDS: [FieldName; 14] = [
     RENDERER,
     NODE,
     SOCKET,
@@ -2022,6 +2064,8 @@ pub const FIELDS: [FieldName; 12] = [
     CALLER,
     PICTURE_SIZE,
     REFUSAL,
+    INPUT_NAME,
+    INPUT_NODE,
 ];
 
 #[cfg(test)]
@@ -2030,7 +2074,9 @@ mod tests {
 
     /// Requirement: every field of the compositor's entries is its own
     /// (decision 0256 §2), each named once, so that a reader asking for
-    /// them by name reads each once. Oracle: the names written out.
+    /// them by name reads each once. Oracle: the names written out -- the
+    /// compositor's, and the two of an input device taken that decision
+    /// 0263's amendment of 2026-12-26 names.
     #[test]
     fn every_field_is_the_compositor_s_and_named_once() {
         let fields = FIELDS;
@@ -2038,7 +2084,8 @@ mod tests {
         assert!(
             names
                 .iter()
-                .all(|name| name.starts_with("ATOMOS_COMPOSITOR_")),
+                .all(|name| name.starts_with("ATOMOS_COMPOSITOR_")
+                    || ["ATOMOS_INPUT_NAME", "ATOMOS_INPUT_NODE"].contains(name)),
             "{names:?}"
         );
         names.sort_unstable();
