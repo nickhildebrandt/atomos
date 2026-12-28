@@ -14,7 +14,6 @@ use atomos_output::Summary;
 use super::super::impairment::Impairment;
 use super::{Disturbance, Disturbed, Held, Hypervised, LeftOut, Meanwhile, World, summary};
 use crate::testing::failing_over::Wire;
-use crate::testing::qemu::Asked;
 use crate::testing::tests::scripted::Scripted;
 use crate::testing::tests::tabled::{TABLED_END, tabled_end_answers};
 
