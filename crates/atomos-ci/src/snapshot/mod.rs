@@ -42,6 +42,19 @@
 //! the crates adopted code follows, which the yanked check reads
 //! ([`adopted`]); what they keep is judged once, by the entries themselves
 //! ([`index`]).
+//!
+//! **A snapshot of atomos's own form says its form** ([`FORM`]). The
+//! program that refreshes a snapshot is a copy installed once per machine
+//! ([`crate::schedule`]), and the program that reads it is every tree's own:
+//! the two meet at the snapshot's files, and where one writes a form the
+//! other does not read, the reader would judge what it cannot read -- the
+//! toolchain's undated list of an older program read as no release at all
+//! (2026-12-28, foldtraini). So the refresh writes the number of its form
+//! beside its files, and a reader that meets another names the program
+//! that wrote it, older or newer, and the step that renews it, before it
+//! reads anything else. The toolchain's files are all atomos's own form;
+//! the advisories' are cargo-deny's copy and cargo's layout, whose readers
+//! are those tools, and say none ([`Kind::form`]).
 
 pub mod adopted;
 pub mod index;
@@ -73,6 +86,23 @@ pub const STAMP: &str = "atomos-refreshed";
 /// The name `cargo deny` gives a database's copy: the URL's last part and
 /// a hash of it.
 pub const COPY: &str = "advisory-db-";
+
+/// The file a refresh of a snapshot of atomos's own form writes in its
+/// place, after its files and before its stamp: the number of the form
+/// they are written in and the moment of the stamp it writes next, a space
+/// between, a line -- `2 2026-12-28T15:23:42Z` ([`Kind::form`]). The moment
+/// ties the form to the refresh that said it: a program older than forms
+/// leaves the file as it is and writes a stamp of its own, which is then
+/// not the one the form was said with.
+pub const FORM: &str = "atomos-form";
+
+/// The form of the toolchain snapshot's files this program writes and
+/// reads: [`STABLE`] a release and its day a line, [`toolchain::NEXT`],
+/// [`toolchain::BELIEVED`] and [`toolchain::GATED`] as their writers say
+/// them. Form 1 was the list of versions alone, a line each, which every
+/// program before 2026-12-26 (8d12fed4e1e, committed then) wrote and said no form of; a
+/// change to what any of these files holds raises it.
+pub const TOOLCHAIN_FORM: u32 = 2;
 
 /// The file the toolchain's copy is, in its place: every stable release,
 /// a line each in the order of their versions, its version and the day it
@@ -131,6 +161,98 @@ impl Kind {
         match self {
             Self::Advisories => "copies of the database",
             Self::Toolchain => "versions of the stable release",
+        }
+    }
+
+    /// The form of its files this program writes and reads ([`FORM`]):
+    /// the toolchain's, all of whose files are atomos's own; none for the
+    /// advisories, whose copy is cargo-deny's and whose index entries are
+    /// in cargo's layout, read by those tools and by no reader of a tree's
+    /// that an older program's form could mislead.
+    #[must_use]
+    pub fn form(self) -> Option<u32> {
+        match self {
+            Self::Advisories => None,
+            Self::Toolchain => Some(TOOLCHAIN_FORM),
+        }
+    }
+}
+
+/// Why the form a place says could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum FormUnread {
+    /// Its file could not be read.
+    #[error("{FORM} could not be read")]
+    Unread(#[source] std::io::Error),
+    /// Its file holds no number and moment.
+    #[error("{FORM} holds {0:?}, no form and moment")]
+    Unsaid(String),
+}
+
+/// The form a place says it is in, as [`FORM`] says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormSaid {
+    /// The form's number.
+    pub form: u32,
+    /// The moment of the stamp it was said with, as written: compared with
+    /// the stamp's text, never read as a moment.
+    pub moment: String,
+}
+
+/// `text`, what a [`FORM`] file holds, read: a form's number, a space and
+/// the moment of the stamp it was said with -- never empty, as the line is
+/// read without the white space around it -- that white space and the
+/// moment's own aside.
+///
+/// # Errors
+///
+/// [`FormUnread::Unsaid`]: it holds no number, or nothing after it.
+pub fn form_read(text: &str) -> Result<FormSaid, FormUnread> {
+    text.trim()
+        .split_once(' ')
+        .and_then(|(form, moment)| {
+            Some(FormSaid {
+                form: form.parse().ok()?,
+                moment: moment.trim().to_owned(),
+            })
+        })
+        .ok_or_else(|| FormUnread::Unsaid(text.trim().to_owned()))
+}
+
+/// The form `place` says its files are in ([`FORM`]): none where it says
+/// none, the place refreshed before forms were said.
+///
+/// # Errors
+///
+/// [`FormUnread`]: its file cannot be read, or holds no number and moment.
+fn form_in(place: &Path) -> Result<Option<FormSaid>, FormUnread> {
+    match std::fs::read_to_string(place.join(FORM)) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(FormUnread::Unread(error)),
+        Ok(text) => form_read(&text).map(Some),
+    }
+}
+
+/// What a reader found of a place's form that is not its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Found {
+    /// The place says no form: refreshed before forms were said.
+    Unsaid,
+    /// An older form, by its number.
+    Older(u32),
+    /// This program's form, by its number, and a stamp a refresh wrote
+    /// after it: one that says no form.
+    Restamped(u32),
+}
+
+impl std::fmt::Display for Found {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unsaid => write!(formatter, "which says no form"),
+            Self::Older(form) => write!(formatter, "form {form}"),
+            Self::Restamped(form) => {
+                write!(formatter, "which stamped it after form {form} was said")
+            }
         }
     }
 }
@@ -258,9 +380,58 @@ pub enum NotCurrent {
     /// Its place cannot be found.
     #[error("{}: neither its variable nor HOME is set; refresh it with cargo xtask schedule run {}", .0.named(), .0.job())]
     Placeless(Kind),
+    /// Its place was written by an older program than this one, in a form
+    /// this one does not read ([`FORM`]): nothing else of it is judged.
+    #[error(
+        "{} in {place} was written by an older program, {found}, and this one reads form {ours}: run cargo xtask schedule install from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's, then cargo xtask schedule run {}",
+        .kind.named(),
+        .kind.job()
+    )]
+    Older {
+        /// The snapshot.
+        kind: Kind,
+        /// Its place.
+        place: String,
+        /// What its place says of its form.
+        found: Found,
+        /// The form this program reads.
+        ours: u32,
+    },
+    /// Its place was written by a newer program than this one, in a form
+    /// this one does not read.
+    #[error(
+        "{} in {place} was written by a newer program, form {found}, and this one reads form {ours}: judge it with a program built from a tree as new as the one its timer runs",
+        .kind.named()
+    )]
+    Newer {
+        /// The snapshot.
+        kind: Kind,
+        /// Its place.
+        place: String,
+        /// The form its place says.
+        found: u32,
+        /// The form this program reads.
+        ours: u32,
+    },
+    /// Its place says no form it was written in, though a refresh stamped
+    /// it. Its cause is said whole into `why`, as [`NotCurrent::Unlisted`]'s
+    /// is.
+    #[error(
+        "{} in {place} says no form it was written in ({why}); refresh it with cargo xtask schedule run {}",
+        .kind.named(),
+        .kind.job()
+    )]
+    Unformed {
+        /// The snapshot.
+        kind: Kind,
+        /// Its place.
+        place: String,
+        /// Why, said.
+        why: String,
+    },
     /// Its place holds no current copy.
     #[error(
-        "{} in {place} is not current; refresh it with cargo xtask schedule run {}, and ask cargo xtask schedule check {} whether its timer runs this program",
+        "{} in {place} is not current; refresh it with cargo xtask schedule run {}, and ask cargo xtask schedule check {} whether its timer runs this program's schedule",
         .kind.named(),
         .kind.job(),
         .kind.job()
@@ -427,13 +598,55 @@ pub fn said(releases: &[Stable]) -> String {
         .collect()
 }
 
-/// `kind`'s snapshot in `place`, judged at `now`.
+/// Whether `kind`'s place, `place`, is in the form this program reads
+/// ([`FORM`]), said with the stamp the place holds: judged where a refresh
+/// stamped it -- a place never refreshed is said so by its stamp -- and for
+/// a kind of atomos's own form alone.
 ///
 /// # Errors
 ///
-/// It is not current: why, with the command that refreshes it.
+/// It says another form, or none, or was stamped since its form was said:
+/// which program wrote it, and how to renew that one.
+pub(crate) fn formed(kind: Kind, place: &Path) -> Result<(), NotCurrent> {
+    let stamp = std::fs::read_to_string(place.join(STAMP)).ok();
+    let (Some(ours), Some(stamp)) = (kind.form(), stamp) else {
+        return Ok(());
+    };
+    let older = |found| NotCurrent::Older {
+        kind,
+        place: place.display().to_string(),
+        found,
+        ours,
+    };
+    match form_in(place) {
+        Ok(Some(said)) if said.form > ours => Err(NotCurrent::Newer {
+            kind,
+            place: place.display().to_string(),
+            found: said.form,
+            ours,
+        }),
+        Ok(Some(said)) if said.form < ours => Err(older(Found::Older(said.form))),
+        Ok(Some(said)) if said.moment != stamp.trim() => Err(older(Found::Restamped(said.form))),
+        Ok(Some(_)) => Ok(()),
+        Ok(None) => Err(older(Found::Unsaid)),
+        Err(why) => Err(NotCurrent::Unformed {
+            kind,
+            place: place.display().to_string(),
+            why: atomos_error::said(&why),
+        }),
+    }
+}
+
+/// `kind`'s snapshot in `place`, judged at `now`: first whether it is in
+/// the form this program reads, then by its copies and its stamp.
+///
+/// # Errors
+///
+/// It is not current, or is in another form: why, with the command that
+/// refreshes it or renews the program that wrote it.
 pub fn check(kind: Kind, place: Option<&Path>, now: Timestamp) -> Result<Current, NotCurrent> {
     let place = place.ok_or(NotCurrent::Placeless(kind))?;
+    formed(kind, place)?;
     let (copies, stamp) = held(kind, place);
     match judged(kind, stamp.as_deref(), copies.len(), now) {
         Ok(said) => Ok(Current {
@@ -598,6 +811,20 @@ pub enum Error {
     /// The verifier, a checkout's own, could not be built.
     #[error("the verifier, {}, could not be built", toolchain::VERIFIER)]
     Unbuilt(#[source] toolchain::Unbuilt),
+    /// The place was written by a newer program than this one, which
+    /// would write over it in an older form.
+    #[error(
+        "{} was written by a newer program, form {found}, and this one writes form {ours}: it is refreshed by that program, never by an older one",
+        place.display()
+    )]
+    Newer {
+        /// The place.
+        place: PathBuf,
+        /// The form it says.
+        found: u32,
+        /// The form this program writes.
+        ours: u32,
+    },
     /// The refresh's lock was not taken: another refresh held it past the
     /// wait, or the kernel refused it.
     #[error("{} was not taken within {} s", path.display(), wait.as_secs())]
@@ -729,7 +956,7 @@ pub fn refresh(
             };
             let _alone = adopted::alone(place, adopted::REFRESH_WAIT)?;
             let copy = fetch_advisories(place)?;
-            let mut said = vec![stamped(kind, place, &copy)?];
+            let mut said = vec![stamped(kind, place, &copy, moment())?];
             said.extend(adopted::refresh(
                 place,
                 Path::new(&copy),
@@ -741,6 +968,17 @@ pub fn refresh(
             Ok(said)
         }
         Kind::Toolchain => {
+            // Never over a newer program's form: the two would write the
+            // place in turn, and each tree's reader meet the other's.
+            if let Ok(Some(said)) = form_in(place)
+                && said.form > TOOLCHAIN_FORM
+            {
+                return Err(Error::Newer {
+                    place: place.to_owned(),
+                    found: said.form,
+                    ours: TOOLCHAIN_FORM,
+                });
+            }
             // The stable channel's manifest believed by its signature, and
             // the next release's candidate looked for, first: a refresh
             // that cannot believe the stable release takes no list and
@@ -768,26 +1006,48 @@ pub fn refresh(
                 });
             }
             let releases = published_of(&String::from_utf8_lossy(&said.output))?;
-            written(&place.join(STABLE), &self::said(&releases))?;
-            let newest = releases
-                .last()
-                .map_or_else(String::new, ToString::to_string);
-            told.push(stamped(
-                kind,
-                place,
-                &format!("{} stable releases, the newest {newest}", releases.len()),
-            )?);
+            told.push(listed(place, &releases)?);
             Ok(told)
         }
     }
 }
 
-/// `place` stamped at this moment, the one the refresh of `kind` that
+/// `releases` kept in the toolchain's `place` ([`STABLE`]), its form said
+/// once every file of it is written in it, with the moment of the stamp
+/// written after it ([`FORM`]), and the place stamped: what is said of it.
+/// Three files, each replaced whole: a reader between two of them meets
+/// the list in the form it is to be in and the form or stamp of the
+/// refresh before -- said as another program's for those few moments, and
+/// across a change of form, the list read by the form before once.
+///
+/// # Errors
+///
+/// [`Error::Written`]: a file could not be written.
+fn listed(place: &Path, releases: &[Stable]) -> Result<String, Error> {
+    written(&place.join(STABLE), &said(releases))?;
+    let moment = moment();
+    written(&place.join(FORM), &format!("{TOOLCHAIN_FORM} {moment}\n"))?;
+    let newest = releases
+        .last()
+        .map_or_else(String::new, ToString::to_string);
+    stamped(
+        Kind::Toolchain,
+        place,
+        &format!("{} stable releases, the newest {newest}", releases.len()),
+        moment,
+    )
+}
+
+/// This moment, to the second, as a stamp says it.
+fn moment() -> Timestamp {
+    let now = Timestamp::now();
+    now.round(jiff::Unit::Second).unwrap_or(now)
+}
+
+/// `place` stamped at `moment`, the one the refresh of `kind` that
 /// fetched `held` finished -- not the one it began: the snapshot is
 /// current for its lifetime from what it holds. What is said of it.
-fn stamped(kind: Kind, place: &Path, held: &str) -> Result<String, Error> {
-    let now = Timestamp::now();
-    let moment = now.round(jiff::Unit::Second).unwrap_or(now);
+fn stamped(kind: Kind, place: &Path, held: &str, moment: Timestamp) -> Result<String, Error> {
     written(&place.join(STAMP), &format!("{moment}\n"))?;
     Ok(format!("{} refreshed at {moment}: {held}", kind.named()))
 }
@@ -861,8 +1121,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Given, Kind, Places, STABLE, STAMP, Stable, Stale, Unchannelled, check, judged,
-        published_of, refresh, releases_of, said, toolchain, version_of,
+        FORM, Found, Given, Kind, NotCurrent, Places, STABLE, STAMP, Stable, Stale, TOOLCHAIN_FORM,
+        Unchannelled, check, judged, published_of, refresh, releases_of, said, toolchain,
+        version_of,
     };
 
     /// The moment the cases are judged at.
@@ -1045,7 +1306,7 @@ mod tests {
         assert_eq!(
             why,
             format!(
-                "the advisory snapshot in {} is not current; refresh it with cargo xtask schedule run advisory-snapshot, and ask cargo xtask schedule check advisory-snapshot whether its timer runs this program: the advisory snapshot holds 0 copies of the database, not one",
+                "the advisory snapshot in {} is not current; refresh it with cargo xtask schedule run advisory-snapshot, and ask cargo xtask schedule check advisory-snapshot whether its timer runs this program's schedule: the advisory snapshot holds 0 copies of the database, not one",
                 place.display()
             )
         );
@@ -1074,8 +1335,13 @@ mod tests {
             atomos_error::said(&check(Kind::Advisories, None, now()).expect_err("no place")),
             "the advisory snapshot: neither its variable nor HOME is set; refresh it with cargo xtask schedule run advisory-snapshot"
         );
-        // The toolchain's copy: a version, or nothing that counts.
+        // The toolchain's copy, in the form this program reads: a version
+        // and its day, or nothing that counts.
         written(&place.join("toolchain").join(STAMP), "2026-12-21T11:00:00Z");
+        written(
+            &place.join("toolchain").join(FORM),
+            "2 2026-12-21T11:00:00Z\n",
+        );
         written(
             &place.join("toolchain").join(STABLE),
             "1.99.0 (abc 2026-12-11)\n",
@@ -1118,6 +1384,7 @@ mod tests {
         written(&advisories.join(STAMP), "2026-12-21T11:00:00Z");
         let toolchain = home.join(".rustup/atomos-toolchain-snapshot");
         written(&toolchain.join(STAMP), "2026-12-21T11:00:00Z");
+        written(&toolchain.join(FORM), "2 2026-12-21T11:00:00Z\n");
         written(&toolchain.join(STABLE), "1.99.0 2026-12-11");
         let found = super::Snapshots::found(&places, now());
         assert_eq!(
@@ -1133,6 +1400,183 @@ mod tests {
         );
         assert_eq!(Kind::Advisories.judged_by(), crate::model::Stage::Deps);
         assert_eq!(Kind::Toolchain.judged_by(), crate::model::Stage::Contract);
+    }
+
+    /// Verifies: REQ-CI-6146. Technique: state transition testing over the
+    /// form a stamped toolchain place says -- none, as every build VM's
+    /// program wrote it until 2026-12-28 (its list undated), an older
+    /// number, this program's with its stamp, the same restamped by an
+    /// older program since, a newer number, a line that is no form, a file
+    /// that cannot be read -- and over a place never stamped. Oracle:
+    /// specification -- the brief schedulerenewed (2026-12-28, found by
+    /// foldtraini): a reader that meets another form names the program that
+    /// wrote it and the step that renews it, and reads nothing else of it;
+    /// the breakers are the place the build VMs held, which this program's
+    /// reader counted as no release, and that place written again by such a
+    /// program after this one said its form (the review of the block,
+    /// finding 1).
+    #[test]
+    fn a_toolchain_snapshot_in_another_form_names_the_program_that_wrote_it() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let place = directory.path().join("atomos-toolchain-snapshot");
+        let judged = || check(Kind::Toolchain, Some(&place), now());
+        let said = || atomos_error::said(&judged().expect_err("not judged"));
+        let stamp = "2026-12-21T11:00:00Z";
+        // Never stamped: judged by its copies and stamp, whatever its form.
+        written(&place.join(FORM), &format!("1 {stamp}\n"));
+        written(&place.join(STABLE), "1.101.0 2026-12-11\n");
+        assert!(
+            said().ends_with(": the toolchain snapshot was never refreshed here"),
+            "{}",
+            said()
+        );
+        // What an older program left: its list undated, and no form said.
+        std::fs::remove_file(place.join(FORM)).expect("removed");
+        written(&place.join(STAMP), &format!("{stamp}\n"));
+        written(&place.join(STABLE), "1.100.1\n1.101.0\n");
+        let older = |found: &str| {
+            format!(
+                "the toolchain snapshot in {} was written by an older program, {found}, and \
+                 this one reads form {TOOLCHAIN_FORM}: run cargo xtask schedule install from a \
+                 checkout of the live head -- develop, or the newest line QA has pinned -- never \
+                 a lane's, then cargo xtask schedule run toolchain-snapshot",
+                place.display()
+            )
+        };
+        assert_eq!(
+            judged(),
+            Err(NotCurrent::Older {
+                kind: Kind::Toolchain,
+                place: place.display().to_string(),
+                found: Found::Unsaid,
+                ours: TOOLCHAIN_FORM,
+            })
+        );
+        assert_eq!(said(), older("which says no form"));
+        written(&place.join(FORM), &format!("1 {stamp}\n"));
+        assert_eq!(said(), older("form 1"));
+        // This program's form, said with the stamp, and the list in it:
+        // current.
+        written(
+            &place.join(STABLE),
+            "1.100.1 2026-11-27\n1.101.0 2026-12-11\n",
+        );
+        written(&place.join(FORM), &format!(" {TOOLCHAIN_FORM} {stamp}\n"));
+        assert_eq!(
+            judged().expect("current").held,
+            "1.100.1 2026-11-27\n1.101.0 2026-12-11\n"
+        );
+        // An older program refreshed it since: its list undated again, and
+        // a stamp of its own, the form file left as it was.
+        written(&place.join(STABLE), "1.100.1\n1.101.0\n");
+        written(&place.join(STAMP), "2026-12-21T11:30:00Z\n");
+        assert_eq!(
+            said(),
+            older(&format!(
+                "which stamped it after form {TOOLCHAIN_FORM} was said"
+            ))
+        );
+        // A newer program's: judged by a newer tree's.
+        written(
+            &place.join(FORM),
+            &format!("{} 2026-12-21T11:30:00Z\n", TOOLCHAIN_FORM + 1),
+        );
+        assert_eq!(
+            said(),
+            format!(
+                "the toolchain snapshot in {} was written by a newer program, form {}, and this \
+                 one reads form {TOOLCHAIN_FORM}: judge it with a program built from a tree as new \
+                 as the one its timer runs",
+                place.display(),
+                TOOLCHAIN_FORM + 1
+            )
+        );
+        for line in ["two 2026-12-21T11:30:00Z", "2"] {
+            written(&place.join(FORM), &format!("{line}\n"));
+            assert_eq!(
+                said(),
+                format!(
+                    "the toolchain snapshot in {} says no form it was written in (atomos-form \
+                     holds {line:?}, no form and moment); refresh it with cargo xtask schedule \
+                     run toolchain-snapshot",
+                    place.display()
+                )
+            );
+        }
+        std::fs::remove_file(place.join(FORM)).expect("removed");
+        std::fs::create_dir_all(place.join(FORM).join("inside")).expect("made");
+        assert!(
+            said().contains(
+                " says no form it was written in (atomos-form could not be read: Is a directory "
+            ),
+            "{}",
+            said()
+        );
+        // The advisories say no form of their own: judged as before.
+        assert_eq!(Kind::Advisories.form(), None);
+        assert_eq!(Kind::Toolchain.form(), Some(TOOLCHAIN_FORM));
+    }
+
+    /// Verifies: REQ-CI-6146. Technique: scenario -- the list kept as the
+    /// refresh keeps it. Oracle: specification -- the form said with the
+    /// moment of the stamp written after it, and the place current by it.
+    #[test]
+    fn the_list_is_kept_with_its_form_said_with_its_stamp() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let place = directory.path();
+        let releases = releases_of("1.100.1 2026-11-27\n").expect("a release");
+        let said = super::listed(place, &releases).expect("kept");
+        let stamp = std::fs::read_to_string(place.join(STAMP)).expect("stamped");
+        assert_eq!(
+            said,
+            format!(
+                "the toolchain snapshot refreshed at {}: 1 stable releases, the newest 1.100.1 \
+                 2026-11-27",
+                stamp.trim()
+            )
+        );
+        assert_eq!(
+            std::fs::read_to_string(place.join(FORM)).expect("its form"),
+            format!("{TOOLCHAIN_FORM} {stamp}")
+        );
+        super::formed(Kind::Toolchain, place).expect("in this program's form");
+    }
+
+    /// Verifies: REQ-CI-6146. Technique: error guessing -- a refresh of a
+    /// place a newer program wrote. Oracle: specification -- never written
+    /// over in an older form, and refused before anything is fetched: the
+    /// verifier, which does not exist, is never asked.
+    #[test]
+    fn a_refresh_never_writes_over_a_newer_program_s_form() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let place = directory.path().join("atomos-toolchain-snapshot");
+        written(
+            &place.join(FORM),
+            &format!("{} 2026-12-21T11:00:00Z\n", TOOLCHAIN_FORM + 1),
+        );
+        written(&place.join(STABLE), "a newer form\n");
+        let refused = refresh(
+            Kind::Toolchain,
+            Some(&place),
+            &Given::Recorded,
+            &toolchain::Sources::rust(toolchain::Verifier::Built(crate::process::Program::new(
+                "/nonexistent/verifier",
+            ))),
+        )
+        .expect_err("a newer program's");
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "{} was written by a newer program, form {}, and this one writes form \
+                 {TOOLCHAIN_FORM}: it is refreshed by that program, never by an older one",
+                place.display(),
+                TOOLCHAIN_FORM + 1
+            )
+        );
+        assert_eq!(
+            std::fs::read_to_string(place.join(STABLE)).expect("kept"),
+            "a newer form\n"
+        );
     }
 
     #[test]
