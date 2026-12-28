@@ -9,7 +9,7 @@
 use atomos_journal::message::update::HARDWARE_RECORDED;
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
-use atomos_test_world::early::EarlyTasks;
+use atomos_test_world::early::Early;
 use atomos_testkit::qemu::{
     self, Machine, Said, Transcript, booted_from, credential, described, workspace,
 };
@@ -49,8 +49,13 @@ fn the_early_units_share_one_figure(said: &Transcript, machine: &str) {
                 tail(said)
             )
         });
-    let early = EarlyTasks::read(line)
-        .unwrap_or_else(|| panic!("the {machine} machine's daemon read no early bound: {line}"));
+    let early = match Early::read(line) {
+        Some(Early::Tasks(early)) => early,
+        Some(Early::Unread(why)) => {
+            panic!("the {machine} machine's daemon could not read its early bound: {why}")
+        }
+        None => panic!("the {machine} machine's daemon read no early bound: {line}"),
+    };
     if let Err(why) = early.proves() {
         panic!(
             "on the {machine} machine {}: {line}",
