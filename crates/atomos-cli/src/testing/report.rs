@@ -22,6 +22,7 @@ use atomos_output::Outcome;
 use atomos_test_world::answer::{
     ATTACK, Answer as Line, Said, Speaker, THE_ATTACK_ROUND, THE_CLUSTER_AWAY, Taken, Verdict,
 };
+use atomos_test_world::said::{self, Act, BrokenSummary, Reply, Summary};
 
 /// The run's own console, in its directory: the lines `atomos test` says of
 /// the claims it answers itself (`TESTD run ...`, [`told_by_the_run`]),
@@ -258,31 +259,44 @@ fn reason(said: Option<&Line>) -> String {
     said.map_or_else(String::new, |said| said.reason.clone())
 }
 
-/// Whether a daemon has said its last line -- the image's summary, or the
-/// prober's -- and ended it. A log is read while it is written, and a line
-/// reaches it in more than one write: `TESTD summary 72` is a summary not yet
-/// said.
-pub(crate) fn summed_up(said: &str, prefix: &str) -> bool {
-    let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
-    whole.lines().any(|line| {
-        line.find(prefix)
-            .is_some_and(|at| line[at + prefix.len()..].starts_with("summary "))
-    })
+/// Every line of the daemon's `said` holds whole, read: a log is read while
+/// it is written, and a line reaches it in more than one write -- `TESTD
+/// summary 72` is a summary not yet said, the daemon's line its last whole
+/// line ends.
+fn whole(said: &str) -> impl Iterator<Item = said::Said> + '_ {
+    ended(said).filter_map(said::Said::read)
 }
 
-/// Why a daemon could ask nothing at all, where it said so: `TESTD nothing`
-/// for a claims file it could not open, `TESTD probed nothing` for wires the
-/// prober could not stand on. A last line as much as a summary is.
-pub(crate) fn could_not(said: &str, prefix: &str) -> Option<String> {
-    let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
-    whole.lines().find_map(|line| {
-        let at = line.find(prefix)?;
-        // A space after the word for the daemon's own claims, a tab for the
-        // prober's: what follows is the reason either way.
-        line[at + prefix.len()..]
-            .strip_prefix("nothing")
-            .filter(|why| why.starts_with([' ', '\t']))
-            .map(|why| why.trim().to_owned())
+/// The lines of `said` that are ended: a log is read while it is written.
+fn ended(said: &str) -> std::str::Lines<'_> {
+    said[..said.rfind('\n').map_or(0, |end| end + 1)].lines()
+}
+
+/// Whether `speaker` has said its last line, its summary, and ended it --
+/// read whole or broken into after its word by another writer on the
+/// console ([`Summary::ends`]).
+pub(crate) fn summed_up(said: &str, speaker: Speaker) -> bool {
+    ended(said).any(|line| Summary::ends(line, speaker))
+}
+
+/// Whether the breaking run has said its last line, its summary, and ended
+/// it ([`BrokenSummary::ends`]).
+pub(crate) fn broken_summed_up(said: &str) -> bool {
+    ended(said).any(BrokenSummary::ends)
+}
+
+/// Whether the prober has said it stands on every wire, and ended the line.
+pub(crate) fn standing(said: &str) -> bool {
+    whole(said).any(|line| line == said::Said::Standing)
+}
+
+/// Why `speaker` could ask nothing at all, where it said so: the daemon for
+/// a claims file it could not open, the prober for wires it could not stand
+/// on. A last line as much as a summary is.
+pub(crate) fn could_not(said: &str, speaker: Speaker) -> Option<String> {
+    whole(said).find_map(|line| match line {
+        said::Said::Nothing(nothing) if nothing.speaker == speaker => Some(nothing.why),
+        _ => None,
     })
 }
 
@@ -298,55 +312,6 @@ fn heard(said: &str, speaker: Speaker) -> BTreeMap<String, Line> {
 /// The answer one line of `speaker`'s says, where it is one.
 fn one(line: &str, speaker: Speaker) -> Option<Line> {
     Line::read(line).filter(|said| said.speaker == speaker)
-}
-
-/// The parts of a line of the breaking run's about one claim
-/// ([`parts`]).
-type Parts<'l> = (
-    &'l str,
-    &'l str,
-    &'l str,
-    String,
-    (Option<Taken>, Option<u64>),
-);
-
-/// A line of the breaking run's about one claim, anywhere on a line of a
-/// console: the word after `TESTD broken `, the claim's id, its origin,
-/// why, escaped there as a field is and so every line of it on the one
-/// -- without the `took=` after it, how long the claim took -- what the
-/// machine's host took meanwhile, where the line says it after `took=`
-/// (`steal=` and `unaccounted=`, roadmap M0.649), and when it was said --
-/// `at=`, milliseconds since the Unix epoch, last after a tab where the
-/// line says it.
-fn parts(line: &str) -> Option<Parts<'_>> {
-    const BROKEN: &str = "TESTD broken ";
-    let rest = &line[line.find(BROKEN)? + BROKEN.len()..];
-    let (word, rest) = rest.split_once(' ')?;
-    let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
-    let (id, origin) = claim.split_once(" [")?;
-    let why = why.trim_end();
-    let (why, at) = match why.rsplit_once("at=") {
-        Some((before, at))
-            if (before.is_empty() || before.ends_with('\t'))
-                && !at.is_empty()
-                && at.bytes().all(|digit| digit.is_ascii_digit()) =>
-        {
-            (before.strip_suffix('\t').unwrap_or(before), at.parse().ok())
-        }
-        _ => (why, None),
-    };
-    let (why, taken) = Taken::ending(why).map_or((why, None), |(why, taken)| (why, Some(taken)));
-    let why = why
-        .rsplit_once("\ttook=")
-        .filter(|(_, took)| took.parse::<u64>().is_ok())
-        .map_or(why, |(why, _)| why);
-    Some((
-        word,
-        id,
-        origin.trim_end().trim_end_matches(']'),
-        atomos_tsv::unescape(why).ok()?.into_owned(),
-        (taken, at),
-    ))
 }
 
 /// How a claim came out of being broken (Q-230): broken, asked, mended and
@@ -405,22 +370,30 @@ pub(crate) struct BrokenClaim {
 }
 
 /// How one line of the breaking run says a claim came out, where it is
-/// one: `TESTD broken <word> <id> [<origin>]`, after a tab why, after
-/// another how long it took, `took=`, and after a third when, `at=`.
+/// one ([`said::Broken`]): `TESTD broken <word> <id> [<origin>]`, after a
+/// tab why, after another how long it took, `took=`, and after a third
+/// when, `at=`, where the line says it.
 pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
-    let (word, id, origin, why, (taken, at)) = parts(line)?;
-    let broken = match word {
-        "failed" => Broken::Failed(why),
-        "held" => Broken::Held(why),
-        "unmended" => Broken::Unmended(why),
-        "none" => Broken::None(why),
-        "unheld" => Broken::Unheld(why),
-        "unjudged" => Broken::Unjudged(why),
-        _ => return None,
+    let said::Broken {
+        outcome,
+        id,
+        origin,
+        why,
+        took: _,
+        taken,
+        at,
+    } = said::Broken::read(line)?;
+    let broken = match outcome {
+        said::Outcome::Failed => Broken::Failed(why),
+        said::Outcome::Held => Broken::Held(why),
+        said::Outcome::Unmended => Broken::Unmended(why),
+        said::Outcome::None => Broken::None(why),
+        said::Outcome::Unheld => Broken::Unheld(why),
+        said::Outcome::Unjudged => Broken::Unjudged(why),
     };
     Some(BrokenClaim {
-        id: id.to_owned(),
-        origin: origin.to_owned(),
+        id,
+        origin,
         broken,
         taken,
         at,
@@ -524,34 +497,32 @@ pub(crate) fn broken_line(
     came: &Broken,
     (took, taken): (Duration, Option<Taken>),
 ) -> String {
-    let (word, why) = match came {
-        Broken::Failed(why) => ("failed", why.as_str()),
-        Broken::Held(why) => ("held", why.as_str()),
-        Broken::Unmended(why) => ("unmended", why.as_str()),
-        Broken::None(why) => ("none", why.as_str()),
-        Broken::Unheld(why) => ("unheld", why.as_str()),
-        Broken::Unjudged(why) => ("unjudged", why.as_str()),
+    let (outcome, why) = match came {
+        Broken::Failed(why) => (said::Outcome::Failed, why),
+        Broken::Held(why) => (said::Outcome::Held, why),
+        Broken::Unmended(why) => (said::Outcome::Unmended, why),
+        Broken::None(why) => (said::Outcome::None, why),
+        Broken::Unheld(why) => (said::Outcome::Unheld, why),
+        Broken::Unjudged(why) => (said::Outcome::Unjudged, why),
     };
-    let taken = taken.map_or_else(String::new, |taken| format!("\t{}", taken.written()));
-    format!(
-        "TESTD broken {word} {id} [{origin}]\t{}\ttook={}{taken}",
-        atomos_tsv::escape(why),
-        took.as_millis()
-    )
+    said::Broken {
+        outcome,
+        id: id.to_owned(),
+        origin: origin.to_owned(),
+        why: why.clone(),
+        took: u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+        taken,
+        at: None,
+    }
+    .written()
 }
 
-/// What the daemon's line says it did to the claim `id`, where it is its
-/// answer to that: `TESTD <word> <id>` -- done -- or why it was not, after a
-/// tab.
-pub(crate) fn done(line: &str, word: &str, id: &str) -> Option<Result<(), String>> {
-    let prefix = format!("TESTD {word} ");
-    let rest = line[line.find(&prefix)? + prefix.len()..].trim_end_matches('\r');
-    if rest == id {
-        return Some(Ok(()));
-    }
-    rest.strip_prefix(id)?
-        .strip_prefix('\t')
-        .map(|why| Err(why.to_owned()))
+/// What the daemon's line says came of `act` on `subject`, where it is its
+/// reply to that: done, or why it was not ([`Reply`]).
+pub(crate) fn done(line: &str, act: Act, subject: &str) -> Option<Result<(), String>> {
+    Reply::read(line)
+        .filter(|reply| reply.act == act && reply.subject == subject)
+        .map(|reply| reply.why.map_or(Ok(()), Err))
 }
 
 /// Every claim the breaking run said how it came out, each by its last line.
@@ -628,11 +599,13 @@ mod tests {
     use std::time::Duration;
 
     use atomos_test_world::answer::{Speaker, Taken};
+    use atomos_test_world::said::Act;
 
     use super::{
         Answer, Broken, BrokenClaim, Claim, Given, answered, answers, broken, broken_line,
-        could_not, done, every_broken, held, left_to_the_cluster, left_to_the_prober, said_content,
-        said_value, started_alone, state_of, summed_up, tests_in, told_by_the_run,
+        broken_summed_up, could_not, done, every_broken, held, left_to_the_cluster,
+        left_to_the_prober, said_content, said_value, standing, started_alone, state_of, summed_up,
+        tests_in, told_by_the_run,
     };
 
     /// Requirement: each answer a run, a daemon and the breaking run give
@@ -723,13 +696,13 @@ mod tests {
         TESTD elsewhere services:ntp/dmz [networks.role:31]\ta port is answered from a network, not from here\n\
         TESTD unbuilt vault:sealed [vault.unlock:-]\tthe TPM's seal waits for the installer\n\
         TESTD elsewhere output:built/uki [target:2]\twhat the build produced is beside the build\n\
-        TESTD summary 1 answered, 1 failed, 3 elsewhere, 1 unbuilt\n";
+        TESTD summary 1 answered, 1 failed, 3 elsewhere, 1 unbuilt, 0 unjudged\n";
 
     /// The prober's report, with its own machine's claims before it, which
     /// are about the prober and not counted.
     const PROBER: &str = "TESTD ok system:hostname/live [hostname:2]\n\
         TESTD failed dns:reaches/9.9.9.9 [dns.upstream:1]\tthe prober's own\n\
-        TESTD summary 1 answered, 1 failed\n\
+        TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n\
         TESTD probing: on every wire, waiting for the machine\n\
         TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n\
         TESTD probed failed services:ntp/dmz [networks.role:31]\tudp/123 at 172.16.20.1 does not answer from dmz\n\
@@ -795,7 +768,7 @@ mod tests {
             TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\ta port is answered\n\
             TESTD elsewhere tests:out [tests.route:46]\twhether traffic crosses\n\
             [   12.0] atomos-testd[431]: TESTD elsewhere tests:telnet-closed [tests.port:42]\ta port\n\
-            TESTD summary 1 answered, 0 failed, 3 elsewhere\n";
+            TESTD summary 1 answered, 0 failed, 3 elsewhere, 0 unbuilt, 0 unjudged\n";
         assert_eq!(
             left_to_the_prober(said),
             ["tests:telnet-closed", "tests:out"]
@@ -944,20 +917,21 @@ mod tests {
         let said = "TESTD probing: on every wire\n\
                     TESTD probed nothing\tprivate: no card has the address 52:54:00:a1:00:01\n";
         assert_eq!(
-            could_not(said, "TESTD probed "),
+            could_not(said, Speaker::Prober),
             Some("private: no card has the address 52:54:00:a1:00:01".to_owned())
         );
+        assert_eq!(could_not(said, Speaker::Machine), None, "the prober's");
         assert_eq!(
             could_not(
-                "TESTD nothing /usr/lib/atomos/expectations could not be read\n",
-                "TESTD "
+                "TESTD nothing\t/usr/lib/atomos/expectations could not be read\n",
+                Speaker::Machine
             ),
             Some("/usr/lib/atomos/expectations could not be read".to_owned())
         );
-        assert_eq!(could_not(IMAGE, "TESTD "), None);
-        assert_eq!(could_not(PROBER, "TESTD probed "), None);
+        assert_eq!(could_not(IMAGE, Speaker::Machine), None);
+        assert_eq!(could_not(PROBER, Speaker::Prober), None);
         assert_eq!(
-            could_not("TESTD probed nothing\tprivate", "TESTD probed "),
+            could_not("TESTD probed nothing\tprivate", Speaker::Prober),
             None,
             "a line not yet ended"
         );
@@ -965,15 +939,35 @@ mod tests {
 
     #[test]
     fn a_daemon_has_summed_up_once_its_summary_line_is_there() {
-        assert!(summed_up(IMAGE, "TESTD "));
-        assert!(!summed_up(IMAGE, "TESTD probed "));
-        assert!(summed_up(PROBER, "TESTD probed "));
-        assert!(summed_up(PROBER, "TESTD "), "the prober's own summary");
-        assert!(!summed_up("TESTD ok a [b]\n", "TESTD "));
+        assert!(summed_up(IMAGE, Speaker::Machine));
+        assert!(!summed_up(IMAGE, Speaker::Prober));
+        assert!(summed_up(PROBER, Speaker::Prober));
         assert!(
-            !summed_up("TESTD ok a [b]\nTESTD summary 72", "TESTD "),
+            summed_up(PROBER, Speaker::Machine),
+            "the prober's own summary"
+        );
+        assert!(!summed_up("TESTD ok a [b]\n", Speaker::Machine));
+        assert!(
+            !summed_up(
+                "TESTD ok a [b]\nTESTD summary 72 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 \
+                 unjudged",
+                Speaker::Machine
+            ),
             "a line not yet ended"
         );
+        assert!(
+            summed_up(
+                "TESTD ok a [b]\nTESTD summary 72[    3.1] usb 1-1: new device\n",
+                Speaker::Machine
+            ),
+            "a summary broken into on the console still ends the round"
+        );
+        // The prober stands on its wires once it has said so whole.
+        assert!(standing(PROBER));
+        assert!(!standing(IMAGE));
+        assert!(!standing(
+            "TESTD probing: on every wire, waiting for the machine"
+        ));
     }
 
     #[test]
@@ -1091,14 +1085,15 @@ mod tests {
                 ),
             ]
         );
-        assert!(summed_up(&said, "TESTD broken "));
+        assert!(broken_summed_up(&said));
+        assert!(!broken_summed_up(IMAGE));
         assert!(
-            !summed_up(&said, "TESTD "),
+            !summed_up(&said, Speaker::Machine),
             "the breaking run's summary is not the answers'"
         );
         // A word the specification does not show is no claim's line.
         assert_eq!(
-            broken("TESTD broken mended dns:forwards [dns.upstream:12]\tagain"),
+            broken("TESTD broken mended dns:forwards [dns.upstream:12]\tagain\ttook=1"),
             None
         );
         // And its line of a claim that held while its units were held, with
@@ -1153,17 +1148,17 @@ mod tests {
         );
         // What the image's daemon says it did: done, or not and why -- and
         // nothing about another claim whose id begins the same.
-        assert_eq!(done("TESTD broke a:b", "broke", "a:b"), Some(Ok(())));
+        assert_eq!(done("TESTD broke a:b", Act::Broke, "a:b"), Some(Ok(())));
         assert_eq!(
             done(
                 "[ 3.0] TESTD mended a:b\tit is not broken\r",
-                "mended",
+                Act::Mended,
                 "a:b"
             ),
             Some(Err("it is not broken".to_owned()))
         );
-        assert_eq!(done("TESTD broke a:bc", "broke", "a:b"), None);
-        assert_eq!(done("TESTD mended a:b", "broke", "a:b"), None);
+        assert_eq!(done("TESTD broke a:bc", Act::Broke, "a:b"), None);
+        assert_eq!(done("TESTD mended a:b", Act::Broke, "a:b"), None);
         // Said as the breaking run says it, and read back as it is read.
         for came in [
             Broken::Failed(String::new()),
@@ -1211,40 +1206,31 @@ mod tests {
             broken_line("a:b", "a:1", &Broken::Failed(String::new()), (took, None)),
             "TESTD broken failed a:b [a:1]\t\ttook=12"
         );
-        // Read without the time it took, a line of a daemon that says none
-        // as it is, and a why that ends in what is no time kept whole.
-        for (line, why) in [
-            ("TESTD broken failed a:b [a:1]\t\ttook=12", ""),
-            ("TESTD broken failed a:b [a:1]\tfound x", "found x"),
-            ("TESTD broken failed a:b [a:1]", ""),
-            (
-                "TESTD broken failed a:b [a:1]\tfound x\ttook=soon",
-                "found x\ttook=soon",
-            ),
+        // Read without the time it took; a line cut short of it, or with a
+        // time that is none, is no claim's line.
+        assert_eq!(
+            broken("TESTD broken failed a:b [a:1]\tfound x\ttook=12").map(|claim| claim.broken),
+            Some(Broken::Failed("found x".to_owned()))
+        );
+        for line in [
+            "TESTD broken failed a:b [a:1]\tfound x",
+            "TESTD broken failed a:b [a:1]",
+            "TESTD broken failed a:b [a:1]\tfound x\ttook=soon",
         ] {
-            assert_eq!(
-                broken(line).map(|claim| claim.broken),
-                Some(Broken::Failed(why.to_owned())),
-                "{line}"
-            );
+            assert_eq!(broken(line), None, "{line}");
         }
     }
 
     #[test]
     fn a_breaking_line_says_when_its_claim_came_out_after_its_reason() {
-        // Technique: partition of the breaking line's tail -- a reason and a
-        // time, a time and no reason, a reason that holds `at=` of its own,
-        // and no time; a reason, how long it took and a time. Oracle: the
-        // daemon's form (testd's breaking module): why after a tab,
-        // `took=` and digits after another, `at=` and digits after a third.
+        // Technique: partition of the breaking line's tail -- a reason, how
+        // long it took and a time; no reason; a reason that holds `at=` of
+        // its own and no time; no length said, a time that is no number,
+        // nothing after the claim. Oracle: the daemon's one form
+        // (`atomos_test_world::said::Broken`): why after a tab, `took=` and
+        // digits after another, and `at=` and digits after a third where
+        // the line says when.
         let read = |line: &str| broken(line).map(|claim| (claim.broken, claim.at));
-        assert_eq!(
-            read("TESTD broken failed a:b [a:1]\tnothing matched\tat=1798134594123"),
-            Some((
-                Broken::Failed("nothing matched".to_owned()),
-                Some(1_798_134_594_123)
-            ))
-        );
         assert_eq!(
             read("TESTD broken failed a:b [a:1]\tnothing matched\ttook=212\tat=1798134594123"),
             Some((
@@ -1257,29 +1243,28 @@ mod tests {
             Some((Broken::Failed(String::new()), Some(7)))
         );
         assert_eq!(
-            read("[ 3.0] TESTD broken failed a:b [a:1]\t\tat=7\r"),
+            read("[ 3.0] TESTD broken failed a:b [a:1]\t\ttook=0\tat=7\r"),
             Some((Broken::Failed(String::new()), Some(7)))
         );
         assert_eq!(
-            read("TESTD broken held a:b [a:1]\tthe page said at=7"),
+            read("TESTD broken held a:b [a:1]\tthe page said at=7\ttook=1"),
             Some((Broken::Held("the page said at=7".to_owned()), None))
         );
-        assert_eq!(
-            read("TESTD broken none a:b [a:1]\tno breaker\tat=soon"),
-            Some((Broken::None("no breaker\tat=soon".to_owned()), None))
-        );
-        assert_eq!(
-            read("TESTD broken failed a:b [a:1]"),
-            Some((Broken::Failed(String::new()), None))
-        );
+        for line in [
+            "TESTD broken failed a:b [a:1]\tnothing matched\tat=1798134594123",
+            "TESTD broken none a:b [a:1]\tno breaker\ttook=1\tat=soon",
+            "TESTD broken failed a:b [a:1]",
+        ] {
+            assert_eq!(read(line), None, "{line}");
+        }
     }
 
     /// Requirement: REQ-TEST-894 -- what the machine's host took while a
     /// claim was broken, asked, mended and asked again is read as the one
     /// typed value the daemon wrote, never from the text before it.
     /// Technique: partition of the line's tail -- the two values after
-    /// `took=` and before `at=`, after the why alone, and a why whose text
-    /// says them.
+    /// `took=` and before `at=`, the two with no `at=` after them, and a
+    /// why whose text says them.
     /// Oracle: the daemon's form (testd's breaking module).
     #[test]
     fn what_the_host_took_of_a_breaking_line_is_read_as_its_values() {
@@ -1298,7 +1283,7 @@ mod tests {
         );
         assert_eq!(
             read(&format!(
-                "TESTD broken held a:b [a:1]\tit held\t{}",
+                "TESTD broken held a:b [a:1]\tit held\ttook=212\t{}",
                 taken.written()
             )),
             Some((Broken::Held("it held".to_owned()), Some(taken), None))

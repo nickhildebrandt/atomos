@@ -1,0 +1,2 @@
+home	consumer	dhcp	-	outbound	-	-	-	192.168.1.0/24	1
+lte	consumer	dhcp	-	outbound	-	-	-	-	2
