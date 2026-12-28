@@ -53,8 +53,10 @@
 //! refused where it is a link.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::Timestamp;
 use jiff::civil::Date;
 
@@ -1212,21 +1214,34 @@ impl Repository {
 }
 
 /// `plan` made in the checkout at `root`: its seeds and regressions added
-/// to the corpora, its tables written.
+/// to the corpora, its tables written -- each file whole by the one
+/// replacement (CONTRIBUTING.md §5d rule 52), so that a run cut short
+/// leaves no table or input cut short for the commit after it.
 ///
 /// # Errors
 ///
 /// A file that could not be written.
 pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
-    let wrong = |path: &Path| {
-        let path = path.to_owned();
-        move |source| Error::File { path, source }
+    let written = |file: &Path, bytes: &[u8]| {
+        replace(
+            file,
+            Attributes::masked(0o666),
+            Existing::Replaced,
+            |mut written| written.write_all(bytes),
+        )
+        .map_err(|source| Error::File {
+            path: file.to_owned(),
+            source,
+        })
     };
     for (path, bytes) in &plan.added {
         let file = root.join(path);
         let parent = file.parent().unwrap_or(root);
-        std::fs::create_dir_all(parent).map_err(wrong(parent))?;
-        std::fs::write(&file, bytes).map_err(wrong(&file))?;
+        std::fs::create_dir_all(parent).map_err(|source| Error::File {
+            path: parent.to_owned(),
+            source,
+        })?;
+        written(&file, bytes)?;
     }
     for (path, text) in [
         (survivors::PATH, survivors::write(&plan.survivors)),
@@ -1234,8 +1249,7 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
         (jobs::PATH, jobs::write(&plan.jobs)),
     ] {
         let text = text.map_err(|source| Error::Unwritable { path, source })?;
-        let file = root.join(path);
-        std::fs::write(&file, text).map_err(wrong(&file))?;
+        written(&root.join(path), text.as_bytes())?;
     }
     Ok(())
 }
@@ -2391,5 +2405,55 @@ mod tests {
             said(apply(root, &unwritable).expect_err("a tab in a column"))
                 .contains("ci/continuous-jobs.tsv could not be written: a row is no line of it")
         );
+    }
+
+    /// Verifies: REQ-FILE-1, REQ-FILE-6. Technique: fault injection -- a
+    /// crash before each step of the one replacement's commit, as a cut
+    /// power stops an import. Oracle: the invariant -- every table and every
+    /// corpus file the import writes reads as before it or as it wrote it,
+    /// whole, and the import run again writes them all.
+    #[test]
+    fn a_crash_at_any_step_of_an_import_leaves_each_file_as_before_or_whole() {
+        use atomos_syscall_process::replacement::{Step, injected};
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        std::fs::create_dir_all(root.join("ci")).expect("made");
+        let planned = |why: &str, seed: &[u8]| Plan {
+            jobs: vec![jobs::State {
+                job: Job::Fuzzing,
+                good: None,
+                newest: None,
+                why: why.to_owned(),
+            }],
+            added: vec![("fuzz/corpus/edit/a".to_owned(), seed.to_vec())],
+            ..Plan::default()
+        };
+        let files = [
+            survivors::PATH,
+            crashes::PATH,
+            jobs::PATH,
+            "fuzz/corpus/edit/a",
+        ];
+        let read = || files.map(|file| std::fs::read(root.join(file)).expect("whole"));
+        let (before, after) = (planned("before", b"one"), planned("after", b"two, longer"));
+        apply(root, &after).expect("applied");
+        let written = read();
+        for step in Step::ALL {
+            apply(root, &before).expect("applied");
+            let old = read();
+            {
+                let _crash = injected::crash_before(step);
+                // Stopped, but where the commit stages under a name of its
+                // own from the start, and so links none.
+                assert!(apply(root, &after).is_err() || step == Step::Link);
+            }
+            for ((file, now), (old, new)) in files.iter().zip(read()).zip(old.iter().zip(&written))
+            {
+                assert!(now == *old || now == *new, "{step:?}: {file} torn");
+            }
+            apply(root, &after).expect("applied again");
+            assert_eq!(read(), written, "{step:?}");
+        }
     }
 }

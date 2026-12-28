@@ -222,6 +222,10 @@ pub fn materialise(image: &Rootfs, root: &Path) -> Result<Manifest, io::Error> {
     for (path, to) in links {
         let target = root.join(path);
         let _ = fs::remove_file(&target);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a build tree's hard links laid as data, as the layer records them (§5d rule 52)"
+        )]
         fs::hard_link(root.join(to), &target).map_err(at(path))?;
     }
     Ok(manifest)
@@ -954,7 +958,7 @@ mod tests {
                 temporary.path().join("made"),
             );
             std::fs::write(&program, b"ELF").expect("a file");
-            std::fs::hard_link(&program, &again).expect("a second name");
+            atomos_testkit::links::hard(&program, &again).expect("a second name");
             std::fs::create_dir(&made).expect("a directory");
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(file))
                 .expect("the owner may set it");
@@ -1150,6 +1154,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+    )]
     fn a_file_of_the_tree_held_open_for_writing_starts_through_the_sandbox_s_overlay() {
         // `write_leaves` writes the tree in the build process, whose other
         // threads may fork meanwhile -- two sandboxes of one test process --

@@ -156,7 +156,7 @@ fn shared(from: &Path, to: &Path) {
             let mode = sure(fs::metadata(&path)).permissions();
             sure(fs::set_permissions(&there, mode));
         } else {
-            sure(fs::hard_link(&path, &there));
+            sure(atomos_testkit::links::hard(&path, &there));
         }
     }
 }

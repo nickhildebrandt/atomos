@@ -716,7 +716,7 @@ pub(crate) fn installer_written(
             std::fs::remove_file(&linked).expect("the link of an earlier build removed");
         }
         if file.exists() {
-            std::fs::hard_link(&file, &linked)
+            atomos_testkit::links::hard(&file, &linked)
                 .unwrap_or_else(|why| panic!("{} linked: {why}", file.display()));
         }
     }
