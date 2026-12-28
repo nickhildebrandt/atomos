@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The shell in German: the overview's search, the close dialog, the date
-//! menu's buttons, the quick settings and the clock's format from
-//! gnome-shell's and gnome-desktop's catalogues,
-//! compiled from `po/de.po` and bound for the test, then bound back.
+//! menu's buttons, the quick settings -- an end an app's work holds off
+//! and an end refused when chosen among them -- and the clock's format
+//! from gnome-shell's and gnome-desktop's catalogues and atomos's own
+//! translations, compiled from `po/de.po` and bound for the test, then
+//! bound back.
 
 use std::path::Path;
 
@@ -77,6 +79,23 @@ fn the_shell_in_german() {
     looks(&window, "date-menu-de");
     window.destroy();
     panel.destroy();
+    the_quick_settings_in_german();
+    // A directory GLib cannot take is said, and the messages stay as they
+    // were bound.
+    atomos_desktop_kit::translation::bind_or_warn(
+        atomos_shell::messages::DOMAIN,
+        Path::new("in\0valid"),
+    );
+    assert_eq!(overview_placeholder(), "Suchbegriff eingeben");
+    atomos_desktop_kit::translation::bind_or_warn(
+        atomos_shell::messages::DOMAIN,
+        Path::new(LOCALE_DIRECTORY),
+    );
+}
+
+/// The quick settings in gnome-shell's German, their power menu open: the
+/// session's acts, an end an app's work holds off and an end refused.
+fn the_quick_settings_in_german() {
     // The quick settings in gnome-shell's German, their power menu open.
     let owners = crate::quick_settings::laptop();
     let (settings_state, _) = crate::state();
@@ -119,19 +138,26 @@ fn the_shell_in_german() {
     for noun in ["Ausgabeger\u{e4}t", "Eingabeger\u{e4}t"] {
         assert!(shown.contains(&noun.to_owned()), "{noun}: {shown:?}");
     }
+    // An end an app's work holds off, said under its entry in German: the
+    // app by its entry's name and its own words, then what to do next.
+    let held = crate::quick_settings::Held::by("test.atomos.Files", "Vorg\u{e4}nge laufen", 1);
+    until_undrained("the hold said in German", || {
+        model.log_out_hindrance()
+            == "Files: Vorg\u{e4}nge laufen\nErledigen Sie zuerst die Arbeit in der Anwendung, \
+                oder schlie\u{df}en Sie sie."
+    });
+    drop(held);
+    until_undrained("let go", || model.can_log_out());
+    // An end refused when chosen, said under its entry in German.
+    owners
+        .session
+        .end(atomos_desktop_testkit::session::Ending::Ungranted);
+    model.act(atomos_shell_model::quick_settings::Action::LogOut);
+    until_undrained("the refusal said in German", || {
+        model.log_out_hindrance() == "Auf diesem Computer nicht erlaubt"
+    });
     window.destroy();
     drop(owners);
-    // A directory GLib cannot take is said, and the messages stay as they
-    // were bound.
-    atomos_desktop_kit::translation::bind_or_warn(
-        atomos_shell::messages::DOMAIN,
-        Path::new("in\0valid"),
-    );
-    assert_eq!(overview_placeholder(), "Suchbegriff eingeben");
-    atomos_desktop_kit::translation::bind_or_warn(
-        atomos_shell::messages::DOMAIN,
-        Path::new(LOCALE_DIRECTORY),
-    );
 }
 
 /// The close dialog in gnome-shell's German, bound as
