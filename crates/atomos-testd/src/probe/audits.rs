@@ -21,8 +21,8 @@ use crate::answer::{Answer, Failing, Ran, Said, Unran, content, output_within, v
 /// IPv6 one -- its port, 443 where none is written and never 0, and how it
 /// is met, by the server of the machine's that port is: as a page on 443,
 /// with its headers asked; as the clock's key exchange on 4460, `ntske/1`
-/// offered by ALPN as its clients offer it (RFC 8915 section 4); bare on
-/// any other.
+/// offered by ALPN as its clients offer it (RFC 8915 section 4); as the
+/// resolver on 853, `dot` offered by ALPN (RFC 7858); bare on any other.
 fn tls_target(target: &str) -> Option<(String, u16, &'static str)> {
     let authority = Authority::read(target)
         .ok()
@@ -37,6 +37,7 @@ fn tls_target(target: &str) -> Option<(String, u16, &'static str)> {
         0 => return None,
         443 => "page",
         4460 => "nts",
+        853 => "dot",
         _ => "bare",
     };
     Some((name, port, how))
@@ -668,6 +669,7 @@ mod tests {
             ("gw.example.org", "gw.example.org", 443, "page"),
             ("GW.example.org.:", "gw.example.org", 443, "page"),
             ("gw.example.org:4460", "gw.example.org", 4460, "nts"),
+            ("gw.example.org:853", "gw.example.org", 853, "dot"),
             ("db.example.org:5432", "db.example.org", 5432, "bare"),
             ("gw.example.org:8443", "gw.example.org", 8443, "bare"),
             ("192.0.2.7:8443", "192.0.2.7", 8443, "bare"),

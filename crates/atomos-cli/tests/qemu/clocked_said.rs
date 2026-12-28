@@ -76,7 +76,7 @@ pub(super) fn fed(line: &str) -> Result<Fed, String> {
 /// The time service's lines in what a machine said on its console, each
 /// after [`ON_THE_CONSOLE`]: the words alone, which are all a console
 /// carries of an entry.
-pub(super) fn the_time_service_s(said: &str) -> String {
+pub(crate) fn the_time_service_s(said: &str) -> String {
     said.lines()
         .filter(|line| line.contains(ON_THE_CONSOLE))
         .collect::<Vec<_>>()

@@ -268,7 +268,7 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
     use super::evaluate::{
         backup_late, battery_low, certificate_expiring, clock_offset, esp_carried_twice,
         file_system_room, io_pressure, memory_pressure, pod_tasks_at_bound, pool_health, pool_room,
-        temperature_high, unit_failed, unit_restarting,
+        project_resolver_unreached, temperature_high, unit_failed, unit_restarting,
     };
     let (numerator, denominator) = match observed {
         Observed::Exact(quantity) => quantity.parts(),
@@ -332,6 +332,14 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
         ),
         "esp_carried_twice" => esp_carried_twice(Some(usize::try_from(whole()).expect("a count"))),
         "pod_tasks_at_bound" => pod_tasks_at_bound("shop/database-0", Some(whole())),
+        "project_resolver_unreached" => project_resolver_unreached(
+            "192.168.10.1",
+            Some(&format!(
+                "192.168.10.1@853 lab.example.com. ttl 899 rto 12032 tA {} tAAAA 0 tother 0 \
+                 ednsknown 0 edns 0 delay 14 lame dnssec 0 rec 0 A 0 other 0\n",
+                u32::try_from(whole()).expect("a count")
+            )),
+        ),
         other => panic!("no evaluator {other}"),
     })
 }
