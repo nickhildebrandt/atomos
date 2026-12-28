@@ -193,7 +193,7 @@ pub enum Told<'a> {
 }
 
 /// Where queries go that this machine cannot answer itself.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dns {
     /// The resolvers to forward to, each asked by how fast it answers, never
@@ -224,7 +224,7 @@ pub struct Dns {
 /// A name the threat feeds never block, for whom, and why: an entry of the
 /// project's `allowances`, on every machine of it whose clients it is for --
 /// every client, or the clients of the project's networks it names.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Allowance {
     /// The name, which lets every name below it through too.

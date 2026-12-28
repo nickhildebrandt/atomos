@@ -33,6 +33,10 @@
 //!   the recorded state are what the extractor chooses from, and the image
 //!   is held to the record's list of them after the steps have run.
 //!
+//! The build takes the record's version too, and the inputs the record names
+//! with their moments ([`crate::lock::Input`]): the same inputs give the same
+//! version (roadmap M9.78).
+//!
 //! Wherever an input cannot be had as recorded, the build is refused, naming
 //! the input ([`Refusal`]): it is a build of other inputs, which is a new
 //! build, not this one again.
@@ -48,6 +52,7 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 
 use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
+use crate::moment::Version;
 use crate::plan::Plan;
 use crate::snapshot::{Patience, Snapshot};
 use crate::store::Cache;
@@ -69,6 +74,14 @@ pub struct Recorded {
     pub toolchain: Option<Toolchain>,
     /// The configuration's `name`.
     pub configuration: String,
+    /// The version it was built as, which a build from it is too: the
+    /// newest moment of its inputs, or the one its build was asked for --
+    /// read as one ([`Version::read`]), for it is stated in the image a
+    /// build from it makes.
+    pub version: Version,
+    /// Each input it was built from, with its moment, as its lock list held
+    /// them ([`crate::lock::Input`]): what a build from it records again.
+    pub inputs: Vec<crate::lock::Input>,
     /// The archive its packages came from, when a step installed any.
     pub archive: Option<Archive>,
     /// Every variable the build filled, of every file of the project.
@@ -96,6 +109,8 @@ struct Whole {
     #[serde(deserialize_with = "Option::deserialize")]
     toolchain: Option<Toolchain>,
     configuration: String,
+    version: String,
+    inputs: Vec<crate::lock::Input>,
     #[serde(deserialize_with = "Option::deserialize")]
     archive: Option<Archive>,
     variables: Vec<Variable>,
@@ -104,8 +119,6 @@ struct Whole {
     initramfs: Vec<Package>,
     #[serde(rename = "built")]
     _built: IgnoredAny,
-    #[serde(rename = "version")]
-    _version: IgnoredAny,
     #[serde(rename = "declaration")]
     _declaration: IgnoredAny,
     #[serde(rename = "durations")]
@@ -132,19 +145,30 @@ struct Whole {
     _services: IgnoredAny,
 }
 
-impl From<Whole> for Recorded {
-    fn from(whole: Whole) -> Self {
-        Self {
+impl TryFrom<Whole> for Recorded {
+    type Error = Refusal;
+
+    fn try_from(whole: Whole) -> Result<Self, Refusal> {
+        let version = Version::read(&whole.version).ok_or_else(|| {
+            Refusal(format!(
+                "the record's `version`, {:?}, is no version: a version is a moment to the \
+                 minute, written as 20261214T0517Z",
+                whole.version
+            ))
+        })?;
+        Ok(Self {
             atomos: whole.atomos,
             commit: whole.commit,
             toolchain: whole.toolchain,
             configuration: whole.configuration,
+            version,
+            inputs: whole.inputs,
             archive: whole.archive,
             variables: whole.variables,
             steps: whole.steps,
             packages: whole.packages,
             initramfs: whole.initramfs,
-        }
+        })
     }
 }
 
@@ -172,7 +196,8 @@ impl Recorded {
     ///
     /// # Errors
     ///
-    /// A [`Refusal`]: it is no record of a build, another atomos built it --
+    /// A [`Refusal`]: it is no record of a build, its version is none
+    /// ([`Version::read`]), another atomos built it --
     /// another version, another commit of this one, or another compiler --
     /// the commit of the atomos that
     /// built it or of this one is not known, or the archive's state it names
@@ -184,7 +209,7 @@ impl Recorded {
                 atomos_error::said(&error)
             ))
         };
-        let recorded = Self::from(atomos_json::from_str::<Whole>(text).map_err(unread)?);
+        let recorded = Self::try_from(atomos_json::from_str::<Whole>(text).map_err(unread)?)?;
         if recorded.atomos != ATOMOS {
             return Err(Refusal(format!(
                 "the record was built by atomos {}, and this is atomos {ATOMOS}: the atomos that \
@@ -203,7 +228,9 @@ impl Recorded {
     /// no record that this atomos can read at all.
     #[must_use]
     pub fn earlier(text: &str) -> Option<Self> {
-        atomos_json::from_str::<Whole>(text).ok().map(Self::from)
+        atomos_json::from_str::<Whole>(text)
+            .ok()
+            .and_then(|whole| Self::try_from(whole).ok())
     }
 
     /// The archive's state the record names, with the release files it is
@@ -737,6 +764,7 @@ mod tests {
     use super::{ATOMOS, Origin, Recorded, Refusal, Step, Taken, unhex, warning};
     use crate::keys::Key;
     use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
+    use crate::moment::Version;
     use crate::plan::{self, Plan};
     use crate::upstream::{Named, ReleaseFile, state_of};
 
@@ -805,6 +833,8 @@ mod tests {
             commit: Some(BUILDER.to_owned()),
             toolchain: Some(toolchain()),
             configuration: "gw".to_owned(),
+            version: Version::read("20261209T0130Z").expect("a version"),
+            inputs: Vec::new(),
             archive: Some(Archive {
                 source: "Debian's archive".to_owned(),
                 answered: true,
@@ -1044,6 +1074,34 @@ mod tests {
         }))
         .expect("read");
         assert_eq!(nothing.state(), Ok(None));
+    }
+
+    #[test]
+    fn a_record_whose_version_is_none_is_refused_naming_the_field() {
+        // The version a build from a record takes is stated in its image's
+        // `os-release` and so signed: a record names one as a build writes
+        // it, or is not read.
+        let versioned = |version: &str| written(|value| value["version"] = version.into());
+        assert_eq!(
+            read(&versioned("20261209T0130Z")).map(|recorded| recorded.version),
+            Ok(Version::read("20261209T0130Z").expect("a version"))
+        );
+        for wrong in [
+            "1.0 (trixie)",
+            "20261209T0130Z\nIMAGE_ID=another",
+            "20260230T0130Z",
+        ] {
+            let text = versioned(wrong);
+            let refused = read(&text).expect_err(wrong);
+            assert_eq!(
+                refused.0,
+                format!(
+                    "the record's `version`, {wrong:?}, is no version: a version is a moment \
+                     to the minute, written as 20261214T0517Z"
+                ),
+            );
+            assert_eq!(Recorded::earlier(&text), None, "{wrong:?}");
+        }
     }
 
     #[test]

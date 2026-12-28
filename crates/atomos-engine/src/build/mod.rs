@@ -35,6 +35,7 @@ use atomos_modulekit::sources::Sources;
 
 use crate::manifest::{self, Manifest};
 use crate::material::{self, Material};
+use crate::moment::Version;
 use crate::progress::{self, At, Progress, Shifted, Stages};
 use crate::store::Cache;
 use crate::upstream::{self, Asked};
@@ -65,6 +66,10 @@ pub struct Assembled {
     /// The project's lock list as this build leaves it, for a build that
     /// keeps it: with what the image installs ([`crate::lock::held`]).
     pub lock: Option<crate::lock::Lock>,
+    /// Each input of the image, with its moment, as the lock list or the
+    /// record the build takes holds it, and the version they make
+    /// ([`crate::lock::taken`]).
+    pub taken: crate::lock::Taken,
     /// The system itself.
     pub rootfs: Rootfs,
     /// The cryptographic material this build produced, which the caller has to
@@ -312,12 +317,12 @@ pub enum Error {
     )]
     Program(String, bool),
 
-    /// No version for the image: none was asked for, and nothing the build
-    /// takes in has a moment -- no archive was asked -- so the image would
-    /// say no version, which no machine takes (decision 0078).
+    /// No version for the image: none was asked for, and the build takes
+    /// no lock list and no record whose inputs have a moment, so the image
+    /// would say no version, which no machine takes (decision 0078).
     #[error(
-        "the image has no version: none was asked for, and nothing this build takes in has a \
-         moment of its own -- no archive's release file was read -- to be the version"
+        "the image has no version: none was asked for, and this build takes no lock list and no \
+         record whose inputs have a moment to be the version"
     )]
     Unversioned,
 
@@ -439,7 +444,7 @@ pub struct Delivery<'a> {
     /// ([`crate::moment::of_version`]): the moment of the build's inputs
     /// where none is (Q-325, amended 2026-12-23) -- two builds of one input
     /// would be one version, which a test of an update cannot have.
-    pub version: Option<&'a str>,
+    pub version: Option<&'a Version>,
     /// Whoever is watching the build happen ([`crate::progress`]).
     pub progress: &'a dyn Progress,
     /// The Secure Boot db key the UKI, its boot loader and every kernel
@@ -517,6 +522,22 @@ impl Prepared {
     #[must_use]
     pub fn plan(&self) -> &plan::Plan {
         &self.plan
+    }
+
+    /// What its steps read beside the configuration
+    /// ([`plan::Plan::read_beside`]).
+    #[must_use]
+    pub fn read_beside(&self) -> [u8; 32] {
+        self.plan.read_beside(&self.aux)
+    }
+
+    /// The public half of each pair of key material the build took or made,
+    /// by its name, in its order: what the image carries of it. Never the
+    /// private half.
+    pub fn public_halves(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.material
+            .pairs()
+            .map(|(name, pair)| (name, pair.public()))
     }
 
     /// The same build, of the project's lock list where there is one: its
@@ -637,36 +658,24 @@ pub fn build(
     overran.map_or(built, |overran| Err(Error::Overran(Box::new(overran))))
 }
 
-/// [`build`], every stage held to its limit by whoever watches it.
 /// The version of the image: the one `asked` for ([`Delivery::version`]),
 /// where one is -- a test that builds two versions of one input -- and
-/// otherwise the moment of the build's inputs, the newest date among the
-/// release files of the archive's state its lock list holds
-/// (`upstream`, [`Asked::newest`]): the same for every build of the same
-/// lock, and
-/// never a build's clock (Q-325, amended 2026-12-23).
+/// otherwise the one its `inputs` make: the newest moment of the inputs the
+/// lock list holds of it, or a record's version for a build from one
+/// ([`crate::lock::taken`]) -- the same for every build of the same lock,
+/// and never a build's clock (Q-325, amended 2026-12-27).
 ///
 /// # Errors
 ///
 /// [`Error::Unversioned`] where neither is there.
-fn versioned(asked: Option<&str>, upstream: &Asked) -> Result<String, Error> {
-    if let Some(version) = asked {
-        return Ok(version.to_owned());
-    }
-    upstream
-        .newest()
-        .map(|seconds| {
-            crate::moment::versioned(
-                std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds),
-            )
-        })
-        .ok_or(Error::Unversioned)
+fn versioned(asked: Option<&Version>, inputs: Option<&Version>) -> Result<Version, Error> {
+    asked.or(inputs).cloned().ok_or(Error::Unversioned)
 }
 
-/// The version -- the moment of the build's inputs `upstream`, or the one
-/// `asked` -- and the digest of what the image declares of whom its machine
-/// trusts and how it brakes, stated in the root's `os-release`, and so in
-/// its UKI's signed `.osrel`, before anything reads it (Q-325 and decision
+/// The version -- the one `asked`, or the one the build's inputs make --
+/// and the digest of what the image declares of whom its machine trusts
+/// and how it brakes, stated in the root's `os-release`, and so in its
+/// UKI's signed `.osrel`, before anything reads it (Q-325 and decision
 /// 0078, amended 2026-12-23).
 ///
 /// # Errors
@@ -674,17 +683,17 @@ fn versioned(asked: Option<&str>, upstream: &Asked) -> Result<String, Error> {
 /// [`Error::Unversioned`], or what the root refused.
 fn stamped(
     config: &Config,
-    (asked, upstream): (Option<&str>, &Asked),
+    (asked, inputs): (Option<&Version>, Option<&Version>),
     rootfs: &mut Rootfs,
 ) -> Result<String, Error> {
-    let version = versioned(asked, upstream)?;
+    let version = versioned(asked, inputs)?;
     let declaration = config
         .published
         .as_ref()
         .map(|published| published.declaration().release_line());
     deliver::stated(rootfs, &version, declaration.as_deref())
         .map_err(|error| Error::Stated(Box::new(error)))?;
-    Ok(version)
+    Ok(version.to_string())
 }
 
 /// The build's moment, for its record, and with the `version` the boot
@@ -707,6 +716,7 @@ fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
     delivery.signer.sign(bytes).map_err(Error::from)
 }
 
+/// [`build`], every stage held to its limit by whoever watches it.
 fn held(
     (config, registry, sources): (&Config, &Registry, &Sources),
     (sandbox, cache): (&dyn Sandbox, &Cache),
@@ -733,7 +743,7 @@ fn held(
     fit_out((config, registry), &mut assembled.rootfs, delivery, at)?;
     let version = stamped(
         config,
-        (delivery.version, &assembled.upstream),
+        (delivery.version, assembled.taken.version.as_ref()),
         &mut assembled.rootfs,
     )?;
 
@@ -1035,6 +1045,7 @@ fn the_record(
     Manifest {
         commit: delivery.builder.commit.clone(),
         toolchain: delivery.builder.toolchain.clone(),
+        inputs: assembled.taken.inputs.clone(),
         release: release.to_owned(),
         archive: manifest::Archive::of(&assembled.upstream),
         variables: delivery.variables.to_vec(),
@@ -1810,6 +1821,7 @@ fn assembled(
     crate::recorded::held(recorded.as_ref(), tree, &supply.catalogue, rescue.as_ref())?;
     let shipped = (&supply.catalogue, rescue.as_ref());
     let lock = crate::lock::held(locking.as_ref(), tree, shipped, (&supply.upstream, &pins))?;
+    let inputs = crate::lock::taken(locking.as_ref(), lock.as_ref(), recorded.as_ref());
     tracing::info!("{}", steps_said(&report, started.elapsed()));
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
@@ -1836,6 +1848,7 @@ fn assembled(
         warnings,
         plan,
         lock,
+        taken: inputs,
         rootfs,
         material,
         fetched: fetcher.totals(),

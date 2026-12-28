@@ -27,6 +27,8 @@ fn record_of(asked: &Asked, packages: Vec<Package>) -> Recorded {
         commit: None,
         toolchain: None,
         configuration: "gw".to_owned(),
+        version: atomos_engine::moment::Version::read("20261209T0000Z").expect("a version"),
+        inputs: Vec::new(),
         archive: Archive::of(asked),
         variables: Vec::new(),
         steps: Vec::new(),

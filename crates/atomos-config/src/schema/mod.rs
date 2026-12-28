@@ -79,7 +79,7 @@ pub use vault_ref::VaultRef;
 /// blocks it is on ([`crate::project::assemble_every`]), and never read from text:
 /// what a person writes is a [`crate::project::ImageFile`] and the
 /// project's file, and nothing reads a second dialect of the two.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct Config {
     /// Identifies the build. Mixed into the cache chain, so renaming it forks a
     /// fresh chain rather than invalidating the old one. Its machine's name:
@@ -244,7 +244,9 @@ pub struct Config {
     /// A field a machine's file of a project writes with nothing in it:
     /// found as the file is read ([`crate::project::image`]) and said once
     /// the assembled machine's own fields are checked -- a field's own check
-    /// says more of an empty list it requires.
+    /// says more of an empty list it requires. A finding to be said, and no
+    /// part of what the machine is built from, so not in the canonical form.
+    #[serde(skip)]
     pub written_empty: Option<Box<crate::error::Error>>,
 
     /// The instance's own root this machine trusts, where a machine of its
@@ -381,6 +383,24 @@ fn holds(paths: &[&str], person: &User) -> bool {
 }
 
 impl Config {
+    /// The machine as it is assembled, in its one written form: every
+    /// field as serde's derive gives it, in CBOR's deterministic encoding
+    /// ([`crate::canonical`]), without where a value was written or what
+    /// the build binds from the project's keys. What the lock list holds
+    /// the image's configuration by (roadmap M9.78): it moves with what the
+    /// machine reads -- its own file, the project's blocks it is on, a
+    /// peer's data that reaches it -- and with nothing else, so a line of
+    /// another machine's file, or a `command` variable's value the machine
+    /// does not read, moves nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::canonical::Unwritten`], where serde or the encoding refuses
+    /// a value of it.
+    pub fn canonical_form(&self) -> Result<Vec<u8>, crate::canonical::Unwritten> {
+        crate::canonical::deterministic(self)
+    }
+
     /// The person whose home is `path`, where it is one: a person `users`
     /// declares, whose home is under [`HOMES`].
     #[must_use]

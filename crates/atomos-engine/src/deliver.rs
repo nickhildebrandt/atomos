@@ -115,7 +115,7 @@ pub const DECLARATION: &str = "ATOMOS_DECLARATION_SHA256";
 /// What the root refused.
 pub fn stated(
     rootfs: &mut Rootfs,
-    version: &str,
+    version: &crate::moment::Version,
     declaration: Option<&str>,
 ) -> Result<(), atomos_modulekit::rootfs::Error> {
     let stating: Vec<String> = std::iter::once(format!("{IMAGE_VERSION}={version}"))
@@ -1736,7 +1736,12 @@ mod tests {
             )
             .expect("written");
         let declaration = format!("ATOMOS_DECLARATION_SHA256={}", "ab".repeat(32));
-        super::stated(&mut rootfs, "20261223T0640Z", Some(&declaration)).expect("stated");
+        super::stated(
+            &mut rootfs,
+            &crate::moment::Version::read("20261223T0640Z").expect("a version"),
+            Some(&declaration),
+        )
+        .expect("stated");
         let said = |rootfs: &atomos_modulekit::rootfs::Rootfs| {
             String::from_utf8_lossy(rootfs.read(super::OS_RELEASE).expect("there")).into_owned()
         };
@@ -1746,7 +1751,12 @@ mod tests {
         );
         // Stated again, as a build from a later state does: the version its
         // own, and no declaration of another build's where it states none.
-        super::stated(&mut rootfs, "20261224T0000Z", None).expect("stated");
+        super::stated(
+            &mut rootfs,
+            &crate::moment::Version::read("20261224T0000Z").expect("a version"),
+            None,
+        )
+        .expect("stated");
         assert_eq!(
             said(&rootfs),
             "NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261224T0000Z\n"

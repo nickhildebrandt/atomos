@@ -21,7 +21,7 @@ use super::at;
 use crate::error::Error;
 
 /// Two or more sockets bundled into one, which a network's `socket` names.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bond {
     /// What a network's `socket` calls it.
@@ -37,7 +37,7 @@ pub struct Bond {
 }
 
 /// How a bond's sockets share the traffic, under the settings file's words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
     /// IEEE 802.3ad, negotiated with the switch.

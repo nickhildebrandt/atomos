@@ -1693,7 +1693,7 @@ fn published(project: &Project, project_path: &str) -> Option<crate::schema::upd
 
 /// Who administers a project, as the finding of a sole owner weighs it
 /// (decision 0097 as amended 2026-12-23).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Administration {
     /// The project's owners, by name: the administrators it admits who hold
     /// `full` -- every approver a machine verifies, and so the four eyes a
@@ -1846,7 +1846,7 @@ fn asked_by<'a>(
 /// written there, the field it is in the machine, and the field it is
 /// written as in the project file -- the clock is the machine's
 /// `timezone` and the project's `sites.timezone`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct FromTheProject {
     /// Its place in the project file.
     pub at: Location,

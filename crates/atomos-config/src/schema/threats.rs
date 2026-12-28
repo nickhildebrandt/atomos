@@ -46,7 +46,7 @@ use super::vault_ref::VaultRef;
 use crate::error::{Error, Location};
 
 /// One feed the project takes.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Threat {
     /// A feed of the catalogue, by its word: `feodo`, `urlhaus`,

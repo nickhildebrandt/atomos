@@ -42,7 +42,7 @@ pub const UNIT: &str = "atomos-dyndns.service";
 pub const CREDENTIAL: &str = "secret";
 
 /// How the record is kept.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Protocol {
     /// The `nic/update` request of `DynDNS` and the providers that took it up:
@@ -111,7 +111,7 @@ fn host_and_port(written: &str, default: u16) -> Option<(String, u16)> {
 }
 
 /// The block.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dyndns {
     /// The record kept by `dyndns2`, at this update URL:

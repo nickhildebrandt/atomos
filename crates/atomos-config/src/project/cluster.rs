@@ -263,7 +263,7 @@ pub struct Block {
 }
 
 /// A member of a cluster, as the others know it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Member {
     /// Its name, which is its node's.
     pub name: String,
@@ -272,7 +272,7 @@ pub struct Member {
 }
 
 /// What a member of a cluster is told of it, as the project is assembled.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Cluster {
     /// The cluster's name: its site's.
     pub name: String,

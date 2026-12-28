@@ -195,6 +195,44 @@ pub fn of_version(text: &str) -> Option<SystemTime> {
     of_stamp(&format!("{minute}00Z"))
 }
 
+/// The version of an image, as [`versioned`] writes one, `20261209T0130Z`:
+/// what its `os-release` states, its slot and its UKI are named by, and so
+/// what Secure Boot's signature covers (Q-325). Made only of a moment, or
+/// of a text [`of_version`] reads as one and [`versioned`] writes back the
+/// same -- so no text that is none, nor one with a line behind it, is ever
+/// stated as one: one a person asked for, or one a record names.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Version(String);
+
+impl Version {
+    /// The version of `moment`, to its minute.
+    #[must_use]
+    pub fn of(moment: SystemTime) -> Self {
+        Self(versioned(moment))
+    }
+
+    /// `text` as a version, where it is one as [`versioned`] writes it;
+    /// none for anything else.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        of_version(text)
+            .map(Self::of)
+            .filter(|version| version.0 == text)
+    }
+
+    /// The version as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for Version {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
 /// As snapshot.debian.org names an import of an archive, and the backup a
 /// snapshot (Q-454): `20261121T093758Z`, the spelling
 /// [`atomos_backup_moment::Moment`] reads.
@@ -305,9 +343,35 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        MONTHS, UNIX_EPOCH, compact, months, of_day, of_recorded, of_release, of_stamp, of_version,
-        readable, recorded, stamped, versioned,
+        MONTHS, UNIX_EPOCH, Version, compact, months, of_day, of_recorded, of_release, of_stamp,
+        of_version, readable, recorded, stamped, versioned,
     };
+
+    #[test]
+    fn a_version_is_only_a_text_written_as_one() {
+        let version = Version::read("20261214T0517Z").expect("a version");
+        assert_eq!(version.as_str(), "20261214T0517Z");
+        assert_eq!(version.to_string(), "20261214T0517Z");
+        assert_eq!(
+            Version::of(of_version("20261214T0517Z").expect("a moment")),
+            version
+        );
+        for wrong in [
+            "",
+            "1.0",
+            "latest; reboot",
+            "20261214T0517Z\nIMAGE_ID=another",
+            "20261214T0517Z\n",
+            " 20261214T0517Z",
+            "20261232T0517Z",
+            "20260230T0517Z",
+            "20261214T2460Z",
+            "20261214t0517z",
+            "２0261214T0517Z",
+        ] {
+            assert_eq!(Version::read(wrong), None, "{wrong:?}");
+        }
+    }
 
     #[test]
     fn a_version_is_read_back_as_the_minute_it_names_and_no_other_text_is() {

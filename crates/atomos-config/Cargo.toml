@@ -30,6 +30,11 @@ atomos-brake = { workspace = true }
 # 0154, roadmap M3.114): the entries are raised here, as that leaf's type,
 # which `atomos-output` says them as.
 atomos-catalogue = { workspace = true }
+# CBOR's deterministic encoding (RFC 8949 section 4.2.1, decision 0322):
+# the one written form of an assembled machine, which the lock list holds
+# its configuration by (roadmap M9.78), written as atomos writes its own
+# evidence.
+atomos-cbor = { workspace = true }
 # The socket a port is bound as and whether two can both be bound, by the
 # kernel's own rule held to the kernel (roadmap M3.163, the draft decision
 # on conflict detection): the rules that keep a port the machine's for one

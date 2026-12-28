@@ -1082,7 +1082,7 @@ mod tests {
         );
         let revision = super::workspace::Revision {
             commit: "7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf-dirty".to_owned(),
-            date: "2026-12-21".to_owned(),
+            date: "2026-12-21T09:41:05Z".to_owned(),
         };
         let stated = Recipe::ImagePrograms(super::recipe(
             &toolchain,
@@ -1091,7 +1091,7 @@ mod tests {
         ))
         .variables();
         assert_eq!(stated["ATOMOS_COMMIT"], revision.commit);
-        assert_eq!(stated["ATOMOS_COMMIT_DATE"], "2026-12-21");
+        assert_eq!(stated["ATOMOS_COMMIT_DATE"], "2026-12-21T09:41:05Z");
         assert_eq!(stated.len(), variables.len() + 2);
         assert_eq!(
             variables["PATH"],
@@ -1496,6 +1496,7 @@ mod tests {
             lock: Lock::default(),
             image: super::LOCKED_AS.to_owned(),
             mode,
+            current: None,
         };
         let means = Means {
             registry: &registry,
