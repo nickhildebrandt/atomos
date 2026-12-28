@@ -28,6 +28,10 @@ fn the_tests_job_builds_once_runs_each_program_and_says_it_as_an_event() {
         "ci/machine-bound.tsv",
         "# No test bound to the machine.\n# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n",
     );
+    fixture.write(
+        "ci/forking-tests.tsv",
+        "# No test that starts a process.\n# kind: data\n# columns:\tcrate\ttarget\ttest\tfeatures\twhy\n",
+    );
     fixture.git(&["add", "."]);
     // The fixture's build, never instrumented by a coverage run the test
     // may be part of, at the processor's level its configuration names:
@@ -106,6 +110,10 @@ fn a_job_s_cargo_is_named_the_run_s_jobserver_by_its_path() {
     fixture.write(
         "ci/machine-bound.tsv",
         "# No test bound to the machine.\n# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n",
+    );
+    fixture.write(
+        "ci/forking-tests.tsv",
+        "# No test that starts a process.\n# kind: data\n# columns:\tcrate\ttarget\ttest\tfeatures\twhy\n",
     );
     fixture.git(&["add", "."]);
     let environment = [
