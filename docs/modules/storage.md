@@ -1207,7 +1207,8 @@ does not fall back for a fault of the data) and
 `a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it`
 (M19.58) ([REQ-ZFS](../specification/zfs.md)). `atomos-pools`' check of the
 members (`crates/atomos-pools-model/src/lib.rs`), against a machine of
-files: each GPT entry read, a member's name, the four label places, a member
+files, each GPT entry and a member's name read by the members' own crate
+(`crates/atomos-pool-members/src/tests.rs`): the four label places, a member
 empty, cut short, a pool's or anything else -- labels written as `zpool
 create` writes them, with their checksums, changed by a byte, moved, and
 beside an md superblock; each signature of its table found on its own
