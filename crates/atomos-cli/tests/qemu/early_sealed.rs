@@ -17,7 +17,9 @@
 //! of the other.
 
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
+use atomos_journal::message::test_setup::TEST_SETUP_KEY_MADE;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
     Machine, booted_from, card, credential, described, plain, user_network, workspace,
@@ -37,8 +39,20 @@ use crate::acceptance::vaulted::PASSPHRASE;
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{SEALED_ACKNOWLEDGES, kept_encrypted, kept_unlocked_by};
 
-/// What the stand-in for atomos Setup says once the seal is on the ESP.
-const SEALED_BY_THE_STAND_IN: &str = atomos_test_image::fitting::SETUP_INSTALLED;
+/// What the stand-in for atomos Setup says once the seal is on the ESP, by
+/// its message's name.
+static SEALED_BY_THE_STAND_IN: LazyLock<String> =
+    LazyLock::new(atomos_test_image::fitting::setup_installed);
+
+/// What the stand-in for atomos Setup says before the fingerprint of the
+/// device's key it made, by its message's name.
+static KEY_MADE: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "[{}] {}",
+        TEST_SETUP_KEY_MADE.name,
+        atomos_test_world::DEVICE_KEY_MADE
+    )
+});
 
 /// The claims of the early key and of the vault its hypervisor's
 /// passphrase opens with the device's own key, each held at both starts.
@@ -131,11 +145,11 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
     let mut machine = start();
     let started = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 2));
     assert!(
-        started.contains(SEALED_BY_THE_STAND_IN),
+        started.contains(SEALED_BY_THE_STAND_IN.as_str()),
         "the stand-in for atomos Setup sealed nothing:\n{}",
         tail(&started)
     );
-    let first = after_the_last(&started, SEALED_BY_THE_STAND_IN);
+    let first = after_the_last(&started, &SEALED_BY_THE_STAND_IN);
     it_handed_over(first);
     assert!(
         started.contains("creating the pool data"),
@@ -153,7 +167,7 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
     // this one derives.
     let mut machine = start();
     let again = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    for made in [SEALED_BY_THE_STAND_IN, "creating the pool"] {
+    for made in [SEALED_BY_THE_STAND_IN.as_str(), "creating the pool"] {
         assert!(!again.contains(made), "{made}:\n{}", tail(&again));
     }
     held(&again, "second");
@@ -260,11 +274,11 @@ impl Installation {
         held: &[&str],
     ) -> String {
         let first = self.started(firmware, handed, Timeout::Boot.duration() * 2);
-        let made = fingerprints(&first, atomos_test_world::DEVICE_KEY_MADE);
+        let made = fingerprints(&first, &KEY_MADE);
         assert_eq!(made.len(), 1, "one key made:\n{}", tail(&first));
         let again = self.started(firmware, handed, Timeout::Boot.duration());
         for (said, which) in [
-            (after_the_last(&first, SEALED_BY_THE_STAND_IN), "first"),
+            (after_the_last(&first, &SEALED_BY_THE_STAND_IN), "first"),
             (again.as_str(), "second"),
         ] {
             let opened = fingerprints(said, OPENED_ON_THE_DEVICE);
@@ -462,7 +476,7 @@ fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_th
     ] {
         assert!(said.contains(line), "{line}:\n{}", tail(&said));
     }
-    for made in [SEALED_BY_THE_STAND_IN, "TESTD summary"] {
+    for made in [SEALED_BY_THE_STAND_IN.as_str(), "TESTD summary"] {
         assert!(!said.contains(made), "{made}:\n{}", tail(&said));
     }
 }

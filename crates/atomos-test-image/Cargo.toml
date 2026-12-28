@@ -29,7 +29,8 @@ atomos-image = { workspace = true }
 atomos-image-names = { workspace = true }
 # The variable systemd names a process's stream to journald in, which the
 # test's own units withhold, their programs ending by themselves (decision
-# 0256 as amended 2026-12-26).
+# 0256 as amended 2026-12-26); and the message of the stand-in for atomos
+# Setup a test finds its installed vault's line by.
 atomos-journal = { workspace = true }
 # The keyring's configuration, which the fitting writes into the image of a
 # machine under test on the virtual clock for the long run's periods

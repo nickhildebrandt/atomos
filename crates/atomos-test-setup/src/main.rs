@@ -7,8 +7,6 @@
 
 use std::process::ExitCode;
 
-use atomos_journal::Priority;
-
 fn main() -> ExitCode {
     // Its unit hands its standard error to the console as well, and it ends
     // once it sealed: its lines go by the stream (decision 0256).
@@ -17,9 +15,11 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    let mut say = |priority: Priority, line: String| {
-        atomos_journal::record(&atomos_journal::entry::Entry::unidentified(priority, &line));
-    };
-    let sealed = atomos_test_setup::run(atomos_cryptography::tpm::Device::Kernel, &words, &mut say);
-    atomos_test_setup::ended(sealed, &mut say)
+    let mut journal = atomos_journal::Process;
+    let sealed = atomos_test_setup::run(
+        atomos_cryptography::tpm::Device::Kernel,
+        &words,
+        &mut journal,
+    );
+    atomos_test_setup::ended(sealed, &mut journal)
 }

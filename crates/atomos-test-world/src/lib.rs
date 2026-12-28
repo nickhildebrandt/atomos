@@ -489,18 +489,11 @@ pub const ROUND_OFF_THE_CONSOLE: (&str, &str) = (
      ForwardToConsole=no\n",
 );
 
-/// What `atomos test`'s stand-in for atomos Setup says on the console once
-/// the device's vault is installed -- its key sealed on the ESP, or wrapped
-/// there under the image's key: where the TPM opens the vault, the line
-/// after which a test lets the reboot it asks for end the boot (decision
-/// 0258 as amended 2026-12-23, D-20261224-0120).
-pub const SETUP_INSTALLED: &str =
-    "atomos-test: the device's vault is installed, as atomos Setup installs it";
-
 /// What `atomos test`'s stand-in for atomos Setup says before the
-/// fingerprint of the device's own key it made (D-20261224-0120): what a
-/// test compares two installations of one image by, never the key.
-pub const DEVICE_KEY_MADE: &str = "atomos-test: the device's own key is made, its fingerprint ";
+/// fingerprint of the device's own key it made (D-20261224-0120), the text
+/// of its message `test-setup-key-made`: what a test compares two
+/// installations of one image by, never the key.
+pub const DEVICE_KEY_MADE: &str = "the device's own key is made, its fingerprint ";
 
 /// The word that starts `atomos test`'s stand-in for atomos Setup in its
 /// definition of atomos's NV indices, `<program> nv <count>`, which the

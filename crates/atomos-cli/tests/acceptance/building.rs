@@ -276,12 +276,13 @@ pub(crate) fn flagship_sealed(at: &Path) -> atomos_qemu::machine::Credential {
 /// Setup sealed its vault once and started it again: the start that is held
 /// to its claims.
 pub(crate) fn after_sealing(said: &str) -> &str {
+    let installed = atomos_test_image::fitting::setup_installed();
     assert!(
-        said.contains(atomos_test_image::fitting::SETUP_INSTALLED),
+        said.contains(&installed),
         "the stand-in for atomos Setup sealed nothing:\n{}",
         super::booted::tail(said)
     );
-    super::slots::after_the_last(said, atomos_test_image::fitting::SETUP_INSTALLED)
+    super::slots::after_the_last(said, &installed)
 }
 
 /// That the checkout's flagship example holds nothing a build writes beside

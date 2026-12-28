@@ -76,6 +76,7 @@ pub mod shell;
 pub mod sound_recorder;
 pub mod system_monitor;
 pub mod system_settings;
+pub mod test_setup;
 pub mod text_editor;
 pub mod time;
 pub mod update;
@@ -294,6 +295,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-system-settings",
         messages: system_settings::MESSAGES,
+    },
+    Program {
+        name: "atomos-test-setup",
+        messages: test_setup::MESSAGES,
     },
     Program {
         name: "atomos-text-editor",
