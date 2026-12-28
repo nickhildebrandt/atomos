@@ -90,6 +90,11 @@ atomos-peer = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# The screen's pace read as the upper median of its last frames, and the
+# frame times' percentiles at the lower quantile's rank: the definitions
+# of the one crate of statistics (decision 0343); and its tests' frame-time
+# measurements say their percentiles by its one definition.
+atomos-statistics = { workspace = true }
 # Kernel mode setting -- connectors, modes, framebuffers, page flips and
 # their events (decision 0157); CLOCK_MONOTONIC, the clock page flips and
 # Wayland's presentation times are counted in, and the errors libinput and
@@ -151,9 +156,6 @@ atomos-desktop-kit = { workspace = true }
 # A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
 # rule 32), and a context menu's check (R23.18).
 atomos-desktop-testkit = { workspace = true }
-# The one definition of a quantile the frame-time measurements say their
-# percentiles by (decision 0343).
-atomos-statistics = { workspace = true }
 # A client's name read back from its quoted form, as a reader of the
 # journal reads it (roadmap M22.616).
 atomos-terminal-text = { workspace = true }

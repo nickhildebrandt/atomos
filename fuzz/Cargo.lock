@@ -447,6 +447,7 @@ dependencies = [
  "atomos-palette",
  "atomos-peer",
  "atomos-programs",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -1411,6 +1412,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-metadata",
  "atomos-name-order",
+ "atomos-statistics",
  "thiserror",
 ]
 
@@ -2880,6 +2882,7 @@ dependencies = [
  "atomos-peer",
  "atomos-secret",
  "atomos-signer",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",

@@ -617,9 +617,9 @@ fn recorded_change(
         "{what}: {} frames in {:?}, the app's work per frame p50 {:?}, p99 {:?}, max {:?}",
         frames.work.len(),
         frames.span,
-        frames.work_at(50),
-        frames.work_at(99),
-        frames.work_at(100)
+        frames.work_at::<50>(),
+        frames.work_at::<99>(),
+        frames.most_work()
     );
     // At the headless display's 60 Hz a transition of 200 ms draws about
     // twelve frames; three say it was drawn, not cut short.
