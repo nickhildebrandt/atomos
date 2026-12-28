@@ -816,9 +816,12 @@ mod tests {
                 "GET http://deb\\debian.org/a HTTP/1.1\r\n\r\n",
                 "400 Bad Request",
             ),
+            // An address names no host by name (RFC 1123 2.1: a number
+            // last is an address's text), so it is no address in absolute
+            // form of a host's at all.
             (
                 "GET http://169.254.169.254/metadata HTTP/1.1\r\n\r\n",
-                "403 Forbidden",
+                "400 Bad Request",
             ),
             (
                 "GET http://deb.debian.org.elsewhere/a HTTP/1.1\r\n\r\n",
