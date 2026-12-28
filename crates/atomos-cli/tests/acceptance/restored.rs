@@ -554,13 +554,13 @@ impl Site {
     pub(crate) fn replayed(&mut self) -> String {
         let patience = Timeout::Scenario.duration();
         let broke = self.files.machine.broke(MOMENT_CLAIM, patience);
-        assert_eq!(broke, format!("TESTD broke {MOMENT_CLAIM}"));
+        assert_eq!(broke.trim_end(), format!("TESTD broke {MOMENT_CLAIM}"));
         let machine = &mut self.files.machine;
         let (answer, refused) = pulled_meanwhile(&mut self.keeper, || {
             machine.asked_once(MOMENT_CLAIM, patience)
         });
         let mended = self.files.machine.mended(MOMENT_CLAIM, patience);
-        assert_eq!(mended, format!("TESTD mended {MOMENT_CLAIM}"));
+        assert_eq!(mended.trim_end(), format!("TESTD mended {MOMENT_CLAIM}"));
         self.kept("replayed", &meanwhile(&answer, &refused));
         assert!(
             answer.starts_with("TESTD failed ")
