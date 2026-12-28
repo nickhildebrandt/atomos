@@ -22,6 +22,9 @@
 //! - [`serial`]: a disk's serial, read once from what the kernel shows and
 //!   spelled as udev spells it -- the one string the record, atomos
 //!   Setup, the installer and a settings file all name a disk by;
+//! - [`self_test`]: a disk's self-test -- the commands ATA and `NVMe`
+//!   standardise to ask a disk whether it sleeps, how its last test went and
+//!   to start one, and what its answers mean;
 //! - [`transport`]: what carries a disk, fixed in the machine or not -- the
 //!   one definition the pools, the installer and the inventory share;
 //! - [`fact`]: what a reading is -- known, not reported, unread, or a
@@ -82,6 +85,7 @@ pub mod level;
 pub mod memory;
 pub mod parts;
 pub mod requirements;
+pub mod self_test;
 pub mod serial;
 pub mod signatures;
 pub mod smbios;

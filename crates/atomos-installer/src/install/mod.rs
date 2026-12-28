@@ -475,15 +475,17 @@ pub fn machine_id() -> Result<String, Error> {
     Ok(id)
 }
 
-/// The files every disk's ESP holds beside the UKI (Q-130, Q-370): the
-/// machine's ID `id`, the copy of its settings `settings`, and the list of
-/// its pools' members `listed`.
+/// The files every disk's ESP holds beside the UKI (Q-130, Q-370, roadmap
+/// M7.92): the machine's ID `id`, the copy of its settings `settings`, the
+/// list of its pools' members `listed`, and the record of the partitions
+/// laid out on every disk, `laid` ([`recorded`]).
 #[must_use]
 pub fn beside<'a>(
     id: &'a str,
     settings: &'a [u8],
     listed: &'a str,
-) -> [atomos_image::fat::File<'a>; 3] {
+    laid: &'a str,
+) -> [atomos_image::fat::File<'a>; 4] {
     [
         atomos_image::fat::File {
             path: ID_ON_THE_ESP,
@@ -497,7 +499,31 @@ pub fn beside<'a>(
             path: atomos_image::disk::MEMBERS_FILE,
             contents: listed.as_bytes(),
         },
+        atomos_image::fat::File {
+            path: atomos_image::disk::LAID_FILE,
+            contents: laid.as_bytes(),
+        },
     ]
+}
+
+/// The record of the partitions an installation lays out on every disk of
+/// `declared`'s pools, `targets`, for the machine `hostname` (roadmap
+/// M7.92): what the machine holds a disk whole by, written beside the list
+/// onto every disk's ESP ([`beside`]). The partitions' GUIDs follow from
+/// the disks, never from what an ESP holds, so the disks are laid out once
+/// with nothing beside their UKI to read them.
+///
+/// # Errors
+///
+/// What [`laid_out`] refuses.
+pub fn recorded(
+    declared: &Declared,
+    system: Option<atomos_image::disk::System<'_>>,
+    targets: &[Target],
+    hostname: &str,
+) -> Result<String, Error> {
+    let layouts = laid_out(declared, (&[], &[]), system, targets, hostname)?;
+    Ok(atomos_image::disk::laid_list(&layouts))
 }
 
 /// Whose hardware an installation is held to (decision 0099), and whose
