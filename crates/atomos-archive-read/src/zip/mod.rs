@@ -590,11 +590,6 @@ fn entry(
     let raw_name = cursor.take(usize::from(name_length))?;
     let extra = fields(cursor.take(usize::from(extra_length))?, "extra field")?;
     let _comment = cursor.take(usize::from(comment_length))?;
-    if raw_name.len() > limits.name_bytes {
-        return Err(Error::Name {
-            limit: limits.name_bytes,
-        });
-    }
     // ZIP64's extra field holds, in this order, each value its slot above
     // says is too large for it.
     if [size, compressed, local].contains(&u64::from(MAXED)) || disk == 0xffff {
@@ -625,6 +620,14 @@ fn entry(
         field(&extra, UNICODE_PATH),
         system,
     );
+    // Both names handed on are held to the bound: the header's, and the
+    // text, which a Unicode Path field gives in its place and code page
+    // 437 makes longer than the header's bytes.
+    if !limits.holds_name(raw_name) || !limits.holds_name(name.as_bytes()) {
+        return Err(Error::Name {
+            limit: limits.name_bytes,
+        });
+    }
     let (method, encryption) = encryption(&name, flags, code, field(&extra, AES))?;
     let unplaced = Entry {
         name,
