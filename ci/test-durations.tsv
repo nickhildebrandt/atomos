@@ -1114,3 +1114,6 @@ crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(8)	how long
 crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_millis(400)	how long a client owed its answer before it went, as the entry the test expects says it (R16.4)
 crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(12)	how long a client owed its answer from its first ping, the person's Wait between, before it went, as the entry the test expects says it (R16.4)
 crates/atomos-desktop-kit/tests/kit.rs	Duration::from_secs(10)	the span the watchdog's thread is measured at rest over, by the main loop's own timer: what the measurement counts in, never a bound that fails it
+crates/atomos-web-model/src/moment.rs	Duration::from_secs(3)	a span added to a moment, the sum the test's subject
+crates/atomos-web-model/src/moment.rs	Duration::from_secs(15)	the span between two moments fifteen seconds apart, the difference the test's subject
+crates/atomos-web-model/src/moment.rs	Duration::from_micros(7)	a system time seven microseconds after and before the epoch, the moment it reads as the test's subject
