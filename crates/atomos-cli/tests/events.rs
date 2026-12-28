@@ -6,6 +6,8 @@
 
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::event::EVERY;
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::build::{
     FILE_ATTRIBUTE_LEFT_OUT, PLAN_COUNTED, STAGE_OVERRAN, STEP_PLANNED,
@@ -58,15 +60,9 @@ const SAID: [(Priority, &str, &Message, &str, Say); 4] = [
             atomos_journal::event!(Info, &PLAN_COUNTED, fields = &[(STEP, "apt")], "{text}");
         },
     ),
-    (
-        Priority::Debug,
-        "debug",
-        &STEP_PLANNED,
-        "planned 1: apt",
-        |text| {
-            atomos_journal::event!(Debug, &STEP_PLANNED, fields = &[(STEP, "apt")], "{text}");
-        },
-    ),
+    (EVERY, "debug", &STEP_PLANNED, "planned 1: apt", |text| {
+        atomos_journal::event!(Debug, &STEP_PLANNED, fields = &[(STEP, "apt")], "{text}");
+    }),
 ];
 
 /// The variable that makes this test's process the one that says
@@ -89,10 +85,10 @@ fn the_display_listens_for_every_thread_of_the_process() {
     output.timed_into(&path).expect("made");
     atomos_cli::events::listen(&output);
     atomos_cli::events::listen(&Output::new(false));
-    assert!(atomos_journal::event::heard(Priority::Debug));
+    assert!(atomos_journal::event::heard(EVERY));
     std::thread::spawn(|| {
         assert!(
-            atomos_journal::event::heard(Priority::Debug),
+            atomos_journal::event::heard(EVERY),
             "another thread is heard too"
         );
         drop(atomos_journal::span!(Info, "resolve"));
@@ -166,12 +162,16 @@ fn what_atomos_v_shows_of_each_priority_is_the_journal_s_text_of_it() {
     assert!(ran.status.success(), "{}: {stderr}", ran.status);
     let lines: Vec<&str> = stderr.lines().collect();
     for (priority, word, message, text, _) in SAID {
-        let fields = [(STEP, "apt")];
+        let fields = [Field::new(STEP, &Technical("apt"))];
         let journal = Entry::new(priority, message, text).with(&fields).text();
+        // The prefix of the priority's level, `<N>`, as the journal's text
+        // begins each of its lines: the level is the journal's own to write
+        // (decision 0352).
+        let prefix = &journal[..=journal.find('>').expect("the journal's prefix")];
         let mut expected: Vec<String> = journal
             .lines()
             .map(|line| {
-                line.strip_prefix(&format!("<{}>", priority.level()))
+                line.strip_prefix(prefix)
                     .expect("the journal's prefix")
                     .to_owned()
             })

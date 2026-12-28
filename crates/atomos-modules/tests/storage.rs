@@ -35,6 +35,15 @@ pools:
         path: /var/lib/metrics
 ";
 
+/// [`INSTALLED`], raising the detail of everything until a month after
+/// today.
+fn raising_everything() -> String {
+    format!(
+        "{INSTALLED}diagnostics:\n  debug: [everything]\n  expires: {}\n",
+        atomos_vault::administrator::Day::of(std::time::SystemTime::now()).days_later(30)
+    )
+}
+
 /// The rule of the owners' file the flagship's build writes for `place`.
 fn owned_as(place: &atomos_config::state::Place) -> String {
     format!(
@@ -198,6 +207,50 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
             "d /var/lib/systemd/timesync 0755 atomos-time atomos-time -"
         ],
         "{owners}"
+    );
+}
+
+/// Verifies: decision 0352 (the review's finding 3). Technique:
+/// equivalence-partitioning: raised on a pool, not raised on a pool.
+/// Oracle: specification.
+///
+/// Where the image raises detail on a pool, the record has a dataset of its
+/// own, mounted where nothing runs from it, its top journald's; where it
+/// raises none, there is no such dataset. The record's directory in the
+/// journal's, named by the machine's ID, is no line of `tmpfiles.d(5)`: a
+/// line on a persistent place is a repair, which the image's audit refuses
+/// beyond the closed list (`atomos_config::repairs`).
+#[test]
+fn the_record_has_a_dataset_of_its_own_where_raised_and_none_where_not() {
+    let raised = build(&raising_everything(), &Recording::default());
+    let owners = text(&raised, atomos_modules::storage::OWNERS);
+    let rules: Vec<&str> = owners.lines().collect();
+    assert!(!owners.contains("/var/log/journal/"), "{owners}");
+    // The dataset journald's, as systemd gives a namespace's directory,
+    // though nothing was said into it yet.
+    assert!(
+        rules.contains(&"d /var/log/atomos-record 2755 root systemd-journal -"),
+        "{owners}"
+    );
+    let mount = text(
+        &raised,
+        "/etc/systemd/system/var-log-atomos\\x2drecord.mount",
+    );
+    assert!(
+        mount.contains("What=system/atomos-record\n")
+            && mount.lines().any(|line| {
+                line.strip_prefix("Options=")
+                    .is_some_and(|options| options.split(',').any(|one| one == "noexec"))
+            }),
+        "{mount}"
+    );
+    let unraised = build(INSTALLED, &Recording::default());
+    let owners = text(&unraised, atomos_modules::storage::OWNERS);
+    assert!(!owners.contains("atomos-record"), "{owners}");
+    assert!(
+        unraised
+            .entry("/etc/systemd/system/var-log-atomos\\x2drecord.mount")
+            .is_none()
     );
 }
 

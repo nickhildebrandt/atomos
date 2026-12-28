@@ -48,6 +48,7 @@ use std::time::Duration;
 
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::compositor::APP_DID_NOT_ANSWER;
 use atomos_journal::message::desktop::{
     ANSWERED, APP_ID, AWAITED, UNANSWERED, UNANSWERED_LONG, UNANSWERED_MS, VISIBLE,
@@ -318,14 +319,22 @@ impl Overdue {
 
     /// Says it in the process's journal as [`APP_DID_NOT_ANSWER`].
     pub fn say(&self) {
-        let fields = self.fields();
-        let borrowed: Vec<(FieldName, &str)> = fields
+        // The class goes by the field, as a frame's record has it: the
+        // application a person ran is personal detail, the rest technical.
+        let fields: Vec<Field> = self
+            .fields()
             .iter()
-            .map(|(name, value)| (name.clone(), value.as_str()))
+            .map(|(name, value)| {
+                if *name == APP_ID {
+                    Field::new(name.clone(), &Personal(value.as_str()))
+                } else {
+                    Field::new(name.clone(), &Technical(value))
+                }
+            })
             .collect();
         let message = self.message();
         atomos_journal::record(
-            &Entry::new(self.priority(), &APP_DID_NOT_ANSWER, &message).with(&borrowed),
+            &Entry::new(self.priority(), &APP_DID_NOT_ANSWER, &message).with(&fields),
         );
     }
 }

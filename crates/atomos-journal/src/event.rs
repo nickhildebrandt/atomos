@@ -56,14 +56,23 @@ use std::time::Instant;
 
 use crate::Priority;
 use crate::entry::{Entry, FieldName};
+use crate::field::{Field, Technical};
 use crate::message::Message;
+
+/// What a listener that hears every line answers [`Listener::hears`] with,
+/// and what a test compares a debug line's priority with: debug, the least
+/// urgent. A value to hear and to compare by, which says nothing: outside
+/// this crate a debug priority is never written (decision 0352), and a line
+/// of the build side at it is said by [`event!`](crate::event!)'s `Debug`
+/// alone.
+pub const EVERY: Priority = crate::DEBUG;
 
 /// Whoever hears the build side's events: a person's display, a test's
 /// capture. `Any`, so that a capture finds the capture of its own kind it is
 /// opened inside ([`here`]).
 pub trait Listener: std::any::Any + Send + Sync {
-    /// The least urgent priority it hears: [`Priority::Debug`] for every
-    /// entry. Asked once, as it is set.
+    /// The least urgent priority it hears: [`EVERY`] for every entry.
+    /// Asked once, as it is set.
     fn hears(&self) -> Priority;
 
     /// `entry`, said by the module `module`, as `module_path!` names it.
@@ -106,7 +115,7 @@ impl Span {
     /// fault needs.
     #[must_use = "a span ends where it is dropped"]
     pub fn debug(name: &'static str, module: &'static str) -> Self {
-        Self::begin(Priority::Debug, name, module)
+        Self::begin(crate::DEBUG, name, module)
     }
 
     /// The span `name` of `module`, at `priority`, begun now.
@@ -284,10 +293,7 @@ pub fn error(
     fields: &[(FieldName, &str)],
     module: &'static str,
 ) {
-    said(
-        &Entry::new(Priority::Error, message, text).with(fields),
-        module,
-    );
+    said_with(Priority::Error, message, text, fields, module);
 }
 
 /// [`error`], at the priority of a notice.
@@ -298,10 +304,7 @@ pub fn notice(
     fields: &[(FieldName, &str)],
     module: &'static str,
 ) {
-    said(
-        &Entry::new(Priority::Notice, message, text).with(fields),
-        module,
-    );
+    said_with(Priority::Notice, message, text, fields, module);
 }
 
 /// [`error`], at the priority of information.
@@ -312,10 +315,7 @@ pub fn info(
     fields: &[(FieldName, &str)],
     module: &'static str,
 ) {
-    said(
-        &Entry::new(Priority::Info, message, text).with(fields),
-        module,
-    );
+    said_with(Priority::Info, message, text, fields, module);
 }
 
 /// [`error`], at the priority of what only whoever looks for a fault needs.
@@ -326,10 +326,38 @@ pub fn debug(
     fields: &[(FieldName, &str)],
     module: &'static str,
 ) {
-    said(
-        &Entry::new(Priority::Debug, message, text).with(fields),
-        module,
-    );
+    said_with(crate::DEBUG, message, text, fields, module);
+}
+
+/// Says `text`, an instance of `message`, at `priority`, with `fields` of
+/// its own, by the module `module`, to the listener of this thread, where
+/// it hears it. Each field is technical (decision 0352's classes): the
+/// build side says its lines on a build host to its display and its
+/// test's capture -- a step, a cause, a file of the work -- never to a
+/// machine's journal, where a person's detail would be pseudonymised.
+#[track_caller]
+fn said_with(
+    priority: Priority,
+    message: &'static Message,
+    text: &str,
+    fields: &[(FieldName, &str)],
+    module: &'static str,
+) {
+    let fields: Vec<Field> = fields
+        .iter()
+        .map(|(name, value)| Field::new(name.clone(), &Technical(value)))
+        .collect();
+    said(&Entry::new(priority, message, text).with(&fields), module);
+}
+
+/// Whether a line at debug said on this thread is heard: what
+/// [`event!`](crate::event!) asks for its `Debug`, which names no priority
+/// at its caller, where a debug priority is never written (decision 0352).
+#[doc(hidden)]
+#[must_use]
+#[inline]
+pub fn debug_heard() -> bool {
+    heard(crate::DEBUG)
 }
 
 /// Says `entry`, said by the module `module`, to the listener of this
@@ -476,12 +504,18 @@ pub fn inherited<R>(work: impl FnOnce() -> R) -> impl FnOnce() -> R {
 /// ```
 #[macro_export]
 macro_rules! event {
-    (Error, $($said:tt)+) => { $crate::event!(@ error, Error, $($said)+) };
-    (Notice, $($said:tt)+) => { $crate::event!(@ notice, Notice, $($said)+) };
-    (Info, $($said:tt)+) => { $crate::event!(@ info, Info, $($said)+) };
-    (Debug, $($said:tt)+) => { $crate::event!(@ debug, Debug, $($said)+) };
-    (@ $say:ident, $priority:ident, $message:expr, fields = $fields:expr, $($words:tt)+) => {{
-        if $crate::event::heard($crate::Priority::$priority) {
+    (Error, $($said:tt)+) => {
+        $crate::event!(@ error, $crate::event::heard($crate::Priority::Error), $($said)+)
+    };
+    (Notice, $($said:tt)+) => {
+        $crate::event!(@ notice, $crate::event::heard($crate::Priority::Notice), $($said)+)
+    };
+    (Info, $($said:tt)+) => {
+        $crate::event!(@ info, $crate::event::heard($crate::Priority::Info), $($said)+)
+    };
+    (Debug, $($said:tt)+) => { $crate::event!(@ debug, $crate::event::debug_heard(), $($said)+) };
+    (@ $say:ident, $heard:expr, $message:expr, fields = $fields:expr, $($words:tt)+) => {{
+        if $heard {
             $crate::event::$say(
                 $message,
                 &::std::format!($($words)+),
@@ -490,8 +524,8 @@ macro_rules! event {
             );
         }
     }};
-    (@ $say:ident, $priority:ident, $message:expr, $($words:tt)+) => {{
-        if $crate::event::heard($crate::Priority::$priority) {
+    (@ $say:ident, $heard:expr, $message:expr, $($words:tt)+) => {{
+        if $heard {
             $crate::event::$say(
                 $message,
                 &::std::format!($($words)+),
@@ -630,7 +664,7 @@ mod tests {
     fn a_listener_hears_its_priority_and_louder_and_nothing_quieter_is_written() {
         let written = std::sync::atomic::AtomicUsize::new(0);
         let (told, here) = kept(Priority::Info);
-        assert!(heard(Priority::Error) && heard(Priority::Info) && !heard(Priority::Debug));
+        assert!(heard(Priority::Error) && heard(Priority::Info) && !heard(crate::DEBUG));
         crate::event!(Error, &SAID, "failed: {}", Counted(&written));
         crate::event!(Info, &SAID, "the plan: {} step(s)", 3);
         crate::event!(Debug, &SAID, "quiet: {}", Counted(&written));
@@ -670,7 +704,7 @@ mod tests {
         const STEP: FieldName = FieldName::new("ATOMOS_STEP");
         impl Listener for Whole {
             fn hears(&self) -> Priority {
-                Priority::Debug
+                super::EVERY
             }
             fn said(&self, entry: &Entry<'_>, _: &'static str) {
                 self.0.lock().unwrap_or_else(PoisonError::into_inner).push((
@@ -679,7 +713,7 @@ mod tests {
                     entry
                         .fields
                         .iter()
-                        .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+                        .map(|field| (field.name().word().to_owned(), field.value().to_owned()))
                         .collect(),
                     match entry.place {
                         Place::Source(location) => Some(location.line()),
@@ -695,7 +729,7 @@ mod tests {
         let line = line!();
         crate::event!(Debug, &SAID, "a \x1b[2J line");
         crate::event!(Info, &SAID, fields = &[(STEP, "apt")], "with a {}", "field");
-        said(&Entry::new(Priority::Debug, &SAID, "said whole"), MODULE);
+        said(&Entry::new(crate::DEBUG, &SAID, "said whole"), MODULE);
         drop(crate::span!(Info, "no line"));
         drop(here);
         assert_eq!(
@@ -773,9 +807,9 @@ mod tests {
         );
         crate::event!(Info, &SAID, "heard by nobody");
         super::info(&SAID, "said past the macro, to nobody", &[], MODULE);
-        let (outer, outer_here) = kept(Priority::Debug);
+        let (outer, outer_here) = kept(crate::DEBUG);
         crate::event!(Debug, &SAID, "before");
-        let (inner, inner_here) = kept(Priority::Debug);
+        let (inner, inner_here) = kept(crate::DEBUG);
         std::thread::scope(|scope| {
             scope
                 .spawn(inherited(|| crate::event!(Info, &SAID, "handed")))
@@ -817,8 +851,8 @@ mod tests {
     /// none, first, second over first, second alone, none.
     #[test]
     fn a_guard_dropped_out_of_order_takes_its_own_listener_off_and_no_other() {
-        let (first, first_here) = kept(Priority::Debug);
-        let (second, second_here) = kept(Priority::Debug);
+        let (first, first_here) = kept(crate::DEBUG);
+        let (second, second_here) = kept(crate::DEBUG);
         drop(first_here);
         assert!(super::here().is_some(), "the second hears on");
         crate::event!(Info, &SAID, "after the first");
@@ -865,9 +899,9 @@ mod tests {
     fn a_line_said_as_a_thread_is_torn_down_ends_nothing() {
         std::thread::spawn(|| {
             BEFORE.with(|ending| ending.borrow_mut().0 = None);
-            let listening = kept(Priority::Debug);
+            let listening = kept(crate::DEBUG);
             BEFORE.with(|ending| ending.borrow_mut().0 = Some(listening));
-            AFTER.with(|ending| ending.borrow_mut().0 = Some(kept(Priority::Debug)));
+            AFTER.with(|ending| ending.borrow_mut().0 = Some(kept(crate::DEBUG)));
         })
         .join()
         .expect("ended");
