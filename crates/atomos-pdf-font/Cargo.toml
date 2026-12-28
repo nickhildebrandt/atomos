@@ -36,6 +36,10 @@ version = "0.1.2"
 
 [dependencies]
 atomos-budget = { workspace = true }
+# The endings a font file's name has, the font reader's one list of them,
+# which the index of the machine's faces walks for and a project's font is
+# named by (D-20261227-1526-29).
+atomos-font = { workspace = true }
 atomos-pdf-syntax = { workspace = true }
 # The flags of a font descriptor's /Flags (ISO 32000-2 Table 121), the
 # workspace's one way to spell a set of flags.

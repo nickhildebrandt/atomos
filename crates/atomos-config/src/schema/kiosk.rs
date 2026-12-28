@@ -122,6 +122,13 @@ pub struct Kiosk {
     /// presses nothing. Absent, it never blanks.
     #[serde(default)]
     pub blank_after: Option<Spanned<Duration>>,
+
+    /// The project's own fonts a graphical kiosk's page or application is
+    /// drawn with beside the image's own, each once by its file's name:
+    /// none where absent. Never on `display: text`, whose console draws
+    /// with its own font.
+    #[serde(default)]
+    pub fonts: Vec<super::fonts::Font>,
 }
 
 /// The longest `blank_after` may be, in seconds: a day, the bound the

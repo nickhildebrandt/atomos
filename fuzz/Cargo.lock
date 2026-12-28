@@ -465,6 +465,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-backup-moment",
  "atomos-brake",
+ "atomos-cargo",
  "atomos-catalogue",
  "atomos-cryptography",
  "atomos-debian",
@@ -472,6 +473,7 @@ dependencies = [
  "atomos-doc-model",
  "atomos-error",
  "atomos-feeds",
+ "atomos-font",
  "atomos-grafana",
  "atomos-graph",
  "atomos-hardware",
@@ -1953,6 +1955,7 @@ name = "atomos-pdf-font"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "atomos-font",
  "atomos-pdf-syntax",
  "bitflags",
  "brotli-decompressor",

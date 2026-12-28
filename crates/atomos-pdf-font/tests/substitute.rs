@@ -322,6 +322,51 @@ fn a_file_without_a_readable_face_is_counted_and_passed_over() {
     assert_eq!(missing.faces(), 0);
 }
 
+/// Verifies: REQ-IMAGE-360. Technique: partition. Oracle: specification (a
+/// project's font laid in `project/` below the machine's fonts is in the
+/// index beside a package's and found by its family; the index takes a file
+/// for a font by the font reader's one list of endings, in any case, which a
+/// project's font is named by too, and by nothing else).
+#[test]
+fn a_project_s_font_below_the_machine_s_fonts_is_found_by_its_family() {
+    let fonts = directory();
+    let latin = Script::Latin.samples();
+    write(
+        fonts.path(),
+        "truetype/dejavu/Package.ttf",
+        &font_file(&Design::new("Package Sans", latin)),
+    );
+    let families = ["Acme Ttf", "Acme Otf", "Acme Ttc", "Acme Otc"];
+    for (extension, family) in atomos_font::EXTENSIONS.iter().zip(families) {
+        let design = Design::new(family, latin);
+        let bytes = if extension.ends_with('c') {
+            collection_file(&[design])
+        } else {
+            font_file(&design)
+        };
+        let name = format!("project/Acme.{}", extension.to_ascii_uppercase());
+        write(fonts.path(), &name, &bytes);
+    }
+    write(
+        fonts.path(),
+        "project/Acme.woff2",
+        &font_file(&Design::new("Acme Woff", latin)),
+    );
+    let system = SystemFonts::read(fonts.path());
+    // The package's face and one of each ending; the WOFF file not read.
+    assert_eq!(
+        (system.faces(), system.unreadable()),
+        (1 + atomos_font::EXTENSIONS.len(), 0)
+    );
+    let named = |name: &str| Request {
+        names: vec![name.to_owned()],
+        ..request(Script::Latin)
+    };
+    for family in families {
+        assert_eq!(system.find(&named(family)).unwrap().family, family);
+    }
+}
+
 /// Verifies: REQ-PDF-42. Technique: partition. Oracle: specification
 /// (decision 0254 section 4: the helper reads the fonts' directory alone, so
 /// a link out of it is never followed; one within it is).

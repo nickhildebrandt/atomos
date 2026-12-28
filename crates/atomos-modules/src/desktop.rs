@@ -648,33 +648,36 @@ impl Legacy for Desktop {
         // the module's own, of no input -- so that no plan passes that a
         // build would refuse (`bus::compiled_policy`).
         crate::bus::compiled_policy(ID, REALTIME_POLICY, &realtime_policy())?;
-        Ok(desktop
-            .value
-            .users
-            .iter()
-            .take(1)
-            .flat_map(|person| {
-                let declared = at(desktop);
-                // The session's unit and the account's bound last: they wait
-                // for the account, which waits for both installs. A person
-                // the file declares no account for is the check's to refuse.
-                persons_steps(&person.value, declared, &programs).chain(
-                    atomos_config::accounts::id_of(&config.users, &person.value).map(|uid| {
-                        crate::memory::held_step(
-                            ID,
-                            (&person.value, uid),
-                            SeatSession::Desktop(desktop),
-                            shares,
-                        )
-                    }),
-                )
-            })
-            .collect())
+        let sessions = desktop.value.users.iter().take(1).flat_map(|person| {
+            let declared = at(desktop);
+            // The session's unit and the account's bound last: they wait
+            // for the account, which waits for both installs. A person
+            // the file declares no account for is the check's to refuse.
+            persons_steps(&person.value, declared, &programs).chain(
+                atomos_config::accounts::id_of(&config.users, &person.value).map(|uid| {
+                    crate::memory::held_step(
+                        ID,
+                        (&person.value, uid),
+                        SeatSession::Desktop(desktop),
+                        shares,
+                    )
+                }),
+            )
+        });
+        // The project's own fonts first, beside the session's, for its apps,
+        // its browser and its PDF engine alike: a step that installs, as
+        // every step before the accounts does.
+        let fonts =
+            crate::project_fonts::step(ID, &desktop.value.fonts, ("desktop.fonts", at(desktop)));
+        Ok(fonts.into_iter().chain(sessions).collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if crate::memory::holds(step) {
             return crate::memory::held(build, ID, step);
+        }
+        if crate::project_fonts::lays(step) {
+            return crate::project_fonts::laid(build, ID, step);
         }
         let person = step
             .inputs

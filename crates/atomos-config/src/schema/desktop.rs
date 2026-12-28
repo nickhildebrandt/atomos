@@ -203,6 +203,12 @@ pub struct Desktop {
     /// beside `applications`.
     #[serde(default)]
     pub without: Option<Spanned<Vec<Spanned<Application>>>>,
+
+    /// The project's own fonts the desktop carries beside its own, each
+    /// once by its file's name, for its apps, its browser and its PDF
+    /// engine alike: none where absent.
+    #[serde(default)]
+    pub fonts: Vec<super::fonts::Font>,
 }
 
 impl Desktop {

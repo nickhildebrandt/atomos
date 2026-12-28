@@ -1812,7 +1812,7 @@ can test.
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the image programs' build read and write with |
+| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused, and the one grammar of an SPDX licence expression: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner, the configuration and the image programs' build read and write with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and the one framed SHA-256 over every file they compile, each path and its bytes a field |
 | `atomos-tree-digest` | The content digest of a tree of files: every entry -- its path, its kind, its permission bits, its owner, its time, its extended attributes and the digest of its content -- in one canonical form under the one framed SHA-256, whatever order the tree was read in, so that one tree has one name wherever it is read |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
@@ -1976,7 +1976,7 @@ can test.
 | `atomos-directories` | A person's directories, read once for every program: the base directories of the XDG Base Directory Specification 0.8 as the process's environment variables name them, with the specification's defaults, and the user directories of xdg-user-dirs as user-dirs.dirs names them, each a typed value and every line the format does not hold refused by its number; a leaf on nothing |
 | `atomos-protobuf` | Protocol buffers' binary wire format, once for the workspace (decision 0384): fields written and a message read field by field within what remains of it, every error naming the message and the byte, with no code generator, no runtime and no input or output |
 | `atomos-kms` | etcd's encryption at rest through Kubernetes' KMS v2 (roadmap M5.36, decision 0384): the plugin's messages read and written, a data encryption key's seed sealed with AES-256-GCM-SIV under a key derived of the cluster's key encryption key and bound to its key ID and cluster, the key ID named by its generation, and the three calls answered with no input or output |
-| `atomos-font` | The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them, and a font's metrics -- its em, its line and each character's advance -- read by the one reader of TrueType and OpenType (decision 0254) |
+| `atomos-font` | The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them, a font's metrics -- its em, its line and each character's advance -- read by the one reader of TrueType and OpenType (decision 0254), and the faces a font file or a collection holds, each with its family, its style and its embedding right |
 | `atomos-diagram` | atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, and the SVG writer with semantic classes and the house style sheet |
 | `atomos-oscal` | NIST's Open Security Controls Assessment Language (OSCAL) 1.x, the one reader of its documents: a catalogue's metadata and every control of it, its groups' and its enhancements' among them, with each control's identifier, class, title and properties (decision 0088, roadmap M14.30) |
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers |
@@ -2632,11 +2632,12 @@ inherited from the workspace, each by the crate it is:
   `atomos-hardware`, whose one baseline every recipe is compiled for
   (decision 0301), `atomos-yaml`, which reads a recipe as the
   configuration is read, and `atomos-cargo`, the one reader of what
-  `cargo tree` answers, a cargo recipe's effective features. It
-  is a format of its own, read, planned and keyed, and knows nothing of
-  builds: the engine runs a plan, and holds a fetched release to the
-  recipe's source with the one verification of a release on its own
-  OpenPGP reader (decision 0024). It holds no recipe of the line.
+  `cargo tree` answers, a cargo recipe's effective features, and the one
+  SPDX licence expression, its grammar and its type, which a release's
+  licence is read into. It is a format of its own, read, planned and
+  keyed, and knows nothing of builds: the engine runs a plan, and holds a
+  fetched release to the recipe's source with the one verification of a
+  release on its own OpenPGP reader (decision 0024). It holds no recipe of the line.
 - `atomos-base-line` depends on nothing of this project but
   `atomos-recipe`, whose one reader reads its files, `atomos-hardware`,
   whose one baseline is its line's (decision 0301), and `atomos-graph`, by
@@ -2822,8 +2823,9 @@ inherited from the workspace, each by the crate it is:
   it (decision 0254 section 8).
 - `atomos-pdf-font` depends on nothing of this project but
   `atomos-budget`, which holds the font programs a document reads in its
-  one store, and `atomos-pdf-syntax`, whose objects and streams its fonts
-  are read from. It reads fonts from bytes it is handed and the faces of
+  one store, `atomos-pdf-syntax`, whose objects and streams its fonts
+  are read from, and `atomos-font`, whose one list of a font file's
+  endings its index of the machine's faces walks for. It reads fonts from bytes it is handed and the faces of
   the machine's font directory, read-only, and does no other input or
   output (decision 0254), so that the interpreter, the text extraction
   and the appearance writer read glyphs one way and inherit nothing
@@ -3262,10 +3264,13 @@ inherited from the workspace, each by the crate it is:
   whose one way of saying an error with every cause under it its reader's
   refusal is said by (§5d rule 39); of the libraries, on `skrifa`, the one
   reader of TrueType and OpenType decision 0254 names for every font
-  atomos reads. It is the documents' faces, compiled in, and what a
-  text set in a font measures, pure -- no input or output -- so that the
-  diagram engine and the page that embeds its figures measure and embed
-  the same bytes (decision 0314 section 5).
+  atomos reads. It is the documents' faces, compiled in, what a text set
+  in a font measures, the faces a font file holds with their embedding
+  rights, which a project's own fonts are checked by before an image
+  carries them (D-20261227-1526-29), and the one list of a font file's
+  endings, pure -- no input or output -- so that the diagram engine and
+  the page that embeds its figures measure and embed the same bytes
+  (decision 0314 section 5).
 - `atomos-diagram` depends on nothing of this project but `atomos-font`,
   whose faces it measures every text in, `atomos-matching`, whose one
   table of Unicode's default-ignorable code points it refuses a text that
@@ -3622,12 +3627,14 @@ inherited from the workspace, each by the crate it is:
   read the workspace with, and what the CI's driver, shipping nothing,
   reads a fold's locks with (`cargo xtask fold locks`, [decision
   0252](docs/decisions/0252-folding-a-batch-three-way.md)) and writes the
-  resolved features with (`cargo xtask features`). It is also the one
-  reader of Cargo's configuration, its module `configuration`, an
-  allow-list of the keys the repository uses, which `atomos-engine` reads
-  the workspace's `.cargo/config.toml` with for the image programs'
-  compile, and `atomos-ci`'s deps stage holds every such file of the
-  index to (decision 0149); the processor baseline the build holds the
+  resolved features with (`cargo xtask features`). It holds the one
+  grammar of an SPDX licence expression, a manifest's `license`, and the
+  one type read by it, which a recipe's licence and a configuration's
+  font's are read into. It is also the one reader of Cargo's
+  configuration, its module `configuration`, an allow-list of the keys
+  the repository uses, which `atomos-engine` reads the workspace's
+  `.cargo/config.toml` with for the image programs' compile, and
+  `atomos-ci`'s deps stage holds every such file of the index to (decision 0149); the processor baseline the build holds the
   file to (decision 0301) is handed to it by `atomos-engine`, never
   linked: `atomos-hardware` is a dev-dependency alone, which its tests
   hold the reader to. A leaf, so that the driver reaches no crate of the

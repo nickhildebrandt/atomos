@@ -91,6 +91,10 @@ row of each.
 | `description` | fact | none |
 | `desktop` | feature | nothing |
 | `desktop.applications` | narrowing | every application of the atomos Desktop, its utilities whole, an application atomos adds later among them; written, these alone, `[]` the session alone; never beside `without` |
+| `desktop.fonts` | list | none: the image's own fonts alone |
+| `desktop.fonts.embedding` | fact | Refused: what a document may embed of the font, as its maker states it in the font, which every face is held to; nothing else says it |
+| `desktop.fonts.file` | fact | Refused: the font file laid; nothing else says it |
+| `desktop.fonts.licence` | fact | Refused: the licence the project has the font under, which the bill of materials names; atomos cannot know it |
 | `desktop.users` | fact | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
 | `desktop.without` | narrowing | no application left out; written, every application but these, an application atomos adds later among them; never beside `applications`, nor written empty |
 | `dns` | feature | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
@@ -137,6 +141,10 @@ row of each.
 | `kiosk.command` | fact | none; one of `url` and `command` is written |
 | `kiosk.deny` | narrowing | none |
 | `kiosk.display` | fact | graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program (D4) |
+| `kiosk.fonts` | list | none: the image's own fonts alone; refused on `display: text`, whose console draws with its own font |
+| `kiosk.fonts.embedding` | fact | Refused: what a document may embed of the font, as its maker states it in the font, which every face is held to; nothing else says it |
+| `kiosk.fonts.file` | fact | Refused: the font file laid; nothing else says it |
+| `kiosk.fonts.licence` | fact | Refused: the licence the project has the font under, which the bill of materials names; atomos cannot know it |
 | `kiosk.url` | fact | none; one of `url` and `command` is written |
 | `kiosk.user` | fact | Refused: the account the kiosk runs as; never guessed, and never root |
 | `locale` | choice | choice-not-written: on every machine; C.UTF-8 is recommended |

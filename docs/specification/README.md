@@ -384,6 +384,7 @@ at the rates that measurement assumes.
 | crates/atomos-cargo/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | Cargo's files, the leaf the cache epochs, the CI's driver and the image programs' build read with |
 | crates/atomos-cargo/src/configuration.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md) | the one reader of Cargo's configuration, every unknown line refused; a fault refuses a build, visibly |
 | crates/atomos-cargo/src/lib.rs | major | CONTRIBUTING §13 | the crate's surface |
+| crates/atomos-cargo/src/licence.rs | major | REQ-IMAGE-358; D-20261227-1526-29 | the one grammar of an SPDX licence expression and the one type read by it, which a recipe's licence and a project's font's are read into; a fault admits a licence the bill of materials cannot name |
 | crates/atomos-cargo/src/lock.rs | critical | CONTRIBUTING §13 | the versions Cargo.lock pins for the crates a build links; a crate missed leaves its change out of the epoch |
 | crates/atomos-cargo/src/manifest.rs | critical | CONTRIBUTING §13 | the crates a manifest links and their paths; a source missed leaves its change out of the epoch |
 | crates/atomos-cargo/src/members.rs | critical | CONTRIBUTING §13 | the workspace's members as Cargo finds them from its globs; a member missed leaves its change out of the epoch |
@@ -1758,6 +1759,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/networks.rs | critical | CONTRIBUTING §5b; REQ-NET-33 | what the machine serves on each network; it implements critical requirements |
 | crates/atomos-modules/src/nss.rs | major | Q-232 | systemd's made-up accounts found by name |
 | crates/atomos-modules/src/packages.rs | critical | CONTRIBUTING §5b; REQ-BUILD-85; REQ-DEP-31; REQ-MODULE-165; REQ-MODULE-166; REQ-MODULE-167 | the list of packages a system needs; it implements critical requirements |
+| crates/atomos-modules/src/project_fonts.rs | major | REQ-IMAGE-360; D-20261227-1526-29 | a project's own fonts laid where every program finds them, each held to the embedding right its entry names; a fault lays a font its maker's right does not allow, or none at all |
 | crates/atomos-modules/src/reflect.rs | major | [0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md) | the reflector's unit and its table on a machine; a fault leaves announcements unreflected, visibly |
 | crates/atomos-modules/src/rooms.rs | major | Q-308; [measurement 0382](../measurements/0382-what-a-step-s-programs-write.md) | how much a step that installs packages may write besides them; a fault fails such a step by name |
 | crates/atomos-modules/src/services.rs | major | M3.22; Q-314 | an operator's native service written through the unit module's hardening |

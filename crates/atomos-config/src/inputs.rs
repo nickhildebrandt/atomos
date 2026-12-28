@@ -18,6 +18,10 @@
 //! be readable, or be a socket; the build finds that out by reading, with the
 //! engine's own reader, and `validate` runs that reader too before it says
 //! anything. One reader, so the two cannot disagree about what a source is.
+//! A project's own font is the one source whose bytes are read here: what
+//! makes it one an image may carry -- a font, of the embedding right its
+//! entry names -- is in its bytes alone, and the build holds them to it by
+//! the same function ([`crate::schema::fonts::Font::checked`]).
 //!
 //! It is also where a copy without a declared mode is held to the one thing
 //! Git's mode, `0644` or `0755`, may never do: widen what its source
@@ -117,6 +121,12 @@ pub fn check(
         }
     }
 
+    for (block, fonts) in crate::schema::fonts::carried(config) {
+        for font in fonts {
+            font_reads(&display, config_path, font, &format!("{block}.fonts.file"))?;
+        }
+    }
+
     for test in config
         .tests
         .iter()
@@ -140,6 +150,99 @@ pub fn check(
     }
 
     Ok(())
+}
+
+/// A font of the project's, read where the build reads it and held, by the
+/// one reader of fonts, to being one whose every face states the embedding
+/// right its entry names ([`crate::schema::fonts::Font::checked`]): the
+/// one level of this check that reads a source's bytes, since a file that
+/// is no font, or one that says another right than the project's, is found
+/// by nothing short of reading it -- and the build reads it with the same
+/// function, so that the two cannot disagree.
+///
+/// The file itself, as the build reads it: not a link, which the build
+/// does not follow, nor a directory; and in the project, where every
+/// directory on its way leads -- a font is the project's own, laid for
+/// every program to read, so none comes from elsewhere on the build
+/// machine, where its mode would be somebody else's decision.
+fn font_reads(
+    display: &str,
+    config_path: &Path,
+    font: &crate::schema::fonts::Font,
+    field: &str,
+) -> Result<(), Error> {
+    let resolved = source(config_path, &font.file.value);
+    let refused = |problem: &str, expected: &str, found: String, remedy: &str| {
+        Invalid {
+            path: display.to_owned(),
+            location: Location {
+                line: font.file.defined.line(),
+                column: font.file.defined.column(),
+            },
+            field: field.to_owned(),
+            problem: problem.to_owned(),
+            expected: expected.to_owned(),
+            found,
+            remedy: remedy.to_owned(),
+        }
+        .at()
+    };
+    let not_there = |error: std::io::Error| {
+        refused(
+            "the font file is not there",
+            "a readable font file in the project",
+            format!("{}: {}", resolved.display(), atomos_error::said(&error)),
+            "paths are relative to the configuration file. This is checked before anything is \
+             built, so the build has not started",
+        )
+    };
+    let kind = std::fs::symlink_metadata(&resolved)
+        .map_err(not_there)?
+        .file_type();
+    let other = if kind.is_symlink() {
+        Some("a link")
+    } else if kind.is_dir() {
+        Some("a directory")
+    } else if kind.is_file() {
+        None
+    } else {
+        Some("no regular file")
+    };
+    if let Some(other) = other {
+        return Err(refused(
+            "a font that is not a file itself",
+            "the font file itself",
+            format!("{} is {other}", resolved.display()),
+            "a font is read and laid from its own file, never through a link or from a \
+             directory: name the file itself",
+        ));
+    }
+    let place = std::fs::canonicalize(directory_of(&resolved)).map_err(not_there)?;
+    let project = std::fs::canonicalize(directory_of(config_path)).map_err(not_there)?;
+    if !place.starts_with(&project) {
+        return Err(refused(
+            "a font outside the project",
+            "a font file in the configuration's directory or below it",
+            format!(
+                "{} is in {}, outside {}",
+                resolved.display(),
+                place.display(),
+                project.display()
+            ),
+            "a font is the project's own and travels with it: put the file beside the \
+             configuration, and name it by a path relative to it",
+        ));
+    }
+    let program = std::fs::read(&resolved).map_err(not_there)?;
+    font.checked(&program).map(|_| ()).map_err(|unchecked| {
+        refused(
+            "a font file the image cannot carry as its entry names it",
+            "a TrueType or OpenType font or collection, every face of which states the \
+             embedding right the entry names",
+            format!("{}: {}", resolved.display(), atomos_error::said(&unchecked)),
+            "the build reads the file with the same reader, and refuses it as this does",
+        )
+    })
 }
 
 /// A test's file's source (roadmap M3.151) -- or a step's, a check among a

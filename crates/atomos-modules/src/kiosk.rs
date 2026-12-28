@@ -372,12 +372,19 @@ impl Legacy for Kiosk {
             SeatSession::Kiosk(block),
             Shares::of(config),
         );
-        Ok(vec![step, held])
+        // The project's own fonts its page or its application is drawn
+        // with, on a graphical display alone, which coherence holds: first,
+        // a step that installs, as every step before the accounts does.
+        let fonts = crate::project_fonts::step(ID, &kiosk.fonts, ("kiosk.fonts", at(block)));
+        Ok(fonts.into_iter().chain([step, held]).collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if crate::memory::holds(step) {
             return crate::memory::held(build, ID, step);
+        }
+        if crate::project_fonts::lays(step) {
+            return crate::project_fonts::laid(build, ID, step);
         }
         let input = |name: &str| {
             step.inputs.get(name).ok_or_else(|| Error::Unsupported {

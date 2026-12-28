@@ -938,6 +938,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-backup-moment",
  "atomos-brake",
+ "atomos-cargo",
  "atomos-catalogue",
  "atomos-config",
  "atomos-cryptography",
@@ -946,6 +947,7 @@ dependencies = [
  "atomos-doc-model",
  "atomos-error",
  "atomos-feeds",
+ "atomos-font",
  "atomos-grafana",
  "atomos-graph",
  "atomos-hardware",
@@ -3063,6 +3065,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-budget",
  "atomos-error",
+ "atomos-font",
  "atomos-pdf-syntax",
  "atomos-testkit",
  "bitflags",

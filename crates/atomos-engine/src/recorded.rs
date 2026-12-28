@@ -118,6 +118,8 @@ struct Whole {
     _tooling: IgnoredAny,
     #[serde(rename = "laid")]
     _laid: IgnoredAny,
+    #[serde(rename = "fonts")]
+    _fonts: IgnoredAny,
     #[serde(rename = "accounts")]
     _accounts: IgnoredAny,
     #[serde(rename = "warnings")]
@@ -876,7 +878,7 @@ mod tests {
     /// The seeds of the fuzz target `read_build_record`, each by its file's
     /// name and its text as [`written`] writes it; the dirty one's commit
     /// `dirty`.
-    fn seeds(dirty: &str) -> [(&'static str, String); 7] {
+    fn seeds(dirty: &str) -> [(&'static str, String); 8] {
         [
             (
                 "record.json",
@@ -902,6 +904,18 @@ mod tests {
                               "sha256": "03".repeat(32)},
                              {"path": "/usr/share/doc/atomos/manual/search.html",
                               "sha256": "04".repeat(32)}]},
+                    ]);
+                }),
+            ),
+            (
+                "font.json",
+                written(|value| {
+                    value["fonts"] = atomos_json::json!([
+                        {"path": "/usr/share/fonts/project/Mono.ttf", "file": "fonts/Mono.ttf",
+                         "sha256": "05".repeat(32), "licence": "OFL-1.1",
+                         "embedding": "installable",
+                         "faces": [{"family": "Liberation Mono", "style": "Regular",
+                                    "whole_only": false, "bitmaps_only": false}]},
                     ]);
                 }),
             ),
@@ -942,8 +956,8 @@ mod tests {
     /// reader. Each is in its partition as this atomos reads it: the record
     /// (with the two files the installer's reader names), the one that laid
     /// a program into each part and a tree (what the reader of what an image
-    /// carries reads, decision 0318) and the one that
-    /// installed nothing are taken, the dirty one by its own mark; the one
+    /// carries reads, decision 0318), the one that carries a project's font
+    /// (D-20261227-1526-29) and the one that installed nothing are taken, the dirty one by its own mark; the one
     /// by another atomos is refused for its version, the one by another
     /// compiler for that, and the one whose release files do not make its
     /// state for that.
@@ -965,6 +979,7 @@ mod tests {
         for (name, commit) in [
             ("record.json", BUILDER),
             ("laid.json", BUILDER),
+            ("font.json", BUILDER),
             ("nothing-installed.json", BUILDER),
             ("dirty.json", dirty.as_str()),
         ] {

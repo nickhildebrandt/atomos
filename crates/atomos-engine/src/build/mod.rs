@@ -306,6 +306,11 @@ pub enum Error {
     #[error(transparent)]
     Caches(#[from] crate::image_caches::Error),
 
+    /// A font of the project's is not in the finished tree as the build
+    /// laid it (D-20261227-1526-29).
+    #[error(transparent)]
+    Fonts(#[from] manifest::Unlaid),
+
     /// The UKI could not be written.
     #[error(transparent)]
     Output(#[from] crate::outputs::Error),
@@ -804,6 +809,7 @@ fn held(
     // be missing from indexes nobody has.
     let told = about_the_tree(&packages, seconds_now(), !assembled.catalogue.is_empty());
     let accounts = manifest::Accounts::of(&assembled.rootfs);
+    let fonts = manifest::fonts(config, &assembled.rootfs)?;
     assembled.warnings.extend(told);
     accounts::accounts_held(config, delivery.file, &assembled.ids)?;
     // Every finding is raised by now: each answered with the
@@ -875,7 +881,7 @@ fn held(
         (&bootable, &system.verity.verity),
         files.clone(),
         &release,
-        (packages, tooling, laid, accounts),
+        (packages, tooling, laid, accounts, fonts),
     );
 
     Ok(Built {
@@ -1063,11 +1069,12 @@ fn the_record(
     uki: (&[u8], &atomos_image::verity::Verity),
     outputs: Vec<manifest::Output>,
     release: &str,
-    (packages, tooling, laid, accounts): (
+    (packages, tooling, laid, accounts, fonts): (
         Vec<manifest::Package>,
         manifest::Tooling,
         Vec<manifest::Laid>,
         manifest::Accounts,
+        Vec<manifest::Font>,
     ),
 ) -> Manifest {
     Manifest {
@@ -1098,6 +1105,7 @@ fn the_record(
         packages,
         tooling,
         laid,
+        fonts,
         accounts,
         warnings: recorded_warnings(said),
         ..Manifest::of(config, (moment, version), uki, outputs)

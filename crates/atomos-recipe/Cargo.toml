@@ -16,7 +16,9 @@ kind = "own"
 
 [dependencies]
 # What `cargo tree` prints of a cargo build, read by its one reader: the
-# effective features of a cargo recipe (brief recipeeffective, item 2).
+# effective features of a cargo recipe (brief recipeeffective, item 2);
+# and the one SPDX licence expression, its grammar and its type, which a
+# release's licence is read into.
 atomos-cargo = { workspace = true }
 # A recipe's key, SHA-256 over its parts framed by their lengths, and a
 # release's pin checked as SHA-256 (the cryptography standard of

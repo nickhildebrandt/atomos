@@ -9,8 +9,10 @@
 //! epochs read them ([`resolved`]), and what `cargo tree` answers they are
 //! read from ([`tree`]); Cargo's configuration, `.cargo/config.toml`, the
 //! keys the repository's configuration may hold each read strictly and
-//! every other line refused ([`configuration`]); and the checksum file of a
-//! crate laid as a directory source ([`vendored`]).
+//! every other line refused ([`configuration`]); the checksum file of a
+//! crate laid as a directory source ([`vendored`]); and the one grammar of
+//! an SPDX licence expression, a manifest's `license`, with the one type
+//! read by it ([`licence`]).
 //!
 //! A leaf, depending on nothing of this project but two other leaves: the
 //! one reader of tab-separated values, `atomos-tsv`, which the resolved
@@ -29,6 +31,7 @@
 #![forbid(unsafe_code)]
 
 pub mod configuration;
+pub mod licence;
 pub mod lock;
 pub mod manifest;
 pub mod members;

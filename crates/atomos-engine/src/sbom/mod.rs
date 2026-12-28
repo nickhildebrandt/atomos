@@ -8,10 +8,12 @@
 //! advisory step reads it (roadmap M4.102): the image, every file a build
 //! wrote it into, every package the image holds -- each with its version, a package URL, and, where it is known, its
 //! SHA-256 and where it came from -- and what atomos laid itself, each
-//! program with the crates it is built from ([`crates`]) -- and what it
-//! answers on, its services (roadmap M4.113): every opening of its
-//! configuration's, as the record keeps it, with its zone of trust, whether
-//! its callers prove who they are and the machine of the project it is
+//! program with the crates it is built from ([`crates`]), and the
+//! project's own fonts, each under the licence the project names
+//! (D-20261227-1526-29) -- and what it answers on, its services (roadmap
+//! M4.113): every opening of its configuration's, as the record keeps it,
+//! with its zone of trust, whether its callers prove who they are and the
+//! machine of the project it is
 //! opened for, so that whoever receives the image knows its surface of
 //! attack without taking it apart (decision 0281, Q10). The package
 //! tooling the build installed to lay the image and took out before it was
@@ -129,6 +131,8 @@ struct Component {
     hashes: Vec<Hash>,
     #[serde(skip_serializing_if = "Option::is_none")]
     purl: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    licenses: Vec<Licensed>,
     #[serde(rename = "externalReferences", skip_serializing_if = "Vec::is_empty")]
     external_references: Vec<ExternalReference>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -149,6 +153,13 @@ struct Pedigree {
 #[derive(Serialize)]
 struct Supplier {
     name: &'static str,
+}
+
+/// A component's licence, as CycloneDX's choice of one: an SPDX licence
+/// expression.
+#[derive(Serialize)]
+struct Licensed {
+    expression: String,
 }
 
 #[derive(Serialize)]
@@ -188,6 +199,22 @@ const COMMIT: &str = "atomos:commit";
 
 /// The property naming where in its part a file atomos laid is.
 const PATH: &str = "atomos:path";
+
+/// The property naming a project's font's embedding right, as the project
+/// names it and every face of it states it.
+const EMBEDDING: &str = "atomos:embedding";
+
+/// The property naming a face a project's font file holds, its family and
+/// style, once for each face.
+const FACE: &str = "atomos:face";
+
+/// The property naming a face that a document may embed only whole, never a
+/// subset of: its family and style.
+const WHOLE_ONLY: &str = "atomos:embedding-whole-only";
+
+/// The property naming a face of which a document may embed only the
+/// bitmaps: its family and style.
+const BITMAPS_ONLY: &str = "atomos:embedding-bitmaps-only";
 
 /// The property naming what a formula of the image's is: `package-tooling`.
 const FORMULA: &str = "atomos:formula";
@@ -241,6 +268,12 @@ pub fn cyclonedx(record: &Manifest) -> String {
     // And what atomos laid itself.
     for laid in &record.laid {
         let component = own(laid, record);
+        contained.push(component.reference.clone());
+        components.push(component);
+    }
+    // And the project's own fonts.
+    for (number, font) in record.fonts.iter().enumerate() {
+        let component = project_font(number, font);
         contained.push(component.reference.clone());
         components.push(component);
     }
@@ -488,6 +521,67 @@ fn own(laid: &Laid, record: &Manifest) -> Component {
             .chain(unknown)
             .collect(),
         components: crates.chain(files).collect(),
+        ..Component::default()
+    }
+}
+
+/// A font of the project's the image carries (D-20261227-1526-29): a file
+/// of its SHA-256 and place, supplied by nobody named -- the project brings
+/// it -- under the licence the project names it under, with its embedding
+/// right and each face it holds, and the conditions a face sets on
+/// embedding it.
+fn project_font(number: usize, font: &crate::manifest::Font) -> Component {
+    let face = |face: &crate::manifest::FontFace| {
+        format!("{} {}", face.family, face.style)
+            .trim_end()
+            .to_owned()
+    };
+    let faces = font.faces.iter().map(|held| Property {
+        name: FACE,
+        value: face(held),
+    });
+    let whole = font
+        .faces
+        .iter()
+        .filter(|held| held.whole_only)
+        .map(|held| Property {
+            name: WHOLE_ONLY,
+            value: face(held),
+        });
+    let bitmaps = font
+        .faces
+        .iter()
+        .filter(|held| held.bitmaps_only)
+        .map(|held| Property {
+            name: BITMAPS_ONLY,
+            value: face(held),
+        });
+    Component {
+        kind: "file",
+        reference: format!(
+            "font-{number}-{}",
+            identifier(font.path.trim_start_matches('/'))
+        ),
+        name: font.path.clone(),
+        hashes: sha256(&font.sha256),
+        licenses: vec![Licensed {
+            expression: font.licence.clone(),
+        }],
+        properties: [
+            Property {
+                name: PATH,
+                value: font.path.clone(),
+            },
+            Property {
+                name: EMBEDDING,
+                value: font.embedding.to_owned(),
+            },
+        ]
+        .into_iter()
+        .chain(faces)
+        .chain(whole)
+        .chain(bitmaps)
+        .collect(),
         ..Component::default()
     }
 }
