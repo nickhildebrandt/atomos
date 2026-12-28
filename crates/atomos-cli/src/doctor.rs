@@ -39,9 +39,10 @@ use anyhow::{Context as _, Error};
 use atomos_config::requirements::Acknowledged;
 use atomos_config::warnings::Said;
 use atomos_engine::host::{Failing, Outcome, Requirement, Role};
+use atomos_engine::recorded::Head;
 use atomos_hardware::capability::Capability;
 use atomos_hardware::cpuid::Processor;
-use atomos_hardware::fitness::{self, Configuration, Image, NotJudged, Running};
+use atomos_hardware::fitness::{self, Image, NotJudged, Running};
 use atomos_hardware::inventory::Inventory;
 use atomos_hardware::judged::{self, Judgement, Shortfall, not_judged};
 use atomos_hardware::requirements::{Bound, Requirements};
@@ -153,15 +154,7 @@ fn found(
     let image = arguments
         .image
         .as_deref()
-        .map(|built| {
-            let requirements = required(built)?;
-            let (acknowledged, configuration) = acknowledged(built)?;
-            let image = Image {
-                configuration,
-                running: running(root, built),
-            };
-            Ok::<_, anyhow::Error>((requirements, acknowledged, image))
-        })
+        .map(|built| image_needs(root, built))
         .transpose()?;
     let command_line = atomos_hardware::vulnerability::command_line_under(root);
     let inventory = Inventory::of(root, Some(&command_line), &processor)
@@ -369,9 +362,10 @@ fn unenforced(state: SecureBoot) -> Option<&'static str> {
 pub(crate) fn running(root: &Path, built: &Path) -> Running {
     let machine = atomos_update::machine::Machine::under(root);
     let runs = machine.named().ok().zip(machine.version().ok());
-    let was_built = record(built).ok().and_then(|(_, record)| {
-        atomos_engine::manifest::named(&record).zip(atomos_engine::manifest::version(&record))
-    });
+    let head = recorded(built, "the image it is of").ok();
+    let was_built = head
+        .as_ref()
+        .and_then(|head| head.configuration().zip(head.version()));
     match (runs, was_built) {
         (Some((name, version)), Some((built_name, built_version)))
             if name == built_name && version == built_version =>
@@ -382,13 +376,20 @@ pub(crate) fn running(root: &Path, built: &Path) -> Running {
     }
 }
 
-/// The record the build at `built` -- its UKI, as `atomos install --image`
-/// and `atomos publish` take it -- wrote beside it.
-fn record(built: &Path) -> Result<(std::path::PathBuf, String), Error> {
+/// The head of the record the build at `built` -- its UKI, as `atomos
+/// install --image` and `atomos publish` take it -- wrote beside it
+/// ([`Head`]): refused, where it is no record of a build -- one of another
+/// atomos -- as saying nothing of `what`.
+fn recorded(built: &Path, what: &str) -> Result<Head, Error> {
     let at = built.with_extension("manifest.json");
     let record =
         std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
-    Ok((at, record))
+    Head::read(&record).with_context(|| {
+        format!(
+            "{} says nothing of {what}: build the machine again with this atomos",
+            at.display()
+        )
+    })
 }
 
 /// What the build at `built` needs of a machine, as the record beside it
@@ -397,59 +398,57 @@ fn record(built: &Path) -> Result<(std::path::PathBuf, String), Error> {
 ///
 /// # Errors
 ///
-/// A record that does not read, or one that says nothing of what the image
-/// needs: a build of another atomos.
+/// A record that does not read, or is no record of a build: a build of
+/// another atomos.
 pub(crate) fn required(built: &Path) -> Result<Requirements, Error> {
-    let (at, record) = record(built)?;
-    atomos_engine::manifest::requirements(&record).with_context(|| {
-        format!(
-            "{} says nothing of what the image needs of a machine's hardware: build the \
-             machine again with this atomos",
-            at.display()
-        )
-    })
+    Ok(
+        recorded(built, "what the image needs of a machine's hardware")?
+            .requirements()
+            .clone(),
+    )
 }
 
-/// How the build at `built` says a held finding of the hardware's is told
-/// so, and what its configuration says the hardware's rules apply by, as
-/// the record beside it carries them.
+/// What the build at `built` needs of a machine, how it says a held finding
+/// of the hardware's is told so, and what its configuration says the
+/// hardware's rules apply by, as the record beside it carries them; and
+/// whether it is what runs on the machine whose root is `root`.
 ///
 /// # Errors
 ///
-/// A record that does not read, or one that does not say both.
-pub(crate) fn acknowledged(built: &Path) -> Result<(Acknowledged, Configuration), Error> {
-    let (at, record) = record(built)?;
-    let acknowledged = atomos_engine::manifest::acknowledged(&record);
-    acknowledged
-        .zip(atomos_engine::manifest::configuration(&record))
-        .with_context(|| {
-            format!(
-                "{} says nothing of what the configuration acknowledges of the hardware, or of \
-                 what the hardware's rules apply by: build the machine again with this atomos",
-                at.display()
-            )
-        })
+/// A record that does not read, or is no record of a build: a build of
+/// another atomos.
+fn image_needs(root: &Path, built: &Path) -> Result<(Requirements, Acknowledged, Image), Error> {
+    let head = recorded(
+        built,
+        "what the image needs of a machine's hardware, what the configuration acknowledges of \
+         it, or what the hardware's rules apply by",
+    )?;
+    let image = Image {
+        configuration: head.hardware_configuration(),
+        running: running(root, built),
+    };
+    Ok((
+        head.requirements().clone(),
+        head.acknowledged().clone(),
+        image,
+    ))
 }
 
 /// What the build at `built` needs of a machine, as the record beside it
-/// says it ([`required`], [`acknowledged`]): what an installation holds a
-/// machine to (decision 0099), the image's own word rather than the
-/// configuration's as it is now -- the hardware's rules judging by what its
-/// configuration says, and by whether it is what runs on this machine
-/// ([`running`]).
+/// says it ([`image_needs`]): what an installation holds a machine to
+/// (decision 0099), the image's own word rather than the configuration's as
+/// it is now -- the hardware's rules judging by what its configuration
+/// says, and by whether it is what runs on this machine ([`running`]).
 ///
 /// # Errors
 ///
-/// A record that does not read, or one that says neither.
+/// A record that does not read, or is no record of a build.
 pub(crate) fn needs(built: &Path) -> Result<atomos_installer::installation::Needs, Error> {
-    let (acknowledged, configuration) = acknowledged(built)?;
+    let (requirements, acknowledged, image) = image_needs(Path::new("/"), built)?;
     Ok(atomos_installer::installation::Needs {
-        requirements: required(built)?,
+        requirements,
         acknowledged: judged::Acknowledged::of(acknowledged.reasons.keys()),
-        image: Image {
-            configuration,
-            running: running(Path::new("/"), built),
-        },
+        image,
     })
 }
 
@@ -835,10 +834,15 @@ pub(crate) mod tests {
         let uki = directory.path().join("machine.efi");
         let why = atomos_error::said(required(&uki).expect_err("no record").as_ref());
         assert!(why.starts_with("reading "), "{why}");
+        // A record without either is of another form, another atomos's:
+        // no record, said with what to do and why.
         a_build(&uki, None, None);
         let why = atomos_error::said(required(&uki).expect_err("no requirements").as_ref());
         assert!(
-            why.ends_with("build the machine again with this atomos"),
+            why.contains(
+                "says nothing of what the image needs of a machine's hardware: build the machine \
+                 again with this atomos: it is not the record of a build: "
+            ) && why.contains("missing field `requirements`"),
             "{why}"
         );
         let root = directory.path().join("root");
@@ -846,9 +850,13 @@ pub(crate) mod tests {
         a_build(&uki, Some(&needing(GIB, 1)), None);
         let why =
             found(&told(Some(uki), false), (&root, processor())).expect_err("no acknowledgements");
+        let why = atomos_error::said(why.as_ref());
         assert!(
-            atomos_error::said(why.as_ref())
-                .contains("says nothing of what the configuration acknowledges of the hardware"),
+            why.contains(
+                "says nothing of what the image needs of a machine's hardware, what the \
+                 configuration acknowledges of it, or what the hardware's rules apply by: build \
+                 the machine again with this atomos: it is not the record of a build: "
+            ) && why.contains("missing field `hardware_warnings`"),
             "{why}"
         );
         let output = atomos_output::Output::new(false);

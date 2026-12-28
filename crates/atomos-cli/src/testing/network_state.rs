@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use atomos_output::Output;
 use atomos_test_world::answer::{Answer, Speaker, Verdict};
+use atomos_test_world::network_state::Network;
 
 use super::Told;
 use super::qemu::Asked;
@@ -87,7 +88,7 @@ impl<F: Fn(&str) -> Option<Told>> ProberTelling<'_, F> {
                 continue;
             }
             if let Err(why) = image.told("network", SAYING, &|line| {
-                line.contains("TESTD network done")
+                Network::read(line) == Some(Network::Done)
             }) {
                 self.silent = true;
                 unsaid.push(format!(
@@ -118,6 +119,8 @@ mod tests {
     use std::time::Duration;
 
     use anyhow::{Error, bail};
+    use atomos_test_world::network_state::{Network, Probed, Subject};
+    use atomos_test_world::said::Connections;
 
     use super::super::qemu::Asked;
     use super::super::telling::Counting;
@@ -160,9 +163,13 @@ mod tests {
             if !self.answers {
                 bail!("no answer within 30 s");
             }
-            assert!(answered("[ 40.1] TESTD network done"));
-            assert!(!answered("TESTD network tracked 3 131072"));
-            Ok("TESTD network done".to_owned())
+            let tracked = Network::Tracked(Connections {
+                count: 3,
+                most: 131_072,
+            });
+            assert!(answered(&format!("[ 40.1] {}\r", Network::Done.written())));
+            assert!(!answered(&tracked.written()));
+            Ok(Network::Done.written())
         }
     }
 
@@ -181,13 +188,18 @@ mod tests {
             told: Vec::new(),
             answers: true,
         };
-        let mut console = String::from(
+        let state = Probed::Printed {
+            subject: Subject::Namespaces,
+            line: "probe2".to_owned(),
+        };
+        let mut console = format!(
             "TESTD probed ok firewall:routes/private->dmz [firewall.routes.from:53]\t\
              \tfrom=private\ttook=12\n\
              TESTD probed failed kept:x [kept:1]\tnot kept\ttook=3\n\
-             TESTD probed network namespaces\tprobe2\n\
+             {}\n\
              TESTD probed failed firewall:routes/voice->dmz [firewall.routes.from:54]\tno\t\
              from=voice",
+            state.written()
         );
         telling.heard(&console, &mut image);
         assert!(image.told.is_empty(), "{:?}", image.told);

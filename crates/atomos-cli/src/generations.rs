@@ -146,7 +146,8 @@ pub(crate) fn running(project: &Path, holders: &[String]) -> Result<Running, Err
         images.push(
             last.and_then(|version| crate::publish::store::record_of(&store, version))
                 .and_then(|at| std::fs::read_to_string(at).ok())
-                .and_then(|text| atomos_engine::manifest::vault_entries(&text)),
+                .and_then(|text| atomos_engine::recorded::Head::read(&text).ok())
+                .map(|head| head.vault_entries().to_vec()),
         );
     }
     Ok(Running(images))

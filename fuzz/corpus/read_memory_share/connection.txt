@@ -1,0 +1,6 @@
+# Written by atomos: this machine carries other machines' connections, and how much memory it has only the machine knows.
+# Changes here are replaced on the next build; change the configuration instead.
+# The share of the memory, in per cent, the connection table may take,
+# which atomos-connection-table sizes it by at every start (measurement
+# 0097).
+6

@@ -3990,3 +3990,39 @@ path = "targets/read_gnome_web_bookmarks.rs"
 [[bin]]
 name = "read_gnome_web_history"
 path = "targets/read_gnome_web_history.rs"
+
+[[bin]]
+name = "read_update_settings"
+path = "targets/read_update_settings.rs"
+
+[[bin]]
+name = "read_memory_share"
+path = "targets/read_memory_share.rs"
+
+[[bin]]
+name = "read_ca_root"
+path = "targets/read_ca_root.rs"
+
+[[bin]]
+name = "read_test_networks"
+path = "targets/read_test_networks.rs"
+
+[[bin]]
+name = "read_test_wires"
+path = "targets/read_test_wires.rs"
+
+[[bin]]
+name = "read_test_breakers"
+path = "targets/read_test_breakers.rs"
+
+[[bin]]
+name = "read_scan_report"
+path = "targets/read_scan_report.rs"
+
+[[bin]]
+name = "read_effect_times"
+path = "targets/read_effect_times.rs"
+
+[[bin]]
+name = "read_hardware_trend"
+path = "targets/read_hardware_trend.rs"

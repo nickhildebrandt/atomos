@@ -1961,7 +1961,10 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     );
     let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
     let installed = crate::acceptance::slots::days_before(
-        &atomos_engine::manifest::version(&record).expect("a record that names its version"),
+        &atomos_engine::recorded::Head::read(&record)
+            .ok()
+            .and_then(|head| head.version().map(str::to_owned))
+            .expect("a record that names its version"),
         2,
     );
     installed_with(&at, &configuration, &installed);
