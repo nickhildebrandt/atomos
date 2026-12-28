@@ -93,9 +93,10 @@ pub enum Refusal {
     #[error("the request's JWS is refused")]
     Jose(#[source] jose::Error),
     /// The algorithm signs no request: no algorithm of JOSE's, or HS256,
-    /// which MACs.
-    #[error("the algorithm `{0}` is not ES256 or ES384")]
-    Algorithm(String),
+    /// which MACs. Said without the word read, as every refusal of what a
+    /// client sent (C-SECRET-1).
+    #[error("the algorithm is not ES256 or ES384")]
+    Algorithm,
     /// A member the header must hold is missing.
     #[error("the protected header holds no `{0}`")]
     Missing(&'static str),
@@ -110,7 +111,7 @@ pub enum Refusal {
 impl From<jose::Error> for Refusal {
     fn from(error: jose::Error) -> Self {
         match error {
-            jose::Error::Algorithm(word) => Self::Algorithm(word),
+            jose::Error::Algorithm => Self::Algorithm,
             other => Self::Jose(other),
         }
     }
@@ -135,7 +136,7 @@ impl Refusal {
     pub fn problem(&self) -> Problem {
         let detail = atomos_error::said(self);
         match self {
-            Self::Algorithm(_) => Problem {
+            Self::Algorithm => Problem {
                 algorithms: Self::algorithms(),
                 ..Problem::new(Kind::BadSignatureAlgorithm, detail)
             },
@@ -180,7 +181,7 @@ impl Unverified {
         // is granted beyond a key inside a TPM.
         let header = jws.header_under(Exception::Ex3)?;
         if header.algorithm.scheme().is_none() {
-            return Err(Refusal::Algorithm(header.algorithm.word().to_owned()));
+            return Err(Refusal::Algorithm);
         }
         let members: Members =
             json::read_bytes("a protected header", &jws.header_bytes()?).map_err(Refusal::Json)?;
@@ -391,14 +392,14 @@ mod tests {
                 with_header(&format!(
                     r#"{{"alg":"none","jwk":{key},"nonce":"{n}","url":"u"}}"#
                 )),
-                Refusal::Algorithm("none".to_owned()),
+                Refusal::Algorithm,
                 Kind::BadSignatureAlgorithm,
             ),
             (
                 with_header(&format!(
                     r#"{{"alg":"HS256","kid":"k","nonce":"{n}","url":"u"}}"#
                 )),
-                Refusal::Algorithm("HS256".to_owned()),
+                Refusal::Algorithm,
                 Kind::BadSignatureAlgorithm,
             ),
             (
@@ -424,7 +425,7 @@ mod tests {
                 with_header(&format!(
                     r#"{{"alg":"ES256","jwk":{{"kty":"RSA"}},"nonce":"{n}","url":"u"}}"#
                 )),
-                Refusal::Jose(jose::Error::Key(Unusable::Type("RSA".to_owned()))),
+                Refusal::Jose(jose::Error::Key(Unusable::Type)),
                 Kind::BadPublicKey,
             ),
             (
@@ -458,12 +459,9 @@ mod tests {
     /// Verifies: REQ-ACME-2, REQ-ACME-9. Technique: partition. Oracle: specification.
     #[test]
     fn a_refused_algorithm_is_answered_with_the_algorithms_taken() {
-        let problem = Refusal::Algorithm("RS256".to_owned()).problem();
+        let problem = Refusal::Algorithm.problem();
         assert_eq!(problem.algorithms, ["ES384", "ES256"]);
-        assert_eq!(
-            problem.detail,
-            "the algorithm `RS256` is not ES256 or ES384"
-        );
+        assert_eq!(problem.detail, "the algorithm is not ES256 or ES384");
         assert_eq!(
             Refusal::Missing("nonce").problem().detail,
             "the protected header holds no `nonce`"
