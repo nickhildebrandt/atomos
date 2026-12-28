@@ -76,11 +76,12 @@ fn kept_for(claim: &Expectation) -> &str {
 /// journal kept for its days) -- read from the run's own lines by the test
 /// daemon, never from its `Result=`, which systemd 257 records a success
 /// for a run it counted done early and killed (the study 00-earlydone,
-/// row S4).
+/// row S4). The days are the first operand, after the options before the
+/// operands (`--optional` where the journal is on a pool).
 fn kept_for_days(days: u32) -> String {
     format!(
         "test \"$value\" = 0 && systemctl show -P ExecStart atomos-time-retain-journal.service \
-         | grep -qF 'argv[]=/usr/lib/atomos/atomos-time retain-journal {days} ' && systemctl \
+         | grep -qE 'argv\\[\\]=/usr/lib/atomos/atomos-time retain-journal (-[^ ]+ )*{days} ' && systemctl \
          is-active --quiet atomos-time-retain-journal.timer && \
          cursor=$(/usr/lib/atomos/atomos-testd journal-cursor) && systemctl start \
          atomos-time-retain-journal.service && /usr/lib/atomos/atomos-testd journal-says \
@@ -444,7 +445,7 @@ fn read_by_whom_holds(script: &str, split: bool, leaks: bool) -> bool {
                 "{seen}; arguments=\"-- --directory=/var/log/journal --quiet --output=cat \
                  --identifier=atomos-claim\"; case \"$1\" in journal-says) [ \"$2 $3 $4\" = \
                  '--within 30 --line' ] || exit 2; line=$5; shift 5; [ \"$*\" = \"$arguments\" ] \
-                 || exit 2; seen | grep -qxF \"$line\";; read-journal) shift; [ \"-- $*\" = \
+                 || exit 2; seen | grep -qxF \"$line\";; read-journal) shift; [ \"$*\" = \
                  \"$arguments\" ] || exit 2; seen;; *) exit 2;; esac"
             ),
         ),
