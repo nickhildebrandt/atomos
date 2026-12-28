@@ -959,7 +959,7 @@ and says so. The reservations' script, with stand-ins for `zpool` and `zfs`:
 a tenth of a pool of 10 GiB, 4 GiB of one of a terabyte, 64 MiB for the
 device vault; a reservation refused said at `<3>`, the other set, the unit
 failed; a pool not there sets nothing. The claims' scripts, run the same way
-(`crates/atomos-config/tests/expectations/storage.rs`): a mirror's line and no
+(`crates/atomos-config/tests/it/expectations/storage.rs`): a mirror's line and no
 device's name with `mirror-` in it; the disks counted as a number; the cipher,
 the key loaded and raw, and none on a plain pool; the key's location
 `prompt`; the early datasets each their own encryption root, the early key

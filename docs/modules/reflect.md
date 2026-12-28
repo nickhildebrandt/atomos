@@ -166,7 +166,7 @@ the port the sender is on prevents that, not the reflector.
 | A step with no table is refused | Nothing the planner does not produce |
 | `systemd_analyze_scores_the_reflector_s_units_under_their_ceilings` (oracle) | Both units under 1.7 |
 
-**The derivation** (`crates/atomos-config/tests/reflection.rs`): a pair exactly
+**The derivation** (`crates/atomos-config/tests/it/reflection.rs`): a pair exactly
 for each route between two provided, wired, internet-less networks, one way;
 its reach the route's ports, or every port; within an isolated network the
 machines' openings and none narrowed to one sender; nothing touching the

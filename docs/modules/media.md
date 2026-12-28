@@ -195,7 +195,7 @@ with `proprietary: true` alone, each drop-in as described (PipeWire's
 socket unit's among them), the decoders
 R22.18 refuses ranked NONE with a desktop session and the file absent
 without one, and the step pointing at the line that brought the stack.
-`crates/atomos-config/tests/expectations/media.rs` holds the claims: each
+`crates/atomos-config/tests/it/expectations/media.rs` holds the claims: each
 pointed at the line that brought it -- the desktop session's, the sound
 card's, the consent's for the consented plugins.
 `crates/atomos-modules/tests/hardened.rs`'s oracle

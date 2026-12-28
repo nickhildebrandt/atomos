@@ -4,7 +4,7 @@
 # IANA's IPv4 Special-Purpose Address Registry (RFC 6890), as the CSV file
 # IANA publishes, named by the date of the registry's last update as its XML
 # says it. Run by hand, when IANA updates it; the file it writes is
-# committed, and `tests/filtering.rs` holds `atomos_config::filtering::BOGONS`
+# committed, and `tests/it/filtering.rs` holds `atomos_config::filtering::BOGONS`
 # to it. Nothing builds or runs this. Line ends are made Unix's, as the
 # repository keeps every text file. IPv6 is off on every machine, and the
 # firewall filters IPv4 alone.

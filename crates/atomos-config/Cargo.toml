@@ -176,7 +176,7 @@ indoc = { workspace = true }
 # day counted as days and seconds since 1970.
 jiff = { workspace = true }
 # The derivation's string literals, read as its tokens
-# (tests/schema_fields.rs).
+# (tests/it/schema_fields.rs).
 proc-macro2 = { workspace = true }
 proptest = { workspace = true }
 # Whether a file must write a field: serde's derive says so only in the

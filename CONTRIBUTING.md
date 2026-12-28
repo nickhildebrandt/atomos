@@ -8017,7 +8017,7 @@ Three rules govern this and none of them is optional:
   derived expectation, or is listed in
   [`docs/unassertable-schema-fields.md`](docs/unassertable-schema-fields.md)
   with a stated reason. A field in neither place fails the build
-  (`atomos-config`'s `tests/schema_fields.rs`). Without this,
+  (`atomos-config`'s `tests/it/schema_fields.rs`). Without this,
   derivation rots the first time the schema grows — invisibly, because nothing
   breaks when a new field is simply never checked.
 - **The expectation set is deterministic** (§13) and is **embedded in the
@@ -8056,7 +8056,7 @@ Full specification: section 23 of
 [the master prompt](docs/planning/master-prompt.md).
 
 **Enforcement:** every line covered in CI, but for the two lists (§7).
-`atomos-config`'s tests (`tests/schema_fields.rs`) fail when a schema field —
+`atomos-config`'s tests (`tests/it/schema_fields.rs`) fail when a schema field —
 by its full path — has neither a derived expectation nor an argued entry in the
 unassertable list, and the `contract` stage when a module is named by no test.
 The `effect` stage runs the L3 and L4 tests themselves, and the `replay` stage
@@ -8638,7 +8638,7 @@ the brain; §8a binds the manual.
   `atomos doctor` shows too.
 - **CI enforces this.** A module without a documentation page breaks the build.
   A schema field not mentioned in the documentation breaks the build
-  (`atomos-config`'s `tests/schema_fields.rs`). An
+  (`atomos-config`'s `tests/it/schema_fields.rs`). An
   example that no longer validates breaks the build.
 - Full API documentation as well: every public item carries a doc comment.
   `missing_docs`, set in `[workspace.lints]` (§5d rule 6), is an error in CI.
@@ -11137,7 +11137,7 @@ from the layout's table before it takes a name, and the table names the
 home of every key a decided brief adds. **Enforcement:** the homes are the
 reader's types (`Project`, `Site`, `Entry`, `ImageFile`), so a key written
 in another home is refused at its line, and `atomos_config::layout` names
-its home from those types; `tests/layout.rs` holds the layout's table to
+its home from those types; `tests/it/layout.rs` holds the layout's table to
 them.
 
 **What is written and what is assembled are types apart.** A person writes a
@@ -11149,7 +11149,7 @@ test writes the two files, or a machine's file read as the one machine of a
 project that declares nothing else (`project::alone`); never a third shape.
 **Enforcement:** the types; and the schema's walk in `atomos-config`'s tests
 (`tests/common/schema.rs`, through serde) starts at the two written types, and
-`tests/schema_fields.rs` fails a struct read from text that neither reaches.
+`tests/it/schema_fields.rs` fails a struct read from text that neither reaches.
 
 The rule removes a class of question rather than answering it. A block that
 could *either* reference an existing thing *or* create a new one has to say
