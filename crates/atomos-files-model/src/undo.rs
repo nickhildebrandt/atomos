@@ -47,7 +47,6 @@ use std::sync::atomic::AtomicBool;
 
 use atomos_gettext::Message;
 use atomos_syscall::fs::AtFlags;
-use atomos_syscall_process::Errno;
 use jiff::civil::DateTime;
 
 use crate::conflict::Appendix;
@@ -547,7 +546,7 @@ fn removed_empty(path: &Path) -> Result<(), Stopped> {
     let (parent, name) = operation::parent_of(path).map_err(failed)?;
     match atomos_syscall::fs::unlinkat(&parent, &name, AtFlags::REMOVEDIR) {
         Ok(()) => Ok(()),
-        Err(Errno::NOTEMPTY | Errno::EXIST) => Err(Stopped {
+        Err(error) if error.is_directory_not_empty() => Err(Stopped {
             done: None,
             cause: Cause::NotEmpty {
                 folder: path.to_owned(),

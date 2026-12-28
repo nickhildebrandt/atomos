@@ -340,7 +340,9 @@ fn unless_changed<T>(
 }
 
 /// `pass` made up to `passes` times, for as long as it ends with a directory
-/// that is not empty: what it ends with last.
+/// that is not empty -- by either number a file system answers
+/// ([`atomos_syscall_process::Errno::is_directory_not_empty`]): what it ends
+/// with last.
 fn again(
     passes: usize,
     mut pass: impl FnMut() -> Result<(), std::io::Error>,
@@ -348,7 +350,7 @@ fn again(
     let mut ended = pass();
     for _ in 1..passes {
         match ended {
-            Err(ref error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => {
+            Err(ref error) if atomos_syscall_process::Errno::says_directory_not_empty(error) => {
                 ended = pass();
             }
             _ => break,
@@ -638,30 +640,33 @@ mod tests {
 
     #[test]
     fn a_tree_written_while_it_is_removed_is_removed_again_a_bounded_number_of_times() {
-        let not_empty = || std::io::Error::from(std::io::ErrorKind::DirectoryNotEmpty);
-        // Written once while it was removed: the second pass takes it.
-        let mut passes = 0;
-        let ended = again(4, || {
-            passes += 1;
-            if passes == 1 {
-                Err(not_empty())
-            } else {
-                Ok(())
-            }
-        });
-        assert!(ended.is_ok());
-        assert_eq!(passes, 2);
-        // Written for ever: given up after the last pass, saying so.
-        let mut passes = 0;
-        let ended = again(4, || {
-            passes += 1;
-            Err(not_empty())
-        });
-        assert_eq!(
-            ended.expect_err("given up").kind(),
-            std::io::ErrorKind::DirectoryNotEmpty
-        );
-        assert_eq!(passes, 4);
+        // Not empty by either number a file system answers: ENOTEMPTY, or
+        // EEXIST, which POSIX allows instead.
+        for not_empty in [Errno::NOTEMPTY, Errno::EXIST] {
+            // Written once while it was removed: the second pass takes it.
+            let mut passes = 0;
+            let ended = again(4, || {
+                passes += 1;
+                if passes == 1 {
+                    Err(not_empty.into())
+                } else {
+                    Ok(())
+                }
+            });
+            assert!(ended.is_ok(), "{not_empty}");
+            assert_eq!(passes, 2, "{not_empty}");
+            // Written for ever: given up after the last pass, saying so.
+            let mut passes = 0;
+            let ended = again(4, || {
+                passes += 1;
+                Err(not_empty.into())
+            });
+            assert_eq!(
+                Errno::from_io_error(&ended.expect_err("given up")),
+                Some(not_empty)
+            );
+            assert_eq!(passes, 4, "{not_empty}");
+        }
         // Any other failure is not made again.
         let mut passes = 0;
         let ended = again(4, || {
