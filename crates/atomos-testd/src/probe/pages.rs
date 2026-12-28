@@ -895,12 +895,20 @@ mod tests {
     /// What a command printing `text` ran as: a page as curl or atomos's
     /// client printed it, as the prober runs either.
     fn printed(text: &str) -> Result<Ran, String> {
-        ran_once(&["printf", "%s", text], Timeout::Start.duration())
+        ran_once(
+            &["printf", "%s", text],
+            Timeout::Start.duration(),
+            &mut crate::answer::unwatched,
+        )
     }
 
     /// A command that fails, complaining: `printf` asked to print nothing.
     fn failing() -> Result<Ran, String> {
-        ran_once(&["printf"], Timeout::Start.duration())
+        ran_once(
+            &["printf"],
+            Timeout::Start.duration(),
+            &mut crate::answer::unwatched,
+        )
     }
 
     /// Requirement: decision 0405's differential -- atomos's client reads
