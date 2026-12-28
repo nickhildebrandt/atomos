@@ -5287,12 +5287,17 @@ a crate exports).
     fail only by "not one of these" is `FromStr`, its error typed. A function
     that cannot fail -- every input has a meaning -- is no parser, and is
     named for what it answers (`dyndns2::outcome`). A fuzz target `read_*`
-    feeds a `read`. **A reader of a published grammar refuses at least what
-    the grammar's reference tool refuses** (learned from libwayland's
-    `wayland-scanner`, which holds the protocol's whole DTD and its own
-    semantic refusals): one test per refusal of that tool, its oracle the
-    tool's verdict (§7a rule 7, `reference`), so that what atomos accepts
-    is never wider than the format's own definition.
+    feeds a `read`. A reader of lines a signature must hold over before they
+    are read takes what the verifier vouched for -- the bytes it checked and
+    their signer (`atomos_update::verifier::Vouched`, REQ-SIGN-215) --
+    rather than bare bytes, so that it cannot be handed a line nobody
+    signed; its target applies the signature under a key of its own (§7, a
+    reader behind an outer layer). **A reader of a published grammar refuses
+    at least what the grammar's reference tool refuses** (learned from
+    libwayland's `wayland-scanner`, which holds the protocol's whole DTD and
+    its own semantic refusals): one test per refusal of that tool, its
+    oracle the tool's verdict (§7a rule 7, `reference`), so that what atomos
+    accepts is never wider than the format's own definition.
 18. **The word a variant is written with** (C-NAMES-3) in a file is `fn word(self) ->
     &'static str`. A value's one text for a person is its `Display`; `said()`
     is the sentence it gives the log beside it. No other names for either:
