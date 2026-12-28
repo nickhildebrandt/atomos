@@ -3,7 +3,8 @@
 #
 # What needs root of what a machine needs to develop and test atomos, from
 # the one list, ci/tools.tsv (decision 0200): its Debian packages, Vale, the
-# person's subordinate IDs, vhost-net, udmabuf and perf. `cargo xtask setup`
+# person's subordinate IDs, vhost-net, udmabuf, perf and the bound of the
+# data waiting to be written. `cargo xtask setup`
 # runs it where the machine lacks any of them, naming the rows it lacks --
 # of the stages `--for` names, or of every stage -- and installs the list's
 # cargo programs itself, as the person; run by hand, once, as root, it sets up
@@ -193,6 +194,18 @@ fi
 if named perf-events; then
     echo 'kernel.perf_event_paranoid = 2' > /etc/sysctl.d/60-atomos-perf.conf
     sysctl -p /etc/sysctl.d/60-atomos-perf.conf
+fi
+
+# The data waiting to be written back to the disks bounded in bytes
+# (measurement 0501): at most 4 GiB, written from 1 GiB on, a second or two
+# of a build VM's work disks. The kernel's default bounds it by a share of
+# the free memory and the page cache, which falls to nought as a tier's
+# guests fill the host, and every writer then waits; the CI's driver keeps
+# the ceiling free beside the guests (atomos_ci::admission::room).
+if named dirty-ceiling; then
+    printf '%s\n' 'vm.dirty_bytes = 4294967296' 'vm.dirty_background_bytes = 1073741824' \
+        > /etc/sysctl.d/60-atomos-dirty.conf
+    sysctl -p /etc/sysctl.d/60-atomos-dirty.conf
 fi
 
 # A gate host's slots (--slots <count>): <count> Unix users, lane01 to
