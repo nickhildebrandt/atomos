@@ -16,6 +16,8 @@ carried = false
 data = ["catalogue"]
 domain = "desktop/session/polkit-agent"
 role = "service"
+# The interface polkit's authority asks an authentication agent by.
+serves = ["org.freedesktop.PolicyKit1.AuthenticationAgent"]
 
 [package.metadata.atomos.origin]
 kind = "ported"

@@ -17,7 +17,10 @@ domain = "desktop/session/operations"
 # the folders they were handed alone (`storage::anchored`).
 opens_beneath = true
 role = "service"
-serves = ["Operations"]
+serves = ["de.ts13.atomos.Operations"]
+# The notifications of its work, which the notification server shows, laid
+# into the person's session by M22.382.
+waits = { atomos-notifications = "M22.382" }
 
 [package.metadata.atomos.origin]
 kind = "own"

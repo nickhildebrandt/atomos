@@ -1903,32 +1903,6 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
-== /usr/lib/systemd/user/app-de.ts13.atomos.Camera.service  file, 0644, 0:0
-# Written by atomos: app-de.ts13.atomos.Camera.service, a unit of ada's service manager.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=atomos-camera, an app of the atomos Desktop
-ConditionUser=ada
-PartOf=graphical-session.target
-
-[Service]
-Type=dbus
-BusName=de.ts13.atomos.Camera
-ExecStart=/usr/bin/atomos-camera --gapplication-service
-Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
-Environment=XDG_SESSION_TYPE=wayland
-Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
-Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
-Slice=app.slice
-# Never started again once it ended: an app the person closed stays
-# closed, and an end by a fault is said in the journal by its manager.
-Restart=no
-NoNewPrivileges=yes
-LockPersonality=yes
-RestrictRealtime=yes
-RestrictSUIDSGID=yes
-SystemCallArchitectures=native
-UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 == /usr/lib/systemd/user/app-de.ts13.atomos.Clocks.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.Clocks.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -2290,13 +2264,6 @@ SystemdService=app-de.ts13.atomos.ArchiveManager.service
 Name=de.ts13.atomos.Calculator
 Exec=/bin/false
 SystemdService=app-de.ts13.atomos.Calculator.service
-== /usr/share/dbus-1/services/de.ts13.atomos.Camera.service  file, 0644, 0:0
-# Written by atomos: atomos-camera started for its name on the session bus, by its unit (desktop).
-# Changes here are replaced on the next build; change the configuration instead.
-[D-BUS Service]
-Name=de.ts13.atomos.Camera
-Exec=/bin/false
-SystemdService=app-de.ts13.atomos.Camera.service
 == /usr/share/dbus-1/services/de.ts13.atomos.Clocks.Alarms.service  file, 0644, 0:0
 # Written by atomos: the alarm service started for its name on the session bus (desktop).
 # Changes here are replaced on the next build; change the configuration instead.

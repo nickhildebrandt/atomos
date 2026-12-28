@@ -216,10 +216,10 @@ pub const APPS: [&str; 2] = ["files", "weather"];
 /// most starts.
 const APP_MEMORY: &str = "app-memory";
 
-/// The series `app-memory` takes: the kit's ten apps, each started cold
+/// The series `app-memory` takes: the kit's nine apps, each started cold
 /// and warm (the harness's own count is atomos's table of programs, which
 /// the driver does not link).
-const APP_SERIES: u64 = 20;
+const APP_SERIES: u64 = 18;
 
 /// The most starts of one of `app-memory`'s series: rule 45's forty-five,
 /// the harness's own bound of `--samples` for it.
@@ -2573,18 +2573,18 @@ mod tests {
         assert_eq!(most.within(), Duration::from_secs(u64::MAX));
         // Every start app-memory's series may take, and no more than its
         // most; another claim as it was.
-        // 600 s, and 30 s for each of twenty series' forty-five starts.
+        // 600 s, and 30 s for each of eighteen series' forty-five starts.
         assert_eq!(
             Numbers::default().within_for("app-memory").as_secs(),
-            600 + 20 * 45 * 30
+            600 + 18 * 45 * 30
         );
-        assert_eq!(sampled.within_for("app-memory").as_secs(), 27_600);
+        assert_eq!(sampled.within_for("app-memory").as_secs(), 24_900);
         let few = Numbers {
             samples: Some(3),
             ..Numbers::default()
         };
         // Fewer than rule 45's first look are raised to it.
-        assert_eq!(few.within_for("app-memory").as_secs(), 600 + 20 * 15 * 30);
+        assert_eq!(few.within_for("app-memory").as_secs(), 600 + 18 * 15 * 30);
         assert_eq!(long.within_for("suspend"), long.within());
     }
 

@@ -16,6 +16,8 @@ domain = "machine"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "service"
+# The realtime grant's name on the system bus, RealtimeKit's.
+serves = ["org.freedesktop.RealtimeKit1"]
 
 [package.metadata.atomos.origin]
 kind = "own"

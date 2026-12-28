@@ -34,7 +34,6 @@ atomos-archive-manager	atomos-archive-manager	desktop	release	schema	usr/bin
 atomos-archive-reader	atomos-archive-reader	desktop	release	-	usr/libexec/atomos
 atomos-calculator	atomos-calculator	desktop	release	schema	usr/bin
 atomos-calculator-answers	atomos-calculator-answers	desktop	release	-	usr/libexec/atomos
-atomos-camera	atomos-camera	desktop	release	schema	usr/bin
 atomos-clipboard-history	atomos-clipboard-history	desktop	release	-	usr/lib/atomos
 atomos-clocks	atomos-clocks	desktop	release	schema	usr/bin
 atomos-clocks-alarms	atomos-clocks-alarms	desktop	release	-	usr/lib/atomos

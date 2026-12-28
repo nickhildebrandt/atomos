@@ -51,7 +51,10 @@ atomos-lexical-path = { workspace = true }
 # atomos-yaml and atomos-cryptography.
 atomos-manual-pictures = { workspace = true }
 # The project's one namespace and address, which an API's problem types,
-# its events' types and its contact are built from (Q-417, F43): a leaf.
+# its events' types and its contact are built from (Q-417, F43), and the
+# standards' names atomos serves, owns or asks for, by which §5 shipping
+# reads the names a program asks and declares it serves (decision 0319):
+# a leaf.
 atomos-namespace = { workspace = true }
 # An OpenAPI 3.2 document of the API Standard's profile, read into its
 # typed model, which the standard's lint holds to its rules (Q-355, Q-418):
