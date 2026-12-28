@@ -38,6 +38,19 @@
 //! // release's, issued by its signer; here a test's.
 //! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
 //! for recipe in atomos_base_line::recipes()? {
+//!     // What it is built from, each input's artefact as built: here a
+//!     // test's digests.
+//!     let digests = Digests { output: [7; 32], interface: [8; 32] };
+//!     let inputs: BTreeMap<String, Digests> = (recipe.inputs.iter())
+//!         .map(|input| (input.recipe.to_string(), digests))
+//!         .collect();
+//!     let given = Given {
+//!         protocol: &[0; 32],
+//!         environment: &environment,
+//!         compilers: &compilers,
+//!         inputs: &inputs,
+//!         module_certificate: Some(&certificate),
+//!     };
 //!     // Every command and variable of its build, before anything runs.
 //!     let planned = plan(&recipe, &BASE);
 //!     // The key its result is kept under, of what its build reads: each
@@ -103,7 +116,7 @@ pub const BASE: Line = Line {
 };
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 55] = [
+const RECIPES: [(&str, &str); 58] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("chromium", include_str!("../data/recipes/chromium.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
@@ -119,7 +132,9 @@ const RECIPES: [(&str, &str); 55] = [
         include_str!("../data/recipes/ffmpeg-pool.yaml"),
     ),
     ("ffmpeg", include_str!("../data/recipes/ffmpeg.yaml")),
+    ("giac", include_str!("../data/recipes/giac.yaml")),
     ("gmp", include_str!("../data/recipes/gmp.yaml")),
+    ("gsl", include_str!("../data/recipes/gsl.yaml")),
     ("jemalloc", include_str!("../data/recipes/jemalloc.yaml")),
     ("k3s", include_str!("../data/recipes/k3s.yaml")),
     ("kbd", include_str!("../data/recipes/kbd.yaml")),
@@ -152,6 +167,7 @@ const RECIPES: [(&str, &str); 55] = [
     ("lz4", include_str!("../data/recipes/lz4.yaml")),
     ("mesa-clc", include_str!("../data/recipes/mesa-clc.yaml")),
     ("mesa", include_str!("../data/recipes/mesa.yaml")),
+    ("mpfi", include_str!("../data/recipes/mpfi.yaml")),
     ("mpfr", include_str!("../data/recipes/mpfr.yaml")),
     ("ncurses", include_str!("../data/recipes/ncurses.yaml")),
     ("openh264", include_str!("../data/recipes/openh264.yaml")),
@@ -244,7 +260,7 @@ const COMPONENT_LISTS: [(&str, &str); 1] =
 pub const UNBUILT: usize = 21;
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 30] = [
+const KEYS: [(&str, &[u8]); 31] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
     ("curl.asc", include_bytes!("../data/keys/curl.asc")),
     ("elfutils.asc", include_bytes!("../data/keys/elfutils.asc")),
@@ -257,6 +273,7 @@ const KEYS: [(&str, &[u8]); 30] = [
         "gnupg-dist-2020.asc",
         include_bytes!("../data/keys/gnupg-dist-2020.asc"),
     ),
+    ("gsl.asc", include_bytes!("../data/keys/gsl.asc")),
     ("kbd.asc", include_bytes!("../data/keys/kbd.asc")),
     ("libcap.asc", include_bytes!("../data/keys/libcap.asc")),
     ("libpsl.asc", include_bytes!("../data/keys/libpsl.asc")),

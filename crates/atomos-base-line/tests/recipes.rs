@@ -346,7 +346,7 @@ fn built_inputs(recipe: &Recipe) -> std::collections::BTreeMap<String, Digests> 
 
 /// The digest of `recipe`'s key in `line`, built in an environment whose
 /// output digest is `environment` by code that carries a plan out at
-/// `protocol`, from no input.
+/// `protocol`, from each input it declares as `built_inputs` gives it.
 fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]) -> [u8; 32] {
     let environment = Environment {
         output: *environment,
@@ -2864,7 +2864,9 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("ffmpeg-corpus".to_owned(), 1_795_133_900),
             ("ffmpeg-pool".to_owned(), 1_795_133_900),
             ("ffmpeg".to_owned(), 1_795_133_900),
+            ("giac".to_owned(), 1_797_573_821),
             ("gmp".to_owned(), 1_690_719_513),
+            ("gsl".to_owned(), 1_796_085_342),
             ("jemalloc".to_owned(), 1_789_669_890),
             ("k3s".to_owned(), 1_796_935_379),
             ("kbd".to_owned(), 1_779_694_828),
@@ -2891,6 +2893,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("lz4".to_owned(), 1_794_289_748),
             ("mesa-clc".to_owned(), 1_797_891_068),
             ("mesa".to_owned(), 1_797_891_068),
+            ("mpfi".to_owned(), 1_648_904_265),
             ("mpfr".to_owned(), 1_742_462_545),
             ("ncurses".to_owned(), 1_767_174_573),
             ("openh264".to_owned(), 1_792_655_395),

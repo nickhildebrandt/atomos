@@ -1059,10 +1059,14 @@ engine (decision 0159) -- an input of no recipe, or a cycle, refuses the
 line, naming it. A configure or meson run-check against a `link` input
 cannot run its program; the hold step refuses such a check by its loader's
 refusal ([above](#the-effective-switches)), and the input is then declared
-`run`. libgcrypt's input libgpg-error and MPFR's GMP are not in the line
-yet; each is declared when its recipe is laid. util-linux is the first
-recipe of the line that names inputs: ncurses and libcap-ng, each
-`link`.
+`run`. MPFR runs GMP, and Giac and MPFI link their libraries
+([below](#giac-and-the-libraries-it-links), where their plans were run
+with their inputs so laid); libgcrypt's input libgpg-error is not in the
+line yet and is declared when its recipe is laid. libtool's archives
+(`.la`) are left out of every recipe's outputs: each names the libraries
+its library was linked with by their installed path, which an input's
+place does not have, and libtool stops at it. util-linux names
+ncurses and libcap-ng, each `link`.
 
 ### Its key
 
@@ -1312,8 +1316,9 @@ column records what they gave, and no plan runs one.
 The plan of each was run as printed -- in a sandbox without a network,
 with only the plan's places and environment -- its record and its log
 read back and held, and its installed files compared with its outputs.
-Those builds gave a dependency by a sysroot, which the format cannot say
-yet (below); MPFR's GMP and libgcrypt's libgpg-error came so:
+Those builds gave a dependency by a sysroot, as the format could not
+say one then; MPFR's GMP and libgcrypt's libgpg-error came so (MPFR has
+declared GMP its input since the giacfamily block, [below](#giac-and-the-libraries-it-links)):
 
 | Recipe | Kind | Its project's word | Its suite in the evidence build |
 | --- | --- | --- | --- |
@@ -1398,8 +1403,8 @@ recipes outside the line:
 - Ncurses's `config.status`, whose substitutions are what each Makefile
   received: its switches are held to its `config.log`, whose answers echo
   what configure kept, and which is the one record a plan holds.
-- A recipe that is another's input (libgcrypt needs libgpg-error, MPFR
-  needs GMP; curl needs OpenSSL, nghttp2, libpsl, zlib-rs, brotli and
+- A recipe that is another's input (libgcrypt needs libgpg-error; curl
+  needs OpenSSL, nghttp2, libpsl, zlib-rs, brotli and
   zstd), which the evidence builds gave by a sysroot or by the build VM's
   own packages (curl's: Debian 13's). Of curl's, nghttp2 is no recipe of
   the line yet: its key's DSA binding is none the verifier accepts, so it
@@ -1432,6 +1437,146 @@ on the images is still open. OpenSSL, expat and pcre2 sign with a subkey of the 
 which counts once its binding and back-signature hold, so their releases
 verify (each line release fetched and verified on a build VM on
 2026-12-25, and again as of a week past the end of expat's key).
+
+## Giac and the libraries it links
+
+Roadmap M24.25's Giac lays the Calculator's computer algebra
+(decision 0204) and the libraries it links that the line lacked, each
+from its release with the line's compiler and profile (block giacfamily,
+2026-12-28). Their projects' own suites are not run
+(D-20261225-0414-8); what holds the library atomos links are
+atomos-giac's tests, which ran against it on the build VMs and run in CI
+once atomos-giac links the line's Giac instead of the build
+environment's.
+
+| Recipe | Kind | Its project's word | Its inputs |
+| --- | --- | --- | --- |
+| Giac 2.1.0-7 (`libgiac.so.0`, no programs, no Xcas) | autotools | unsigned | GMP, GSL, MPFI, MPFR (each linked) |
+| GSL 2.9 (`libgsl.so.28`, `libgslcblas.so.0`) | autotools | signature | none |
+| MPFI 1.5.4 (`libmpfi.so.0`) | autotools | unsigned | GMP, MPFR (each linked) |
+
+MPFR, on the line since M24.18, has declared GMP its input since this
+block, as `run`: its `configure` runs programs linked against GMP
+(`acinclude.m4:962-980`, whether `gmp.h` and libgmp are one version, and
+its checks of GMP after it).
+
+**The plans, run as printed.** GMP's, MPFR's, GSL's, MPFI's and Giac's
+plans were carried out on atomos-build12 (2026-12-28) by
+`atomos-recipe-runner`, each program started under bwrap with no network,
+a cleared environment and only the plan's places, each input laid at
+`/inputs/<recipe>` from the run before it -- its declared outputs alone --
+and a `run` input's libraries on the loader's path, as the facility will
+lay them (M24.81). The build VM's own `/usr` stood in for M24.5's
+toolchain, with the development files of every library the line builds
+itself masked out of it, and the runtime libraries of GSL and MPFI, so
+that only the inputs could be found. Each record was held to its
+switches, each run-check held to having run its program, the debug
+information separated, and the installed files compared with the
+outputs: all five carried out, every output there and nothing installed
+undeclared (9, 22, 291, 13 and 5287 files). Giac's library, so built,
+passed atomos-giac's 23 unit tests, 10 integration tests and 2
+documentation tests. Two things the runs found:
+
+- **libtool's archives are left out of every recipe's outputs.** A
+  `.la` names the libraries its library was linked with by their
+  installed path: MPFR's says `/usr/lib/libgmp.la`, which MPFI's build,
+  with GMP laid at `/inputs/gmp`, does not have, and libtool stopped
+  there ("not a valid libtool archive"). pkg-config and the linker need
+  none of them; no install switch leaves them out, so each recipe lists
+  them as left out (the coordinator's ruling of 2026-12-28).
+- **MPFR's GMP is `run` by its release's word, not by the run.** The
+  stand-in environment's GCC and gawk load its own `libgmp.so.10`, so a
+  GMP laid where nothing runs could not be told from the environment's
+  there; GSL's and MPFI's runtime libraries were masked, and Giac's
+  run-checks, held, loaded neither, so both stay `link`.
+
+The Calculator model's `tests/algebra.rs`,
+`the_analysis_of_a_function_is_computed_and_verified`, fails against Giac
+2.1.0: the antiderivative of `x*e^x` is `x*e^x-e^x` in Giac 2.1.0 and
+`(x-1)*e^x` in Debian's Giac 1.9.0.93, which the test expects -- the same
+function, written otherwise. The expectation changes with the block that
+moves atomos-giac onto the line's Giac (04-bindingsysroot).
+
+**What Giac is built with, and without.** Giac links a dozen optional
+libraries where its configure finds them; the recipe switches each off
+but GSL, its numerical library, and MPFI, its interval arithmetic. The
+Calculator's commands of today give the same answers without either --
+27 commands, the kinds the Calculator sends and Giac's numerical
+evaluation of `Gamma`, `zeta`, `erf` and `sqrt`, and atomos-giac's tests,
+against a build without both (2026-12-28) -- and the two are kept as
+functions of Giac's that M24.25 lays with it (D-20261223-0556-4: the
+functions needed or reasonable; the coordinator's ruling of 2026-12-28).
+Off:
+
+- **PARI** -- Giac 2.1.0 does not compile against PARI 2.19.1, PARI's
+  newest release: Giac's `optimization.cc:1274` writes `bitset<32> b(k)`
+  under `using namespace std`, and PARI's `paridecl.h:3030` declares a
+  function `bitset`, so the name is ambiguous, to GCC and to Clang. A fix
+  that is no release's waits, and the feature is switched off
+  (decision 0300, point 1) until a Giac release compiles against it.
+- **NTL** -- its `configure` is a shell script that runs `DoConfig`, a
+  Perl program taking `VAR=value` words, a build form the format has no
+  kind for (M24.73, the format's build forms), so no recipe can build it;
+  with NTL and without it the Calculator's tests and a bench of
+  factorisations, products and integrals gave the same answers, each in
+  at most 0.03 s.
+- **FLTK and Xcas** -- atomos's programs use its own user interface
+  library (decision 0393); Giac's programs (`icas`, `xcas`, `pgiac`, its
+  help programs) are built by every `make install` and left out of every
+  image: the Calculator calls the library in its helper process alone
+  (decision 0204), which is also why Giac's loading of shared objects
+  (`insmod`, `--disable-dl`) is off.
+
+Two of Giac's checks have no option of their own: it links MPFI wherever
+its configure finds `mpfi.h` (`configure.ac:94-95`) and readline wherever
+`GINAC_READLINE` finds its headers (`acinclude.m4:38-44`). Each is set by
+configure's cache instead (a `variable` switch) and held: MPFI to
+`HAVE_LIBMPFI` defined `1`, so that a build that does not find it is
+refused rather than built without interval arithmetic; readline to the
+answer `no` logged for `readline/readline.h`, so that readline's headers
+in an environment never make `libgiac` need a library no recipe ships.
+
+**No C++ library's checks are in force in Giac yet.** Giac's
+`configure.ac:64` appends `-U_GLIBCXX_ASSERTIONS` to `CXXFLAGS`, so
+libstdc++'s assertions never reach it -- in Debian's Giac, which
+`atomos-giac` links on develop, neither -- and the profile names them no
+more, since the line's C++ library is libc++, whose checks are its
+hardening mode ([the toolchain](toolchain.md), pass 10). libc++ reaches a
+recipe only once recipes build against the line's root: roadmap M24.8
+(basesdk2) carries its checks into Giac, which the coordinator's ruling of
+2026-12-28 asks for the library that parses what a person types. What
+stands between a hostile input and the machine until then, each by its
+name in the tree:
+
+- no program of an image links Giac: `atomos-giac` is a development
+  dependency of `atomos-calculator-model` alone, and the helper that will
+  link it, `atomos-calculator-algebra`, is roadmap M12.58;
+- no text of the person's reaches Giac: `atomos_calculator_model::algebra`
+  lowers a request of its allow-list of eleven commands
+  (`algebra::command`) from the Calculator's own parse tree and prints it
+  in Giac's language with every name renamed `v0`, `v1`, ...
+  (`algebra::printing`);
+- `atomos_giac::Input` takes only a text of its checked grammar --
+  numbers, those names, operators, matched brackets at most 1,024 deep, no
+  name but the 50 of its allow-list, no zero byte, at most 1 MiB --
+  (roadmap M12.56, the fuzz target `check_giac_input`), and
+  `atomos_giac::Giac` never arms Giac's watchdog and opens one session a
+  process;
+- Giac's answer is read as hostile, by `algebra::answer`'s bounded reader
+  (64 KiB, depth 64, 16,384 nodes; the fuzz target `read_giac_answer`),
+  and held to the question at sample points (`algebra::verification`);
+- the helper of M12.58 runs inside M12.24's sandbox, the desktop's one
+  mechanism for its helpers ([decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md)):
+  started by `atomos_confinement::launch` with an explicit map of
+  descriptors, it confines itself by `atomos_confinement::layers` before
+  it reads a byte -- its limits, no new privileges, a Landlock domain with
+  no path, and a seccomp allow-list made from its trace.
+
+**Giac's releases.** Giac publishes each build of a version as
+`giac_<version>-<n>.tar.gz` beside its Debian packages, signs none of
+them (its archive's `Release.gpg`, of 2024, covers an index that no longer
+names 2.1.0), and announces the stable one on its installation page; the
+recipe's watch reads that directory.
 
 ## The release index and the date of a base
 
