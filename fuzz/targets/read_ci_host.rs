@@ -17,7 +17,8 @@
 //! package is named installed only where a paragraph of it says so -- its
 //! `Package` field, the name in any case Debian Policy 5.1 allows --, the
 //! memory is whole kibibytes, a group's limit is read under the root alone
-//! -- one that does not exist here, so that none is found --, a program is
+//! -- one that does not exist here, so that none can be read, and an
+//! unread limit is never taken for none --, a program is
 //! linked dynamically only where its header is an ELF header, a time or a
 //! load is a finite number not below nought, and every need the tracing
 //! names is named with why and the groups that need it, however its links
@@ -28,7 +29,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_ci::bench::host::{busy_of, load_of, own_of};
-use atomos_ci::machine::{group_limit, total_memory};
+use atomos_ci::machine::{Kernel, placement, total_memory};
 use atomos_ci::model::Stage;
 use atomos_ci::oracle_tools::{Look, undeclared};
 use atomos_ci::tools::{Linked, installed, linking};
@@ -58,6 +59,18 @@ impl Look for Everywhere<'_> {
 /// A root of control groups no machine has: every limit under it unread.
 const NO_ROOT: &str = "/nonexistent/atomos-fuzz/cgroup";
 
+/// A kernel whose groups lie under [`NO_ROOT`].
+fn unrooted() -> Kernel {
+    let at = Path::new(NO_ROOT);
+    Kernel {
+        meminfo: at.join("meminfo"),
+        cgroup: at.join("cgroup"),
+        groups: at.to_path_buf(),
+        hostname: at.join("hostname"),
+        processes: at.join("processes"),
+    }
+}
+
 /// One run: the input read as each of the seven files.
 fn exercise(data: &[u8]) {
     if linking(data) == Linked::Dynamically {
@@ -80,7 +93,12 @@ fn exercise(data: &[u8]) {
     if let Some(memory) = total_memory(&text) {
         assert_eq!(memory % 1024, 0, "whole kibibytes");
     }
-    assert_eq!(group_limit(Path::new(NO_ROOT), &text), None);
+    if let Some(listed) = atomos_syscall_process::control_group::listed_group(&text) {
+        assert!(
+            placement(&unrooted(), listed).is_err(),
+            "a bound that cannot be read is never none"
+        );
+    }
     for read in [own_of(&text), busy_of(&text)].into_iter().flatten() {
         assert!(read.is_finite() && read >= 0.0, "a count of ticks: {read}");
     }

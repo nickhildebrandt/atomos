@@ -346,9 +346,7 @@ impl Hierarchy {
     pub fn group_of(&self, pid: u32) -> Result<PathBuf, Error> {
         let path = self.processes.join(pid.to_string()).join("cgroup");
         let listed = read(&path)?;
-        listed
-            .lines()
-            .find_map(|line| line.strip_prefix("0::"))
+        atomos_syscall_process::control_group::listed_group(&listed)
             .map(|group| self.mount.join(group.trim_start_matches('/')))
             .ok_or(Error::Ungrouped { pid })
     }
