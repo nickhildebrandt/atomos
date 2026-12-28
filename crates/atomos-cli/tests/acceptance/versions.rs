@@ -29,7 +29,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::alarms::CALL;
 use super::building::{
-    built_answering, enrolled_firmware, its_raw_disk, signing_keys, started_from,
+    built_answering, enrolled_firmware, its_raw_disk, setup_credential, signing_keys, started_from,
 };
 use super::desktop::{as_ada, as_ada_until, every_app_stopped, its_hardware, settled};
 use super::desktop_apps::{UnitState, unit_states};
@@ -119,7 +119,10 @@ pub(crate) fn a_desktop_whose_home_is_a_dataset(at: &Path) -> (Machine, u16, Pat
             &machine::Machine {
                 disks: vec![booted_from(&started_from(at))],
                 ports: vec![asked(at)],
-                credentials: vec![credential("atomos.vault", &own)],
+                // Beside its passphrase, the image's key the stand-in for
+                // atomos Setup installs its vault with at the first start
+                // (D-20261224-0120).
+                credentials: vec![credential("atomos.vault", &own), setup_credential(at, &own)],
                 ..its_hardware(at, network)
             },
         )

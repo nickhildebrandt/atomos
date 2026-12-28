@@ -119,7 +119,7 @@ fn write(
             // Each installed onto a computer's disks, as `atomos install`
             // installs one: refused where nothing would seal its vault.
             for machine in &machines {
-                crate::install::sealed_by_setup_alone(&machine.name, &machine.config)?;
+                crate::install::keyed_by_setup_alone(&machine.name, &machine.config)?;
             }
             let settings = settings_of(&machines, settings)?;
             (project, machines, settings)
@@ -1295,18 +1295,19 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_whose_vault_its_tpm_opens_is_on_no_medium_until_setup_seals_it() {
-        // Only atomos Setup seals the vault there as it installs the machine
-        // (decision 0258), and not yet (M8.30): a medium carrying it is refused before
-        // anything is read or written. (A virtual machine's disk is held by
-        // `unbuilt-tpm-staging` alone: the acceptance tests write each with
-        // `installer write` and boot it with the stand-in for Setup.)
+    fn a_machine_whose_vault_opens_at_boot_is_on_no_medium_until_setup_makes_its_key() {
+        // Only atomos Setup makes the device's own key the vault opens with
+        // as it installs the machine -- sealed to the TPM, or wrapped under
+        // the image's key a passphrase gives (decision 0258,
+        // D-20261224-0120) -- and not yet (M8.30): a medium carrying it is
+        // refused before anything is read or written, whichever way the
+        // vault opens -- as a virtual machine's disk is, without exception
+        // (virtual_disk.rs's own test).
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         office(at);
-        let sealed = "vault:\n  unlock: tpm\npools:\n  - name: data\n    disks: 1\n    \
-                      encrypted: true\n    datasets:\n      - name: \
-                      srv\n        path: /srv\n";
+        let pools = "pools:\n  - name: data\n    disks: 1\n    encrypted: true\n    \
+                     datasets:\n      - name: srv\n        path: /srv\n";
         let written = |config: &str, destination: &Path| {
             refused(command(
                 &Medium::Write {
@@ -1322,16 +1323,23 @@ mod tests {
                 &Output::new(false),
             ))
         };
-        std::fs::write(
-            at.join("desk.atomos.yaml"),
-            format!("target: installation\n{sealed}"),
-        )
-        .expect("a machine");
-        atomos_config::recommended::write(at).expect("its choices written");
-        let medium = at.join("medium.img");
-        let said = written("atomos.project.yaml", &medium);
-        assert!(said.contains("desk's vault is opened by its TPM"), "{said}");
-        assert!(!medium.exists(), "nothing written");
+        for way in ["tpm", "passphrase"] {
+            std::fs::write(
+                at.join("desk.atomos.yaml"),
+                format!("target: installation\nvault:\n  unlock: {way}\n{pools}"),
+            )
+            .expect("a machine");
+            atomos_config::recommended::write(at).expect("its choices written");
+            let medium = at.join("medium.img");
+            let said = written("atomos.project.yaml", &medium);
+            assert!(
+                said.contains("desk's vault opens at boot with the device's own key")
+                    && said.contains("05-setupbundle")
+                    && said.contains("06-setupseals"),
+                "{way}: {said}"
+            );
+            assert!(!medium.exists(), "nothing written");
+        }
     }
 
     #[test]

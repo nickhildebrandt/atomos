@@ -2249,9 +2249,9 @@ vault:
 
 | `unlock` | Who opens it | Where |
 | --- | --- | --- |
-| `passphrase` | Somebody typing it at the console, at every boot | Any target |
-| `tpm` | The TPM — atomos Setup seals the vault's unlock key to it once, at installation, on every ESP, bound to the measurements of the machine's own boot, so a changed boot does not open it; the keyring opens it itself before `sysinit.target`, and nothing on the machine seals it again ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23); until Setup is built (M8.24), [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) holds the build and `atomos install` refuses the machine. Setup makes the machine's own unlock key and escrows it to the project's recovery key, which every image of the project carries: in a project with none, [`unlock-key-without-escrow`](../warnings/unlock-key-without-escrow.md) holds the build until the project acknowledges that the TPM alone holds the key (roadmap M8.48) | Any target, a virtual machine's through its virtual TPM (Q-405) |
-| `hypervisor` | The hypervisor, which hands the virtual machine its passphrase as the credential `atomos.vault` — QEMU's `-smbios type=11,value=io.systemd.credential:atomos.vault=…`, libvirt's and Proxmox's SMBIOS settings | `target: vm` alone, and never a fallback after another way failed (Q-120) |
+| `passphrase` | Somebody typing it at the console, at every boot. It gives the image's unlock key, which opens only the machine's own key, kept on every ESP wrapped under it (the key wrap, `EFI/atomos/vault/unlock`); the machine's key opens the vault and gives the early key, the device vault's and each pool's, so two installations of one image share none ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-27, D-20261224-0120). atomos Setup makes that key as it installs the machine and does not yet: until 06-setupseals (roadmap M8.30) [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) is said at the build, holding nothing, and `atomos install`, an installer medium and Setup refuse the machine; `atomos test` stands in for Setup | Any target |
+| `tpm` | The TPM — atomos Setup seals the vault's unlock key to it once, at installation, on every ESP, bound to the measurements of the machine's own boot, so a changed boot does not open it; the keyring opens it itself before `sysinit.target`, and nothing on the machine seals it again ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23); until Setup seals (06-setupseals, roadmap M8.30), [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) holds the build until it is acknowledged, and every installer refuses the machine, which installed any other way would stop at every start. Setup makes the machine's own unlock key and escrows it to the project's recovery key, which every image of the project carries: in a project with none, [`unlock-key-without-escrow`](../warnings/unlock-key-without-escrow.md) holds the build until the project acknowledges that the TPM alone holds the key (roadmap M8.48) | Any target, a virtual machine's through its virtual TPM (Q-405) |
+| `hypervisor` | The hypervisor, which hands the virtual machine its passphrase as the credential `atomos.vault` — QEMU's `-smbios type=11,value=io.systemd.credential:atomos.vault=…`, libvirt's and Proxmox's SMBIOS settings. As with `passphrase`, the passphrase opens only the machine's own key from its key wrap on the ESP. Until 06-setupseals [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) is said at the build, holding nothing, and `atomos install`, `atomos installer write` of the virtual machine's disk and Setup refuse the machine; `atomos test` stands in for Setup | `target: vm` alone, and never a fallback after another way failed (Q-120) |
 
 The credential holds the **passphrase**, never the master key: a second secret
 that opened the vault for good, and a command to print it, would be two more
@@ -2272,16 +2272,20 @@ configuration as it is — every entry sealed, only the names in the clear — a
 the build refuses to go on without one. At boot, before NetworkManager, the
 keyring `atomos-keyring` opens it the one way the configuration says and holds it
 open: with `passphrase` it asks through systemd's password agents, on the
-console and on the serial line; with `hypervisor` it reads the credential;
+console and on the serial line; with `hypervisor` it reads the credential --
+either way the passphrase gives the image's unlock key once, which opens the
+machine's own key from its key wrap on the ESP, and that key opens the vault;
 with `tpm` it opens the passphrase from the seal atomos Setup put on the ESP,
 through the TPM, before `sysinit.target`, and never asks for it (Q-484). A
 wrong passphrase is asked again; a credential that does not open the vault, a
 seal the TPM does not open, or a vault that is not one, **halts the machine**
 with the reason on its console — there is no other way to fall back to
 ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)). Until atomos
-Setup is built (M8.24), nothing but `atomos test`'s stand-in seals the vault to
-the TPM, and [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) says
-so.
+Setup makes the machine's own key (06-setupseals, roadmap M8.30), nothing but
+`atomos test`'s stand-in makes it on any of the three ways, every installer
+refuses the machine, and
+[`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) says so at the
+build -- held on the TPM's way, said alone on the other two.
 
 ### Joining a wireless network
 

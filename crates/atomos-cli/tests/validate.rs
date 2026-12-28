@@ -1982,8 +1982,35 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     // And how that vault opens, beside them (Q-123).
     let vault = said.lines().nth(row("Vault")).unwrap_or_default();
     assert!(vault.contains("typed at the console"), "{said}");
+    // That atomos Setup does not make the device's own key yet is said and
+    // goes on, held on the TPM's way alone (the ruling of 2026-12-28).
+    said_and_not_held(&out.stderr, "passphrase");
 }
 
+/// What a build of a machine whose vault opens at boot by `way` says on
+/// standard error, `stderr`, where it went on: `unbuilt-tpm-staging`, said
+/// with what does not work yet on that way, and not holding the build.
+fn said_and_not_held(stderr: &[u8], way: &str) {
+    let stderr = String::from_utf8_lossy(stderr);
+    for shown in [
+        format!("warning[unbuilt-tpm-staging]: vault: unlock: {way} is not built yet:"),
+        "Said, and not held as on the TPM's way".to_owned(),
+    ] {
+        assert!(
+            common::says_whole(&stderr, &shown),
+            "{way}: {shown} is not said:\n{stderr}"
+        );
+    }
+    assert!(
+        !stderr.contains("warning[unbuilt-tpm-staging] holds"),
+        "{way}: {stderr}"
+    );
+}
+
+/// Verifies: REQ-CONFIG-194. Technique: decision-table -- with
+/// [`the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in`]'s
+/// passphrase, the ways a build goes on by. Oracle: the coordinator's ruling
+/// of 2026-12-28.
 fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
     // Q-120, Q-123: by name, and the memory, so that a very small virtual
     // machine is not built unawares.
@@ -2016,6 +2043,7 @@ vault:
     assert!(out.status.success(), "{said}");
     assert!(said.contains("opened by the hypervisor"), "{said}");
     assert!(said.contains("128 MiB"), "{said}");
+    said_and_not_held(&out.stderr, "hypervisor");
 }
 
 fn a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one() {

@@ -42,7 +42,9 @@ use atomos_testkit::qemu::{
 };
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::building::{built_answering, enrolled_firmware, signing_keys, started_from};
+use crate::acceptance::building::{
+    built_answering, enrolled_firmware, setup_credential, signing_keys, started_from,
+};
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded_to};
 use crate::acceptance::pooled::as_root;
 use crate::acceptance::projects::BACKED_UP;
@@ -214,7 +216,10 @@ fn member_started(
                 },
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:06", Some(0x10), network)],
-                credentials: vec![credential("atomos.vault", own)],
+                // Beside its passphrase, the image's key the stand-in for
+                // atomos Setup installs its vault with at the first start
+                // (D-20261224-0120).
+                credentials: vec![credential("atomos.vault", own), setup_credential(at, own)],
                 ports: vec![asked(&workspace)],
                 directory: enclosing(&[at, &workspace]),
                 ..described(&workspace)

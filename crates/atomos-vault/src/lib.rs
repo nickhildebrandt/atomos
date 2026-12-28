@@ -10,13 +10,16 @@
 //! The format and the reasoning are
 //! [decision 0012](../../../docs/decisions/0012-the-vault-format.md); the key
 //! derivation is [decision 0001](../../../docs/decisions/0001-argon2-parameters.md).
-//! The passphrase gives the vault's unlock key ([`UnlockKey`]), the key its
-//! master key is wrapped with is derived from that by HKDF, and so are the
-//! machine's early key ([`EarlyKey`]), its device vault's key and each of
-//! its pools' keys; where the TPM opens the vault, the unlock key is the
-//! device's own, made at its installation, the vault's master key wrapped
-//! under it ([`MasterWrap`]) and the key sealed by the TPM, and a start
-//! derives nothing from a passphrase (decision 0258, D-20261224-0120).
+//! The passphrase gives the vault's unlock key ([`UnlockKey`]), and the key
+//! its master key is wrapped with is derived from that by HKDF. On an
+//! installed device the unlock key is the device's own, made at its
+//! installation, the vault's master key wrapped under it ([`MasterWrap`]),
+//! and the machine's early key ([`EarlyKey`]), its device vault's key and
+//! each of its pools' keys are derived from it: where the TPM opens the
+//! vault the key is sealed by the TPM, and a start derives nothing from a
+//! passphrase; where a passphrase opens it, the key is wrapped under the
+//! image's unlock key the passphrase gives ([`KeyWrap`]) (decision 0258,
+//! D-20261224-0120).
 //!
 //! ```text
 //! atomos vault
@@ -57,7 +60,7 @@ use atomos_secret::{Buffer, KEY, Key, SecretBox};
 
 use format::Half;
 
-pub use device::MasterWrap;
+pub use device::{KeyWrap, MasterWrap};
 pub use early::{EARLY_KEY, EarlyKey, hands_on_the_unlock_key};
 pub use escrow::Escrow;
 pub use format::Error;
@@ -234,8 +237,8 @@ impl Vault {
     /// keeps its master key wrapped under its own unlock key `device`
     /// (D-20261224-0120): the master key out of `master`, and the vault
     /// only if every line is the one its seal was made over with that
-    /// master key. Nothing of the image's own wrapping is read: the device
-    /// never holds the image's unlock key.
+    /// master key. Nothing of the image's own wrapping is read: the vault
+    /// opens with the device's key alone.
     ///
     /// # Errors
     ///
@@ -257,6 +260,72 @@ impl Vault {
         })
     }
 
+    /// Open the vault `written`, as an image carries it, on the device
+    /// whose vault a passphrase opens (D-20261224-0120): the image's unlock
+    /// key derived from `passphrase` -- the start's one derivation, at the
+    /// cost and under the salt the vault's header carries -- opens the
+    /// device's own key from the first of `kept`, each a key wrap and the
+    /// master wrap beside it on one ESP of the boot set, whose key wrap
+    /// opens to a key its master wrap opens with; the vault is opened on the
+    /// device with that key ([`Vault::open_on_device`]). The image's key
+    /// opens nothing else the start uses: the early key, the device vault's
+    /// and each pool's are the device's key's. The vault, and which of
+    /// `kept` opened it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Passphrase`] where the passphrase is not the image's -- it
+    /// opens neither a key wrap nor the vault the image carries;
+    /// [`Error::KeyWrapsUnopened`] where it is, and none of the key wraps
+    /// `kept` opens with the image's key -- a vault made anew since the
+    /// device was installed, under another salt and so another image's key,
+    /// which the version before opens, or key wraps that were changed, which
+    /// look alike; [`Error::AnotherMaster`] where a key wrap and its master
+    /// wrap open and the vault is not sealed under the master key the
+    /// device keeps; [`Error::DeviceKey`] where `kept` is
+    /// empty, or a key wrap opens and no master wrap beside it opens with
+    /// the key -- an installation cut short, or files of another
+    /// installation's; everything else is a file that is wrong, or a cost
+    /// nobody should accept.
+    pub fn open_on_device_by_passphrase(
+        written: &str,
+        passphrase: &SecretBox<str>,
+        kept: &[(KeyWrap, MasterWrap)],
+    ) -> Result<(Self, usize), Error> {
+        let file = format::read(written, Half::Build)?;
+        let image = UnlockKey::from_passphrase(passphrase, &file.header)?;
+        let mut unwrapped = false;
+        for (index, (key, master)) in kept.iter().enumerate() {
+            let Ok(device) = key.opened(&image) else {
+                continue;
+            };
+            unwrapped = true;
+            let Ok(opened) = master.opened(&device) else {
+                continue;
+            };
+            let header = file.header.clone();
+            return Ok((
+                Self {
+                    header,
+                    unlock: device,
+                    keyed: Keyed::sealed_whole(opened, file, Error::AnotherMaster)?,
+                },
+                index,
+            ));
+        }
+        // No wrap opens: the passphrase is the image's where it opens the
+        // vault the image carries -- what tells a person who typed another
+        // from a device whose files are not whole, or whose key wraps open
+        // with the image's key no more. Its master key is wiped at once;
+        // nothing of it is used.
+        Keyed::open(file, &image.wrapping()?, Error::Passphrase)?;
+        Err(if kept.is_empty() || unwrapped {
+            Error::DeviceKey
+        } else {
+            Error::KeyWrapsUnopened
+        })
+    }
+
     /// Its master key wrapped under `device`, a device's own unlock key
     /// (D-20261224-0120): what the device's installation writes beside the
     /// seal of that key, so that the device opens this vault -- and every
@@ -271,16 +340,31 @@ impl Vault {
         MasterWrap::sealed(&self.keyed.master, device)
     }
 
-    /// The unlock key it was opened or made with: what the TPM seals for a
-    /// machine whose vault it opens (decision 0258).
+    /// `device`, a device's own unlock key, wrapped under the unlock key
+    /// this vault was opened with -- the image's, which a passphrase gives
+    /// (D-20261224-0120): what the installation of a device whose vault a
+    /// passphrase opens writes last, beside its master wrap and its escrow,
+    /// so that the passphrase reaches the device's key at every start.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the machine cannot produce a nonce or derive
+    /// the wrapping key.
+    pub fn key_wrapped_for(&self, device: &UnlockKey) -> Result<KeyWrap, Error> {
+        KeyWrap::sealed(device, &self.unlock)
+    }
+
+    /// The unlock key it was opened or made with: on a device, the device's
+    /// own -- what the TPM seals, or a passphrase reaches in its key wrap
+    /// (decision 0258 as amended).
     #[must_use]
     pub fn unlock_key(&self) -> &UnlockKey {
         &self.unlock
     }
 
-    /// The unlock key it was opened or made with, the vault closed: what the
-    /// early unit hands the keyring where a person's passphrase gave it, so
-    /// that a start derives it once.
+    /// The unlock key it was opened or made with, the vault closed: the
+    /// device's own key the early unit hands the keyring where a passphrase
+    /// reached it, so that a start derives once.
     #[must_use]
     pub fn into_unlock_key(self) -> UnlockKey {
         self.unlock

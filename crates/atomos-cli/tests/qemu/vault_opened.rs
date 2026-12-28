@@ -25,7 +25,8 @@ use crate::acceptance::booted::{
     claim_held, every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
 use crate::acceptance::building::{
-    enrolled_firmware, its_raw_disk, laying, on_what_it_needs, output, started_from,
+    enrolled_firmware, its_raw_disk, laying, on_what_it_needs, output, setup_credential,
+    started_from,
 };
 use crate::acceptance::kept::{said_times, with_ssh_forwarded_to};
 use crate::acceptance::keyring_order;
@@ -93,9 +94,16 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
                 ..behind(
                     &at,
                     (&provider, vaulted_office_on(office)),
-                    std::iter::once(credential("atomos.vault", &own))
-                        .chain(qemu::failing(&behind_the_provider))
-                        .collect(),
+                    // Beside its passphrase, the image's key the stand-in
+                    // for atomos Setup installs its vault with at the first
+                    // start (D-20261224-0120).
+                    [
+                        credential("atomos.vault", &own),
+                        setup_credential(&at, &own),
+                    ]
+                    .into_iter()
+                    .chain(qemu::failing(&behind_the_provider))
+                    .collect(),
                     None,
                 )
             },
@@ -513,9 +521,16 @@ fn a_vault_that_stays_shut_leaves_the_machine_serving_its_networks() {
         &behind(
             &at,
             (&provider, vaulted_office()),
-            std::iter::once(credential("atomos.vault", &own))
-                .chain(qemu::failing(&behind_the_provider))
-                .collect(),
+            // Beside its passphrase, the image's key the stand-in for atomos
+            // Setup installs its vault with at the first start
+            // (D-20261224-0120).
+            [
+                credential("atomos.vault", &own),
+                setup_credential(&at, &own),
+            ]
+            .into_iter()
+            .chain(qemu::failing(&behind_the_provider))
+            .collect(),
             None,
         ),
     );
@@ -820,7 +835,12 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         &behind(
             &at,
             (&provider, vaulted_office()),
-            qemu::failing(&behind_the_provider).into_iter().collect(),
+            // Nothing that opens its vault, which it asks for: the image's
+            // key alone, which the stand-in for atomos Setup installs its
+            // vault with at the first start (D-20261224-0120).
+            std::iter::once(setup_credential(&at, &own))
+                .chain(qemu::failing(&behind_the_provider))
+                .collect(),
             Some(captured(&line)),
         ),
     );
@@ -1016,7 +1036,13 @@ fn stays_down_against(refusal: Refusal) {
         &behind(
             &at,
             (&provider, vaulted_office()),
-            vec![credential("atomos.vault", &own)],
+            // Beside its passphrase, the image's key the stand-in for atomos
+            // Setup installs its vault with at the first start
+            // (D-20261224-0120).
+            vec![
+                credential("atomos.vault", &own),
+                setup_credential(&at, &own),
+            ],
             Some(captured(&line)),
         ),
     );

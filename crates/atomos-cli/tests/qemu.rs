@@ -306,8 +306,8 @@ use acceptance::booted::{
 use acceptance::building::{
     PinnedDownload, SIGNED_CONFIGURATION, Starting, after_sealing, around, build_from,
     build_the_image, built, built_answering, built_for, enrolled_firmware, flagship_bound,
-    flagship_sealed, listed_on, on_what_it_needs, output, pinned_in_its_project, shipped,
-    signed_as_built, signing_keys, started_from, wire,
+    flagship_sealed, listed_on, on_what_it_needs, output, pinned_in_its_project, setup_credential,
+    shipped, signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::kept::{
     host_keys_at, kept_in_its_project, said_times, vault_secret, with_ssh_forwarded,
@@ -1778,7 +1778,13 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(&gateway_at))],
                 cards: gateway_cards,
-                credentials: vec![credential("atomos.vault", &own)],
+                // Beside its passphrase, the image's key the stand-in for
+                // atomos Setup installs its vault with at the first start
+                // (D-20261224-0120).
+                credentials: vec![
+                    credential("atomos.vault", &own),
+                    setup_credential(&gateway_at, &own),
+                ],
                 // Asked on its line what each part of it held, once the
                 // prober asked everything.
                 ports: vec![qemu::asked(&gateway_at)],

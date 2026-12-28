@@ -8,7 +8,9 @@ them; built (roadmap M3.52), the operational findings in doctor and
 monitoring not yet (M3.113) · **Amended by:** the coordinator's brief of
 makeshiftcarriers (C1-07/08, 2026-12-25), read by the block mediumsetup on
 2026-12-26 -- `unbuilt-network-sockets` ended by a build given the settings
-until M8.2; the reading the builder's, for review · **Supersedes in part:**
+until M8.2; the reading the builder's, for review; the coordinator's ruling
+of 2026-12-28 on devicekeypassphrase -- one held entry said alone where its
+facts hold nothing · **Supersedes in part:**
 [0042](0042-the-warnings-catalogue.md)'s two flags, `acknowledgeable` and
 `weakens`, and its rule that only a weakening stops the build; the risk
 analysis's weighing of warnings (M3.30, Q-338's "a warning, or an
@@ -38,6 +40,17 @@ that keeps data no hub pulls" became "a machine".
 > ESP, are read for no network until M8.2 renders the plan from them at
 > the start. The warning's page and text say so; the entry leaves the
 > catalogue with M8.2.
+
+> **Amended 2026-12-28** (the coordinator's ruling on the review of
+> devicekeypassphrase): one held entry is said alone where its facts hold
+> nothing. `unbuilt-tpm-staging` holds the build of a machine its TPM
+> opens, which installed any other way would stop at every start; where a
+> passphrase or the hypervisor opens the vault it is said and holds
+> nothing, as no installer takes that machine either, and 06-setupseals
+> ends both. Such a finding stops no command, the record keeps it as said
+> alone, and an acknowledgement of it is refused as
+> `acknowledged-but-not-raised`: it would answer nothing, and silence the
+> finding unread the day it holds again.
 
 ## Context
 

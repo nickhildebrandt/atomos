@@ -14,7 +14,9 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, reported, tail};
-use super::building::{built, built_answering, on_what_it_needs, started_from, wire};
+use super::building::{
+    built, built_answering, on_what_it_needs, setup_credential, started_from, wire,
+};
 use super::kept::vault_secret;
 use super::prober::the_prober_built;
 use super::projects::with_its_vault;
@@ -206,7 +208,11 @@ pub(crate) fn the_router(
                 card(PRIVATE_CARDS[0], None, wire(at, 0, true)),
                 card(PRIVATE_CARDS[1], None, wire(at, 1, true)),
             ],
-            credentials: std::iter::once(credential("atomos.vault", own))
+            // Beside its passphrase, the image's key the stand-in for atomos
+            // Setup installs its vault with at the first start
+            // (D-20261224-0120).
+            credentials: [credential("atomos.vault", own), setup_credential(at, own)]
+                .into_iter()
                 .chain(failing(failing_where_it_boots))
                 .collect(),
             ports: vec![asked(at)],

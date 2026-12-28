@@ -688,10 +688,11 @@ pub(super) fn keeps_what_testd_links(image: &Path) -> Result<(), Error> {
 /// project's.
 ///
 /// With `setup`, the program standing in for atomos Setup at the first
-/// start, as a machine whose TPM opens its vault needs
-/// ([`TestFitting::setup`]): another test image, kept under a name its
-/// program's digest is part of -- a newer stand-in is another image, as a
-/// newer daemon is.
+/// start and the way the machine's vault opens at boot, as every such
+/// machine needs ([`TestFitting::setup`]): another test image, kept under a
+/// name its program's digest is part of -- a newer stand-in is another
+/// image, as a newer daemon is. The way needs no part in the name: it is
+/// the shipped image's own, whose bytes are.
 ///
 /// With `provisioning`, that program and the day it counts the minimum to,
 /// as a machine that takes updates needs ([`TestFitting::provisioning`]):
@@ -724,7 +725,9 @@ pub(super) fn fitted_for_a_test(
     let directory = root.join(atomos_cache::places::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
-    let program = setup.or(provisioning.map(|(program, _)| program));
+    let program = setup
+        .map(|(program, _)| program)
+        .or(provisioning.map(|(program, _)| program));
     let name = atomos_test_image::kept_as(shipped, testd.fitting().daemon, program);
     // Held while the test image is found or made, as a build holds what it
     // uses: a collection beside the test takes nothing it is about to use.
@@ -2143,7 +2146,10 @@ pub(super) mod tests {
                 root,
                 (&image, shipped),
                 super::Daemon::of(testd, &[]),
-                (Some(setup), None)
+                (
+                    Some((setup, atomos_config::schema::vault::Unlock::Tpm)),
+                    None
+                )
             )
             .expect("kept"),
             b"made with Setup's stand-in"
@@ -2154,7 +2160,10 @@ pub(super) mod tests {
             root,
             (&image, b"#!/bin/sh"),
             super::Daemon::of(testd, &[]),
-            (Some(setup), None),
+            (
+                Some((setup, atomos_config::schema::vault::Unlock::Passphrase)),
+                None,
+            ),
         )
         .expect_err("no UKI");
         assert!(
@@ -2285,7 +2294,13 @@ pub(super) mod tests {
         let making = "making the image a test boots from the one that ships";
         // With the stand-in for atomos Setup or without (decision 0258): a
         // test image of files a test places is the run's own either way.
-        for setup in [None, Some(&b"the stand-in"[..])] {
+        for setup in [
+            None,
+            Some((
+                &b"the stand-in"[..],
+                atomos_config::schema::vault::Unlock::Tpm,
+            )),
+        ] {
             let placing = super::fitted_for_a_test(
                 root,
                 (&image, shipped),

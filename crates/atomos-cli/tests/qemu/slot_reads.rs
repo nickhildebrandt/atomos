@@ -48,8 +48,8 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{beside_its_own, judged_alone, pool_disks, pool_listed, tail};
 use crate::acceptance::building::{
-    Starting, a_virtual_machine, around, atomos_build, enrolled_firmware, flagship_in,
-    flagship_sealed, installer_written, listed_on, output, shipped, signed_as_built,
+    Starting, a_virtual_machine, around, atomos_build, enrolled_firmware, fitted_for_a_test,
+    flagship_in, flagship_sealed, installer_written, listed_on, output,
 };
 use crate::acceptance::login::{BOUNDED_CONFIGURATION, SLEEPS};
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -224,22 +224,15 @@ impl Reference {
             &std::fs::read_to_string(at.join("image.manifest.json")).expect("the record"),
         );
         // The stand-in for atomos Setup, with the program a release lays
-        // beside atomos (decision 0258 as amended 2026-12-23).
-        let setup = self
-            .sealed_at_first_start()
-            .then(|| std::fs::read(shipped("atomos-test-setup")).expect("the stand-in"));
-        let fitted = signed_as_built(
+        // beside atomos (decision 0258 as amended 2026-12-23), as every test
+        // image of the tests asks it ([`fitted_for_a_test`]): on the way its
+        // file opens its vault, and for atomos's NV indices where it takes
+        // updates.
+        let fitted = fitted_for_a_test(
             at,
-            &atomos_test_image::tested(
-                &std::fs::read(output(at, "efi")).expect("the image"),
-                &atomos_test_image::fitting::TestFitting {
-                    setup: setup.as_deref(),
-                    ..atomos_test_image::fitting::TestFitting::alone(
-                        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-                    )
-                },
-            )
-            .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+            &file,
+            &std::fs::read(output(at, "efi")).expect("the image"),
+            &[],
         );
         // Every claim but the operator's tests left out: what the daemon
         // would otherwise ask first and wait on is no part of a boot.
