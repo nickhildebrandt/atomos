@@ -4,7 +4,7 @@
 //! output directory.
 //!
 //! What a recipe runs is a project's own build system over its official
-//! release: `configure`, `make`, `make install DESTDIR=/out`. It builds; it
+//! release: `configure`, `make`, `make install DESTDIR=/destination`. It builds; it
 //! gives nothing away, and owners and modes are data the recipe declares, as
 //! Buildroot's `_PERMISSIONS` tables and Nix's normalised outputs have them.
 //! So the shape is the established one of hermetic builders -- Nix's sandbox,
@@ -13,10 +13,15 @@
 //! ```text
 //!   /          the recipe's root (the toolchain), the builder's own,
 //!              read-only, nothing set-ID honoured
-//!   /build     its sources, writable, gone once the programs are
-//!   /out       empty, writable: what is here afterwards is the result
-//!   /tmp       writable, gone with the build
+//!   /source        its sources, mode 0644 and time 0, writable, gone
+//!                  once the programs are
+//!   /build         empty, writable: a build apart from its sources
+//!   /destination   empty, writable: what is here afterwards is the result
+//!   /tmp           writable, gone with the build; `/tmp/home` the one
+//!                  account's home, empty
 //!   /proc, /dev, /sys   the sandbox's own, as the package path's
+//!   /etc/passwd, /etc/group, and procfs's files that name the kernel
+//!              the machine's ([`super::hermetic::files`]), bound over
 //! ```
 //!
 //! in a user namespace that maps the builder alone ([`super::own`]). Every
@@ -31,11 +36,20 @@
 //! capability a program set is taken off as the result is read, said path
 //! by path, and a file declared set-ID refuses the build -- no file of an
 //! image raises a privilege (decision 0325).
+//!
+//! The writable places are the executor's (`atomos_recipe::plan`), each a
+//! directory of one file system in memory held to the room of the step the
+//! recipe is built for (Q-308, [`super::room`]), so that what `statfs(2)`
+//! says, a block's size and a directory's order never follow the build
+//! machine's disk, and a build that writes more than its room is refused by
+//! the kernel (roadmap M24.72).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use atomos_modulekit::facility::{BUILD_DIRECTORY, Declared, OUTPUT_DIRECTORY, Recipe, Source};
+use atomos_modulekit::facility::{
+    DESTINATION_DIRECTORY, Declared, Recipe, SOURCE_DIRECTORY, Source,
+};
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
 
 use super::{Error, MERGED, OrUnavailable as _, RESULT, tree};
@@ -48,45 +62,76 @@ pub(super) const PLACE: &str = "recipe";
 /// The recipe's root on disk, in [`PLACE`].
 const ROOT: &str = "root";
 
-/// The directories the programs may write, in [`PLACE`], each where it is
-/// bound in their root, and its mode there: the build directory, the output
-/// directory and `/tmp`, which every compiler writes to.
-const WRITABLE: [(&str, &str, u32); 3] = [
-    ("build", BUILD_DIRECTORY, 0o755),
-    ("out", OUTPUT_DIRECTORY, 0o755),
-    ("tmp", "/tmp", 0o1777),
-];
+/// The recipe's sources on disk, in [`PLACE`]: copied into the build
+/// directory, a file system in memory, once it is mounted.
+const SOURCES: &str = "sources";
 
-/// What the sandbox mounts in a recipe's root besides [`WRITABLE`]: made in
-/// it, where missing, before it becomes read-only.
+/// Where the files of the machine a build sees are laid, in [`PLACE`]: a
+/// file system in memory of the programs' process's own, bound from
+/// ([`super::hermetic::lay_files`]).
+pub(super) const MACHINE: &str = "machine";
+
+/// Where the one file system in memory a recipe's places share is mounted,
+/// in [`PLACE`], each place a directory of it bound into the root.
+const WRITTEN: &str = "written";
+
+/// The room of the step the recipe is built for, as the build wrote it
+/// ([`super::room::written`]), in [`PLACE`]: what the first process bounds
+/// that file system by.
+const ROOM: &str = "room";
+
+/// What the sandbox mounts in a recipe's root besides the places a build
+/// writes ([`super::hermetic::PLACES`]): made in it, where missing, before
+/// it becomes read-only.
 pub(super) const MOUNTED: [&str; 3] = ["proc", "sys", "dev"];
+
+/// The files the sandbox binds over the recipe's root's own: the one
+/// account's databases ([`super::hermetic::files`]), made in it, where
+/// missing, before it becomes read-only.
+const BOUND_OVER: [&str; 2] = ["etc/passwd", "etc/group"];
 
 /// Lay `recipe` down in `place`, as the builder: its root, every mode as it
 /// says and every path the builder's own, with the places the sandbox mounts
-/// on made in it; its sources in the build directory, each `0644` under
-/// the builder's umask; the output directory and `/tmp` empty.
+/// on made in it; its sources beside it, each `0644` under the builder's
+/// umask, for the source directory; and the room its places are held to,
+/// `bound`.
 ///
 /// # Errors
 ///
 /// What could not be written, naming it -- and a place to mount on that the
 /// root has as something other than a directory, a link above all, which
 /// would put the mount wherever it led.
-pub(super) fn laid(place: &Path, recipe: &Recipe<'_>) -> Result<(), std::io::Error> {
+pub(super) fn laid(
+    place: &Path,
+    recipe: &Recipe<'_>,
+    bound: atomos_modulekit::room::Room,
+) -> Result<(), std::io::Error> {
     let root = place.join(ROOT);
     let manifest = tree::materialise(recipe.root, &root)?;
     tree::give_modes(&root, &manifest)?;
-    for (directory, inside, mode) in WRITABLE {
-        let path = place.join(directory);
-        std::fs::create_dir(&path)?;
-        if directory == "build" {
-            sources_laid(&path, recipe.sources)?;
-        }
-        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(mode))?;
+    let sources = place.join(SOURCES);
+    std::fs::create_dir(&sources)?;
+    sources_laid(&sources, recipe.sources)?;
+    for (inside, _) in super::hermetic::PLACES {
         mount_point(&root, inside.trim_start_matches('/'))?;
     }
     for inside in MOUNTED {
         mount_point(&root, inside)?;
     }
+    for inside in BOUND_OVER {
+        file_to_mount_on(&root, inside)?;
+    }
+    std::fs::create_dir(place.join(MACHINE))?;
+    std::fs::create_dir(place.join(WRITTEN))?;
+    // The programs' room besides what the sources take of the places.
+    let sized = recipe
+        .sources
+        .iter()
+        .map(|source| source.contents.len() as u64);
+    std::fs::write(
+        place.join(ROOM),
+        super::room::written(super::room::with_sources(bound, sized)),
+    )?;
     std::fs::create_dir(place.join(MERGED))
 }
 
@@ -124,6 +169,32 @@ pub(super) fn one_name(name: &str) -> Result<&str, std::io::Error> {
     Ok(name)
 }
 
+/// A file to bind over at `relative` in `root`, made empty where missing,
+/// in a directory [`mount_point`] makes: refused where it is anything but
+/// a file -- a link above all, which would put the bind wherever it led.
+fn file_to_mount_on(root: &Path, relative: &str) -> Result<(), std::io::Error> {
+    let (directory, name) = relative.rsplit_once('/').unwrap_or(("", relative));
+    let parent = if directory.is_empty() {
+        root.to_path_buf()
+    } else {
+        super::place(root, directory)
+            .map_err(|error| std::io::Error::other(atomos_error::said(&error)))?
+    };
+    let path = parent.join(name);
+    match std::fs::symlink_metadata(&path) {
+        Ok(found) if found.is_file() => Ok(()),
+        Ok(_) => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "the recipe's root has /{relative} as something other than a file, which the \
+                 sandbox binds the one account's database over"
+            ),
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => std::fs::write(&path, b""),
+        Err(error) => Err(error),
+    }
+}
+
 /// A directory to mount on at `relative` in `root`, made where missing:
 /// [`super::place`]'s refusal of a way there that is not a directory, said
 /// as an error of the tree on the way in.
@@ -152,27 +223,36 @@ pub(super) fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
         atomos_syscall::process::umask(atomos_syscall::fs::Mode::from_raw_mode(0o022));
     let place = work.join(PLACE);
     let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;
-    let merged = mount(&place)?;
+    let (merged, own) = mount(&place)?;
     let ran = super::run_the_programs(work, commands);
+    // What the programs wrote of their room, said back whichever way they
+    // ended, as a run's is: their PID namespace is gone, so nothing writes
+    // to it any more.
+    let _ = atomos_syscall::fs::statvfs(place.join(WRITTEN)).map(|counted| {
+        let held = super::room::Held::of(&counted, own);
+        std::fs::write(work.join(super::HELD), held.encode())
+    });
     #[cfg(coverage)]
     super::coverage::copied_out(
         &merged.join("dev"),
         std::env::var_os(super::PROFILE).as_deref(),
     );
-    #[cfg(not(coverage))]
-    let _ = merged;
     ran?;
-    // Read where it is on disk, never through the root the programs had:
-    // every one of them has ended with their namespace, and nothing of
-    // theirs is mounted there.
-    let output = tree::read_output(&place.join("out")).map_err(at)?;
+    // Read in this process's own mounts, never through the root the
+    // programs had: every one of them has ended with their namespace, and
+    // nothing of theirs is mounted there.
+    let output = tree::read_output(&merged.join(DESTINATION_DIRECTORY.trim_start_matches('/')))
+        .map_err(at)?;
     super::hand_back(&result, &output, &[]).map_err(at)
 }
 
 /// The programs' root in `place`: the recipe's root bound read-only, the
-/// writable directories bound into it, and the sandbox's own `/sys` and
-/// `/dev`, as the package path lays them. Answers where it is.
-fn mount(place: &Path) -> Result<PathBuf, Error> {
+/// places a build writes each a directory of one file system in memory
+/// bound into it ([`super::hermetic::PLACES`]) -- the source directory
+/// holding the sources, `/tmp` the empty home --, and the sandbox's own
+/// `/sys` and `/dev`, as the package path lays them. Answers where it is,
+/// and what the sandbox took of the room in laying it.
+fn mount(place: &Path) -> Result<(PathBuf, super::room::Own), Error> {
     use atomos_syscall::mount::{MountFlags, MountPropagationFlags};
 
     // Nothing mounted from here on reaches back out to the build machine's
@@ -188,19 +268,97 @@ fn mount(place: &Path) -> Result<PathBuf, Error> {
         &merged,
         MountFlags::RDONLY | MountFlags::NOSUID | MountFlags::NODEV,
     )?;
-    for (directory, inside, _) in WRITABLE {
+    let written = place.join(WRITTEN);
+    in_memory(&written, room(place)?)?;
+    let at = super::realise::io_at;
+    for (inside, mode) in super::hermetic::PLACES {
+        let directory = written.join(inside.trim_start_matches('/'));
+        std::fs::create_dir(&directory).map_err(at(&directory))?;
+        std::fs::set_permissions(
+            &directory,
+            std::os::unix::fs::PermissionsExt::from_mode(mode),
+        )
+        .map_err(at(&directory))?;
         bound(
-            &place.join(directory),
+            &directory,
             &merged.join(inside.trim_start_matches('/')),
             MountFlags::NOSUID | MountFlags::NODEV,
         )?;
     }
+    let home = merged.join(super::hermetic::HOME.trim_start_matches('/'));
+    std::fs::create_dir(&home).map_err(at(&home))?;
+    std::fs::set_permissions(&home, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .map_err(at(&home))?;
+    sources_copied(
+        &place.join(SOURCES),
+        &merged.join(SOURCE_DIRECTORY.trim_start_matches('/')),
+    )?;
+    // Laid: what the sandbox itself holds of the room, which the programs'
+    // own is counted without.
+    let own = atomos_syscall::fs::statvfs(&written)
+        .map(|counted| super::room::Own::of(&counted))
+        .or_unavailable("the places a build writes could not be counted")?;
     super::system::a_sys_of_its_own(&merged.join("sys"))?;
     let dev = merged.join("dev");
     super::a_dev_of_its_own(&dev)?;
     #[cfg(coverage)]
     super::coverage::mounted_in(&dev)?;
-    Ok(merged)
+    Ok((merged, own))
+}
+
+/// The room the build wrote in `place` ([`laid`]): what the inside bounds
+/// the places' file system by. Text that is no room mounts nothing -- a
+/// tmpfs without its bound is half the machine's memory.
+fn room(place: &Path) -> Result<super::room::Given, Error> {
+    let path = place.join(ROOM);
+    let written = std::fs::read_to_string(&path).map_err(super::realise::io_at(&path))?;
+    super::room::Given::read(&written).map_err(|unhanded| Error::Unavailable {
+        why: atomos_error::said(&unhanded),
+    })
+}
+
+/// A file system in memory at `target`, held to `given`, its root the
+/// sandbox's alone: the same `statfs(2)`, the same order of a directory's
+/// entries and the same kinds of entry on every build machine, whatever
+/// its disk (roadmap M24.72).
+fn in_memory(target: &Path, given: super::room::Given) -> Result<(), Error> {
+    use atomos_syscall::mount::MountFlags;
+    atomos_syscall::mount::mount(
+        "tmpfs",
+        target,
+        "tmpfs",
+        MountFlags::NOSUID | MountFlags::NODEV,
+        given.mounting().as_c_str(),
+    )
+    .or_unavailable(format_args!(
+        "a file system in memory could not be mounted at {}",
+        target.display()
+    ))
+}
+
+/// Each source in `sources` copied into `build`, mode `0644` and its time
+/// the epoch, whatever the builder's umask and clock: what a build reads of
+/// a source's file is its bytes and its name alone.
+fn sources_copied(sources: &Path, build: &Path) -> Result<(), Error> {
+    let at = super::realise::io_at;
+    let mut names: Vec<(std::ffi::OsString, std::path::PathBuf)> = std::fs::read_dir(sources)
+        .map_err(at(sources))?
+        .map(|entry| entry.map(|entry| (entry.file_name(), entry.path())))
+        .collect::<Result<_, _>>()
+        .map_err(at(sources))?;
+    names.sort();
+    for (name, from) in names {
+        let to = build.join(name);
+        std::fs::copy(&from, &to).map_err(at(&to))?;
+        std::fs::set_permissions(&to, std::os::unix::fs::PermissionsExt::from_mode(0o644))
+            .map_err(at(&to))?;
+        std::fs::File::options()
+            .write(true)
+            .open(&to)
+            .and_then(|file| file.set_modified(std::time::UNIX_EPOCH))
+            .map_err(at(&to))?;
+    }
+    Ok(())
 }
 
 /// `source` bound at `target`, then made `flags` there besides what the
@@ -323,12 +481,12 @@ mod tests {
 
     use super::{Error, declared};
 
-    /// A source is laid by one name in the build directory, and a name that
-    /// would lay it elsewhere is refused (requirement M24.6, one build
+    /// A source is laid by one name in the source directory, and a name that
+    /// would lay it elsewhere is refused (requirement M24.6, one source
     /// directory; technique: boundary values of a path's parts; oracle:
     /// `path_resolution(7)`'s `.`, `..` and `/`).
     #[test]
-    fn a_source_is_one_name_in_the_build_directory() {
+    fn a_source_is_one_name_in_the_source_directory() {
         assert_eq!(
             super::one_name("zfs-2.4.5.tar.gz").expect("one name"),
             "zfs-2.4.5.tar.gz"
@@ -535,5 +693,60 @@ mod tests {
             "the recipe declares an owner and mode for /usr/bin/missing, and its programs made \
              nothing there"
         );
+    }
+
+    /// Verifies: REQ-BUILD-721. Technique: partition of what the root has
+    /// where the account's database is bound over -- nothing, a file, a
+    /// directory, a file where its directory is to be, and a name past what
+    /// a path holds -- and a file at the root's top. Oracle: the rule of
+    /// [`super::file_to_mount_on`]: a file made where missing, one there
+    /// kept, anything else refused naming the place, and the kernel's own
+    /// refusal said as it is (`ENAMETOOLONG`).
+    #[test]
+    fn a_file_to_bind_over_is_made_kept_or_refused() {
+        let root = tempfile::tempdir().expect("a directory");
+        let root = root.path();
+        super::file_to_mount_on(root, "etc/passwd").expect("made");
+        assert!(root.join("etc/passwd").is_file());
+        super::file_to_mount_on(root, "etc/passwd").expect("kept");
+        super::file_to_mount_on(root, "top").expect("at the top");
+        assert!(root.join("top").is_file());
+        std::fs::create_dir(root.join("etc/group")).expect("a directory");
+        let refused = super::file_to_mount_on(root, "etc/group").expect_err("a directory");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+        let said = atomos_error::said(&refused);
+        assert!(said.contains("/etc/group"), "{said}");
+        std::fs::write(root.join("file"), b"").expect("a file");
+        let refused = super::file_to_mount_on(root, "file/passwd").expect_err("no directory");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.contains("/file on the way there is not a directory"),
+            "{said}"
+        );
+        let long = "n".repeat(300);
+        let refused = super::file_to_mount_on(root, &long).expect_err("too long");
+        assert_eq!(
+            refused.raw_os_error(),
+            Some(36),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    /// Verifies: REQ-BUILD-723. Technique: partition -- no room written,
+    /// text that is no room, a room. Oracle: the rule of [`super::room`]:
+    /// the places are mounted only with their bound, and what is missing or
+    /// is none is said.
+    #[test]
+    fn the_places_are_mounted_only_with_a_room_written_for_them() {
+        let place = tempfile::tempdir().expect("a directory");
+        let missing = super::room(place.path()).expect_err("none written");
+        assert!(matches!(missing, super::Error::Io { .. }), "{missing:?}");
+        std::fs::write(place.path().join(super::ROOM), "a room").expect("written");
+        let none = super::room(place.path()).expect_err("no room");
+        assert!(matches!(none, super::Error::Unavailable { .. }), "{none:?}");
+        let written = super::super::room::written(atomos_modulekit::room::Room::mebibytes(1, 1));
+        std::fs::write(place.path().join(super::ROOM), written).expect("written");
+        assert!(super::room(place.path()).is_ok());
     }
 }
