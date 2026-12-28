@@ -40,14 +40,6 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         &protocols::desktop_shell::interfaces::INTERFACES,
     ),
     ("text_input", &protocols::text_input::interfaces::INTERFACES),
-    (
-        "input_method",
-        &protocols::input_method::interfaces::INTERFACES,
-    ),
-    (
-        "virtual_keyboard",
-        &protocols::virtual_keyboard::interfaces::INTERFACES,
-    ),
     ("viewporter", &protocols::viewporter::interfaces::INTERFACES),
     (
         "presentation_time",
@@ -231,8 +223,11 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // adds three protocols: single-pixel-buffer (1 interface, 2 messages),
     // alpha-modifier (2, 4) and atomos-motion (2, 4), by the same `grep -c`
     // over their XML. The keys resolved once, `atomos_keys_v1` (M22.488),
-    // add one protocol of 2 interfaces and 5 messages.
-    assert_eq!((sources.len(), interfaces, messages), (27, 85, 406));
+    // add one protocol of 2 interfaces and 5 messages. The input method's
+    // leaving (D-20261227-2016) takes two protocols away: input-method-v2's
+    // 4 interfaces and 23 messages and virtual-keyboard-v1's 2 and 5
+    // (`grep -c` as above).
+    assert_eq!((sources.len(), interfaces, messages), (25, 79, 378));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -290,6 +285,11 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // `atomos_motion_manager_v1.run` names, by the same grep.
     // `atomos_keys_v1` (M22.488) adds 4 side files, with 6 of those fields
     // and 3 of those parameters: its key event's modifiers, consumed
-    // modifiers and handling: 68 fields and 41 parameters in all.
-    assert_eq!((files, typed), (142, 109));
+    // modifiers and handling. The input method's leaving takes 12 side
+    // files away, with 10 of those fields and 5 of those parameters: the 5
+    // arguments of an enumeration's type input-method-v2's events carry (the
+    // content type's hint and purpose, the change's cause, a grabbed key's
+    // state and the keymap's format), a field on each side and a parameter
+    // on the server's: 58 fields and 36 parameters in all.
+    assert_eq!((files, typed), (130, 94));
 }

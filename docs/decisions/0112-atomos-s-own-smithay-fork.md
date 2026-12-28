@@ -155,7 +155,9 @@ The porting record lists them, F-1 to F-10.
      there by its SHA-256. No crate of upstream bindings is a dependency:
      neither `wayland-protocols` nor `wayland-protocols-wlr`. The wlroots
      XML is the one of the signed wlroots release the input method's
-     protocols are pinned from (decision 0222), byte for byte.
+     protocols are pinned from (decision 0222), byte for byte. *(No
+     wlroots release is pinned since 2026-12-28: the input method's
+     protocols left, decision 0222 as amended.)*
      cursor-shape, whose XML names the tablet's tool
      (`zwp_tablet_tool_v2`), is not served yet. *Removed 2026-12-24
      (block layershellout; the owner, 2026-12-23, D-20261223-0251-2,

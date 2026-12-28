@@ -253,7 +253,9 @@ Three questions had to be answered by atomos's rules, not by habit:
   decision 0293's amendment of 2026-12-24 it holds no terminal: the
   console is held by a process of root's, the session's unit bound to it.
 - Not yet: text-input-v3, which needs an input method in the image
-  (served since decision 0222, fcitx5 the input method);
+  (served since decision 0222, fcitx5 the input method; *amended
+  2026-12-28*: no input method, text-input-v3 kept for a field's
+  sensitivity, decision 0222 as amended);
   switching layouts with Super+Space, as there is one; touch screens and
   tablets; the cursor on a hardware plane; resizing and maximising; the
   clipboard (D-10).

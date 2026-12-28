@@ -889,9 +889,8 @@ the `exec` family stay refused -- inside the very function whose `#[expect]` lif
 refusal of `pidfd_spawn` as everywhere else, for the `lint` stage's rule
 of §7a rule 17 holds what a lift names to the rows that grant its file.
 The compositor's `shell::supervisor`, which started the desktop shell's
-components under §15.16 and was to start the input method's front end,
-`/usr/bin/fcitx5`, as well, ended on 2026-12-24 (D-20261222-2030), when
-the desktop shell's components became units of the person's session. It is
+components under §15.16, ended on 2026-12-24 (D-20261222-2030), when the
+desktop shell's components became units of the person's session. It is
 not a way to run a program of the machine's, a shell or another's binary,
 and a second caller is a change to this paragraph and to the check that
 holds it. Which crates may start a
@@ -10300,7 +10299,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | `integrity` | data integrity | every byte checked where it is read: verity, seals, checksums | `property` over every single changed bit, `fault-injection` of corrupted blocks | `invariant` | L1--L4 | the trace |
     | `concurrency` | concurrency | what holds whatever the order of threads; every atomic ordering weaker than `SeqCst` with why, where it is written | a loom model of each critical lock-free protocol with such orderings; varied threads and loads | `invariant` | stage 2; stage 3 | the `flakes` stage (M0.100); review |
     | `endurance` | long-running stability | no growth of memory, descriptors, threads, the journal or disk over the long run | the long run on the virtual clock, at least 36 hours of machine time with faults injected; the slope of each resource judged with its interval | `invariant` | stage 3, on a build VM | Q-266, M0.78, M0.138 |
-    | `localisation` | localisation | every string translated and nothing cut | every window in a language other than English, and in a pseudo-locale that lengthens and mirrors; plural forms held to CLDR's samples | `invariant` | window tests | R15.3, M0.141 |
+    | `localisation` | localisation | every string translated and nothing cut | every window in a language other than English, and in a pseudo-locale that lengthens; plural forms held to CLDR's samples | `invariant` | window tests | R15.3, M0.141 |
     | `reproducibility` | reproducibility | the same image from the same inputs, byte for byte | two builds of the same inputs on the same machine, the second made anew | `reference` (the other build), diffoscope on a difference | stage 3 | §13 |
 
     ISO/IEC 25010:2023's inclusivity has no row: nothing for blind, deaf
@@ -16709,8 +16708,9 @@ and the fifth narrowed to dpkg when apt left:
     `shell::supervisor` is gone, with its restart budget of at most five
     starts in 60 s -- a part's unit starts it again after waits growing to
     5 s, never given up. Its widening for the input method's front end
-    (Q-551) was never built, and ends with it: the front end's route is
-    to be decided anew. **The greeter's interim start ended 2026-12-25**
+    (Q-551) was never built, and ends with it; the input method itself
+    left with the desktop's 25 languages (D-20261227-2016, decision 0222
+    as amended). **The greeter's interim start ended 2026-12-25**
     (block greeterunit; Q-652 answered): the start of the greeter that
     block greetermode left in greeter mode (`shell::greeter`) is gone; the
     greeter is a unit of the system manager, `atomos-greeter.service`,

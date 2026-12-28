@@ -15,12 +15,9 @@
 //! regions of a thousand rectangles each, made the compositor keep about
 //! 20 KiB an object, 1.2 GiB at the bound of the objects, a sandboxed
 //! client's as well (archreview-r49, measured on a build VM) -- within the
-//! person's slice, whose bound on its memory ends the whole session. The
-//! stores a client may make only a few of are left to their own bounds: its
-//! text inputs' surrounding text ([`quota::TEXT_INPUTS`]), its input
-//! method's text, its virtual keyboards' keymaps
-//! ([`quota::VIRTUAL_KEYBOARDS`]), its security contexts' metadata
-//! ([`quota::SECURITY_CONTEXTS_PER_CLIENT`]).
+//! person's slice, whose bound on its memory ends the whole session. A
+//! store a client may make only a few of is left to its own bound: its
+//! security contexts' metadata ([`quota::SECURITY_CONTEXTS_PER_CLIENT`]).
 //!
 //! So every store a client may multiply is kept through one [`Retained`] of
 //! the display, the one the compositor's state hands out

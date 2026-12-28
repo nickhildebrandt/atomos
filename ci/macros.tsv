@@ -79,7 +79,6 @@ crates/atomos-wayland/src/data_control.rs	1	generated: the dispatch delegations 
 crates/atomos-wayland/src/data_device.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for the data device's interfaces
 crates/atomos-wayland/src/fifo.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for fifo's interfaces
 crates/atomos-wayland/src/fractional_scale.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for fractional-scale's interfaces
-crates/atomos-wayland/src/input_method.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for input-method-v2's interfaces
 crates/atomos-wayland/src/linux_dmabuf/mod.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for linux-dmabuf's interfaces and the wl_buffers made of them
 crates/atomos-wayland/src/output.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch! and delegate_global_dispatch! for wl_output
 crates/atomos-wayland/src/presentation.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for presentation-time's interfaces
@@ -95,7 +94,6 @@ crates/atomos-wayland/src/tearing_control.rs	1	generated: the dispatch delegatio
 crates/atomos-wayland/src/text_input.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for text-input-v3
 crates/atomos-wayland/src/toplevel_tag.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for xdg-toplevel-tag's interface
 crates/atomos-wayland/src/viewporter.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for viewporter's interfaces
-crates/atomos-wayland/src/virtual_keyboard.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for virtual-keyboard-v1
 crates/atomos-wayland/src/xdg/mod.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for xdg-shell
 crates/atomos-wayland/src/alpha_modifier.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for alpha-modifier's interfaces
 crates/atomos-wayland/src/motion.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for atomos_motion_v1
