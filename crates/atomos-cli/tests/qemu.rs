@@ -227,6 +227,10 @@ mod from_outside;
 // to atomos's sandbox and to no code a person brings into it (REQ-SEC-11).
 #[path = "qemu/ubuntu.rs"]
 mod ubuntu;
+// SSSD's NSS responder as Debian 13 ships it, recorded for atomos's reader
+// of its protocol (roadmap M15.115, CONTRIBUTING §7 rule 18).
+#[path = "qemu/sssd.rs"]
+mod sssd;
 
 use std::path::Path;
 

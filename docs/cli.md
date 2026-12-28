@@ -1878,7 +1878,11 @@ and Ubuntu's `uidmap`, Fedora's `shadow-utils` -- and a range of at least
 65,536 subordinate ids for the person building in `/etc/subuid` and
 `/etc/subgid`, which Debian's and Fedora's `useradd` give every account it
 makes; one made before can be given one with `usermod --add-subuids
-100000-165535 --add-subgids 100000-165535 <user>`. That is what the
+100000-165535 --add-subgids 100000-165535 <user>`, and an account from a
+directory gets its range through the source `/etc/nsswitch.conf` names for
+`subid:` -- FreeIPA's through SSSD, `subid: sss` -- or a line above the
+directory's highest `uidNumber` (the manual's *Give accounts their
+subordinate ids*). That is what the
 [sandbox](build/sandbox.md) runs in. Where `no_new_privs` is set -- an
 agent's session, a container run with `no-new-privileges` -- `newuidmap`
 cannot map the range: a build there runs every step from the cache, and one
@@ -1983,7 +1987,7 @@ stand in the way, with the setting that does it:
 | --- | --- | --- |
 | `kernel.unprivileged_userns_clone = 0`, `user.max_user_namespaces = 0` | hardened kernels, some distributions' defaults | the setting, which is a `sysctl` |
 | AppArmor's restriction | Ubuntu 23.10 on (24.04 LTS on) | the profile above |
-| no `newuidmap`, or no range in `/etc/subuid` | minimal installs, accounts made before the distribution gave ranges | the package to install, or the `usermod` line above; a package step only |
+| no `newuidmap`, or no range from the `subid:` source | minimal installs, accounts made before the distribution gave ranges, accounts from a directory | the package to install, or both ways to a range above; a package step only |
 | `no_new_privs` | agents' sessions, containers run with `no-new-privileges` | the setting, and that cached steps still build |
 | Linux older than 6.6 | Debian 12, Ubuntu 22.04, RHEL 9 | the release, and the version the sandbox needs |
 | memory and swap together less than the largest room a step may write | small machines, machines without swap | the room, why it is that large, and the memory and swap there are |
@@ -1997,7 +2001,7 @@ so), an AppArmor profile atomos runs under that does not allow `userns`, and
 where no security module explains it, a seccomp filter -- a systemd unit's
 `SystemCallFilter=`. `newuidmap`'s verdict on the range is the one that
 counts: where it refuses one (`/etc/subuid` naming another user's, or none),
-what the files list is said beside it.
+what atomos read of the source -- the files, or SSSD -- is said beside it.
 Tested on Debian 13 (Linux 6.12) by every release run. Until the
 `distros` stage was paused for 1.0 (2026-12-13), also on Ubuntu 24.04 with
 the restriction on (6.8, with the profile; refused with the way out without

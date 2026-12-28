@@ -2781,3 +2781,11 @@ path = "targets/read_oscal_catalogue.rs"
 [[bin]]
 name = "pin_grundschutz_catalogue"
 path = "targets/pin_grundschutz_catalogue.rs"
+
+[[bin]]
+name = "read_subordinate_ids"
+path = "targets/read_subordinate_ids.rs"
+
+[[bin]]
+name = "read_sssd_reply"
+path = "targets/read_sssd_reply.rs"

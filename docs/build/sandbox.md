@@ -167,8 +167,19 @@ and which the check at each run counts.
 
 The programs run in a user namespace that maps **a range of ids**: 0 is the
 person building, and 1 to 65535 are the first 65,535 of the subordinate ids
-`/etc/subuid` and `/etc/subgid` give them -- by name or by number, the first
-range long enough (decision 0055, §15's exception 4). A package gives files
+given them by the one source `/etc/nsswitch.conf` names for `subid:` --
+`/etc/subuid` and `/etc/subgid`, by name or by number, where it names none
+or `files`; SSSD, which serves a directory's accounts and FreeIPA's ranges,
+where it names `sss` -- the first range `newuidmap` maps 65,535 ids from
+(decision 0055, §15's exception 4). atomos reads the files and asks SSSD as
+shadow's `newuidmap` and SSSD's `libsubid_sss.so` do (`atomos_accounts::subid`
+and `atomos_accounts::sssd`, roadmap M15.115), with no command and no
+library of theirs. A range that holds root's id 0 or the person's own id,
+which is root inside, is passed over. Where SSSD gives no such range or does
+not answer, or `subid:` names a library atomos does not ask, the files are
+read, as the programs read them where that library is not installed; where
+no source gives a range, the conventional one from 100,000 is asked for, and
+a refusal says what was read and both ways to a range (the manual's *Give accounts their subordinate ids*). A package gives files
 to `man`, `postgres`, `_apt`, and a maintainer script that becomes one of
 them is that id: dpkg and the scripts meet real ids, and the kernel answers
 for them -- every `chown`, `stat`, `setuid`, `SO_PEERCRED` and file
