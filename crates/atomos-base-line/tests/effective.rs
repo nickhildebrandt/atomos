@@ -675,6 +675,120 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     assert_eq!(host, Vec::<&str>::new());
 }
 
+/// Requirement: Mesa's build took every switch its recipe asks -- the
+/// drivers of the hardware atomos supports for Wayland alone
+/// (D-20261223-0556, D-20261227-1051, Q-301), no LLVM and no software rasteriser
+/// (D-20261226-1715-2), the internal shaders by the mesa-clc recipe's tools
+/// -- and no option of the build is the build host's: an option left `auto`
+/// is a meson feature, which `-Dauto_features=disabled` disables, or one of
+/// three that Mesa decides from its other options alone; every run-check of
+/// its configuration ran its program (brief mesarecipe). Technique:
+/// integration over the records a `meson setup` with the plan's switches
+/// and variables wrote under the release configuration (measurement 0449:
+/// `--buildtype=release`, the common flags without an `-O`), Mesa 26.3.3 on
+/// a build VM (atomos-build3, 2026-12-28, the official Clang 23.1.8,
+/// meson 1.7.0, a Debian 13 build root with the inputs installed into it,
+/// Debian's zlib, zstd and expat standing in for the line's recipes);
+/// decision table -- NDEBUG is in effect exactly when `b_ndebug` is `true`,
+/// or `if-release` under the release build type; error guessing -- the
+/// record of a build that took LLVM, and one whose build type fell back to
+/// `plain`, where Mesa's assertions stay in. Oracle: the upstream records
+/// themselves; `meson.build:599` (`egl-native-platform`, read only for a
+/// platform meson cannot detect), `:1032-1033` (`precomp-compiler`, `auto`
+/// is not `enabled`) and `src/compiler/clc/meson.build:13-14`
+/// (`mesa-clc-bundle-headers`, read only where Mesa builds its own clc).
+#[test]
+fn mesa_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
+    let build = line_build("mesa");
+    let text = record("mesa/intro-buildoptions.json");
+    let effective = line_held(&build, &text).expect("taken as asked");
+    for (option, value) in [
+        ("auto_features", "disabled"),
+        ("platforms", "wayland"),
+        ("gallium-drivers", "iris,radeonsi,virgl"),
+        ("vulkan-drivers", "intel,amd"),
+        ("llvm", "disabled"),
+        ("mesa-clc", "system"),
+        ("video-codecs", "av1dec,av1enc,vp9dec,jpegdec"),
+        ("intel-elk", "true"),
+        ("xmlconfig", "auto"),
+    ] {
+        assert_eq!(
+            effective.entries.get(option).map(String::as_str),
+            Some(value),
+            "{option}"
+        );
+    }
+    let options: Vec<atomos_json::Value> = atomos_json::from_str(&text).expect("the record");
+    let feature = atomos_json::json!(["enabled", "disabled", "auto"]);
+    let left: Vec<&str> = options
+        .iter()
+        .filter(|option| option["value"] == "auto")
+        .filter(|option| option["choices"] != feature)
+        .filter_map(|option| option["name"].as_str())
+        .collect();
+    assert_eq!(
+        left,
+        [
+            "egl-native-platform",
+            "mesa-clc-bundle-headers",
+            "precomp-compiler"
+        ]
+    );
+    // Built in its project's release configuration, and so without
+    // assertions: NDEBUG is in effect by Mesa's own rule.
+    assert_eq!(
+        effective.entries.get("buildtype").map(String::as_str),
+        Some("release")
+    );
+    assert_eq!(asserting(&options), Some(false), "NDEBUG under release");
+    // A build that took LLVM is refused.
+    let with_llvm = text.replacen(
+        "\"name\": \"llvm\",\n    \"value\": \"disabled\"",
+        "\"name\": \"llvm\",\n    \"value\": \"enabled\"",
+        1,
+    );
+    assert_ne!(with_llvm, text, "the record names llvm as meson writes it");
+    assert_eq!(
+        differences(line_held(&build, &with_llvm)),
+        ["-Dllvm=disabled: requested disabled, effective enabled"]
+    );
+    // One built as the former plan did, `plain`, is refused, and would
+    // have kept its assertions.
+    let plain = text.replacen(
+        "\"name\": \"buildtype\",\n    \"value\": \"release\"",
+        "\"name\": \"buildtype\",\n    \"value\": \"plain\"",
+        1,
+    );
+    assert_ne!(
+        plain, text,
+        "the record names the buildtype as meson writes it"
+    );
+    assert_eq!(
+        differences(line_held(&build, &plain)),
+        ["--buildtype=release: requested release, effective plain"]
+    );
+    let plain: Vec<atomos_json::Value> = atomos_json::from_str(&plain).expect("the record");
+    assert_eq!(asserting(&plain), Some(true), "assertions under plain");
+    ran(Log::Meson, &record("mesa/meson-log.txt")).expect("every run-check ran");
+}
+
+/// Whether a Mesa build of these options keeps its assertions: not where
+/// NDEBUG is in effect -- `b_ndebug` `true`, or `if-release` under the
+/// `release` buildtype (Mesa's `with_mesa_ndebug`,
+/// `meson.build:61-62@mesa-26.3.3`, which adds `-DNDEBUG`, `:82-83`, as
+/// meson's own `b_ndebug` does). None where the record lacks either option.
+fn asserting(options: &[atomos_json::Value]) -> Option<bool> {
+    let value = |name: &str| {
+        options
+            .iter()
+            .find(|option| option["name"] == name)
+            .and_then(|option| option["value"].as_str())
+    };
+    let (ndebug, buildtype) = (value("b_ndebug")?, value("buildtype")?);
+    Some(!(ndebug == "true" || (buildtype == "release" && ndebug == "if-release")))
+}
+
 /// Requirement: under `-Dauto_features=disabled`, which every meson plan
 /// sets and holds, no `auto` feature is decided by the build host: a
 /// feature no switch names stays `auto` in the record, and the build

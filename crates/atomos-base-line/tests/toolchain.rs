@@ -798,17 +798,6 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
         "    because: \" \"\n",
     ));
     assert_eq!(unreasoned, Unplanned::Unreasoned { pass: 1 });
-    // A switch no build spells is refused as the file is read.
-    let switched = atomos_yaml::read::<Toolchain>(&changed(
-        "      - with: sysroot\n",
-        "      - variable: sys-root\n",
-    ))
-    .expect_err("a variable's name is a letter or _");
-    assert!(
-        atomos_error::said(&switched).contains("a variable's name is a letter or _"),
-        "{}",
-        atomos_error::said(&switched)
-    );
     // One its recipe's build cannot hold is refused with its pass.
     let symbol = refused(changed(
         "      - with: sysroot\n        value: /sysroot\n",
@@ -856,6 +845,29 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
     assert_eq!(
         [Place::Tools, Place::Sysroot, Place::Destination].map(Place::word),
         ["tools", "sysroot", "destination"]
+    );
+}
+
+/// Requirement: a variable its pass's build cannot take -- a `-` in a name
+/// configure reads, which only `CMake`'s names hold -- is refused with its
+/// pass (brief gnupart, item 2). Technique: breaker. Oracle: the refusal
+/// named, with the pass's place in the order.
+#[test]
+fn a_variable_its_pass_s_build_cannot_take_is_refused_with_its_pass() {
+    let switched = read_toolchain(&changed(
+        "      - with: sysroot\n",
+        "      - variable: sys-root\n",
+    ))
+    .passes(&every_recipe())
+    .expect_err("a configure variable with a `-`");
+    assert!(
+        matches!(&switched, Unplanned::Switch { pass: 2, .. }),
+        "{switched:?}"
+    );
+    assert!(
+        atomos_error::said(&switched).contains("a configure variable's name is a letter or _"),
+        "{}",
+        atomos_error::said(&switched)
     );
 }
 
