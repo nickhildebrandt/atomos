@@ -99,7 +99,7 @@ const MARKED: &str = "workflow-";
 /// ([`Timeout::Boot`]), well within the login's own bound
 /// ([`Timeout::Scenario`]), so that a case that hangs is ended by systemd
 /// and said as failed, rather than the login giving up on it. The cases
-/// took seconds each on a build machine's guest.
+/// took seconds each on a build host's guest.
 fn case_bound() -> Duration {
     Timeout::Boot.duration()
 }

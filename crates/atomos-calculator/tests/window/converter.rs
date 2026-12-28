@@ -230,7 +230,7 @@ pub(crate) fn categories_and_units() {
 
 /// A catalogue, in the language of the tests, that names seven categories
 /// so that the one order of names and a collation of code points -- GLib's
-/// in the build machines' C locale -- put them apart.
+/// in the build hosts' C locale -- put them apart.
 const ORDERED_NAMES: &str = concat!(
     "msgid \"\"\nmsgstr \"\"\n",
     "\"Content-Type: text/plain; charset=UTF-8\\n\"\n",

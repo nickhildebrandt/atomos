@@ -12,7 +12,7 @@
 //! through its `PulseAudio` server: the converter is set, and a client that
 //! reads afresh reads the volume unchanged; measured 2026-12-25: the node's
 //! own `pw-cli set-param` of its `Props` leaves `pw-dump` reading 1.0 too,
-//! every node suspended and nothing linked), and the build machines carry
+//! every node suspended and nothing linked), and the build hosts carry
 //! no WirePlumber, nor are they given one for it (the coordinator,
 //! 2026-12-25); a default chosen is the configured one, which WirePlumber
 //! makes the default. Here each change is held to what the shell writes

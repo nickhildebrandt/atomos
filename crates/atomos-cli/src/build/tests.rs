@@ -1439,7 +1439,7 @@ fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_
             // The first, untagged, by DHCP: its client listens there, so
             // the program runs on the bond (D-20261230-2010-6), and every
             // VLAN tagged on that port is entered in its table. The others
-            // at a fixed address each: a machine learns its address by DHCP
+            // at a static address each: a machine learns its address by DHCP
             // on forty-four networks at most (`LEARNT_AT_MOST`), each
             // lease's rules of their own.
             if number == 1 {

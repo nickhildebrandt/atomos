@@ -1,7 +1,7 @@
 # 0459 -- A stage under six builds at once: what it spent, and the cache's renames
 
 **Date:** 2026-12-27
-**Question:** Six desktop builds at once on one build machine ended the
+**Question:** Six desktop builds at once on one build host ended the
 stage "Remove package tooling" -- a third of a second of work in memory
 -- at its limit of 30 seconds on the clock (foldtrainu, 2026-12-27:
 build8, six `desktop_session` tests). Samples of that run found the
@@ -77,7 +77,7 @@ foldtrainu saw, not by this.
   buffer's lock: the candidate's threads were seen in `xfs_buf_lock`
   15 668 times against the base's 1 644 in `do_renameat2`, and its pack
   stage's median rose from 34.4 s to 54.4 s, one build at a time on a
-  build machine whose other lanes ran 61 to 64 threads (the bench's
+  build host whose other lanes ran 61 to 64 threads (the bench's
   verdict "same": clock x1.20, processor time x0.96).
 
 ## Input and hardware
@@ -91,7 +91,7 @@ foldtrainu saw, not by this.
   lane's tree on it. Each built as the QEMU tier builds it (`cargo build
   --release --workspace --bins`, then `release_lay` of
   `ci/release-flags.sh`: manual, desktop, crates).
-- **Hardware:** build machines of the lanes' pool, each an AMD EPYC
+- **Hardware:** build hosts of the lanes' pool, each an AMD EPYC
   9V45 of 64 processors, 251 GiB of memory, `/srv/work` an XFS file
   system on a RAID 0 of four NVMe disks; Debian 13, Linux
   6.12.122+deb13-cloud-amd64, Rust 1.101. None was quiet: one build at a

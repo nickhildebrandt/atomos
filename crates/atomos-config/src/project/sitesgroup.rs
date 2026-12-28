@@ -125,7 +125,7 @@ pub struct Seated {
     pub site: String,
     /// Its seat.
     pub seat: Seat,
-    /// Its fixed addresses, one for each of its networks the internet does
+    /// Its static addresses, one for each of its networks the internet does
     /// not reach it on: each a path the other sites reach it by.
     pub addresses: Vec<std::net::IpAddr>,
 }
@@ -491,7 +491,7 @@ fn seated_as(
                     "a machine of the site with a pool and a static address for each seat",
                 ),
                 format!("the site {}: {}", lost.site, lost.why),
-                "give the machine a pool to keep the seat's state in, and a fixed address on a \
+                "give the machine a pool to keep the seat's state in, and a static address on a \
                  network the other sites reach it by: the group keeps a seat's state on its \
                  machine's own pool, and names its members by static addresses from the signed \
                  version alone",

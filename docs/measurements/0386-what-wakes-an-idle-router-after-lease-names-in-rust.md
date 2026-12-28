@@ -30,14 +30,14 @@ The router of `crates/atomos-cli/data/machines/behind` in the long run of
 as 0166 ran it.
 
 - **Before:** develop `cdf07dda3a` itself, archived by `git archive` into a
-  directory of its own on the build machine, with a target directory of its
+  directory of its own on the build host, with a target directory of its
   own.
 - **After:** the block leasenames on that base, as staged on 2026-12-25 in
   its first round of review.
 
 ## Hardware
 
-Azure `Standard_D64alds_v7` build machines (AMD EPYC 9V45, Debian 13, QEMU
+Azure `Standard_D64alds_v7` build hosts (AMD EPYC 9V45, Debian 13, QEMU
 10.0), as 0166 used:
 
 - before on atomos-build7;

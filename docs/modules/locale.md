@@ -155,7 +155,7 @@ not.
 **The program that reads it** ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 `the_c_library_compiles_and_reads_the_locale_the_files_name` compiles what
 `/etc/locale.gen` lists with the C library's own `localedef`, from the build
-machine's locale sources, and asks `locale` under the `LANG` that
+host's locale sources, and asks `locale` under the `LANG` that
 `/etc/locale.conf` sets for the currency: `€` for `de_DE.UTF-8`, `R$` for
 `pt_BR.UTF-8`. The `mechanism` stage runs it.
 
@@ -163,7 +163,7 @@ machine's locale sources, and asks `locale` under the `LANG` that
 
 **A modifier goes last.** glibc spells a locale with a modifier
 `sr_RS.UTF-8@latin`; in the other order it names a locale nobody has, and
-everything quietly falls back to C — the build machine's own glibc did exactly
+everything quietly falls back to C — the build host's own glibc did exactly
 that when it was tried. The check step refuses that order and spells the right
 one:
 

@@ -467,7 +467,7 @@ commands (0299) are estimated in their own record.
    setting the description reads and the sandbox does not show fails
    `every_setting_the_description_reads_is_one_the_sandbox_shows` (M24.72).
    Until the four distributions' machines of M24.72's waits run it, both
-   sandboxes stand on one build machine: none lets a test set its
+   sandboxes stand on one build host: none lets a test set its
    kernel's. It compares what a build can see of a host, not two builds
    of a release. Every other comparing build stays on one machine.
 8. **Every version is signed autonomously.** **(owner, 02:29; 2026-12-24
