@@ -42,7 +42,7 @@ use std::collections::BTreeMap;
 use atomos_cargo::resolved::{self, NONE};
 
 use crate::manifests;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-CRYPTO-3";
@@ -219,6 +219,7 @@ pub(crate) const FUZZING: Rule = Rule {
     // member's manifest.
     reach: Reach::Tree,
     places: &["crates/"],
+    reads: Reads::Text,
     check: held,
     breakers: &[
         Case {

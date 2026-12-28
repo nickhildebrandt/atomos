@@ -24,7 +24,7 @@
 use atomos_cargo::configuration::{COMPRESSED_DEBUG_SECTIONS, Processor, read};
 
 use crate::manifests::{ROOT, finding, headers, toml_of};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-PROFILE-1";
@@ -203,6 +203,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[ROOT, FUZZ, CONFIGURATION],
+    reads: Reads::Text,
     check: profile,
     breakers: &[
         Case {

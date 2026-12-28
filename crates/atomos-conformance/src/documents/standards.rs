@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::missing;
 use crate::markdown::cells;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The levels a rule may have: BCP 14's, and `withdrawn`, in the order of
 /// their bytes, as a finding names them.
@@ -84,6 +84,7 @@ pub(crate) const API: Rule = Rule {
     set: Set::Docs,
     reach: Reach::Tree,
     places: &["docs/api/standard.md"],
+    reads: Reads::Text,
     check: |tree| check(tree, API_STANDARD, API_ID),
     breakers: &[
         Case {
@@ -195,6 +196,7 @@ pub(crate) const DATABASE: Rule = Rule {
         "docs/database/design.md",
         "docs/database/review.md",
     ],
+    reads: Reads::Text,
     check: |tree| check(tree, DATABASE_STANDARDS, DATABASE_ID),
     breakers: &[
         Case {

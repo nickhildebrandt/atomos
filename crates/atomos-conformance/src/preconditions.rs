@@ -51,7 +51,7 @@ use atomos_tsv::list;
 use syn::visit::Visit;
 
 use crate::syntax::{self, place, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's stable id (decision 0279, in flight), which CONTRIBUTING writes beside
 /// §3's sentence.
@@ -571,6 +571,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Unsafe,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {
