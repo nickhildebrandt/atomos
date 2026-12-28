@@ -59,10 +59,6 @@ pub const LONGEST_INTERVAL: u64 = 86_400;
 /// The error a caller over the service's bounds is answered with.
 pub const TOO_MANY: &str = atomos_namespace::reverse_domain!("Location", "TooMany");
 
-/// The error a session is answered with where nothing can ever measure
-/// where the machine is: the project chose no lookup service.
-pub const NO_SOURCE: &str = atomos_namespace::reverse_domain!("Location", "NoSource");
-
 /// One application's session, as `Watch` asks for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Watch {
@@ -420,7 +416,6 @@ mod tests {
             "method Watch(",
             "method Uses()",
             "error TooMany ()",
-            "error NoSource ()",
             "type Fix (",
         ] {
             assert!(DESCRIPTION.contains(member), "{member}");
@@ -448,6 +443,5 @@ mod tests {
             "/run/atomos-location/de.ts13.atomos.Location"
         );
         assert_eq!(super::TOO_MANY, "de.ts13.atomos.Location.TooMany");
-        assert_eq!(super::NO_SOURCE, "de.ts13.atomos.Location.NoSource");
     }
 }

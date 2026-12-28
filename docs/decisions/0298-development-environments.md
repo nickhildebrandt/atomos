@@ -374,7 +374,9 @@ is the subject `environment:<name>` of that person, read by `atomos-peer`
 from the unit -- the subtree, because Chromium's and WebKit's sandboxed
 children and containers live beneath it -- and asked before
 `program:<path>`, which cannot tell an environment's `/usr/bin/x` from the
-host's (`REQ-ENV-23`; the kind comes with `atomos-peer`'s reading of the
+host's (*amended 2026-12-28*, decision 0274's amendment of that day: before
+`terminal:<tab>`, which took `program:<path>`'s place; a command in a tab
+inside an environment is the environment's) (`REQ-ENV-23`; the kind comes with `atomos-peer`'s reading of the
 unit in the block envrunner, M3.202, on any image). Every mediator of the
 permission model takes it through the permission service unchanged
 (`REQ-ENV-24`; the block envidentity, M22.248, the desktop part's). The
