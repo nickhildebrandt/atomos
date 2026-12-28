@@ -34,8 +34,9 @@ and trimmed rustix.
    of what the kernel has, the intended state, the reconciler and the
    service -- and depends on the plan, `atomos-journal` and
    `atomos-version`.
-2. **The messages are `netlink-packet-route` 0.34's, with
-   `netlink-packet-core` 0.9** (MIT; `forbid(unsafe_code)`-clean callers,
+2. **The messages are `atomos-netlink`'s own** (amended in place
+   2026-12-30: the amendment of 2026-12-28 below). Before, they were
+   `netlink-packet-route` 0.34's, with `netlink-packet-core` 0.9 (MIT; `forbid(unsafe_code)`-clean callers,
    no `unsafe` of theirs on our path; of their own dependencies `bitflags`,
    `libc` and `log` are in the lock already, and `zerocopy` with
    `zerocopy-derive` comes back with them, after the trim of 2026-12-20 took
@@ -117,3 +118,17 @@ and trimmed rustix.
 - `netlink-packet-generic` (WireGuard's, ethtool's and nl80211's families),
   qdisc and the nf_tables read of O3 come with the rows that need them
   (M21.6 on); each is a decision of its own if it adds a crate.
+
+## Amendment (2026-12-28): the libraries left
+
+The owner's decision of 2026-12-27 (D-20261227-1953) took `netlink-packet-core`
+and `netlink-packet-sock-diag` out of atomos, and `netlink-packet-route` with
+them (D-20261226-2153): netlink's header and the route family's messages are
+`atomos-netlink`'s own since roadmap M3.332 (ownnetlink), as decision 0312's
+amendment of the same day says. What this record says of those crates is
+history.
+
+The owner had kept both crates without a last day on 2026-12-29 (Q-725,
+D-20261229-1348-7) while `atomos-netlink` still read through them. With its
+own messages laid (the coordinator, 2026-12-30), they left both locks, and
+their rows of `ci/dependencies.tsv` with them: the grant is spent.

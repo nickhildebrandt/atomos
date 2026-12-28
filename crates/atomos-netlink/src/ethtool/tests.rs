@@ -512,7 +512,7 @@ fn an_announcement_of_a_kind_not_read_is_passed_over() {
             .expect("written")
             .to(0x14);
         crate::Requests::default()
-            .framed(message, 0)
+            .framed(&message, 0)
             .bytes()
             .to_vec()
     };
@@ -570,7 +570,7 @@ fn an_announcement_of_a_kind_not_read_is_passed_over() {
 fn the_fuzzers_seeds_are_read() {
     let read = |name: &str| {
         let request = features_of(Device::Index(2)).expect("written").to(0x14);
-        let mut answer = crate::Requests::default().framed(request, 0).answer();
+        let mut answer = crate::Requests::default().framed(&request, 0).answer();
         let mut said = Vec::new();
         let heard = answer.read(
             &crate::seed("read_ethtool_message", name),
