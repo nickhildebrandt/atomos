@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The machine watching its own hardware (V5): `smartd` over the disks that
-//! answer SMART, on real hardware, read alone (roadmap M7.92), and the
-//! temperatures, the fans and the memory controllers' error counters
-//! watched by `atomos-node-health`.
+//! answer SMART, on real hardware, each of the disks atomos holds whole given
+//! its self-tests (roadmap M7.92), and the temperatures, the fans and the
+//! memory controllers' error counters watched by `atomos-node-health`.
 
 mod common;
 
@@ -83,6 +83,60 @@ fn no_machine_s_smartd_tests_or_sets_a_disk() {
     }
 }
 
+// Requirement: each of the disks atomos holds whole is given a short self-test
+// every Sunday at three and an extended one on the fifteenth at four, by
+// atomos-disk-self-test under least privilege, on real hardware alone
+// (roadmap M7.92). Technique: example, both kinds. Oracle: the units, as
+// systemd.unit(5), systemd.exec(5) and systemd.timer(5) read them.
+#[test]
+fn the_held_disks_are_given_their_self_tests_by_a_program_granted_what_a_command_takes() {
+    let image = build("", &Nothing);
+    for (kind, calendar) in [
+        ("short", "OnCalendar=Sun *-*-* 03:00:00\n"),
+        ("extended", "OnCalendar=*-*-15 04:00:00\n"),
+    ] {
+        let service = text(
+            &image,
+            &format!("/etc/systemd/system/atomos-disk-self-test-{kind}.service"),
+        );
+        for line in [
+            "Type=oneshot\n",
+            "ConditionVirtualization=no\n",
+            &format!("ExecStart=/usr/lib/atomos/atomos-disk-self-test {kind}\n"),
+            "CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_RAWIO\n",
+            "DeviceAllow=block-sd r\n",
+            "DeviceAllow=block-blkext r\n",
+            "DeviceAllow=block-virtblk r\n",
+            "DeviceAllow=block-mmc r\n",
+            "PrivateNetwork=yes\n",
+        ] {
+            assert!(service.contains(line), "{line:?} in:\n{service}");
+        }
+        assert!(!service.contains("/bin/sh"), "{service}");
+        // Both due at once, the extended test starts first; the short one
+        // finds it running and leaves it.
+        assert_eq!(
+            service.contains("After=atomos-disk-self-test-extended.service\n"),
+            kind == "short",
+            "{service}"
+        );
+        let timer = text(
+            &image,
+            &format!("/etc/systemd/system/atomos-disk-self-test-{kind}.timer"),
+        );
+        assert!(timer.contains(calendar), "{calendar:?} in:\n{timer}");
+        assert!(timer.contains("Persistent=yes\n"), "{timer}");
+        assert!(
+            image
+                .entry(&format!(
+                    "/etc/systemd/system/timers.target.wants/atomos-disk-self-test-{kind}.timer"
+                ))
+                .is_some(),
+            "enabled"
+        );
+    }
+}
+
 #[test]
 fn a_panic_s_record_goes_into_the_journal_and_out_of_the_firmware_s_store() {
     // Decision 0250: systemd-pstore writes each record into the journal and
@@ -139,4 +193,56 @@ fn the_hardware_is_watched_by_one_program_granted_nothing() {
             .entry("/etc/systemd/system/multi-user.target.wants/atomos-node-health.service")
             .is_some()
     );
+}
+
+// Requirement: the self-tests' units under their exposure ceiling, the one
+// the running machine is held to
+// (`hardening:confined/atomos-disk-self-test-<kind>.service`). Technique:
+// example, both kinds. Oracle: `systemd-analyze security --offline`.
+#[test]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
+fn systemd_analyze_scores_the_self_tests_under_their_ceiling() {
+    use atomos_config::expectations::DISK_SELF_TEST_EXPOSURE;
+    let image = build("", &Nothing);
+    for kind in atomos_config::expectations::SELF_TESTS {
+        let unit = atomos_config::expectations::self_test_unit(kind);
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-disk-self-test-unit-{kind}-"))
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let units = root.join("etc/systemd/system");
+        std::fs::create_dir_all(&units).expect("made");
+        std::fs::write(
+            units.join(&unit),
+            text(&image, &format!("/etc/systemd/system/{unit}")),
+        )
+        .expect("the unit");
+        let program = root.join(&atomos_programs::DISK_SELF_TEST.path[1..]);
+        std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
+        std::fs::write(&program, b"").expect("the program");
+        let out = atomos_testkit::run::pinned("systemd-analyze")
+            .arg("security")
+            .arg("--offline=true")
+            .arg(format!("--root={}", root.display()))
+            .arg(format!("--threshold={DISK_SELF_TEST_EXPOSURE}"))
+            .arg(&unit)
+            .env("LANG", "C")
+            .output()
+            .expect("systemd-analyze runs");
+        let said = String::from_utf8_lossy(&out.stdout);
+        let score = said
+            .lines()
+            .find(|line| line.contains("Overall exposure level"))
+            .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
+        eprintln!("{unit}: {score}");
+        assert!(
+            out.status.success(),
+            "{unit}: over {DISK_SELF_TEST_EXPOSURE}: {score}"
+        );
+    }
 }

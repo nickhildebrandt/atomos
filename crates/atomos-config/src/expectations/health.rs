@@ -11,8 +11,9 @@
 //! M7.16, Q-294) -- the claims ask the watch, never a copy of its logic,
 //! and read its verdict in the runtime catalogue's words, which the watch
 //! tells systemd it in; and systemd keeps the hardware watchdog, where
-//! there is one, which resets a hung machine. And `smartd` changes no disk
-//! (roadmap M7.92).
+//! there is one, which resets a hung machine. And `smartd` changes no disk,
+//! and the disks atomos holds whole are given their self-tests on their
+//! schedule (roadmap M7.92).
 
 use atomos_catalogue::runtime::health::{MEMORY_NOUGHT, SENSORS_WITHIN};
 
@@ -46,6 +47,16 @@ const SMARTD_CONF_KEPT: &str = "/run/atomos-smartd.conf.kept";
 /// settings: what the breaker puts back.
 const SMARTD_TESTED_EVERY_DISK: &str =
     "DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)";
+
+/// The self-tests of the disks atomos holds whole, each kind its timer's
+/// (roadmap M7.92): `atomos-disk-self-test-<kind>.timer`.
+pub const SELF_TESTS: [&str; 2] = ["short", "extended"];
+
+/// The service of the self-test `kind` of the disks atomos holds whole.
+#[must_use]
+pub fn self_test_unit(kind: &str) -> String {
+    format!("atomos-disk-self-test-{kind}.service")
+}
 
 /// systemd's manager, asked and told over the bus: the watchdog's time.
 const MANAGER: &str = "busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 \
@@ -95,6 +106,7 @@ pub(super) fn derive() -> Vec<Expectation> {
     out.extend(memory());
     out.extend(disks());
     out.push(disks_only_read());
+    out.extend(SELF_TESTS.map(self_tested));
     out.extend(crashes());
     out
 }
@@ -406,6 +418,30 @@ fn disks_only_read() -> Expectation {
         check: Check::FileContains {
             path: SMARTD_CONF.to_owned(),
             needle: format!("\n{SMARTD_WATCHES}\n"),
+        },
+    }
+}
+
+/// The disks atomos holds whole given their self-test of `kind` on its
+/// schedule: its timer waiting (roadmap M7.92). On a virtual machine too,
+/// whose service the condition skips when it comes.
+fn self_tested(kind: &str) -> Expectation {
+    let timer = self_test_unit(kind).replace(".service", ".timer");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("systemctl stop {}", quoted(&timer)),
+            mends: format!("systemctl start {}", quoted(&timer)),
+        },
+        id: format!("health:held_disks_self_tested/{kind}"),
+        level: Level::Three,
+        origin: Origin::defaulted("health"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "systemctl".to_owned(),
+                "is-active".to_owned(),
+                "--quiet".to_owned(),
+                timer,
+            ],
         },
     }
 }
