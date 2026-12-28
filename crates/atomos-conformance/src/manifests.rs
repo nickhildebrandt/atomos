@@ -2072,6 +2072,27 @@ mod tests {
             "is no file of the tree, and the rule reads its exceptions there",
         ),
         (
+            "C-CRATES-4",
+            "the cache epochs' crate linked by a crate a shipped program links, renamed by the \
+             workspace",
+            "atomos-engine links atomos-epoch under [dependencies], and a release ships it",
+        ),
+        (
+            "C-CRATES-4",
+            "the reader of the workspace linked by a target's dependencies",
+            "(atomos-cli -> atomos-engine -> atomos-cargo-workspace)",
+        ),
+        (
+            "C-CRATES-4",
+            "TOML's reading linked by a crate a shipped program links",
+            "atomos-engine links toml under [dependencies], and a release ships it",
+        ),
+        (
+            "C-CRATES-4",
+            "a release set that is not there",
+            "is not in the index, so nothing says which programs a release ships",
+        ),
+        (
             "C-DEPS-2",
             "a member's dependency with a version of its own",
             "[dependencies] syn is written \"2\", not { workspace = true }",
