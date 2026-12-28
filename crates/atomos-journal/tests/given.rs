@@ -34,6 +34,10 @@ impl Journal for Given {
 /// entry -- `say`, `record` and the `Process` handed through its code --
 /// each reach the place, in the order said.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the stream asked for after the place was given, which the process's journal refuses (decision 0256 §1)"
+)]
 fn the_process_s_journal_says_to_the_place_given_before_its_first_entry_and_only_then() {
     let given = Given::default();
     assert!(say_to(given.clone()), "given first, the place is taken");

@@ -18,30 +18,35 @@
 
 mod acted;
 
+use atomos_journal::notify::{Systemd, last_words};
+
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() {
-    // It ends when its work is done, often right after its last line:
-    // journald learns a datagram's unit from its sender's /proc, which an
-    // ended process no longer has, and a stream's as it is opened (decision
-    // 0256).
-    let _ = atomos_journal::keep_the_stream();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         std::process::exit(i32::from(status));
     }
+    // Its whole work is its last words, as it ends right after: each line
+    // goes by its stream, which keeps its unit (decision 0256 §1); its
+    // journal alone hears the stop, which no service manager waits for.
     if let Some(act) = atomos_pools_model::acts::Act::of(&arguments) {
         // Each line in the journal as it is said: the journal has it before
         // what it announces is done, and keeps it where a stop's timeout
         // kills the act.
-        let heard = atomos_pools_model::acts::Told::to(Box::new(atomos_journal::Process));
-        let told = acted::acted(&act, &atomos_pools_model::Machine::this(), heard);
+        let told = last_words(&mut Systemd::default(), || {
+            let heard = atomos_pools_model::acts::Told::to(Box::new(atomos_journal::Process));
+            acted::acted(&act, &atomos_pools_model::Machine::this(), heard)
+        });
         std::process::exit(i32::from(told.failed()));
     }
-    let answered = atomos_pools_model::answered(&arguments, &atomos_pools_model::Machine::this());
-    let (out, code) = atomos_pools_model::acts::told(answered, &mut atomos_journal::Process);
+    let (out, code) = last_words(&mut Systemd::default(), || {
+        let answered =
+            atomos_pools_model::answered(&arguments, &atomos_pools_model::Machine::this());
+        atomos_pools_model::acts::told(answered, &mut atomos_journal::Process)
+    });
     print!("{out}");
     std::process::exit(code);
 }
