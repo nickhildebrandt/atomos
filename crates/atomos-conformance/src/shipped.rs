@@ -97,39 +97,41 @@ fn shipped(text: &str) -> Vec<&str> {
 
 /// Every member a build of `roots` links by its normal dependencies, each
 /// with a shortest way from one of them: breadth first, the roots in their
-/// order, and never into a crate of [`UNSHIPPED`], whose own edges are
-/// past the one that is said.
+/// order -- each looked up once, a package that is no member passed over
+/// -- and never into a crate of [`UNSHIPPED`], whose own edges are past the
+/// one that is said. Each is the member itself, as the workspace hands it
+/// on.
 fn reached<'a>(workspace: &'a workspace::Workspace, roots: &[&'a str]) -> Ways<'a> {
     let mut ways: Ways<'a> = BTreeMap::new();
     let mut queue = VecDeque::new();
-    for root in roots {
-        if workspace.member(root).is_some() && !ways.contains_key(root) {
-            ways.insert(root, vec![root]);
-            queue.push_back(*root);
-        }
+    // The roots are the set's packages, once each (`shipped`).
+    for member in roots.iter().filter_map(|root| workspace.member(root)) {
+        let name = member.name.as_str();
+        ways.insert(name, (vec![name], member));
+        queue.push_back(member);
     }
-    while let Some(name) = queue.pop_front() {
-        let Some(member) = workspace.member(name) else {
-            continue;
-        };
+    while let Some(member) = queue.pop_front() {
         for (kind, linked) in workspace.edges(member) {
+            let name = linked.name.as_str();
             if kind != "normal"
-                || ways.contains_key(linked)
-                || UNSHIPPED.iter().any(|(unshipped, _)| *unshipped == linked)
+                || ways.contains_key(name)
+                || UNSHIPPED.iter().any(|(unshipped, _)| *unshipped == name)
             {
                 continue;
             }
-            let mut way = ways.get(name).cloned().unwrap_or_default();
-            way.push(linked);
-            ways.insert(linked, way);
+            let mut way = ways
+                .get(member.name.as_str())
+                .map_or_else(Vec::new, |(way, _)| way.clone());
+            way.push(name);
+            ways.insert(name, (way, linked));
             queue.push_back(linked);
         }
     }
     ways
 }
 
-/// The crates reached, each with its way.
-type Ways<'a> = BTreeMap<&'a str, Vec<&'a str>>;
+/// The crates reached, each with its way and the member it is.
+type Ways<'a> = BTreeMap<&'a str, (Vec<&'a str>, &'a workspace::Member)>;
 
 /// Every edge of a shipped program's closure onto a crate of [`UNSHIPPED`]
 /// or a package of [`FOREIGN`].
@@ -150,11 +152,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let text = String::from_utf8_lossy(text);
     let ways = reached(&workspace, &shipped(&text));
     let mut findings = Vec::new();
-    for (name, way) in &ways {
-        let Some(member) = workspace.member(name) else {
-            continue;
-        };
+    for (name, (way, member)) in &ways {
         for (kind, linked) in workspace.edges(member) {
+            let linked = linked.name.as_str();
             let Some((_, why)) = UNSHIPPED
                 .iter()
                 .find(|(crate_name, _)| *crate_name == linked)

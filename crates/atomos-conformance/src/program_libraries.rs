@@ -66,6 +66,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             continue;
         }
         for (kind, linked) in workspace.every_edge(member) {
+            let linked = linked.name.as_str();
             if !is_program(tree, &workspace, linked) {
                 continue;
             }

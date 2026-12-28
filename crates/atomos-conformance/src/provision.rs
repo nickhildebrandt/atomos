@@ -489,7 +489,7 @@ fn reached<'w>(workspace: &'w Workspace, member: &'w Member) -> Vec<&'w Member> 
                 .edges(next)
                 .into_iter()
                 .filter(|(kind, _)| *kind == "normal")
-                .filter_map(|(_, name)| workspace.member(name)),
+                .map(|(_, linked)| linked),
         );
     }
     reached

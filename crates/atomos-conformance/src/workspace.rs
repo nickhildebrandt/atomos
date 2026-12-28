@@ -126,8 +126,9 @@ impl Workspace {
             .collect()
     }
 
-    /// The members a build of `member` links ([`Self::linked`]).
-    pub(crate) fn edges<'a>(&'a self, member: &Member) -> Vec<(&'static str, &'a str)> {
+    /// The members a build of `member` links ([`Self::linked`]), each the
+    /// member itself.
+    pub(crate) fn edges<'a>(&'a self, member: &Member) -> Vec<(&'static str, &'a Member)> {
         self.members_of(self.linked(member))
     }
 
@@ -135,7 +136,7 @@ impl Workspace {
     /// ([`Self::edges`]) and what its tests, examples and benchmarks link,
     /// its `[dev-dependencies]` (kind `development`), a target's among
     /// them.
-    pub(crate) fn every_edge<'a>(&'a self, member: &Member) -> Vec<(&'static str, &'a str)> {
+    pub(crate) fn every_edge<'a>(&'a self, member: &Member) -> Vec<(&'static str, &'a Member)> {
         self.members_of(self.of_tables(member, EVERY))
     }
 
@@ -143,13 +144,10 @@ impl Workspace {
     fn members_of<'a>(
         &'a self,
         packages: Vec<(&'static str, String)>,
-    ) -> Vec<(&'static str, &'a str)> {
+    ) -> Vec<(&'static str, &'a Member)> {
         packages
             .into_iter()
-            .filter_map(|(kind, package)| {
-                self.member(&package)
-                    .map(|linked| (kind, linked.name.as_str()))
-            })
+            .filter_map(|(kind, package)| self.member(&package).map(|linked| (kind, linked)))
             .collect()
     }
 
@@ -214,8 +212,16 @@ pub(crate) fn read(tree: &Tree) -> Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::read;
+    use super::{Member, read};
     use crate::Tree;
+
+    /// The edges `edges`, each by its member's name.
+    fn named<'a>(edges: Vec<(&'static str, &'a Member)>) -> Vec<(&'static str, &'a str)> {
+        edges
+            .into_iter()
+            .map(|(kind, linked)| (kind, linked.name.as_str()))
+            .collect()
+    }
 
     /// A tree of `files`.
     fn tree(files: &[(&str, &str)]) -> Tree {
@@ -270,7 +276,7 @@ mod tests {
         let a = workspace.member("atomos-a").expect("a member");
         assert_eq!(a.path(), "crates/a/Cargo.toml");
         assert_eq!(
-            workspace.edges(a),
+            named(workspace.edges(a)),
             [
                 ("normal", "atomos-b"),
                 ("build", "atomos-b"),
@@ -278,7 +284,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            workspace.every_edge(a),
+            named(workspace.every_edge(a)),
             [
                 ("normal", "atomos-b"),
                 ("build", "atomos-b"),

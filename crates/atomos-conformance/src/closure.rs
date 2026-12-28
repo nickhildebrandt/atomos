@@ -108,44 +108,45 @@ fn code(cell: &str) -> BTreeSet<&str> {
 type Reached<'a> = BTreeMap<&'a str, Vec<&'a str>>;
 
 /// Every crate of the workspace a build of the driver links, each with a
-/// shortest way from the entry: breadth first, each crate's edges in their
-/// order.
-fn reached(workspace: &workspace::Workspace) -> Reached<'_> {
-    let mut ways = BTreeMap::from([(ENTRY, vec![ENTRY])]);
-    let mut queue = VecDeque::from([ENTRY]);
-    while let Some(name) = queue.pop_front() {
-        let Some(member) = workspace.member(name) else {
-            continue;
-        };
+/// shortest way from `entry`: breadth first, each crate's edges in their
+/// order, each a member as the workspace hands it on.
+fn reached<'a>(workspace: &'a workspace::Workspace, entry: &'a workspace::Member) -> Reached<'a> {
+    let mut ways = BTreeMap::from([(entry.name.as_str(), vec![entry.name.as_str()])]);
+    let mut queue = VecDeque::from([entry]);
+    while let Some(member) = queue.pop_front() {
         for (_, linked) in workspace.edges(member) {
-            if ways.contains_key(linked) {
+            let name = linked.name.as_str();
+            if ways.contains_key(name) {
                 continue;
             }
-            let mut way = ways.get(name).cloned().unwrap_or_default();
-            way.push(linked);
-            ways.insert(linked, way);
+            let mut way = ways.get(member.name.as_str()).cloned().unwrap_or_default();
+            way.push(name);
+            ways.insert(name, way);
             queue.push_back(linked);
         }
     }
     ways
 }
 
-/// The crates the table holds the driver to: from the entry, each crate
-/// with a row followed along the edges its row lists, and none past a crate
-/// without one -- what lies past an edge or a crate already said is not
-/// said again.
+/// The crates the table holds the driver to, in the order they are
+/// reached: from `entry`, each crate with a row followed along the edges
+/// its row lists, and none past a crate without one -- what lies past an
+/// edge or a crate already said is not said again.
 fn held<'a>(
     workspace: &'a workspace::Workspace,
+    entry: &'a workspace::Member,
     rows: &BTreeMap<&str, Row<'_>>,
-) -> BTreeSet<&'a str> {
-    let mut held = BTreeSet::from([ENTRY]);
-    let mut queue = VecDeque::from([ENTRY]);
-    while let Some(name) = queue.pop_front() {
-        let (Some(member), Some(row)) = (workspace.member(name), rows.get(name)) else {
+) -> Vec<&'a workspace::Member> {
+    let mut held = vec![entry];
+    let mut seen = BTreeSet::from([entry.name.as_str()]);
+    let mut queue = VecDeque::from([entry]);
+    while let Some(member) = queue.pop_front() {
+        let Some(row) = rows.get(member.name.as_str()) else {
             continue;
         };
         for (_, linked) in workspace.edges(member) {
-            if row.links.contains(linked) && held.insert(linked) {
+            if row.links.contains(linked.name.as_str()) && seen.insert(linked.name.as_str()) {
+                held.push(linked);
                 queue.push_back(linked);
             }
         }
@@ -211,9 +212,9 @@ fn differences(
 /// Every difference of the driver's closure and decision 0200's table.
 fn check(tree: &Tree) -> Vec<Finding> {
     let workspace = workspace::read(tree);
-    if workspace.member(ENTRY).is_none() {
+    let Some(entry) = workspace.member(ENTRY) else {
         return without_entry(tree, &workspace);
-    }
+    };
     let Some(text) = tree.file(DECISION) else {
         return vec![finding(
             DECISION,
@@ -232,15 +233,13 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ),
         )];
     };
-    let ways = reached(&workspace);
+    let ways = reached(&workspace, entry);
     let mut findings = Vec::new();
-    for name in held(&workspace, &rows) {
+    for member in held(&workspace, entry, &rows) {
+        let name = member.name.as_str();
         let way = ways
             .get(name)
             .map_or_else(|| ENTRY.to_owned(), |way| way.join(" -> "));
-        let Some(member) = workspace.member(name) else {
-            continue;
-        };
         let Some(row) = rows.get(name) else {
             findings.push(finding(
                 DECISION,

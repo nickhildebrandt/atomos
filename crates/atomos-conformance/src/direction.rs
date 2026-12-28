@@ -141,6 +141,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             continue;
         };
         for (kind, linked) in workspace.edges(member) {
+            let linked = linked.name.as_str();
             if let Some((_, owner)) = SOLE
                 .iter()
                 .find(|(bound, owner)| *bound == linked && *owner != member.name)
