@@ -34,6 +34,9 @@ atomos-ledger = { workspace = true }
 # read by its one reader within its one pair of bounds (decision 0349 as
 # amended by onestatement).
 atomos-statement = { workspace = true }
+# A device's machine ID, read by the one reader of a machine's ID, which
+# refuses all noughts (roadmap M3.339): a leaf.
+atomos-uuid = { workspace = true }
 # The administrators' keys, their signatures in a namespace and the
 # catalogue of rights, as every signature of an administrator is read
 # (decisions 0060 and 0096).

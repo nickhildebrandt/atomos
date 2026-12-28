@@ -22,9 +22,9 @@ atomos-config = { workspace = true }
 # The project's one name rule, DNS's label (`name::is_name`, decision
 # 0271): a device's and a role's name are held to it.
 atomos-dns = { workspace = true }
-# An identifier written as RFC 9562 writes a UUID: its bytes in hexadecimal
-# by the one writer of hexadecimal (decision 0053).
-atomos-hexadecimal = { workspace = true }
+# An identifier held and written as RFC 9562 writes a UUID, by the one UUID
+# (coretech-r5).
+atomos-uuid = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atomos_qemu::machine::{self, Display};
-use atomos_qemu::variables::{BOOT, Guid};
+use atomos_qemu::variables::BOOT;
 use atomos_testkit::qemu::{
     self, Firmware, Machine, Machines, Said, booted_from, described, plain, workspace,
 };
@@ -219,12 +219,9 @@ fn value_of<'a>(text: &'a str, key: &str) -> &'a str {
 
 /// systemd-boot's vendor GUID, which its variables are named under (the
 /// Boot Loader Interface).
-const LOADER_VARIABLES: Guid = Guid::new(
-    0x4a67_b082,
-    0x0a4c,
-    0x41cf,
-    [0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f],
-);
+const LOADER_VARIABLES: atomos_uuid::Uuid = atomos_uuid::Uuid::from_bytes([
+    0x4a, 0x67, 0xb0, 0x82, 0x0a, 0x4c, 0x41, 0xcf, 0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f,
+]);
 
 /// The firmware enrolling the build's db key in `at`, Secure Boot switched
 /// off by its owner as on the test laptop ([`with_secure_boot_off`]):
