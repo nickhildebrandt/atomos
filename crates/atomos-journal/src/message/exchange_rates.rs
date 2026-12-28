@@ -61,18 +61,6 @@ messages! {
         finding: None,
     };
 
-    /// The rates held are the newest the ECB publishes: it was not asked.
-    EXCHANGE_RATES_CURRENT = Message {
-        id: 0x9cce_88eb_94c1_4120_9442_0a7d_8315_d8f9,
-        name: "exchange-rates-current",
-        subject: "The exchange rates held are the newest",
-        explanation: "The fetcher found the rates held to be the newest the \
-                      ECB publishes by the machine's clock, and did not ask \
-                      it. Said at debug.",
-        remedy: "Nothing.",
-        finding: None,
-    };
-
     /// The ECB's rates were fetched and kept.
     EXCHANGE_RATES_KEPT = Message {
         id: 0x46a4_77aa_1d2e_490d_9ccd_0b99_daa3_84bd,

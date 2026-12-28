@@ -12,6 +12,8 @@ fn ran(arguments: &[&str], cache: Option<&std::path::Path>, input: &[u8]) -> (Op
     let mut run = Run::new(env!("CARGO_BIN_EXE_atomos-exchange-rates"))
         .args(arguments)
         .env_remove("CACHE_DIRECTORY")
+        // Raised, so that what it says at Debug is said (decision 0352).
+        .env("DEBUG_INVOCATION", "1")
         .stdin(input.to_vec());
     if let Some(cache) = cache {
         run = run.env("CACHE_DIRECTORY", cache);

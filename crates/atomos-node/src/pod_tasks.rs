@@ -43,6 +43,7 @@ use atomos_catalogue::runtime::evaluate::pod_tasks_at_bound;
 use atomos_catalogue::status::Verdict;
 use atomos_event_loop::{EventLoop, FileChange, FileWatch, RegistrationToken};
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::node::{POD_TASKS_BOUNDED, POD_TASKS_UNWATCHED};
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::Errno;
@@ -405,11 +406,12 @@ pub fn say(reading: &Reading, name: Result<&Name, &str>, journal: &mut impl Jour
         ),
     };
     let values = [namespace, pod, reading.uid.as_str(), &most, &refused];
-    let fields: Vec<(FieldName, &str)> = NAMES
+    let fields: Vec<Field> = NAMES
         .iter()
         .cloned()
         .zip(values)
         .filter(|(_, value)| !value.is_empty())
+        .map(|(name, value)| Field::new(name, &Technical(value)))
         .collect();
     journal.record(&Entry::new(Priority::Warning, &POD_TASKS_BOUNDED, &text).with(&fields));
 }

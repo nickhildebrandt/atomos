@@ -1869,6 +1869,10 @@ Commands:
 Usage: cargo xtask frame verify [OPTION]... TRACE
 Hold the compositor's frame records to the trace of their run
 
+Holds the compositor's frame records, its entries as journalctl
+--namespace=atomos-record --output=json --all writes them, to the trace of the
+same run.
+
       --records=PATH          read the records at PATH: a file of the
                               compositor's frame records, or the directory of a
                               run's QEMU tests' records

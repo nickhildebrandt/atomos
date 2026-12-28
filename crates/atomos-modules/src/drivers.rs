@@ -723,6 +723,7 @@ fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
             start_before: &[],
             reloaded: &[],
             reload_cleared: true,
+            logs: None,
         },
     )?;
     // Its own user, which its hardening runs it as with the two capabilities
@@ -811,6 +812,7 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
             start_before: &[],
             reloaded: &[],
             reload_cleared: false,
+            logs: None,
         },
     )?;
     // Its own user (roadmap M22.104), as ChromeOS runs BlueZ, which its
