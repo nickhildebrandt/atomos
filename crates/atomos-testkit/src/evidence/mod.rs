@@ -45,6 +45,22 @@
 //!   [`CONSOLES`], and `atomos test` copies there its machines' consoles,
 //!   passed or failed --, numbered in that order and named by its path in
 //!   the workspace, `/` written `-`.
+//! - `daemon/<n>-<name>.gz`: each speaker's own line, gzip -- beside each
+//!   console in their order, the test daemon's line QEMU logged beside it
+//!   ([`DAEMON_LOG`]: `testd.log` beside `serial.log`, `<machine>.testd.log`
+//!   beside `<machine>.serial.log`, which `atomos test` copies with its
+//!   consoles), and `atomos test`'s own console ([`RUN_CONSOLE`]); then
+//!   every other daemon's line in the workspace -- numbered in that order,
+//!   named as the consoles are. Each is its whole records, in the one form
+//!   of a record on the daemon's line (`atomos_test_world::record`), each
+//!   line withheld from alone and its record written anew of what is left
+//!   (`atomos test`'s console a line a record): what the record's `claims`
+//!   are read from, since the kernel's messages tear a console's lines and
+//!   never these. What of a daemon's line is no record -- damage, a record
+//!   cut short as its machine stopped -- is not kept and is said in
+//!   `left-out`, where and why; the reader of the line as the machine ran
+//!   judged it. A console with no daemon's line beside it is said there
+//!   too.
 //! - `breakers/<n>-<name>`: what each breaker of a breaking run did, a
 //!   line a claim -- how it came out, and what it was answered while broken
 //!   and once mended (`atomos_test_world::broken`) -- for every file of the
@@ -66,30 +82,37 @@
 //!   (docs/boot/testd.md, "Its journal, as it is written"): what it wrote
 //!   before it hung, or before the test or its run was stopped, is there. A
 //!   test that passed keeps none.
-//! - `claims`: every answer its machines' test daemons and probers said
-//!   of a claim, on any of those consoles -- what was asked, the raw answer
-//!   or its length and digest, the verdict and when -- a line each, in the
-//!   one form of an answer's line ([`claims`]), so that a test that passed
-//!   is read back claim by claim; an empty file where nothing answered --
-//!   kept and refused where a console holds a test daemon's summary.
+//! - `claims`: every answer its machines' test daemons and probers and
+//!   `atomos test` said of a claim, on the speakers' lines `daemon/` keeps
+//!   -- what was asked, the raw answer or its length and digest, the
+//!   verdict and when -- a line each, in the one form of an answer's line
+//!   ([`claims`]), so that a test that passed is read back claim by claim;
+//!   an empty file where nothing answered -- kept and refused where a
+//!   daemon's line holds its summary, and where a speaker's line holds an
+//!   answer its writer tore.
 //! - `left-out`, where anything was: a line for each file the record does
-//!   not keep, and why, and a line where it found no console at all.
+//!   not keep, and why, a line where it found no console at all, one for
+//!   each console no daemon's line stands beside, and one for each stretch
+//!   of a daemon's line that is no record.
 //!
 //! **Bounded.** The files a record keeps hold at most [`Bounds::RECORD`]
 //! bytes together: the test's timeline, then the programs' in their order,
-//! then the consoles compressed, in the order their machines started, each
+//! then the claims, the speakers' lines and the consoles compressed, in the
+//! order their machines started, each
 //! kept while the record has room for it and named in `left-out` -- a line
 //! each, beside them -- where it has not. A
 //! console longer than [`Bounds::HEAD`] and [`Bounds::TAIL`] together is
 //! kept to its first and its last whole lines within them, a line between
-//! saying how much was left out: a boot's beginning and its end. Records
+//! saying how much was left out: a boot's beginning and its end. A
+//! speaker's line is cut so by whole records, the line between a record
+//! of its own. Records
 //! outside a run are removed once older than [`KEPT_FOR`] by the next test
 //! that records there; a run's are its run's, whose directory the driver
 //! keeps for its last runs and its records for [`KEPT_FOR`] at most.
 //!
 //! **No secret in it.** Every file of the record passes the one redaction
 //! of evidence, `atomos-conformance`'s
-//! [`withheld`]: what the
+//! [`withheld`] -- a speaker's line record by record --: what the
 //! repository's secrets scan takes for a key, a password or a token is
 //! [`WITHHELD`](atomos_secret_patterns::WITHHELD) in it. And what the test
 //! typed into a program ([`crate::run::Run::stdin`]) or on a machine's
@@ -148,6 +171,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_output::timeline::{Outcome, Timed, Timeline};
 use atomos_secret_patterns::withheld;
 use atomos_syscall_process::replacement;
+use atomos_test_world::record;
 
 use crate::claims;
 
@@ -191,6 +215,24 @@ pub const BREAKERS: &str = atomos_test_world::broken::BREAKERS;
 
 /// The breaking runs' lines, in the record.
 const KEPT_BREAKERS: &str = "breakers";
+
+/// The speakers' own lines, in the record: `daemon/<n>-<name>.gz`, each
+/// machine's test daemon's line and `atomos test`'s own console, a record
+/// a line (atomos-ci holds its own name of it equal to this one).
+pub const KEPT_DAEMON: &str = "daemon";
+
+/// What a machine's test daemon's line is logged in beside its console:
+/// `testd.log` beside `serial.log`, `<machine>.testd.log` beside
+/// `<machine>.serial.log` (docs/boot/testd.md, "Said on its line").
+pub const DAEMON_LOG: &str = "testd.log";
+
+/// What a machine's console is named, alone or after its machine's name.
+const SERIAL_LOG: &str = "serial.log";
+
+/// What `atomos test` keeps the answers it gives itself in, beside its
+/// machines' consoles (docs/boot/testd.md): a speaker's own line, written
+/// whole by `atomos test` alone, a line an answer.
+pub const RUN_CONSOLE: &str = "atomos-test.serial.log";
 
 /// What the record does not keep, and why: a line each.
 pub const LEFT_OUT: &str = "left-out";
@@ -372,17 +414,31 @@ pub enum Unkept {
         /// The test program.
         program: PathBuf,
     },
-    /// A console holds a test daemon's summary and no console an answer:
+    /// A daemon's line holds its summary and no speaker's line an answer:
     /// the record's claims keep nothing of a round a daemon answered
     /// ([`claims`]). The record is kept whole, and refused.
     #[error(
         "the test's record keeps no answer in its claims, while {} holds a test daemon's \
          summary: its machines' answers were not read",
-        console.display()
+        daemon.display()
     )]
     Unanswered {
-        /// The console.
-        console: PathBuf,
+        /// The daemon's line.
+        daemon: PathBuf,
+    },
+    /// A speaker's own line holds an answer torn by its writer
+    /// ([`atomos_test_world::answer::torn`]): a defect of the daemon or of
+    /// `atomos test`, which write their lines whole. The record is kept
+    /// whole, and refused.
+    #[error(
+        "{} holds an answer its writer tore, a defect of the writer: {line:?}",
+        daemon.display()
+    )]
+    Torn {
+        /// The speaker's line.
+        daemon: PathBuf,
+        /// The torn line, as the record keeps it.
+        line: String,
     },
 }
 
@@ -669,6 +725,40 @@ impl Recording {
         Ok(())
     }
 
+    /// What a failed test's machines' journals keep, each once: a journal
+    /// `atomos test` kept in its run and copied beside its consoles is one.
+    fn journals_kept(&self, room: &mut Room) -> Result<(), Unkept> {
+        let journals = self.record.join(KEPT_JOURNALS);
+        let inside = |path: &Path| {
+            let inside = path.strip_prefix(&self.workspace).unwrap_or(path);
+            inside.display().to_string()
+        };
+        let mut kept: Vec<PathBuf> = Vec::new();
+        for journal in journals_in(&self.workspace) {
+            let export = std::fs::read(&journal).map_err(at(&journal))?;
+            // A journal `atomos test` kept in its run and copied beside
+            // its consoles is one journal, kept once.
+            let length = u64::try_from(export.len()).unwrap_or(u64::MAX);
+            let same = kept.iter().find(|earlier| {
+                std::fs::metadata(earlier).is_ok_and(|file| file.len() == length)
+                    && std::fs::read(earlier).is_ok_and(|bytes| bytes == export)
+            });
+            if let Some(same) = same {
+                room.left_out.push(format!(
+                    "{}: the same journal as {}, kept once\n",
+                    inside(&journal),
+                    inside(same)
+                ));
+                continue;
+            }
+            std::fs::create_dir_all(&journals).map_err(at(&journals))?;
+            let name = format!("{}-{}.gz", kept.len() + 1, inside(&journal)).replace('/', "-");
+            room.journal(&export, &journals.join(name))?;
+            kept.push(journal);
+        }
+        Ok(())
+    }
+
     /// The record ended: the span now closed and the test whole written --
     /// `failed` where it did not pass -- then what its timelines and its
     /// consoles keep, within its bounds and with every secret withheld.
@@ -719,19 +809,43 @@ impl Recording {
             // machines left none where the harness looks.
             room.left_out.push(NO_CONSOLE.to_owned());
         }
+        // The speakers' own lines, which the claims are read from: the
+        // kernel's messages tear the answers on a console, never on these.
+        let (lines, silent) = spoken_in(&self.workspace, &found);
+        for console in silent {
+            // Said, never silent: a machine with no daemon's line beside its
+            // console answered nothing the claims read.
+            room.left_out.push(format!(
+                "{}: no daemon's line beside it ({DAEMON_LOG}); the claims read no answer of its\n",
+                console.display()
+            ));
+        }
+        let mut spoken = Vec::new();
+        for line in lines {
+            let said = self::spoken(&line, &self.typed)?;
+            spoken.push((line, said));
+        }
         // The claims its machines answered, kept first: what a test that
         // passed is read back by (roadmap M0.268) -- within the run's room
         // where the test is one of a run's.
         let run = claims::run_of(&self.record);
         let answered = claims::kept(
-            &claims::numbered(&found),
+            &claims::numbered(&spoken),
             &self.record,
             self.bounds.claims.min(room.left),
             run.as_deref().map(|run| (run, claims::RUN)),
-            &self.typed,
         )?;
         room.left = room.left.saturating_sub(answered.bytes);
         room.left_out.extend(answered.left_out);
+        if !spoken.is_empty() {
+            let kept = self.record.join(KEPT_DAEMON);
+            std::fs::create_dir_all(&kept).map_err(at(&kept))?;
+            for (number, (line, said)) in spoken.iter().enumerate() {
+                let inside = line.strip_prefix(&self.workspace).unwrap_or(line);
+                let name = format!("{}-{}.gz", number + 1, inside.display()).replace('/', "-");
+                room.daemon(line, said, &kept.join(name), self.bounds)?;
+            }
+        }
         for (number, console) in found.iter().enumerate() {
             let inside = console.strip_prefix(&self.workspace).unwrap_or(console);
             let name = format!("{}-{}.gz", number + 1, inside.display()).replace('/', "-");
@@ -739,44 +853,19 @@ impl Recording {
         }
         self.breakers_kept(&mut room)?;
         if !passed {
-            let journals = self.record.join(KEPT_JOURNALS);
-            let inside = |path: &Path| {
-                let inside = path.strip_prefix(&self.workspace).unwrap_or(path);
-                inside.display().to_string()
-            };
-            let mut kept: Vec<PathBuf> = Vec::new();
-            for journal in journals_in(&self.workspace) {
-                let export = std::fs::read(&journal).map_err(at(&journal))?;
-                // A journal `atomos test` kept in its run and copied beside
-                // its consoles is one journal, kept once.
-                let length = u64::try_from(export.len()).unwrap_or(u64::MAX);
-                let same = kept.iter().find(|earlier| {
-                    std::fs::metadata(earlier).is_ok_and(|file| file.len() == length)
-                        && std::fs::read(earlier).is_ok_and(|bytes| bytes == export)
-                });
-                if let Some(same) = same {
-                    room.left_out.push(format!(
-                        "{}: the same journal as {}, kept once\n",
-                        inside(&journal),
-                        inside(same)
-                    ));
-                    continue;
-                }
-                std::fs::create_dir_all(&journals).map_err(at(&journals))?;
-                let name = format!("{}-{}.gz", kept.len() + 1, inside(&journal)).replace('/', "-");
-                room.journal(&export, &journals.join(name))?;
-                kept.push(journal);
-            }
+            self.journals_kept(&mut room)?;
         }
         if !room.left_out.is_empty() {
             let path = self.record.join(LEFT_OUT);
             std::fs::write(&path, room.left_out.concat()).map_err(at(&path))?;
         }
-        // Refused only once kept whole: the consoles that show why are in
-        // it.
+        // Refused only once kept whole: the lines that show why are in it.
+        if let Some((daemon, line)) = answered.torn {
+            return Err(Unkept::Torn { daemon, line });
+        }
         answered
             .unanswered
-            .map_or(Ok(()), |console| Err(Unkept::Unanswered { console }))
+            .map_or(Ok(()), |daemon| Err(Unkept::Unanswered { daemon }))
     }
 }
 
@@ -856,6 +945,40 @@ impl Room {
             self.left_out.push(format!(
                 "{}: {size} bytes compressed, more than the {} the record had left\n",
                 console.display(),
+                self.left
+            ));
+            return Ok(());
+        }
+        std::fs::write(into, compressed).map_err(at(into))?;
+        self.left -= size;
+        Ok(())
+    }
+
+    /// The speaker's line at `line`, as the record keeps it (`said`), kept
+    /// at `into`: its records, each its line's withheld from, written again
+    /// ([`spoken`]) and cut to `bounds` by whole records ([`records_cut`]),
+    /// compressed -- where there is room for it; what of it was no record
+    /// named in `left-out`.
+    fn daemon(
+        &mut self,
+        line: &Path,
+        said: &Spoken,
+        into: &Path,
+        bounds: Bounds,
+    ) -> Result<(), Unkept> {
+        for lost in &said.lost {
+            self.left_out
+                .push(format!("{}: {lost}, not kept\n", line.display()));
+        }
+        let kept = records_cut(&said.records, bounds);
+        let mut compressed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        compressed.write_all(&kept).map_err(at(into))?;
+        let compressed = compressed.finish().map_err(at(into))?;
+        let size = u64::try_from(compressed.len()).unwrap_or(u64::MAX);
+        if size > self.left {
+            self.left_out.push(format!(
+                "{}: {size} bytes compressed, more than the {} the record had left\n",
+                line.display(),
                 self.left
             ));
             return Ok(());
@@ -1162,6 +1285,165 @@ pub(crate) fn redacted(path: &Path, typed: &[String]) -> Result<Option<String>, 
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(at(path)(error)),
     }
+}
+
+/// A speaker's own line as a record keeps it ([`spoken`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Spoken {
+    /// Each whole record's line, in order, every secret and every typed
+    /// line withheld from it alone.
+    pub(crate) lines: Vec<String>,
+    /// The record of each of [`Self::lines`], written again
+    /// ([`record::encoded`]).
+    pub(crate) records: Vec<Vec<u8>>,
+    /// What of it was no record, or a line no record carries once withheld
+    /// from: where, and why.
+    pub(crate) lost: Vec<String>,
+}
+
+/// What a speaker's line that is not there says of itself.
+const NOT_THERE: &str = "not there";
+
+/// The speaker's own line at `path` as a record keeps it -- what both the
+/// kept line (`daemon/`) and its `claims` are taken from, so that the two
+/// agree. A daemon's line is read as the readers of it read it, its whole
+/// records in order ([`record::read`]); `atomos test`'s own console
+/// ([`RUN_CONSOLE`]) a line a record, as its one writer writes it whole.
+/// Each line is withheld from alone, by the one redaction of evidence and
+/// the lines of `typed` ([`masked`]), and its record written anew of what
+/// is left: a record its checksum says is the line kept. What is no record
+/// -- damage, or a record not whole where the machine has ended -- is not
+/// kept, and said: the reader of the line as the machine ran judged it,
+/// with the resets the test declared (`atomos_test_world::lost`). A
+/// line that is not there says nothing, and that it is not.
+///
+/// # Errors
+///
+/// A line that could not be read.
+pub(crate) fn spoken(path: &Path, typed: &[String]) -> Result<Spoken, Unkept> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Spoken {
+                lost: vec![NOT_THERE.to_owned()],
+                ..Spoken::default()
+            });
+        }
+        Err(error) => return Err(at(path)(error)),
+    };
+    let mut spoken = Spoken::default();
+    let text;
+    let lines: Vec<&str> = if path.file_name() == Some(OsStr::new(RUN_CONSOLE)) {
+        text = atomos_secret_patterns::decoded(&bytes);
+        text.lines().collect()
+    } else {
+        let reading = record::read(&bytes);
+        spoken
+            .lost
+            .extend(reading.damaged.iter().map(ToString::to_string));
+        if reading.pending > 0 {
+            spoken.lost.push(format!(
+                "octets {} to {}: {}",
+                bytes.len() - reading.pending,
+                bytes.len(),
+                atomos_test_world::lost::UNENDED
+            ));
+        }
+        reading.lines
+    };
+    for line in lines {
+        let kept = masked(SERIAL_LOG, line.as_bytes(), typed);
+        match record::encoded(&kept) {
+            Ok(written) => {
+                spoken.lines.push(kept);
+                spoken.records.push(written);
+            }
+            Err(long) => spoken.lost.push(format!(
+                "a line withheld from: {}",
+                atomos_error::said(&long)
+            )),
+        }
+    }
+    Ok(spoken)
+}
+
+/// `records`, a speaker's line as the record keeps it, whole where they
+/// are no longer than `bounds`' head and tail together; else its first
+/// whole records within the head and its last within the tail, and a
+/// record between whose line -- [`CONSOLE_CUT`] -- says how much was left
+/// out: a reader reads every byte of it as records, the cut by its line.
+fn records_cut(records: &[Vec<u8>], bounds: Bounds) -> Vec<u8> {
+    let size: usize = records.iter().map(Vec::len).sum();
+    let (head_bound, tail_bound) = (
+        usize::try_from(bounds.head).unwrap_or(usize::MAX),
+        usize::try_from(bounds.tail).unwrap_or(usize::MAX),
+    );
+    if size <= head_bound.saturating_add(tail_bound) {
+        return records.concat();
+    }
+    let mut taken = 0_usize;
+    let head = records
+        .iter()
+        .take_while(|record| {
+            taken += record.len();
+            taken <= head_bound
+        })
+        .count();
+    taken = 0;
+    let tail = records[head..]
+        .iter()
+        .rev()
+        .take_while(|record| {
+            taken += record.len();
+            taken <= tail_bound
+        })
+        .count();
+    let from = records.len() - tail;
+    let left: usize = records[head..from].iter().map(Vec::len).sum();
+    // A line of a few dozen bytes, which a record always carries.
+    let cut = record::encoded(&format!(
+        "{CONSOLE_CUT}{left} bytes of this line here: it keeps a line's first {} and its last \
+         {} bytes, in whole records]",
+        bounds.head, bounds.tail
+    ))
+    .unwrap_or_default();
+    let mut kept = records[..head].concat();
+    kept.extend_from_slice(&cut);
+    kept.extend_from_slice(&records[from..].concat());
+    kept
+}
+
+/// The daemon's line beside the console `console`: `testd.log` beside
+/// `serial.log`, `<machine>.testd.log` beside `<machine>.serial.log` --
+/// and `atomos test`'s own console, which is a line of its own. None for a
+/// console of any other name.
+fn daemon_of(console: &Path) -> Option<PathBuf> {
+    let name = console.file_name()?.to_str()?;
+    if name == RUN_CONSOLE {
+        return Some(console.to_owned());
+    }
+    let machine = name.strip_suffix(SERIAL_LOG)?;
+    Some(console.with_file_name(format!("{machine}{DAEMON_LOG}")))
+}
+
+/// The speakers' own lines of the workspace `workspace`, whose consoles are
+/// `found`: in the consoles' order, the line beside each where there is one
+/// ([`daemon_of`]), then every other daemon's line under the workspace
+/// ([`named_in`]). And the consoles with none beside them.
+fn spoken_in(workspace: &Path, found: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let (mut lines, mut silent) = (Vec::new(), Vec::new());
+    for console in found {
+        match daemon_of(console).filter(|line| line.is_file()) {
+            Some(line) => lines.push(line),
+            None => silent.push(console.clone()),
+        }
+    }
+    for line in named_in(workspace, DAEMON_LOG) {
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    (lines, silent)
 }
 
 /// `text`, a console's, whole when it is no longer than `bounds`' head and

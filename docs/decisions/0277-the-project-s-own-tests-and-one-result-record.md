@@ -565,16 +565,25 @@ roadmap row M0.268 carries it (the brief passingproof). Since then:
 - **A machine test keeps it, passed or failed**: atomos-testkit's record
   of each QEMU test keeps every answer its machines said, in the answer
   line's one form, as `claims` -- 2 MiB a test, 64 MiB a run's tests
-  together, read from each console redacted once as the record keeps it,
-  the run's room booked by what was kept and given back as a record is
+  together, read from the speakers' own lines -- each machine's test
+  daemon's line (`testd.log`) and `atomos test`'s own console --, each
+  record of them redacted alone and written again as the record keeps
+  them in `daemon/`, the run's room booked by what was kept and given back
+  as a record is
   replaced -- and the gate is to bring it home after a green run, without
   the consoles and captures (the coordinator's change of its gate,
   waiting as this is amended). The effect stage ends with the answers
   counted by kind and verdict, and fails a test whose record does not
-  keep, in their order, the answers its consoles show its machines said, a
-  held answer without its kind, what was asked, its raw answer or its
-  time, and a stage that ran targets whose tests kept no record at all
-  (`cargo xtask claims counted`).
+  keep, in their order, the answers its speakers' lines show its machines
+  said, a speaker's line that is not whole records or holds an answer its
+  writer tore, a held answer without its kind, what was asked, its raw
+  answer or its time, and a stage that ran targets whose tests kept no
+  record at all (`cargo xtask claims counted`). Since 2026-12-28 the
+  claims are read from the daemon's line and never from a console: on the
+  shared serial console the kernel's messages tore about 150 answers in
+  every whole look, and a check of them failed runs whose claims all held;
+  on the daemon's line, which has one writer, a torn answer is a defect of
+  that writer (the coordinator's ruling of 2026-12-28, roadmap M0.268).
 - **Every claim a machine test judges leaves one record**: `atomos test`
   says its own verdicts as answer lines of a speaker of its own (`TESTD
   run`), kept as `atomos-test.serial.log` with the consoles, and the

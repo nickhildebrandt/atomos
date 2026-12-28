@@ -64,14 +64,10 @@ fn run(argv: &[&str], within: Duration) -> Result<String, String> {
 }
 
 /// What the daemon serves its line by: `reloaded <name>` answered here,
-/// its line said on its output, of the machine's own resolver and systemd;
-/// every other command handed to `answer`.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// its line said on the daemon's own line (`said::line`), of the machine's
+/// own resolver and systemd; every other command handed to `answer`.
 pub(crate) fn serving(answer: impl FnMut(asked::Command)) -> impl FnMut(asked::Command) {
-    served(&run, |line| println!("{line}"), answer)
+    served(&run, crate::said::line, answer)
 }
 
 /// [`serving`]: the machine asked by `runner`, each line said by `say`.

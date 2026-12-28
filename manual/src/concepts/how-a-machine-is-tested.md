@@ -902,7 +902,9 @@ With the environment variable `ATOMOS_TEST_CONSOLES` set to a directory,
 `atomos test` keeps its machines' consoles there: every serial log of a
 run -- the machine under test's, the prober's, a neighbour's under
 `beside/` -- and beside each its journal as the machine wrote it,
-`<machine>.journal.export` -- and what each breaker of its breaking run
+`<machine>.journal.export`, and its test daemon's own line,
+`<machine>.testd.log`, whose answers no kernel message tears -- and what
+each breaker of its breaking run
 did, `broken/breakers.log` (each claim's line of the run, with what it was
 answered while broken and once mended), is copied into `<directory>/<run>`
 at its path in the run, whether the run passed or failed, before a passed run's

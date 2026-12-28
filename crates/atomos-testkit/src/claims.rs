@@ -2,18 +2,24 @@
 
 //! What a QEMU test's machines answered of their claims, kept in its record
 //! as `claims`, passed or failed (roadmap M0.268): every answer line a test
-//! daemon or a prober said on any console of the test -- the harness's
-//! machines' and those `atomos test` kept in the workspace -- in the one
-//! form every reader of an answer reads it by, `atomos-test-world`'s answer
-//! line (`docs/boot/testd.md`, "What it says"), so that a run that passed
-//! can be read back claim by claim: what was asked, the raw answer or its
-//! length and digest, the verdict and when it was given.
+//! daemon, a prober or `atomos test` said on its own line -- each machine's
+//! test daemon's line (`testd.log` beside its console, `docs/boot/testd.md`,
+//! "Said on its line"), `atomos test`'s own console -- in the one form every
+//! reader of an answer reads it by, `atomos-test-world`'s answer line
+//! (`docs/boot/testd.md`, "What it says"), so that a run that passed can be
+//! read back claim by claim: what was asked, the raw answer or its length
+//! and digest, the verdict and when it was given.
 //!
-//! A line each, in the order the consoles are numbered in the record's
-//! `consoles/` and in the order each said them: the console's number, a
-//! tab, and the answer as the line's writer writes it -- what a console put
-//! around it, the kernel's time before it and the carriage return after,
-//! left behind:
+//! **Read from the speakers' own lines, never from a console.** The kernel
+//! and systemd write into the serial console where they please, and tear an
+//! answer there; the daemon's line has one writer, and its records say each
+//! line whole or say that it is not. A console with no daemon's line beside
+//! it -- a machine without a test daemon -- answers nothing the claims read,
+//! and `left-out` says so.
+//!
+//! A line each, in the order the lines are numbered in the record's
+//! `daemon/` and in the order each said them: the line's number, a tab, and
+//! the answer as the line's writer writes it:
 //!
 //! ```text
 //! 1<TAB>TESTD ok system:hostname/live [hostname:4]<TAB><TAB>took=1<TAB>kind=file-equals<TAB>...
@@ -28,19 +34,21 @@
 //! gives back to as its record is taken away for the next. What does not
 //! fit is left out by whole lines from the end, and `left-out` says how many answers of how many were kept and which
 //! bound cut them. A file is written even where no machine answered
-//! anything: an empty one says so, never silence. Where a console holds a
-//! test daemon's summary ([`SUMMARY`]) and no console an answer, the
-//! daemon answered a round its claims would keep nothing of: the record is
-//! kept whole, as evidence, and refused -- the test fails for it -- rather
-//! than passing with nothing behind it.
+//! anything: an empty one says so, never silence. Where a daemon's line
+//! holds its summary ([`SUMMARY`]) and no line an answer, the daemon
+//! answered a round its claims would keep nothing of: the record is kept
+//! whole, as evidence, and refused -- the test fails for it -- rather than
+//! passing with nothing behind it. So is one whose speaker's line holds an
+//! answer its writer tore (`atomos_test_world::answer::torn`): a line
+//! written whole by its one writer holds none, and one there is a defect
+//! of the daemon's or of `atomos test`'s, never an answer passed over.
 //!
-//! **No secret in it.** Its answers are read from each console as the
-//! record keeps it, redacted once by the one redaction of evidence
-//! ([`crate::evidence`]'s `redacted`): a secret the console's text names --
-//! by its name on one line, its value bare in an answer on another -- is
-//! withheld in both, and the console kept and its claims agree answer for
-//! answer. A daemon says content -- a file's, what a command printed, a
-//! request's body -- by its length and digest alone, never whole.
+//! **No secret in it.** Its answers are read from each line as the record
+//! keeps it, each line withheld from alone by the one redaction of
+//! evidence ([`crate::evidence`]'s `spoken`), so that the line kept and its
+//! claims agree answer for answer. A daemon says content -- a file's, what
+//! a command printed, a request's body -- by its length and digest alone,
+//! never whole.
 //!
 //! It is the evidence module's part of a record ([`crate::evidence`]),
 //! which keeps it as the test's record ends.
@@ -51,17 +59,17 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::locked::{Locked, opened};
-use atomos_test_world::answer::{Answer, PREFIX};
+use atomos_test_world::answer::{Answer, torn};
 
-use crate::evidence::{RECORDS, Unkept, at, redacted};
+use crate::evidence::{RECORDS, Spoken, Unkept, at};
 
 /// The claims, in a test's record.
 pub const CLAIMS: &str = "claims";
 
 /// What a test daemon's summary of a round begins with, wherever a console
 /// puts it (`docs/boot/testd.md`, "What it says"): a daemon that said it
-/// answered its round, so that a record whose consoles hold one and whose
-/// claims keep no answer did not read them.
+/// answered its round, so that a record whose daemon's line holds one and
+/// whose claims keep no answer did not read them.
 pub const SUMMARY: &str = "TESTD summary ";
 
 /// What a run counts the bytes its tests' `claims` keep in, a decimal
@@ -90,29 +98,29 @@ pub(crate) struct Kept {
     pub(crate) bytes: u64,
     /// A line for `left-out`, where answers were left out.
     pub(crate) left_out: Option<String>,
-    /// The first console that holds a test daemon's summary ([`SUMMARY`]),
-    /// where no console said an answer: claims that keep nothing of a round
-    /// a daemon answered, which the record refuses once it is kept.
+    /// The first daemon's line that holds its summary ([`SUMMARY`]), where
+    /// no line said an answer: claims that keep nothing of a round a daemon
+    /// answered, which the record refuses once it is kept.
     pub(crate) unanswered: Option<PathBuf>,
+    /// The first speaker's line that holds an answer its writer tore, and
+    /// that line: a defect, which the record refuses once it is kept.
+    pub(crate) torn: Option<(PathBuf, String)>,
 }
 
-/// Every answer the consoles `consoles` say -- each numbered as the record
-/// numbers it, each console redacted as the record keeps it -- kept in
-/// `record`'s `claims`,
-/// within `bound` bytes and the room the run whose directory of records is
-/// `run` has left of `run_bound`, where the test is one of a run's; the
-/// lines the test typed, `typed`, withheld as from every file.
+/// Every answer the speakers' lines `lines` say -- each numbered as the
+/// record numbers it in `daemon/`, each as the record keeps it
+/// ([`crate::evidence`]'s `spoken`) -- kept in `record`'s `claims`, within
+/// `bound` bytes and the room the run whose directory of records is `run`
+/// has left of `run_bound`, where the test is one of a run's.
 ///
 /// # Errors
 ///
-/// A console, the file or the run's ledger that could not be read or
-/// written.
+/// The file or the run's ledger that could not be read or written.
 pub(crate) fn kept(
-    consoles: &[(usize, &Path)],
+    lines: &[(usize, &Path, &Spoken)],
     record: &Path,
     bound: u64,
     run: Option<(&Path, u64)>,
-    typed: &[String],
 ) -> Result<Kept, Unkept> {
     // The run's ledger held from the room's reckoning to the booking of
     // what was kept, so that the tests a run keeps side by side share it.
@@ -129,18 +137,21 @@ pub(crate) fn kept(
     let room = usize::try_from(room).unwrap_or(usize::MAX);
     let mut said = String::new();
     let (mut answers, mut cut) = (0_usize, false);
-    let mut summed = None;
-    for (number, console) in consoles {
-        let summary = answered(console, typed, |line| {
+    let (mut summed, mut torn) = (None, None);
+    for (number, path, spoken) in lines {
+        let read = answered(spoken, |line| {
             answers += 1;
             let entry = format!("{number}\t{line}\n");
             cut = cut || said.len() + entry.len() > room;
             if !cut {
                 said.push_str(&entry);
             }
-        })?;
-        if summary && summed.is_none() {
-            summed = Some(console.to_path_buf());
+        });
+        if read.summary && summed.is_none() {
+            summed = Some(path.to_path_buf());
+        }
+        if torn.is_none() {
+            torn = read.torn.map(|line| (path.to_path_buf(), line));
         }
     }
     let kept_answers = said.lines().count();
@@ -154,6 +165,7 @@ pub(crate) fn kept(
         bytes,
         left_out: left_out(&said, (kept_answers, answers), &cut_by),
         unanswered: summed.filter(|_| answers == 0),
+        torn,
     })
 }
 
@@ -203,25 +215,30 @@ pub(crate) fn given_back(record: &Path, run: Option<&Path>) -> Result<(), Unkept
     held.booked(0)
 }
 
-/// The answers the console at `path` says, redacted as the record keeps
-/// it -- `typed` withheld --, each as its writer writes it, handed to
-/// `each` in order: a line that holds [`PREFIX`] and reads as an answer.
-/// Whether it holds a test daemon's summary ([`SUMMARY`]). A console that
-/// is not there says none.
-fn answered(path: &Path, typed: &[String], mut each: impl FnMut(String)) -> Result<bool, Unkept> {
-    let Some(text) = redacted(path, typed)? else {
-        return Ok(false);
-    };
-    let mut summary = false;
-    for line in text.split('\n') {
-        summary |= line.contains(SUMMARY);
-        if line.contains(PREFIX)
-            && let Some(answer) = Answer::read(line)
-        {
+/// What a speaker's line said besides its answers.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Read {
+    /// Whether it holds a test daemon's summary ([`SUMMARY`]).
+    summary: bool,
+    /// Its first answer its writer tore, where it holds one.
+    torn: Option<String>,
+}
+
+/// The answers the speaker's line `spoken` says, each as its writer writes
+/// it, handed to `each` in order: each line of its records -- a suite's
+/// claim and its cases are lines of one -- that reads as an answer. Whether
+/// it holds a test daemon's summary, and the first answer torn.
+fn answered(spoken: &Spoken, mut each: impl FnMut(String)) -> Read {
+    let mut read = Read::default();
+    for line in spoken.lines.iter().flat_map(|record| record.split('\n')) {
+        read.summary |= line.contains(SUMMARY);
+        if let Some(answer) = Answer::read(line) {
             each(answer.written());
+        } else if torn(line) && read.torn.is_none() {
+            read.torn = Some(line.to_owned());
         }
     }
-    Ok(summary)
+    read
 }
 
 /// A run's ledger, held under its lock: the bytes its records' `claims`
@@ -262,22 +279,24 @@ impl Ledger {
     }
 }
 
-/// The record's consoles, numbered as `consoles/` numbers them.
-pub(crate) fn numbered(found: &[PathBuf]) -> Vec<(usize, &Path)> {
+/// The record's speakers' lines, numbered as `daemon/` numbers them.
+pub(crate) fn numbered(found: &[(PathBuf, Spoken)]) -> Vec<(usize, &Path, &Spoken)> {
     found
         .iter()
         .enumerate()
-        .map(|(index, console)| (index + 1, console.as_path()))
+        .map(|(index, (path, spoken))| (index + 1, path.as_path(), spoken))
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use atomos_test_world::answer::{Answer, Said, Speaker, Verdict};
+    use atomos_test_world::record::encoded;
 
     use super::{CLAIMS, given_back, kept, ledger, left_out, numbered, run_within};
+    use crate::evidence::{Spoken, spoken};
 
     /// An answer line as a daemon writes it, held, with its evidence.
     fn held(id: &str, raw: &str) -> String {
@@ -297,16 +316,25 @@ mod tests {
         .written()
     }
 
-    /// A directory of the test's own holding the consoles `said`, each
-    /// `<n>.serial.log`, and a record directory beside them.
-    fn consoles(said: &[&str]) -> (tempfile::TempDir, Vec<std::path::PathBuf>) {
+    /// The records of `lines`, as a daemon writes them on its line.
+    fn records(lines: &[&str]) -> Vec<u8> {
+        lines
+            .iter()
+            .flat_map(|line| encoded(line).expect("a line a record carries"))
+            .collect()
+    }
+
+    /// A directory of the test's own holding the daemons' lines `said`, each
+    /// `<n>.testd.log` holding the octets given, and a record directory
+    /// beside them.
+    fn written(said: &[Vec<u8>]) -> (tempfile::TempDir, Vec<PathBuf>) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let paths = said
             .iter()
             .enumerate()
-            .map(|(n, text)| {
-                let path = directory.path().join(format!("{n}.serial.log"));
-                std::fs::write(&path, text).expect("written");
+            .map(|(n, octets)| {
+                let path = directory.path().join(format!("{n}.testd.log"));
+                std::fs::write(&path, octets).expect("written");
                 path
             })
             .collect();
@@ -314,93 +342,149 @@ mod tests {
         (directory, paths)
     }
 
+    /// A directory holding a daemon's line for each of `said`, its lines a
+    /// record each, and a record directory beside them.
+    fn lines(said: &[&[&str]]) -> (tempfile::TempDir, Vec<PathBuf>) {
+        written(&said.iter().map(|lines| records(lines)).collect::<Vec<_>>())
+    }
+
+    /// Each line at `paths` as the record keeps it, `typed` withheld.
+    fn kept_of(paths: &[PathBuf], typed: &[String]) -> Vec<(PathBuf, Spoken)> {
+        paths
+            .iter()
+            .map(|path| (path.clone(), spoken(path, typed).expect("read")))
+            .collect()
+    }
+
     fn read(record: &Path) -> String {
         std::fs::read_to_string(record.join(CLAIMS)).expect("the claims kept")
     }
 
     #[test]
-    fn every_answer_of_every_console_is_kept_as_its_writer_writes_it() {
-        // Technique: example of a passing run's consoles -- an answer the
-        // kernel's time and the journal's prefix stand before, one a
-        // carriage return ends, a prober's, and lines that are no answer.
-        // Oracle: the answer line's one definition: each answer read and
-        // written back, numbered by its console, in the order said.
+    fn every_answer_of_every_speaker_s_line_is_kept_as_its_writer_writes_it() {
+        // Technique: example of a passing run's daemons' lines -- answers
+        // among a daemon's other lines, a record holding a suite's claim
+        // and its case, a line each, and a prober's. Oracle: the answer
+        // line's one definition: each answer read and written back,
+        // numbered by its line, in the order said.
         let first = held("hostname", "gw");
         let second = held("timezone", "Europe/Berlin");
-        let probed = "TESTD probed ok ssh:reachable/lan [ssh:2]\t\tfrom=lan\tat=7".to_owned();
-        let (directory, paths) = consoles(&[
-            &format!(
-                "[    3.1] atomos-testd[431]: {first}\r\nTESTD summary 2 answered, 0 failed\n\
-                 Welcome to gw!\n{second}\n"
-            ),
-            &format!("TESTD probing: on every wire\n{probed}\n"),
+        let suite = "TESTD ok tests:boot [t:1]\t\ttook=1\tkind=suite\tasked=q\traw=v\tat=7";
+        let case = "TESTD ok tests:boot/first [t:1]\t\ttook=1\tkind=case\tasked=q\traw=v\tat=7";
+        let probed = "TESTD probed ok ssh:reachable/lan [ssh:2]\t\tfrom=lan\tat=7";
+        let both = format!("{suite}\n{case}");
+        let (directory, paths) = lines(&[
+            &[
+                "TESTD booted 0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d",
+                &first,
+                "TESTD summary 2 answered, 0 failed",
+                &second,
+                &both,
+            ],
+            &["TESTD probing: on every wire", probed],
         ]);
         let record = directory.path().join("record");
-        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
-        let expected = format!("1\t{first}\n1\t{second}\n2\t{probed}\n");
+        let said = kept_of(&paths, &[]);
+        let stored = kept(&numbered(&said), &record, 1 << 20, None).expect("kept");
+        let expected = format!("1\t{first}\n1\t{second}\n1\t{suite}\n1\t{case}\n2\t{probed}\n");
         assert_eq!(read(&record), expected);
         assert_eq!(
-            came,
+            stored,
             super::Kept {
                 bytes: u64::try_from(expected.len()).expect("small"),
                 left_out: None,
                 unanswered: None,
+                torn: None,
             }
         );
     }
 
     #[test]
-    fn consoles_that_said_a_daemon_s_summary_and_no_answer_are_named_unanswered() {
-        // Technique: decision table of the empty pass -- consoles of which
-        // the second and third hold a daemon's summary and none an answer
-        // it reads; a prober's summary alone, which is no daemon's; and no
-        // console with anything. Oracle: the module's rule: the first
-        // console that holds a summary is named where no console said an
-        // answer, and the empty claims are written all the same.
-        let summary = "[    9.3] atomos-testd[664]: TESTD summary 1 answered, 0 failed, 0 \
-                       elsewhere, 0 unbuilt, 0 unjudged\r\n";
-        let (directory, paths) = consoles(&[
-            "Welcome to gw!\n",
-            summary,
-            &format!("TESTD ok system:timez{summary}"),
+    fn lines_that_said_a_daemon_s_summary_and_no_answer_are_named_unanswered() {
+        // Technique: decision table of the empty pass -- daemons' lines of
+        // which the second and third hold a daemon's summary and none an
+        // answer; a prober's summary alone, which is no daemon's; and no
+        // line with anything. Oracle: the module's rule: the first line
+        // that holds a summary is named where no line said an answer, and
+        // the empty claims are written all the same.
+        let summary = "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged";
+        let (directory, paths) = lines(&[
+            &["TESTD booted 0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d"],
+            &[summary],
+            &["TESTD round 1", summary],
         ]);
         let record = directory.path().join("record");
-        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        let came = kept(&numbered(&kept_of(&paths, &[])), &record, 1 << 20, None).expect("kept");
         assert_eq!(read(&record), "");
         assert_eq!(came.unanswered.as_deref(), Some(paths[1].as_path()));
 
-        let (directory, paths) = consoles(&["TESTD probed summary 0 answered, 0 failed\n"]);
+        let (directory, paths) = lines(&[&["TESTD probed summary 0 answered, 0 failed"]]);
         let record = directory.path().join("record");
-        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        let came = kept(&numbered(&kept_of(&paths, &[])), &record, 1 << 20, None).expect("kept");
         assert_eq!((came.bytes, came.unanswered), (0, None));
     }
 
     #[test]
-    fn a_console_cut_in_the_middle_of_an_answer_keeps_the_whole_ones_before_it() {
+    fn a_line_cut_in_the_middle_of_a_record_keeps_the_whole_ones_before_it() {
         // Technique: fault injection, a run cut short -- its machine
-        // stopped while its daemon wrote, the console's last line half an
-        // answer. Oracle: the answer line's grammar: a line cut before its
-        // origin's bracket closes is no answer, and is not kept.
+        // stopped while its daemon wrote, the line's last record half
+        // written. Oracle: the record's grammar: a record not whole is no
+        // line, is not kept, and is said with where it lies.
         let first = held("hostname", "gw");
-        let (directory, paths) = consoles(&[&format!("{first}\nTESTD ok system:timez")]);
+        let mut octets = records(&[&first]);
+        let whole = octets.len();
+        octets.extend_from_slice(&records(&["TESTD ok system:timezone [x:1]"])[..20]);
+        let (directory, paths) = written(&[octets]);
         let record = directory.path().join("record");
-        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        let said = kept_of(&paths, &[]);
+        let came = kept(&numbered(&said), &record, 1 << 20, None).expect("kept");
         assert_eq!(read(&record), format!("1\t{first}\n"));
-        assert_eq!(came.left_out, None);
+        assert_eq!((came.left_out, came.torn), (None, None));
+        assert_eq!(
+            said[0].1.lost,
+            [format!(
+                "octets {whole} to {}: {}",
+                whole + 20,
+                atomos_test_world::lost::UNENDED
+            )]
+        );
+    }
+
+    #[test]
+    fn an_answer_torn_on_a_speaker_s_line_is_named_a_defect_and_the_whole_ones_kept() {
+        // Technique: fault injection of a writer's defect -- a whole
+        // record whose answer is cut before its origin's bracket closes,
+        // between whole ones, and a second torn one after it. Oracle: the
+        // module's rule: a speaker's line is written whole, so that a torn
+        // answer on it is a defect, named with its line -- the first --
+        // and never passed over as no answer; the whole answers are kept.
+        let (first, last) = (held("hostname", "gw"), held("timezone", "UTC"));
+        let torn = "TESTD ok system:locale [x:1";
+        let (directory, paths) = lines(&[&[&first, torn, &last, "TESTD failed a:b"]]);
+        let record = directory.path().join("record");
+        let came = kept(&numbered(&kept_of(&paths, &[])), &record, 1 << 20, None).expect("kept");
+        assert_eq!(read(&record), format!("1\t{first}\n1\t{last}\n"));
+        assert_eq!(came.torn, Some((paths[0].clone(), torn.to_owned())));
+        assert_eq!(came.unanswered, None);
     }
 
     #[test]
     fn a_test_whose_machines_answered_nothing_keeps_an_empty_claims_file() {
-        // Technique: boundary -- no console, and a console without an
+        // Technique: boundary -- no daemon's line, and a line without an
         // answer. Oracle: the module's rule: the file is written, empty.
-        let (directory, paths) = consoles(&["Welcome to gw!\n"]);
+        let (directory, paths) = lines(&[&["TESTD booted 0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d"]]);
         let record = directory.path().join("record");
-        let mut found = paths.clone();
-        found.push(directory.path().join("not-there.serial.log"));
-        let came = kept(&numbered(&found), &record, 1 << 20, None, &[]).expect("kept");
+        let gone = spoken(&directory.path().join("not-there.testd.log"), &[]).expect("read");
+        assert_eq!(
+            (gone.lines.len(), gone.records.len(), gone.lost.as_slice()),
+            (0, 0, ["not there".to_owned()].as_slice())
+        );
+        let came = kept(&numbered(&kept_of(&paths, &[])), &record, 1 << 20, None).expect("kept");
         assert_eq!(read(&record), "");
         assert_eq!(came.bytes, 0);
         assert_eq!(came.left_out, None);
+        let none = kept(&[], &record, 1 << 20, None).expect("kept");
+        assert_eq!((read(&record).as_str(), none.bytes), ("", 0));
     }
 
     #[test]
@@ -410,15 +494,14 @@ mod tests {
         // Oracle: the bounds the module states: whole lines from the
         // beginning, `left-out` naming the bound that cut, and the run's
         // ledger counting what each test kept.
-        let lines: Vec<String> = (0..4).map(|n| held(&format!("n{n}"), "v")).collect();
-        let console = lines
-            .iter()
-            .fold(String::new(), |all, line| all + line + "\n");
-        let (directory, paths) = consoles(&[&console]);
+        let answers: Vec<String> = (0..4).map(|n| held(&format!("n{n}"), "v")).collect();
+        let said: Vec<&str> = answers.iter().map(String::as_str).collect();
+        let (directory, paths) = lines(&[&said]);
+        let spoken = kept_of(&paths, &[]);
         let record = directory.path().join("record");
-        let one = u64::try_from(lines[0].len() + 3).expect("small");
+        let one = u64::try_from(answers[0].len() + 3).expect("small");
 
-        let came = kept(&numbered(&paths), &record, 2 * one + 1, None, &[]).expect("kept");
+        let came = kept(&numbered(&spoken), &record, 2 * one + 1, None).expect("kept");
         assert_eq!(read(&record).lines().count(), 2);
         assert_eq!(came.bytes, 2 * one);
         let said = came.left_out.expect("said");
@@ -431,37 +514,19 @@ mod tests {
         // the second one, the third none -- each said.
         let run = directory.path().join("run");
         std::fs::create_dir(&run).expect("made");
-        let whole = kept(
-            &numbered(&paths),
-            &record,
-            1 << 20,
-            Some((&run, 5 * one)),
-            &[],
-        )
-        .expect("kept");
+        let whole =
+            kept(&numbered(&spoken), &record, 1 << 20, Some((&run, 5 * one))).expect("kept");
         assert_eq!((whole.bytes, whole.left_out), (4 * one, None));
-        let second = kept(
-            &numbered(&paths),
-            &record,
-            1 << 20,
-            Some((&run, 5 * one)),
-            &[],
-        )
-        .expect("kept");
+        let second =
+            kept(&numbered(&spoken), &record, 1 << 20, Some((&run, 5 * one))).expect("kept");
         assert_eq!(second.bytes, one);
         let said = second.left_out.expect("said");
         assert!(
             said.starts_with("claims: 1 of 4 answers kept") && said.contains("the run's bound"),
             "{said}"
         );
-        let third = kept(
-            &numbered(&paths),
-            &record,
-            1 << 20,
-            Some((&run, 5 * one)),
-            &[],
-        )
-        .expect("kept");
+        let third =
+            kept(&numbered(&spoken), &record, 1 << 20, Some((&run, 5 * one))).expect("kept");
         assert_eq!(third.bytes, 0);
         assert_eq!(read(&record), "");
         assert_eq!(
@@ -479,9 +544,9 @@ mod tests {
         // in this file.
         let token = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat();
         let line = held("token", &token);
-        let (directory, paths) = consoles(&[&format!("{line}\n")]);
+        let (directory, paths) = lines(&[&[&line]]);
         let record = directory.path().join("record");
-        kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        kept(&numbered(&kept_of(&paths, &[])), &record, 1 << 20, None).expect("kept");
         let kept = read(&record);
         assert!(!kept.contains(&token), "{kept}");
         assert!(
@@ -498,13 +563,11 @@ mod tests {
         // run again, a record without claims and one of no run. Oracle: the
         // module's rule: the ledger counts the bytes the run's records keep,
         // no more.
-        let lines: Vec<String> = (0..4).map(|n| held(&format!("n{n}"), "v")).collect();
-        let console = lines
-            .iter()
-            .fold(String::new(), |all, line| all + line + "\n");
-        let (directory, paths) = consoles(&[&console]);
+        let answers: Vec<String> = (0..4).map(|n| held(&format!("n{n}"), "v")).collect();
+        let said: Vec<&str> = answers.iter().map(String::as_str).collect();
+        let (directory, paths) = lines(&[&said]);
         let record = directory.path().join("record");
-        let one = u64::try_from(lines[0].len() + 3).expect("small");
+        let one = u64::try_from(answers[0].len() + 3).expect("small");
         let run = directory.path().join("run");
         std::fs::create_dir(&run).expect("made");
         let booked = || std::fs::read_to_string(ledger(&run)).expect("counted");
@@ -517,11 +580,10 @@ mod tests {
         // Room for two lines and a byte: two kept, two booked -- the byte
         // the cut left unused is not.
         let came = kept(
-            &numbered(&paths),
+            &numbered(&kept_of(&paths, &[])),
             &record,
             2 * one + 1,
             Some((&run, 1 << 20)),
-            &[],
         )
         .expect("kept");
         assert_eq!(came.bytes, 2 * one);
@@ -559,64 +621,62 @@ mod tests {
     }
 
     #[test]
-    fn a_secret_the_console_names_is_withheld_where_an_answer_says_it_bare() {
-        // Technique: breaker of a redaction per file -- a service prints a
-        // key by its name, and a failed claim's found value is the same key
-        // without it, on another line. Oracle: the one redaction of the
-        // console as the record keeps it: the key is in neither the claims
-        // nor the console kept, and the claims' answer is the kept
-        // console's, character for character.
+    fn a_secret_a_record_names_is_withheld_where_its_answer_says_it_bare() {
+        // Technique: breaker of a redaction per record -- a record whose
+        // first line prints a key by its name, and whose second, a failed
+        // claim's, says the same key without it as its found value.
+        // Oracle: the one redaction of the record as the line keeps it: the
+        // key is in neither the claims nor the line kept, and the claims'
+        // answer is the kept line's, character for character.
         let key = ["Zq8", "vR2xK9mW4tL7", "pQ3nB6yH1"].concat();
         let failed = format!(
             "TESTD failed app:key [app:1]\twrong key\ttook=1\texpected=x\tfound={key}\tkind=file-equals\tat=1"
         );
-        let console = format!("app[7]: api_key = \"{key}\"\n{failed}\n");
-        let (directory, paths) = consoles(&[&console]);
+        let both = format!("app[7]: api_key = \"{key}\"\n{failed}");
+        let (directory, paths) = lines(&[&[&both]]);
         let record = directory.path().join("record");
-        kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        let said = kept_of(&paths, &[]);
+        kept(&numbered(&said), &record, 1 << 20, None).expect("kept");
         let claims = read(&record);
-        let redacted = crate::evidence::redacted(&paths[0], &[])
-            .expect("read")
-            .expect("there");
+        let line = said[0].1.lines.concat();
         assert!(
-            !claims.contains(&key) && !redacted.contains(&key),
-            "{claims}\n{redacted}"
+            !claims.contains(&key) && !line.contains(&key),
+            "{claims}\n{line}"
         );
-        let answer = redacted
+        let answer = line
             .lines()
             .find(|line| line.starts_with("TESTD failed"))
             .expect("the answer kept");
         assert_eq!(claims, format!("1\t{answer}\n"));
+        assert_eq!(
+            said[0].1.records,
+            [encoded(&line).expect("a line a record carries")]
+        );
     }
 
     #[test]
-    fn a_line_the_test_typed_is_withheld_from_the_claims_as_from_its_console() {
+    fn a_line_the_test_typed_is_withheld_from_the_claims_as_from_its_speaker_s_line() {
         // Technique: breaker of the typed lines' withholding -- a passphrase
         // the test typed on a machine's console comes back as a failed
         // claim's found value. Oracle: the one redaction the record keeps
-        // the console by, given the same typed lines: the passphrase is in
-        // neither, and the claims' answer is the kept console's.
+        // the line by, given the same typed lines: the passphrase is in
+        // neither, and the claims' answer is the kept line's.
         let typed = "correct horse battery staple".to_owned();
         let failed = format!(
             "TESTD failed app:word [app:1]\twrong word\ttook=1\texpected=x\tfound={typed}\tkind=file-equals\tat=1"
         );
-        let (directory, paths) = consoles(&[&format!("{failed}\n")]);
+        let (directory, paths) = lines(&[&[&failed]]);
         let record = directory.path().join("record");
-        let lines = std::slice::from_ref(&typed);
-        kept(&numbered(&paths), &record, 1 << 20, None, lines).expect("kept");
+        let typed_lines = std::slice::from_ref(&typed);
+        let said = kept_of(&paths, typed_lines);
+        kept(&numbered(&said), &record, 1 << 20, None).expect("kept");
         let claims = read(&record);
-        let redacted = crate::evidence::redacted(&paths[0], lines)
-            .expect("read")
-            .expect("there");
+        let line = &said[0].1.lines[0];
         assert!(
-            !claims.contains(&typed) && !redacted.contains(&typed),
-            "{claims}\n{redacted}"
+            !claims.contains(&typed) && !line.contains(&typed),
+            "{claims}\n{line}"
         );
-        let answer = redacted
-            .lines()
-            .find(|line| line.starts_with("TESTD failed"))
-            .expect("the answer kept");
-        assert_eq!(claims, format!("1\t{answer}\n"));
+        assert_eq!(claims, format!("1\t{line}\n"));
     }
 
     #[test]
@@ -642,17 +702,16 @@ mod tests {
         // is. Oracle: §6a, nothing silent: the error names the ledger and
         // the system's reason, and the test's claims are not written past
         // a room nobody could reckon.
-        let (directory, paths) = consoles(&[&format!("{}\n", held("a", "b"))]);
+        let (directory, paths) = lines(&[&[&held("a", "b")]]);
         let record = directory.path().join("record");
         let run = directory.path().join("run");
         std::fs::create_dir(&run).expect("made");
         std::fs::create_dir(ledger(&run)).expect("a directory in its place");
         let refused = kept(
-            &numbered(&paths),
+            &numbered(&kept_of(&paths, &[])),
             &record,
             1 << 20,
             Some((&run, 1 << 20)),
-            &[],
         )
         .expect_err("a directory is no ledger");
         assert_eq!(
@@ -669,17 +728,16 @@ mod tests {
     fn a_ledger_that_says_no_number_counts_nothing_kept() {
         // Technique: fault injection, a ledger a run left garbled. Oracle:
         // the rule that the room is then the run's whole bound.
-        let (directory, paths) = consoles(&[&format!("{}\n", held("a", "b"))]);
+        let (directory, paths) = lines(&[&[&held("a", "b")]]);
         let record = directory.path().join("record");
         let run = directory.path().join("run");
         std::fs::create_dir(&run).expect("made");
         std::fs::write(ledger(&run), "garbled").expect("written");
         let came = kept(
-            &numbered(&paths),
+            &numbered(&kept_of(&paths, &[])),
             &record,
             1 << 20,
             Some((&run, 1 << 20)),
-            &[],
         )
         .expect("kept");
         assert_eq!(came.left_out, None);
