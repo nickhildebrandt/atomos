@@ -167,9 +167,14 @@ pub(super) fn made(
     std::thread::scope(|scope| {
         for _ in 0..threads.min(sound.len()) {
             scope.spawn(|| {
+                // Ordering: Relaxed -- the counter hands each index to one
+                // thread alone and publishes nothing: a picture reaches the
+                // reader through its `OnceLock` and the scope's join.
                 let mut at = next.fetch_add(1, Ordering::Relaxed);
                 while let (Some(entry), Some(slot)) = (sound.get(at), made.get(at)) {
                     let _ = slot.set(picture(workspace, entry.clone()));
+                    // Ordering: Relaxed -- the next index, as above: the
+                    // count is all it carries.
                     at = next.fetch_add(1, Ordering::Relaxed);
                 }
             });
