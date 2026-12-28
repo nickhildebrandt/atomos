@@ -445,6 +445,11 @@ mod outcomes {
                 Broken::Unmended("it did not hold again".to_owned()),
             ),
             (
+                "ssh:reachable/uplink",
+                "ssh.reachable_from:20",
+                Broken::Unheld("it was open before anything was broken".to_owned()),
+            ),
+            (
                 "time:servers/0",
                 "atomos.project.yaml: time.servers:3:5",
                 Broken::None("nothing breaks a server afar".to_owned()),
@@ -477,6 +482,10 @@ mod outcomes {
                 (
                     "dns:reaches/9.9.9.9",
                     (Outcome::Failed, "it did not hold again")
+                ),
+                (
+                    "ssh:reachable/uplink",
+                    (Outcome::Failed, "it was open before anything was broken")
                 ),
                 (
                     "time:servers/0",
