@@ -365,13 +365,13 @@ mod tests {
             &format!("TESTD ok system:timez{summary}"),
         ]);
         let record = directory.path().join("record");
-        let came = kept(&numbered(&paths), &record, 1 << 20, None).expect("kept");
+        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
         assert_eq!(read(&record), "");
         assert_eq!(came.unanswered.as_deref(), Some(paths[1].as_path()));
 
         let (directory, paths) = consoles(&["TESTD probed summary 0 answered, 0 failed\n"]);
         let record = directory.path().join("record");
-        let came = kept(&numbered(&paths), &record, 1 << 20, None).expect("kept");
+        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
         assert_eq!((came.bytes, came.unanswered), (0, None));
     }
 
