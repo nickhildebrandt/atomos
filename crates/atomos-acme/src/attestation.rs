@@ -91,15 +91,16 @@ pub enum Refusal {
     /// A member the object must hold is missing.
     #[error("`{0}` is missing")]
     Missing(&'static str),
-    /// A member no definition of the object holds.
-    #[error("`{0}` is no member of a `tpm` attestation")]
-    Unknown(String),
+    /// A member no definition of the object holds: said by what the
+    /// object holds, never by the name read (C-SECRET-1).
+    #[error("a member is none a `tpm` attestation holds")]
+    Unknown,
     /// The statement's format is not `tpm`.
-    #[error("the statement's format `{0}` is not tpm")]
-    Format(String),
+    #[error("the statement's format is not tpm")]
+    Format,
     /// The TPM statement's version is not "2.0".
-    #[error("the TPM statement's version `{0}` is not 2.0")]
-    Version(String),
+    #[error("the TPM statement's version is not 2.0")]
+    Version,
 }
 
 /// What the reader admits: maps in maps in a list of byte strings, no tag
@@ -123,7 +124,7 @@ pub fn read(input: &[u8]) -> Result<AttestationObject, Refusal> {
     known(object, &["fmt", "attStmt", "authData"])?;
     let format = text(member(object, "fmt")?, "fmt")?;
     if format != FORMAT {
-        return Err(Refusal::Format(format.to_owned()));
+        return Err(Refusal::Format);
     }
     let authenticator_data = object
         .get(&key("authData"))
@@ -144,7 +145,7 @@ pub fn read(input: &[u8]) -> Result<AttestationObject, Refusal> {
     )?;
     let version = text(member(statement, "ver")?, "ver")?;
     if version != VERSION {
-        return Err(Refusal::Version(version.to_owned()));
+        return Err(Refusal::Version);
     }
     let algorithm = member(statement, "alg")?
         .as_integer()
@@ -274,10 +275,7 @@ fn known(map: &Map, names: &[&str]) -> Result<(), Refusal> {
         .iter()
         .find(|(key, _)| !key.as_text().is_some_and(|key| names.contains(&key)))
     {
-        Some((key, _)) => Err(Refusal::Unknown(
-            key.as_text()
-                .map_or_else(|| "a key that is no text".to_owned(), str::to_owned),
-        )),
+        Some(_) => Err(Refusal::Unknown),
         None => Ok(()),
     }
 }
@@ -370,7 +368,7 @@ pub(crate) mod tests {
                 changed(|object, _| {
                     object.insert(text("fmt"), text("packed"));
                 }),
-                Refusal::Format("packed".to_owned()),
+                Refusal::Format,
             ),
             (
                 changed(|object, _| {
@@ -382,13 +380,13 @@ pub(crate) mod tests {
                 changed(|object, _| {
                     object.insert(text("epAtt"), Value::Bool(true));
                 }),
-                Refusal::Unknown("epAtt".to_owned()),
+                Refusal::Unknown,
             ),
             (
                 changed(|object, _| {
                     object.insert(Value::from(1_u64), Value::Null);
                 }),
-                Refusal::Unknown("a key that is no text".to_owned()),
+                Refusal::Unknown,
             ),
             (
                 changed(|object, _| {
@@ -406,7 +404,7 @@ pub(crate) mod tests {
                 changed(|_, statement| {
                     statement.insert(text("ver"), text("1.2"));
                 }),
-                Refusal::Version("1.2".to_owned()),
+                Refusal::Version,
             ),
             (
                 changed(|_, statement| {
@@ -430,7 +428,7 @@ pub(crate) mod tests {
                 changed(|_, statement| {
                     statement.insert(text("ecdaaKeyId"), Value::from(vec![1_u8]));
                 }),
-                Refusal::Unknown("ecdaaKeyId".to_owned()),
+                Refusal::Unknown,
             ),
             (
                 changed(|_, statement| {

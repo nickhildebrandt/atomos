@@ -124,7 +124,7 @@ impl std::str::FromStr for Algorithm {
         Self::ALL
             .into_iter()
             .find(|algorithm| algorithm.word() == word)
-            .ok_or_else(|| Error::Algorithm(word.to_owned()))
+            .ok_or(Error::Algorithm)
     }
 }
 
@@ -146,12 +146,14 @@ pub struct Malformed {
 /// Why a JSON Web Key is no key atomos verifies by.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unusable {
-    /// Its `kty` is not `EC`: no key of an algorithm here.
-    #[error("the key's type `{0}` is not EC, the one type of ES384 and ES256")]
-    Type(String),
+    /// Its `kty` is not `EC`: no key of an algorithm here. Said without
+    /// the word read, as every refusal of what a party sent (C-SECRET-1),
+    /// and so is each of the others.
+    #[error("the key's type is not EC, the one type of ES384 and ES256")]
+    Type,
     /// Its `crv` is not P-384 or P-256.
-    #[error("the curve `{0}` is not P-384 or P-256")]
-    Curve(String),
+    #[error("the curve is not P-384 or P-256")]
+    Curve,
     /// A coordinate is not base64url.
     #[error("the coordinate `{0}` is not base64url")]
     Coordinate(&'static str),
@@ -166,8 +168,8 @@ pub enum Unusable {
     #[error("the key holds its private half, which no key read here may carry")]
     Private,
     /// Its `alg` names another algorithm than its curve's.
-    #[error("the key's `alg` names `{0}`, not its curve's algorithm")]
-    Algorithm(String),
+    #[error("the key's `alg` names another algorithm than its curve's")]
+    Algorithm,
     /// Its scheme is one the policy verifies only under a standing
     /// exception the place it is read in does not have: P-256, EX-3's, from
     /// a party that is no TPM.
@@ -192,9 +194,10 @@ pub enum Error {
     /// A part is not base64url.
     #[error("the JWS's {0} is not base64url")]
     Encoding(&'static str),
-    /// The algorithm is none of [`Algorithm::ALL`].
-    #[error("the algorithm `{0}` is none of ES384, ES256 and HS256")]
-    Algorithm(String),
+    /// The algorithm is none of [`Algorithm::ALL`]: said without the word
+    /// read, as every refusal of what a party sent (C-SECRET-1).
+    #[error("the algorithm is none of ES384, ES256 and HS256")]
+    Algorithm,
     /// The protected header names extensions that must be understood.
     #[error("the protected header names extensions that must be understood")]
     Critical,
@@ -276,14 +279,11 @@ mod tests {
         // HS256 is the policy's one MAC.
         assert_eq!(policy::MAC.digest, policy::Digest::Sha256);
         for refused in ["none", "es384", "RS256", "EdDSA", "HS512", "ES512", ""] {
-            assert_eq!(
-                refused.parse::<Algorithm>(),
-                Err(Error::Algorithm(refused.to_owned()))
-            );
+            assert_eq!(refused.parse::<Algorithm>(), Err(Error::Algorithm));
         }
         assert_eq!(
-            Error::Algorithm("none".to_owned()).to_string(),
-            "the algorithm `none` is none of ES384, ES256 and HS256"
+            Error::Algorithm.to_string(),
+            "the algorithm is none of ES384, ES256 and HS256"
         );
     }
 
