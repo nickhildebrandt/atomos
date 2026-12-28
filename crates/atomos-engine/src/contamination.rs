@@ -64,7 +64,9 @@ pub struct Own {
 impl Own {
     /// What the toolchain's own files may name: GCC's identification,
     /// `GCC: (GNU)` and its release, as a GCC built without a package
-    /// version writes it (`gcc/version.cc`); and every file and link the
+    /// version writes it (`gcc/version.cc`); the official LLVM's, as its
+    /// Clang and its LLD write theirs ([`atomos_recipe::toolchain::Compiler`]),
+    /// which build the root's runtime; and every file and link the
     /// destination's passes ship.
     #[must_use]
     pub fn of(toolchain: &Toolchain, recipes: &[Recipe]) -> Self {
@@ -77,6 +79,7 @@ impl Own {
         let comments = shipped(Place::Tools)
             .filter(|recipe| recipe.name.as_str() == GCC)
             .map(|recipe| format!("GCC: (GNU) {}", recipe.version))
+            .chain(toolchain.compiler.comments.iter().cloned())
             .collect::<Vec<_>>();
         let mut libraries = shipped(Place::Destination)
             .flat_map(|recipe| recipe.outputs.shipped_names())

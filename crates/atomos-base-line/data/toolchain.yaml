@@ -1,7 +1,8 @@
-# The base's GNU part (M24.5; decision 0300; docs/build/toolchain.md):
+# The base's toolchain (M24.5; decision 0300; docs/build/toolchain.md):
 # Linux's headers, GNU binutils, GCC and the GNU C library built from their
-# releases in the Debian stable build environment (D-20261224-0205), as the
-# root every other recipe of the line is compiled against. Its key is to be
+# releases in the Debian stable build environment (D-20261224-0205), and
+# the runtime of the LLVM release (D-20261227-0946), as the root every
+# other recipe of the line is compiled against. Its key is to be
 # the environment of every other recipe once the build facility runs these
 # passes (M24.4); nothing takes it yet.
 
@@ -98,10 +99,16 @@ environment:
       recipe: gcc
       verified_in: [gcc/doc/install.texi:401]
 # The official LLVM release, fetched finished (D-20261224-0014): its Clang
-# builds the tools and the kernel's helpers, and the probe.
+# builds the tools and the kernel's helpers, the root's runtime
+# (llvm-runtimes) and the probe. What its Clang and its LLD write into
+# every file's .comment, read off the runtime's files (measurement of block
+# llvmruntimes): the leak check takes them as the line's own.
 compiler:
   name: llvm
   version: 23.1.8
+  comments:
+    - "clang version 23.1.8 (https://github.com/llvm/llvm-project 8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3)"
+    - "Linker: LLD 23.1.8 (https://github.com/llvm/llvm-project 8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3)"
   source:
     url: https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.zst
     sha256: d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b
@@ -217,7 +224,7 @@ passes:
         reason: {decision: D-20261224-0014}
   - recipe: gcc
     place: tools
-    because: "the whole compiler, C and C++, against the sysroot: it builds the C library and the runtime libraries the line ships"
+    because: "the whole compiler, C and C++, against the sysroot: it builds the C library the line ships"
     switches:
       - with: sysroot
         value: /sysroot
@@ -240,25 +247,158 @@ passes:
         output: BUILD_CC
         verified_in: [configure.ac:54-56]
         reason: {decision: D-20261224-0014}
-  - recipe: gcc
+  - recipe: llvm-runtimes
     place: destination
-    because: "the runtime libraries the line ships -- libgcc_s, libstdc++, libatomic -- with the line's profile, built by the whole GCC against the first C library; the compiler itself stays a tool"
+    because: "compiler-rt's builtins and start files, which every later link against the root takes (--rtlib=compiler-rt): built alone, before any program can be linked against the root"
+    links: false
     switches:
-      - with: build-sysroot
-        value: /sysroot
-        verified_in: [configure.ac:2979, gcc/doc/install.texi:2784]
-        reason: {row: M24.5}
-      - variable: CC_FOR_BUILD
+      - set: LLVM_ENABLE_RUNTIMES
+        value: compiler-rt
+        verified_in: ["runtimes/CMakeLists.txt:48-49"]
+        reason: {decision: D-20261227-0946}
+      - enable: COMPILER_RT_BUILD_BUILTINS
+        verified_in: ["compiler-rt/CMakeLists.txt:79"]
+        reason: {decision: D-20261227-0946}
+      - enable: COMPILER_RT_BUILD_CRT
+        verified_in: ["compiler-rt/lib/builtins/CMakeLists.txt:1199"]
+        reason: {decision: D-20261227-0946}
+      - set: COMPILER_RT_INSTALL_PATH
+        value: /usr/lib/clang/23
+        verified_in: ["compiler-rt/cmake/base-config-ix.cmake:89-90"]
+        reason: {decision: D-20261227-0946}
+      - disable: COMPILER_RT_BUILD_SANITIZERS
+        verified_in: ["compiler-rt/CMakeLists.txt:83"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_XRAY
+        verified_in: ["compiler-rt/CMakeLists.txt:85"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_LIBFUZZER
+        verified_in: ["compiler-rt/CMakeLists.txt:87"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_PROFILE
+        verified_in: ["compiler-rt/CMakeLists.txt:89"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_CTX_PROFILE
+        verified_in: ["compiler-rt/CMakeLists.txt:91"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_MEMPROF
+        verified_in: ["compiler-rt/CMakeLists.txt:93"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_ORC
+        verified_in: ["compiler-rt/CMakeLists.txt:97"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_GWP_ASAN
+        verified_in: ["compiler-rt/CMakeLists.txt:99"]
+        reason: {decision: D-20261223-0556-4}
+      - enable: COMPILER_RT_DEFAULT_TARGET_ONLY
+        verified_in: ["compiler-rt/cmake/base-config-ix.cmake:191"]
+        reason: {decision: D-20261227-0946}
+  - recipe: llvm-runtimes
+    place: destination
+    because: "libgcc_s.so.1, the unwinder every program and glibc's thread cancellation take, as llvm-libgcc lays libunwind with compiler-rt's builtins, linked by the first pass's start files and builtins"
+    switches:
+      - set: LLVM_ENABLE_RUNTIMES
+        value: llvm-libgcc
+        verified_in: ["runtimes/CMakeLists.txt:48-49", "llvm-libgcc/docs/LLVMLibgcc.rst:96-100"]
+        reason: {decision: D-20261227-0946}
+      - variable: LLVM_LIBGCC_EXPLICIT_OPT_IN
+        value: "Yes"
+        verified_in: ["llvm-libgcc/CMakeLists.txt:46-54", "llvm-libgcc/docs/LLVMLibgcc.rst:68-73"]
+        reason: {decision: D-20261227-0946}
+      - enable: LIBUNWIND_ENABLE_CET
+        verified_in: ["libunwind/CMakeLists.txt:47"]
+        reason: {row: M24.2}
+      - disable: COMPILER_RT_BUILD_CRT
+        verified_in: ["compiler-rt/lib/builtins/CMakeLists.txt:1199"]
+        reason: {decision: D-20261227-0946}
+      - disable: COMPILER_RT_BUILD_SANITIZERS
+        verified_in: ["compiler-rt/CMakeLists.txt:83"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_XRAY
+        verified_in: ["compiler-rt/CMakeLists.txt:85"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_LIBFUZZER
+        verified_in: ["compiler-rt/CMakeLists.txt:87"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_PROFILE
+        verified_in: ["compiler-rt/CMakeLists.txt:89"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_CTX_PROFILE
+        verified_in: ["compiler-rt/CMakeLists.txt:91"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_MEMPROF
+        verified_in: ["compiler-rt/CMakeLists.txt:93"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_ORC
+        verified_in: ["compiler-rt/CMakeLists.txt:97"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: COMPILER_RT_BUILD_GWP_ASAN
+        verified_in: ["compiler-rt/CMakeLists.txt:99"]
+        reason: {decision: D-20261223-0556-4}
+      - enable: COMPILER_RT_DEFAULT_TARGET_ONLY
+        verified_in: ["compiler-rt/cmake/base-config-ix.cmake:191"]
+        reason: {decision: D-20261227-0946}
+  - recipe: llvm-runtimes
+    place: destination
+    because: "libc++.so.1, the C++ library of the line, with libc++abi linked in and unwinding through libgcc_s.so.1: one unwinder in a process"
+    switches:
+      - set: LLVM_ENABLE_RUNTIMES
+        value: libcxx;libcxxabi
+        verified_in: ["runtimes/CMakeLists.txt:48-49"]
+        reason: {decision: D-20261227-0946}
+      - disable: LIBCXXABI_USE_LLVM_UNWINDER
+        verified_in: ["libcxxabi/CMakeLists.txt:63"]
+        reason: {decision: D-20261227-0946}
+      - enable: LIBCXX_ENABLE_STATIC_ABI_LIBRARY
+        verified_in: ["libcxx/CMakeLists.txt:269-271"]
+        reason: {decision: D-20261227-0946}
+      - disable: LIBCXXABI_ENABLE_SHARED
+        verified_in: ["libcxxabi/CMakeLists.txt:135"]
+        reason: {decision: D-20261227-0946}
+      - disable: LIBCXXABI_INSTALL_STATIC_LIBRARY
+        verified_in: ["libcxxabi/CMakeLists.txt:138-140"]
+        reason: {decision: D-20261227-0946}
+      - disable: LIBCXX_ENABLE_STATIC
+        verified_in: ["libcxx/CMakeLists.txt:63"]
+        reason: {decision: D-20261227-0946}
+      - disable: LIBCXX_INSTALL_MODULES
+        verified_in: ["libcxx/CMakeLists.txt:205-207"]
+        reason: {decision: D-20261227-0946}
+      - disable: LIBCXX_INCLUDE_BENCHMARKS
+        verified_in: ["libcxx/CMakeLists.txt:198"]
+        reason: {decision: D-20261225-0414-8}
+      # extensive: it costs LLVM's opt and llc 0.25 % and 0.15 % more
+      # instructions than fast, and a C++ benchmark of twelve kernels none
+      # (2.2 % fewer) -- within the brief's 3 %.
+      - set: LIBCXX_HARDENING_MODE
+        value: extensive
+        verified_in: ["libcxx/CMakeLists.txt:73-78"]
+        reason: {measurement: 480}
+  # The compiler's own headers (stddef.h, the x86 intrinsics), from the
+  # release's clang/lib/Headers into the root's resource directory beside
+  # the runtime: the LLVM project configured with clang, nothing built, and
+  # the three install components of the line's target laid
+  # (clang/lib/Headers/CMakeLists.txt:672-676, 798-802, 856-860), into
+  # lib/clang/23/include under the prefix (cmake/Modules/
+  # GetClangResourceDir.cmake:19). So the root's resource directory serves
+  # a compile and a link in one command, as a configuring script's checks
+  # run (the coordinator's ruling of 2026-12-28 under M24.89, option A).
+  # Its configuration checks the C++ library, the root's libc++ by then
+  # (llvm/cmake/modules/CheckCompilerVersion.cmake:73-88), and links
+  # nothing.
+  - recipe: llvm-runtimes
+    place: destination
+    because: "the compiler's own headers in the root's resource directory, beside its runtime: what a compile against the root alone includes (stddef.h), in the same command as its link"
+    directory: llvm
+    links: false
+    cxx: true
+    components: [core-resource-headers, x86-resource-headers, utility-resource-headers]
+    switches:
+      - set: LLVM_ENABLE_PROJECTS
         value: clang
-        verified_in: [configure.ac:1452-1457]
-        reason: {decision: D-20261224-0014}
-      - variable: CXX_FOR_BUILD
-        value: clang++
-        verified_in: [configure.ac:1452-1457]
-        reason: {decision: D-20261224-0014}
-    make:
-      targets: [all-target-libgcc, all-target-libstdc++-v3, all-target-libatomic]
-      verified_in: [Makefile.in:50498, Makefile.in:45718, Makefile.in:63002]
-    install:
-      targets: [install-target-libgcc, install-target-libstdc++-v3, install-target-libatomic]
-      verified_in: [Makefile.in:50912, Makefile.in:46137, Makefile.in:63421]
+        verified_in: ["llvm/CMakeLists.txt:147-148"]
+        reason: {row: M24.89}
+      - set: LLVM_TARGETS_TO_BUILD
+        value: X86
+        verified_in: ["llvm/CMakeLists.txt:640-641"]
+        reason: {row: M24.89}
