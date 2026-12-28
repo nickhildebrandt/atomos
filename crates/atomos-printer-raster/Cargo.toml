@@ -1,0 +1,34 @@
+[package]
+name = "atomos-printer-raster"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The printers' raster formats: PWG Raster and Apple Raster, written page by page from 8-bit bands"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What a test says of an error, whole (section 5d rule 39).
+atomos-error = { workspace = true }
+# The printer simulator's one reader of both formats, which every stream
+# of the tests is read back by; the goldens, the tier's case count and the
+# programs an oracle runs.
+atomos-testkit = { workspace = true }
+# Random bands of each encoding, written and read back (section 7).
+proptest = { workspace = true }
+# Each stream an oracle hands a program of CUPS, in a directory of the
+# test's own (section 5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

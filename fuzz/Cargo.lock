@@ -1063,6 +1063,7 @@ dependencies = [
  "atomos-power",
  "atomos-pppoe",
  "atomos-printd",
+ "atomos-printer-raster",
  "atomos-protobuf",
  "atomos-publicsuffix",
  "atomos-pulseaudio",
@@ -2048,6 +2049,13 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-version",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-printer-raster"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
