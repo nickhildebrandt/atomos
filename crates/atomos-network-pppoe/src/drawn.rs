@@ -8,6 +8,8 @@
 
 use std::time::Duration;
 
+use atomos_monotonic::Spread;
+
 use crate::Randomness;
 
 /// Eight bytes drawn, as a number.
@@ -40,10 +42,15 @@ pub(crate) fn host_uniq(random: &mut dyn Randomness) -> [u8; 8] {
     number(random).to_be_bytes()
 }
 
-/// `around`, spread by up to `percent` either way: the jitter that keeps
-/// the hosts behind one concentrator from asking it in step.
+/// `around`, spread by up to `percent` either way, by the one backoff's
+/// [`Spread`]: the jitter that keeps the hosts behind one concentrator from
+/// asking it in step.
 pub(crate) fn spread(random: &mut dyn Randomness, around: Duration, percent: u32) -> Duration {
-    atomos_pppoe::redial::spread(around, percent, number(random))
+    Spread::new(
+        100_u32.saturating_sub(percent),
+        100_u32.saturating_add(percent),
+    )
+    .of(around, number(random))
 }
 
 #[cfg(test)]

@@ -48,8 +48,9 @@ use atomos_keyring::issue::Issued;
 use atomos_keyring::networkmanager::{self, IDENTIFIER, Secrets};
 use atomos_keyring::secrets::{self, Table};
 use atomos_keyring::state::Cause;
+use atomos_monotonic::Backoff;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_pppoe::redial::{REFUSED, SPREAD, Waits};
+use atomos_pppoe::redial::{REFUSED, SPREAD};
 use atomos_secret::{Buffer, SecretBox};
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
@@ -548,7 +549,7 @@ fn agent(bus: &Bus, known: mpsc::Sender<String>) -> JoinHandle<Error> {
 }
 
 /// [`agent`], a refused session waited out by `waits`.
-fn pacing(bus: &Bus, known: mpsc::Sender<String>, waits: Waits) -> JoinHandle<Error> {
+fn pacing(bus: &Bus, known: mpsc::Sender<String>, waits: Backoff) -> JoinHandle<Error> {
     answering(bus, known, Secrets::Open(vault_of_secrets()), waits)
 }
 
@@ -557,7 +558,7 @@ fn answering(
     bus: &Bus,
     known: mpsc::Sender<String>,
     secrets: Secrets,
-    waits: Waits,
+    waits: Backoff,
 ) -> JoinHandle<Error> {
     let address = bus.address().to_owned();
     std::thread::spawn(move || {
@@ -1213,10 +1214,8 @@ const ASKED: &str = "NetworkManager asks it for its networks' secrets";
 
 /// The waits a refused session is waited out by in these tests: the
 /// rule's shape, in a test's time.
-const SHORT: Waits = Waits {
-    first: Duration::from_millis(400),
-    last: Duration::from_millis(800),
-};
+const SHORT: Backoff =
+    Backoff::new(Duration::from_millis(400), Duration::from_millis(800)).spread_by(SPREAD);
 
 /// The activation of [`EXTERNAL`] numbered `number`.
 fn activation(number: u32) -> String {
@@ -1281,7 +1280,7 @@ fn a_session_that_does_not_come_up_is_dialled_again_only_after_a_wait_that_doubl
     // the last wait, no shorter.
     for (count, number) in [(0, 2), (1, 3), (2, 4), (3, 5)] {
         let waited = refused_once(&mut nm, &agent_name, number);
-        let least = SHORT.nominal(count) * (100 - SPREAD) / 100;
+        let least = SHORT.pause(count) * SPREAD.lowest() / 100;
         assert!(
             waited >= least,
             "dialled again after {waited:?}, before {least:?}"
@@ -1315,7 +1314,7 @@ fn a_session_that_does_not_come_up_is_dialled_again_only_after_a_wait_that_doubl
     called(&mut nm.connection, &ping).expect("answered");
     assert_eq!(told.try_recv(), Err(mpsc::TryRecvError::Empty));
     let waited = refused_once(&mut nm, &agent_name, 7);
-    assert!(waited >= SHORT.nominal(0) * (100 - SPREAD) / 100);
+    assert!(waited >= SHORT.pause(0) * SPREAD.lowest() / 100);
     assert_eq!(
         told.recv_timeout(PATIENCE).expect("a status"),
         refused(1, true)
@@ -1371,7 +1370,7 @@ fn a_stranger_s_word_of_an_activation_or_a_word_of_no_state_changes_nothing() {
         refused(1, true)
     );
     assert!(nm.written_next().0, "let dial again");
-    assert!(ended.elapsed() >= SHORT.nominal(0) * (100 - SPREAD) / 100);
+    assert!(ended.elapsed() >= SHORT.pause(0) * SPREAD.lowest() / 100);
 }
 
 /// Verifies: REQ-VAULT-345. Technique: fault-injection. Oracle:
@@ -1415,7 +1414,7 @@ fn network_manager_refusing_the_pace_s_questions_is_said_and_gone_on_from() {
     nm.served("GetConnectionByUuid");
     nm.refusing = None;
     assert!(nm.written_next().0, "let dial on the next try");
-    assert!(tried.elapsed() >= SHORT.nominal(1) * (100 - SPREAD) / 100);
+    assert!(tried.elapsed() >= SHORT.pause(1) * SPREAD.lowest() / 100);
     assert_eq!(
         told.recv_timeout(PATIENCE).expect("a status"),
         refused(1, false)
@@ -1599,7 +1598,7 @@ fn a_session_held_back_when_network_manager_goes_is_let_dial_after_a_wait() {
     }
     let (on, _) = second.written_next();
     assert!(on, "let dial after the wait");
-    let least = SHORT.nominal(0) * (100 - SPREAD) / 100;
+    let least = SHORT.pause(0) * SPREAD.lowest() / 100;
     let waited = gone.elapsed();
     assert!(
         waited >= least,

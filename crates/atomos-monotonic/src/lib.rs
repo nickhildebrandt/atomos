@@ -42,11 +42,20 @@
 //! assert!(!settled(&clock, || false));
 //! assert_eq!(clock.passed(), Duration::from_secs(62));
 //! ```
+//!
+//! And the pauses a run of failures waits between its tries, which grow:
+//! the one doubling [`Backoff`], each wait spread by a [`Spread`] where
+//! the caller asks -- arithmetic on durations alone, which a wait on this
+//! clock or on a loop's timer waits out.
 
 #![forbid(unsafe_code)]
 
+mod backoff;
+
 use std::cell::Cell;
 use std::time::{Duration, Instant};
+
+pub use backoff::{Backoff, Spread};
 
 /// The time a wait is counted in: the monotonic clock it reads, and the
 /// pause between two of its questions. One seam for both, so that a test's

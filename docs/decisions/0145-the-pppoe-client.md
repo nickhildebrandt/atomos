@@ -301,7 +301,9 @@ the session later is named for what ended it.
 
 **Amended 2026-12-27** (block dialrefused; [decision
 0032](0032-networkmanager-asks-the-keyring.md), amended the same day): the
-waits are `atomos-pppoe`'s `redial` -- `Waits`, `REFUSED` and the spread --
+waits are `atomos-pppoe`'s `redial` -- `REFUSED` and the spread `SPREAD`,
+values of `atomos-monotonic`'s one `Backoff` and its `Spread` since train
+T3's fold of 2026-12-28, which deleted the protocol's own doubling --
 no longer the client's own constants, so that the keyring, a machine's
 program that reaches no network crate, paces the sessions NetworkManager
 dials by the same refusal rule, and the provider's tests count a machine's

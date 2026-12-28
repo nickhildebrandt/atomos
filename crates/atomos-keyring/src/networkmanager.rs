@@ -68,8 +68,8 @@ use atomos_dbus::specified::{PEER, UNKNOWN_METHOD};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
+use atomos_monotonic::Backoff;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_pppoe::redial::Waits;
 use atomos_vault::Vault;
 
 use crate::dials::{self, ACTIVATING, Act, DEACTIVATED, Dials, PPPOE};
@@ -646,7 +646,7 @@ pub fn answer(
     address: Option<&str>,
     secrets: Secrets,
     table: Table,
-    refused: Waits,
+    refused: Backoff,
     told: &mut dyn FnMut(&str),
 ) -> Result<Infallible, Error> {
     let mut connection = Connection::open(address.unwrap_or(SYSTEM_BUS), PATIENCE)?;
