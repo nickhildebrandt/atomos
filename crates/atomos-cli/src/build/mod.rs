@@ -893,7 +893,7 @@ pub(crate) fn build(
     let lock = crate::lock::updated(&route, steps.locking, (&image, built.lock.as_ref()))?;
     let settings = (config.derived_settings.as_ref(), machine.settings());
     placed_with_record(
-        (&route, &leg.keys()),
+        (&route, &leg.keys(), &leg.spending()),
         (steps.recording, steps.placing),
         (placing, &cache, settings),
         (&named, &mut built),
@@ -1012,12 +1012,13 @@ struct Done<'a> {
 /// in place: a build killed between the two leaves the record before it,
 /// and its root, as they were. The
 /// record is laid with the [`durations`] of every step `route` ended before
-/// it, each step of the plan's under its key in `keys`. Beside them the
-/// settings `derived` of a single virtual machine, or, where it derived none,
-/// those an earlier build derived taken away -- but the file `given` as its
+/// it, each step of the plan's under its key in `keys`, and what each of
+/// the engine's stages among them `spent`. Beside them the settings
+/// `derived` of a single virtual machine, or, where it derived none, those
+/// an earlier build derived taken away -- but the file `given` as its
 /// settings ([`stale_settings`]).
 fn placed_with_record(
-    (route, keys): (&Route, &BTreeMap<usize, String>),
+    (route, keys, spent): (&Route, &BTreeMap<usize, String>, &Spending),
     (recording, placing_step): (usize, usize),
     (mut placing, cache, (derived, given)): (
         placing::Placing,
@@ -1026,7 +1027,7 @@ fn placed_with_record(
     ),
     (named, built): (&placing::Named, &mut atomos_engine::build::Built),
 ) -> Result<(), Error> {
-    built.manifest.durations = durations(route, keys);
+    built.manifest.durations = durations(route, keys, spent);
     if let Some(stale) = stale_settings(named, derived.is_some(), given) {
         placing.take_away(&stale);
     }
@@ -1066,10 +1067,12 @@ fn stale_settings(named: &placing::Named, derived: bool, given: Option<&Path>) -
 /// How long each step of `route` that ended took, as the record keeps it
 /// (docs/build/manifest.md): the times the steps' lines said, measured once,
 /// in the route's order, each step of the plan's under the key `keys` hold
-/// for its place -- the one clock of a build (REQ-BUILD-17).
+/// for its place -- the one clock of a build (REQ-BUILD-17) -- and for a
+/// stage of the engine's what it `spent`.
 fn durations(
     route: &Route,
     keys: &BTreeMap<usize, String>,
+    spent: &Spending,
 ) -> Vec<atomos_engine::manifest::Timing> {
     route
         .timings()
@@ -1081,6 +1084,7 @@ fn durations(
             module: timing.timed.module,
             // A step of more than half a million years is no step.
             microseconds: u64::try_from(timing.took.as_micros()).unwrap_or(u64::MAX),
+            spent: spent.get(&timing.at).copied(),
             step: timing.name,
         })
         .collect()
@@ -1228,7 +1232,13 @@ struct Leg<'a> {
     /// route: what its time in the record is joined with its row by
     /// (REQ-BUILD-17).
     keys: Mutex<BTreeMap<usize, String>>,
+    /// What each stage that ended spent, by its place on the route: what
+    /// the record keeps of it.
+    spent: Mutex<Spending>,
 }
+
+/// What each of the engine's stages spent, by its place on the route.
+type Spending = BTreeMap<usize, atomos_engine::manifest::Spent>;
 
 impl<'a> Leg<'a> {
     /// The stages on `route`, the first of them its step `first`: none
@@ -1239,6 +1249,7 @@ impl<'a> Leg<'a> {
             first,
             running: Mutex::new(Vec::new()),
             keys: Mutex::new(BTreeMap::new()),
+            spent: Mutex::new(Spending::new()),
         }
     }
 
@@ -1246,6 +1257,14 @@ impl<'a> Leg<'a> {
     /// route.
     fn keys(&self) -> BTreeMap<usize, String> {
         self.keys
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// What each stage that ended spent, by its place on the route.
+    fn spending(&self) -> Spending {
+        self.spent
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -1282,6 +1301,13 @@ impl Progress for Leg<'_> {
     fn began(&self, stage: usize) {
         self.running().push(stage);
         self.route.begin(self.first + stage);
+    }
+
+    fn spent(&self, stage: usize, spent: &atomos_engine::spent::Spent) {
+        self.spent
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(self.first + stage, spent.into());
     }
 
     fn ended(&self, stage: usize, how: Ended) {

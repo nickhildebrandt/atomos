@@ -1519,11 +1519,17 @@ pub(crate) mod tests {
             "0::/user.slice/user-1000.slice/session-2.scope\n",
         );
         std::os::unix::fs::symlink(COMPOSITOR, machine.path("/proc/77/exe")).expect("linked");
-        lay(&machine, pressure::FILE, "some avg10=0.00 total=0\n");
+        lay(&machine, pressure::FILE, &some_total(0));
         lay(&machine, DROP_CACHES, "");
         lay(&machine, KPROBE_EVENTS, "");
         std::fs::create_dir_all(machine.path("/sys/kernel/tracing/instances")).expect("laid out");
         machine
+    }
+
+    /// A pressure file as the kernel writes it, at rest, its tasks having
+    /// waited `total` microseconds.
+    fn some_total(total: impl std::fmt::Display) -> String {
+        format!("some avg10=0.00 avg60=0.00 avg300=0.00 total={total}\n")
     }
 
     fn lay(machine: &Machine, path: &str, text: &str) {
@@ -1759,14 +1765,14 @@ pub(crate) mod tests {
                 )
                 .expect("traced");
             if matches!(self.disturbed, Disturbed::Stalls | Disturbed::OwnStalls) {
-                let total = format!("some total={}\n", (k + 1) * 10_000);
+                let total = some_total((k + 1) * 10_000);
                 lay(machine, pressure::FILE, &total);
                 // The app's group is new at each start: its stall alone.
                 if self.disturbed == Disturbed::OwnStalls {
                     lay(
                         machine,
                         &format!("{CGROUP}{group}/memory.pressure"),
-                        "some total=10000\n",
+                        &some_total(10_000),
                     );
                 }
             }
@@ -2284,7 +2290,7 @@ pub(crate) mod tests {
         lay(
             &machine,
             &format!("{CGROUP}/user.slice/user-1000.slice/session-2.scope/memory.pressure"),
-            "some total=0\n",
+            &some_total(0),
         );
         let mut played = Played::new(&machine);
         played.disturbed = Disturbed::OwnStalls;

@@ -1315,6 +1315,10 @@ impl std::fmt::Debug for Remembering<'_> {
 
 impl Compressor for Remembering<'_> {
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Uncompressed> {
+        // The image writer's threads are its own, started and ended within
+        // the pack stage: what each waited for a processor is the build's
+        // still once it ended (crate::spent).
+        atomos_syscall_process::accounting::Scheduled::kept_past_its_end();
         let Some(store) = self.store else {
             return self.inner.compress(data);
         };
@@ -1456,7 +1460,7 @@ fn noted(name: &str, entry: &[u8]) -> [u8; NOTED] {
     let first = shares.next();
     std::thread::scope(|scope| {
         for (pieces, hashes) in shares {
-            scope.spawn(atomos_journal::event::inherited(move || {
+            scope.spawn(crate::spent::accounted(move || {
                 hash(pieces, hashes);
             }));
         }

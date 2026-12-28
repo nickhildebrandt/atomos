@@ -56,7 +56,7 @@ use atomos_frametrace::suites::{
 use atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED;
 use atomos_programs::Program;
 use atomos_statistics::Sample;
-use atomos_testkit::contention::Contention;
+use atomos_testkit::contention::{Contention, percent};
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
@@ -407,7 +407,9 @@ pub(crate) fn app_started(
     if let Some(phases) = phases(&trace, (pid, app.path), at) {
         println!("{MEASURED} phases: {} {}: {phases}", app.name, cache.word());
     }
-    let host = Contention::now().processors.map(|pressure| pressure.ten);
+    let host = Contention::now()
+        .processors
+        .map(|pressure| percent(pressure.avg10));
     let steal = stolen(&after)
         .zip(before)
         .and_then(|(after, before)| after.checked_sub(before));

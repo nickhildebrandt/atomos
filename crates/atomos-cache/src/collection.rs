@@ -861,8 +861,9 @@ impl Domain {
     }
 
     /// Take away what writes left half-done long ago, a day old: a
-    /// store's staging folder's own files and a root's file being written
-    /// aside, by their age; and the arriving files of a place of files and
+    /// store's staging folder's own files, an entry's name of its own in
+    /// its key's folder and a root's file being written aside, by their
+    /// age; and the arriving files of a place of files and
     /// of a staging folder -- each `.<stem>.<rest>` -- only holding their
     /// stem's lock ([`crate::arriving`]).
     fn abandoned(&self, now: SystemTime) {
@@ -881,7 +882,7 @@ impl Domain {
             };
             let folder = match place.layout {
                 Layout::Store => directory.join(crate::STAGING),
-                Layout::Files { .. } => directory,
+                Layout::Files { .. } => directory.clone(),
             };
             if !crate::a_folder(&folder) {
                 continue;
@@ -890,6 +891,24 @@ impl Domain {
             if place.layout == Layout::Store {
                 for (path, metadata) in crate::children(&folder) {
                     if !dotted(&path) {
+                        old(&path, &metadata);
+                    }
+                }
+                // Every entry is written under a name of its own in its
+                // key's folder and renamed to its key there (crate::Store):
+                // what a writer killed before the rename left. Only those
+                // names are looked at, never the store's every entry.
+                let a_shard = |name: &std::ffi::OsStr| {
+                    name.len() == 2 && name.as_encoded_bytes().iter().all(u8::is_ascii_hexdigit)
+                };
+                let writing = |name: &std::ffi::OsStr| {
+                    name.as_encoded_bytes()
+                        .starts_with(crate::WRITING.as_bytes())
+                };
+                let shards = crate::children_named(&directory, a_shard)
+                    .filter(|(_, metadata)| metadata.is_dir());
+                for (shard, _) in shards {
+                    for (path, metadata) in crate::children_named(&shard, writing) {
                         old(&path, &metadata);
                     }
                 }
