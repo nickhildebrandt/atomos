@@ -214,9 +214,11 @@ by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md) and
 [health](health.md) for the units their packages ship; `harden` by [time](time.md),
 [networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md), [ssh](ssh.md),
-[drivers](drivers.md) and [health](health.md) for the daemons Debian ships; `run_as` by
-[drivers](drivers.md), for `wpa_supplicant`, which runs as a user of its own with
-the capabilities its hardening keeps handed to it (`AmbientCapabilities=`); `timer` by
+[drivers](drivers.md) and [health](health.md) for the daemons Debian ships, each as
+whom its `Daemon::user` says: an account of its own (`DaemonUser::Account`) --
+`wpa_supplicant` and `bluetoothd` --, with the capabilities its hardening keeps handed
+to it (`AmbientCapabilities=`) in the same drop-in, or root for one of the closed list's
+cases of a package's daemon (`DaemonUser::Root`, below), said in the drop-in; `timer` by
 [storage](storage.md), for each pool's scrub and its error counters' check --
 a `.timer` beside a service of atomos's own, which it writes with it, on its
 calendar, spread at random by `RandomizedDelaySec=`, `Persistent=yes`, enabled
@@ -618,7 +620,16 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   directory or descriptors open to it through `/proc/<pid>` -- the early
   key too, which is derived from the vault's unlock key and reads no pool
   (decision 0258 as amended 2026-12-23). The claim `hardening:manager_out_of_reach` asks it from inside
-  each such unit running on the machine when it is asked. And **root
+  each such unit running on the machine when it is asked. Four cases
+  are a package's daemon's (`Root::packaged`), which its package's unit runs
+  as root and `harden`'s drop-in says why: NetworkManager, until atomos's own
+  network manager takes its place (M21.27), smartd and zed, until an account
+  of their own is measured to do what they do, and sshd-keygen, whose host
+  key is root's as sshd is. `install` refuses them for a unit of atomos's,
+  `harden` every other case; and a package's daemon of root's opens a local
+  socket, netlink or the network only where its case says why
+  (`Root::local_sockets`, `Root::hears_the_kernel`,
+  `Root::reaches_the_network`) -- the network NetworkManager alone. And **root
   signals nobody**: each process a root
   unit runs is the first of a PID namespace of its own (`PrivatePIDs=yes`,
   systemd 257), written by the module for every case and no field. `kill(2)`
@@ -836,7 +847,7 @@ layer, which puts back what this module placed -- and here it is held by a
 nothing outside it can make one. Every unit and drop-in this module
 renders -- services and their sockets, mounts, timers, deadlines,
 targets, a person's units, the drop-ins of `condition`, `change`,
-`harden`, `harden_user`, `run_as`, `bound`, `boot_check` and the rest
+`harden`, `harden_user`, `bound`, `boot_check` and the rest
 -- reaches the image through its one private function `write_unit`, and
 every link it makes there -- a unit enabled by the preset, a check named,
 a generator placed (`generator`), a unit enabled for every person
@@ -898,6 +909,32 @@ What the construction leaves open: the units a test image's layer lays
 (`atomos_engine::deliver`) never pass through the tree, and are text of
 their own until roadmap M3.259 and the brief that carries them
 (05-testunits).
+
+### The exposure each unit says
+
+Every service unit the module renders, and every hardening drop-in `harden`
+lays over a package's unit, ends its `[Service]` section with the score
+`systemd-analyze security` gives it, as `X-AtomosExposure=` -- a key systemd
+reads past. The module computes it from the text it has just written
+(`systemd::exposure`): systemd 257's table of 81 checks with their weights,
+and what each check reads of a unit, taken from its source; for a drop-in,
+from the package's unit with the drop-in over it. No number is kept by hand
+and none is added for room: the running machine holds the unit to exactly
+what its walls earn (`hardening:exposure/every_unit_held`, and the unit's own
+claim where it has one), and an oracle test scores every unit of every
+example with `systemd-analyze security --offline`, check by check, so that a
+systemd whose weights differ fails the build. systemd reads two checks two
+ways: the running machine counts `PrivateMounts=` as implied by
+`PrivateTmp=`, `ProtectSystem=` and the like, `--offline` counts it unset as
+set; and the running machine counts an allowed address as the loopback's
+only as `127.0.0.0/8` or `::1/128`, `--offline` any loopback address
+([measurement 0506](../measurements/0506-the-two-readings-of-systemd-analyze-security.md)).
+The ceiling is the running machine's. Every ceiling an example's unit says
+stands in one committed table,
+`crates/atomos-modules/tests/golden/hardening/ceilings.txt`, beside the checks
+of systemd's its grants leave open beyond the baseline's own: a change that
+raises a ceiling changes its row, and names there the check its grant opened,
+for the review to read -- never a widening that comes along unseen.
 
 ### What the build asks of every unit
 
@@ -1052,7 +1089,7 @@ expectations of the module that installed it, answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `hardening:confined/<unit>` | L3 | systemd's own measure of what the unit may do, `systemd-analyze security`, held under its ceiling on the running machine (Q-091) |
+| `hardening:confined/<unit>` | L3 | systemd's own measure of what the unit may do, `systemd-analyze security`, held under the ceiling the unit says (`X-AtomosExposure=`) on the running machine (Q-091) |
 | `hardening:running/<unit>` | L3 | systemd, asked on the machine, says the unit is active |
 
 For units that `enable` linked, the acceptance boot of the office gateway

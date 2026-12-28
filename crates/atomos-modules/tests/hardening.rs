@@ -8,10 +8,15 @@
 
 mod common;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use atomos_config::expectations;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_modules::systemd::exposure::{
+    Exposure, Reading, badnesses, exposure, exposure_read, said,
+};
 
 use common::build;
 use common::files::text;
@@ -1292,47 +1297,416 @@ const PACKAGES_GROUPS: &[&str] = &[
     "tss",
 ];
 
-/// Verifies: STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e). Requirement:
-/// no unit atomos writes is left without an exposure ceiling unnoticed --
-/// the half of `hardening:exposure/every_unit_held` the build already
-/// knows, before any machine runs. Technique: every example's every
-/// machine (the whole population the project ships as a reference).
-/// Oracle: `expectations::holding`, the classification the running
-/// machine's claim embeds -- a unit atomos's modules write under
-/// `/etc/systemd/system`, a file and no template, is under a ceiling,
-/// run as shipped for its reason, or a debt row of `UNHELD`.
+/// Where atomos's own units are written, and the drop-ins it lays over a
+/// package's, as the image's tree keys them.
+const WRITTEN: &str = "etc/systemd/system";
+
+/// Where a package's units lie, as the image's tree keys them.
+const PACKAGED: &str = "usr/lib/systemd/system";
+
+/// The text of the file at `path` of `image`; none for anything else.
+fn contents(image: &Rootfs, path: &str) -> Option<String> {
+    image
+        .read(path)
+        .map(|bytes| String::from_utf8(bytes.to_vec()).expect("a unit is UTF-8"))
+}
+
+/// Every service of `image` whose ceiling atomos wrote -- a unit of its own,
+/// or a package's under its hardening drop-in -- with the texts systemd
+/// reads for it, the unit's own first and the one its ceiling is in last.
+fn ceilinged(image: &Rootfs) -> BTreeMap<String, Vec<String>> {
+    let mut out = BTreeMap::new();
+    for (path, entry) in image.entries() {
+        let Some(rest) = path.strip_prefix(&format!("{WRITTEN}/")) else {
+            continue;
+        };
+        // What the builder writes is a file; a link enables one.
+        let atomos_modulekit::rootfs::Content::File(bytes) = &entry.content else {
+            continue;
+        };
+        let own = String::from_utf8(bytes.clone()).expect("a unit is UTF-8");
+        if let Some(unit) = rest.strip_suffix(&format!(".d/{}", expectations::HARDENING_DROP_IN)) {
+            let packaged = contents(image, &format!("{PACKAGED}/{unit}")).unwrap_or_default();
+            out.insert(unit.to_owned(), vec![packaged, own]);
+        } else if !rest.contains('/') && rest.ends_with(".service") {
+            out.insert(rest.to_owned(), vec![own]);
+        }
+    }
+    out
+}
+
+/// The checks of systemd's the texts systemd reads for a unit leave more
+/// open than a unit granted nothing does -- the one the unit builder writes
+/// for a program that asks for nothing, the baseline and a user of the
+/// moment --, by their fields: what the unit's grants, its account and the
+/// lifts of its package's daemon open.
+fn opened_beyond_the_baseline(texts: &[&str]) -> Vec<&'static str> {
+    let nothing = common::units::unit_of(&common::units::plain_service());
+    let at_most: BTreeMap<&str, u64> = badnesses(&[&nothing], Reading::Running)
+        .into_iter()
+        .map(|(field, badness)| (field, badness.unwrap_or(0)))
+        .collect();
+    badnesses(texts, Reading::Running)
+        .into_iter()
+        .filter(|(field, badness)| badness.unwrap_or(0) > at_most[field])
+        .map(|(field, _)| field)
+        .collect()
+}
+
+/// Verifies: REQ-SEC-152, STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e); the
+/// architecture review's round 4, F-B4; the coordinator's ruling on M4.116
+/// (2026-12-28, 2). Requirement: every unit atomos writes, and every
+/// drop-in it lays over a package's daemon, says the ceiling its walls
+/// derive, so that none is left without one -- the half of
+/// `hardening:exposure/every_unit_held` the build already knows, before any
+/// machine runs; a unit of `/etc/systemd/system` atomos does not write is
+/// run as shipped for its reason, or excepted by a grant. And every ceiling
+/// stands in one committed table, `tests/golden/hardening/ceilings.txt`,
+/// beside the checks of systemd's its grants leave open beyond the
+/// baseline's: a ceiling that rises is a change of the table, read in the
+/// review with the check its grant opened, never one that comes along
+/// unseen. Technique: every example's every machine (the whole population
+/// the project ships as a reference). Oracle: the builder's derivation from
+/// the texts systemd reads (`systemd::exposure`), which the oracle below
+/// holds to systemd's own score; `expectations::holding` for the units it
+/// does not write; the committed table, as the reviewed golden copy.
 #[test]
-fn every_unit_an_example_s_modules_write_is_held_by_its_ceiling_or_a_debt_row() {
+fn every_unit_an_example_s_modules_write_says_the_ceiling_its_walls_derive() {
     let machines = common::every_example_machine();
     assert!(machines.len() >= 9, "{machines:?}");
-    let mut unheld = Vec::new();
+    let (mut ceilinged_units, mut unsaid) = (0, Vec::new());
+    let mut table = BTreeSet::new();
     for machine in &machines {
         let (config, image) = common::example_in(machine, with_the_packages_groups());
+        let held = ceilinged(&image);
+        for (unit, texts) in &held {
+            let own = texts.last().expect("the file with the ceiling");
+            let Some(ceiling) = said(own) else {
+                unsaid.push(format!("{machine}: {unit}"));
+                continue;
+            };
+            let mut without = own
+                .lines()
+                .filter(|line| !line.starts_with(&format!("{}=", expectations::CEILING)))
+                .collect::<Vec<_>>()
+                .join("\n");
+            without.push('\n');
+            let mut read: Vec<&str> = texts.iter().map(String::as_str).collect();
+            if let Some(last) = read.last_mut() {
+                *last = &without;
+            }
+            assert_eq!(ceiling, exposure(&read), "{machine}: {unit}");
+            table.insert(opened_beyond_the_baseline(&read).into_iter().fold(
+                format!("{unit} {ceiling}\n"),
+                |mut row, field| {
+                    row.push_str("    ");
+                    row.push_str(field);
+                    row.push('\n');
+                    row
+                },
+            ));
+            ceilinged_units += 1;
+        }
         for (path, entry) in image.entries() {
-            let Some(unit) = path.strip_prefix("etc/systemd/system/") else {
+            let Some(unit) = path.strip_prefix(&format!("{WRITTEN}/")) else {
                 continue;
             };
             if unit.contains('/')
                 || !unit.ends_with(".service")
-                || unit.ends_with("@.service")
+                || held.contains_key(unit)
                 || !matches!(entry.content, atomos_modulekit::rootfs::Content::File(_))
             {
                 continue;
             }
-            match expectations::holding(&config, unit) {
-                expectations::UnitHolding::Nothing => unheld.push(format!("{machine}: {unit}")),
-                expectations::UnitHolding::Unheld(_)
-                | expectations::UnitHolding::Ceiling(_)
-                | expectations::UnitHolding::Excepted(_)
-                | expectations::UnitHolding::AsShipped(_) => {}
+            if !matches!(
+                expectations::holding(&config, unit),
+                expectations::UnitHolding::Excepted(_) | expectations::UnitHolding::AsShipped(_)
+            ) {
+                unsaid.push(format!("{machine}: {unit}"));
             }
         }
     }
+    assert!(ceilinged_units > 0, "no unit of any example says a ceiling");
     assert!(
-        unheld.is_empty(),
-        "held by no exposure ceiling and no debt row:\n{}",
-        unheld.join("\n")
+        unsaid.is_empty(),
+        "held by no ceiling it says, run as shipped for no reason:\n{}",
+        unsaid.join("\n")
     );
+    common::golden_text(
+        "hardening/ceilings",
+        &table
+            .into_iter()
+            .fold(String::from(CEILINGS_HEADER), |out, row| out + &row),
+    );
+}
+
+/// What the committed table of ceilings says it is.
+const CEILINGS_HEADER: &str = "\
+# Every ceiling a unit of an example says (X-AtomosExposure=, derived by the unit
+# builder from its walls as systemd 257 scores them): a line for each unit and
+# ceiling, and under it, a line each, the checks of systemd's (by their JSON
+# fields) its grants leave open beyond a unit granted nothing -- the baseline,
+# run as a user of the moment. A change that raises a ceiling changes its line
+# here, and names under it the check its grant opened (the coordinator's ruling
+# on M4.116, 2026-12-28).
+";
+
+/// A unit's score as systemd gives it, and each of its checks' badness by
+/// its field, none where systemd passes it over.
+type Scored = (Exposure, BTreeMap<String, Option<u64>>);
+
+/// What `systemd-analyze security --offline` -- Debian's, pinned (decision
+/// 0077) -- scores each of `units` at, with each check's badness, in a tree of its own holding what
+/// `image` holds of units, atomos's and its packages' with every drop-in,
+/// and each program a unit runs stood in for by an empty file.
+fn scored(image: &Rootfs, units: &[String]) -> BTreeMap<String, Scored> {
+    let temporary = common::oracle::scratch("atomos-exposure-");
+    let root = temporary.path();
+    common::oracle::laid_out(
+        image,
+        &[&format!("{WRITTEN}/"), &format!("{PACKAGED}/")],
+        root,
+    );
+    for path in image.entries().keys() {
+        if !(path.starts_with(&format!("{WRITTEN}/")) || path.starts_with(&format!("{PACKAGED}/")))
+        {
+            continue;
+        }
+        let Some(text) = contents(image, path) else {
+            continue;
+        };
+        // Each program it runs, there to be found.
+        for line in text.lines().filter(|line| line.starts_with("Exec")) {
+            let Some(program) = line
+                .split_once('=')
+                .and_then(|(_, command)| command.split_whitespace().next())
+                .map(|program| program.trim_start_matches(['-', '+', '!', '@', ':']))
+                .filter(|program| program.starts_with('/'))
+            else {
+                continue;
+            };
+            let program = root.join(program.trim_start_matches('/'));
+            if !program.exists() {
+                std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
+                std::fs::write(&program, b"").expect("the program");
+            }
+        }
+    }
+    let analyse = |json: bool| {
+        let mut command = atomos_testkit::run::pinned("systemd-analyze");
+        command
+            .args(["security", "--offline=true", "--no-pager"])
+            .arg(format!("--root={}", root.display()))
+            .args(units)
+            .env("LANG", "C");
+        if json {
+            // Every column, each check's badness among them.
+            command
+                .arg("--json=short")
+                .env("SYSTEMD_ANALYZE_DEBUG", "1");
+        }
+        let out = command
+            .output()
+            .expect("systemd-analyze runs; the mechanism stage lays the environment out");
+        (
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let (said, errors) = analyse(false);
+    let mut scores = BTreeMap::new();
+    for line in said.lines() {
+        let Some(rest) = line.split("Overall exposure level for ").nth(1) else {
+            continue;
+        };
+        let (unit, level) = rest.split_once(": ").expect("a unit and its level");
+        let level = level.split_whitespace().next().expect("a level");
+        let (whole, tenth) = level.split_once('.').expect("one decimal");
+        scores.insert(
+            unit.to_owned(),
+            Exposure(
+                whole.parse::<u32>().expect("a number") * 10
+                    + tenth.parse::<u32>().expect("a number"),
+            ),
+        );
+    }
+    assert_eq!(
+        scores.len(),
+        units.len(),
+        "systemd scored {} of {} units:\n{said}\n{errors}",
+        scores.len(),
+        units.len(),
+    );
+    // Each unit's checks, one table a line in the order asked.
+    let (tables, _) = analyse(true);
+    let tables: Vec<&str> = tables
+        .lines()
+        .filter(|line| line.starts_with('['))
+        .collect();
+    assert_eq!(tables.len(), units.len(), "a table of checks for each unit");
+    units
+        .iter()
+        .zip(tables)
+        .map(|(unit, table)| {
+            let rows: Vec<atomos_json::Value> =
+                atomos_json::from_str(table).expect("systemd's checks as JSON");
+            let checks = rows
+                .iter()
+                .map(|row| {
+                    let field = row["json_field"].as_str().expect("a field").to_owned();
+                    // A check passed over is said as the largest number.
+                    let badness = row["badness"]
+                        .as_u64()
+                        .filter(|badness| *badness != u64::MAX);
+                    (field, badness)
+                })
+                .collect();
+            (unit.clone(), (scores[unit], checks))
+        })
+        .collect()
+}
+
+/// The checks of a unit's whose badness the derivation reads otherwise than
+/// systemd does, each `field=derived/systemd's`, `-` where one passes it
+/// over.
+fn differing(texts: &[&str], checks: &BTreeMap<String, Option<u64>>) -> String {
+    use std::fmt::Write as _;
+    let shown = |badness: Option<u64>| badness.map_or_else(|| "-".to_owned(), |b| b.to_string());
+    badnesses(texts, Reading::Offline)
+        .into_iter()
+        .filter(|(field, derived)| checks.get(*field) != Some(derived))
+        .fold(String::new(), |mut out, (field, derived)| {
+            let systemd = checks
+                .get(field)
+                .map_or_else(|| "?".to_owned(), |b| shown(*b));
+            let _ = write!(out, " {field}={}/{systemd}", shown(derived));
+            out
+        })
+}
+
+/// Verifies: REQ-SEC-152, STD-SEC-32. Requirement: the derivation the
+/// ceiling a unit says is taken from scores the unit's walls as the systemd
+/// every image ships does, so that the running machine holds each unit to
+/// exactly what it was built with. Technique: equivalence partitioning over
+/// every machine of every example project and every unit of each. Oracle:
+/// `systemd-analyze security --offline`, systemd 257's own assessment, of
+/// the unit and every drop-in beside it as the image carries them, held to
+/// the derivation's offline reading ([`Reading`]), check by check: the
+/// running machine's differs in `PrivateMounts` and in what of
+/// `IPAddressAllow=` is the loopback's, which the derivation's own tests
+/// hold to systemd's measured answers and its source, and the test above
+/// holds the ceiling each unit says to the running reading.
+#[test]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+fn systemd_scores_every_unit_of_every_example_as_the_derivation_does() {
+    let mut differ = Vec::new();
+    for machine in &common::every_example_machine() {
+        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let held = ceilinged(&image);
+        // A template is scored by an instance of it.
+        let asked: Vec<String> = held
+            .keys()
+            .map(|unit| unit.replace("@.service", "@scored.service"))
+            .collect();
+        let scores = scored(&image, &asked);
+        for (unit, texts) in &held {
+            let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+            let derived = exposure_read(&texts, Reading::Offline);
+            let (systemd, checks) = &scores[&unit.replace("@.service", "@scored.service")];
+            let checks_differing = differing(&texts, checks);
+            if *systemd != derived || !checks_differing.is_empty() {
+                differ.push(format!(
+                    "{machine}: {unit} derives {derived}, systemd scores {systemd}:{checks_differing}"
+                ));
+            }
+        }
+    }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
+}
+
+/// Units no image carries, each holding a class of a setting a check of
+/// systemd's tells apart -- an account, a boot phase, a list and its
+/// inverse, a filter of each kind, an address list, a device policy --
+/// beside the walls atomos writes, so that the derivation is held to
+/// systemd's score where no example's unit reaches.
+const SYNTHETIC: &[&str] = &[
+    "",
+    "User=nobody\n",
+    "User=someone\nSupplementaryGroups=tss\nRemoveIPC=yes\nProtectHome=tmpfs\n\
+     ProtectSystem=full\nUMask=0007\n",
+    "DynamicUser=yes\nUMask=0002\nKeyringMode=shared\nNotifyAccess=all\nDelegate=yes\n",
+    "User=someone\nProtectHome=read-only\nProtectSystem=yes\nUMask=0027\n\
+     RootDirectory=/srv/root\n",
+    "DefaultDependencies=no\n",
+    "SystemCallFilter=~@mount @swap\nSystemCallArchitectures=native x86\n",
+    "SystemCallFilter=~@module @raw-io @reboot @debug @obsolete @cpu-emulation\n",
+    "SystemCallFilter=~@privileged\nSystemCallFilter=@clock\n",
+    "SystemCallFilter=@debug @obsolete @cpu-emulation @swap\n",
+    "SystemCallFilter=@system-service @clock @mount\nSystemCallFilter=~@privileged\n",
+    "SystemCallFilter=@system-service\nSystemCallFilter=~@privileged @resources\n\
+     SystemCallFilter=chroot\n",
+    "RestrictAddressFamilies=~AF_PACKET AF_INET\nRestrictNamespaces=~user net\n",
+    "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_ALG\nRestrictNamespaces=user pid\n",
+    "IPAddressDeny=any\nIPAddressAllow=localhost\n",
+    "IPAddressDeny=0.0.0.0/0\nIPAddressDeny=::/0\nIPAddressAllow=127.0.0.1\n",
+    "RestrictAddressFamilies=~AF_PACKET AF_ALG\n",
+    "RestrictAddressFamilies=none\nRestrictAddressFamilies=~AF_PACKET\n",
+    "SystemCallArchitectures=native\nSystemCallArchitectures=native\n\
+     RestrictNamespaces=user\nRestrictNamespaces=pid\n",
+    "SystemCallFilter=@system-service\nSystemCallFilter=~@setuid bpf\n",
+    "Delegate=\nPrivateTmp=\nNoNewPrivileges=maybe\nDevicePolicy=\n",
+    "DevicePolicy=closed\nLoadCredentialEncrypted=a:/k\nLoadCredentialEncrypted=\n",
+    "PrivateTmp=yes\nPrivateTmp=\nNoNewPrivileges=yes\nNoNewPrivileges=\n\
+     ProtectControlGroups=private\n",
+    "IPAddressDeny=any\nIPAddressAllow=10.0.0.0/8\n",
+    "IPAddressDeny=0.0.0.0/0\nIPIngressFilterPath=/sys/fs/bpf/a\n",
+    "DevicePolicy=strict\nDeviceAllow=/dev/null rw\nProtectProc=noaccess\nProcSubset=pid\n",
+    "PrivateDevices=yes\nProtectClock=yes\nProtectKernelModules=yes\nProtectKernelLogs=yes\n",
+    "DevicePolicy=closed\nProtectProc=ptraceable\n",
+    "CapabilityBoundingSet=~CAP_SYS_ADMIN CAP_SETUID\nAmbientCapabilities=CAP_NET_RAW\n",
+    "CapabilityBoundingSet=CAP_KILL\nCapabilityBoundingSet=CAP_BPF CAP_WAKE_ALARM\n",
+    "PrivateTmp=disconnected\nPrivateUsers=self\nPrivateNetwork=yes\nPrivateMounts=yes\n\
+     ProtectControlGroups=yes\nProtectKernelTunables=yes\nProtectHostname=yes\n\
+     LockPersonality=yes\nMemoryDenyWriteExecute=yes\nNoNewPrivileges=yes\n\
+     RestrictRealtime=yes\nRestrictSUIDSGID=yes\n",
+];
+
+/// Verifies: STD-SEC-32. Requirement: the derivation reads every class of
+/// setting a check of systemd's tells apart as systemd does, beyond what
+/// the examples' units say. Technique: equivalence partitioning, a unit of
+/// each class ([`SYNTHETIC`]). Oracle: `systemd-analyze security
+/// --offline`, systemd 257's own score.
+#[test]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+fn systemd_scores_a_unit_of_each_class_as_the_derivation_does() {
+    let mut image = Rootfs::new();
+    let mut asked = Vec::new();
+    for (at, settings) in SYNTHETIC.iter().enumerate() {
+        let (unit_section, service) = match settings.strip_prefix("DefaultDependencies=no\n") {
+            Some(rest) => ("DefaultDependencies=no\n", rest),
+            None => ("", *settings),
+        };
+        let name = format!("atomos-class-{at}.service");
+        let text = format!("[Unit]\n{unit_section}\n[Service]\nExecStart=/usr/bin/true\n{service}");
+        image
+            .write(&format!("/{WRITTEN}/{name}"), text.as_bytes(), 0o644)
+            .expect("written");
+        asked.push(name);
+    }
+    let scores = scored(&image, &asked);
+    let mut differ = Vec::new();
+    for name in &asked {
+        let text = contents(&image, &format!("/{WRITTEN}/{name}")).expect("written");
+        let derived = exposure_read(&[&text], Reading::Offline);
+        let (systemd, checks) = &scores[name];
+        let checks_differing = differing(&[&text], checks);
+        if *systemd != derived || !checks_differing.is_empty() {
+            differ.push(format!(
+                "{name} derives {derived}, systemd scores {systemd}:{checks_differing}\n{text}"
+            ));
+        }
+    }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
 }
 
 /// Verifies: REQ-CI-620. Technique: exhaustive. Oracle: relation. Every

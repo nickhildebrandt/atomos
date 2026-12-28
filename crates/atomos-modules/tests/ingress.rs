@@ -14,7 +14,7 @@ use atomos_ingress_definition::layout::OBJECT;
 use atomos_modules::ingress::VLAN_OFFLOADS;
 
 use common::files::text;
-use common::oracle::{laid_out, scratch};
+use common::oracle::scratch;
 use common::sandboxes::Nothing;
 use common::{build_config, on};
 
@@ -401,53 +401,5 @@ fn clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice() {
                 .any(|window| window == path.as_bytes()),
             "the object names {path}"
         );
-    }
-}
-
-#[test]
-#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
-    // The ceilings the booted machine is held to
-    // (`hardening:confined/<unit>`), asked of the units as the build writes
-    // them.
-    use atomos_config::expectations::{
-        INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
-    };
-    let image = build_config(&bonded(), &Nothing);
-    let temporary = scratch("atomos-ingress-unit-");
-    let root = temporary.path();
-    laid_out(
-        &image,
-        &["etc/systemd/system/", "etc/passwd", "etc/group"],
-        root,
-    );
-    let program = root.join("usr/lib/atomos/atomos-ingress");
-    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
-    std::fs::write(&program, b"").expect("the program");
-    for (unit, ceiling) in [
-        ("atomos-ingress.service", INGRESS_EXPOSURE),
-        ("atomos-ingress@lan.service", INGRESS_ATTACH_EXPOSURE),
-        ("atomos-ingress-card@lan-2.service", INGRESS_ATTACH_EXPOSURE),
-        ("atomos-ingress-clients.service", INGRESS_CLIENTS_EXPOSURE),
-    ] {
-        let out = atomos_testkit::run::pinned("systemd-analyze")
-            .arg("security")
-            .arg("--offline=true")
-            .arg(format!("--root={}", root.display()))
-            .arg(format!("--threshold={ceiling}"))
-            .arg(unit)
-            .env("LANG", "C")
-            .output()
-            .expect("unshare runs");
-        let said = String::from_utf8_lossy(&out.stdout);
-        let score = said
-            .lines()
-            .find(|line| line.contains("Overall exposure level"))
-            .unwrap_or_else(|| panic!("no overall level for {unit} in:\n{said}"));
-        assert!(
-            out.status.success(),
-            "{unit} over {ceiling}: {score}\n{said}"
-        );
-        eprintln!("{unit}: {score}");
     }
 }

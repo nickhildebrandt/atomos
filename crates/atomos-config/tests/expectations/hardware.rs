@@ -297,19 +297,7 @@ fn bluetooth_s_daemon_is_measured_but_not_claimed_running() {
         .expect("measured");
     assert_eq!(
         measured.check,
-        Check::CommandSucceeds {
-            argv: [
-                "systemd-analyze",
-                "security",
-                &format!(
-                    "--threshold={}",
-                    atomos_config::expectations::BLUETOOTH_EXPOSURE
-                ),
-                "bluetooth.service",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-        }
+        atomos_config::expectations::under_its_ceiling("bluetooth.service")
     );
     assert!(
         !with

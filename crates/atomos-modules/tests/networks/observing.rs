@@ -145,47 +145,6 @@ fn settings_the_observer_would_refuse_are_refused_by_the_build() {
     assert!(!build.image.exists(FILE));
 }
 
-/// Verifies: the observer's unit scores under the ceiling its claim holds
-/// the booted machine to. Technique: measurement by the oracle. Oracle:
-/// `systemd-analyze security --offline`.
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_observer_under_its_ceiling() {
-    use atomos_config::expectations::ISOLATION_EXPOSURE;
-    let built = common::built_assembled(common::the_router_s_neighbour());
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-node-isolation-unit-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let root = temporary.path();
-    let units = root.join("etc/systemd/system");
-    std::fs::create_dir_all(&units).expect("made");
-    std::fs::write(
-        units.join(OBSERVER_UNIT),
-        text(&built.image, &observer_unit()),
-    )
-    .expect("the unit");
-    let program = root.join(&PROGRAM[1..]);
-    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
-    std::fs::write(&program, b"").expect("the program");
-    let out = atomos_testkit::run::command("systemd-analyze")
-        .arg("security")
-        .arg("--offline=true")
-        .arg(format!("--root={}", root.display()))
-        .arg(format!("--threshold={ISOLATION_EXPOSURE}"))
-        .arg(OBSERVER_UNIT)
-        .env("LANG", "C")
-        .output()
-        .expect("systemd-analyze runs");
-    let said = String::from_utf8_lossy(&out.stdout);
-    let score = said
-        .lines()
-        .find(|line| line.contains("Overall exposure level"))
-        .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-    assert!(out.status.success(), "over {ISOLATION_EXPOSURE}: {score}");
-    eprintln!("{score}");
-}
-
 /// Verifies: a provider's address the project names that is no IP address
 /// is refused by name, never written for the observer to read. Technique:
 /// error guessing on the address the project hands the client. Oracle: the

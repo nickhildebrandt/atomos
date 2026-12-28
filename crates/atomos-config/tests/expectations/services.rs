@@ -148,19 +148,7 @@ fn the_time_server_is_measured_under_its_ceiling_and_running_where_it_serves() {
         .expect("measured");
     assert_eq!(
         measured.check,
-        Check::CommandSucceeds {
-            argv: [
-                "systemd-analyze",
-                "security",
-                &format!(
-                    "--threshold={}",
-                    atomos_config::expectations::TIME_SERVER_EXPOSURE
-                ),
-                "atomos-time-serve.service",
-            ]
-            .map(str::to_owned)
-            .to_vec()
-        }
+        atomos_config::expectations::under_its_ceiling("atomos-time-serve.service")
     );
     assert!(
         gateway
@@ -220,31 +208,20 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
     assert!(running_on("atomos-time.service"));
     assert!(running_on("atomos-time-wait.service"));
     assert!(!running_on("atomos-time-steer.service"));
-    let ceiling = |unit: &str| {
-        let Some(Check::CommandSucceeds { argv }) = minimal
+    for unit in [
+        "atomos-time-steer.service",
+        "atomos-time.service",
+        "atomos-time-wait.service",
+    ] {
+        let measured = minimal
             .iter()
             .find(|expectation| expectation.id == format!("hardening:confined/{unit}"))
-            .map(|expectation| &expectation.check)
-        else {
-            panic!("{unit} measured");
-        };
-        argv[2].clone()
-    };
-    for (unit, exposure) in [
-        (
-            "atomos-time-steer.service",
-            atomos_config::expectations::TIME_STEERER_EXPOSURE,
-        ),
-        (
-            "atomos-time.service",
-            atomos_config::expectations::TIME_SYNCHRONISER_EXPOSURE,
-        ),
-        (
-            "atomos-time-wait.service",
-            atomos_config::expectations::TIME_WAITER_EXPOSURE,
-        ),
-    ] {
-        assert_eq!(ceiling(unit), format!("--threshold={exposure}"), "{unit}");
+            .unwrap_or_else(|| panic!("{unit} measured"));
+        assert_eq!(
+            measured.check,
+            atomos_config::expectations::under_its_ceiling(unit),
+            "{unit}"
+        );
     }
 }
 
@@ -258,6 +235,9 @@ struct Machine<'a> {
     /// What `systemd-analyze security` scores each unit at; a unit not
     /// here, nothing it says.
     scores: &'a [(&'a str, &'a str)],
+    /// The ceiling each unit says, in its file or a drop-in beside it, as
+    /// `systemctl cat` shows it; a unit not here, none.
+    ceilings: &'a [(&'a str, &'a str)],
     /// The units in the test's own slice.
     tests: &'a [&'a str],
     /// Whether systemd answers when its units are listed.
@@ -280,6 +260,22 @@ fn every_unit_against(blocks: &str, source: &str, machine: &Machine<'_>) -> (boo
             .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error))),
         machine,
     )
+}
+
+/// A stand-in for `systemd-analyze security` on `machine`, asked once for
+/// every unit as the claim asks it: each unit's table ends in its overall
+/// level, the score `machine` gives it.
+fn scorer(machine: &Machine<'_>) -> String {
+    use std::fmt::Write as _;
+    let mut scorer = String::from("#!/bin/sh\nshift 2\nfor unit; do\n  case \"$unit\" in\n");
+    for (unit, score) in machine.scores {
+        let _ = writeln!(
+            scorer,
+            "    {unit}) echo '-> Overall exposure level for {unit}: {score} MEDIUM' ;;"
+        );
+    }
+    scorer.push_str("  esac\ndone\n");
+    scorer
 }
 
 /// The script of the claim that every unit is held, derived from `config`
@@ -318,8 +314,18 @@ fn every_unit_of(config: &atomos_config::schema::Config, machine: &Machine<'_>) 
     for unit in machine.running {
         let _ = writeln!(listed, "{unit} loaded active running something");
     }
+    // The ceiling each unit says, as `systemctl cat` shows its files.
+    let mut systemctl = String::from("#!/bin/sh\ncase \"$1 $3\" in\n");
+    for (unit, ceiling) in machine.ceilings {
+        let _ = writeln!(
+            systemctl,
+            "  'cat {unit}') printf '[Service]\\n{}={ceiling}\\n'; exit 0 ;;",
+            atomos_config::expectations::CEILING
+        );
+    }
+    systemctl.push_str("  cat*) echo '[Service]'; exit 0 ;;\nesac\n");
     // Where each unit's file is, and the drop-ins beside it.
-    let mut systemctl = String::from("#!/bin/sh\ncase \"$2 $4\" in\n");
+    systemctl.push_str("case \"$2 $4\" in\n");
     for unit in machine.running.iter().chain(machine.ours) {
         let fragment = if machine.ours.contains(unit) {
             units.join(unit).display().to_string()
@@ -355,17 +361,7 @@ fn every_unit_of(config: &atomos_config::schema::Config, machine: &Machine<'_>) 
         "#!/bin/sh\nexit 1\n".to_owned()
     };
     atomos_testkit::executable::write(at.join("systemctl"), systemctl, 0o755);
-    // Asked once for every unit, as the claim asks it: each unit's table
-    // ends in its overall level.
-    let mut scorer = String::from("#!/bin/sh\nshift 2\nfor unit; do\n  case \"$unit\" in\n");
-    for (unit, score) in machine.scores {
-        let _ = writeln!(
-            scorer,
-            "    {unit}) echo '-> Overall exposure level for {unit}: {score} MEDIUM' ;;"
-        );
-    }
-    scorer.push_str("  esac\ndone\n");
-    atomos_testkit::executable::write(at.join("systemd-analyze"), scorer, 0o755);
+    atomos_testkit::executable::write(at.join("systemd-analyze"), scorer(machine), 0o755);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..3])
         .arg(&units)
@@ -385,35 +381,21 @@ fn every_unit_of(config: &atomos_config::schema::Config, machine: &Machine<'_>) 
     )
 }
 
-/// A unit the first debt row of `UNHELD` names: its pattern, each `*` a
-/// word -- or none, where no row is left.
-fn a_debt_row_s_unit() -> Option<String> {
-    atomos_config::expectations::UNHELD
-        .first()
-        .map(|row| row.unit.replace('*', "x"))
-}
-
 /// Verifies: STD-SEC-32, STD-SEC-34. Technique: partition -- one unit of
-/// each class the claim knows, then one of none. Oracle: the classes'
-/// definition (`holding`'s documentation): a unit under a ceiling, one
-/// run as shipped for a written reason, one a debt row names, passes;
-/// any other fails and is named, with its score.
+/// each class the claim knows, then one of none, and boundary values of a
+/// score against its ceiling. Oracle: the classes' definition (`holding`'s
+/// documentation) and `systemd-analyze security --threshold=`'s, which
+/// takes tenths: a unit held by its own claim, one run as shipped for a
+/// written reason, one scoring no more than the ceiling it says, passes;
+/// one that says none, or scores above it, fails and is named, with its
+/// score.
 ///
-/// A router's units: Unbound under its drop-in and ceiling, sshd and the
-/// journal as shipped, the keyring's unit of atomos's own under its
-/// ceiling, and a debt row's unit, written by atomos.
+/// A router's units: sshd and the journal as shipped, the keyring held by
+/// its own claim, a unit of atomos's own and Unbound under its drop-in,
+/// each under the ceiling it says -- the score at it, below it, and below
+/// it across a leading zero, which `sh` would read as octal.
 #[test]
-fn every_unit_is_held_by_its_ceiling_as_shipped_or_by_a_debt_row() {
-    let debt = a_debt_row_s_unit();
-    let mut ours = vec!["atomos-keyring.service"];
-    ours.extend(debt.as_deref());
-    let mut scores = vec![("unbound.service", "2.4")];
-    if let Some(unit) = debt.as_deref() {
-        scores.push((unit, "1.1"));
-    }
-    // And the test's own daemon, in the test's slice, which a shipped image
-    // never carries.
-    ours.push("atomos-testd.service");
+fn every_unit_is_held_by_its_claim_as_shipped_or_under_the_ceiling_it_says() {
     let router = Machine {
         running: &[
             "ssh.service",
@@ -422,35 +404,54 @@ fn every_unit_is_held_by_its_ceiling_as_shipped_or_by_a_debt_row() {
             "atomos-keyring.service",
             "atomos-testd.service",
         ],
-        ours: &ours,
-        scores: &scores,
+        ours: &[
+            "atomos-keyring.service",
+            "atomos-written.service",
+            "atomos-low.service",
+            // And the test's own daemon, in the test's slice, which a
+            // shipped image never carries.
+            "atomos-testd.service",
+        ],
+        scores: &[
+            ("unbound.service", "2.4"),
+            ("atomos-written.service", "1.1"),
+            ("atomos-low.service", "0.8"),
+        ],
+        ceilings: &[
+            ("unbound.service", "2.4"),
+            ("atomos-written.service", "1.2"),
+            ("atomos-low.service", "0.9"),
+        ],
         tests: &["atomos-testd.service"],
         answers: true,
         dropins: &[],
     };
     let (passed, said) = every_unit_against(HOME, COHERENT, &router);
     assert!(passed, "{said}");
-    if let Some(unit) = debt.as_deref() {
-        assert!(
-            said.contains(&format!(
-                "held by no ceiling yet, each a debt row of UNHELD: {unit}=1.1"
-            )),
-            "a debt row's unit is said with its score: {said}"
-        );
-    } else {
-        assert_eq!(said, "");
-    }
+    assert_eq!(said, "");
 
-    // A daemon a package started that nobody confined or named, and a unit
-    // of atomos's own with no ceiling -- each named, with its score, or
-    // said to have none.
+    // A daemon a package started that nobody confined or named, a unit of
+    // atomos's own that says no ceiling, and two that score above theirs --
+    // each named, with its score, or said to have none.
     let (passed, said) = every_unit_against(
         "",
         "",
         &Machine {
             running: &["ssh.service", "lighttpd.service"],
-            ours: &["atomos-rogue.service"],
-            scores: &[("lighttpd.service", "9.6")],
+            ours: &[
+                "atomos-rogue.service",
+                "atomos-over.service",
+                "atomos-just-over.service",
+            ],
+            scores: &[
+                ("lighttpd.service", "9.6"),
+                ("atomos-over.service", "1.3"),
+                ("atomos-just-over.service", "0.9"),
+            ],
+            ceilings: &[
+                ("atomos-over.service", "1.0"),
+                ("atomos-just-over.service", "0.8"),
+            ],
             tests: &[],
             answers: true,
             dropins: &[],
@@ -463,6 +464,13 @@ fn every_unit_is_held_by_its_ceiling_as_shipped_or_by_a_debt_row() {
              lighttpd.service=9.6"
         ),
         "every one is named, sorted: {said}"
+    );
+    assert!(
+        said.contains(
+            "scored above the ceiling its unit says, score/ceiling: \
+             atomos-just-over.service=0.9/0.8 atomos-over.service=1.3/1.0"
+        ),
+        "{said}"
     );
     // Neither the template nor the link the directory holds is asked.
     assert!(!said.contains("atomos-template@"), "{said}");
@@ -498,7 +506,7 @@ fn a_cluster_member() -> atomos_config::schema::Config {
 /// CONTRIBUTING §15.17 states it.
 #[test]
 fn k3s_s_unit_is_held_by_its_grant_only_as_atomos_wrote_it() {
-    use atomos_config::expectations::{Excepted, K3S_AUTHORITIES_EXPOSURE, UnitHolding, holding};
+    use atomos_config::expectations::{Excepted, UnitHolding, holding};
     let member = a_cluster_member();
     assert_eq!(
         holding(&member, "k3s.service"),
@@ -507,12 +515,13 @@ fn k3s_s_unit_is_held_by_its_grant_only_as_atomos_wrote_it() {
     assert_eq!(Excepted::on(&member), [Excepted::ContainerHost]);
     assert_eq!(
         holding(&member, "atomos-k3s-authorities.service"),
-        UnitHolding::Ceiling(K3S_AUTHORITIES_EXPOSURE)
+        UnitHolding::Claimed
     );
-    // No grant where no cluster runs: k3s there is held by nothing.
+    // No grant where no cluster runs: k3s there is held by nothing but a
+    // ceiling it would have to say.
     let home = super::common::projects::on(HOME, COHERENT).expect("accepted");
     assert_eq!(Excepted::on(&home), []);
-    assert_eq!(holding(&home, "k3s.service"), UnitHolding::Nothing);
+    assert_eq!(holding(&home, "k3s.service"), UnitHolding::Written);
 
     let machine = |ours, dropins| Machine {
         running: &["k3s.service", "atomos-keyring.service"],
@@ -521,6 +530,7 @@ fn k3s_s_unit_is_held_by_its_grant_only_as_atomos_wrote_it() {
             ("k3s.service", "9.6"),
             ("atomos-k3s-authorities.service", "1.1"),
         ],
+        ceilings: &[("atomos-k3s-authorities.service", "1.4")],
         tests: &[],
         answers: true,
         dropins,
@@ -564,20 +574,15 @@ fn k3s_s_unit_is_held_by_its_grant_only_as_atomos_wrote_it() {
 /// as the machine's, asked of the configuration: what the running
 /// machine's script embeds is what `holding` says.
 #[test]
-fn a_unit_s_holding_is_its_ceiling_first_then_its_reason_then_its_debt_row() {
-    use atomos_config::expectations::{
-        AS_SHIPPED, RESOLVER_EXPOSURE, UnitHolding, ceilings, holding,
-    };
+fn a_unit_s_holding_is_its_claim_first_then_a_grant_then_its_reason_then_its_ceiling() {
+    use atomos_config::expectations::{AS_SHIPPED, UnitHolding, claimed, holding};
     let config = super::common::projects::on(HOME, COHERENT)
         .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(
-        holding(&config, "unbound.service"),
-        UnitHolding::Ceiling(RESOLVER_EXPOSURE)
-    );
+    assert_eq!(holding(&config, "unbound.service"), UnitHolding::Claimed);
     assert!(
-        ceilings(&config)
+        claimed(&config)
             .iter()
-            .any(|(unit, _)| unit == "atomos-keyring.service"),
+            .any(|unit| unit == "atomos-keyring.service"),
         "the keyring where the vault opens at boot"
     );
     let shipped = AS_SHIPPED
@@ -589,13 +594,11 @@ fn a_unit_s_holding_is_its_ceiling_first_then_its_reason_then_its_debt_row() {
         holding(&config, "ssh.service"),
         UnitHolding::AsShipped(shipped)
     );
-    assert_eq!(holding(&config, "lighttpd.service"), UnitHolding::Nothing);
-    if let Some(unit) = a_debt_row_s_unit() {
-        assert!(
-            matches!(holding(&config, &unit), UnitHolding::Unheld(row) if row == &atomos_config::expectations::UNHELD[0]),
-            "{unit}"
-        );
-    }
+    assert_eq!(holding(&config, "lighttpd.service"), UnitHolding::Written);
+    assert_eq!(
+        holding(&config, "atomos-pool-create-system.service"),
+        UnitHolding::Written
+    );
     // Each name is a reason: none may be said in fewer words than a sentence.
     for (pattern, why) in AS_SHIPPED {
         assert!(pattern.ends_with(".service"), "{pattern}");
@@ -671,7 +674,7 @@ fn every_packaged_daemon_under_a_ceiling_cites_its_dated_research() {
             .iter()
             .map(atomos_config::schema::services::Service::unit)
             .collect();
-        for (unit, _) in atomos_config::expectations::ceilings(config) {
+        for unit in atomos_config::expectations::claimed(config) {
             if operators.contains(&unit)
                 || (unit.starts_with("atomos-") && !unit.starts_with("atomos-kea@"))
             {
@@ -707,13 +710,13 @@ fn every_packaged_daemon_under_a_ceiling_cites_its_dated_research() {
 /// Verifies: STD-SEC-38 (the server half: every service a server image
 /// runs unconfined is its own debt row). Technique: every configuration a
 /// module's page shows and every example; every unit `holding` knows --
-/// under a ceiling, run as shipped, a debt row of `UNHELD` -- but those of
+/// held by a claim of its own, run as shipped -- but those of
 /// a desktop's or a kiosk's session, which the server half does not ask.
 /// Oracle: `unprofiled_on`, what the machine's claim lets through as debt.
 #[test]
 fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
     use atomos_config::expectations::{
-        AS_SHIPPED, Excepted, UNHELD, UNPROFILED, UNPROFILED_SERVICES, ceilings, unprofiled_on,
+        AS_SHIPPED, Excepted, UNPROFILED, UNPROFILED_SERVICES, claimed, unprofiled_on,
     };
     let session = [
         "user@*.service",
@@ -749,13 +752,6 @@ fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
             case.unit()
         );
     }
-    for row in UNHELD {
-        assert!(
-            session.contains(&row.unit) || UNPROFILED.iter().any(|debt| debt.unit == row.unit),
-            "{} has no ceiling and is no debt row of UNPROFILED",
-            row.unit
-        );
-    }
     for (name, config) in &super::common::configurations() {
         let debt = unprofiled_on(config);
         let row = |unit: &str| {
@@ -763,7 +759,7 @@ fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
                 .find(|(pattern, _)| atomos_config::expectations::pattern_matches(pattern, unit))
                 .map(|(_, row)| *row)
         };
-        for (unit, _) in ceilings(config) {
+        for unit in claimed(config) {
             assert!(
                 row(&unit).is_some(),
                 "{unit}, under a ceiling in {name}, is no debt row"

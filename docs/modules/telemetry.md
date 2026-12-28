@@ -229,9 +229,8 @@ lets out what the machine starts.
   `atomos-update` is; the sets' as the feeds' account), no network -- the
   connection is handed in --, of `/run` what it reads alone, read-only, a
   minute at the most; its socket the shipper's account's alone.
-  `systemd-analyze security` scores the brake's 1.1 and the sets' 0.8,
-  each held under 1.5 (`TELEMETRY_PROVIDER_EXPOSURE`), and the metrics
-  shipper's unit 1.6, held under 2.0 (`TELEMETRY_METRICS_EXPOSURE`).
+  each unit, the metrics shipper's too, held under the exposure ceiling
+  the unit builder derives from its directives and writes into it.
 - **Its memory bounded**: one entry's fields to 64 MiB whatever a forged
   file says, and the unit to `MemoryMax=` above it, so that a journal file
   whoever was root wrote cannot take the machine's memory.

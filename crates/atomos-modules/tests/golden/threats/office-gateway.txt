@@ -154,6 +154,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-feeds-sets.path  file, 0644, 0:0
 # Written by atomos: what starts atomos-feeds-sets.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -222,6 +223,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.5
 
 [Install]
 WantedBy=nftables.service
@@ -281,6 +283,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.6
 
 [Install]
 WantedBy=timers.target
