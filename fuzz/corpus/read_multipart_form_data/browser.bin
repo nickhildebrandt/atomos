@@ -1,0 +1,15 @@
+--b
+Content-Disposition: form-data; name="a"
+
+1 €
+--b
+Content-Disposition: form-data; name="f"; filename="a.txt"
+Content-Type: text/plain
+
+hello
+--b
+Content-Disposition: form-data; name="e"; filename=""
+Content-Type: application/octet-stream
+
+
+--b--

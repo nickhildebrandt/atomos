@@ -1563,6 +1563,7 @@ entered by the block that adds it.
 | M5.216 | - | in force | none: no requirement of the SECRETS or CLUSTER pages names it yet |
 | M5.217 | - | in force | none: no requirement of the SECRETS or CLUSTER pages names it yet |
 | M5.218 | amended 2026-12-26 | in force | none: no requirement of the TEST or CLUSTER pages names it yet |
+| M5.223 | - | in force | REQ-FORMAT-271, REQ-FORMAT-272, REQ-FORMAT-273, REQ-FORMAT-274, REQ-FORMAT-275, REQ-FORMAT-276, REQ-FORMAT-277 |
 | M6.1 | amended 2026-12-23 | superseded by M6.5 | REQ-BUILD-437, REQ-IDENTITY-180 |
 | M6.2 | amended 2026-12-23 | superseded by M6.9 | REQ-CLUSTER-207, REQ-IDENTITY-180 |
 | M6.3 | amended 2026-12-23 | superseded by M6.14 | REQ-IDENTITY-180, REQ-IDENTITY-181 |

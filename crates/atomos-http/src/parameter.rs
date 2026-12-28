@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Parameters and challenges, as a field's value carries them (RFC 9110
-//! sections 5.6.4 to 5.6.6 and 11): a quoted string read and written, the
-//! parameters that follow a `;` -- a media type's, a `Content-Disposition`'s
-//! -- and the challenges a `WWW-Authenticate` or `Proxy-Authenticate` field
-//! lists, each an authentication scheme with a `token68` or parameters of its
-//! own. One reader of a quoted string, which the reader of a chunk's
-//! extensions finds a quoted string's end by too, so that no two readers of
-//! one differ (decision 0336).
+//! sections 5.6.4 to 5.6.6, 8.3.1 and 11): a quoted string read and
+//! written, the parameters that follow a `;` -- a media type's, read with
+//! its type and subtype, a `Content-Disposition`'s -- and the challenges a
+//! `WWW-Authenticate` or `Proxy-Authenticate` field lists, each an
+//! authentication scheme with a `token68` or parameters of its own. One
+//! reader of a quoted string, which the reader of a chunk's extensions
+//! finds a quoted string's end by too, so that no two readers of one differ
+//! (decision 0336).
 //!
 //! A parameter's name is compared without regard to case, as both sections
 //! say, and one given twice -- in a challenge, which section 11.2 forbids,
@@ -151,9 +152,15 @@ pub fn quote(value: &str) -> Option<String> {
 /// [`Unreadable`]: a name or value that does not read, a quoted string
 /// that does not end, a separator missing, or a name given twice.
 pub fn parameters(text: &str) -> Result<Vec<Parameter>, Unreadable> {
+    parameters_from(text, 0)
+}
+
+/// [`parameters`] of what `text` holds from its byte `from`, each refusal
+/// named by its byte in `text`.
+pub(crate) fn parameters_from(text: &str, from: usize) -> Result<Vec<Parameter>, Unreadable> {
     let bytes = text.as_bytes();
     let mut parameters: Vec<Parameter> = Vec::new();
-    let mut at = white_end(bytes, 0);
+    let mut at = white_end(bytes, from);
     while at < bytes.len() {
         if bytes[at] != b';' {
             return Err(Unreadable::Separator { at });
@@ -169,6 +176,79 @@ pub fn parameters(text: &str) -> Result<Vec<Parameter>, Unreadable> {
         at = white_end(bytes, end);
     }
     Ok(parameters)
+}
+
+/// A media type (RFC 9110 section 8.3.1): a top-level type and a subtype,
+/// each a token compared without regard to case, and the parameters that
+/// follow them, no name twice -- a `Content-Type` field's value, and a
+/// multipart body's part's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MediaType {
+    top_level: String,
+    subtype: String,
+    parameters: Vec<Parameter>,
+}
+
+impl MediaType {
+    /// The media type `text` names: `type "/" subtype` and its parameters,
+    /// no white space before the parameters' first `;` but `OWS`.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable`]: no token where a type or a subtype belongs, no `/`
+    /// between them, or parameters that do not read ([`parameters`]).
+    pub fn read(text: &str) -> Result<Self, Unreadable> {
+        let bytes = text.as_bytes();
+        let top_level_end = token_end(bytes, 0);
+        if top_level_end == 0 {
+            return Err(Unreadable::Token { at: 0 });
+        }
+        if bytes.get(top_level_end) != Some(&b'/') {
+            return Err(Unreadable::Separator { at: top_level_end });
+        }
+        let subtype_end = token_end(bytes, top_level_end + 1);
+        if subtype_end == top_level_end + 1 {
+            return Err(Unreadable::Token { at: subtype_end });
+        }
+        Ok(Self {
+            top_level: text[..top_level_end].to_owned(),
+            subtype: text[top_level_end + 1..subtype_end].to_owned(),
+            parameters: parameters_from(text, subtype_end)?,
+        })
+    }
+
+    /// Whether it is `top_level/subtype`, case aside.
+    #[must_use]
+    pub fn is(&self, top_level: &str, subtype: &str) -> bool {
+        self.top_level.eq_ignore_ascii_case(top_level) && self.subtype.eq_ignore_ascii_case(subtype)
+    }
+
+    /// Its top-level type, as it was given.
+    #[must_use]
+    pub fn top_level(&self) -> &str {
+        &self.top_level
+    }
+
+    /// Its subtype, as it was given.
+    #[must_use]
+    pub fn subtype(&self) -> &str {
+        &self.subtype
+    }
+
+    /// Its parameters, in the order given.
+    #[must_use]
+    pub fn parameters(&self) -> &[Parameter] {
+        &self.parameters
+    }
+
+    /// The value of its parameter `name`, case aside.
+    #[must_use]
+    pub fn parameter(&self, name: &str) -> Option<&str> {
+        self.parameters
+            .iter()
+            .find(|parameter| parameter.name.eq_ignore_ascii_case(name))
+            .map(|parameter| parameter.value.as_str())
+    }
 }
 
 /// `parameters` written as a field's value writes them after its first

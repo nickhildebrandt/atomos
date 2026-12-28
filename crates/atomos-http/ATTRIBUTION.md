@@ -255,6 +255,7 @@ a file the crate keeps.
 - own -> `src/authority.rs`
 - own -> `src/forwarding.rs`
 - own -> `src/grammar.rs`
-- own -> `src/parameter.rs` -- written from RFC 9110 sections 5.6.4, 5.6.6 and 11; ureq-proto reads no parameter or challenge
+- own -> `src/multipart.rs` -- written from RFC 7578 and RFC 2046 section 5.1; ureq-proto reads no body's format
+- own -> `src/parameter.rs` -- written from RFC 9110 sections 5.6.4, 5.6.6, 8.3.1 and 11; ureq-proto reads no parameter, media type or challenge
 - own -> `src/request.rs`
 - own -> `src/response.rs`

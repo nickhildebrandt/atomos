@@ -1826,8 +1826,8 @@ can test.
 | `atomos-https` | One HTTPS client: the one client's driver over this crate's TCP step and atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237), through the proxies it is handed -- what every program of atomos asks the network over, each by its policy in the register of them all |
 | `atomos-etcd` | A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon |
 | `atomos-http-agent` | The one HTTP client's driver: atomos-http's client machine over any stream a caller connects, or over a device's links, every wait bounded, its policies, pool and redirects -- with no TLS and no network of its own, so that a program that relays HTTP over USB links no OpenSSL (decision 0405) |
-| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395) |
-| `atomos-uri` | The one reader of URI references (RFC 3986 section 4.1) -- read strictly by the grammar of its appendix A, a malformed byte refused where it stands, written back component by component -- and their resolution against a base by its section 5.2; and the one percent-encoding of atomos (section 2.1) -- a decoder that refuses a malformed escape at its byte and an encoder over the bytes a format leaves bare -- with the one `file:` URI (RFC 8089) on it, written as GLib writes one and read strictly |
+| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); and a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it |
+| `atomos-uri` | The one reader of URI references (RFC 3986 section 4.1) -- read strictly by the grammar of its appendix A, a malformed byte refused where it stands, written back component by component -- and their resolution against a base by its section 5.2; and the one percent-encoding of atomos (section 2.1) -- a decoder that refuses a malformed escape at its byte and an encoder over the bytes a format leaves bare -- with the one `file:` URI (RFC 8089) on it, written as GLib writes one and read strictly; and the form encoding (application/x-www-form-urlencoded) read on that one decoder, a `+` a space there alone, strictly and bounded |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
@@ -3205,15 +3205,19 @@ inherited from the workspace, each by the crate it is:
   test daemon, in a test's guest, ask through it: one reader of etcd, which
   neither program's library holds (§5d rule 4).
 - `atomos-http` depends on nothing of this project; of the libraries, on
-  `thiserror` alone. It reads and writes HTTP/1.1's messages and does no
-  input or output -- but for `receive`, which takes a head off any reader a
-  byte at a time -- so that the HTTPS client's proxy, the test daemon's
+  `thiserror` and `memchr`, by whose search a multipart body's delimiter is
+  found in its content in linear time (roadmap M5.223). It reads and writes
+  HTTP/1.1's messages and does no input or output -- but for `receive`,
+  which takes a head off any reader a byte at a time -- so that the HTTPS client's proxy, the test daemon's
   checker, page and provider and the harness's servers read a head alike,
   strictly, as no two readers of one request may differ (decision 0336);
   its client's, server's and intermediary's state machines, adopted from
   ureq-proto, frame every content by one table (decision 0395); the
-  client's machine is the one atomos-http-agent drives. Its tests hold it to
-  `httparse`, the reader hyper reads by, which no crate links.
+  client's machine is the one atomos-http-agent drives; and it reads the
+  `multipart/form-data` body a web guard and every server read, over a
+  stream and strictly, so that an inspection and the application behind it
+  read one body alike. Its tests hold it to `httparse`, the reader hyper
+  reads by, which no crate links.
 - `atomos-uri` depends on nothing of this project; of the libraries, on
   `thiserror` alone (decision 0405, point 7): a leaf, Apache-2.0, so that every
   program that reads a URI reference -- the one client's `Location`, the
@@ -3221,7 +3225,8 @@ inherited from the workspace, each by the crate it is:
   and resolves it against a base by one algorithm, its section 5.2; its
   percent-encoding and its `file:` URI are as pure, so that the programs
   that link no GLib, the build and the desktop's GPL crates reach one
-  codec (decision 0366).
+  codec (decision 0366), and the form encoding a web guard and every
+  server read is read on that one decoder (roadmap M5.223).
 - `atomos-cryptography` depends on nothing of this project but
   `atomos-error`, a leaf whose one form it says OpenSSL's errors in (§5d
   rule 39), and `atomos-openssl`, OpenSSL's binding, which depends on
@@ -4997,7 +5002,7 @@ it.
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
     `usage` beside its store at the root, reactor's `counts`, `sockets`
     and `steering` beside its engine at the root and its private rest,
-    http's `client`, `server` and `forwarding` machines beside its messages
+    http's `client`, `server` and `forwarding` machines and its `multipart` reader beside its messages
     at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, ecosystem's `npm` beside its pins at the root, directories' `user` beside the
     base directories at the root -- and escl-simulator, font, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
