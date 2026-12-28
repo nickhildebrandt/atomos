@@ -901,11 +901,12 @@ Run stage 2, the feature tier, or a stage of the CI alone
 Stage 2, before a block is handed over: compiled, the tests of what changed. A
 stage named runs alone, in no tier, as the CI runs it, by the CI's name of it.
 With -n the plan is said and nothing is run. With --record and --only, the test
-named is run again as its stage ran it in that run. With --first, the change's
-first answer, in minutes: the crates it affects checked and their tests run
-nearest first, ended at the first red. With --after-landing, the tier after
-landing, which develop's runner runs after each move. The commit hook runs the
-commit stage alone with the message it hands over.
+named is run again as its stage ran it in that run; with --condition, under
+that row of the flakes stage's conditions. With --first, the change's first
+answer, in minutes: the crates it affects checked and their tests run nearest
+first, ended at the first red. With --after-landing, the tier after landing,
+which develop's runner runs after each move. The commit hook runs the commit
+stage alone with the message it hands over.
 
   -n, --dry-run               check everything, change nothing, and say what
                               would be done
@@ -927,6 +928,9 @@ commit stage alone with the message it hands over.
       --program=KIND/NAME     the test's program, where its name is in several
       --times=COUNT           run it again COUNT times, one after the other
                               (default: 1)
+      --condition=ROW         run it under the flakes stage's condition of this
+                              row, counted from 1
+      --seed=SEED             the seed the failure said its row drew from
       --first                 answer first: check the crates the change
                               affects, run their tests nearest first, and end
                               at the first red
@@ -3556,9 +3560,11 @@ Usage: cargo xtask __flakes enter [OPTION]... PROGRAM [ARGUMENT]...
 Become a test program under a round's conditions
 
 Sets the round's conditions on this process -- its control group, its mask, its
-network, the machine's where none is named, and its ports, its zone -- marks
-every descriptor above the standard streams close-on-exec, and becomes PROGRAM:
-it ends as the program does, or 126 where a condition could not be set.
+network, the machine's where none is named, and its ports, its zone, its
+temporary directory, its soft limit of open files and the seed of its buses'
+delays -- marks every descriptor above the standard streams close-on-exec, and
+becomes PROGRAM, through prlimit where the limit is lowered: it ends as the
+program does, or 126 where a condition could not be set.
 
       --group=DIRECTORY       the control group it is moved into first, its
                               directory in the unified hierarchy
@@ -3570,6 +3576,11 @@ it ends as the program does, or 126 where a condition could not be set.
       --ports=LOW-HIGH        the ephemeral ports of a network of its own, LOW
                               to HIGH; the kernel's where none are named
       --zone=ZONE             the zone it runs in, as TZ names it
+      --temporary=DIRECTORY   the temporary directory it is given, TMPDIR
+      --descriptors=COUNT     the soft limit of open files it runs under, above
+                              0
+      --bus-delays=SEED       the seed its buses of its own draw their delays
+                              from
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
