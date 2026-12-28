@@ -2,8 +2,8 @@
 == /etc/atomos/hardware-floor  file, 0644, 0:0
 # Written by atomos: the least the configuration alone holds this machine to, which atomos Setup holds it to before it installs it and the hardware's reader at every start where it takes updates (Q-513, decision 0099).
 # Changes here are replaced on the next build; change the configuration instead.
-hardware-minimum boot 0 memory 0 cores 0 disks none nvme 0 ports 0 capabilities none
-hardware-recommended boot 0 memory 0 cores 0 disks none nvme 0 ports 0 capabilities none
+hardware-minimum boot 0 memory 1073741824 cores 0 disks none nvme 0 ports 0 capabilities none
+hardware-recommended boot 0 memory 1073741824 cores 0 disks none nvme 0 ports 0 capabilities none
 == /etc/atomos/target  file, 0644, 0:0
 installation
 == /etc/issue  file, 0644, 0:0
