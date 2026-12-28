@@ -14,8 +14,9 @@
 //! be a second layer of system calls beside it, with `unsafe` of its own
 //! (decision 0121). Every socket asks the kernel to say why it refuses
 //! (`NETLINK_EXT_ACK`) and to check a dump's request whole
-//! (`NETLINK_GET_STRICT_CHK`), and a group of any number is joined by it
-//! (`NETLINK_ADD_MEMBERSHIP`; decision 0360).
+//! (`NETLINK_GET_STRICT_CHK`), and to echo a refused request's header alone
+//! (`NETLINK_CAP_ACK`), never a key it carried; a group of any number is
+//! joined by it (`NETLINK_ADD_MEMBERSHIP`; decision 0360).
 //!
 //! **Level-triggered.** An announcement is a reason to look again, never a
 //! change to apply: the reconciler reads the kernel whole after each burst
@@ -88,6 +89,14 @@ pub enum Error {
     /// name or a list of the caller's.
     #[error(transparent)]
     Overlong(#[from] atomos_netlink::attributes::Overlong),
+    /// A `WireGuard` device's dump whose parts make no device within the
+    /// bounds of `atomos_netlink::wireguard`.
+    #[error(transparent)]
+    Incoherent(#[from] atomos_netlink::wireguard::Incoherent),
+    /// A `WireGuard` setting past the bounds of `atomos_netlink::wireguard`,
+    /// or with a name no attribute says.
+    #[error(transparent)]
+    Unwritable(#[from] atomos_netlink::wireguard::Unwritable),
     /// A multicast group its generic family's controller does not say.
     #[error("the generic family {family} has no group {group}")]
     NoGroup {
@@ -185,6 +194,14 @@ pub struct Socket {
     downs: BTreeSet<u32>,
 }
 
+/// What the socket last read may have said a secret: its buffer is wiped
+/// when it goes, whoever read through it.
+impl Drop for Socket {
+    fn drop(&mut self) {
+        self.wipe();
+    }
+}
+
 impl Socket {
     /// A route netlink socket for requests and dumps, of no multicast
     /// group.
@@ -246,8 +263,14 @@ impl Socket {
         let fd = atomos_syscall::net::netlink::socket(protocol, waiting).map_err(failed)?;
         // The kernel's words and the refused attribute with every refusal,
         // and a dump's request checked whole: a filter the family does not
-        // know is refused, never passed over.
-        for switch in [Switch::ExtendedAcknowledgement, Switch::StrictCheck] {
+        // know is refused, never passed over. A refusal echoes the request's
+        // header alone: a request may carry a secret (a WireGuard device's
+        // private key), which no answer is to hold again.
+        for switch in [
+            Switch::ExtendedAcknowledgement,
+            Switch::StrictCheck,
+            Switch::CappedAcknowledgement,
+        ] {
             atomos_syscall::net::netlink::set_switch(&fd, switch, true).map_err(failed)?;
         }
         atomos_syscall::net::bind(&fd, &SocketAddrNetlink::new(0, groups)).map_err(failed)?;
@@ -358,10 +381,20 @@ impl Socket {
         // Grown zeroed as it is allocated, not zero by zero as
         // `Vec::resize` writes them: what it held is read again whole.
         if size > self.buffer.len() {
+            // What the buffer left held may be a secret (a WireGuard
+            // device's private key): wiped before it is freed.
+            atomos_secret::Zeroize::zeroize(&mut self.buffer);
             self.buffer = vec![0; size];
         }
         let (size, _) = atomos_syscall::net::recv(&self.fd, &mut self.buffer[..], flags)?;
         Ok(size)
+    }
+
+    /// The buffer every answer is read into, wiped: after an answer that
+    /// said a secret, a WireGuard device's private key or a peer's
+    /// preshared key.
+    pub(crate) fn wipe(&mut self) {
+        atomos_secret::Zeroize::zeroize(self.buffer.as_mut_slice());
     }
 
     /// Sends one message, and returns its answer, nothing of it read yet.
@@ -468,11 +501,30 @@ impl Socket {
         message: &Q,
         what: &str,
     ) -> Result<Vec<T>, Error> {
+        self.folded(message, what, Vec::new, Vec::push)
+    }
+
+    /// Every message of `T`'s the kernel answers the dump `message` with,
+    /// handed to `each` with what `start` made as it is read -- never kept
+    /// all at once --, read again from a new start where the kernel
+    /// changed what it dumped while it was read. `what` names the dump in a
+    /// refusal.
+    ///
+    /// # Errors
+    ///
+    /// What [`Socket::dumped`] fails with.
+    pub fn folded<Q: NetlinkSerializable + Clone, T: NetlinkDeserializable, A>(
+        &mut self,
+        message: &Q,
+        what: &str,
+        start: impl Fn() -> A,
+        mut each: impl FnMut(&mut A, T),
+    ) -> Result<A, Error> {
         atomos_netlink::redumped(|| {
             let answer = self.send(message.clone(), NLM_F_DUMP)?;
-            let mut messages = Vec::new();
-            let answer = self.answered(answer, what, |message| messages.push(message))?;
-            Ok((messages, answer))
+            let mut folded = start();
+            let answer = self.answered(answer, what, |message| each(&mut folded, message))?;
+            Ok((folded, answer))
         })
     }
 }
@@ -693,6 +745,22 @@ mod tests {
             .expect("the links");
         assert!(!links.is_empty(), "the loopback link at least");
         assert!(socket.buffer.len() > 16);
+    }
+
+    /// Verifies: REQ-NETLINK-30. Technique: state-transition. Oracle: observation.
+    #[test]
+    fn what_a_socket_read_is_wiped_from_its_buffer() {
+        // The links of the namespace the tests run in, read and then wiped,
+        // as an answer that said a key is: nothing of it is left. A buffer
+        // grown past its datagram had what it held wiped before it went
+        // (`whole`), and one dropped is wiped as it goes.
+        let mut socket = Socket::requests().expect("a route netlink socket");
+        socket
+            .dump(&RouteNetlinkMessage::GetLink(LinkMessage::default()))
+            .expect("the links");
+        assert!(socket.buffer.iter().any(|byte| *byte != 0));
+        socket.wipe();
+        assert!(socket.buffer.iter().all(|byte| *byte == 0));
     }
 
     #[test]
