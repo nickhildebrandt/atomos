@@ -18,7 +18,7 @@ use atomos_archive_manager::extract_dialog::ExtractDialog;
 use atomos_archive_manager::new_archive::NewArchive;
 use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
-use atomos_archive_manager_model::register::Partial;
+use atomos_archive_manager_model::register::{self, Partial};
 use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
@@ -837,8 +837,8 @@ fn sweep() {
     ));
     std::fs::write(&abandoned, b"half").unwrap_or_else(|error| panic!("{}", said(&error)));
     let marks = made("partials");
-    let mut listed = written.as_os_str().as_encoded_bytes().to_vec();
-    listed.push(0);
+    let listed = register::mark_entry(&written)
+        .unwrap_or_else(|| panic!("{} is no entry of a mark", written.display()));
     std::fs::write(marks.join("4294967295.00000000000000d1"), &listed)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let living = application::register(cache.path());
