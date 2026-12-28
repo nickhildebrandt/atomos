@@ -169,7 +169,10 @@ impl Commands for NvmeDisk {
 
 /// The priorities of `told`'s lines.
 fn priorities(told: &Told) -> Vec<Priority> {
-    told.lines.iter().map(|(priority, _, _)| *priority).collect()
+    told.lines
+        .iter()
+        .map(|(priority, _, _)| *priority)
+        .collect()
 }
 
 /// CHECK POWER MODE, SMART READ DATA and SMART EXECUTE OFF-LINE IMMEDIATE,
@@ -422,10 +425,7 @@ fn the_run_opens_the_held_disks_alone() {
     assert_eq!(
         journal.0,
         [
-            (
-                Priority::Warning.level(),
-                "a doubt".to_owned()
-            ),
+            (Priority::Warning.level(), "a doubt".to_owned()),
             (
                 Priority::Notice.level(),
                 "sdc holds atomos beside another system".to_owned()
@@ -498,8 +498,7 @@ fn the_run_takes_one_kind_and_says_when_it_has_no_disk() {
         journal.0,
         [(
             Priority::Info.level(),
-            "no disk is held whole: no extended self-test is started"
-                .to_owned()
+            "no disk is held whole: no extended self-test is started".to_owned()
         )]
     );
 }
