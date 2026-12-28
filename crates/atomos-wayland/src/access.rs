@@ -42,7 +42,7 @@
 //! that guesses a global's name gains nothing (the protocol tests bind
 //! every privileged global from every access by name).
 //!
-//! A client inserted with a [`wayland_server::backend::ClientData`] of
+//! A client inserted with a [`atomos_wayland_server::ClientData`] of
 //! another type is public: the least privilege is the default.
 
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -50,9 +50,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use atomos_wayland_protocols::role::ShellRole;
-use wayland_server::Client;
-use wayland_server::backend::protocol::ProtocolError;
-use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
+use atomos_wayland_server::Client;
+use atomos_wayland_server::protocol::ProtocolError;
+use atomos_wayland_server::{ClientData, ClientId, DisconnectReason};
 
 use crate::clients::connections::Holder;
 use crate::locking::locked;
@@ -223,6 +223,15 @@ impl ClientAccess {
         let _first = self.pid.set(pid);
     }
 
+    /// The id of the process at the client's other end, as the kernel
+    /// said it when [`crate::clients::Clients::insert`] took the client in:
+    /// `None` for a client inserted otherwise, or where the kernel named no
+    /// process in the compositor's namespace.
+    #[must_use]
+    pub fn pid(&self) -> Option<i32> {
+        self.pid.get().copied().flatten()
+    }
+
     /// What the client's connection counts against, as the bounds of the
     /// connections count it ([`Holder::of`]): its process, a sandboxed
     /// app's instance, or a role of the shell's. A client not taken in by
@@ -230,7 +239,7 @@ impl ClientAccess {
     /// not name.
     #[must_use]
     pub fn holder(&self) -> Holder {
-        Holder::of(&self.access, self.pid.get().copied().flatten())
+        Holder::of(&self.access, self.pid())
     }
 
     /// Whether the client was disconnected.
@@ -245,8 +254,15 @@ impl ClientAccess {
     pub fn protocol_error(&self) -> Option<ProtocolError> {
         match &*locked(&self.ended) {
             Some(DisconnectReason::ProtocolError(error)) => Some(error.clone()),
-            Some(DisconnectReason::ConnectionClosed) | None => None,
+            Some(DisconnectReason::ConnectionClosed | DisconnectReason::Backlogged) | None => None,
         }
+    }
+
+    /// Whether the client was ended for reading too little of what it was
+    /// told: what was queued for it came past a bound of its connection.
+    #[must_use]
+    pub fn backlogged(&self) -> bool {
+        matches!(*locked(&self.ended), Some(DisconnectReason::Backlogged))
     }
 
     /// Whether this is the first refusal of the client's DMA-BUF buffers:

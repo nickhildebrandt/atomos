@@ -30,8 +30,10 @@ use atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_mana
 };
 use atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_v1::WpFractionalScaleV1;
 use atomos_wayland_protocols::wayland::server::wl_surface::{self, WlSurface};
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::with_inner;
 
@@ -127,6 +129,7 @@ impl<D> GlobalDispatch<WpFractionalScaleManagerV1, (), D> for FractionalScaleSta
 where
     D: GlobalDispatch<WpFractionalScaleManagerV1, ()>
         + Dispatch<WpFractionalScaleManagerV1, ()>
+        + Make<WpFractionalScaleManagerV1, ()>
         + 'static,
 {
     fn bind(
@@ -136,50 +139,68 @@ where
         resource: New<WpFractionalScaleManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<WpFractionalScaleManagerV1, (), D> for FractionalScaleState
 where
-    D: Dispatch<WpFractionalScaleManagerV1, ()>
-        + Dispatch<WpFractionalScaleV1, FractionalScaleData>
-        + 'static,
+    D: Dispatch<WpFractionalScaleManagerV1, ()> + 'static,
 {
     fn request(
         _state: &mut D,
         _client: &Client,
-        manager: &WpFractionalScaleManagerV1,
+        _manager: &WpFractionalScaleManagerV1,
         request: wp_fractional_scale_manager_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        if let wp_fractional_scale_manager_v1::Request::GetFractionalScale { id, surface } = request
-        {
-            let exists =
-                with_inner(&surface, |inner| inner.scale.object.is_some()).unwrap_or(false);
-            if exists {
-                manager.post_error(
-                    wp_fractional_scale_manager_v1::Error::FractionalScaleExists,
-                    "the surface has a fractional scale object already",
-                );
-                return;
-            }
-            let object = data_init.init(
-                id,
-                FractionalScaleData {
-                    surface: surface.clone(),
-                },
-            );
-            with_inner(&surface, |inner| {
-                inner.scale.object = Some(object);
-                inner.scale.told = None;
-                inner.scale.tell();
-            });
+        match request {
+            // The objects it made live on.
+            wp_fractional_scale_manager_v1::Request::Destroy => {}
         }
-        // Destroy: the objects it made live on.
+    }
+}
+
+impl<D> Make<WpFractionalScaleManagerV1, (), D> for FractionalScaleState
+where
+    D: Make<WpFractionalScaleManagerV1, ()>
+        + Dispatch<WpFractionalScaleV1, FractionalScaleData>
+        + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        manager: &WpFractionalScaleManagerV1,
+        making: wp_fractional_scale_manager_v1::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let wp_fractional_scale_manager_v1::Making::GetFractionalScale { id, surface } = making;
+        let exists = with_inner(&surface, |inner| inner.scale.object.is_some()).unwrap_or(false);
+        if exists {
+            return data_init.refuse_on(
+                id,
+                &manager.id(),
+                wp_fractional_scale_manager_v1::Error::FractionalScaleExists,
+                "the surface has a fractional scale object already",
+            );
+        }
+        let (object, taken) = data_init.init(
+            id,
+            FractionalScaleData {
+                surface: surface.clone(),
+            },
+        );
+        with_inner(&surface, |inner| {
+            inner.scale.object = Some(object);
+            inner.scale.told = None;
+            inner.scale.tell();
+        });
+        taken
     }
 }
 
@@ -215,8 +236,9 @@ where
 #[macro_export]
 macro_rules! delegate_fractional_scale {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_v1::WpFractionalScaleV1: $crate::fractional_scale::FractionalScaleData] => $crate::fractional_scale::FractionalScaleState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_v1::WpFractionalScaleV1: $crate::fractional_scale::FractionalScaleData] => $crate::fractional_scale::FractionalScaleState);
     };
 }

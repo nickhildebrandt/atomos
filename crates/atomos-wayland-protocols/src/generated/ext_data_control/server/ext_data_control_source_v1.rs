@@ -20,10 +20,13 @@ use std::ffi::CString;
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, ObjectId, Parsed, Permit, Resource,
+    ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
-use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
 use crate::WireString;
 use crate::ext_data_control::interfaces::EXT_DATA_CONTROL_SOURCE_V1_INTERFACE;
@@ -95,7 +98,7 @@ pub const EVENT_CANCELLED_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_CANCELLED_OPCODE: u16 = 1;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// add an offered MIME type
@@ -129,6 +132,18 @@ impl Request {
             Self::Offer { .. } => 0,
             Self::Destroy => 1,
         }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match *self {}
     }
 }
 
@@ -220,6 +235,8 @@ impl std::hash::Hash for ExtDataControlSourceV1 {
 impl Resource for ExtDataControlSourceV1 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event<'event>;
 
     #[inline]
@@ -242,7 +259,7 @@ impl Resource for ExtDataControlSourceV1 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -259,8 +276,8 @@ impl Resource for ExtDataControlSourceV1 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -276,8 +293,9 @@ impl Resource for ExtDataControlSourceV1 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        _permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -285,8 +303,8 @@ impl Resource for ExtDataControlSourceV1 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => read_offer(arguments),
-            1 => Some(Request::Destroy),
+            0 => read_offer(arguments).map(Parsed::Request),
+            1 => Some(Parsed::Request(Request::Destroy)),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -328,13 +346,27 @@ impl Resource for ExtDataControlSourceV1 {
 
 /// `offer`, read from its arguments; none where they are not what its table says.
 fn read_offer(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Str(Some(mime_type))) = arguments.next() else {
         return None;
     };
     let mime_type = WireString::try_from(*mime_type).ok()?;
     Some(Request::Offer { mime_type })
+}
+
+impl<U, D> Served<U, D> for ExtDataControlSourceV1 {
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _resource: &Self,
+        making: Making,
+        _data: &U,
+        _display: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {}
+    }
 }
 
 impl ExtDataControlSourceV1 {
@@ -362,8 +394,8 @@ impl ExtDataControlSourceV1 {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: EXT_DATA_CONTROL_SOURCE_V1_INTERFACE.name,
         opcode,

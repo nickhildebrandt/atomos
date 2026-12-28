@@ -45,12 +45,14 @@ use atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_v1::{
     self, ExtSessionLockV1,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::access::{Privilege, permits};
 use crate::compositor::{
-    BufferAssignment, Role, buffer_size, give_role, implementation_error, with_inner,
+    BufferAssignment, IMPLEMENTATION, Role, buffer_size, give_role, with_inner,
 };
 use crate::geometry::{Buffer, Logical, Size};
 use crate::locking::locked;
@@ -427,6 +429,7 @@ impl<D> GlobalDispatch<ExtSessionLockManagerV1, (), D> for SessionLockState
 where
     D: GlobalDispatch<ExtSessionLockManagerV1, ()>
         + Dispatch<ExtSessionLockManagerV1, ()>
+        + Make<ExtSessionLockManagerV1, ()>
         + 'static,
 {
     fn bind(
@@ -436,8 +439,8 @@ where
         resource: New<ExtSessionLockManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 
     fn can_view(client: Client, _global_data: &()) -> bool {
@@ -447,92 +450,86 @@ where
 
 impl<D> Dispatch<ExtSessionLockManagerV1, (), D> for SessionLockState
 where
-    D: Dispatch<ExtSessionLockManagerV1, ()>
-        + Dispatch<ExtSessionLockV1, LockData>
-        + SessionLockHandler
-        + 'static,
+    D: Dispatch<ExtSessionLockManagerV1, ()> + 'static,
 {
     fn request(
-        state: &mut D,
+        _state: &mut D,
         _client: &Client,
         _manager: &ExtSessionLockManagerV1,
         request: ext_session_lock_manager_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        if let ext_session_lock_manager_v1::Request::Lock { id } = request {
-            let module = state.session_lock_state();
-            let inner = Arc::new(Mutex::new(LockInner {
-                phase: Phase::Requested,
-                surfaces: Vec::new(),
-            }));
-            let session = module.session.clone();
-            let lock = data_init.init(
-                id,
-                LockData {
-                    inner: inner.clone(),
-                    serials: module.serials.clone(),
-                    session: session.clone(),
-                },
-            );
-            let locker = SessionLocker {
-                lock,
-                inner,
-                session,
-            };
-            let held = locked(&locker.session).holder.is_some();
-            if held {
-                // One lock at a time: another client's lock holds the
-                // session, and only it may unlock it.
-                locker.refuse();
-            } else {
-                state.lock_requested(locker);
-            }
+        match request {
+            // The manager's destructor leaves its locks as they are.
+            ext_session_lock_manager_v1::Request::Destroy => {}
         }
-        // Destroy: the manager's destructor leaves its locks as they are.
+    }
+}
+
+impl<D> Make<ExtSessionLockManagerV1, (), D> for SessionLockState
+where
+    D: Dispatch<ExtSessionLockV1, LockData>
+        + Make<ExtSessionLockV1, LockData>
+        + SessionLockHandler
+        + 'static,
+{
+    fn make(
+        state: &mut D,
+        _client: &Client,
+        _manager: &ExtSessionLockManagerV1,
+        making: ext_session_lock_manager_v1::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let ext_session_lock_manager_v1::Making::Lock { id } = making;
+        let module = state.session_lock_state();
+        let inner = Arc::new(Mutex::new(LockInner {
+            phase: Phase::Requested,
+            surfaces: Vec::new(),
+        }));
+        let session = module.session.clone();
+        let (lock, taken) = data_init.init(
+            id,
+            LockData {
+                inner: inner.clone(),
+                serials: module.serials.clone(),
+                session: session.clone(),
+            },
+        );
+        let locker = SessionLocker {
+            lock,
+            inner,
+            session,
+        };
+        let held = locked(&locker.session).holder.is_some();
+        if held {
+            // One lock at a time: another client's lock holds the
+            // session, and only it may unlock it.
+            locker.refuse();
+        } else {
+            state.lock_requested(locker);
+        }
+        taken
     }
 }
 
 impl<D> Dispatch<ExtSessionLockV1, LockData, D> for SessionLockState
 where
-    D: Dispatch<ExtSessionLockV1, LockData>
-        + Dispatch<ExtSessionLockSurfaceV1, LockSurfaceData>
-        + SessionLockHandler
-        + 'static,
+    D: Dispatch<ExtSessionLockV1, LockData> + SessionLockHandler + 'static,
 {
     fn request(
         state: &mut D,
-        client: &Client,
+        _client: &Client,
         lock: &ExtSessionLockV1,
         request: ext_session_lock_v1::Request,
         data: &LockData,
-        handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
     ) {
         match request {
-            ext_session_lock_v1::Request::GetLockSurface {
-                id,
-                surface,
-                output,
-            } => {
-                // Every wl_output of the display is one of this crate's
-                // outputs. One that is not is the compositor's own fault,
-                // and the client is ended for it with `wl_display`'s
-                // implementation error rather than the new object left
-                // without its data, which the backend would panic on.
-                let Some(output) = output.data::<Output>().cloned() else {
-                    implementation_error(
-                        client,
-                        handle,
-                        "the wl_output is none of this compositor's outputs",
-                    );
-                    return;
-                };
-                if let Some(created) = lock_surface(lock, data, (id, &surface, output), data_init) {
-                    state.lock_surface_created(created);
-                }
-            }
             ext_session_lock_v1::Request::UnlockAndDestroy => {
                 let mut inner = locked(&data.inner);
                 if inner.phase != Phase::Locked {
@@ -580,15 +577,53 @@ where
     }
 }
 
+impl<D> Make<ExtSessionLockV1, LockData, D> for SessionLockState
+where
+    D: Dispatch<ExtSessionLockSurfaceV1, LockSurfaceData> + SessionLockHandler + 'static,
+{
+    fn make(
+        state: &mut D,
+        _client: &Client,
+        lock: &ExtSessionLockV1,
+        making: ext_session_lock_v1::Making,
+        data: &LockData,
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let ext_session_lock_v1::Making::GetLockSurface {
+            id,
+            surface,
+            output,
+        } = making;
+        // Every wl_output of the display is one of this crate's outputs.
+        // One that is not is the compositor's own fault, and the client is
+        // ended for it with `wl_display`'s implementation error rather than
+        // the new object made without its data.
+        let Some(output) = output.data::<Output>().cloned() else {
+            return data_init.refuse_on_display(
+                id,
+                IMPLEMENTATION,
+                "the wl_output is none of this compositor's outputs",
+            );
+        };
+        let (taken, created) = lock_surface(lock, data, (id, &surface, output), data_init);
+        if let Some(created) = created {
+            state.lock_surface_created(created);
+        }
+        taken
+    }
+}
+
 /// `ext_session_lock_v1.get_lock_surface`: `surface` made the lock surface
-/// of `output`, and sent its first configure; `None` where the request was
-/// refused, the client told why.
+/// of `output`, and sent its first configure; with the receipt of the new
+/// object taken, and no lock surface where the request was refused, the
+/// client told why on the lock.
 fn lock_surface<D>(
     lock: &ExtSessionLockV1,
     data: &LockData,
     (id, surface, output): (New<ExtSessionLockSurfaceV1>, &WlSurface, Output),
     data_init: &mut DataInit<'_, D>,
-) -> Option<LockSurface>
+) -> (Taken, Option<LockSurface>)
 where
     D: Dispatch<ExtSessionLockSurfaceV1, LockSurfaceData> + 'static,
 {
@@ -597,29 +632,35 @@ where
     })
     .unwrap_or(false);
     if constructed {
-        lock.post_error(
+        let taken = data_init.refuse_on(
+            id,
+            &lock.id(),
             ext_session_lock_v1::Error::AlreadyConstructed,
             "a lock surface's wl_surface must have no buffer attached or committed",
         );
-        return None;
+        return (taken, None);
     }
     let mut inner = locked(&data.inner);
     inner.surfaces.retain(LockSurface::is_alive);
     if inner.surfaces.iter().any(|held| held.output() == output) {
         drop(inner);
-        lock.post_error(
+        let taken = data_init.refuse_on(
+            id,
+            &lock.id(),
             ext_session_lock_v1::Error::DuplicateOutput,
             "the output already has a lock surface",
         );
-        return None;
+        return (taken, None);
     }
     if give_role(surface, Role::LockSurface).is_err() {
         drop(inner);
-        lock.post_error(
+        let taken = data_init.refuse_on(
+            id,
+            &lock.id(),
             ext_session_lock_v1::Error::Role,
             "the surface already has a role",
         );
-        return None;
+        return (taken, None);
     }
     let role = Arc::new(LockRole {
         inner: Mutex::new(RoleInner {
@@ -631,7 +672,7 @@ where
             shown: None,
         }),
     });
-    let resource = data_init.init(id, LockSurfaceData { role: role.clone() });
+    let (resource, taken) = data_init.init(id, LockSurfaceData { role: role.clone() });
     locked(&role.inner).resource = Some(resource);
     with_inner(surface, |held| held.lock = Some(role.clone()));
     let created = LockSurface {
@@ -641,7 +682,7 @@ where
     };
     let _serial = created.send_configure(output.state().logical_size());
     inner.surfaces.push(created.clone());
-    Some(created)
+    (taken, Some(created))
 }
 
 impl<D> Dispatch<ExtSessionLockSurfaceV1, LockSurfaceData, D> for SessionLockState
@@ -694,9 +735,11 @@ where
 #[macro_export]
 macro_rules! delegate_session_lock {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1: ()] => $crate::session_lock::SessionLockState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1: ()] => $crate::session_lock::SessionLockState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_v1::ExtSessionLockV1: $crate::session_lock::LockData] => $crate::session_lock::SessionLockState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_surface_v1::ExtSessionLockSurfaceV1: $crate::session_lock::LockSurfaceData] => $crate::session_lock::SessionLockState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1: ()] => $crate::session_lock::SessionLockState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1: ()] => $crate::session_lock::SessionLockState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1: ()] => $crate::session_lock::SessionLockState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_v1::ExtSessionLockV1: $crate::session_lock::LockData] => $crate::session_lock::SessionLockState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_v1::ExtSessionLockV1: $crate::session_lock::LockData] => $crate::session_lock::SessionLockState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_surface_v1::ExtSessionLockSurfaceV1: $crate::session_lock::LockSurfaceData] => $crate::session_lock::SessionLockState);
     };
 }

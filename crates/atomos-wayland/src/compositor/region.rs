@@ -14,7 +14,7 @@
 use std::sync::Mutex;
 
 use atomos_wayland_protocols::wayland::server::wl_region::{self, WlRegion};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle};
+use atomos_wayland_server::{Client, DataInit, Dispatch, DisplayHandle};
 
 use crate::compositor::{CompositorHandler, CompositorState, exhausted};
 use crate::geometry::{Logical, Point, Rectangle, Size};
