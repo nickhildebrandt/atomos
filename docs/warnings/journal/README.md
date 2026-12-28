@@ -177,7 +177,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-frame-statistics`](#compositor-frame-statistics) | `atomos-compositor` | The compositor's frames over its run |
 | [`frame-rate-fell`](#frame-rate-fell) | `atomos-compositor` | An output showed fewer than half the frames of its refresh |
 | [`frames-presented`](#frames-presented) | `atomos-compositor` | The frames a monitor showed over a period |
-| [`frames-attributed`](#frames-attributed) | `atomos-compositor` | The compositor's frames, and whom they were for |
 | [`compositor-stopping`](#compositor-stopping) | `atomos-compositor` | The compositor stops, as it was asked |
 | [`compositor-drawing-decided`](#compositor-drawing-decided) | `atomos-compositor` | What the machine draws with was decided |
 | [`compositor-drawing-not-written`](#compositor-drawing-not-written) | `atomos-compositor` | The drawing units' environment could not be written |
@@ -249,10 +248,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-handover-frame-left`](#compositor-handover-frame-left) | `atomos-compositor` | The handover frame is left on the screen |
 | [`compositor-handover-frame-not-left`](#compositor-handover-frame-not-left) | `atomos-compositor` | The handover frame was not left on the screen |
 | [`compositor-bar-late`](#compositor-bar-late) | `atomos-compositor` | No top bar was shown in time |
-| [`compositor-overview-opened`](#compositor-overview-opened) | `atomos-compositor` | The overview opened |
-| [`compositor-overview-ready`](#compositor-overview-ready) | `atomos-compositor` | The overview is held ready |
 | [`compositor-overview-late`](#compositor-overview-late) | `atomos-compositor` | The overview opened without its search and dock |
-| [`compositor-overview-held`](#compositor-overview-held) | `atomos-compositor` | What was typed and pressed as the overview opened |
+| [`compositor-overview-held`](#compositor-overview-held) | `atomos-compositor` | What was typed and pressed as the overview opened was dropped |
 | [`compositor-monitor-shown`](#compositor-monitor-shown) | `atomos-compositor` | A monitor is shown |
 | [`compositor-monitor-not-shown`](#compositor-monitor-not-shown) | `atomos-compositor` | A monitor connected is not shown |
 | [`compositor-first-frame-after-mode-set`](#compositor-first-frame-after-mode-set) | `atomos-compositor` | A monitor showed its first frame since its mode was set |
@@ -270,10 +267,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-damage-check`](#compositor-damage-check) | `atomos-compositor` | The check of every frame was switched on or off |
 | [`compositor-damage-differs`](#compositor-damage-differs) | `atomos-compositor` | A frame drawn by its damage was wrong |
 | [`compositor-diagnosis`](#compositor-diagnosis) | `atomos-compositor` | The compositor's debug detail was switched on or off |
-| [`compositor-client-connection-ended`](#compositor-client-connection-ended) | `atomos-compositor` | A client's connection ended |
-| [`compositor-pictures-destroyed`](#compositor-pictures-destroyed) | `atomos-compositor` | Surfaces showing a picture were destroyed |
-| [`compositor-frame-diagnosed`](#compositor-frame-diagnosed) | `atomos-compositor` | A frame was drawn |
-| [`compositor-frame-records`](#compositor-frame-records) | `atomos-compositor` | The records of the frames drawn |
 | [`compositor-frame-attribution`](#compositor-frame-attribution) | `atomos-compositor` | The attribution of frames was switched on or off |
 | [`compositor-screen-off`](#compositor-screen-off) | `atomos-compositor` | The screen is off for want of input |
 | [`compositor-screen-on`](#compositor-screen-on) | `atomos-compositor` | The screen is on again |
@@ -353,7 +346,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`exchange-rates-started-wrongly`](#exchange-rates-started-wrongly) | `atomos-exchange-rates` | The exchange rates' program was started wrongly |
 | [`exchange-rates-no-cache`](#exchange-rates-no-cache) | `atomos-exchange-rates` | The exchange rates have no cache directory |
 | [`exchange-rates-held-unreadable`](#exchange-rates-held-unreadable) | `atomos-exchange-rates` | The exchange rates held do not read |
-| [`exchange-rates-current`](#exchange-rates-current) | `atomos-exchange-rates` | The exchange rates held are the newest |
 | [`exchange-rates-kept`](#exchange-rates-kept) | `atomos-exchange-rates` | The ECB's exchange rates are kept |
 | [`exchange-rates-not-published`](#exchange-rates-not-published) | `atomos-exchange-rates` | The ECB has not published the newest exchange rates yet |
 | [`exchange-rates-ahead-of-the-clock`](#exchange-rates-ahead-of-the-clock) | `atomos-exchange-rates` | The ECB's exchange rates are of a day after the machine's |
@@ -533,7 +525,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`login-attempts-unread`](#login-attempts-unread) | `atomos-login` | The failed attempts did not read, and every account waits an hour |
 | [`login-attempts-unread-unwritten`](#login-attempts-unread-unwritten) | `atomos-login` | The failed attempts did not read, nor could they be written anew |
 | [`login-connection-not-answered`](#login-connection-not-answered) | `atomos-login` | A connection to the login daemon is not answered |
-| [`login-connection-answered`](#login-connection-answered) | `atomos-login` | A connection to the login daemon is answered |
 | [`login-connections-full`](#login-connections-full) | `atomos-login` | A connection to the login daemon is refused, every place taken |
 | [`login-attempt-not-counted`](#login-attempt-not-counted) | `atomos-login` | An attempt to log in is not made, as it could not be counted |
 | [`login-attempt-not-settled`](#login-attempt-not-settled) | `atomos-login` | An attempt's verdict could not be kept |
@@ -817,7 +808,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`shell-clock-timer-failed`](#shell-clock-timer-failed) | `atomos-shell` | The top bar's clock timer could not be set or read |
 | [`shell-zone-not-followed`](#shell-zone-not-followed) | `atomos-shell` | The top bar's clock does not follow the machine's zone |
 | [`shell-power-menu-entries`](#shell-power-menu-entries) | `atomos-shell` | The power menu offers the entries the entry names |
-| [`shell-overview-search-entered`](#shell-overview-search-entered) | `atomos-shell` | Return was pressed in the overview's search |
 | [`sound-recorder-recording-failed`](#sound-recorder-recording-failed) | `atomos-sound-recorder` | A recording failed |
 | [`sound-recorder-stream-not-ended`](#sound-recorder-stream-not-ended) | `atomos-sound-recorder` | A recording's stream did not end in time |
 | [`sound-recorder-recording-warned`](#sound-recorder-recording-warned) | `atomos-sound-recorder` | GStreamer warned while a recording ran |
@@ -900,9 +890,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`hypervisor-clock-unread`](#hypervisor-clock-unread) | `atomos-time` | The hypervisor's clock could not be read |
 | [`hypervisor-clock-awaited`](#hypervisor-clock-awaited) | `atomos-time` | The hypervisor's clock is awaited |
 | [`time-server-silent`](#time-server-silent) | `atomos-time` | A time server's last request had no answer |
-| [`time-request-sent`](#time-request-sent) | `atomos-time` | A time server was asked the time |
-| [`time-answer-measured`](#time-answer-measured) | `atomos-time` | A time server's answer was measured |
-| [`time-answer-unmeasured`](#time-answer-unmeasured) | `atomos-time` | What came from a time server measured nothing |
 | [`time-status-unwritten`](#time-status-unwritten) | `atomos-time` | The time service's status could not be written |
 | [`time-status-unreadable`](#time-status-unreadable) | `atomos-time` | The time service's status could not be read |
 | [`clock-floor-held`](#clock-floor-held) | `atomos-time` | The clock's floor was taken |
@@ -1061,6 +1048,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`main-loop-did-not-answer`](#main-loop-did-not-answer) | every app of the atomos Desktop | An application's main loop did not answer for a quarter of a second or longer |
 | [`access-decision`](#access-decision) | every mediator of access | A request for access decided |
 | [`entries-left-out`](#entries-left-out) | every program | Entries left out for their number |
+| [`entries-not-waited-for`](#entries-not-waited-for) | every program | Entries left out that journald did not take at once |
+| [`detail-raised`](#detail-raised) | every program | The program says its debug entries |
 | [`connection-not-accepted`](#connection-not-accepted) | every program | A connection could not be accepted |
 | [`accepting-again`](#accepting-again) | every program | Connections are accepted again |
 | [`socket-shut`](#socket-shut) | every program | A listening socket was shut and accepts no more |
@@ -3131,18 +3120,6 @@ The compositor counts the frames of each monitor and says them every ten minutes
 
 Nothing: it is a record. Where it counts drops, their frame-rate-fell entries say why.
 
-## frames-attributed
-
-**The compositor's frames, and whom they were for.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=996d947018984783ae239a1c3580746d`
-
-### What it says
-
-The compositor counted the frames its monitors drew, and those it found to change nothing, over an interval, and attributed each to what wanted it: a client's surface by its damage or by a frame callback it asked for, or the compositor's own pointer, animation or scene. ATOMOS_INTERVAL_US is the interval's length, ATOMOS_FRAMES_DRAWN and ATOMOS_FRAMES_UNCHANGED the frames, each ATOMOS_COMPOSITOR_ field the compositor's own frames of one cause, and each ATOMOS_FRAME_SOURCE one surface: the surface, whether it was seen, its commits and its frames by cause and outcome, and last its client by who named it -- role= and the role the compositor granted a part of the shell, app= and the id a sandbox gave an app, or claimed= and the id an app's own window claims, each name an app or a sandbox gave quoted whole. No title and nothing a client shows is said. A desktop at rest says none.
-
-### What to do
-
-Nothing while a person works at the machine. Where frames are drawn with nobody at it, the surface with the most frames is the one that draws: a client asking for a frame callback at every refresh without changing anything animates something nobody sees.
-
 ## compositor-stopping
 
 **The compositor stops, as it was asked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa2f8407f1e34deb89e185df2f51b501`
@@ -3995,30 +3972,6 @@ A session that took its screen from the firmware holds an application's window u
 
 Read the top bar's entries: it failed or started slowly.
 
-## compositor-overview-opened
-
-**The overview opened.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=959e05921ca44650854ed86cd897fa73`
-
-### What it says
-
-The overview's search, dock and workspaces are drawn by a part of the shell that is held ready, drawn unseen, so that the overview opens with them in its first frame. Said at debug priority while the compositor's debug detail is on: whether the part's picture was ready as the overview was asked for, or how many microseconds the opening awaited its first picture.
-
-### What to do
-
-Nothing. An opening that awaited the part right after the session started, or after the part was started again, is expected; one that awaited it at any other time is a defect of the shell: report it.
-
-## compositor-overview-ready
-
-**The overview is held ready.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=11dbb7f5131248679f1b69793b1c8e8b`
-
-### What it says
-
-The part of the shell that draws the overview's search, dock and workspaces showed its first picture while the overview was left: it is drawn unseen and held ready, so that the overview opens with it in its first frame. Said at debug priority while the compositor's debug detail is on; the time from the part's connection to this entry is what its start cost.
-
-### What to do
-
-Nothing.
-
 ## compositor-overview-late
 
 **The overview opened without its search and dock.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=259f2c3d10654921bdcdfe1253a6a798`
@@ -4033,11 +3986,11 @@ Read the shell's overview's entries: it failed, hangs, or started slowly.
 
 ## compositor-overview-held
 
-**What was typed and pressed as the overview opened.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c02fdae06d8a4b86b433948e1c1674ce`
+**What was typed and pressed as the overview opened was dropped.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c02fdae06d8a4b86b433948e1c1674ce`
 
 ### What it says
 
-From the opening of the overview by Super until a frame has read the picture of the part of the shell that draws the overview's search, dock and workspaces, the keys typed and the buttons pressed are held for it in their order, and handed on to it once that frame shows it: a key to its search, a press to what is under the pointer there. Said at debug priority, while the compositor's debug detail is on, as they are handed on: where they went, and whether presses were made where the part has no surface, which reach no one. Said as a notice or a warning where they were dropped, never handed on to another, and why -- the keyboard went to another first (a question, the lock screen, a menu, the windows as the overview was left, nobody while the session was away), no frame read the part's picture within the bound, its window went, or more was given than is held. No entry names a key or says how many were held, which could tell a password's length.
+From the opening of the overview by Super until a frame has read the picture of the part of the shell that draws the overview's search, dock and workspaces, the keys typed and the buttons pressed are held for it in their order, and handed on to it once that frame shows it. They were dropped, never handed on to another, for the reason the entry says: said as a notice where the keyboard went to another first (a question, the lock screen, a menu, the windows as the overview was left, nobody while the session was away), as a warning where no frame read the part's picture within the bound, its window went, or more was given than is held. Where they went as they were handed on is a debug line of no message. No entry names a key or says how many were held, which could tell a password's length.
 
 ### What to do
 
@@ -4241,59 +4194,11 @@ Report the entry as a defect of atomos, with what was on the screen.
 
 ### What it says
 
-The compositor's debug detail was switched on or off, as the entry says: on at its start where its command line asks for it (--frame-records), off as it gives its screen up; no signal switches it while it runs. While it is on, each frame's record, each client whose connection ended, the surfaces showing a picture destroyed with it, every frame drawn -- its time, the pixels damaged and drawn, its elements -- and whom the frames are for are said at the debug level. None of it holds a window's title or anything a client drew.
+The compositor's debug detail was switched on or off, as the entry says: on at its start where its detail is debug -- the image's diagnostics block raises the desktop (decision 0352) --, off as it gives its screen up; no signal switches it while it runs. While it is on, each frame's record, each client whose connection ended, the surfaces showing a picture destroyed with it, every frame drawn -- its time, the pixels damaged and drawn, its elements -- and whom the frames are for are said at the debug level. None of it holds a window's title or anything a client drew.
 
 ### What to do
 
-Nothing; it is a test's or a developer's tool, and a compositor started without the argument says none of it.
-
-## compositor-client-connection-ended
-
-**A client's connection ended.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dd3a004a781f45a5bbcd144e473f2a1a`
-
-### What it says
-
-While the diagnosis is on, the compositor says each client whose connection ended, by its process, as the entry names it.
-
-### What to do
-
-Nothing.
-
-## compositor-pictures-destroyed
-
-**Surfaces showing a picture were destroyed.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa8b76d065ea4ca78de590bc8a12c711`
-
-### What it says
-
-While the diagnosis is on, the compositor says how many surfaces that showed a picture were destroyed as clients' connections ended: each damages the desktop, and the next frame's own entry follows.
-
-### What to do
-
-Nothing.
-
-## compositor-frame-diagnosed
-
-**A frame was drawn.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1ac0f99139c543f6b6c78e762f9718cd`
-
-### What it says
-
-While the diagnosis is on, the compositor says each frame it drew on the monitor the entry names: how long it took, the pixels damaged and drawn, and how many elements it held.
-
-### What to do
-
-Nothing.
-
-## compositor-frame-records
-
-**The records of the frames drawn.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f5c099a7f8b34bedb99bdcab0418c9dd`
-
-### What it says
-
-While its debug detail is on, the compositor keeps the record of every frame it draws -- what waited for it, when its drawing began, when it was committed and shown, or that its showing was not reported -- and says the records kept, a line each, once enough are kept, as the detail is switched off and as the compositor ends. None is kept while the session is locked or a greeter holds the screen: the times between the keys of a password are a secret.
-
-### What to do
-
-Nothing: it is a record a test or a developer reads.
+Nothing while somebody looks for a fault on purpose; a compositor whose detail is not raised says none of it.
 
 ## compositor-frame-attribution
 
@@ -4301,7 +4206,7 @@ Nothing: it is a record a test or a developer reads.
 
 ### What it says
 
-The compositor's attribution of each frame to what wanted it -- a client's surface or the compositor's own pointer, animation or scene -- was switched on or off with its debug detail, as the entry says. While it is on, the frames of each interval in which something was drawn are said as frames-attributed entries; switched off, what it counted last is said first.
+The compositor's attribution of each frame to what wanted it -- a client's surface or the compositor's own pointer, animation or scene -- was switched on or off with its debug detail, as the entry says. While it is on, the frames of each interval in which something was drawn are said at the debug level, each interval's an entry; switched off, what it counted last is said first.
 
 ### What to do
 
@@ -5242,18 +5147,6 @@ The document of rates the cache holds does not read as the ECB's reference rates
 ### What to do
 
 Nothing, where the next fetch keeps the ECB's: the cache is the program's own. Where it comes again after a fetch that kept the ECB's, the disk or the program is at fault: report it.
-
-## exchange-rates-current
-
-**The exchange rates held are the newest.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9cce88eb94c1412094420a7d8315d8f9`
-
-### What it says
-
-The fetcher found the rates held to be the newest the ECB publishes by the machine's clock, and did not ask it. Said at debug.
-
-### What to do
-
-Nothing.
 
 ## exchange-rates-kept
 
@@ -7407,18 +7300,6 @@ A process connected to the login daemon that it could not judge to be the greete
 
 Nothing, where no program of the machine is meant to ask the daemon; many of them are a process trying to reach it, whose unit the journal names by its other entries.
 
-## login-connection-answered
-
-**A connection to the login daemon is answered.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5cef48218fa34d24ba258cc7e506d901`
-
-### What it says
-
-The greeter, a lock screen or root connected to the login daemon, was judged as the entry's caller says, and is answered. Said once a connection at debug priority, as the connections not answered are said: a trace of who asks the daemon.
-
-### What to do
-
-Nothing: the entry records a connection answered.
-
 ## login-connections-full
 
 **A connection to the login daemon is refused, every place taken.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cd5cb92b47e4494d9a4797aef6ca9b10`
@@ -8747,7 +8628,7 @@ Nothing.
 
 ### What it says
 
-ZFS refused a step of the pool's creation for a reason that passes -- a device still busy, say -- and the step is asked again after a pause: said once, at the debug level, with the first refusal.
+ZFS refused a step of the pool's creation for a reason that passes -- a device still busy, say -- and the step is asked again after a pause: said once, at the info level, with the first refusal.
 
 ### What to do
 
@@ -10817,18 +10698,6 @@ The top bar's power menu shows suspend, restart, power off and log out, each off
 
 Nothing: the entry records what the menu offered.
 
-## shell-overview-search-entered
-
-**Return was pressed in the overview's search.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aab5400564fb4dde940a17406b6db866`
-
-### What it says
-
-Return pressed in the overview's search opens what is marked first among the results of what was typed. Said at debug priority as it is pressed: how many characters the search held then -- a number, never the text, which stays out of the logs. A typist's letters lost as the overview opened show as fewer characters than were typed (the hardware harness's typed-at-once).
-
-### What to do
-
-Nothing: the entry is what a claim reads of the search.
-
 ## sound-recorder-recording-failed
 
 **A recording failed.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dec987c8c8d945f18f0240bb67993e7b`
@@ -11812,42 +11681,6 @@ The time service asked the server the entry names and took no answer of its to t
 ### What to do
 
 Nothing, where the server answers again. A server silent for long is unreachable or refuses this machine: see the network between them.
-
-## time-request-sent
-
-**A time server was asked the time.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=829cf2f026c1c27a246b4202899436c1`
-
-### What it says
-
-The time service sent the server the entry names a request, sealed under the keys its key exchange agreed. Said at the debug level, with what came of it -- time-answer-measured, time-answer-unmeasured, or time-server-silent where nothing came -- so that a clock set later than its servers' first answers says which answer it waited for.
-
-### What to do
-
-Nothing: a diagnostic.
-
-## time-answer-measured
-
-**A time server's answer was measured.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2779605c089f94e1baf419f9db5086aa`
-
-### What it says
-
-The time service took the answer of the server the entry names to its last request and measured the clock by it. Said at the debug level, with the server's estimate as its filter holds it -- the offset, its uncertainty and the round trip -- and how many sources the selection then agreed on: two operators' answers that the selection does not take together are two clocks that disagree, which the entries show.
-
-### What to do
-
-Nothing: a diagnostic. Servers that measure the clock apart by more than their round trips keep different times.
-
-## time-answer-unmeasured
-
-**What came from a time server measured nothing.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=66479b0cfe3ce9dc1532ddc682e0b9e8`
-
-### What it says
-
-A datagram came from the server the entry names, or reading the server's socket failed, and the time service measured nothing by it, for the reason the entry says: a seal that does not open, a packet that does not read -- another version, cut short, framed wrong -- or longer than any answer, no request waiting or one past its window, the answer to another request, a kiss of the server's -- one that slows the requests down or says the server keeps no time --, a stratum or mode no answer has, or the read's error. Said at the debug level, once for each request sent: what else comes for it, which anybody can send in the server's name, is not said.
-
-### What to do
-
-Nothing, where the server's next answers are measured. One that is never measured keeps no time or is not the server its keys were agreed with.
 
 ## time-status-unwritten
 
@@ -13748,6 +13581,30 @@ One line of the program's source said more entries within the interval than the 
 ### What to do
 
 Read the entries of the same program just before this one: the first of the run says what failed. Mend that cause; the entries stop by themselves.
+
+## entries-not-waited-for
+
+**Entries left out that journald did not take at once.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7a6dcf1e2181404c86402a71691d64d9`
+
+### What it says
+
+The program sent entries without waiting -- its debug entries, or every entry of a thread whose deadline does not allow it to wait, such as the compositor's frame -- and journald did not take some at once: its queue was full, or an entry was larger than one datagram holds. Those were left out and counted. ATOMOS_LEFT_OUT is how many were left out since the last that went through.
+
+### What to do
+
+Nothing, where it is rare. Where it is often, journald is behind for long: read what else the machine says at that time, and how busy its processor and its disk are. Where it is every time one entry is said, that entry is too large: say less in it.
+
+## detail-raised
+
+**The program says its debug entries.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=835d4d3e00c04f1d887ac29016e87dec`
+
+### What it says
+
+The machine's image raises the detail of the component this program is part of (its diagnostics block), and the program says its debug entries into the diagnostic record until the day ATOMOS_DIAGNOSTICS_EXPIRES names, or for this run alone where systemd raised it after a failure and no day is named. Said once, as the program's journal is made.
+
+### What to do
+
+Nothing, while somebody looks for a fault on purpose. Once it is found, roll out the image without the diagnostics block.
 
 ## connection-not-accepted
 

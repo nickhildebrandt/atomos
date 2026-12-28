@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_event_loop::{EventLoop, EventSource, Generic, PostAction, TimeoutAction, Timer};
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::reflect::{
     REFLECTION_IN_FORCE, REFLECTOR_CARD_ABSENT, REFLECTOR_CARDS_CHANGED, REFLECTOR_COUNTS,
@@ -228,7 +229,7 @@ struct Pending {
     priority: Priority,
     message: &'static Message,
     text: String,
-    fields: Vec<(FieldName, String)>,
+    fields: Vec<Field>,
     /// The line that said it.
     location: &'static Location<'static>,
 }
@@ -356,7 +357,7 @@ impl Reflecting {
                 ));
                 journal.record(
                     &Entry::new(Priority::Warning, &REFLECTOR_CARD_ABSENT, &text)
-                        .with(&[(NETWORK, network.name.as_str())]),
+                        .with(&[Field::new(NETWORK, &Personal(&network.name))]),
                 );
                 absent.push(network.name.clone());
                 continue;
@@ -413,9 +414,9 @@ impl Reflecting {
             ));
             journal.record(
                 &Entry::new(Priority::Info, &REFLECTION_IN_FORCE, &text).with(&[
-                    (PROTOCOL, settings.protocol.word()),
-                    (FROM, pair.announcer.as_str()),
-                    (INTO, pair.listener.as_str()),
+                    Field::new(PROTOCOL, &Technical(settings.protocol.word())),
+                    Field::new(FROM, &Personal(&pair.announcer)),
+                    Field::new(INTO, &Personal(&pair.listener)),
                 ]),
             );
         }
@@ -730,7 +731,7 @@ impl State {
                     "the card of the network {name} appeared, vanished or was numbered anew: the \
                      reflector starts again"
                 ),
-                vec![(NETWORK, name.clone())],
+                vec![Field::new(NETWORK, &Personal(&name))],
             );
             self.restart = true;
         }
@@ -766,8 +767,8 @@ impl State {
                 counts.over_network,
                 counts.ignored
             ),
-            each.into_iter()
-                .map(|(name, count)| (name, count.to_string()))
+            each.iter()
+                .map(|(name, count)| Field::new(name.clone(), count))
                 .collect(),
         );
     }
@@ -781,7 +782,7 @@ impl State {
         priority: Priority,
         message: &'static Message,
         text: impl Display,
-        fields: Vec<(FieldName, String)>,
+        fields: Vec<Field>,
     ) {
         self.pending.push(Pending {
             priority,
@@ -795,14 +796,9 @@ impl State {
     /// What the callbacks said, said to `journal`, each from its own line.
     fn flush(&mut self, journal: &mut dyn Journal) {
         for pending in self.pending.drain(..) {
-            let fields: Vec<(FieldName, &str)> = pending
-                .fields
-                .iter()
-                .map(|(name, value)| (name.clone(), value.as_str()))
-                .collect();
             journal.record(
                 &Entry::new(pending.priority, pending.message, &pending.text)
-                    .with(&fields)
+                    .with(&pending.fields)
                     .at(pending.location),
             );
         }

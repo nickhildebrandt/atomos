@@ -53,14 +53,15 @@ use crate::acceptance::pooled::{
     a_move_s_place_taken_between_is_refused_on_openzfs,
     answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured,
     drafts::draft_writes_measured, imports_its_own_pool_after_its_power_is_cut,
-    its_pool_created_during_a_stop_is_whole_or_made_anew, journal_at_its_largest_measured,
-    journal_rooms_measured, keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep,
+    its_pool_created_during_a_stop_is_whole_or_made_anew,
+    keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep,
     keeps_its_journal_on_the_pool_across_a_restart,
     keeps_its_journal_through_a_flood_on_a_full_pool, loads_the_openzfs_its_build_signed,
     openzfs_defects_measured, reads_and_frees_what_was_cloned_before_cloning_was_off,
     refuses_a_key_that_is_not_the_dataset_s, refuses_a_pool_another_host_left_imported,
     withstands_the_attack_round,
 };
+use crate::acceptance::pooled_journal::{journal_at_its_largest_measured, journal_rooms_measured};
 use crate::acceptance::pooled_lost::holds_what_needs_a_dataset_its_pool_lost;
 use crate::acceptance::pooled_states::{
     a_full_pool_takes_writes_again_by_the_command_its_warning_names,

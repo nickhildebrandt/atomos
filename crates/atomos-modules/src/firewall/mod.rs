@@ -796,6 +796,7 @@ fn held_back_by_the_ruleset(build: &mut Build<'_>, network: &str) -> Result<(), 
             stop: &[],
             reloaded: &[],
             reload_cleared: false,
+            logs: None,
         },
     )
 }

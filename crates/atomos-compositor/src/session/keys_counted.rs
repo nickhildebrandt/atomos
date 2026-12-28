@@ -21,6 +21,7 @@
 
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
+use atomos_journal::field::Field;
 use atomos_journal::message::compositor::{COMPOSITOR_KEYS_COUNTED, KEYS_HANDED, KEYS_READ};
 
 use super::{Screen, Session};
@@ -105,7 +106,10 @@ impl<S: Screen> Session<S> {
                      keyboards, {handed} handed on to the client with the keyboard's focus"
                 ),
             )
-            .with(&[(KEYS_READ, &read), (KEYS_HANDED, &handed)]),
+            .with(&[
+                Field::new(KEYS_READ, &counted.read),
+                Field::new(KEYS_HANDED, &counted.handed),
+            ]),
         );
     }
 }

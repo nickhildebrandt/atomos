@@ -15,23 +15,23 @@
 //! it was shown at ([`Shown`]). What each output counts below is taken
 //! from that record as the frame is shown; while detail is asked for, the
 //! same record also holds what desktop-quality FL-15 names of a frame
-//! ([`Detail`]), and is said whole, a line at debug priority, as
-//! FL-15's object: asked at the compositor's start by `--frame-records`,
-//! which a test image's drop-in of its unit gives (`DEBUG_INVOCATION`
-//! takes its place at roadmap M7.73), and
-//! said a line of the journal for every [`BOUND`] frames settled. None
-//! is kept while the session is locked or a greeter holds the screen
-//! (decision 0256). No signal switches it while the compositor runs (the
-//! coordinator's ruling of 2026-12-27, D-20261224-1421).
+//! ([`Detail`]), and is said whole, at debug priority, as FL-15's object,
+//! a line each: kept where the compositor's detail is debug as it starts
+//! -- the image's `diagnostics` block, which tells its unit systemd's
+//! `DEBUG_INVOCATION`, read by atomos-journal's one gate (decision 0352)
+//! -- and said for every [`BOUND`] frames settled as one debug entry of
+//! [`MESSAGE`], the records in its field [`FIELD`]. None is kept while the
+//! session is locked or a greeter holds the screen (decision 0256). No
+//! signal switches it while the compositor runs (the coordinator's ruling
+//! of 2026-12-27, D-20261224-1421).
 //!
-//! **Read** by the program and its name, every line kept in the journal
-//! once the compositor stops or a bound is reached:
-//! `journalctl _EXE=/usr/lib/atomos/atomos-compositor
-//! --identifier=atomos-compositor --priority=debug..debug --output=cat`.
-//! Not by the unit (`--unit=`), whose cgroup the process left; and not by
-//! `_EXE=` alone, since what systemd says at debug priority as it readies
-//! the unit's process may already carry the program's `_EXE`, and the
-//! harness's reader refuses any line that is no record.
+//! **Read** by the program and its name from the diagnostic record, every
+//! entry kept once the compositor stops or a bound is reached:
+//! `journalctl --namespace=atomos-record _EXE=/usr/lib/atomos/atomos-compositor
+//! --identifier=atomos-compositor --output=json --all`, whose entries the
+//! harness's reader reads the field of
+//! (`atomos_compositor_interface::frame_record::read_journal`). Not by the
+//! unit (`--unit=`), whose cgroup the process left.
 //!
 //! **What is counted, per output.** Each frame shown, and each refresh at
 //! which something waited to be shown that a frame could have carried --
@@ -131,6 +131,17 @@
 
 mod detail;
 
+/// The field of the debug entry the frames' records are said in, a line
+/// each: times and counts alone, technical (decision 0352). The fluidity
+/// harness's reader reads it by the same name
+/// (`atomos_compositor_interface::frame_record::FIELD`), which the tests
+/// hold it to.
+pub const FIELD: FieldName = FieldName::new("ATOMOS_FRAME_RECORDS");
+
+/// The message of the debug entry the frames' records are said in
+/// (`atomos_compositor_interface::frame_record::MESSAGE`).
+pub const MESSAGE: &str = "frames' records";
+
 use std::collections::{BTreeSet, VecDeque};
 use std::fmt::Write as _;
 use std::panic::Location;
@@ -138,6 +149,7 @@ use std::path::PathBuf;
 
 use atomos_hardware::throttling::{Found, Gpus, Silence, Throttling, Unsaid};
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{FRAME_RATE_FELL, FRAMES_PRESENTED};
 use atomos_journal::{Journal, Priority};
@@ -915,10 +927,19 @@ pub struct Record {
 impl Record {
     /// Says it in `journal`, from the line that made it.
     pub fn say(&self, journal: &mut dyn Journal) {
-        let fields: Vec<(FieldName, &str)> = self
+        // The class goes by the field: the application a person ran is
+        // personal detail (the coordinator, 2026-12-27 18:26), its output,
+        // counts and durations technical.
+        let fields: Vec<Field> = self
             .fields
             .iter()
-            .map(|(name, value)| (name.clone(), value.as_str()))
+            .map(|(name, value)| {
+                if *name == APP_ID {
+                    Field::new(name.clone(), &Personal(value.as_str()))
+                } else {
+                    Field::new(name.clone(), &Technical(value))
+                }
+            })
             .collect();
         journal.record(
             &Entry::new(self.priority, self.message, &self.text)
@@ -1541,9 +1562,11 @@ fn fell(
     app_id: &impl Fn(WindowNumber) -> Option<String>,
 ) -> Record {
     let application = judged.fallen.and_then(|(window, _)| app_id(window));
+    // The application is said by its field alone, personal detail, never
+    // in the text.
     let mut why = match (judged.fallen, application.as_deref()) {
-        (Some((_, before)), Some(app)) => format!(
-            "{}: the window of {app}, after {} the second before",
+        (Some((_, before)), Some(_)) => format!(
+            "{}: the window of the application ATOMOS_APP_ID names, after {} the second before",
             cause.said(),
             counted(before, "frame", "frames")
         ),

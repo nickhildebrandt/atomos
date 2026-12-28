@@ -327,7 +327,7 @@ pub(crate) fn said_since(
     synced(journalctl, patience)?;
     let selected = format!("--unit={unit}");
     let after = format!("--after-cursor={cursor}");
-    let at = severity.map(|severity| format!("--priority={}", severity.level()));
+    let at = severity.map(|severity| format!("--priority={}", severity.word()));
     let mut argv = vec![
         journalctl,
         "--boot",
@@ -604,7 +604,8 @@ impl Logged {
                 .get("PRIORITY")
                 .and_then(atomos_json::Value::as_str)
                 .and_then(|level| level.parse::<u8>().ok())
-                .is_some_and(|level| level <= severity.level())
+                .and_then(Priority::of_level)
+                .is_some_and(|priority| priority <= severity)
         });
         let id = field("MESSAGE_ID");
         let identifier = field("SYSLOG_IDENTIFIER");
@@ -1216,7 +1217,7 @@ impl Narrowing<'_> {
     fn words(&self) -> Vec<String> {
         let mut words: Vec<String> = self
             .severity
-            .map(|severity| format!("--priority={}", severity.level()))
+            .map(|severity| format!("--priority={}", severity.word()))
             .into_iter()
             .collect();
         if let Some(text) = self.text {
@@ -2212,8 +2213,8 @@ pub(crate) mod tests {
     }
 
     /// The narrowing's words, the oracle journalctl(1)'s matches: fields of
-    /// one name or'ed, of two and'ed, `+` between groups; `--priority=N`
-    /// the level and all more severe. Equivalence partitions: every line,
+    /// one name or'ed, of two and'ed, `+` between groups; `--priority=` and
+    /// the priority's word, the level and all more severe. Equivalence partitions: every line,
     /// with a `MESSAGE_ID`, at a severity; the unit's names, processes and
     /// users, a field with no value left out.
     #[test]
@@ -2236,7 +2237,7 @@ pub(crate) mod tests {
                 message_id: Some("39f53479d3a045ac8e11786248231fbf"),
                 text: None,
             }),
-            format!("--priority=3 {transports} MESSAGE_ID=39f53479d3a045ac8e11786248231fbf")
+            format!("--priority=err {transports} MESSAGE_ID=39f53479d3a045ac8e11786248231fbf")
         );
         let entries: Vec<atomos_json::Value> = WITH_SYSTEMD_S
             .lines()
@@ -2748,12 +2749,12 @@ pub(crate) mod tests {
             "journalctl",
             "case \"$*\" in\n\
              --sync) exit 0 ;;\n\
-             *--output=cat*) echo 'the refusal'; case \"$*\" in *--priority=3*) ;; *) echo \
+             *--output=cat*) echo 'the refusal'; case \"$*\" in *--priority=err*) ;; *) echo \
              'a notice' ;; esac ;;\n\
              *--output-fields=SYSLOG_IDENTIFIER,_PID,_UID,_SYSTEMD_UNIT*) echo \
              '{\"SYSLOG_IDENTIFIER\":\"atomos-ingress\",\"_PID\":\"7\",\"_UID\":\"990\",\
              \"_SYSTEMD_UNIT\":\"card.service\"}' ;;\n\
-             *--output-fields=MESSAGE,*) case \"$*\" in *--priority=3*) ;; *) echo \
+             *--output-fields=MESSAGE,*) case \"$*\" in *--priority=err*) ;; *) echo \
              '{\"MESSAGE\":\"a notice of no unit\",\"PRIORITY\":\"5\",\
              \"SYSLOG_IDENTIFIER\":\"atomos-ingress\",\"_PID\":\"8\",\"_UID\":\"990\"}' ;; esac; \
              echo '{\"MESSAGE\":\"lost its unit\",\"PRIORITY\":\"3\",\
@@ -2833,7 +2834,7 @@ pub(crate) mod tests {
         assert!(
             why.contains(
                 " --boot --quiet --output=cat --unit=atomos-ingress-card@trunk-1.service \
-                 --after-cursor=s=1 --priority=3 exited with exit status: 1: no such boot"
+                 --after-cursor=s=1 --priority=err exited with exit status: 1: no such boot"
             ),
             "{why}"
         );

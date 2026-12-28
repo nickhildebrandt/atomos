@@ -14,6 +14,9 @@ mod network;
 // Mounts (Q-061), apart by their seam.
 #[path = "systemd/mounts.rs"]
 mod mounts;
+// A service's directory of logs (decision 0352), apart by its seam.
+#[path = "systemd/logs.rs"]
+mod logs;
 
 use std::net::{IpAddr, Ipv4Addr};
 
@@ -1669,6 +1672,7 @@ fn keygen_changed() -> Changed<'static> {
             "sets.service",
         ]],
         reload_cleared: false,
+        logs: None,
     }
 }
 

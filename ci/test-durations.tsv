@@ -99,6 +99,8 @@ crates/atomos-engine/src/build/tests.rs	Duration::from_millis(1500)	how long the
 crates/atomos-engine/src/mirror/race.rs	Duration::from_millis(250)	how long a race took, said in the line under test
 crates/atomos-engine/src/mirror/race.rs	Duration::from_millis(700)	how long a kept mirror's release file took, judged against three times what it won in: within it
 crates/atomos-engine/src/mirror/race.rs	Duration::from_secs(1)	how long a kept mirror's release file took, judged against three times what it won in: past it
+crates/atomos-engine/src/build/dated.rs	Duration::from_hours(500_376)	a moment, 2027-01-31T00:00:00Z, the first second of the day raised detail ends, which a build is judged at
+crates/atomos-engine/src/build/dated.rs	Duration::from_secs(1)	a moment computed with: the last second before the day raised detail ends
 crates/atomos-engine/src/openpgp/mod.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-engine/src/progress.rs	Duration::from_secs(30)	a limit handed to the code under test
 crates/atomos-engine/src/sandbox/tests.rs	Duration::from_millis(1200)	how long the recipe's build took, said in the log line under test
@@ -345,9 +347,13 @@ crates/atomos-ingress/src/clients.rs	Duration::from_secs(3600)	the least the wai
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(60)	the watchdog's time handed to the writer, whose half it must beat at
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(30)	the half of the watchdog's time, which the writer must wait no longer than
 crates/atomos-intrusion-rules/tests/census.rs	Duration::from_millis(4_300)	the absolute budget's limit of the pinned set read whole, half as much again as the least of 19 reads (2.84 s), which the budget test asserts the read took
+crates/atomos-journal/src/field.rs	Duration::from_millis(2_500)	a duration written as a field, its microseconds the test's subject
+crates/atomos-journal/src/field.rs	Duration::from_secs(1)	a moment one second from the epoch, either side, written as a field
 crates/atomos-journal/src/notify.rs	Duration::from_secs(1)	the watchdog's time written into the notifier and read back from it
 crates/atomos-journal/src/notify.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as
 crates/atomos-journal/src/notify.rs	Duration::from_millis(40)	the bound of a test's systemd's wait under test, which the state waited for is never told within, its verdict only that the wait ended there and said so; and the watchdog that systemd is made with, given back as it was
+crates/atomos-journal/src/span.rs	Duration::from_micros(1_766_800_000_000_001)	a span's start, a moment written as its microseconds since the epoch
+crates/atomos-journal/src/span.rs	Duration::from_micros(2_500)	a span's duration, written as its microseconds
 crates/atomos-network-manager/src/renewal/deadline.rs	Duration::from_secs(1)	a session's age a second past the longest deadline, which teaches nothing
 crates/atomos-network-manager/src/renewal/ending.rs	Duration::from_secs(1)	an outage's first redial wait, research section 4.4's, which the class is held to
 crates/atomos-network-manager/src/renewal/ending.rs	Duration::from_mins(1)	an outage's last redial wait, research section 4.4's, which the class is held to

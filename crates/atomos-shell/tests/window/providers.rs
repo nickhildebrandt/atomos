@@ -20,13 +20,15 @@ use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal;
 use atomos_desktop_testkit::{picture, typing, wait};
-use atomos_journal::message::shell::{SHELL_BUS_NOT_REACHED, SHELL_OVERVIEW_SEARCH_ENTERED};
+use atomos_journal::message::shell::SHELL_BUS_NOT_REACHED;
 use atomos_journal::{Priority, Recording};
 use atomos_palette::Accent;
 use atomos_shell::application;
 use atomos_shell::connection::Request;
 use atomos_shell::date_menu::{self, DateMenu, OPEN_ENTRY};
-use atomos_shell::overview::{DEFAULT_RESULT, LAUNCH_SEARCH, OPEN_RESULT, Overview};
+use atomos_shell::overview::{
+    DEFAULT_RESULT, LAUNCH_SEARCH, OPEN_RESULT, Overview, SEARCH_CHARACTERS, SEARCH_ENTERED,
+};
 use atomos_shell::panel::{self, RUN_LIVE_ACTION};
 use atomos_shell::provided::Provided;
 use atomos_shell::provided_item::ProvidedItem;
@@ -1021,21 +1023,27 @@ fn a_return_before_the_answer_opens_the_folder_marked_first() {
     // the text: what the hardware harness's typed-at-once reads.
     // Said as Return is pressed, read without running the main loop, which
     // would let the overview's next request come before the test reads it.
-    let entered: Vec<(Priority, String)> = journal::recorded()
+    // A debug line of no catalogue's message, its count a field (decision
+    // 0352): said where the process's detail is debug, as on a machine whose
+    // image raises the desktop's -- the hardware harness's typed-at-once
+    // reads it there -- and nowhere at normal detail, a test's run.
+    let raised = atomos_journal::detail::process() == atomos_journal::detail::Detail::Debug;
+    let entered: Vec<Vec<(String, String)>> = journal::recorded()
         .entries
         .into_iter()
         .filter(|entry| {
-            entry.message.map(|message| message.name) == Some(SHELL_OVERVIEW_SEARCH_ENTERED.name)
+            matches!(entry.priority, Priority::Debug(_))
+                && entry.message.is_none()
+                && entry.text == SEARCH_ENTERED
         })
-        .map(|entry| (entry.priority, entry.text))
+        .map(|entry| entry.fields)
         .collect();
-    assert_eq!(
-        entered,
-        [(
-            Priority::Debug,
-            "Return pressed in the overview's search, which held 9 character(s)".to_owned()
-        )]
-    );
+    let expected = if raised {
+        vec![vec![(SEARCH_CHARACTERS.word().to_owned(), "9".to_owned())]]
+    } else {
+        Vec::new()
+    };
+    assert_eq!(entered, expected);
     until_undrained("the Files asked for the words typed", || {
         held.borrow().iter().any(|call| {
             call.method_name() == "GetInitialResultSet"

@@ -113,6 +113,10 @@ fn every_machine_is_asked_that_nothing_keeps_a_log_beside_the_journal() {
         assert_eq!(root, "/var/log");
         assert_eq!(excused[0], "/var/log/journal");
         assert!(
+            !excused.iter().any(|path| path == "/var/log/atomos-record"),
+            "{excused:?}"
+        );
+        assert!(
             excused.iter().all(|path| path.starts_with("/var/log/")),
             "{excused:?}"
         );
@@ -683,4 +687,31 @@ fn a_journal_kept_on_a_pool_is_said_not_tamper_evident_and_the_receiver_s_copy_t
     );
     // In memory nothing outlasts a boot, and nothing is said of a seal.
     assert_eq!(said(&alone("").expect("accepted")), Vec::<String>::new());
+}
+
+/// Verifies: decision 0352 (the review's finding 2). Technique:
+/// equivalence-partitioning: detail raised, not raised. Oracle:
+/// specification.
+///
+/// Where the image raises detail, the diagnostic record's dataset is
+/// journald's, beside the journal by its link: the walk for log files of
+/// their own passes over it as over the journal, and over nothing more.
+#[test]
+fn the_record_s_dataset_is_the_journal_s_to_the_walk_for_log_files() {
+    let raised = format!(
+        "{WITH_A_POOL}diagnostics:\n  debug: [everything]\n  expires: {}\n",
+        atomos_vault::administrator::Day::of(std::time::SystemTime::now()).days_later(30)
+    );
+    let claims = journal_claims(&raised);
+    let Check::NoLogFiles { excused, .. } = &claim(&claims, "journal:no_log_files").check else {
+        panic!("no walk");
+    };
+    assert_eq!(
+        excused,
+        &[
+            "/var/log/journal",
+            "/var/log/wtmp.db",
+            "/var/log/atomos-record"
+        ]
+    );
 }

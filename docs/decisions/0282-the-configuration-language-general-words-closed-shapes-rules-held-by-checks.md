@@ -557,6 +557,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `file_cache` | image | This build's memory for its file cache | |
 | `target` | image | How this build reaches its machine (`delivery` from M3.178) | |
 | `updates` | image | Where this build's receiver answers | |
+| `diagnostics` | image | Whose detail this build raises, and until when: a build's own setting (decision 0352, D-20261222-2023) | |
 | `acknowledge` | image | Of the file it is in: the warnings its lines raise | of its file |
 | `hostname` | installation | A single machine's name: two machines of one image are two machines (a device of a class is named by its image at boot, Q-273) | |
 | `networks` | installation | Which of the device's sockets each network of its image is on, tagged or not: the device's wiring (Q-116) | declared, attached, wired |

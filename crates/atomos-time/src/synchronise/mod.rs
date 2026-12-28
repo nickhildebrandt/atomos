@@ -40,13 +40,14 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_cryptography::tls::{Dates, NtsClient, Validity};
 use atomos_error::said;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
-    SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_ANSWER_MEASURED, TIME_ANSWER_NOT_TAKEN,
-    TIME_ANSWER_UNMEASURED, TIME_CONFIGURATION_UNREADABLE, TIME_REQUEST_FAILED, TIME_REQUEST_SENT,
-    TIME_ROUTES_UNHEARD, TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
-    TIME_SERVICE_NOT_STARTED, TIME_SOCKETS_UNPOLLED, TIME_SYNCHRONISATION_STARTED,
+    SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_ANSWER_NOT_TAKEN,
+    TIME_CONFIGURATION_UNREADABLE, TIME_REQUEST_FAILED, TIME_ROUTES_UNHEARD, TIME_SERVER_LOOP,
+    TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN, TIME_SERVICE_NOT_STARTED,
+    TIME_SOCKETS_UNPOLLED, TIME_SYNCHRONISATION_STARTED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
@@ -752,12 +753,9 @@ impl Synchroniser {
                     let sent = asked.socket.send(&packet);
                     let server = &mut self.servers[index];
                     match sent {
-                        Ok(_) => said_of_server(
-                            journal,
-                            (Priority::Debug, &TIME_REQUEST_SENT),
-                            &server.name,
-                            format_args!("asked {} the time", server.name),
-                        ),
+                        Ok(_) => atomos_journal::debug_to(journal, ASKED, || {
+                            vec![Field::new(TIME_SERVER, &Technical(&server.name))]
+                        }),
                         Err(error) => server.reason = Some(said(&error)),
                     }
                 }
@@ -845,12 +843,12 @@ impl Synchroniser {
         if std::mem::replace(&mut asked.unmeasured, true) {
             return;
         }
-        said_of_server(
-            journal,
-            (Priority::Debug, &TIME_ANSWER_UNMEASURED),
-            &server.name,
-            format_args!("what came from {} measured nothing: {why}", server.name),
-        );
+        atomos_journal::debug_to(journal, UNMEASURED, || {
+            vec![
+                Field::new(TIME_SERVER, &Technical(&server.name)),
+                Field::new(UNMEASURED_WHY, &Technical(&why.to_string())),
+            ]
+        });
     }
 
     /// Server `index`'s answer measured, its filter now holding `timedata`:
@@ -863,20 +861,20 @@ impl Synchroniser {
         journal: &mut dyn Journal,
     ) {
         let server = &self.servers[index];
-        said_of_server(
-            journal,
-            (Priority::Debug, &TIME_ANSWER_MEASURED),
-            &server.name,
-            format_args!(
-                "{}'s answer measured: its clock {:+.6} s from this one's, within {:.6} s, over a \
-                 round trip of {:.6} s; {} source(s) agree",
-                server.name,
-                timedata.offset.to_seconds(),
-                timedata.uncertainty.to_seconds(),
-                timedata.delay.to_seconds(),
-                self.system.used_sources().len()
-            ),
-        );
+        let agreeing = self.system.used_sources().len();
+        atomos_journal::debug_to(journal, MEASURED, || {
+            let seconds = |duration: NtpDuration| format!("{:.6}", duration.to_seconds());
+            vec![
+                Field::new(TIME_SERVER, &Technical(&server.name)),
+                Field::new(
+                    OFFSET,
+                    &Technical(&format!("{:+.6}", timedata.offset.to_seconds())),
+                ),
+                Field::new(UNCERTAINTY, &Technical(&seconds(timedata.uncertainty))),
+                Field::new(ROUND_TRIP, &Technical(&seconds(timedata.delay))),
+                Field::new(AGREEING, &agreeing),
+            ]
+        });
     }
 
     /// Whether server `index` follows this machine, as its last answer
@@ -1176,6 +1174,47 @@ impl Synchroniser {
 /// configuration names it.
 pub const TIME_SERVER: FieldName = FieldName::new("ATOMOS_TIME_SERVER");
 
+/// The debug line of a request sent to a time server ([`TIME_SERVER`]),
+/// sealed under the keys its key exchange agreed: said with what came of
+/// it -- [`MEASURED`], [`UNMEASURED`], or `time-server-silent` where
+/// nothing came -- so that a clock set later than its servers' first
+/// answers says which answer it waited for.
+pub const ASKED: &str = "a time server was asked the time";
+
+/// The debug line of a server's answer to its last request measured
+/// ([`TIME_SERVER`]), before the clock is steered by it: the server's
+/// estimate as its filter holds it -- its clock's offset from this one's
+/// ([`OFFSET`]), its uncertainty ([`UNCERTAINTY`]) and the round trip
+/// ([`ROUND_TRIP`]) -- and how many sources the selection then agreed on
+/// ([`AGREEING`]): two operators' answers the selection does not take
+/// together are two clocks that disagree.
+pub const MEASURED: &str = "a time server's answer was measured";
+
+/// The debug line of what came from a time server ([`TIME_SERVER`]), or a
+/// failed read of its socket, that measured nothing, and why
+/// ([`UNMEASURED_WHY`]): once for each request sent, so that what else
+/// comes for it, which anybody can send in the server's name, floods no
+/// journal.
+pub const UNMEASURED: &str = "what came from a time server measured nothing";
+
+/// The field of [`UNMEASURED`] that says why nothing was measured.
+pub const UNMEASURED_WHY: FieldName = FieldName::new("ATOMOS_TIME_UNMEASURED");
+
+/// The field of [`MEASURED`] that says the server's clock's offset from
+/// this one's, in seconds.
+pub const OFFSET: FieldName = FieldName::new("ATOMOS_TIME_OFFSET");
+
+/// The field of [`MEASURED`] that says the offset's uncertainty, in
+/// seconds.
+pub const UNCERTAINTY: FieldName = FieldName::new("ATOMOS_TIME_UNCERTAINTY");
+
+/// The field of [`MEASURED`] that says the round trip, in seconds.
+pub const ROUND_TRIP: FieldName = FieldName::new("ATOMOS_TIME_ROUND_TRIP");
+
+/// The field of [`MEASURED`] that says how many sources the selection
+/// agreed on.
+pub const AGREEING: FieldName = FieldName::new("ATOMOS_TIME_SOURCES_AGREEING");
+
 /// `text`, an instance of `message` at `priority` about the time server
 /// `server`, said in `journal` from the line that calls it, the server
 /// named in [`TIME_SERVER`].
@@ -1187,7 +1226,7 @@ fn said_of_server(
     text: impl fmt::Display,
 ) {
     let text = text.to_string();
-    let fields = [(TIME_SERVER, server)];
+    let fields = [Field::new(TIME_SERVER, &Technical(server))];
     journal.record(&Entry::new(priority, message, &text).with(&fields));
 }
 

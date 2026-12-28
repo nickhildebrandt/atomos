@@ -13,12 +13,12 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::nts::{Algorithm, Key};
 use atomos_cryptography::tls::{NtsClient, Server as TlsServer, Uninterrupted, Validity, Window};
+use atomos_journal::entry::FieldName;
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
-    SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_ANSWER_MEASURED, TIME_ANSWER_NOT_TAKEN,
-    TIME_ANSWER_UNMEASURED, TIME_REQUEST_FAILED, TIME_REQUEST_SENT, TIME_ROUTES_UNHEARD,
-    TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
+    SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_ANSWER_NOT_TAKEN, TIME_REQUEST_FAILED,
+    TIME_ROUTES_UNHEARD, TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
     TIME_SERVICE_NOT_STARTED, TIME_SYNCHRONISATION_STARTED,
 };
 use atomos_journal::{Priority, Recording};
@@ -39,8 +39,9 @@ use atomos_testkit::timeout::Timeout;
 use atomos_time_record::{State, Status};
 
 use super::{
-    EXCHANGES_LOOKED_AT_EVERY, FIRST_RETRY, LAST_RETRY, REFUSED_FOR, Standing, Synchroniser,
-    UNSET_AGAIN, Unexchanged, nanoseconds, retry_after, seconds, synchronise, timestamp,
+    AGREEING, ASKED, EXCHANGES_LOOKED_AT_EVERY, FIRST_RETRY, LAST_RETRY, MEASURED, REFUSED_FOR,
+    Standing, Synchroniser, TIME_SERVER, UNMEASURED, UNMEASURED_WHY, UNSET_AGAIN, Unexchanged,
+    nanoseconds, retry_after, seconds, synchronise, timestamp,
 };
 use crate::configuration::{Configuration, Hypervisor, Server};
 use crate::hypervisor::{Reads, Unread};
@@ -136,6 +137,30 @@ fn told(journal: &Recording) -> Vec<(Priority, &'static str, &str)> {
                 entry.message.map_or("", |message| message.name),
                 entry.text.as_str(),
             )
+        })
+        .collect()
+}
+
+/// The fields of each debug line `line` the journal recorded, in order.
+fn debug_lines(journal: &Recording, line: &str) -> Vec<Vec<(String, String)>> {
+    journal
+        .entries
+        .iter()
+        .filter(|entry| entry.message.is_none() && entry.text == line)
+        .map(|entry| entry.fields.clone())
+        .collect()
+}
+
+/// The value of the field `name` of each debug line `line` the journal
+/// recorded; a line without it panics.
+fn of_debug_lines(journal: &Recording, line: &str, name: &FieldName) -> Vec<String> {
+    debug_lines(journal, line)
+        .into_iter()
+        .map(|fields| {
+            fields
+                .into_iter()
+                .find(|(field, _)| field == name.word())
+                .map_or_else(|| panic!("{line}: no {}", name.word()), |(_, value)| value)
         })
         .collect()
 }
@@ -901,19 +926,7 @@ fn every_request_and_what_came_of_it_is_said_at_the_debug_level() {
     let (session, opening, sealing) = agreed(8);
     lone.asking(0, session, address, &mut journal);
     lone.timers(&mut journal);
-    let debug = |journal: &Recording, message: &Message| -> Vec<String> {
-        journal
-            .of(message)
-            .iter()
-            .filter(|entry| entry.priority == Priority::Debug)
-            .map(|entry| entry.text.clone())
-            .collect()
-    };
-    assert_eq!(
-        debug(&journal, &TIME_REQUEST_SENT),
-        ["asked localhost the time"]
-    );
-    assert_eq!(servers(&journal, &TIME_REQUEST_SENT), ["localhost"]);
+    assert_eq!(of_debug_lines(&journal, ASKED, &TIME_SERVER), ["localhost"]);
     // Answered over the loopback, the clock its own: measured.
     let mut datagram = [0_u8; 2048];
     let (length, from) = heard(&responder, &mut datagram);
@@ -938,27 +951,37 @@ fn every_request_and_what_came_of_it_is_said_at_the_debug_level() {
         .expect("an answer");
     responder.send_to(&answer, from).expect("answered");
     lone.waited(Timeout::Answer.duration(), None, &mut journal);
-    let measured = debug(&journal, &TIME_ANSWER_MEASURED);
+    let measured = debug_lines(&journal, MEASURED);
     let [measured] = measured.as_slice() else {
         panic!("one answer measured: {journal:?}");
     };
-    assert!(
-        measured.starts_with("localhost's answer measured: its clock ")
-            && measured.contains(" s from this one's, within ")
-            && measured.ends_with(" s; 0 source(s) agree"),
-        "{measured}"
+    let names: Vec<&str> = measured.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "ATOMOS_TIME_SERVER",
+            "ATOMOS_TIME_OFFSET",
+            "ATOMOS_TIME_UNCERTAINTY",
+            "ATOMOS_TIME_ROUND_TRIP",
+            "ATOMOS_TIME_SOURCES_AGREEING"
+        ],
+        "{measured:?}"
+    );
+    assert_eq!(
+        (measured[0].1.as_str(), measured[4].1.as_str()),
+        ("localhost", "0")
     );
     // The same answer again: no request waits for it.
     responder.send_to(&answer, from).expect("answered again");
     lone.waited(Timeout::Answer.duration(), None, &mut journal);
     assert_eq!(
-        debug(&journal, &TIME_ANSWER_UNMEASURED),
-        [
-            "what came from localhost measured nothing: no request of the source's was \
-                 waiting for an answer"
-        ]
+        of_debug_lines(&journal, UNMEASURED, &UNMEASURED_WHY),
+        ["no request of the source's was waiting for an answer"]
     );
-    assert_eq!(servers(&journal, &TIME_ANSWER_UNMEASURED), ["localhost"]);
+    assert_eq!(
+        of_debug_lines(&journal, UNMEASURED, &TIME_SERVER),
+        ["localhost"]
+    );
     // Two known operators: the first answer measured alone agrees with
     // nobody; the second makes the two that agree -- said before the
     // controller's word is carried out.
@@ -977,21 +1000,15 @@ fn every_request_and_what_came_of_it_is_said_at_the_debug_level() {
         answered(&responder, &opening, &sealing);
         two.waited(Timeout::Answer.duration(), None, &mut journal);
     }
-    let agreeing: Vec<(String, &str)> = journal
-        .of(&TIME_ANSWER_MEASURED)
-        .iter()
-        .map(|entry| {
-            (
-                entry.fields[0].1.clone(),
-                entry.text.rsplit("; ").next().unwrap_or_default(),
-            )
-        })
+    let agreeing: Vec<(String, String)> = of_debug_lines(&journal, MEASURED, &TIME_SERVER)
+        .into_iter()
+        .zip(of_debug_lines(&journal, MEASURED, &AGREEING))
         .collect();
     assert_eq!(
         agreeing,
         [
-            ("ptbtime1.ptb.de".to_owned(), "0 source(s) agree"),
-            ("sth1.nts.netnod.se".to_owned(), "2 source(s) agree"),
+            ("ptbtime1.ptb.de".to_owned(), "0".to_owned()),
+            ("sth1.nts.netnod.se".to_owned(), "2".to_owned()),
         ],
         "{journal:?}"
     );
@@ -1016,10 +1033,7 @@ fn a_datagram_cut_short_or_none_at_all_is_passed_over() {
     let (_, from) = heard(&responder, &mut datagram);
     // Nothing there yet: nothing to say.
     synchroniser.received(0, &mut journal);
-    assert!(
-        journal.of(&TIME_ANSWER_UNMEASURED).is_empty(),
-        "{journal:?}"
-    );
+    assert!(debug_lines(&journal, UNMEASURED).is_empty(), "{journal:?}");
     // More than an answer can be: read cut short, and dropped. What
     // follows for the same request is not said, however much.
     responder.send_to(&[0; 5000], from).expect("sent");
@@ -1029,18 +1043,11 @@ fn a_datagram_cut_short_or_none_at_all_is_passed_over() {
         synchroniser.read((&[0], false), Ok(vec![true]), &mut journal);
     }
     let unmeasured = |journal: &Recording| -> Vec<String> {
-        journal
-            .of(&TIME_ANSWER_UNMEASURED)
-            .iter()
-            .map(|entry| entry.text.clone())
-            .collect()
+        of_debug_lines(journal, UNMEASURED, &UNMEASURED_WHY)
     };
     assert_eq!(
         unmeasured(&journal),
-        [
-            "what came from localhost measured nothing: it is 5000 bytes, longer than any \
-                 answer, 4096"
-        ]
+        ["it is 5000 bytes, longer than any answer, 4096"]
     );
     // The next request: what does not read is said, by why.
     timed_out(&mut synchroniser, 0);
@@ -1051,8 +1058,8 @@ fn a_datagram_cut_short_or_none_at_all_is_passed_over() {
     assert_eq!(
         unmeasured(&journal)[1..],
         [
-            "what came from localhost measured nothing: it does not read as an answer: an \
-                 NTP packet cut short, or a field framed past its end"
+            "it does not read as an answer: an NTP packet cut short, or a field framed past \
+             its end"
         ]
     );
     // The server's port closed: the next request's read fails, and
@@ -1063,10 +1070,7 @@ fn a_datagram_cut_short_or_none_at_all_is_passed_over() {
     synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
     let refused = unmeasured(&journal);
     assert!(
-        refused.len() == 3
-            && refused[2].starts_with(
-                "what came from localhost measured nothing: its socket was not read: "
-            ),
+        refused.len() == 3 && refused[2].starts_with("its socket was not read: "),
         "{journal:?}"
     );
     // A failed wait reads nothing, and says so.

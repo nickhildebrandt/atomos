@@ -46,6 +46,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(filesystem(config));
     out.extend(redundancy(config));
     out.push(journal(config));
+    out.push(detail(config));
     out.extend(memory(config));
     out.push(proprietary(config));
     out.extend(addresses_from_names(config));
@@ -1068,6 +1069,40 @@ fn journal(config: &Config) -> Decision {
             about: "journal",
             decided: format!("in memory, at most 64 MiB, {days} days"),
             because: format!("no pool is declared, so it is lost at every boot; {how_long}"),
+        },
+    }
+}
+
+/// How much the machine's programs say (decision 0352): what somebody needs
+/// the morning after, the standard -- nothing debugs by default
+/// (CONTRIBUTING §12d), and no file writes it -- or, where the image file's
+/// `diagnostics` raises it, debug detail for the components it names into
+/// the diagnostic record until the day it expires.
+fn detail(config: &Config) -> Decision {
+    match &config.diagnostics {
+        None => Decision {
+            about: "detail",
+            decided: "normal: every program says what somebody needs the morning after, and none \
+                      debugs"
+                .to_owned(),
+            because:
+                "nothing debugs by default, the standard (CONTRIBUTING §12d): debug detail is \
+                      personal detail, written for a search in the image file's `diagnostics`"
+                    .to_owned(),
+        },
+        Some(diagnostics) => Decision {
+            about: "detail",
+            decided: format!(
+                "debug for {}, into the diagnostic record, until {}",
+                diagnostics.value.raised().join(", "),
+                diagnostics.value.expires.value
+            ),
+            because: format!(
+                "the image file's `diagnostics`, line {}, raises it; the kernel's and systemd's \
+                 own daemons' debug lines go to the machine's journal, which a journald \
+                 namespace cannot take",
+                diagnostics.defined.line()
+            ),
         },
     }
 }

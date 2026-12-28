@@ -68,6 +68,8 @@ mod enforced;
 // A kernel that panics, read back at the next start, and not once pstore is off (decision 0250).
 #[path = "qemu/crashed.rs"]
 mod crashed;
+#[path = "qemu/diagnosed.rs"]
+mod diagnosed;
 // A timer's run missed while the machine was off, made up once at its next
 // start (decision 0094's kept place of systemd's timer records).
 #[path = "qemu/made_up.rs"]

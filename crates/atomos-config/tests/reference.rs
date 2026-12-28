@@ -15,7 +15,9 @@
 //! may not write -- a project's test's `on` and `by`, read into the type a
 //! machine's test is too, and the keys the language once had whose function
 //! left it (`atomos_config::schema::removed`) -- are each shown to be
-//! refused, by a file of that kind that writes it.
+//! refused, by a file of that kind that writes it. A block that is no
+//! setting of an ordinary machine -- debug detail -- is shown on its schema
+//! page instead, and in no file of the reference.
 //!
 //! That the reference passes the check, as `atomos validate` reads it short
 //! of the clock and the files on the disk, is the test of every configuration
@@ -377,6 +379,22 @@ const UNWRITTEN: &[Unwritten] = &[
     },
 ];
 
+/// The blocks the reference's files hold out and its schema page shows in
+/// their stead, each by the kind of file, the block, and the page's heading
+/// over the example that writes it: `diagnostics`, debug detail, which is
+/// no setting of an ordinary machine (decision 0352, CONTRIBUTING §12d),
+/// and whose day, written as it is and at most 90 days after a build's, a
+/// file kept for good cannot hold.
+const SHOWN_APART: &[(File, &str, &str)] =
+    &[(File::Image, "diagnostics", "### Detail for a search")];
+
+/// Whether a file of `kind` is shown `field` on its schema page alone.
+fn shown_apart(kind: File, field: &[String]) -> bool {
+    SHOWN_APART
+        .iter()
+        .any(|(apart, block, _)| *apart == kind && within(field, block))
+}
+
 /// Whether `field` is `unwritten` or a field below it.
 fn within(field: &[String], unwritten: &str) -> bool {
     let unwritten: Vec<&str> = unwritten.split('.').collect();
@@ -414,6 +432,7 @@ fn missing(kind: File) -> Vec<String> {
     let written = reference(kind);
     let shown = |field: &[String]| {
         unwritten(kind, field)
+            || shown_apart(kind, field)
             || writes(&written, field)
             // A field of a machine's own block in the project's file:
             // written, where a machine's file writes it.
@@ -471,6 +490,42 @@ fn the_reference_writes_every_field_the_schema_reads() {
             "fields of the schema docs/schema/reference/ does not write in a {kind:?} file -- \
              write each, with a comment saying what it means and its default:\n{}",
             missing.join("\n")
+        );
+    }
+}
+
+/// Verifies: decision 0352 (the coordinator's ruling on the review's
+/// finding 5). Technique: equivalence-partitioning. Oracle: specification.
+///
+/// A block shown apart is written by no file of the reference, and by the
+/// example under its heading on the schema page, which the documentation's
+/// own test reads (`documented.rs`).
+#[test]
+fn a_block_shown_apart_is_on_its_schema_page_and_in_no_reference_file() {
+    let page = std::fs::read_to_string("../../docs/schema/README.md").expect("the schema page");
+    for (kind, block, heading) in SHOWN_APART {
+        let written: Vec<Vec<String>> = reference(*kind)
+            .into_iter()
+            .filter(|field| within(field, block))
+            .collect();
+        assert_eq!(
+            written,
+            Vec::<Vec<String>>::new(),
+            "{block} in the reference"
+        );
+        let (_, after) = page
+            .split_once(&format!("\n{heading}\n"))
+            .unwrap_or_else(|| panic!("{heading} on the schema page"));
+        let example = after
+            .split_once("```yaml\n")
+            .and_then(|(_, example)| example.split_once("\n```"))
+            .map_or_else(
+                || panic!("an example under {heading}"),
+                |(example, _)| example,
+            );
+        assert!(
+            example.lines().any(|line| line == format!("{block}:")),
+            "{example}"
         );
     }
 }
