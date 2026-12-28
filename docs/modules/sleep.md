@@ -138,9 +138,10 @@ Both units are the unit module's own types (`sleep::power::power`,
   0666) from `sockets.target` on, and hands it to the service as its
   standard input; a connection made while the service is not running waits
   in the socket's queue and starts it, so that no caller waits and asks
-  again (the owner, D-20261223-0720-2: no makeshift). The service judges
-  each caller by the user the kernel names: anybody reads, root and the user
-  in front of the first seat change the profile.
+  again (the owner, D-20261223-0720-2: no makeshift). Anybody reads; root
+  and the person in front of a seat, any seat -- a process of theirs whose
+  session is in the foreground of a seat and opened at the machine
+  (decision 0202 as amended 2026-12-23) -- change the profile.
 - **Its unit**, `atomos-power.service`, starts at boot all the same -- the
   row of the boot is written before it says it is ready, and the empty
   battery's guard runs whether anyone asks or not --, `Type=notify`,
