@@ -437,6 +437,14 @@ keys:
     reference: ZFS
     not: [subvolumes, volumes, filesystems]
 
+  - word: debug
+    sense: The components of a machine whose programs say their debug entries into the diagnostic record, each by the section that configures it and `system`, or `everything`.
+    form: verb
+    shape: values
+    source: standard
+    reference: RFC 5424 (syslog's level debug); systemd.exec(5) (DEBUG_INVOCATION)
+    not: [verbose, verbosity, log_level, trace, detail]
+
   - word: deletions
     sense: The brake's limits, rates such as `2/h` or `10/d`, on data deleted, by one administrator or under `project` by all together.
     form: plural
@@ -487,6 +495,13 @@ keys:
     source: standard
     reference: RFC 2131
     not: [pool, range, lease_range]
+
+  - word: diagnostics
+    sense: The one switch for a machine's diagnostic detail, the image file's, raising the debug detail of the components it names until the day it expires.
+    form: plural
+    shape: block
+    source: english
+    not: [debugging, logging, log_level, verbosity]
 
   - word: digest
     sense: The SHA-256 digest of the facts an acknowledgement answers, as the refusal of its finding says it to copy, so that the acknowledgement answers those facts alone.
@@ -632,7 +647,7 @@ keys:
     not: [persistent, eviction, mode]
 
   - word: expires
-    sense: The day something stops counting, `YYYY-MM-DD`, an administrator's key signing until the day before, the day a key it renewed expired, or the last day an acknowledgement answers.
+    sense: The day something stops counting, `YYYY-MM-DD`, an administrator's key signing until the day before, the day a key it renewed expired, the last day an acknowledgement answers, or the day a machine's raised diagnostic detail ends.
     form: verb
     shape: value
     source: english
@@ -2277,6 +2292,13 @@ values:
     source: standard
     reference: RFC 2131
     not: [auto, dynamic]
+
+  - value: everything
+    sense: Every component of a machine says its debug entries, `system` among them.
+    form: determiner
+    keys: [debug]
+    source: english
+    not: [all, "*"]
 
   - value: exposed
     sense: The internet reaches into a network, by a public address or a dialled line.

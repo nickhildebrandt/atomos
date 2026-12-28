@@ -239,7 +239,7 @@ secret is referred to in, or under a key its block does not take, is the
 same number of asterisks whatever its length.
 
 ```text
-error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, diagnostics, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
  --> ./gw.atomos.yaml:3:1
   |
 3 | keybord: ********

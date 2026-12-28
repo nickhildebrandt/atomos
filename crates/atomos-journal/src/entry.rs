@@ -36,6 +36,7 @@ use std::fmt::Write as _;
 use std::panic::Location;
 
 use crate::Priority;
+use crate::field::{self, Field};
 use crate::message::Message;
 
 /// How many bytes of its message an entry carries at most: journald's own
@@ -200,8 +201,8 @@ pub struct Entry<'a> {
     pub message: &'a str,
     /// The catalogue's message it is an instance of: `MESSAGE_ID`.
     pub identity: Option<&'static Message>,
-    /// Fields of its own, each a name and its value.
-    pub fields: &'a [(FieldName, &'a str)],
+    /// Fields of its own, each a name, its value and its class.
+    pub fields: &'a [Field],
     /// The line of the source that said it: `CODE_FILE`, `CODE_LINE` and
     /// a library's `CODE_FUNC`.
     pub place: Place<'a>,
@@ -277,7 +278,7 @@ impl<'a> Entry<'a> {
 
     /// The entry with `fields` of its own beside it.
     #[must_use]
-    pub fn with(self, fields: &'a [(FieldName, &'a str)]) -> Self {
+    pub fn with(self, fields: &'a [Field]) -> Self {
         Self { fields, ..self }
     }
 
@@ -286,12 +287,13 @@ impl<'a> Entry<'a> {
     /// (`systemd.journal-fields(7)`): `PRIORITY`, `MESSAGE_ID` where the
     /// entry is an instance of the catalogue's message, `CODE_FILE`,
     /// `CODE_LINE` and a library's `CODE_FUNC` where its [`Place`] names
-    /// them, the entry's own fields, and `MESSAGE`, cut at
-    /// [`LONGEST_VALUE`]. Not `SYSLOG_IDENTIFIER`, which is the program's,
+    /// them, the entry's own fields, where one of them is personal
+    /// [`field::PERSONAL_FIELDS`] naming those that are, and `MESSAGE`, cut
+    /// at [`LONGEST_VALUE`]. Not `SYSLOG_IDENTIFIER`, which is the program's,
     /// not the entry's: the one list [`Entry::native`] writes.
     #[must_use]
     fn journal_fields(&self) -> Vec<(&str, Cow<'_, str>)> {
-        let mut fields = Vec::with_capacity(self.fields.len() + 6);
+        let mut fields = Vec::with_capacity(self.fields.len() + 7);
         fields.push(("PRIORITY", Cow::Owned(self.priority.level().to_string())));
         if let Some(message) = self.identity {
             fields.push(("MESSAGE_ID", Cow::Owned(message.id())));
@@ -305,8 +307,11 @@ impl<'a> Entry<'a> {
         if let Some(function) = self.place.function() {
             fields.push(("CODE_FUNC", Cow::Borrowed(function)));
         }
-        for (name, value) in self.fields {
-            fields.push((name.word(), Cow::Borrowed(*value)));
+        for own in self.fields {
+            fields.push((own.name().word(), Cow::Borrowed(own.value())));
+        }
+        if let Some(personal) = field::personal(self.fields) {
+            fields.push((field::PERSONAL_FIELDS, Cow::Owned(personal)));
         }
         fields.push(("MESSAGE", cut(self.message)));
         fields
@@ -367,6 +372,20 @@ impl<'a> Entry<'a> {
         }
         text
     }
+
+    /// `text` at `priority` as one record of the kernel's log, as a
+    /// program that runs before journald -- `atomos-init`, a generator --
+    /// writes it to `/dev/kmsg` (decision 0256 §1): the priority as `<N>`
+    /// and the text, cut as a message is at [`LONGEST_VALUE`], to be
+    /// written by one `write(2)`, which the kernel takes as one record (the
+    /// kernel's `Documentation/ABI/testing/dev-kmsg`). The one form of such
+    /// a record. It carries no catalogue's identity and no field of its
+    /// own, which the kernel's log has no place for: a record, never an
+    /// entry said to the journal.
+    #[must_use]
+    pub fn kernel_record(priority: Priority, text: &str) -> String {
+        format!("<{}>{}", priority.level(), cut(text))
+    }
 }
 
 /// Appends `name` and `value` to `datagram` as the native protocol takes a
@@ -398,6 +417,7 @@ fn cut(value: &str) -> Cow<'_, str> {
 mod tests {
     use super::{Entry, FieldName, LONGEST_VALUE, LibraryPlace, Place, cut, is_field_name};
     use crate::Priority;
+    use crate::field::{Field, PERSONAL_FIELDS, Personal, Technical};
     use crate::message::journal::ENTRIES_LEFT_OUT;
 
     const UNIT: FieldName = FieldName::new("UNIT");
@@ -528,7 +548,7 @@ mod tests {
 
     #[test]
     fn an_identified_entry_carries_its_message_id_and_its_own_fields() {
-        let own = [(UNIT, "a.service")];
+        let own = [Field::new(UNIT, &Technical("a.service"))];
         let entry = Entry::new(Priority::Error, &ENTRIES_LEFT_OUT, "two\nlines").with(&own);
         let fields = fields(&entry.native("atomos-test"));
         assert_eq!(
@@ -568,7 +588,7 @@ mod tests {
         reason = "an entry of no message, as a program not yet converted says one (ci/journal-unidentified.tsv)"
     )]
     fn the_fields_of_an_entry_are_those_its_datagram_says_after_the_program_s_name() {
-        let own = [(UNIT, "a.service")];
+        let own = [Field::new(UNIT, &Technical("a.service"))];
         let identified = Entry::new(Priority::Error, &ENTRIES_LEFT_OUT, "two\nlines").with(&own);
         let plain = Entry::unidentified(Priority::Info, "one line");
         for entry in [identified, plain] {
@@ -648,7 +668,7 @@ mod tests {
     #[test]
     fn a_field_of_the_program_s_own_goes_whole_where_the_message_is_cut() {
         let record = "r".repeat(LONGEST_VALUE + 1);
-        let own = [(UNIT, record.as_str())];
+        let own = [Field::new(UNIT, &Technical(&record))];
         let message = "m".repeat(LONGEST_VALUE + 1);
         let fields = fields(
             &Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, &message)
@@ -657,6 +677,63 @@ mod tests {
         );
         assert_eq!(value(&fields, "UNIT"), Some(record.as_bytes()));
         assert!(value(&fields, "MESSAGE").is_some_and(|value| value.len() <= LONGEST_VALUE));
+    }
+
+    /// An entry with personal fields names them in one field after its
+    /// own, and one with none says no such field (partition: technical
+    /// alone, personal among technical; oracle: the datagram read back).
+    #[test]
+    fn an_entry_names_its_personal_fields_after_its_own() {
+        const PEER: FieldName = FieldName::new("ATOMOS_PEER");
+        let technical = [Field::new(UNIT, &3_u32)];
+        let fields_of = |own: &[Field]| {
+            fields(
+                &Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "m")
+                    .with(own)
+                    .native("x"),
+            )
+        };
+        assert_eq!(value(&fields_of(&technical), PERSONAL_FIELDS), None);
+        let mixed = [
+            Field::new(UNIT, &3_u32),
+            Field::new(PEER, &Personal("192.0.2.1")),
+        ];
+        let said = fields_of(&mixed);
+        let names: Vec<&str> = said.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "SYSLOG_IDENTIFIER",
+                "PRIORITY",
+                "MESSAGE_ID",
+                "CODE_FILE",
+                "CODE_LINE",
+                "UNIT",
+                "ATOMOS_PEER",
+                PERSONAL_FIELDS,
+                "MESSAGE"
+            ]
+        );
+        assert_eq!(value(&said, PERSONAL_FIELDS), Some(&b"ATOMOS_PEER"[..]));
+    }
+
+    /// Specification: the kernel's `dev-kmsg` ABI
+    /// (Documentation/ABI/testing/dev-kmsg): a record written is its level
+    /// as `<N>`, then its text, whole on one write, cut as a message is.
+    #[test]
+    fn a_record_of_the_kernel_s_log_begins_with_its_level() {
+        assert_eq!(
+            Entry::kernel_record(Priority::Warning, "atomos-init: slow"),
+            "<4>atomos-init: slow"
+        );
+        assert_eq!(
+            Entry::kernel_record(Priority::Notice, "the machine's ID was made"),
+            "<5>the machine's ID was made"
+        );
+        assert_eq!(Entry::kernel_record(Priority::Emergency, ""), "<0>");
+        assert_eq!(Entry::kernel_record(Priority::Critical, ""), "<2>");
+        let long = "k".repeat(LONGEST_VALUE + 1);
+        assert!(Entry::kernel_record(Priority::Info, &long).len() <= LONGEST_VALUE + 3);
     }
 
     #[test]
@@ -706,11 +783,12 @@ mod tests {
             message in "\\PC*(\n\\PC*){0,3}",
             own in "[^\u{0}]{0,40}",
         ) {
-            let own_fields = [(UNIT, own.as_str())];
+            let own_fields = [Field::new(UNIT, &Personal(own.as_str()))];
             let entry = Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, &message).with(&own_fields);
             let fields = fields(&entry.native("atomos-test"));
             proptest::prop_assert_eq!(value(&fields, "MESSAGE"), Some(message.as_bytes()));
             proptest::prop_assert_eq!(value(&fields, "UNIT"), Some(own.as_bytes()));
+            proptest::prop_assert_eq!(value(&fields, PERSONAL_FIELDS), Some(&b"UNIT"[..]));
         }
 
         /// A message longer than [`LONGEST_VALUE`] keeps the longest

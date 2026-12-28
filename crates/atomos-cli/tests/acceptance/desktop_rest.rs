@@ -4,11 +4,11 @@
 //! seat (roadmap M22.426), in the test laptop's case (image r7): the System
 //! Monitor raised on its Resources page, its values changing each sample,
 //! and the pointer resting over it. The compositor's own attribution of its
-//! frames (`atomos_compositor::attribution`, said as the catalogue's
-//! `frames-attributed` at debug priority) -- asked for from the compositor's
-//! start by `--frame-records`, which the test image's drop-in over the
-//! desktop's unit gives (`super::desktop::a_desktop_machine_asking`) and no
-//! shipped unit does -- counts, over a rest between two turns of the bar's minute
+//! frames (`atomos_compositor::attribution`, said as a debug line of its
+//! own, [`ATTRIBUTED`], in the diagnostic record) -- said
+//! from the compositor's start where the image's `diagnostics` block raises
+//! the desktop (decision 0352; `super::desktop::a_desktop_machine_raised`),
+//! which no machine does unless asked -- counts, over a rest between two turns of the bar's minute
 //! that follow each other, the
 //! caret's blink off ([`CARET_BLINK`]), no frame but those an app must show
 //! -- the bar's clock at the turn of a minute, the System Monitor's window
@@ -45,15 +45,19 @@ use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
-use super::desktop::{SCREEN, Setting, as_ada, as_ada_until, first_screen_that, her_setting};
+use super::desktop::{
+    DIAGNOSTIC_RECORD, SCREEN, Setting, as_ada, as_ada_until, first_screen_that, her_setting,
+};
 use super::desktop_apps::{every_app_opened, open_in, opened};
 use super::desktop_logout::{RECORD, focused};
 use super::pooled::as_root;
 
-/// The catalogue's `frames-attributed`, as the journal names it
-/// (`atomos_journal::message::FRAMES_ATTRIBUTED`, written again here: this
-/// crate depends on no program of the desktop's).
-const FRAMES_ATTRIBUTED: &str = "996d947018984783ae239a1c3580746d";
+/// The text of the compositor's debug line of its attribution of frames,
+/// which the diagnostic record is read by (`MESSAGE=`): the compositor's
+/// `session::attributed`'s constant, written again here, since this crate
+/// depends on no program of the desktop's (decision 0352: a debug line's
+/// message is a constant).
+const ATTRIBUTED: &str = "frames attributed to whom they are for";
 
 /// GTK's caret blink, which `ada` has off for the rest:
 /// `org.gnome.desktop.interface`'s `cursor-blink`. Blinking, the caret of
@@ -103,7 +107,7 @@ const RESTING: (u32, u32) = (SCREEN.0 / 2, SCREEN.1 / 2);
 /// it draws a frame of its own (QEMU, 2026-12-25: 62 frames in 60.05 s).
 const MONITOR_INTERVALS_US: [i64; 3] = [1_000_000, 3_000_000, 5_000_000];
 
-/// One `frames-attributed` entry, as the journal holds it.
+/// One entry of the attribution ([`ATTRIBUTED`]), as the journal holds it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Attributed {
     /// Its interval, in microseconds.
@@ -291,14 +295,16 @@ pub(crate) fn rest_between_turns(
     None
 }
 
-/// The journal's cursor now, as root reads it, once journald has stored
-/// every entry sent before: the compositor's entries are datagrams, which
-/// journald may not have read when the cursor is asked.
+/// The diagnostic record's cursor now, as root reads it, once its journald
+/// has stored every entry sent before: the compositor's entries are
+/// datagrams, which journald may not have read when the cursor is asked.
 fn synced_cursor(port: u16, root: &Path) -> String {
     let said = as_root(
         port,
         root,
-        "journalctl --sync && journalctl -n 0 --show-cursor --quiet",
+        &format!(
+            "journalctl {DIAGNOSTIC_RECORD} --sync && journalctl {DIAGNOSTIC_RECORD} -n 0 --show-cursor --quiet"
+        ),
     );
     said.lines()
         .find_map(|line| line.strip_prefix("-- cursor: "))
@@ -307,13 +313,13 @@ fn synced_cursor(port: u16, root: &Path) -> String {
         .to_owned()
 }
 
-/// An entry of frames-attributed as `-o json` writes it, read.
+/// An entry of the attribution as `-o json` writes it, read.
 fn entry(line: &str) -> Attributed {
     Attributed::read(line)
-        .unwrap_or_else(|| panic!("an entry of frames-attributed did not read: {line}"))
+        .unwrap_or_else(|| panic!("an entry of the attribution did not read: {line}"))
 }
 
-/// What `take` finds in the journal's `frames-attributed` after `synced_cursor`,
+/// What `take` finds in the record's attribution after `synced_cursor`,
 /// followed over one login, each entry read as journald writes it, as it
 /// comes; the follow ended by the machine's own `timeout` at
 /// [`Timeout::Boot`], a liveness bound, should `what` not come.
@@ -330,8 +336,8 @@ fn attribution_followed<T>(
         port,
         root,
         &format!(
-            "timeout {} journalctl --no-pager --quiet -o json --after-cursor='{cursor}' \
-             --follow MESSAGE_ID={FRAMES_ATTRIBUTED}",
+            "timeout {} journalctl {DIAGNOSTIC_RECORD} --no-pager --quiet -o json \
+             --after-cursor='{cursor}' --follow 'MESSAGE={ATTRIBUTED}'",
             within.as_secs()
         ),
     )
