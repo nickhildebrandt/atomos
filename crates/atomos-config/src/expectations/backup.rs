@@ -14,7 +14,8 @@ use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_backup_moment::keeping::{DATASETS, SETTINGS};
 
 use super::{
-    Breaker, Check, DropIn, Expectation, Level, Origin, Section, fresh_run, quoted, reading,
+    Breaker, Check, DropIn, Expectation, Level, Origin, Outcome, Section, fresh_run, quoted,
+    reading,
 };
 use crate::schema::Config;
 use crate::schema::backup::{
@@ -141,7 +142,7 @@ fn endpoint(backup: &Backup) -> Expectation {
 fn scheduled(backup: &Backup, pool: &str) -> Expectation {
     let timer = snapshot_unit(pool).replace(".service", ".timer");
     Expectation {
-        breaker: super::stopped(timer.clone()),
+        breaker: super::stopped(timer.clone(), Outcome::Otherwise),
         id: format!("backup:scheduled/{pool}"),
         level: Level::Three,
         origin: Origin::in_the_project("backup.every", Some(backup.every_at.line)),
@@ -285,6 +286,7 @@ fn restorable(backup: &Backup, pool: &str) -> Expectation {
                 )]),
             ),
             mends: format!("rm -f {TAMPERED}/ssh && {}", drop_in.taken()),
+            outcome: Outcome::Otherwise,
         },
         id: format!("backup:restorable/{pool}"),
         level: Level::Three,
@@ -409,6 +411,7 @@ fn moment(backup: &Backup, pool: &str) -> Expectation {
                 )]),
             ),
             mends: format!("rm -f {REPLAYED}/replay && {}", drop_in.taken()),
+            outcome: Outcome::Otherwise,
         },
         id: format!("backup:moment/{pool}"),
         level: Level::Three,
@@ -515,6 +518,7 @@ fn bounded(holding: &Holding, source: &Source) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("zfs set quota=none {part}"),
             mends: format!("systemctl restart {DELEGATION_UNIT}"),
+            outcome: Outcome::Otherwise,
         },
         id: format!("backup:bounded/{}", source.name),
         level: Level::Three,
@@ -653,6 +657,7 @@ fn current(backup: &Backup, holding: &Holding, source: &str) -> Expectation {
                 "while read -r snapshot received; do zfs set \"{RECEIVED_AT}=$received\" \
                  \"$snapshot\"; done < {stale} && rm -f {stale}"
             ),
+            outcome: Outcome::Otherwise,
         },
         id: format!("backup:current/{source}"),
         level: Level::Three,

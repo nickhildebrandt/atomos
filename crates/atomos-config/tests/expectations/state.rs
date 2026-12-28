@@ -6,6 +6,7 @@
 //! the build says.
 
 use atomos_config::expectations::{Breaker, Check, Level};
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -145,9 +146,15 @@ fn each_kept_place_is_claimed_its_dataset_s_and_to_outlive_a_reboot() {
             content.is_some_and(|held| argv[2].contains(held)),
             "{argv:?}"
         );
-        let Breaker::Commands { breaks, mends } = &outlived.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &outlived.breaker
+        else {
             panic!("{:?}", outlived.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(
             breaks.contains(&format!("echo 'outlived {place} 'broken")),
             "{breaks}"
@@ -213,9 +220,15 @@ fn without_a_pool_each_place_is_claimed_in_memory_as_the_build_says() {
     // a place whose service a socket starts is not there until the service
     // starts (the scan service's, M22.261). Mended by the filesystem taken
     // away (Technique: the one case each side; Oracle: mount(8), umount(8)).
-    let Breaker::Commands { breaks, mends } = &memory.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &memory.breaker
+    else {
         panic!("{:?}", memory.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert_eq!(
         breaks,
         "mkdir -p '/var/lib/kea' && mount -t tmpfs atomos-broken '/var/lib/kea'"

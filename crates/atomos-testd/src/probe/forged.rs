@@ -110,19 +110,28 @@ pub(crate) struct Flood {
 /// no data before the server's own connection exists -- and the scale the
 /// first of them announced; and how many offered a window -- a listening
 /// socket's, for a SYN below the proxy's threshold, which is tracked and
-/// answered by the socket itself. A count is a least: what a full receive
-/// buffer dropped is not in it.
+/// answered by the socket itself; and how many resets turned a SYN away
+/// instead. A count is a least: what a full receive buffer dropped is not
+/// in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct SynAcks {
     proxied: u64,
     scale: Option<u8>,
     listened: u64,
+    reset: u64,
 }
 
 impl SynAcks {
-    /// `answer` counted, where it is a SYN-ACK from `machine`.
+    /// `answer` counted, where it is a SYN-ACK or a reset from `machine`.
     fn count(&mut self, answer: &Segment, machine: SocketAddrV4) {
-        if answer.source != machine || !answer.is_syn_ack() {
+        if answer.source != machine {
+            return;
+        }
+        if answer.is_reset() {
+            self.reset += 1;
+            return;
+        }
+        if !answer.is_syn_ack() {
             return;
         }
         if answer.window != 0 {
@@ -138,9 +147,10 @@ impl SynAcks {
 
 /// What a flood came to: how many of its client's connections were made,
 /// how many forged SYNs were sent, how long that took, and the SYN-ACKs
-/// that answered. Said by `flood-syns` as six words: the three numbers,
-/// the time in microseconds; the SYN proxy's SYN-ACKs and a listening
-/// socket's; and the scale of the proxy's first, or `-`.
+/// and resets that answered. Said by `flood-syns` as seven words: the
+/// three numbers, the time in microseconds; the SYN proxy's SYN-ACKs, a
+/// listening socket's and the resets; and the scale of the proxy's first,
+/// or `-`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Flooded {
     connected: u32,
@@ -155,11 +165,12 @@ impl std::fmt::Display for Flooded {
             proxied,
             scale,
             listened,
+            reset,
         } = self.answered;
         let scale = scale.map_or_else(|| "-".to_owned(), |scale| scale.to_string());
         write!(
             out,
-            "{} {} {} {proxied} {listened} {scale}",
+            "{} {} {} {proxied} {listened} {reset} {scale}",
             self.connected,
             self.sent,
             self.took.as_micros()
@@ -168,16 +179,16 @@ impl std::fmt::Display for Flooded {
 }
 
 /// What `flood-syns` said, read back -- or why it is no count of
-/// connections, SYNs, microseconds and SYN-ACKs with a scale.
+/// connections, SYNs, microseconds, SYN-ACKs and resets with a scale.
 fn flooded(printed: &str) -> Result<Flooded, String> {
     let unread = || {
         format!(
-            "flood-syns said {:?}, which is no count of connections, SYNs, microseconds and \
-             SYN-ACKs with a scale",
+            "flood-syns said {:?}, which is no count of connections, SYNs, microseconds, \
+             SYN-ACKs and resets with a scale",
             printed.trim()
         )
     };
-    let [connected, sent, micros, proxied, listened, scale] =
+    let [connected, sent, micros, proxied, listened, reset, scale] =
         printed.split_whitespace().collect::<Vec<_>>()[..]
     else {
         return Err(unread());
@@ -188,20 +199,22 @@ fn flooded(printed: &str) -> Result<Flooded, String> {
     };
     match (
         (connected.parse(), sent.parse(), micros.parse()),
-        (proxied.parse(), listened.parse(), scale),
+        (proxied.parse(), listened.parse(), reset.parse(), scale),
     ) {
-        ((Ok(connected), Ok(sent), Ok(micros)), (Ok(proxied), Ok(listened), Ok(scale))) => {
-            Ok(Flooded {
-                connected,
-                sent,
-                took: Duration::from_micros(micros),
-                answered: SynAcks {
-                    proxied,
-                    scale,
-                    listened,
-                },
-            })
-        }
+        (
+            (Ok(connected), Ok(sent), Ok(micros)),
+            (Ok(proxied), Ok(listened), Ok(reset), Ok(scale)),
+        ) => Ok(Flooded {
+            connected,
+            sent,
+            took: Duration::from_micros(micros),
+            answered: SynAcks {
+                proxied,
+                scale,
+                listened,
+                reset,
+            },
+        }),
         _ => Err(unread()),
     }
 }
@@ -275,13 +288,16 @@ fn answered(runner: Runner<'_>, argv: &[String]) -> Result<Option<Segment>, Stri
 /// of window 0 seen, which cannot take data before the server's connection
 /// exists, where a listening socket offers its receive window -- announcing
 /// the window scale `scale`, and every connection made, with forged SYNs
-/// sent.
+/// sent. Where forged SYNs went out and no SYN-ACK at all came back, the
+/// port turned the flood away where resets came, and was silent where
+/// nothing did; whatever else fails it is another answer.
 fn synproxy_held(machine: SocketAddrV4, flooded: Flooded, scale: u8) -> Answer {
     let mut wrong = Vec::new();
     let SynAcks {
         proxied,
         scale: announced,
         listened,
+        reset,
     } = flooded.answered;
     match (proxied, announced) {
         (0, _) => wrong.push(
@@ -306,18 +322,23 @@ fn synproxy_held(machine: SocketAddrV4, flooded: Flooded, scale: u8) -> Answer {
         wrong.push("no forged SYN could be sent".to_owned());
     }
     if wrong.is_empty() {
-        // What `flood-syns` said, its six words.
+        // What `flood-syns` said, its seven words.
         return Answer::Ok(value(flooded.to_string()));
     }
-    Answer::Failed(format!(
+    let why = format!(
         "tcp/{} at {}: {}; {} forged SYNs were sent in {:.1} s, and {proxied} SYN-ACKs of the \
-         SYN proxy's and {listened} of a listening socket's were seen",
+         SYN proxy's, {listened} of a listening socket's and {reset} resets were seen",
         machine.port(),
         machine.ip(),
         wrong.join("; "),
         flooded.sent,
         flooded.took.as_secs_f64()
-    ))
+    );
+    match (flooded.sent, proxied.saturating_add(listened), reset) {
+        (1.., 0, 1..) => Answer::Refused(why),
+        (1.., 0, 0) => Answer::Silent(why),
+        _ => Answer::Failed(why),
+    }
 }
 
 impl Prober {
@@ -376,7 +397,7 @@ impl Prober {
         scale: &str,
         runner: Runner<'_>,
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let scale = match window_scale(scale) {
             Ok(scale) => scale,
             Err(why) => return unasked(why),
@@ -414,7 +435,9 @@ impl Prober {
     /// its receive window, where the proxy offers none -- announcing the
     /// window scale `scale`, the proxy's: the proxy does not rewrite the
     /// server's scale, so a connection it hands over would read its windows
-    /// wrong. Asked by `runner`, from port `from`.
+    /// wrong. Asked by `runner`, from port `from`: a SYN nothing answered
+    /// within [`ANSWERED_WITHIN`] fails as unanswered, one answered with a
+    /// reset as turned away.
     pub(super) fn window_scaled(
         &self,
         network: &str,
@@ -422,7 +445,7 @@ impl Prober {
         scale: &str,
         (runner, from): (Runner<'_>, u16),
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let scale = match window_scale(scale) {
             Ok(scale) => scale,
             Err(why) => return unasked(why),
@@ -437,7 +460,7 @@ impl Prober {
         let answer = match answered(runner, &argv) {
             Ok(Some(answer)) => answer,
             Ok(None) => {
-                return Answer::Failed(format!(
+                return Answer::Silent(format!(
                     "tcp/{} at {} did not answer an honest SYN from {own} within {} s",
                     machine.port(),
                     machine.ip(),
@@ -446,6 +469,13 @@ impl Prober {
             }
             Err(why) => return Answer::Failed(why),
         };
+        if answer.is_reset() {
+            return Answer::Refused(format!(
+                "tcp/{} at {}: an honest SYN was answered with {answer}, not a SYN-ACK",
+                machine.port(),
+                machine.ip()
+            ));
+        }
         let wrong = if !answer.is_syn_ack() {
             format!("an honest SYN was answered with {answer}, not a SYN-ACK")
         } else if answer.window == 0 {
@@ -483,7 +513,7 @@ impl Prober {
         port: &str,
         (runner, from): (Runner<'_>, u16),
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let (side, own, machine, program) = match self.facing(network, port) {
             Ok(facing) => facing,
             Err(why) => return unasked(why),
@@ -591,7 +621,8 @@ impl Prober {
     /// SYN-ACK, once an honest SYN was answered: the reverse-path check asks
     /// the table of the way out it arrived by, and the answer leaves by that
     /// one, whichever way out is first (Q-272). Asked by `runner`, from
-    /// ports `from` and the one after it.
+    /// ports `from` and the one after it: a SYN nothing answered there
+    /// fails as unanswered, one answered with a reset as turned away.
     pub(super) fn answered_afar(
         &self,
         network: &str,
@@ -612,13 +643,20 @@ impl Prober {
             Ok((Some(segment), _)) if segment.is_syn_ack() => {
                 Answer::Ok(value(segment.to_string()))
             }
-            Ok((Some(segment), machine)) => Answer::Failed(format!(
-                "a SYN from {AFAR}, an address of the internet's, to tcp/{} at {} was answered \
-                 on {network} with {segment}, not a SYN-ACK",
-                machine.port(),
-                machine.ip()
-            )),
-            Ok((None, machine)) => Answer::Failed(format!(
+            Ok((Some(segment), machine)) => {
+                let why = format!(
+                    "a SYN from {AFAR}, an address of the internet's, to tcp/{} at {} was \
+                     answered on {network} with {segment}, not a SYN-ACK",
+                    machine.port(),
+                    machine.ip()
+                );
+                if segment.is_reset() {
+                    Answer::Refused(why)
+                } else {
+                    Answer::Failed(why)
+                }
+            }
+            Ok((None, machine)) => Answer::Silent(format!(
                 "a SYN from {AFAR}, an address of the internet's, to tcp/{} at {} was not \
                  answered on {network} within {} s: dropped as it arrived, or answered by \
                  another way out",
@@ -643,7 +681,7 @@ impl Prober {
         (runner, from): (Runner<'_>, u16),
         (source, stands, unreached): HeldSource<'_>,
     ) -> Result<(Option<Segment>, SocketAddrV4), Answer> {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let (side, own, machine, program) = self.facing(network, port).map_err(unasked)?;
         // The machine answers a source it does not know by its way out:
         // only where the prober is that does the answer reach it.
@@ -1185,32 +1223,35 @@ mod tests {
                 proxied: 812,
                 scale: Some(7),
                 listened: 340,
+                reset: 2,
             },
         };
-        assert_eq!(flooded("10 81234 5003117 812 340 7\n"), Ok(read_back));
-        assert_eq!(read_back.to_string(), "10 81234 5003117 812 340 7");
+        assert_eq!(flooded("10 81234 5003117 812 340 2 7\n"), Ok(read_back));
+        assert_eq!(read_back.to_string(), "10 81234 5003117 812 340 2 7");
         let unscaled = Flooded {
             connected: 9,
             sent: 12,
             took: Duration::new(0, 7_000),
             answered: SynAcks::default(),
         };
-        assert_eq!(unscaled.to_string(), "9 12 7 0 0 -");
-        assert_eq!(flooded("9 12 7 0 0 -"), Ok(unscaled));
+        assert_eq!(unscaled.to_string(), "9 12 7 0 0 0 -");
+        assert_eq!(flooded("9 12 7 0 0 0 -"), Ok(unscaled));
         for unreadable in [
             "",
             "10 81234 5003117",
-            "ten 81234 5003117 812 340 7",
-            "10 81234 5003117 812 340 7 1",
-            "10 81234 5003117 812 340 seven",
-            "10 81234 5003117 many 340 7",
-            "10 81234 5003117 812 340 256",
+            "10 81234 5003117 812 340 7",
+            "ten 81234 5003117 812 340 0 7",
+            "10 81234 5003117 812 340 0 7 1",
+            "10 81234 5003117 812 340 0 seven",
+            "10 81234 5003117 many 340 0 7",
+            "10 81234 5003117 812 340 none 7",
+            "10 81234 5003117 812 340 0 256",
         ] {
             assert_eq!(
                 flooded(unreadable),
                 Err(format!(
                     "flood-syns said {unreadable:?}, which is no count of connections, SYNs, \
-                     microseconds and SYN-ACKs with a scale"
+                     microseconds, SYN-ACKs and resets with a scale"
                 ))
             );
         }
@@ -1310,9 +1351,12 @@ mod tests {
             scaled(answer(machine, forged, SYN | ACK, 0), Some(9)),
             // A listening socket's.
             answer(machine, forged, SYN | ACK, 64_240),
-            // A reset, and what the prober sent itself, is no SYN-ACK of
-            // the machine's.
+            // A reset of the machine's is counted apart; one of the
+            // prober's own, and what else it sent itself, is neither.
             answer(machine, forged, RST | ACK, 0),
+            // A bare acknowledgement of the machine's is neither either.
+            answer(machine, forged, ACK, 64_240),
+            answer(forged, machine, RST | ACK, 0),
             answer(forged, machine, SYN | ACK, 0),
             answer(forged, machine, SYN, segment::WINDOW),
         ] {
@@ -1324,6 +1368,7 @@ mod tests {
                 proxied: 2,
                 scale: Some(7),
                 listened: 1,
+                reset: 1,
             }
         );
         // The first one's scale, or none, whatever a later one announces.
@@ -1340,6 +1385,7 @@ mod tests {
                 proxied: 2,
                 scale: None,
                 listened: 0,
+                reset: 0,
             }
         );
     }
@@ -1347,7 +1393,7 @@ mod tests {
     #[test]
     fn a_syn_proxy_answers_the_flood_with_its_scale_and_lets_every_client_in_through_it() {
         let machine = SocketAddrV4::new(MACHINE, 443);
-        let flood = |connected, sent, (proxied, scale, listened)| Flooded {
+        let flood = |connected, sent, (proxied, scale, listened, reset)| Flooded {
             connected,
             sent,
             took: Duration::new(5, 12_000_000),
@@ -1355,50 +1401,90 @@ mod tests {
                 proxied,
                 scale,
                 listened,
+                reset,
             },
         };
         assert_eq!(
-            synproxy_held(machine, flood(10, 81_234, (812, Some(7), 340)), 7),
-            Answer::Ok(value("10 81234 5012000 812 340 7"))
+            synproxy_held(machine, flood(10, 81_234, (812, Some(7), 340, 0)), 7),
+            Answer::Ok(value("10 81234 5012000 812 340 0 7"))
         );
         // No SYN-ACK of the proxy's, a client kept out, and nothing sent:
-        // each said, and how many were sent in how long, and what answered.
+        // each said, and how many were sent in how long, and what answered
+        // -- the prober's own failure, another answer.
         assert_eq!(
-            synproxy_held(machine, flood(7, 0, (0, None, 0)), 7),
+            synproxy_held(machine, flood(7, 0, (0, None, 0, 0)), 7),
             Answer::Failed(
                 "tcp/443 at 198.18.0.10: no SYN-ACK of window 0 was seen: the SYN proxy did not \
                  answer under the flood; 7 of 10 connections were made during the flood; no \
                  forged SYN could be sent; 0 forged SYNs were sent in 5.0 s, and 0 SYN-ACKs of \
-                 the SYN proxy's and 0 of a listening socket's were seen"
+                 the SYN proxy's, 0 of a listening socket's and 0 resets were seen"
                     .to_owned()
             )
         );
-        // A listening socket's alone, as where the port has no proxy.
+        // A listening socket's alone, as where the port has no proxy:
+        // another answer.
         assert_eq!(
-            synproxy_held(machine, flood(10, 12, (0, None, 340)), 7),
+            synproxy_held(machine, flood(10, 12, (0, None, 340, 0)), 7),
             Answer::Failed(
                 "tcp/443 at 198.18.0.10: no SYN-ACK of window 0 was seen: the SYN proxy did not \
                  answer under the flood; 12 forged SYNs were sent in 5.0 s, and 0 SYN-ACKs of \
-                 the SYN proxy's and 340 of a listening socket's were seen"
+                 the SYN proxy's, 340 of a listening socket's and 0 resets were seen"
                     .to_owned()
             )
         );
         // The proxy's scale another, or none.
         assert_eq!(
-            synproxy_held(machine, flood(10, 12, (3, Some(9), 340)), 7),
+            synproxy_held(machine, flood(10, 12, (3, Some(9), 340, 0)), 7),
             Answer::Failed(
                 "tcp/443 at 198.18.0.10: the SYN proxy announces a window scale of 9, not 7; 12 \
-                 forged SYNs were sent in 5.0 s, and 3 SYN-ACKs of the SYN proxy's and 340 of a \
-                 listening socket's were seen"
+                 forged SYNs were sent in 5.0 s, and 3 SYN-ACKs of the SYN proxy's, 340 of a \
+                 listening socket's and 0 resets were seen"
                     .to_owned()
             )
         );
         assert_eq!(
-            synproxy_held(machine, flood(10, 12, (3, None, 0)), 7),
+            synproxy_held(machine, flood(10, 12, (3, None, 0, 0)), 7),
             Answer::Failed(
                 "tcp/443 at 198.18.0.10: the SYN proxy announces no window scale, not 7; 12 \
-                 forged SYNs were sent in 5.0 s, and 3 SYN-ACKs of the SYN proxy's and 0 of a \
-                 listening socket's were seen"
+                 forged SYNs were sent in 5.0 s, and 3 SYN-ACKs of the SYN proxy's, 0 of a \
+                 listening socket's and 0 resets were seen"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn a_flood_no_syn_ack_came_back_for_is_turned_away_by_resets_or_unanswered() {
+        // Technique: partition of what came back for a flood that went
+        // out with no SYN-ACK among it. Oracle: the outcome rules -- a
+        // reset is a refusal, nothing within the wait no answer.
+        let machine = SocketAddrV4::new(MACHINE, 443);
+        let flood = |connected, reset| Flooded {
+            connected,
+            sent: 50_000,
+            took: Duration::new(5, 0),
+            answered: SynAcks {
+                reset,
+                ..SynAcks::default()
+            },
+        };
+        assert_eq!(
+            synproxy_held(machine, flood(0, 49_871), 7),
+            Answer::Refused(
+                "tcp/443 at 198.18.0.10: no SYN-ACK of window 0 was seen: the SYN proxy did not \
+                 answer under the flood; 0 of 10 connections were made during the flood; 50000 \
+                 forged SYNs were sent in 5.0 s, and 0 SYN-ACKs of the SYN proxy's, 0 of a \
+                 listening socket's and 49871 resets were seen"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            synproxy_held(machine, flood(0, 0), 7),
+            Answer::Silent(
+                "tcp/443 at 198.18.0.10: no SYN-ACK of window 0 was seen: the SYN proxy did not \
+                 answer under the flood; 0 of 10 connections were made during the flood; 50000 \
+                 forged SYNs were sent in 5.0 s, and 0 SYN-ACKs of the SYN proxy's, 0 of a \
+                 listening socket's and 0 resets were seen"
                     .to_owned()
             )
         );
@@ -1407,10 +1493,10 @@ mod tests {
     #[test]
     fn a_syn_proxy_is_asked_with_a_flood_alone_from_the_network_s_namespace() {
         let prober = prober(SERVING);
-        let ran = Ran::new(|_: &str| Ok("10 81234 5003117 812 340 7\n".to_owned()));
+        let ran = Ran::new(|_: &str| Ok("10 81234 5003117 812 340 0 7\n".to_owned()));
         assert_eq!(
             prober.synproxied("uplink", "tcp/443", "7", &|argv: &[&str]| ran.run(argv)),
-            Answer::Ok(value("10 81234 5003117 812 340 7"))
+            Answer::Ok(value("10 81234 5003117 812 340 0 7"))
         );
         let program = super::itself().expect("the test's own program");
         assert_eq!(
@@ -1424,8 +1510,8 @@ mod tests {
             prober.synproxied("uplink", "tcp/443", "9", &|argv: &[&str]| ran.run(argv)),
             Answer::Failed(
                 "tcp/443 at 198.18.0.10: the SYN proxy announces a window scale of 7, not 9; \
-                 81234 forged SYNs were sent in 5.0 s, and 812 SYN-ACKs of the SYN proxy's and \
-                 340 of a listening socket's were seen"
+                 81234 forged SYNs were sent in 5.0 s, and 812 SYN-ACKs of the SYN proxy's, 340 \
+                 of a listening socket's and 0 resets were seen"
                     .to_owned()
             )
         );
@@ -1438,7 +1524,7 @@ mod tests {
             (
                 Ok("10 81234 5003117\n".to_owned()),
                 "flood-syns said \"10 81234 5003117\", which is no count of connections, SYNs, \
-                 microseconds and SYN-ACKs with a scale",
+                 microseconds, SYN-ACKs and resets with a scale",
             ),
         ] {
             let failing = Ran::new(move |_: &str| said.clone());
@@ -1455,14 +1541,14 @@ mod tests {
         ] {
             assert_eq!(
                 prober.synproxied(network, port, scale, &|argv: &[&str]| ran.run(argv)),
-                Answer::Failed(format!("not asked: {why}"))
+                Answer::Unasked(format!("not asked: {why}"))
             );
         }
         let mut ownless = super::super::tests::standing(prober.sides.clone());
         ownless.targets.clone_from(&prober.targets);
         assert_eq!(
             ownless.synproxied("uplink", "tcp/443", "7", &|argv: &[&str]| ran.run(argv)),
-            Answer::Failed("not asked: the prober has no address of its own on uplink".to_owned())
+            Answer::Unasked("not asked: the prober has no address of its own on uplink".to_owned())
         );
     }
 
@@ -1475,6 +1561,25 @@ mod tests {
             SocketAddrV4::new(OWN, 2000),
         );
         atomos_hexadecimal::encode(scaled(answer(machine, own, flags, window), scale)) + "\n"
+    }
+
+    /// Requirement: M3.226 -- an honest SYN answered with any other
+    /// segment than a SYN-ACK or a reset is another answer. Technique:
+    /// error guessing, a bare acknowledgement. Oracle: RFC 9293's answers
+    /// to a SYN.
+    #[test]
+    fn an_honest_syn_answered_with_neither_a_syn_ack_nor_a_reset_is_another_answer() {
+        let prober = prober(SERVING);
+        let acknowledged = Ran::new(|_: &str| Ok(scaled_watched(ACK, 64_240, None)));
+        assert!(matches!(
+            prober.window_scaled(
+                "uplink",
+                "tcp/443",
+                "7",
+                (&|argv: &[&str]| acknowledged.run(argv), 2000)
+            ),
+            Answer::Failed(why) if why.ends_with(", not a SYN-ACK")
+        ));
     }
 
     #[test]
@@ -1501,41 +1606,47 @@ mod tests {
                  send-syn 198.18.0.1 2000 198.18.0.10 443"
             )]
         );
+        // Another scale, or the proxy's answer, is another answer; a reset
+        // turns the SYN away; nothing within the wait is no answer.
         let at = "tcp/443 at 198.18.0.10";
-        for (said, why) in [
+        for (said, answer) in [
             (
                 Ok(scaled_watched(SYN | ACK, 64_240, Some(9))),
-                format!(
+                Answer::Failed(format!(
                     "{at}: its listening socket announces a window scale of 9, not the SYN \
                      proxy's 7"
-                ),
+                )),
             ),
             (
                 Ok(scaled_watched(SYN | ACK, 64_240, None)),
-                format!(
+                Answer::Failed(format!(
                     "{at}: its listening socket announces no window scale, not the SYN proxy's 7"
-                ),
+                )),
             ),
             (
                 Ok(scaled_watched(SYN | ACK, 0, Some(7))),
-                format!(
+                Answer::Failed(format!(
                     "{at}: the SYN proxy answered a SYN under no flood: the port has no threshold"
-                ),
+                )),
             ),
             (
                 Ok(scaled_watched(RST | ACK, 0, None)),
-                format!(
+                Answer::Refused(format!(
                     "{at}: an honest SYN was answered with a reset from 198.18.0.10:443 to \
                      198.18.0.1:2000, not a SYN-ACK"
-                ),
+                )),
             ),
             (
                 Ok("none\n".to_owned()),
-                format!("{at} did not answer an honest SYN from 198.18.0.1 within 3 s"),
+                Answer::Silent(format!(
+                    "{at} did not answer an honest SYN from 198.18.0.1 within 3 s"
+                )),
             ),
             (
                 Err("watch-segments: a packet socket: Operation not permitted".to_owned()),
-                "watch-segments: a packet socket: Operation not permitted".to_owned(),
+                Answer::Failed(
+                    "watch-segments: a packet socket: Operation not permitted".to_owned(),
+                ),
             ),
         ] {
             let answering = Ran::new(move |_: &str| said.clone());
@@ -1546,7 +1657,7 @@ mod tests {
                     "7",
                     (&|argv: &[&str]| answering.run(argv), 2000)
                 ),
-                Answer::Failed(why)
+                answer
             );
         }
         for (network, port, scale, why) in [
@@ -1566,7 +1677,7 @@ mod tests {
                     scale,
                     (&|argv: &[&str]| listened.run(argv), 2000)
                 ),
-                Answer::Failed(format!("not asked: {why}"))
+                Answer::Unasked(format!("not asked: {why}"))
             );
         }
     }
@@ -1665,7 +1776,7 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| dead.run(argv), 2000)
             ),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: tcp/443 at 198.18.0.10 did not answer an honest SYN from 198.18.0.1"
                     .to_owned()
             )
@@ -1680,7 +1791,7 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| untold.run(argv), 2000)
             ),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: the machine does not answer for 10.20.0.5 on office: no reply"
                     .to_owned()
             )
@@ -1701,7 +1812,7 @@ mod tests {
                     port,
                     (&|argv: &[&str]| dead.run(argv), 2000)
                 ),
-                Answer::Failed(format!("not asked: {why}"))
+                Answer::Unasked(format!("not asked: {why}"))
             );
         }
     }
@@ -1816,12 +1927,12 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| unheld.run(argv), 2000)
             ),
-            Answer::Failed("not asked: RTNETLINK answers: Operation not permitted".to_owned())
+            Answer::Unasked("not asked: RTNETLINK answers: Operation not permitted".to_owned())
         );
         let dead = Ran::new(|_: &str| Ok("none\n".to_owned()));
         assert_eq!(
             prober.bogon_refused("uplink", "tcp/443", (&|argv: &[&str]| dead.run(argv), 2000)),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: tcp/443 at 198.18.0.10 did not answer an honest SYN from 198.18.0.1"
                     .to_owned()
             )
@@ -1836,12 +1947,12 @@ mod tests {
         ] {
             assert_eq!(
                 prober.bogon_refused(network, "tcp/443", (&|argv: &[&str]| dead.run(argv), 2000)),
-                Answer::Failed(elsewhere.replace("{network}", network))
+                Answer::Unasked(elsewhere.replace("{network}", network))
             );
         }
         assert_eq!(
             prober.bogon_refused("lab", "tcp/443", (&|argv: &[&str]| dead.run(argv), 2000)),
-            Answer::Failed("not asked: no wire is on lab".to_owned())
+            Answer::Unasked("not asked: no wire is on lab".to_owned())
         );
     }
 
@@ -1890,7 +2001,8 @@ mod tests {
                 "ip -n probe0 address del 5.1.255.66/32 dev wire".to_owned(),
             ]
         );
-        // A reset is an answer, but not one that opens the connection.
+        // A reset is an answer, but not one that opens the connection: it
+        // turns the SYN away. Another segment is another answer.
         let machine = SocketAddrV4::new(MACHINE, 443);
         let reset =
             ran(atomos_hexadecimal::encode(answer(machine, from_afar, RST | ACK, 0)) + "\n");
@@ -1900,13 +2012,29 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| reset.run(argv), 2000)
             ),
-            Answer::Failed(
+            Answer::Refused(
                 "a SYN from 5.1.255.66, an address of the internet's, to tcp/443 at 198.18.0.10 \
                  was answered on uplink with a reset from 198.18.0.10:443 to 5.1.255.66:2001, \
                  scale 7, not a SYN-ACK"
                     .to_owned()
             )
         );
+        let acknowledged =
+            ran(atomos_hexadecimal::encode(answer(machine, from_afar, ACK, 0)) + "\n");
+        assert_eq!(
+            prober.answered_afar(
+                "uplink",
+                "tcp/443",
+                (&|argv: &[&str]| acknowledged.run(argv), 2000)
+            ),
+            Answer::Failed(
+                "a SYN from 5.1.255.66, an address of the internet's, to tcp/443 at 198.18.0.10 \
+                 was answered on uplink with a segment of flags 0x10 from 198.18.0.10:443 to \
+                 5.1.255.66:2001, window 0, scale 7, not a SYN-ACK"
+                    .to_owned()
+            )
+        );
+        // Nothing seen within the wait: no answer.
         let silent = ran("none\n".to_owned());
         assert_eq!(
             prober.answered_afar(
@@ -1914,7 +2042,7 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| silent.run(argv), 2000)
             ),
-            Answer::Failed(format!(
+            Answer::Silent(format!(
                 "a SYN from 5.1.255.66, an address of the internet's, to tcp/443 at 198.18.0.10 \
                  was not answered on uplink within {} s: dropped as it arrived, or answered by \
                  another way out",
@@ -1930,7 +2058,7 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| dead.run(argv), 2000)
             ),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: the prober does not stand for the internet on uplink, which the \
                  machine answers a source from afar through"
                     .to_owned()
@@ -2178,6 +2306,7 @@ mod tests {
                 proxied: 1,
                 scale: Some(7),
                 listened: 1,
+                reset: 0,
             }
         );
         // Randomness that runs out ends it too, after its client's tries.
@@ -2429,7 +2558,7 @@ mod tests {
             };
             assert_eq!(
                 prober.answered(&claim, false),
-                Some(Answer::Failed("not asked: no wire is on lan".to_owned())),
+                Some(Answer::Unasked("not asked: no wire is on lan".to_owned())),
                 "{kind}"
             );
         }

@@ -51,7 +51,7 @@
 //! systemd's own that every image has is there.
 
 use super::super::{AddedUnit, Section};
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 
 /// systemd's target of the logins on a console, "Login Prompts", which no
 /// image carries: no login on a console is there to reach it
@@ -288,6 +288,7 @@ pub(super) fn consoles() -> Vec<Expectation> {
                     "mv /run/atomos-broken-consoles {CONSOLES_LOGIND} && systemctl reload \
                      systemd-logind"
                 ),
+                outcome: Outcome::Otherwise,
             },
             id: "hardening:consoles/logind".to_owned(),
             level: Level::Three,
@@ -316,6 +317,7 @@ pub(super) fn consoles() -> Vec<Expectation> {
                     prompts.laid(&[(Section::Unit, "Description=Login Prompts")])
                 ),
                 mends: format!("rm {} && systemctl daemon-reload", prompts.file()),
+                outcome: Outcome::Otherwise,
             },
             id: "hardening:consoles/login-prompts".to_owned(),
             level: Level::Two,
@@ -355,6 +357,7 @@ fn mode_runs(mode: &str, runs: &[&str]) -> Expectation {
                  systemctl daemon-reload"
             ),
             mends: format!("rm {drop_in} && systemctl daemon-reload"),
+            outcome: Outcome::Otherwise,
         },
         id: format!("hardening:consoles/{mode}"),
         level: Level::Three,

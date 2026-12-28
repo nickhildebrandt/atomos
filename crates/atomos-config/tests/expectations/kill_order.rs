@@ -20,7 +20,7 @@ fn the_kill_order_s_breaker_gives_back_the_weight_it_took() {
         .iter()
         .find(|claim| claim.id == "layers:killed_in_order")
         .expect("claimed");
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("{:?}", claim.breaker);
     };
     let at = tempfile::tempdir().expect("a directory");

@@ -53,6 +53,7 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                     "systemctl restart {loader} && systemctl reset-failed {unit} && systemctl \
                      restart {unit}"
                 ),
+                outcome: atomos_test_world::answer::Outcome::Otherwise,
             },
             id: format!("hardening:apparmor/enforced/{profile}"),
             level: Level::Two,
@@ -68,6 +69,7 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                      /etc/systemd/system/{unit} > {CONTROL}/{unit} && systemctl daemon-reload"
                 ),
                 mends: format!("rm {CONTROL}/{unit} && systemctl daemon-reload"),
+                outcome: atomos_test_world::answer::Outcome::Otherwise,
             },
             id: format!("hardening:apparmor/loaded_before/{unit}"),
             level: Level::Two,
@@ -151,6 +153,7 @@ fn parser_run_by_loaders_alone() -> Expectation {
                 &format!("Type=oneshot\nExecStart={PARSER} --version"),
             )]),
             mends: format!("rm -f {}", PARSING.file()),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
         id: PARSER_RUN_BY_LOADERS_ALONE.to_owned(),
         level: Level::Two,

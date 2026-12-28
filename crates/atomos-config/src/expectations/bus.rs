@@ -3,7 +3,7 @@
 //! The claims about the system bus every image has (Q-165): its daemon runs,
 //! and it answers -- asked over the bus itself, as every service on it asks.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Why};
 
 /// What every image claims about its bus.
 pub(super) fn derive() -> Vec<Expectation> {
@@ -27,6 +27,7 @@ pub(super) fn derive() -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: "systemctl kill --signal=SIGSTOP dbus.service".to_owned(),
                 mends: "systemctl kill --signal=SIGCONT dbus.service".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "bus:answers".to_owned(),
             level: Level::Three,

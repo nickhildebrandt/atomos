@@ -13,7 +13,9 @@
 //! network asks it, is its own address there -- the one it was written, or
 //! the lease it was handed, which only the machine itself knows.
 
-use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, dropped_on_the_way_out};
+use super::{
+    Breaker, Check, Expectation, Level, NameFrom, Origin, Outcome, dropped_on_the_way_out,
+};
 use crate::schema::Config;
 use crate::schema::networks::Served;
 
@@ -206,18 +208,21 @@ fn named(config: &Config) -> Vec<Expectation> {
 /// and the zone taken away again, which leaves the view as it was written.
 /// Nothing is read again: the resolver answers throughout, and the service
 /// that tells it the leases' names, which tells the server alone, leaves
-/// the view as the breaker made it.
+/// the view as the breaker made it. The claim meets another answer: the
+/// name is not there.
 fn answered_nowhere_in_the_view(on: &str, name: &str) -> Breaker {
     let (view, zone) = (super::quoted(on), super::quoted(&format!("{name}.")));
     Breaker::Commands {
         breaks: format!("unbound-control view_local_zone {view} {zone} always_nxdomain"),
         mends: format!("unbound-control view_local_zone_remove {view} {zone}"),
+        outcome: Outcome::Otherwise,
     }
 }
 
 /// Every name this machine asks on `on` dropped before it leaves: over
 /// UDP, as the C library asks, and over TCP only for an answer too long for
-/// it.
+/// it. The claim's command meets another answer: it ends, under its own
+/// patience, with no address.
 fn dropped_on_the_way(on: &str) -> Breaker {
     dropped_on_the_way_out(&format!("oifname '\"{on}\"' udp dport 53"))
 }

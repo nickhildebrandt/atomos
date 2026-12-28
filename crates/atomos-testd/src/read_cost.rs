@@ -460,7 +460,7 @@ impl Machine {
         let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
         let asked = self.as_the_person(account, &words);
         let argv: Vec<&str> = asked.iter().map(String::as_str).collect();
-        crate::answer::ran_once(&argv, PATIENCE)
+        crate::answer::ran_once(&argv, PATIENCE).map_err(String::from)
     }
 
     /// Whether the graphical session of `person`, of `account`, is up: its

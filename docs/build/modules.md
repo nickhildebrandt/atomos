@@ -297,10 +297,16 @@ lay a drop-in over a unit and take it away, set the value and set it back.
 A claim untrue while units are stopped says so with `Breaker::Stopped`: the
 daemon holds them stopped while the claim is asked, whatever would start
 them again, and starts them after (docs/boot/testd.md, "How each claim is
-broken"). A breaker whose breaking takes a cluster member's etcd voter --
-k3s stopped or started again -- is `Breaker::TakesAVoter`, around the
-commands or the units held stopped it would be otherwise, which the daemon
-breaks only while the other voters keep the quorum without it
+broken"). Each names the outcome the fault makes of the claim (`Outcome`:
+another answer, a refusal, no answer, a stopped unit), and a breaking run
+counts the claim only where it fails so. The outcome follows from what the
+fault does to what the claim's check can answer: a claim a command answers
+fails as another answer on any exit but 0, so its breaker plants that,
+until a module's check says why it fails as a type (roadmap M3.320). A
+breaker whose breaking takes a cluster member's etcd voter -- k3s stopped
+or started again -- is `Breaker::TakesAVoter`, around the commands or the
+units held stopped it would be otherwise, which the daemon breaks only
+while the other voters keep the quorum without it
 ([decision 0148](../decisions/0148-k3s-the-cluster-of-a-site.md)); the
 networks module's breakers for the network a member's cluster speaks on are
 made so by derivation, never by a list. Where nothing on a running machine

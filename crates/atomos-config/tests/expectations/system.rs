@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -300,7 +301,7 @@ fn every_image_claims_its_caches_were_made_in_the_build_and_none_remade_at_its_s
     ] {
         let claim = by_id(id);
         assert_eq!(claim.level, level, "{id}");
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
             panic!("{id}: {:?}", claim.breaker);
         };
         assert!(
@@ -386,7 +387,11 @@ fn the_running_system_is_claimed_to_name_itself_atomos_with_its_release() {
     {
         Some((
             Check::CommandOutputContains { needle, .. },
-            Breaker::Commands { breaks, mends },
+            Breaker::Commands {
+                breaks,
+                mends,
+                outcome: Outcome::Otherwise,
+            },
         )) => {
             assert!(
                 breaks.contains("/etc/os-release") && breaks.contains("ID=debian"),
@@ -455,7 +460,7 @@ fn an_ssh_login_is_claimed_to_be_greeted_by_the_machine_and_the_system() {
         }
     );
     assert_eq!(claim.level, Level::Three);
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("{claim:?}");
     };
     assert!(
@@ -529,7 +534,7 @@ fn the_greeting_is_claimed_to_name_the_version_os_release_states() {
         panic!("{argv:?}");
     };
     assert_eq!((shell.as_str(), flag.as_str()), ("sh", "-c"));
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("{claim:?}");
     };
     assert!(
@@ -873,6 +878,7 @@ fn every_image_asks_its_openssl_what_a_program_that_says_nothing_offers() {
         Breaker::Commands {
             breaks: "mount --bind /dev/null /etc/ssl/openssl.cnf".to_owned(),
             mends: "umount /etc/ssl/openssl.cnf".to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     let temporary = tempfile::Builder::new()

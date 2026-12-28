@@ -192,7 +192,10 @@ impl Placing {
         let answer = ask(claim);
         match (taken_away(claim, placed), answer) {
             (Ok(()), answer) => answer,
-            (Err(why), Answer::Failed(failed)) => Answer::Failed(and(failed, Err(why))),
+            // Its own failure first, failed as it failed.
+            (Err(why), answer) if answer.fails() => {
+                answer.reworded(|failed| and(failed.to_owned(), Err(why)))
+            }
             (Err(why), _) => Answer::Failed(why),
         }
     }
@@ -887,6 +890,22 @@ pub(crate) mod tests {
                 }
             }
         }
+        // A test that met no answer keeps it, the place said after it
+        // (M3.226).
+        let came = placing.about(&claim("tests:imported"), |_| {
+            std::fs::remove_file(&at).expect("the test's command took it");
+            std::fs::write(&at, b"the machine's").expect("written");
+            Answer::Silent("timed out".to_owned())
+        });
+        assert_eq!(
+            came,
+            Answer::Silent(
+                "timed out; and /srv/readings is another file now than the test placed, which \
+                 is left as it is"
+                    .to_owned()
+            )
+        );
+        std::fs::remove_file(&at).expect("tidied");
     }
 
     #[test]

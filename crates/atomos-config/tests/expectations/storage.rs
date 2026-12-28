@@ -6,6 +6,7 @@
 
 use atomos_config::expectations::{Breaker, Check, Expectation, PathKind, Stopped, derive};
 use atomos_config::schema::storage::RECORD;
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
@@ -117,7 +118,7 @@ fn every_pool_is_claimed_aligned_to_its_disks_physical_blocks() {
     ] {
         let claims = claims(&source);
         let aligned = claim(&claims, "storage:aligned/data");
-        let Breaker::Commands { breaks, mends } = &aligned.breaker else {
+        let Breaker::Commands { breaks, mends, .. } = &aligned.breaker else {
             panic!("a breaker of its own: {:?}", aligned.breaker);
         };
         for asked in [
@@ -282,7 +283,14 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
                     && why.contains("starts its watch while it is full"),
                 "{id}: {why}"
             ),
-            ("storage:scrubs/data" | "storage:trims/data", Breaker::Commands { breaks, .. }) => {
+            (
+                "storage:scrubs/data" | "storage:trims/data",
+                Breaker::Commands {
+                    breaks,
+                    outcome: Outcome::Otherwise,
+                    ..
+                },
+            ) => {
                 assert!(breaks.contains("ExecStart=/bin/false"), "{breaks}");
             }
             // A timer stopped, held stopped while it is asked, and started
@@ -295,7 +303,11 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
                     timer.starts_with("atomos-") && timer.ends_with("-data.timer"),
                     "{id}: {timer}"
                 );
-                assert_eq!(stopped, &Stopped::units([timer.as_str()]), "{id}");
+                assert_eq!(
+                    stopped,
+                    &Stopped::units([timer.as_str()], Outcome::Otherwise),
+                    "{id}"
+                );
             }
             (_, breaker) => panic!("{id}: {breaker:?}"),
         }
@@ -376,9 +388,8 @@ fn an_encrypted_pool_s_key_is_claimed_written_nowhere() {
         argv[2].ends_with("[ ! -e '/run/credentials/atomos-pool-key-safe.service' ]"),
         "{argv:?}"
     );
-    let Breaker::Commands { breaks, mends } = &key.breaker else {
-        panic!("{:?}", key.breaker);
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&key.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(breaks.contains("keylocation=file://"), "{breaks}");
     assert_eq!(mends, "zfs set keylocation=prompt 'safe/papers'");
     // A plain pool has no key, and no claim about one.
@@ -465,7 +476,8 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
     assert!(decides(&hostid.check, "hostid", group));
     assert!(!decides(&hostid.check, "hostid", "00000001"));
     assert!(
-        matches!(&hostid.breaker, Breaker::Commands { breaks, .. } if breaks.contains("/etc/hostid"))
+        matches!(&hostid.breaker, Breaker::Commands { breaks, outcome: Outcome::Otherwise, .. }
+            if breaks.contains("/etc/hostid"))
     );
     // The ARC's share as the cache took it, read from its own statistics:
     // the file cache's share, which the daemon works out as the ARC's unit
@@ -474,9 +486,8 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
     // mended by the one derived.
     let arc = claim(&pooled, "storage:arc");
     assert_eq!(arc.check, Check::ArcLimits { share: 50 });
-    let Breaker::Commands { breaks, mends } = &arc.breaker else {
-        panic!("broken by commands: {:?}", arc.breaker);
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&arc.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     let wanted = "$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * \
                   50 / 100 ))";
     assert_eq!(
@@ -518,6 +529,7 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
             mends: "systemctl show --property=MainPID --value zfs-zed.service > \
                     /run/zfs-zed/zed.pid"
                 .to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     // And zed confined, and running, as every daemon of a package's is.
@@ -590,6 +602,7 @@ fn block_cloning_off_is_claimed_once_by_a_copy_on_a_pool_that_can_clone() {
         Breaker::Commands {
             breaks: "echo 1 > /sys/module/zfs/parameters/zfs_bclone_enabled".to_owned(),
             mends: "echo 0 > /sys/module/zfs/parameters/zfs_bclone_enabled".to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     assert_eq!(off.origin.field, "pools.name");
@@ -653,6 +666,7 @@ fn direct_io_off_is_claimed_once_by_an_o_direct_write_the_pool_counts_as_none() 
         Breaker::Commands {
             breaks: "echo 1 > /sys/module/zfs/parameters/zfs_dio_enabled".to_owned(),
             mends: "echo 0 > /sys/module/zfs/parameters/zfs_dio_enabled".to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     assert_eq!(off.origin.field, "pools.name");
@@ -718,7 +732,7 @@ fn openzfs_s_manual_feature_sets_and_disk_scripts_are_claimed_once() {
     // On a file of memory, and the pool destroyed whatever happened.
     assert!(script.contains("trap 'zpool destroy -f"), "{script}");
     assert!(
-        matches!(&scripts.breaker, Breaker::Commands { breaks, mends }
+        matches!(&scripts.breaker, Breaker::Commands { breaks, mends, outcome: Outcome::Otherwise }
             if breaks.contains("mv /usr/libexec/zfs/zpool.d ")
                 && mends.ends_with(" /usr/libexec/zfs/zpool.d"))
     );
@@ -932,7 +946,7 @@ fn the_early_key_is_claimed_given_at_the_prompt_and_its_units_ended() {
         ),
         "{argv:?}"
     );
-    let Breaker::Commands { breaks, mends } = &prompted.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &prompted.breaker else {
         panic!("{:?}", prompted.breaker);
     };
     assert!(breaks.contains("keylocation=file://"), "{breaks}");
@@ -1071,7 +1085,7 @@ fn the_journal_the_device_vault_and_each_kept_place_are_claimed_to_keep_room_of_
             room.as_str(),
         ]
     );
-    let Breaker::Commands { breaks, mends } = &reserved.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &reserved.breaker else {
         panic!("{:?}", reserved.breaker);
     };
     assert_eq!(
@@ -1192,13 +1206,8 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
         let place = id.trim_start_matches("storage:owned");
         // Broken as a user of the moment that made it would have left it --
         // the first uid systemd hands one -- and mended by giving it back.
-        let Breaker::Commands {
-            breaks,
-            mends: mended,
-        } = &owned.breaker
-        else {
-            panic!("{id}: {:?}", owned.breaker);
-        };
+        let (breaks, mended, outcome) = crate::common::claims::commands(&owned.breaker);
+        assert_eq!(outcome, Outcome::Otherwise, "{id}");
         assert_eq!(breaks, &format!("chown 61184:61184 '{place}'"), "{id}");
         let (user_group, mode) = wanted.split_once(' ').expect("an owner and a mode");
         assert_eq!(
@@ -1456,7 +1465,7 @@ fn zfs_s_device_is_claimed_root_s_alone_and_broken_by_openzfs_s_rule_alone() {
         }
     }
     let device = claim(&pooled, "storage:zfs_device");
-    let Breaker::Commands { breaks, mends } = &device.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &device.breaker else {
         panic!("broken by commands: {:?}", device.breaker);
     };
     let replayed =

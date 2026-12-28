@@ -491,7 +491,7 @@ pub(crate) fn attacks_asked_again_measured(
             .iter()
             .find(|claim| claim.id == id)
             .unwrap_or_else(|| panic!("the machine claims {id}"));
-        let (Check::Attack { argv, .. }, Breaker::Commands { breaks, mends }) =
+        let (Check::Attack { argv, .. }, Breaker::Commands { breaks, mends, .. }) =
             (&claim.check, &claim.breaker)
         else {
             panic!("{id} is an attack broken by commands");

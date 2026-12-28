@@ -7,7 +7,7 @@
 
 #![cfg(test)]
 
-use super::super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
+use super::super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, Outcome, PathKind};
 use super::write;
 use crate::error::Error;
 use crate::recommended::on;
@@ -260,10 +260,12 @@ fn a_claim_about_a_wireguard_device_is_written_with_its_fields() {
             breaker: Breaker::WireguardPeerRemoved {
                 device: "vpn".to_owned(),
                 key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned(),
+                outcome: Outcome::Silent,
             },
             ..claim(Check::ArcLimits { share: 50 })
         }]),
-        "area:facet\twireguard-peer-removed\tvpn\tAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+        "area:facet\twireguard-peer-removed\tvpn\tAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\t\
+         silent\n"
     );
 }
 
@@ -1258,32 +1260,33 @@ fn units_stopped_are_a_line_of_their_names_and_their_scripts_alone_or_with_what_
     };
     assert_eq!(
         super::breakers(&[
-            stopped(crate::expectations::Stopped::units([
-                "a.service",
-                "b.socket"
-            ])),
+            stopped(crate::expectations::Stopped::units(
+                ["a.service", "b.socket"],
+                Outcome::Stopped
+            )),
             stopped(
-                crate::expectations::Stopped::units(["agent.service"])
+                crate::expectations::Stopped::units(["agent.service"], Outcome::Otherwise)
                     .alone()
                     .then("rm -f /run/x")
                     .mended_first_by("systemctl start\tssh.service"),
             ),
             stopped(
-                crate::expectations::Stopped::units(["home.mount"])
+                crate::expectations::Stopped::units(["home.mount"], Outcome::Silent)
                     .stopped_by("umount --lazy /home"),
             ),
             // The rest of a breaker after the script that stops the
             // units, once it worked.
             stopped(
-                crate::expectations::Stopped::units(["srv.mount"])
+                crate::expectations::Stopped::units(["srv.mount"], Outcome::Refused)
                     .stopped_by("umount --lazy /srv")
                     .then("touch /run/x"),
             ),
         ]),
-        "area:facet\tstopped\ta.service b.socket\t\t\n\
-         area:facet\tstopped-alone\tagent.service\trm -f /run/x\tsystemctl start\\tssh.service\n\
-         area:facet\tstopped-by-script\thome.mount\tumount --lazy /home\t\n\
-         area:facet\tstopped-by-script\tsrv.mount\tumount --lazy /srv && touch /run/x\t\n"
+        "area:facet\tstopped\ta.service b.socket\t\t\tstopped\n\
+         area:facet\tstopped-alone\tagent.service\trm -f /run/x\tsystemctl start\\tssh.service\t\
+         otherwise\n\
+         area:facet\tstopped-by-script\thome.mount\tumount --lazy /home\t\tsilent\n\
+         area:facet\tstopped-by-script\tsrv.mount\tumount --lazy /srv && touch /run/x\t\trefused\n"
     );
 }
 
@@ -1325,18 +1328,19 @@ fn a_refusing_breaker_is_its_scripts_and_the_refusal_it_provokes() {
         breaker: Breaker::Refusing {
             breaks: "deny".to_owned(),
             mends: "allow".to_owned(),
+            outcome: Outcome::Otherwise,
             provoked: Provoked::of("/usr/sbin/unbound", "open", name),
         },
         ..claim(Check::NothingDenied)
     };
     assert_eq!(
         super::breakers(&[refusing("/etc/unbound/unbound.conf")]),
-        "area:facet\trefusing\tdeny\tallow\t/usr/sbin/unbound\topen\t\
+        "area:facet\trefusing\tdeny\tallow\totherwise\t/usr/sbin/unbound\topen\t\
          /etc/unbound/unbound.conf\n"
     );
     assert_eq!(
         super::breakers(&[refusing("-")]),
-        "area:facet\trefusing\tdeny\tallow\t/usr/sbin/unbound\topen\t-\n"
+        "area:facet\trefusing\tdeny\tallow\totherwise\t/usr/sbin/unbound\topen\t-\n"
     );
     assert!(write(&[claim(Check::NothingDenied)]).ends_with("\tnothing-denied\n"));
 }
@@ -1352,9 +1356,11 @@ fn the_devices_translated_claim_is_its_kind_alone() {
 fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
     // Requirement: decision 0148, amended 2026-12-26 -- what an attack
     // takes is its first field, and a breaker that takes the voter says so
-    // after its scripts. Technique: equivalence partitioning over what is
-    // taken (the workload alone, the voter) and over the breakers that
-    // take it and that do not. Oracle: docs/boot/testd.md's table and its
+    // after its scripts and its outcome; M3.226 -- every breaker says
+    // the outcome its fault makes of its claim after its scripts.
+    // Technique: equivalence partitioning over what is taken (the workload
+    // alone, the voter), over the breakers that take it and that do not,
+    // and over each outcome. Oracle: docs/boot/testd.md's table and its
     // breakers file.
     use atomos_test_world::answer::Takes;
     for (takes, word) in [(Takes::Workload, "workload"), (Takes::Voter, "voter")] {
@@ -1383,21 +1389,30 @@ fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
             crate::expectations::Guarded::Commands {
                 breaks: breaks.clone(),
                 mends: mends.clone(),
+                outcome: Outcome::Otherwise,
             }
         ))
-        .ends_with("\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\tvoter\n")
+        .ends_with(
+            "\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\totherwise\tvoter\n"
+        )
     );
     assert!(
-        breaking(Breaker::Commands { breaks, mends })
-            .ends_with("\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\n")
+        breaking(Breaker::Commands {
+            breaks,
+            mends,
+            outcome: Outcome::Refused,
+        })
+        .ends_with(
+            "\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\trefused\n"
+        )
     );
     // Units held stopped take the voter as commands do: the same word
     // after the line.
     assert!(
         breaking(Breaker::TakesAVoter(crate::expectations::Guarded::Stopped(
-            crate::expectations::Stopped::units(["k3s.service"])
+            crate::expectations::Stopped::units(["k3s.service"], Outcome::Otherwise)
         )))
-        .ends_with("\tstopped\tk3s.service\t\t\tvoter\n")
+        .ends_with("\tstopped\tk3s.service\t\t\totherwise\tvoter\n")
     );
 }
 

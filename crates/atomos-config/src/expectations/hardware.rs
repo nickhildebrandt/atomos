@@ -19,7 +19,7 @@
 
 use atomos_yaml::Spanned;
 
-use super::{Breaker, Check, Expectation, Level, Origin, PathKind, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, PathKind, Why};
 use crate::schema::hardware::{Hardware, SUPPLICANT_BUS_NAME};
 
 /// What a category cannot work without, and would therefore be a lie
@@ -141,6 +141,7 @@ pub(super) fn derive(
                 breaker: Breaker::Commands {
                     breaks: format!("iw reg set {}", crate::country::WORLD),
                     mends: format!("iw reg set {country}"),
+                    outcome: Outcome::Otherwise,
                 },
                 id: "hardware:wifi/country".to_owned(),
                 level: Level::Three,
@@ -194,6 +195,7 @@ fn supplicant_callers(origin: Origin) -> Expectation {
                  {BROKEN_POLICY} && {reloaded}"
             ),
             mends: format!("rm {BROKEN_POLICY} && {reloaded}"),
+            outcome: Outcome::Otherwise,
         },
         id: "hardware:wifi/supplicant_callers".to_owned(),
         level: Level::Three,
