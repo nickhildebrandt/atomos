@@ -330,7 +330,7 @@ fn record(text: &str) -> Option<Record> {
     let count = digits(count)
         .and_then(|count| u32::try_from(count).ok())
         .filter(|count| *count > 0)?;
-    let subject = Subject::from_str(subject).ok()?;
+    let subject = Subject::read(subject).ok()?;
     let resource = Resource::from_str(resource).ok()?;
     let answer = Answer::ALL
         .into_iter()
@@ -355,7 +355,6 @@ fn digits(text: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr as _;
 
     use super::{Error, History, KEYS, LINE, MINUTE, PER_KEY, RECORDS, Record, WINDOW};
     use crate::resource::{Access, Resource};
@@ -365,7 +364,7 @@ mod tests {
     fn record(at: u64, subject: &str, resource: Resource, access: Access) -> Record {
         Record::new(
             at,
-            Key::new(Subject::from_str(subject).unwrap(), resource, None).unwrap(),
+            Key::new(Subject::read(subject).unwrap(), resource, None).unwrap(),
             access,
         )
     }
@@ -535,7 +534,7 @@ mod tests {
         };
         let fleeting = Subject::app(&scope).unwrap();
         assert!(!fleeting.remembered());
-        assert_eq!(fleeting.as_named(), Subject::from_str("app:a.b").unwrap());
+        assert_eq!(fleeting.as_named(), Subject::read("app:a.b").unwrap());
         let mut history = History::new();
         history.push(camera(600, "app:a.b"), 700);
         history.push(
@@ -671,7 +670,7 @@ mod tests {
     #[test]
     fn an_app_s_records_are_forgotten_whole() {
         let mut history = History::read(TEXT.as_bytes()).unwrap();
-        let maps = Subject::from_str("app:org.gnome.Maps").unwrap();
+        let maps = Subject::read("app:org.gnome.Maps").unwrap();
         assert_eq!(history.forget(&maps), 1);
         assert_eq!(history.forget(&maps), 0);
         assert_eq!(history.records().len(), 2);

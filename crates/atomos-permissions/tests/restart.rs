@@ -7,6 +7,8 @@
 //! them -- and every decision the same after, but "only this time", which
 //! a restart ends.
 
+mod common;
+
 use atomos_permissions::containment::Containment;
 use atomos_permissions::decision::{
     Granter, Narrowed, Narrowing, Outcome, Refusal, Reply, Tables, decide, narrowed, replied,
@@ -16,6 +18,19 @@ use atomos_permissions::once::Once;
 use atomos_permissions::resource::{Access, Resource};
 use atomos_permissions::subject::Subject;
 use atomos_permissions::table::{Coarsenable, Key, Machine, Origin, Table};
+
+/// The app `id`, told by its own unit as the image installs it.
+fn app(id: &str) -> Subject {
+    Subject::app(&common::the_image_s(&format!("app-{id}.service"), "user")).expect("an app")
+}
+
+/// The image's service `name`, told by its system unit.
+fn service(name: &str) -> Subject {
+    let installed = common::the_image_s(name, "system")
+        .installed()
+        .expect("as the image installed it");
+    Subject::service(&installed).expect("a service")
+}
 
 /// What the build writes into the image of a machine with persons: what the
 /// project grants the image's services that is no person's privacy.
@@ -32,17 +47,23 @@ const USED: u64 = 1_766_400_030;
 
 /// The keys the first run is asked for, in the order it is asked.
 fn asked() -> [Key; 5] {
-    let subject = |text: &str| text.parse::<Subject>().expect("a subject");
-    let app = |id: &str| subject(&format!("app:{id}"));
+    let unit = |name: &str| Subject::unit(name, false).expect("a unit");
+    let terminal = |tab: &str| {
+        Subject::terminal(&format!(
+            "{}{tab}.service",
+            atomos_peer::unit::TERMINAL_PREFIX
+        ))
+        .expect("a terminal")
+    };
     let key = |subject, resource, object: Option<&str>| {
         Key::new(subject, resource, object.map(str::to_owned)).expect("a key")
     };
     [
         key(app("org.gnome.Maps"), Resource::Location, None),
         key(app("org.gnome.Snapshot"), Resource::Camera, None),
-        key(subject("unit:recorder.service"), Resource::Microphone, None),
+        key(unit("recorder.service"), Resource::Microphone, None),
         key(
-            subject("terminal:0123456789abcdef0123456789abcdef"),
+            terminal("0123456789abcdef0123456789abcdef"),
             Resource::Microphone,
             None,
         ),
@@ -56,18 +77,24 @@ fn asked() -> [Key; 5] {
 
 /// The image's alarm service's key, which the project grants.
 fn alarms() -> Key {
-    let service = "service:atomos-alarms.service".parse().expect("a service");
-    Key::new(service, Resource::Notifications, None).expect("a key")
+    Key::new(
+        service("atomos-alarms.service"),
+        Resource::Notifications,
+        None,
+    )
+    .expect("a key")
 }
 
 /// The image's forecast service's location, which on a machine with
 /// persons no project grants (the owner, 2026-12-22, ~22:29) and nobody is
 /// asked for.
 fn forecasts() -> Key {
-    let service = "service:atomos-forecasts.service"
-        .parse()
-        .expect("a service");
-    Key::new(service, Resource::Location, None).expect("a key")
+    Key::new(
+        service("atomos-forecasts.service"),
+        Resource::Location,
+        None,
+    )
+    .expect("a key")
 }
 
 /// `key`'s verdict for instance 1 asking for all of it.

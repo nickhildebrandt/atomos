@@ -302,3 +302,88 @@ judgment; they wrote it twelve ways.
   `ProtectProc=invisible` sees no person's process); `Judged.pid` made
   optional for the user's rules (every placement's caller would carry an
   option that is never empty).
+
+## Amended 2026-12-27: the gap judged again, once the judgment is one call
+
+Block 02-oneinstalled made "as the image installed it" one judgement,
+`atomos_systemd_client::unit::Unit::installed`, over the manager's own
+description of a unit, giving one type, `Installed`, which only it makes:
+the Console and its host service and the permission model's remembered
+app and service (decision 0274, point 3) take it. The compositor's
+privileged callers keep their own check of decision 0219, point 3, whose
+path through a person's manager block 00-sessionaccounts deletes (the
+coordinator's ruling on simpler-r20-3, 2026-12-30). An `Installed` says
+which manager's unit it is (`Installed::manager`): the image's units lie
+in `/usr/lib/systemd/system`
+for the system's manager and in `/usr/lib/systemd/user` for a user's, and
+neither manager reads the other's, so the file's directory says it, and a
+file elsewhere in `/usr`, or a drop-in outside its manager's directory,
+is no unit the image installed. Each grant holds it to its manager: a
+service of the image is a system unit, an app and the Console a person's
+own manager's.
+
+atomos-peer, which cannot prove the unit, grants nothing (the
+coordinator's rulings of 2026-12-27, after S1): its `Placement::claim` --
+`Placement::granted` before -- reads the unit's name as the app's own
+unit's, as before, and yields a `Claim` that proves nothing by itself --
+its former `Installed`; a scope, an instance or a launcher's unit bearing
+the app's name makes none. atomos-systemd-client turns a claim into the
+proof a grant takes, `InstalledApp`, where the manager's description of
+the claimed unit is of that unit, passes the judgement and is a person's
+own manager's (`Unit::granted`), else it says why (`NotGranted`);
+`InstalledApp` has no public constructor and no field a caller could fill,
+and records, as `Installed` does, that the judgement ran on the
+description its caller handed in -- a `Unit`'s fields are public, so the
+proof is as good as the manager asked. Its first caller is the Console's
+host service, which starts a shell only for the Console's `InstalledApp`.
+An instance of an app's unit (`app-<AppID>@<uid>.service`) is no app's own
+unit on either side -- no claim, and an app subject told by it is never
+remembered -- until 12-appunits widens both together with its user's
+check; one table of cases is asked of both. Point 3 stands, by the
+coordinator's ruling of the same day: the edge runs from
+atomos-systemd-client to atomos-peer, and atomos-peer links nothing of a
+manager's. Bluetooth's pairing, the claim's one other user on this
+block's base, which took the claim alone, left with Bluetooth before this
+block was laid (bluetoothout, decision 0406): no grant takes a claim
+alone. `Placement`'s fields stay public until the row that gives atomos-bus
+its own constructor (M22.700). Whether the
+Consequences' gap -- a system service judges a person's unit by its group
+alone -- still has its reason, now that the judgment costs one call
+(`GetAll` of the unit's object):
+
+- **Its cost no longer holds.** One question to the person's manager on
+  the person's bus, the description read by the one reader
+  (`atomos_systemd_client::unit::described`) and judged by a function
+  that asks nothing: the Console's host service makes it for every
+  shell it starts.
+- **Its trust still holds.** The person's manager is the person's own
+  process and describes a unit as its files were last loaded. A process
+  of the person's that runs unconfined may write a unit file, start it,
+  delete the file and reload the manager, which then describes the
+  image's file for the process started from the person's -- as it may
+  move itself into the unit's group while the unit runs (this record's
+  hurdle). The description holds against an app, whose confinement writes
+  no unit file or drop-in of the person's, reloads no manager and moves
+  no process; it adds no boundary against the person's own processes,
+  and the process's own file (`/proc/<pid>/exe`) would add none either: a
+  unit of the person's may start the image's program under a drop-in's
+  environment. The description decides, and a person's unit is still
+  granted by consent alone (R22.35 as annotated, decision 0274).
+- **The gap closes by the move, not by a second question.** The system
+  services that judge a person's unit by its group (the wake broker, the
+  location service, the Secret Service) are not made to ask the person's
+  manager: D-20261223-0802 and -0822 move every program of a person into
+  units of the system's own manager (01-sessionunits, 12-appunits), whose
+  description is root's word and whose units the same judgement holds
+  whole, as M22.2 asks; work that serves only the per-person manager is
+  not started (D-20261224-0210). Until those blocks land, the gap stands
+  as this record's Consequences say, with this reason alone.
+- **When it is asked.** At each call it judges, after the bus has named
+  the caller's process by a pidfd and before the call runs; never kept;
+  the process judged again by its pidfd after the answer, as far as the
+  caller goes: the Console's host service, that it is still there. The
+  unit's
+  invocation (`InvocationID`, also `GetUnitByPIDFD`'s third answer) binds
+  nothing more: systemd names a process by the group it is in, so a
+  process left over from an earlier start of the unit's name, or moved
+  into its group, is named with the invocation that runs now.

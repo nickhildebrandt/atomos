@@ -2273,6 +2273,7 @@ dependencies = [
  "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-version",
  "thiserror",
 ]
@@ -3245,6 +3246,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-dbus",
  "atomos-namespace",
+ "atomos-peer",
  "hex",
  "thiserror",
 ]

@@ -10,6 +10,8 @@
 //! 0274 as amended 2026-12-28 and the owner's words of 2026-12-22,
 //! ~22:29), never from the code.
 
+mod common;
+
 use std::collections::BTreeSet;
 
 use atomos_permissions::containment::Containment;
@@ -212,7 +214,7 @@ fn read(rule: &[usize]) -> Read {
 /// The subject of `rule`'s kind, as the service tells it.
 fn subject(rule: &[usize]) -> Subject {
     let made = match rule[2] {
-        0 => Subject::new(Kind::App, "org.example.Maps"),
+        0 => Subject::app(&common::the_image_s("app-org.example.Maps.service", "user")),
         1 => Subject::app(&Unit {
             id: "app-org.example.Maps-1.scope".to_owned(),
             load_state: LoadState::Loaded,
@@ -222,11 +224,18 @@ fn subject(rule: &[usize]) -> Subject {
             fragment: String::new(),
             drop_ins: Vec::new(),
         }),
-        2 => Subject::new(Kind::Service, "atomos-alarms.service"),
+        2 => Subject::service(
+            &common::the_image_s("atomos-alarms.service", "system")
+                .installed()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        ),
         3 => Subject::unit("backup.service", false),
         4 => Subject::unit("run-u42.service", true),
-        5 => Subject::new(Kind::Session, "c4"),
-        _ => Subject::new(Kind::Terminal, "0123456789abcdef0123456789abcdef"),
+        5 => Subject::session("c4"),
+        _ => Subject::terminal(&format!(
+            "{}0123456789abcdef0123456789abcdef.service",
+            atomos_peer::unit::TERMINAL_PREFIX
+        )),
     };
     made.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
@@ -278,8 +287,7 @@ fn verdict(rule: &[usize]) -> Decided<Why> {
     let mut containment = Containment::new();
     // Withdrawn from the subject as its kind and name say it: what told
     // the asking instance does not matter.
-    let named = Subject::new(subject.kind(), subject.name())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let named = subject.as_named();
     match read.withdrawn {
         Withdrawn::Nothing => {}
         Withdrawn::Asked => {

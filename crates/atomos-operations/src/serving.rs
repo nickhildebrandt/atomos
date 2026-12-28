@@ -19,8 +19,10 @@ use atomos_event_loop::{EventLoop, Generic, PingSource, PostAction, Readiness, S
 use atomos_journal::message::operations::OPERATIONS_STOPPING;
 use atomos_journal::{Journal, Priority};
 use atomos_peer::Refusal;
-use atomos_peer::unit::{self, Placement};
+use atomos_peer::unit::{self, Claim, Placement};
 use atomos_syscall_process::process::Signal;
+use atomos_systemd_client::unit::{InstalledApp, NotGranted, described};
+use atomos_systemd_client::{manager, service as unit_service};
 
 use crate::interface::{NAME, PATH};
 use crate::running::{Runner, TICK};
@@ -109,6 +111,25 @@ enum Unjudged {
         /// The app's identifier.
         app: String,
     },
+    /// The caller claims an app's own unit by its name, and the person's
+    /// service manager does not prove the claim: the unit is not as the
+    /// image installed it, the manager runs it elsewhere than the caller's
+    /// group, or could not be asked.
+    #[error("{sender} claims an app's unit the service manager does not prove")]
+    Unproven {
+        /// The caller's name on the bus.
+        sender: String,
+        /// Why the claim is not proven.
+        #[source]
+        source: Unproven,
+    },
+    /// The caller's process ended while it was judged: what holds its
+    /// connection now was never placed.
+    #[error("{sender} ended while it was judged")]
+    Ended {
+        /// The caller's name on the bus.
+        sender: String,
+    },
     /// The caller runs neither in a session's scope, nor as a terminal's
     /// shell, nor as an app.
     #[error("{sender} runs in {group}, which is neither a session, a terminal's shell nor an app")]
@@ -118,6 +139,26 @@ enum Unjudged {
         /// Its control group.
         group: String,
     },
+}
+
+/// Why the person's service manager does not prove an app's claim to its
+/// own unit ([`proven`]).
+#[derive(Debug, thiserror::Error)]
+enum Unproven {
+    /// The manager refused a question, or could not be asked.
+    #[error("the service manager could not be asked")]
+    Manager(#[from] atomos_systemd_client::Error),
+    /// The manager has no unit loaded of the name the caller's group has.
+    #[error("the service manager has no unit {0:?} loaded")]
+    Unloaded(String),
+    /// The manager runs the unit the caller's group is named as in another
+    /// group: the caller made a group of that name elsewhere in the
+    /// person's tree.
+    #[error("the service manager runs {0} elsewhere than the caller's group")]
+    Elsewhere(String),
+    /// The manager's description of the unit refuses the claim.
+    #[error(transparent)]
+    NotGranted(#[from] NotGranted),
 }
 
 /// Where a caller runs, as its control group says.
@@ -227,7 +268,8 @@ fn handled<R: Runner>(
 
 /// Who the sender of `call` is, as the kernel says: a process of user
 /// `uid` -- its files under `processes` -- that is an app, in its own
-/// unit as the image installs it ([`Placement::granted`]), or the
+/// unit as the image installed it, as the person's service manager
+/// describes that unit ([`proven`]), or the
 /// person's own: in a session's scope, as a login's processes
 /// are, or a shell a terminal started ([`unit::is_terminal`]). Every
 /// other place is refused, as is another user's process (fail closed): a
@@ -270,18 +312,67 @@ fn judged(
         Ok(placement) => placement,
         Err(group) => return Err(Unjudged::Elsewhere { sender, group }),
     };
-    match placement.granted() {
-        Ok(Some(installed)) => Ok(Caller::App(installed.app().to_string())),
+    let claim = match placement.claim() {
+        Ok(Some(claim)) => claim,
         Ok(None) => {
             let mut group = placement.slices.clone();
             group.push(placement.unit.clone());
-            Err(Unjudged::Elsewhere {
+            return Err(Unjudged::Elsewhere {
                 sender,
                 group: group.join("/"),
-            })
+            });
         }
-        Err(source) => Err(Unjudged::NoApp { sender, source }),
+        Err(source) => return Err(Unjudged::NoApp { sender, source }),
+    };
+    let installed = match proven(bus, uid, &placement, &claim) {
+        Ok(installed) => installed,
+        Err(source) => return Err(Unjudged::Unproven { sender, source }),
+    };
+    // R22.35: the process placed is still there after the judgement.
+    if atomos_syscall::process::pidfd_ended(&credentials.process) != Ok(false) {
+        return Err(Unjudged::Ended { sender });
     }
+    Ok(Caller::App(installed.app().to_string()))
+}
+
+/// The app `claim` names, proven by the person's service manager on `bus`
+/// (decision 0216 as amended 2026-12-27; decision 0274): the manager has
+/// the unit `placement` names loaded, runs it in the very group the
+/// caller's process is in -- never a group of the unit's name the caller
+/// made elsewhere in user `uid`'s tree -- and describes it as the image
+/// installed it for a person's own manager (`Unit::granted`), so that no
+/// app is served by its unit's name alone.
+fn proven(
+    bus: &mut Connection,
+    uid: u32,
+    placement: &Placement,
+    claim: &Claim,
+) -> Result<InstalledApp, Unproven> {
+    let object = match manager::unit(&placement.unit).and_then(|call| call.on(bus, CALL)) {
+        Ok(object) => object,
+        Err(atomos_systemd_client::Error::NoSuchUnit { .. }) => {
+            return Err(Unproven::Unloaded(placement.unit.clone()));
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let group = unit_service::CONTROL_GROUP.of(&object)?.on(bus, CALL)?;
+    if group != in_the_manager(uid, placement) {
+        return Err(Unproven::Elsewhere(placement.unit.clone()));
+    }
+    let unit = described(&object)?.on(bus, CALL)?;
+    Ok(unit.granted(claim)?)
+}
+
+/// The group of user `uid`'s manager that `placement` names: the manager's
+/// own, then the slices, then the unit -- as systemd names a unit's group
+/// from the hierarchy's root (`ControlGroup`).
+fn in_the_manager(uid: u32, placement: &Placement) -> String {
+    let mut path = format!("/user.slice/user-{uid}.slice/user@{uid}.service");
+    for component in placement.slices.iter().chain([&placement.unit]) {
+        path.push('/');
+        path.push_str(component);
+    }
+    path
 }
 
 /// `caller` where the service serves it, as `serves` says of an app: the

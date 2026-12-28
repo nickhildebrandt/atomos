@@ -46,8 +46,11 @@
 //!   terminal's name or join its group, which is nothing while every such
 //!   process is unconfined (roadmap M22.3, its part 3, denies it a confined
 //!   app);
-//! - an app in its own unit, told by that unit's name
-//!   (`atomos_peer::unit::Placement::granted`), whose program needs the
+//! - an app in its own unit, claimed by that unit's name
+//!   (`atomos_peer::unit::Placement::claim`) and proven by the person's
+//!   service manager, which runs the caller's process in that unit and
+//!   describes it as the image installed it
+//!   (`atomos_systemd_client::unit::Unit::granted`), whose program needs the
 //!   service in atomos's one table of its programs
 //!   (`service::asks_the_service`). An app started from Files runs in its
 //!   own unit, which the bus starts it in, never in Files' (decision

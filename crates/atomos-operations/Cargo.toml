@@ -63,10 +63,15 @@ atomos-peer = { workspace = true }
 # of its programs says.
 atomos-programs = { workspace = true }
 # syncfs, copy_file_range, renameat2 and the token's random bytes
-# (decision 0125).
+# (decision 0125); whether a caller's process ended while it was judged.
 atomos-syscall = { workspace = true }
 # The stop signals, and the error number of a call (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The person's service manager, asked through the one client of systemd's
+# manager: an app's claim to its own unit proven by the manager's
+# description of that unit, the one judgement of a unit as the image
+# installed it (decision 0216 as amended 2026-12-27; decision 0274).
+atomos-systemd-client = { workspace = true }
 # The version --version says (decision 0068).
 atomos-version = { workspace = true }
 thiserror = { workspace = true }

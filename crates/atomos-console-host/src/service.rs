@@ -355,7 +355,7 @@ fn open(
     journal.say(
         Priority::Info,
         &CONSOLE_HOST_SHELL_STARTED,
-        format_args!("started {unit} for {}", caller.unit.id),
+        format_args!("started {unit} for {}", caller.console.unit().id()),
     );
     Ok((
         vec![Value::UnixFd(0), unit.into()],
