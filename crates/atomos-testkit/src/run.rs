@@ -756,10 +756,10 @@ pub fn ended_with_its_group(server: &mut Child) {
     let _ = server.wait();
 }
 
-/// The children of the process `id` as the kernel lists them, those of
-/// each of its threads (`/proc/<pid>/task/<tid>/children`, which Debian's
-/// kernels list); none where it lists none.
-fn children(id: u32) -> Vec<Pid> {
+/// The children of the process `id`, each of its threads' as the kernel lists
+/// them (`/proc/<pid>/task/<tid>/children`): what a test's program or unit started.
+#[must_use]
+pub fn children(id: u32) -> Vec<Pid> {
     let tasks = std::fs::read_dir(format!("/proc/{id}/task"))
         .into_iter()
         .flatten();
