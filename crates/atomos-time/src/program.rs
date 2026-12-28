@@ -12,7 +12,9 @@
 //! - `steer`: the steerer, on the socket systemd hands it;
 //! - `retain-journal DAYS steered|unsettable [-]DIRECTORY...`: the
 //!   journal kept for its days by the clock as the time service set it
-//!   (decision 0295).
+//!   (decision 0295);
+//! - `trusted`: the time trusted, for what destroys by the clock -- the
+//!   backup's thinning -- or why none is ([`crate::trust`]).
 //!
 //! `synchronise` is [`crate::synchronise`]'s.
 
@@ -30,16 +32,16 @@ use atomos_journal::message::time::{
     CLOCK_STATE_UNREADABLE, CLOCK_STEP_REFUSED, CLOCK_SYNCHRONISED, JOURNAL_FILE_NOT_REMOVED,
     JOURNAL_FILE_REMOVED, JOURNAL_FILES_HELD, JOURNAL_RETENTION_DEFERRED, JOURNAL_UNREAD,
     MACHINE_ID_UNREADABLE, RUNNING_BOOT_CLOCK_SET, RUNNING_BOOT_UNDATED, STEERER_ACCOUNT_UNREAD,
-    STEERING_PEER_REFUSED, STEERING_REQUEST_FAILED, TIME_CONFIGURATION_CHECKED,
-    TIME_CONFIGURATION_UNREADABLE, TIME_SERVICE_ENDED, TIME_SERVICE_NOT_STARTED,
+    STEERING_PEER_REFUSED, STEERING_REQUEST_FAILED, TIME_CLOCK_JUMPED, TIME_CONFIGURATION_CHECKED,
+    TIME_CONFIGURATION_UNREADABLE, TIME_NOT_TRUSTED, TIME_SERVICE_ENDED, TIME_SERVICE_NOT_STARTED,
     TIME_STATUS_UNREADABLE,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
 use atomos_syscall_process::Errno;
-use atomos_time_record::Status;
 use atomos_time_record::waiting::{self, Waited};
+use atomos_time_record::{BootMoment, Status};
 
 use crate::configuration::{self, Configuration};
 use crate::lookup;
@@ -47,6 +49,7 @@ use crate::record::Record;
 use crate::retention;
 use crate::saved;
 use crate::steering::{self, Bounds, Kernel, Leap, Refusal, Reply, Request, Steerer};
+use crate::trust::{self, Trusted};
 
 /// Why a file the program reads is not what it reads.
 #[derive(Debug, thiserror::Error)]
@@ -291,6 +294,99 @@ pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Journal)
             ExitCode::FAILURE
         }
     }
+}
+
+/// The role that answers whether anything may be destroyed by the clock,
+/// and by what time.
+pub const TRUSTED: &str = "trusted";
+
+/// [`TRUSTED`]'s exit status where no time is trusted: nothing is to be
+/// destroyed by the clock, and nothing dated by it.
+pub const UNTRUSTED: u8 = 5;
+
+/// [`TRUSTED`]'s exit status where the time is trusted but the clock
+/// jumped ahead in this boot ([`crate::trust`]): nothing is to be destroyed
+/// by the clock until the next boot, and what is dated may take the time.
+pub const JUMPED: u8 = 6;
+
+/// What [`TRUSTED`] says where no time is trusted, before why.
+pub const NO_TRUSTED_TIME: &str = "no time is trusted";
+
+/// What [`TRUSTED`] says where the clock jumped.
+pub const CLOCK_JUMPED: &str = "the clock jumped ahead in this boot";
+
+/// What [`TRUSTED`] says nothing is, where it answers no trusted time.
+const DESTROYS_NOTHING: &str = "nothing is destroyed by the clock";
+
+/// `atomos-time trusted`: the time trusted -- the clock read `reading`,
+/// judged by the status record ([`trust::judged`]) -- in whole seconds
+/// since 1970 on `out`, and the exit status success; where the clock jumped
+/// ahead in this boot, the time all the same and [`JUMPED`], said on
+/// `journal` as a warning; and where no time is trusted -- the clocks or
+/// the record unread, the record's clock keeping no time, or none trusted
+/// in this boot -- nothing on `out` and [`UNTRUSTED`], said as a warning
+/// with why.
+pub fn trusted(
+    context: &Context,
+    reading: Result<BootMoment, Errno>,
+    out: &mut dyn Write,
+    journal: &mut dyn Journal,
+) -> ExitCode {
+    let untrusted = |journal: &mut dyn Journal, why: &dyn std::fmt::Display| {
+        journal.say(
+            Priority::Warning,
+            &TIME_NOT_TRUSTED,
+            format_args!("{NO_TRUSTED_TIME}, as {why}: {DESTROYS_NOTHING}"),
+        );
+        ExitCode::from(UNTRUSTED)
+    };
+    let reading = match reading {
+        Ok(reading) => reading,
+        Err(error) => {
+            return untrusted(
+                journal,
+                &format_args!("the clocks could not be read: {}", said(&error)),
+            );
+        }
+    };
+    let path = &context.status;
+    let record = std::fs::read_to_string(path)
+        .map_err(|source| Error::Unread {
+            path: path.clone(),
+            source,
+        })
+        .and_then(|text| {
+            Status::read(&text).map_err(|source| Error::Status {
+                path: path.clone(),
+                source,
+            })
+        });
+    let record = match record {
+        Ok(record) => record,
+        Err(error) => return untrusted(journal, &said(&error)),
+    };
+    let (now, status) = match trust::judged(&record, reading) {
+        Trusted::Now(now) => (now, ExitCode::SUCCESS),
+        Trusted::Jumped { now, ahead } => {
+            let by = ahead.map_or_else(String::new, |ahead| {
+                format!(
+                    ", {} s past the time since its last trusted moment",
+                    ahead.div_euclid(1_000_000_000)
+                )
+            });
+            journal.say(
+                Priority::Warning,
+                &TIME_CLOCK_JUMPED,
+                format_args!("{CLOCK_JUMPED}{by}: {DESTROYS_NOTHING} until the next boot"),
+            );
+            (now, ExitCode::from(JUMPED))
+        }
+        Trusted::Untrusted(why) => return untrusted(journal, &why),
+    };
+    if writeln!(out, "{}", now.div_euclid(1_000_000_000)).is_err() {
+        return untrusted(journal, &"its time could not be told");
+    }
+    status
 }
 
 /// The exit status of an `atomos-time wait` whose time ran out with the
