@@ -57,10 +57,12 @@ mod sayable;
 // A package's services of a person's, confined by a drop-in.
 mod user_daemon;
 
+use atomos_composition::ResourceKind;
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, MANAGER_BY_BUS, STOP_ANSWERED};
 use atomos_config::expectations::GENERATORS;
 use atomos_config::layers::Layer;
 use atomos_config::schema::vault::{GIVE, KEEP, KEPT, KEPT_UNIT, OPENED_UNIT, PROGRAM};
+use atomos_modulekit::declare::Base;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
@@ -1793,6 +1795,33 @@ fn unknown_to_systemd(unit: &str) -> Option<String> {
                 )
             })
     })
+}
+
+/// What frames this module's declarations for its callers, and the kinds
+/// it alone declares: a unit, a drop-in and an enablement (decision 0275
+/// point 3; roadmap M3.142), so that a unit's walls, once its constructor
+/// compiles them from its program's manifest, are decided here, and no
+/// module declares a unit past them (REQ-RESOURCE-62). It has no
+/// constructor of these kinds yet: the units are still written as text
+/// (`write_unit`) until roadmap M3.142's constructor. No other code names
+/// it ([`atomos_modulekit::declare::Framing`]; this module's own
+/// [`Framing`] is a socket's).
+static BASE: atomos_modulekit::declare::Framing = atomos_modulekit::declare::Framing::owning(
+    ID,
+    &[
+        ResourceKind::Unit,
+        ResourceKind::DropIn,
+        ResourceKind::Enablement,
+    ],
+);
+
+/// This module as a base module, for a registry ([`Base`]): what lets its
+/// constructors frame what they declare, and refuses a unit, a drop-in or
+/// an enablement any other module declares. It hands out no framing -- a
+/// registry holds it, and only this module's code frames by it.
+#[must_use]
+pub fn base() -> Base {
+    Base::new(&BASE)
 }
 
 /// The module, for the registry.
