@@ -1594,7 +1594,7 @@ entered by the block that adds it.
 | M5.255 | - | in force | none: no requirement of the IDS page names it yet |
 | M5.256 | - | in force | REQ-IDS-12, REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-IDS-16, REQ-IDS-17, REQ-IDS-18, REQ-IDS-19, REQ-IDS-20, REQ-IDS-21, REQ-IDS-22, REQ-SYSCALL-114 |
 | M5.257 | - | in force | none: no requirement of the IDS page names it yet |
-| M5.258 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.258 | - | in force | REQ-IDS-23, REQ-IDS-24, REQ-IDS-25, REQ-IDS-26, REQ-IDS-27, REQ-IDS-28, REQ-IDS-29, REQ-IDS-30, REQ-IDS-31, REQ-IDS-32 |
 | M5.259 | - | in force | none: no requirement of the IDS page names it yet |
 | M5.260 | - | in force | none: no requirement of the IDS page names it yet |
 | M5.261 | - | in force | none: no requirement of the IDS page names it yet |

@@ -95,13 +95,56 @@ impl RequestLine {
 
     /// The request line `content` is.
     fn of(content: &[u8]) -> Result<Self, Error> {
-        let mut words = content.split(|&byte| byte == b' ');
-        let (Some(method), Some(target), Some(version), None) =
-            (words.next(), words.next(), words.next(), words.next())
+        // A method of none, before the line's first space: the line's
+        // three parts all the same, the first empty -- the target after it
+        // and the version, one space apart, or the version alone after a
+        // second space.
+        if let Some(rest) = content.strip_prefix(b" ") {
+            let version = match rest.strip_prefix(b" ") {
+                Some(version) => (!version.contains(&b' ')).then_some(version),
+                None => match grammar::request_line(rest) {
+                    grammar::RequestLine {
+                        target: b"",
+                        version: Some(version),
+                        spaced: false,
+                        ..
+                    } => Some(version),
+                    _ => None,
+                },
+            };
+            if let Some(version) = version {
+                return Err(if grammar::version(version)? {
+                    Error::Method
+                } else {
+                    Error::RequestLine
+                });
+            }
+        }
+        // The grammar's three parts, one space between each and white space
+        // nowhere else; a line of no version is no request line, an empty
+        // target no target.
+        let grammar::RequestLine {
+            method,
+            target,
+            version: Some(version),
+            spaced,
+        } = grammar::request_line(content)
         else {
             return Err(Error::RequestLine);
         };
-        if !grammar::version(version)? {
+        // Cut without a deviation and with a target of no space, the line
+        // is the three parts one space apart; a target of none is three
+        // parts only between two spaces. White space other than one space
+        // between the parts, a tab among them, is no request line's form
+        // whatever its parts, so refused as the line.
+        let words = if target.is_empty() {
+            content.len() == method.len() + version.len() + 2
+                && content.starts_with(method)
+                && content.get(method.len()..method.len() + 2) == Some(&b"  "[..])
+        } else {
+            !spaced && !target.contains(&b' ')
+        };
+        if !words || !grammar::version(version)? {
             return Err(Error::RequestLine);
         }
         if !grammar::token(method) {
@@ -327,7 +370,7 @@ mod tests {
     fn every_malformed_request_is_refused_at_its_line() {
         // Partition of the request line's and a field line's faults, each
         // named by the error RFC 9112's rule gives.
-        let cases: [(&[u8], Error); 17] = [
+        let cases: [(&[u8], Error); 31] = [
             (b"GET / HTTP/1.1\n\n", Error::BareLineFeed { line: 1 }),
             (
                 b"GET / HTTP/1.1\r\nA: 1\n\r\n",
@@ -366,6 +409,20 @@ mod tests {
             (b"GET /\r\n\r\n", Error::RequestLine),
             (b"GET / http/1.1\r\n\r\n", Error::RequestLine),
             (b"G(T / HTTP/1.1\r\n\r\n", Error::Method),
+            (b" / HTTP/1.1\r\n\r\n", Error::Method),
+            (b" / HTTP/1.0\r\n\r\n", Error::Version),
+            (b" / http/1.1\r\n\r\n", Error::RequestLine),
+            (b" / x HTTP/1.1\r\n\r\n", Error::RequestLine),
+            (b"  HTTP/1.1\r\n\r\n", Error::Method),
+            (b"  HTTP/2.0\r\n\r\n", Error::Version),
+            (b"  x\r\n\r\n", Error::RequestLine),
+            (b"   HTTP/1.1\r\n\r\n", Error::RequestLine),
+            (b"GET HTTP/1.1\r\n\r\n", Error::RequestLine),
+            (b"GET\t\tHTTP/1.1\r\n\r\n", Error::RequestLine),
+            (b"GET / x HTTP/1.1\r\n\r\n", Error::RequestLine),
+            (b"GET / x HTTP/2.0\r\n\r\n", Error::RequestLine),
+            (b"G(T / x HTTP/1.1\r\n\r\n", Error::RequestLine),
+            (b"G\tT / HTTP/1.1\r\n\r\n", Error::RequestLine),
             (b"GET /\x7f HTTP/1.1\r\n\r\n", Error::Target),
             (b"GET / HTTP/2.0\r\n\r\n", Error::Version),
             (b"GET / HTTP/1.0\r\n\r\n", Error::Version),

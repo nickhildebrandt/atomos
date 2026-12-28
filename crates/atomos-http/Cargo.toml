@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); and a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it"
+description = "HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); a lenient reading of both directions of a connection for an observer, every reading two parties might not share said instead of refused (roadmap M5.258); and a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it"
 
 [package.metadata.atomos]
 domain = "foundation"
