@@ -29,6 +29,7 @@
 use std::fmt::Write as _;
 use std::net::Ipv6Addr;
 
+use atomos_uuid::Uuid;
 use memchr::memmem;
 
 /// The fewest bytes a pattern has: fewer would be found by chance in any
@@ -176,8 +177,8 @@ pub enum Value {
     Text(String),
     /// Bytes written in hexadecimal too: a MAC, a WWN, an EUI.
     Bytes(Vec<u8>),
-    /// A UUID, in network order.
-    Uuid([u8; 16]),
+    /// A UUID: its bytes in network order, the order its text writes them.
+    Uuid(Uuid),
     /// A number written in decimal too.
     Number(u64),
     /// A global IPv6 address.
@@ -208,8 +209,8 @@ impl Identifier {
                         .any(|placeholder| trimmed.eq_ignore_ascii_case(placeholder))
             }
             Value::Bytes(bytes) | Value::Key(bytes) => varied(bytes),
-            Value::Uuid(bytes) => {
-                varied(bytes) && !PLACEHOLDERS.contains(&uuid_text(bytes).as_str())
+            Value::Uuid(uuid) => {
+                varied(&uuid.bytes()) && !PLACEHOLDERS.contains(&uuid.to_string().as_str())
             }
             Value::Number(number) => {
                 *number >= LEAST_NUMBER && varied(&number.to_le_bytes()[..width(*number)])
@@ -266,11 +267,11 @@ impl Identifier {
                 raw.push((Form::Raw, bytes.clone()));
                 raw.push((Form::Reversed, bytes.iter().rev().copied().collect()));
             }
-            Value::Uuid(bytes) => {
-                text(Form::Uuid, uuid_text(bytes));
-                text(Form::Hex, atomos_hexadecimal::encode(bytes));
-                raw.push((Form::Raw, bytes.to_vec()));
-                raw.push((Form::Guid, guid(bytes).to_vec()));
+            Value::Uuid(uuid) => {
+                text(Form::Uuid, uuid.to_string());
+                text(Form::Hex, atomos_hexadecimal::encode(uuid.bytes()));
+                raw.push((Form::Raw, uuid.bytes().to_vec()));
+                raw.push((Form::Guid, uuid.gpt_bytes().to_vec()));
             }
             Value::Number(number) => {
                 // Every number from LEAST_NUMBER on has SHORTEST_DIGITS
@@ -330,29 +331,6 @@ fn separated(bytes: &[u8], separator: &str) -> String {
         .map(|byte| atomos_hexadecimal::encode([*byte]))
         .collect::<Vec<_>>()
         .join(separator)
-}
-
-/// A UUID's hyphenated text, in small letters.
-fn uuid_text(bytes: &[u8; 16]) -> String {
-    let digits = atomos_hexadecimal::encode(bytes);
-    [
-        &digits[..8],
-        &digits[8..12],
-        &digits[12..16],
-        &digits[16..20],
-        &digits[20..],
-    ]
-    .join("-")
-}
-
-/// A UUID's bytes in a GUID's mixed order, as GPT, SMBIOS 2.6 and UEFI
-/// store it: its first three fields little-endian.
-fn guid(bytes: &[u8; 16]) -> [u8; 16] {
-    let mut mixed = *bytes;
-    mixed[..4].reverse();
-    mixed[4..6].reverse();
-    mixed[6..8].reverse();
-    mixed
 }
 
 /// The text a 64-bit network prefix begins every address of it with: its
@@ -697,6 +675,7 @@ impl Pattern {
 mod tests {
     use std::net::Ipv6Addr;
 
+    use atomos_uuid::Uuid;
     use proptest::prelude::*;
 
     use super::{
@@ -743,13 +722,19 @@ mod tests {
             None
         );
         assert_eq!(Identifier::new(Kind::Mac, Value::Bytes(Vec::new())), None);
-        assert_eq!(Identifier::new(Kind::BootId, Value::Uuid([0; 16])), None);
+        assert_eq!(
+            Identifier::new(Kind::BootId, Value::Uuid(Uuid::from_bytes([0; 16]))),
+            None
+        );
         let placeholder = [
             0x03, 0x00, 0x02, 0x00, 0x04, 0x00, 0x05, 0x00, 0x00, 0x06, 0x00, 0x07, 0x00, 0x08,
             0x00, 0x09,
         ];
         assert_eq!(
-            Identifier::new(Kind::ProductUuid, Value::Uuid(placeholder)),
+            Identifier::new(
+                Kind::ProductUuid,
+                Value::Uuid(Uuid::from_bytes(placeholder))
+            ),
             None
         );
         for number in [0, 7, (1 << 24) - 1, 0x0101_0101] {
@@ -863,7 +848,7 @@ mod tests {
             0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66,
             0x77, 0x88,
         ];
-        let uuid = identifier(Kind::PartitionUuid, Value::Uuid(bytes));
+        let uuid = identifier(Kind::PartitionUuid, Value::Uuid(Uuid::from_bytes(bytes)));
         let patterns = uuid.patterns();
         assert_eq!(
             written(&patterns, Form::Uuid),
@@ -1127,10 +1112,10 @@ mod tests {
         );
         let partition = identifier(
             Kind::PartitionUuid,
-            Value::Uuid([
+            Value::Uuid(Uuid::from_bytes([
                 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x47, 0x89, 0x8a, 0xbc, 0xde, 0xf0, 0x12, 0x34,
                 0x56, 0x78,
-            ]),
+            ])),
         );
         let check = Check::of(&[mac, partition]).expect("searchable");
         let mut source = b"address 3C:52:82:0A:BC:DE, ".to_vec();

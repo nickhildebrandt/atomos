@@ -29,6 +29,9 @@ atomos-json = { workspace = true }
 # A package URL's components percent-decoded by the one decoder (decision
 # 0366).
 atomos-uri = { workspace = true }
+# A BOM-Link's serial number read in the lower-case form the schema's
+# pattern holds, by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
 # The moment a document says it was made, RFC 3339 at any offset and to any
 # fraction of a second, as every reader of a feed takes it (decision 0147).
 jiff = { workspace = true }

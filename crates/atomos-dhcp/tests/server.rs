@@ -14,7 +14,7 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_dhcp::lease::SHORTEST;
-use atomos_dhcp::message::{self, HardwareAddress, Kind, Message, Op};
+use atomos_dhcp::message::{self, Kind, Message, Op};
 use atomos_dhcp::option;
 use atomos_dhcp::server::kept::{HostName, Record};
 use atomos_dhcp::server::network::{Declared, LEASE, MEMORY_LEASE, Network, Range, Refusal, Told};
@@ -22,6 +22,7 @@ use atomos_dhcp::server::{
     ClientKey, Destination, Event, Input, Keeping, MOST_PER_CARD, Now, OFFER_HOLD, Output, Reply,
     Server,
 };
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::arp::{Operation, Packet};
 use atomos_syscall_process::random::Seeded;
 use proptest::prelude::{any, prop_assert_eq, proptest};

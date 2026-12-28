@@ -95,6 +95,9 @@ atomos-error = { workspace = true }
 # watch of the file system tells its directory changed (`watched`, roadmap
 # M22.622): never an inotify instance of the test kit's own.
 atomos-event-loop = { workspace = true }
+# A test's card's hardware address, as a settings file binds a network to
+# it, read by the one reader of them (the qemu module's `card`).
+atomos-hardware-address = { workspace = true }
 # The user ID a test of the test bus authenticates as, in the hexadecimal
 # D-Bus's EXTERNAL mechanism asks for, and a measurement, a key's
 # fingerprint and a policy as tpm2-tools and systemd-measure write them
@@ -277,6 +280,9 @@ atomos-network-manager = { workspace = true }
 atomos-network-plan = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# The vendors of the firmware's variables a QEMU test sets -- systemd-boot's,
+# a probe's own -- as the one UUID the variable store takes.
+atomos-uuid = { workspace = true }
 
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first

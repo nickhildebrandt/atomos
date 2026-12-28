@@ -24,6 +24,9 @@ atomos-ip-address = { workspace = true }
 # A refusal's place, line and column, in the one place type every reader
 # of a text format names (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
+# `dcerpc.iface`'s UUID read and written by the one UUID (roadmap M3.339),
+# a leaf.
+atomos-uuid = { workspace = true }
 # Every refusal an error of the one form (§5d rule 22).
 thiserror = { workspace = true }
 

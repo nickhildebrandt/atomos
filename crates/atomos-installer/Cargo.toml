@@ -54,6 +54,9 @@ atomos-settings = { workspace = true }
 # 0125); the room left where a disk is laid out.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The machine's ID made as machine-id(5) writes it, by the one machine ID
+# (coretech-r5).
+atomos-uuid = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

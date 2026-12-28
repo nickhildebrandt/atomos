@@ -19,7 +19,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::sockets::{A_SOCKET, is_hardware_address, is_pci_path};
+use crate::sockets::{A_SOCKET, is_pci_path};
 
 /// A card, by how the hardware knows it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -89,21 +89,14 @@ impl From<[u8; 6]> for HardwareAddress {
 impl FromStr for HardwareAddress {
     type Err = Unidentified;
 
+    /// Read by the one reader of a hardware address, in the lower case
+    /// alone that every tool on a Linux machine writes (roadmap M3.339).
     fn from_str(written: &str) -> Result<Self, Unidentified> {
-        if !is_hardware_address(written) {
-            return Err(Unidentified {
+        atomos_hardware_address::HardwareAddress::read_lower_case(written)
+            .map(|address| Self(address.0))
+            .map_err(|_| Unidentified {
                 written: written.to_owned(),
-            });
-        }
-        // Six pairs of lowercase hex digits, as the rule has just held them:
-        // each pair its octet, high digit first.
-        let mut octets = [0; 6];
-        for (octet, pair) in octets.iter_mut().zip(written.split(':')) {
-            *octet = pair
-                .bytes()
-                .fold(0, |value, digit| (value << 4) | hex_digit(digit));
-        }
-        Ok(Self(octets))
+            })
     }
 }
 
@@ -123,12 +116,7 @@ impl From<HardwareAddress> for String {
 
 impl fmt::Display for HardwareAddress {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let octets: Vec<String> = self
-            .0
-            .iter()
-            .map(|octet| atomos_hexadecimal::encode([*octet]))
-            .collect();
-        formatter.write_str(&octets.join(":"))
+        atomos_hardware_address::HardwareAddress(self.0).fmt(formatter)
     }
 }
 
@@ -184,16 +172,6 @@ impl From<DevicePath> for String {
 impl fmt::Display for DevicePath {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.0)
-    }
-}
-
-/// The value of `digit`, one of `0-9a-f` as [`is_hardware_address`] holds
-/// every digit of an address to.
-fn hex_digit(digit: u8) -> u8 {
-    if digit.is_ascii_digit() {
-        digit - b'0'
-    } else {
-        digit - b'a' + 10
     }
 }
 

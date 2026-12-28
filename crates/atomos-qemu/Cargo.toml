@@ -18,12 +18,18 @@ kind = "own"
 # A monitors' bus's socket written as a D-Bus address, by the writer every
 # program of the workspace writes one with.
 atomos-dbus = { workspace = true }
+# A card's hardware address, told to QEMU as the one type of the workspace
+# writes it (`mac=`).
+atomos-hardware-address = { workspace = true }
 # A card's hardware address said as its six octets in hexadecimal: the one
 # encoder of the workspace's (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The test daemon's and the clock's ports and the firmware's files, named
 # from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# The firmware's GUIDs -- each variable's vendor, the store's and a
+# signature list's -- held as the one UUID and laid down in UEFI's order.
+atomos-uuid = { workspace = true }
 # The one calendar (decision 0107): a machine's clock is set to a moment
 # of a day it has, with no month table here.
 jiff = { workspace = true }

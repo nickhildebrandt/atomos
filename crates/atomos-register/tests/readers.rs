@@ -456,6 +456,15 @@ fn a_device_s_line_not_in_its_one_writing_is_refused_at_its_number() {
             ),
             "the machine's ID, `machine-id <32 hexadecimal digits>`",
         ),
+        // All noughts, which no machine's ID is (machine-id(5)).
+        (
+            with_line(
+                &text,
+                at("machine-id"),
+                &format!("machine-id {}", digits("0", 32)),
+            ),
+            "the machine's ID, `machine-id <32 hexadecimal digits>`",
+        ),
         (
             with_line(&text, at("endorsement"), "endorsement maybe"),
             "how its endorsement key was read, `endorsement certified` or `endorsement \

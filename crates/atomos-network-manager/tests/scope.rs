@@ -11,8 +11,9 @@ mod common;
 
 use std::net::Ipv4Addr;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_network_manager::control::{ElementRequest, Fact};
-use atomos_network_manager::intended::{Hardware, Lease, Served};
+use atomos_network_manager::intended::{Lease, Served};
 use atomos_network_manager::model::Kind;
 use atomos_network_manager::scope::{
     ACCOUNTS, ANYONE, CONNECTIONS, QUEUE, ROOT, SUBSCRIPTIONS, Scope, Scopes, uid_of,
@@ -55,7 +56,7 @@ fn served_of(network: &str) -> Fact {
         network: name(network),
         address: Ipv4Addr::new(192, 168, 10, 50),
         served: Served {
-            hardware: Hardware([2, 0, 0, 0, 0, 1]),
+            hardware: HardwareAddress([2, 0, 0, 0, 0, 1]),
             hostname: None,
             expires: 1,
         },

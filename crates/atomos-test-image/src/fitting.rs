@@ -13,6 +13,7 @@
 //! [`Fitting::left_out`]. A difference no fitting names cannot be written,
 //! and what a [`TestFitting`] asks for is what the test image carries.
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_image::initramfs::Content;
 use atomos_image::uki::Section;
 
@@ -622,11 +623,8 @@ impl std::fmt::Debug for Aired<'_> {
 /// access points' after them.
 #[must_use]
 pub fn simulated_radio(index: usize) -> String {
-    format!(
-        "02:00:00:{:02x}:{:02x}:00",
-        (index >> 8) & 0xff,
-        index & 0xff
-    )
+    let [.., high, low] = index.to_be_bytes();
+    HardwareAddress([0x02, 0, 0, high, low, 0]).to_string()
 }
 
 /// The credential the test hands a machine whose vault opens at boot,

@@ -27,6 +27,8 @@
 //! twice, makes the whole list unreadable, and no pool is created on it:
 //! nothing is guessed.
 
+use atomos_uuid::Uuid;
+
 /// Where the running machine finds the list: on the ESP `atomos-init`
 /// mounts at `/efi`, beside the machine's ID.
 pub const FILE: &str = "/efi/EFI/ATOMOS/members.id";
@@ -107,10 +109,9 @@ pub fn read(text: &str) -> Result<Vec<Listed>, Malformed> {
             _ => return Err(Malformed::Line(line.to_owned())),
         };
         let member = crate::member_of(name).and_then(|(pool, number)| {
-            let hexadecimal = written
-                .bytes()
-                .all(|byte| byte.is_ascii_hexdigit() || byte == b'-');
-            let partition = atomos_init::esp::guid(written).filter(|_| hexadecimal)?;
+            // The GUID as the kernel says it, read by the one UUID and
+            // held in the order a GPT stores it.
+            let partition = Uuid::read(written).ok().map(Uuid::gpt_bytes)?;
             let once = !out.iter().any(|one| {
                 one.partition == partition || (one.pool == pool && one.number == number)
             });
