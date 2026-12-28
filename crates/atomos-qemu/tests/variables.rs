@@ -636,7 +636,7 @@ fn a_variable_that_is_not_one_is_refused_saying_where_and_what() {
     read(&with(&good)).expect("the variable unchanged reads");
 }
 
-/// One of Debian's stores, as its `ovmf` installs it: the build machine
+/// One of Debian's stores, as its `ovmf` installs it: the build host
 /// has them (`ci/host-setup.sh`).
 fn debian_s(name: &str) -> Vec<u8> {
     let path = format!("/usr/share/OVMF/{name}");

@@ -38,7 +38,7 @@
 # 0/0, with fixed modes; the compression is xz at its level 6, the output
 # the same on any number of cores. The programs are not stripped or touched
 # again: they are the bytes cargo built, with the neutral paths the one
-# entry point writes the build machine's as.
+# entry point writes the build host's as.
 #
 # The maintainer, "<name> <address>" as Debian's policy asks for (5.6.2), is
 # the metadata's, which the changelog's trailer names as well. The

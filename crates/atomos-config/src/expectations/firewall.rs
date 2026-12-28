@@ -1674,7 +1674,7 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
         ) else {
             continue;
         };
-        // The line its subnet is said on: the range, or the fixed address
+        // The line its subnet is said on: the range, or the static address
         // whose prefix length says it.
         let origin = network.range.as_ref().map_or_else(
             || Origin::placed("networks.address", &network.address),

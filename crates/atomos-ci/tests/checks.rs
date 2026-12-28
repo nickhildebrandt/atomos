@@ -194,7 +194,7 @@ const JUDGED: &[&str] = &["docbuild", "affected", "mechanism"];
 /// that became cargo-deny's bans of a feature, one since ended ([`ENDED`]). Slice CI-5c: Clippy's
 /// refusals of a method by its resolved path in the workspace's
 /// configuration, and the print lints. Its constructions (M0.263,
-/// M0.266): the modules' reads of the build machine and of configuration
+/// M0.266): the modules' reads of the build host and of configuration
 /// text, and their taking of the tree's record, refused by the owner table
 /// in their product's code, which the `clippy` stage's job of the
 /// products' refusals holds.

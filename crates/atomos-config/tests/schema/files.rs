@@ -305,7 +305,7 @@ fn a_source_that_climbs_out_of_the_configuration_directory_is_rejected() {
         expect_invalid("files:\n  - from: ../../etc/shadow\n    to: /etc/motd.d/office\n");
     assert_eq!(invalid.field, "files.from");
     assert!(
-        invalid.remedy.contains("no file from the build machine"),
+        invalid.remedy.contains("no file from the build host"),
         "{}",
         invalid.remedy
     );
@@ -507,7 +507,7 @@ fn an_absent_mode_stays_absent_rather_than_defaulting() {
 /// none, a tree.
 #[test]
 fn an_absolute_source_is_refused_with_a_mode_or_without() {
-    // A configuration takes no file from the build machine
+    // A configuration takes no file from the build host
     // (D-20261224-1424-2): a token kept at /etc/app/token on one
     // administrator's computer would make the image differ by who built it,
     // and would pass by the vault's rules. The refusal says both ways: the
@@ -523,7 +523,7 @@ fn an_absolute_source_is_refused_with_a_mode_or_without() {
         assert_eq!(invalid.field, "files.from", "{rest}");
         assert_eq!(
             invalid.problem,
-            "a source on the build machine, outside the project"
+            "a source on the build host, outside the project"
         );
         assert_eq!((invalid.location.line, invalid.location.column), (3, 11));
         assert_eq!(invalid.found, "\"/etc/app/token\"");
@@ -637,7 +637,7 @@ fn a_copy_s_security_documents_are_sources_each_named_once() {
     let machine = expect_invalid(&copy("[/srv/vendor/c.cdx.json]"));
     assert_eq!(
         machine.problem,
-        "a source on the build machine, outside the project"
+        "a source on the build host, outside the project"
     );
     alone(&copy("[./a.cdx.json, vendor/b.openvex.json]"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
