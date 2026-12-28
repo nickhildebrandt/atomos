@@ -34,6 +34,11 @@ use crate::protocol::{Answer, MAXIMUM_CHOSEN, MAXIMUM_MESSAGE, Malformed, Reques
 /// a hostile archive set, or stopped -- comes near it.
 pub const QUIET: Duration = Duration::from_secs(30);
 
+/// The words the engine starts a reader with after its name: none -- the
+/// reader takes no word of its own, what it reads comes on its
+/// descriptors (`atomos_archive_reader::command_line`).
+pub const ARGUMENTS: &[&OsStr] = &[];
+
 /// How often a wait looks at its operation's cancel flag: the longest a
 /// person's Stop waits before the reader is ended.
 const TICK: Duration = Duration::from_millis(50);
@@ -168,7 +173,7 @@ impl Session {
         let standard_error = io::stderr();
         let helper = Helper::start(&Program {
             path: &reader.program,
-            arguments: &[],
+            arguments: ARGUMENTS,
             descriptors: &[
                 (archive.as_fd(), 0),
                 (theirs.as_fd(), 1),
