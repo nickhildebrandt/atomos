@@ -288,6 +288,7 @@ entered by the block that adds it.
 | [0422](../decisions/0422-one-standard-for-binding-a-c-library.md) | - | in force | REQ-BINDING-1, REQ-BINDING-2, REQ-BINDING-3, REQ-BINDING-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-6178, REQ-SYSCALL-14, REQ-TEST-887 |
 | [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | - | in force | REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829 |
 | [0440](../decisions/0440-one-reader-and-writer-of-a-packet-s-headers.md) | - | in force | REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-NET-763, REQ-NET-830, REQ-NET-831, REQ-NET-832, REQ-NET-833, REQ-NET-834, REQ-NET-835, REQ-NET-836, REQ-NET-837, REQ-NET-838, REQ-NET-839, REQ-NET-840, REQ-NET-841, REQ-NET-842 |
+| [0435](../decisions/0435-loom-the-model-checker-of-interleavings.md) | - | in force | REQ-CI-6142, REQ-DEP-277 |
 | [0443](../decisions/0443-which-memory-gets-huge-pages-what-a-program-asks-for.md) | - | in force | REQ-MODULE-257 |
 | [0450](../decisions/0450-atomos-firewall-the-kernel-owner-of-the-packet-filter.md) | - | in force | REQ-FIREWALL-228, REQ-FIREWALL-229, REQ-FIREWALL-230, REQ-FIREWALL-231, REQ-NETLINK-44 |
 
@@ -1145,6 +1146,7 @@ entered by the block that adds it.
 | M0.562 | - | in force | REQ-CI-6136, REQ-CI-6137 |
 | M0.596 | - | in force | REQ-CI-381 |
 | M0.553 | - | in force | REQ-DOCS-273, REQ-OBSERVE-88, REQ-OBSERVE-380 |
+| M0.568 | - | in force | REQ-CI-6142 |
 | M0.604 | - | in force | REQ-SEC-256 |
 | M0.635 | - | in force | REQ-CI-6189, REQ-TIME-263 |
 | M0.637 | - | in force | REQ-CI-6193, REQ-SIMULATION-9 |

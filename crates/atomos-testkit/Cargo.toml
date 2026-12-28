@@ -275,6 +275,11 @@ atomos-network-plan = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
 
+[target.'cfg(loom)'.dev-dependencies]
+# The loom models of its lock-free protocols, built by the `loom` jobs with
+# `--cfg loom` alone (decision 0435, CONTRIBUTING §7a rule 13).
+loom = { workspace = true }
+
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first
 # time, and are kept under the target directory after it (§5d rule 33). Off

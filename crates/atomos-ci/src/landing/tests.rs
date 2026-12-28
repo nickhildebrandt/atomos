@@ -392,15 +392,16 @@ fn a_classified_failure_gives_two_and_an_unclassified_one_or_a_skip_fails() {
 // run classified agrees, as either lands; a pass beside a failure, or a
 // classified failure beside a skip, disagrees, and proves neither.
 // Technique: pairs of ends of one job -- passed and classified, passed and
-// failed, classified and skipped. Oracle: status 2 for the first; the job
-// named with each run's outcome for the others.
+// failed, classified and skipped -- the stage's other job, the loom models',
+// passed in every run. Oracle: status 2 for the first; the job named with
+// each run's outcome for the others.
 #[test]
 fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
     let affected = |place: &str, ending: &'static str, exit: u8| {
         ran(
             place,
             &stages(&["affected"]),
-            &|_| Some(ending.to_owned()),
+            &|job| (job == "affected/legacy").then(|| ending.to_owned()),
             &Closing::Tree(TREE.to_owned()),
             exit,
         )
@@ -458,7 +459,7 @@ fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
     cut.events = cut
         .events
         .lines()
-        .filter(|line| !line.contains(r#""event":"ended""#))
+        .filter(|line| !line.contains(r#""event":"ended","job":"affected/legacy""#))
         .fold(String::new(), |mut events, line| {
             events.push_str(line);
             events.push('\n');

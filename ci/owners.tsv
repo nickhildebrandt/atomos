@@ -599,6 +599,13 @@ type	libadwaita::ViewStack	crates/atomos-archive-manager/src/window/imp.rs,crate
 # which makes a digest only by the constructor of what it is of (decision
 # 0159, Left).
 type	atomos_openssl::sha::Sha256	crates/atomos-cryptography/src/digest.rs,crates/atomos-openssl/tests/core.rs	where-depended	a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159)
+# A loom model is explored whole (decision 0435): by `loom::model` alone,
+# whose bounds the loom job holds to none by taking loom's variables out of
+# its environment. A Builder would let a model bound itself, and a bound on
+# permutations or time ends an exploration as a pass; the loom job's
+# clippy, the one that compiles `cfg(loom)`, refuses it, and no place may
+# lift it.
+type	loom::model::Builder	-	where-depended	a loom model is explored whole by loom::model, its bounds the loom job's: a Builder could end it early as a pass (decision 0435)
 # A warning of atomos's own is an entry of the warnings catalogue, returned
 # to the command and said once at the end (decision 0042, CONTRIBUTING
 # §6a); a warning logged where it happens would not be in that overview.
@@ -691,6 +698,12 @@ crate	serde_json	atomos-json,elasticlunr-rs,handlebars,mdbook-core,mdbook-driver
 # the move is told so by name. The manual's toolchain, which
 # atomos-manual-build alone reaches, still brings it; its core and its
 # macros come with it alone, and its subscriber with nothing.
+# loom (decision 0435) brings tracing, its core and its subscriber too, but
+# loom's own dependencies stand only under `cfg(loom)`: cargo-deny builds
+# its graph without that flag and does not see them, so no row here names
+# loom. The suites job holds loom there, a development dependency under
+# `cfg(loom)` alone (REQ-DEP-277), and ci/deny-shipped.toml refuses it in
+# every shipped graph.
 crate	tracing	mdbook-core,mdbook-driver,mdbook-html,mdbook-markdown,mdbook-summary	-	one way to say what the build does: an entry of atomos-journal, said through its events to whoever listens (D-20261227-1953-2, decision 0023 as amended 2026-12-28); the manual's toolchain brings it to atomos-manual-build, which links no product
 crate	tracing-core	tracing	-	tracing's core, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)
 crate	tracing-attributes	tracing	-	tracing's macros, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)

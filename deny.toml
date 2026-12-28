@@ -187,6 +187,12 @@ deny = [
     # the move is told so by name. The manual's toolchain, which
     # atomos-manual-build alone reaches, still brings it; its core and its
     # macros come with it alone, and its subscriber with nothing.
+    # loom (decision 0435) brings tracing, its core and its subscriber too, but
+    # loom's own dependencies stand only under `cfg(loom)`: cargo-deny builds
+    # its graph without that flag and does not see them, so no row here names
+    # loom. The suites job holds loom there, a development dependency under
+    # `cfg(loom)` alone (REQ-DEP-277), and ci/deny-shipped.toml refuses it in
+    # every shipped graph.
     { crate = "tracing", wrappers = ["mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-markdown", "mdbook-summary"], reason = "one way to say what the build does: an entry of atomos-journal, said through its events to whoever listens (D-20261227-1953-2, decision 0023 as amended 2026-12-28); the manual's toolchain brings it to atomos-manual-build, which links no product" },
     { crate = "tracing-core", wrappers = ["tracing"], reason = "tracing's core, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)" },
     { crate = "tracing-attributes", wrappers = ["tracing"], reason = "tracing's macros, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)" },
