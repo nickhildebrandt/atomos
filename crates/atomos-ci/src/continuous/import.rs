@@ -2555,13 +2555,8 @@ mod tests {
             .expect("written")
             .as_bytes(),
         );
-        put(
-            root,
-            crashes::PATH,
-            crashes::write(&[crash("edit", "x")])
-                .expect("written")
-                .as_bytes(),
-        );
+        let crashed = crashes::write(&[crash("edit", "x")]).expect("written");
+        put(root, crashes::PATH, crashed.as_bytes());
         put(root, "crates/a/Cargo.toml", b"replace");
         let named = [
             "../outside",

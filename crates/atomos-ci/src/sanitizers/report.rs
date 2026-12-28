@@ -957,6 +957,7 @@ SUMMARY: AddressSanitizer: 4128 byte(s) leaked in 2 allocation(s).
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-789. Technique: property -- a report read from
         /// any text, and from any text with a report inside it. Oracle: the
         /// reader never fails, and a whole report among other lines is read

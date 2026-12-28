@@ -1021,7 +1021,7 @@ mod tests {
         BOUNDS, Bounds, Judged, RECORD, Sanitizer, Setting, Unit, fresh, judged, logged, options,
         run, run_name, said,
     };
-    use crate::continuous::tables::sanitizers::{self as finds, Code, Find};
+    use crate::continuous::tables::sanitizers::{self as finds, Code};
     use crate::process::Program;
     use crate::run::Outcome;
 
@@ -1739,7 +1739,7 @@ fn main() {
         let rows: Vec<String> = judged
             .rows(Sanitizer::Address, "0123456", day)
             .iter()
-            .map(Find::line)
+            .map(|find| find.line().expect("a find's line"))
             .collect();
         assert_eq!(
             rows,

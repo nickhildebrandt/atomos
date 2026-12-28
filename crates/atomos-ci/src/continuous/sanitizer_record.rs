@@ -187,6 +187,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-792. Technique: property (round trip). Oracle:
         /// every run's line reads as it.
         #[test]

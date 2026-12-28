@@ -571,6 +571,23 @@ pub const WAYLAND_PANICS: [&str; 11] = [
     "clippy::panic",
 ];
 
+/// The sanitizers' stage's jobs in `tier` on `machine`, each in the run
+/// for `why`: the router's VM's alone, a job a sanitizer, one after the
+/// other in the one build directory ([`crate::sanitizers`]).
+fn sanitizer_jobs(tier: Tier, machine: &Machine, why: &str) -> Vec<Job> {
+    crate::sanitizers::selection::Sanitizer::ALL
+        .into_iter()
+        .map(|sanitizer| Job {
+            stage: Stage::Sanitizers,
+            name: sanitizer.word(),
+            work: Work::Sanitizer(sanitizer),
+            need: need_of(Stage::Sanitizers, tier, machine),
+            why: why.to_owned(),
+            handed: &[],
+        })
+        .collect()
+}
+
 /// The jobs of `stage` in `tier` on `machine`, each in the run for `why`:
 /// the stage of the shell script, handed `arguments`, until the stage is
 /// ported, and the driver's own jobs beside it or in its place.
@@ -655,18 +672,7 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
-        // The router's VM's alone, a job a sanitizer, one after the other
-        // in the one build directory (crate::sanitizers).
-        Stage::Sanitizers => crate::sanitizers::selection::Sanitizer::ALL
-            .into_iter()
-            .map(|sanitizer| {
-                job(
-                    sanitizer.word(),
-                    Work::Sanitizer(sanitizer),
-                    need_of(stage, tier, machine),
-                )
-            })
-            .collect(),
+        Stage::Sanitizers => sanitizer_jobs(tier, machine, why),
         // The script's checks beside the driver's own: its audit of
         // cryptography (slice CI-5c), which reads what Cargo resolved and
         // builds nothing, every test target in the stages of its suite,
