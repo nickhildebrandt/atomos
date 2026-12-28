@@ -1066,3 +1066,10 @@ crates/atomos-serving/tests/serving.rs	Duration::from_millis(50)	the deadline of
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(20)	the watchdog time the test's supervisor gives, whose half, 10 ms, falls before the stop signal's 50 ms deadline: the subject
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(70)	the least time the three pauses before the fourth failure to accept add up to, 10, 20 and 40 ms: a lower bound, which load only lengthens -- a socket asked again at every dispatch fails four times within a moment
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(10)	the first pause of a failure to accept that the specification says (REQ-SERVING-2), asserted as the constant's value
+crates/atomos-ci/src/budgets/record.rs	Duration::from_secs(90)	how long a run of the budgets step took, as its record keeps it
+crates/atomos-ci/src/budgets/record.rs	Duration::from_hours(1)	how long before the check the last run of the budgets step ended, as the check says it
+crates/atomos-ci/src/budgets/record.rs	Duration::from_secs(3)	how long a budget's program took, as the record keeps it
+crates/atomos-ci/src/budgets/record.rs	Duration::from_secs(60)	how long before the check a run of the budgets step ended, as its record keeps it
+crates/atomos-ci/src/schedule.rs	Duration::from_hours(1)	how long before the check the last run of the budgets step ended, as the daily job says it
+crates/atomos-xtask/tests/schedule.rs	Duration::from_secs(1)	a second: the step's runs in the record each end at a second of their own, and a run takes it
+crates/atomos-ci/src/history.rs	Duration::from_secs(1)	a second, the unit a row's end is written in, either side of the epoch

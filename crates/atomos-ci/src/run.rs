@@ -2145,7 +2145,7 @@ mod tests {
                 },
                 crate::inputs::Inputs::default(),
             ),
-            crate::judge::UNKNOWN_TREE,
+            crate::history::UNSAID,
             None,
         )
     }
