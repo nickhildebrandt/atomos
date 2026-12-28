@@ -40,6 +40,8 @@
 
 use std::fmt::Write as _;
 
+use crate::clock::decimal;
+
 /// What every line of a test daemon's begins with.
 pub const PREFIX: &str = "TESTD ";
 
@@ -586,14 +588,6 @@ impl Answer {
         }
         Some(())
     }
-}
-
-/// A whole number written in decimal digits alone, as `took` is.
-fn decimal(text: &str) -> Option<u64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
 }
 
 #[cfg(test)]
