@@ -82,7 +82,7 @@ is reached by naming the network it reaches into (Q-336).
 | `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts, both ways, what the feeds of addresses and networks the project's `threats` names list -- Feodo Tracker, Spamhaus DROP -- ([threats](../modules/threats.md), decision 0092). A free feed of addresses the project's `threats` leaves out is a build error until the project acknowledges `threat-feed-left-out` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel`, a choice written on every peer: `split`, the recommendation, or `full`, which needs a way out. Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
-| `location` | map | **The project's**, where a machine has a desktop, and there a choice: `lookup`, whom an application's position is looked up with -- `beacondb`, the recommendation, `google` with the project's `key`, or `none`, which tells an application no position is available. A site's `position` and its `rooms`' are the project's facts for managing its machines, never an application's position ([where a machine is](#where-a-machine-is)) |
+| `location` | map | **The project's**, where a machine has a desktop, and there a choice: `lookup`, whom an application's position is looked up with -- `beacondb`, the recommendation, or `google` with the project's `key`; never nobody, since which application has the position is the person's alone (D-20261222-2231). A site's `position` and its `rooms`' are the project's facts for managing its machines, never an application's position ([where a machine is](#where-a-machine-is)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from`; the domain is asked about every five minutes, the protocol's etiquette and no field ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates, the receiver's key of a machine versions are pushed to -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the application protocols it `speaks` ([the catalogue](protocols.md)) with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
@@ -361,7 +361,7 @@ sites:
         position: { latitude: 52.5201, longitude: 13.4049, radius: 10m }
       - name: office
 location:
-  lookup: beacondb  # free, no key; google with the project's key; none asks nobody
+  lookup: beacondb  # free, no key; google with the project's key
 machines:
   - name: desk
     room: office
@@ -382,18 +382,16 @@ from what it measures, never from the project's site, its rooms or its
 timezone. What it knows, in the order it is asked:
 
 - **The access points around the machine, looked up**, for an application
-  a person granted the precise position, where the project chose a service.
+  a person granted the precise position.
   Filtered: a hidden network, a mobile hotspot and every name with `_nomap`
   or `_optout` in it never leave the machine, and the rest only while that
   application's session runs. Never for an approximate grant, which is
   never given what they found either, and nothing is ever contributed to
   the service.
-- **The public address, looked up**, where the project chose a service: a
-  city's worth, the last resort, and what an approximate grant is given.
+- **The public address, looked up**: a city's worth, the last resort, and
+  what an approximate grant is given.
 
-Where neither has found a position yet, an application waits for one; where
-none ever can -- `lookup: none` -- it is told at once that the position is
-not available, never a place the machine may not be.
+Where neither has found a position yet, an application waits for one.
 
 A lookup's answer holds until the access points around the machine move, or
 an hour at most, counting the hours the machine sleeps: the same
@@ -409,8 +407,12 @@ desktop, and refused where none has: `beacondb`, a free service that needs no
 key, is recommended; `google` needs the project's `key` from the vault, and
 warns [`location-on-google-maps-only`](../warnings/location-on-google-maps-only.md),
 as Google's terms allow the positions it finds to be shown on its own maps
-alone; `none` asks nobody, so a machine knows no position and tells every
-application that asks that it has none. An approximate grant is given a
+alone. No lookup at all is no choice: `none` is refused at its line, since
+the person in front alone allows an application the position, and a
+project never sets or presupposes a person's privacy -- a refusal for
+everybody least of all (the owner, 2026-12-22,
+[D-20261222-2231](../decisions/0274-one-permission-model-one-store-two-ways-to-grant.md)).
+An approximate grant is given a
 position coarsened to a 2 km grid with an offset of the machine's own that
 moves slowly
 ([measurement 0147](../measurements/0147-the-coarsened-position-under-averaging.md)),
