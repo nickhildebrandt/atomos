@@ -34,14 +34,13 @@ use std::time::{Duration, Instant};
 
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_DAMAGE_DIFFERS, COMPOSITOR_FRAME_RECORDS, COMPOSITOR_FRAME_STATISTICS,
-    FRAME_RATE_FELL, FRAMES_PRESENTED,
+    COMPOSITOR_DAMAGE_DIFFERS, COMPOSITOR_FRAME_STATISTICS, FRAME_RATE_FELL, FRAMES_PRESENTED,
 };
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::compositor::{self, CompositorEntry};
-use super::desktop::{app_identifiers, until_logged_in};
+use super::desktop::{RECORD, app_identifiers, until_logged_in};
 use super::desktop_apps::opened;
 use super::desktop_served::served;
 use super::pointer::stopped;
@@ -255,15 +254,15 @@ const CURSOR: &str = "/root/each-frame-s-record.cursor";
 
 /// Each frame's record the session's compositor said while `shown` ran
 /// (desktop-quality FL-15, roadmap M22.401), as the laptop's prepared run
-/// takes them: its compositor asked [`FRAME_RECORDS`](super::desktop::FRAME_RECORDS) at its start
-/// ([`super::desktop::a_desktop_machine_asking`]), never switched while it
-/// runs; the records read from this boot's journal past the cursor of its
-/// last entry before `shown` began (journalctl(1), `--cursor-file`) -- the
-/// span `shown` ran, read by time -- by their message
-/// ([`COMPOSITOR_FRAME_RECORDS`]), by root (`root` its key, at `port`), by
-/// the compositor's program and its name (the compositor's `frame_record`
-/// module says why), and read by the fluidity
-/// harness's own reader of them. Liveness alone, since QEMU draws in
+/// takes them: its compositor's detail raised by the image's `diagnostics`
+/// block ([`super::desktop::a_desktop_machine_raised`], decision 0352),
+/// never switched while it runs; the records read from this boot's
+/// diagnostic record ([`RECORD`]) past the cursor of its last entry before
+/// `shown` began (journalctl(1), `--cursor-file`) -- the span `shown` ran,
+/// read by time -- by root (`root` its key, at `port`), by the
+/// compositor's program and its name (the compositor's `frame_record`
+/// module says why), each entry as `--output=json` writes it, and read from
+/// its field by the fluidity harness's own reader of them. Liveness alone, since QEMU draws in
 /// software and its speed is no measure: records were said, each frame
 /// committed with its profile, and some shown at the blank their page flip
 /// named.
@@ -275,20 +274,19 @@ pub(crate) fn each_frame_s_record_while(
     let _ = as_root(
         port,
         root,
-        &format!("journalctl -b -q --no-pager -n 1 -o cat --cursor-file={CURSOR}"),
+        &format!("journalctl {RECORD} -b -q --no-pager -n 1 -o cat --cursor-file={CURSOR}"),
     );
     shown();
     let lines = as_root(
         port,
         root,
         &format!(
-            "journalctl -b -q --no-pager -o cat --cursor-file={CURSOR} \
-             _EXE=/usr/lib/atomos/atomos-compositor --identifier={} MESSAGE_ID={}",
-            compositor::IDENTIFIER,
-            COMPOSITOR_FRAME_RECORDS.id()
+            "journalctl {RECORD} -b -q --no-pager --output=json --all \
+             --cursor-file={CURSOR} _EXE=/usr/lib/atomos/atomos-compositor --identifier={}",
+            compositor::IDENTIFIER
         ),
     );
-    let records = atomos_compositor_interface::frame_record::read(&lines)
+    let records = atomos_compositor_interface::frame_record::read_journal(&lines)
         .unwrap_or_else(|error| panic!("{}:\n{lines}", atomos_error::said(&error)));
     let committed: Vec<_> = records
         .iter()
