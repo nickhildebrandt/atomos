@@ -152,10 +152,7 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
     // line said by its stream. A header names any unit, one no machine
     // has among them; the user it cannot name (journald-stream.c of
     // systemd 257.13, lines 391-394 and 618-635).
-    for message in [
-        "said by the socket, then ended",
-        "said by the stream, then ended",
-    ] {
+    for message in ["said by the socket, then ended", streamed.as_str()] {
         assert_eq!(
             said(message, "_UID").as_deref(),
             Some("0"),
@@ -163,7 +160,7 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         );
     }
     assert_eq!(
-        said("said by the stream, then ended", "_TRANSPORT").as_deref(),
+        said(&streamed, "_TRANSPORT").as_deref(),
         Some("stdout"),
         "{export}"
     );
