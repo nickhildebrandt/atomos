@@ -39,7 +39,7 @@ use atomos_testkit::elf::with_their_libraries;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use super::drivers::measured;
+use super::drivers::measured_script;
 use super::{Parts, firmware, uki_of, vm_disk};
 
 /// What Bluetooth's modules need, below the kernel's `kernel/` directory,
@@ -222,7 +222,7 @@ fn guest_image(parts: &Parts, words: &[&str]) -> Vec<u8> {
     }
     // A name without `=` the kernel does not know is the first process's
     // argument, one with it a variable of its environment.
-    let line = measured(
+    let line = measured_script(
         parts,
         &mut fs,
         &format!(

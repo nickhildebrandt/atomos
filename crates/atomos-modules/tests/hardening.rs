@@ -1128,7 +1128,7 @@ fn debian_s_kernel_has_no_blocked_module_built_in_and_none_needs_one_unlisted() 
         .newest(kernel, "amd64")
         .expect("the kernel in the archive");
     let package = debian
-        .fetch(&entry.url, entry.size)
+        .fetch(&entry.path, entry.size)
         .unwrap_or_else(|error| panic!("{kernel}: {}", atomos_error::said(&error)));
     let mut laid = Rootfs::new();
     atomos_engine::bootstrap::extract(&mut laid, &[(kernel.to_owned(), package)])
