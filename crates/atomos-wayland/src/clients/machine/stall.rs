@@ -10,7 +10,9 @@
 
 use std::time::Duration;
 
-use super::{Error, count};
+use atomos_syscall_process::accounting::Pressure;
+
+use super::Error;
 
 /// The file, as an error names it.
 const FILE: &str = "memory.pressure";
@@ -23,13 +25,10 @@ const FILE: &str = "memory.pressure";
 /// [`Error::Malformed`] where there is no line `some` with its `total=`,
 /// in microseconds.
 pub fn read(written: &[u8]) -> Result<Duration, Error> {
-    written
-        .split(|byte| *byte == b'\n')
-        .filter_map(|line| line.strip_prefix(b"some "))
-        .flat_map(|line| line.split(u8::is_ascii_whitespace))
-        .find_map(|field| field.strip_prefix(b"total="))
-        .and_then(count)
-        .map(Duration::from_micros)
+    std::str::from_utf8(written)
+        .ok()
+        .and_then(Pressure::said)
+        .map(|pressure| pressure.some.total)
         .ok_or(Error::Malformed {
             file: FILE,
             why: "it has no line some with its total",

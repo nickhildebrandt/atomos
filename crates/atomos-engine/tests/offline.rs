@@ -773,7 +773,7 @@ fn the_log_said(log: &Heard, built: &Built) {
     assert!(
         line(
             &IMAGE_FILES_WRITTEN,
-            &format!("wrote uki of {} bytes in ", built.bytes)
+            &format!("wrote uki of {} bytes", built.bytes)
         ),
         "{logged:#?}"
     );
