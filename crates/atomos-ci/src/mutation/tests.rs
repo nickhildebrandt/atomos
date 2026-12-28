@@ -112,12 +112,11 @@ fn the_core_is_the_path_of_each_row() {
     );
     assert_eq!(core("# nothing\n\n"), Ok(Vec::new()));
     // A row without its reason is no row of the list: refused at its line.
+    let refused = core("crates/a/src/plan.rs\tthe planner\ncrates/b/src/x.rs\n")
+        .expect_err("a row without its reason");
     assert_eq!(
-        core("crates/a/src/plan.rs\tthe planner\ncrates/b/src/x.rs\n"),
-        Err(atomos_tsv::Refused {
-            line: 2,
-            misfit: atomos_tsv::Misfit::Missing("why")
-        })
+        (refused.line(), refused.misfit),
+        (2, atomos_tsv::Misfit::Missing("why".to_owned()))
     );
     // The repository's own list: the core's Rust sources.
     let paths = core(include_str!("../../../../ci/core-paths.tsv")).expect("its form");
@@ -902,7 +901,7 @@ fn what_the_job_cannot_set_up_fails_it_saying_why() {
     std::fs::write(root.join(super::CORE), "src/lib.rs\n").expect("written");
     let (_, log) = ran(&nowhere, &Scope::Core);
     assert!(
-        log.contains("ci/core-paths.tsv is out of its form: line 1 has no column `why`"),
+        log.contains("ci/core-paths.tsv is out of its form: line 1, column 11 has no column `why`"),
         "{log}"
     );
     std::fs::write(root.join(super::CORE), "src/lib.rs\tthe core\n").expect("written");

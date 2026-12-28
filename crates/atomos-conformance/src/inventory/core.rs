@@ -24,7 +24,7 @@
 
 use std::collections::BTreeMap;
 
-use atomos_tsv::{Fields, Form, Misfit, Refused};
+use atomos_tsv::{Fields, Form, Misfit};
 
 use crate::syntax;
 use crate::test_code::CRATES;
@@ -178,7 +178,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         Err(why) => return vec![at(0, format!("is no text the rule can read ({why})"))],
     };
     if let Err(undeclared) = CORE.declared(text) {
-        return vec![at(0, atomos_error::said(&undeclared))];
+        return vec![Finding::undeclared(LIST, ID, &undeclared)];
     }
     let mut findings = Vec::new();
     let mut named: BTreeMap<&str, usize> = BTreeMap::new();
@@ -190,12 +190,12 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 values: [path, why],
             }) => (line, path, why.trim()),
             // A path alone, the row's whole line: a file named without why.
-            Err(Refused {
-                line,
-                misfit: Misfit::Missing("why"),
-            }) => (line, text.lines().nth(line - 1).unwrap_or_default(), ""),
-            Err(Refused { line, misfit }) => {
-                findings.push(at(line, atomos_error::said(&misfit)));
+            Err(refused) if refused.misfit == Misfit::Missing("why".to_owned()) => {
+                let line = refused.line();
+                (line, text.lines().nth(line - 1).unwrap_or_default(), "")
+            }
+            Err(refused) => {
+                findings.push(at(refused.line(), atomos_error::said(&refused.misfit)));
                 continue;
             }
         };
@@ -313,7 +313,8 @@ mod tests {
                      (\u{a7}10); list the core's files (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
-                    "ci/core-paths.tsv:0:0: declares the columns `file why`, where its reader \
+                    "ci/core-paths.tsv:2:12: line 2, column 12 declares the columns `file why`, \
+                     where its reader \
                      reads `path why` (C-INVENTORY-2, \u{a7}7 core)"
                 ],
             ]
@@ -359,7 +360,10 @@ mod tests {
             said[3].1,
             "has the column `why` empty: every row writes every column"
         );
-        assert_eq!(said[4].1, "has more columns than its 2, from `e` on");
+        assert_eq!(
+            said[4].1,
+            "has more columns than are declared, from `e` on: declare the column, or take it off"
+        );
     }
 
     proptest! {

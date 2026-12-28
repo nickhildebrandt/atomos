@@ -5,11 +5,13 @@
 //! number and every notification, in `$XDG_STATE_HOME/atomos/notifications`.
 //!
 //! The file is lines of tab-separated fields, the first line naming the
-//! format; a field's backslash, tab, carriage return and newline are
-//! escaped with a backslash. It is written whole to a file beside it,
-//! synced, and renamed over the old one, so that a crash leaves the old
-//! file or the new, never half of one. A file that cannot be read is said
-//! and the store starts empty; the next write replaces it.
+//! format; each field is written in the one escape of a table's column
+//! (`atomos_tsv::escape`), its backslash, tab, carriage return and newline
+//! escaped with a backslash, and an escape not one of the four refused. It
+//! is written whole to a file beside it, synced, and renamed over the old
+//! one, so that a crash leaves the old file or the new, never half of one.
+//! A file that cannot be read is said and the store starts empty; the next
+//! write replaces it.
 //!
 //! A store written and read back is the store that was written, but for
 //! two things: every field is kept as it is held, each within its bound
@@ -29,6 +31,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+use atomos_tsv::{escape, unescape};
 
 #[cfg(doc)]
 use crate::store::KEPT;
@@ -112,19 +115,19 @@ pub fn written(store: &Store) -> String {
             u8::from(kept.resident).to_string(),
             kept.time_us.to_string(),
             kind.to_owned(),
-            escaped(name),
-            escaped(&kept.app_name),
-            escaped(&kept.app_id),
-            escaped(&kept.summary),
-            escaped(&kept.body),
-            escaped(&kept.icon),
+            escape(name).into_owned(),
+            escape(&kept.app_name).into_owned(),
+            escape(&kept.app_id).into_owned(),
+            escape(&kept.summary).into_owned(),
+            escape(&kept.body).into_owned(),
+            escape(&kept.icon).into_owned(),
             kept.default_action
                 .as_deref()
-                .map_or_else(String::new, |key| format!("+{}", escaped(key))),
+                .map_or_else(String::new, |key| format!("+{}", escape(key))),
         ];
         for (key, label) in &kept.actions {
-            fields.push(escaped(key));
-            fields.push(escaped(label));
+            fields.push(escape(key).into_owned());
+            fields.push(escape(label).into_owned());
         }
         out.push_str(&fields.join("\t"));
         out.push('\n');
@@ -212,27 +215,32 @@ fn notification(fields: &[&str]) -> Option<Notification> {
         ("f", "") => Origin::Freedesktop { sender: None },
         ("g", name) => Origin::Gtk {
             sender: None,
-            id: unescaped(name)?,
+            id: unescape(name).ok()?.into_owned(),
         },
         _ => return None,
     };
     let default_action = match *default {
         "" => None,
-        key => Some(unescaped(key.strip_prefix('+')?)?),
+        key => Some(unescape(key.strip_prefix('+')?).ok()?.into_owned()),
     };
     Some(Notification {
         id: id.parse().ok().filter(|id| *id != 0)?,
-        app_name: unescaped(app_name)?,
-        app_id: unescaped(app_id)?,
-        summary: unescaped(summary)?,
-        body: unescaped(body)?,
-        icon: unescaped(icon)?,
+        app_name: unescape(app_name).ok()?.into_owned(),
+        app_id: unescape(app_id).ok()?.into_owned(),
+        summary: unescape(summary).ok()?.into_owned(),
+        body: unescape(body).ok()?.into_owned(),
+        icon: unescape(icon).ok()?.into_owned(),
         default_action,
         actions: actions
             .as_chunks::<2>()
             .0
             .iter()
-            .map(|[key, label]| Some((unescaped(key)?, unescaped(label)?)))
+            .map(|[key, label]| {
+                Some((
+                    unescape(key).ok()?.into_owned(),
+                    unescape(label).ok()?.into_owned(),
+                ))
+            })
             .collect::<Option<_>>()?,
         urgency: Urgency::of(urgency.parse().ok()?),
         resident: flag(resident)?,
@@ -249,42 +257,6 @@ fn flag(value: &str) -> Option<bool> {
         "1" => Some(true),
         _ => None,
     }
-}
-
-/// `text` with its backslashes, tabs, carriage returns and newlines
-/// escaped.
-fn escaped(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for character in text.chars() {
-        match character {
-            '\\' => out.push_str("\\\\"),
-            '\t' => out.push_str("\\t"),
-            '\r' => out.push_str("\\r"),
-            '\n' => out.push_str("\\n"),
-            other => out.push(other),
-        }
-    }
-    out
-}
-
-/// `text` unescaped; `None` where an escape is not one of the four.
-fn unescaped(text: &str) -> Option<String> {
-    let mut out = String::with_capacity(text.len());
-    let mut characters = text.chars();
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            out.push(character);
-            continue;
-        }
-        out.push(match characters.next()? {
-            '\\' => '\\',
-            't' => '\t',
-            'r' => '\r',
-            'n' => '\n',
-            _ => return None,
-        });
-    }
-    Some(out)
 }
 
 /// `result`, its error said as the step `action` on `path`.
@@ -344,9 +316,10 @@ pub fn save(store: &Store, path: &Path) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_tsv::{escape, unescape};
     use proptest::prelude::*;
 
-    use super::{Error, FILE_BYTES, HEADER, escaped, load, path, read, save, unescaped, written};
+    use super::{Error, FILE_BYTES, HEADER, load, path, read, save, written};
     use crate::store::{
         ACTIONS, BODY_BYTES, KEPT, NAME_BYTES, Notification, Origin, SUMMARY_BYTES, Store, Urgency,
     };
@@ -465,19 +438,19 @@ mod tests {
 
     #[test]
     fn an_escape_is_one_of_four() {
-        assert_eq!(escaped("a\\b\tc\rd\ne"), "a\\\\b\\tc\\rd\\ne");
+        assert_eq!(escape("a\\b\tc\rd\ne"), "a\\\\b\\tc\\rd\\ne");
         assert_eq!(
-            unescaped("a\\\\b\\tc\\rd\\ne").as_deref(),
-            Some("a\\b\tc\rd\ne")
+            unescape("a\\\\b\\tc\\rd\\ne").as_deref(),
+            Ok("a\\b\tc\rd\ne")
         );
-        assert_eq!(unescaped("\\q"), None);
-        assert_eq!(unescaped("end\\"), None);
+        assert!(unescape("\\q").is_err());
+        assert!(unescape("end\\").is_err());
         // The line breaks beyond the record's own three, which the
         // property draws since its class is any character: kept as they
         // are, and read back so.
         let breaks = "a\u{b}b\u{c}c\u{85}d\u{2028}e\u{2029}f";
-        assert_eq!(escaped(breaks), breaks);
-        assert_eq!(unescaped(&escaped(breaks)).as_deref(), Some(breaks));
+        assert_eq!(escape(breaks), breaks);
+        assert_eq!(unescape(&escape(breaks)).as_deref(), Ok(breaks));
     }
 
     #[test]
@@ -673,8 +646,10 @@ mod tests {
         // Any text, line breaks among it, which `.` alone never draws.
         #[test]
         fn any_text_survives_its_escape(text in "(?s).{0,40}") {
-            prop_assert_eq!(unescaped(&escaped(&text)), Some(text.clone()));
-            prop_assert!(!escaped(&text).contains(['\t', '\n', '\r']));
+            let written = escape(&text);
+            let read = unescape(&written);
+            prop_assert_eq!(read.as_deref(), Ok(text.as_str()));
+            prop_assert!(!written.contains(['\t', '\n', '\r']));
         }
 
         #[test]
