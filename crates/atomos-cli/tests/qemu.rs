@@ -619,7 +619,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         );
     }
     nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS);
-    the_raise_the_clock_holds_back_is_said(&machine);
+    nothing_to_raise_is_said_outstanding(&machine);
     // Its writer's claim asks the kernel first whether the clock is set,
     // and fails at once where it is not, the writer never started: it would
     // hear the same, and its start waits behind the raise's five minutes
@@ -665,33 +665,29 @@ fn never_said_outstanding(said: &str) {
     );
 }
 
+/// What systemd says once the raise's wait for the clock, its
+/// `ExecCondition=`, ran out: the pass skipped, its judge of what is
+/// outstanding ended before it.
+const RAISE_SKIPPED: &str = "atomos-update-raise.service: Skipped due to 'exec-condition'";
+
 /// That `machine` -- the gateway built without its settings, whose clock
-/// no server sets -- says, once its raise's wait for the clock ran out
-/// after the sealing's start, that the minimum version is not raised: the
-/// minimum its TPM's counter was first counted to, the epoch's day,
-/// unchanged, said with why and what raises it (the brief raiseunsaid).
-fn the_raise_the_clock_holds_back_is_said(machine: &Machine) {
-    let first = atomos_update::floor::day(atomos_image::floor::Floor { count: 1 });
-    let unraised = format!("{OUTSTANDING}{first}, not yet raised to ");
+/// no server sets, installed by the stand-in for atomos Setup with the
+/// version it runs -- says nothing outstanding once its raise's wait for
+/// the clock ran out after the sealing's start: Setup counted the minimum
+/// to that version's day as it installed it (decision 0094 as amended
+/// 2026-12-26), so there is nothing to raise and nothing the clock holds
+/// back. A raise the clock holds back, on a machine that took a later
+/// version since its installation, is `clocked`'s
+/// (`a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_start`).
+fn nothing_to_raise_is_said_outstanding(machine: &Machine) {
     // The raise starts once the boot completed and waits five minutes for
     // the clock; the daemon's round may end before it does.
     let said = plain(&machine.waiting_for(
-        &format!("{unraised:?} after the sealing"),
+        &format!("{RAISE_SKIPPED:?} after the sealing"),
         Timeout::Scenario.duration(),
-        |said| after_sealing(&plain(said)).contains(&unraised),
+        |said| after_sealing(&plain(said)).contains(RAISE_SKIPPED),
     ));
-    let later = after_sealing(&said);
-    let line = later
-        .lines()
-        .find(|line| line.contains(&unraised))
-        .unwrap_or_else(|| panic!("{unraised} unsaid:\n{}", tail(later)));
-    assert!(
-        line.contains(
-            ": the clock is not synchronised by a source that proved who it is \
-             (`atomos-time status` says why), and the minimum is raised as soon as it is"
-        ),
-        "{line}"
-    );
+    never_said_outstanding(after_sealing(&said));
 }
 
 /// The journal the machine of the workspace `at` wrote on its port
