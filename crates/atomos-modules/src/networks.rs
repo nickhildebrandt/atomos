@@ -17,8 +17,7 @@
 //!
 //! [§5b]: ../../../CONTRIBUTING.md
 
-use std::fmt::Write as _;
-
+use atomos_composition::ResourceKind;
 use atomos_config::schema::dns::{Forwarding, Resolution};
 use atomos_config::schema::networks::{Network, Role};
 use atomos_config::schema::{Config, at};
@@ -27,6 +26,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_objects::KernelDirectory;
 
 use crate::kea::{self, Member, Pooled};
 use crate::systemfile::{self, SystemFile, SystemLink};
@@ -503,10 +503,10 @@ fn given(config: &Config) -> std::collections::BTreeSet<&str> {
     names
 }
 
-/// Where the kernel is told to leave a way out whose cable is out aside
-/// (Q-272): beside the hardening's own settings, applied to each interface
-/// as it appears.
-const SYSCTL: &str = "/etc/sysctl.d/70-atomos-ways-out.conf";
+/// The file of `sysctl.d` the kernel is told in to leave a way out whose
+/// cable is out aside (Q-272): beside the hardening's own settings,
+/// applied to each interface as it appears.
+const SYSCTL: &str = "70-atomos-ways-out";
 
 /// The input of the step that orders several ways out: their names, the
 /// first first.
@@ -530,7 +530,7 @@ fn ordered(config: &Config) -> Step {
         crate::limits::WRITES,
     )
     .reads_nothing()
-    .writes(Place::path(SYSCTL))
+    .writes(Place::path(KernelDirectory::Sysctl.file(SYSCTL)))
     .declared(
         "networks",
         config
@@ -542,31 +542,29 @@ fn ordered(config: &Config) -> Step {
     .with(WAYS_OUT, ways.join(" "))
 }
 
-/// Write the sysctl drop-in for the ways out the step names, apart by
-/// spaces.
+/// Write the kernel parameters for the ways out the step names, apart by
+/// spaces: of several ways out (Q-272), one whose cable is out is left off
+/// the routes at once, though it keeps its address, and the next is taken;
+/// with the cable back, it is taken again. Each key in the path's spelling,
+/// as an interface's name may hold a dot (a VLAN's, `eth0.10`).
 fn leave_aside_when_down(build: &mut Build<'_>, ways: &str) -> Result<(), Error> {
-    systemfile::install(
+    let settings = ways
+        .split_whitespace()
+        .map(|way| {
+            systemfile::parameter(
+                ID,
+                &format!("net/ipv4/conf/{way}/ignore_routes_with_linkdown"),
+                "1",
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    systemfile::install_kernel(
         build.image,
-        &SystemFile {
-            path: SYSCTL.to_owned(),
-            contents: linkdown(ways.split_whitespace()),
-            because: "a way out whose cable is out is left aside for the next (Q-272)".to_owned(),
-        },
+        ID,
+        (ResourceKind::Sysctl, SYSCTL),
+        "a way out whose cable is out is left aside for the next (Q-272)",
+        &settings,
     )
-}
-
-/// The sysctl drop-in that leaves a way out whose cable is out aside, for
-/// each of `ways`.
-fn linkdown<'a>(ways: impl Iterator<Item = &'a str>) -> String {
-    let mut out = String::from(
-        "# Written by atomos: of several ways out (Q-272), one whose cable is out is\n\
-         # left off the routes at once, though it keeps its address, and the next\n\
-         # is taken; with the cable back, it is taken again.\n",
-    );
-    for way in ways {
-        let _ = writeln!(out, "net.ipv4.conf.{way}.ignore_routes_with_linkdown = 1");
-    }
-    out
 }
 
 /// The module.

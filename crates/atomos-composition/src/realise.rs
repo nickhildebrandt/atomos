@@ -5,6 +5,14 @@
 //! 0275 points 1 and 7), and every read held to the resource's footprint
 //! (the primitivesplan study §2.4).
 //!
+//! A kind is realised one resource at a time, or a set at a time: every
+//! resource of the kind one [`Instance`] declares, together -- for a kind
+//! whose resources one instance's file holds, which no resource can write
+//! alone (decision 0275, amended 2026-12-28: the kernel's parameters and
+//! modules first, then the rows M3.139 to M3.144 whose files an instance's
+//! lines make). Which of the two is the one entry of its kind in the
+//! registry ([`crate::realisers`]), and it is asked through it.
+//!
 //! A realiser reaches the composition through one door, its [`View`]:
 //! every read a realiser can make is one method there, and each method is
 //! one [`Read`] of the vocabulary. `Realisers::realise`
@@ -44,7 +52,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use atomos_objects::{Aggregate, Name, NormalPath, Object, ProjectPath, TreePath};
+use atomos_objects::{Aggregate, Line, Name, NormalPath, Object, ProjectPath, TreePath};
 
 use crate::declaration::Resource;
 use crate::footprint::{Footprint, Read, Resolved};
@@ -107,6 +115,18 @@ impl Patch {
     pub fn entries(&self) -> &BTreeMap<NormalPath, Entry> {
         &self.0
     }
+
+    /// This patch and `other`'s entries.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Twice`] where both have an entry at one path.
+    pub(crate) fn joined(self, other: Self) -> Result<Self, Refusal> {
+        other
+            .0
+            .into_iter()
+            .try_fold(self, |patch, (path, entry)| patch.with(path, entry))
+    }
 }
 
 /// An account's identifiers, as the accounts' owner gave them.
@@ -156,6 +176,54 @@ pub trait View {
     fn source_date(&mut self) -> u64;
 }
 
+/// The view of a composition with nothing in it: no account, group, file,
+/// project file or pin, no contribution, and the epoch's start for the
+/// build's date. What a realisation that reads nothing is asked through
+/// where there is no composition yet to read -- a module's step, before the
+/// engine's executor realises what modules declare (roadmap M15.79): it
+/// makes the same patch through any view, and a read of a realisation asked
+/// through this one is held to its footprint as any other is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Nothing;
+
+impl View for Nothing {
+    fn account(&mut self, _: &Name) -> Option<Identifiers> {
+        None
+    }
+
+    fn group(&mut self, _: &Name) -> Option<u32> {
+        None
+    }
+
+    fn path(&mut self, _: &NormalPath) -> Option<[u8; 32]> {
+        None
+    }
+
+    fn listing(&mut self, _: &NormalPath) -> Option<Vec<String>> {
+        None
+    }
+
+    fn absent(&mut self, _: &NormalPath) -> bool {
+        true
+    }
+
+    fn project(&mut self, _: &ProjectPath) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn contributions(&mut self, _: &Aggregate) -> Vec<Resource> {
+        Vec::new()
+    }
+
+    fn pin(&mut self, _: &Name) -> Option<[u8; 32]> {
+        None
+    }
+
+    fn source_date(&mut self) -> u64 {
+        0
+    }
+}
+
 /// A view that records every read made through it, as the [`Read`] it is:
 /// the honesty oracle every realisation runs through
 /// ([`crate::realisers::Realisers::realise`]).
@@ -200,9 +268,21 @@ impl<'view> Recording<'view> {
     /// honest realisation.
     #[must_use]
     pub fn undeclared(&self, footprint: &Footprint) -> Vec<Read> {
+        self.undeclared_by_all(std::slice::from_ref(footprint))
+    }
+
+    /// What was read that none of `footprints` covers, in order: a read of
+    /// a set's realisation is declared where one of its resources declares
+    /// it.
+    #[must_use]
+    pub fn undeclared_by_all(&self, footprints: &[Footprint]) -> Vec<Read> {
         self.reads
             .iter()
-            .filter(|read| !footprint.covers(read, &self.resolved))
+            .filter(|read| {
+                !footprints
+                    .iter()
+                    .any(|footprint| footprint.covers(read, &self.resolved))
+            })
             .cloned()
             .collect()
     }
@@ -280,6 +360,23 @@ pub enum Refusal {
     /// The realisation put two entries at one path.
     #[error("the realisation puts two entries at {0}")]
     Twice(NormalPath),
+    /// A resource of a kind realised a set at a time, asked for alone:
+    /// what it adds is a line of its instance's file, which the rest of the
+    /// instance's resources of the kind make with it.
+    #[error(
+        "a resource of the kind {} is realised with every other its instance declares, never \
+         alone",
+        .0.word()
+    )]
+    Alone(ResourceKind),
+    /// A set asked to be realised as one kind holds a resource of another.
+    #[error("{resource} is no resource of the kind {}, the set's", kind.word())]
+    Mixed {
+        /// The set's kind.
+        kind: ResourceKind,
+        /// The resource of another, as its canonical text.
+        resource: String,
+    },
     /// What the realisation read cannot make the resource: an owner the
     /// composition has no account for, say.
     #[error("{0}")]
@@ -293,4 +390,14 @@ fn said(reads: &[Read]) -> String {
         .map(|read| crate::term::Termed::term(read).text())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// The instance a set of resources is declared by, as their realisation
+/// names and explains what it writes for them.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Instance {
+    /// Its name: what the files it has are named after.
+    pub name: Name,
+    /// Why it declares what it does, said where a file can say it.
+    pub reason: Line,
 }

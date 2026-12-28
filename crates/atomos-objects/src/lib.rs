@@ -22,6 +22,8 @@
 //!   overlap; [`SocketKey::overlaps`]: whether two sockets can both be
 //!   bound, by the kernel's own rule and held to it (roadmap M3.163).
 //! - [`Namespace`] and [`Role`]: the one table of namespaces of keys.
+//! - [`KernelDirectory`]: the directories whose files set the kernel at
+//!   boot, each with its reader's search path.
 //! - [`Object`]: every owned object in one spelling, with its aggregates
 //!   and the locked core's mark.
 //!
@@ -43,6 +45,7 @@
 
 #![forbid(unsafe_code)]
 
+mod kernel_directory;
 mod name;
 mod namespace;
 mod number;
@@ -50,6 +53,7 @@ mod object;
 mod path;
 mod socket;
 
+pub use kernel_directory::KernelDirectory;
 pub use name::{
     BusName, DeviceName, DirectiveName, HttpsUrl, Invalid, Line, ModuleName, Name, PackageName,
     ParameterName, ProjectPath, SectionName, SysctlKey, UnitName, UnitType, Variable, Word,

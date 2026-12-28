@@ -75,7 +75,7 @@ use atomos_objects::{Name, Object, PackageName};
 use crate::declaration::Resource;
 use crate::footprint::{Place, Read, Resolved};
 use crate::node::ResourceKind;
-use crate::realise::View;
+use crate::realise::{Instance, View};
 use crate::resource::Command;
 use crate::term::Termed as _;
 
@@ -129,6 +129,15 @@ pub enum Unkeyed {
     /// A secret a command is granted with no version to key it by.
     #[error("the command is granted the secret {0}, and no version of it is known")]
     Unversioned(Name),
+    /// A set of one kind holding a resource of another, which its kind's
+    /// realiser does not make.
+    #[error("{resource} is no resource of the kind {}, the set's", kind.word())]
+    Mixed {
+        /// The set's kind.
+        kind: ResourceKind,
+        /// The resource of another, as its canonical text.
+        resource: String,
+    },
 }
 
 /// The content key of `resource`, a kind realised by computation: its
@@ -180,6 +189,68 @@ fn keyed(
     key.field(resource.canonical().as_bytes());
     for read in &resource.footprint().reads {
         answered(&mut key, read, view)?;
+    }
+    Ok(Key(key.finish()))
+}
+
+/// The content key of a set: every resource of `kind` `instance` declares,
+/// `members`, realised together (decision 0275, amended 2026-12-28;
+/// [`crate::realisers::SetRealiser`]) -- the kind, its realiser's epoch,
+/// the instance, whose name and reason its files carry, and the keys of
+/// its members ([`resource`]), sorted and each once. So neither the order
+/// the members were declared in nor another kind's epoch moves it, and a
+/// change to any member does.
+///
+/// # Errors
+///
+/// [`Unkeyed::Mixed`] for a member of another kind,
+/// [`Unkeyed::Unrealised`] for a kind no realiser makes yet, and why a
+/// member has no key.
+pub fn set(
+    instance: &Instance,
+    kind: ResourceKind,
+    members: &[Resource],
+    facts: &FactsRead,
+    view: &mut dyn View,
+) -> Result<Key, Unkeyed> {
+    set_by_epoch(
+        instance,
+        kind,
+        crate::realisers::epoch,
+        members,
+        facts,
+        view,
+    )
+}
+
+/// [`set`]'s key, each realiser's epoch the one `epoch` gives its kind.
+fn set_by_epoch(
+    instance: &Instance,
+    kind: ResourceKind,
+    epoch: fn(ResourceKind) -> Option<[u8; SHA256]>,
+    members: &[Resource],
+    facts: &FactsRead,
+    view: &mut dyn View,
+) -> Result<Key, Unkeyed> {
+    if let Some(other) = members.iter().find(|member| member.kind() != kind) {
+        return Err(Unkeyed::Mixed {
+            kind,
+            resource: other.canonical(),
+        });
+    }
+    let realiser = epoch(kind).ok_or(Unkeyed::Unrealised(kind))?;
+    let keys = members
+        .iter()
+        .map(|member| by_epoch(member, epoch, facts, view))
+        .collect::<Result<BTreeSet<Key>, Unkeyed>>()?;
+    let mut key = Framed::new("atomos set");
+    key.field(kind.word().as_bytes())
+        .field(&realiser)
+        .field(instance.name.text().as_bytes())
+        .field(instance.reason.text().as_bytes())
+        .field(&(keys.len() as u64).to_le_bytes());
+    for member in &keys {
+        key.field(member.bytes());
     }
     Ok(Key(key.finish()))
 }
@@ -455,15 +526,15 @@ mod tests {
 
     use super::{
         Composer, FactsRead, Generator, Key, Layer, Package, Program, Unkeyed, answered, by_epoch,
-        command, composer, generator, keyed, layer, resource,
+        command, composer, generator, keyed, layer, resource, set_by_epoch,
     };
     use crate::declaration::Resource;
     use crate::footprint::{Grants, Place, Read, Resolved};
     use crate::node::ResourceKind;
-    use crate::realise::{Identifiers, View};
+    use crate::realise::{Identifiers, Instance, View};
     use crate::resource::{
         Account, Class, Command, Content, Edit, File, Form, Format, Identifier, Mode, Owner, Owns,
-        Structured,
+        Structured, Sysctl,
     };
 
     /// A composition's every answer, one per read, each changed alone by
@@ -815,6 +886,185 @@ mod tests {
                 "what (closure zfs) reads is no answer a key can hold",
                 "the command is granted the secret token, and no version of it is known",
             ]
+        );
+    }
+
+    /// The kernel parameter `key` set to `value`.
+    fn parameter(key: &str, value: &str) -> Resource {
+        Resource::Sysctl(Sysctl {
+            key: atomos_objects::SysctlKey::read(key).expect("a key"),
+            value: Line::read(value).expect("a value"),
+        })
+    }
+
+    /// The key of the set of parameters `members` of the instance `name`,
+    /// each kind's realiser's epoch the one `epoch` gives it.
+    fn set_of(
+        epoch: fn(ResourceKind) -> Option<[u8; 32]>,
+        name: &str,
+        members: &[Resource],
+    ) -> Result<Key, Unkeyed> {
+        set_by_epoch(
+            &instance(name, "a test"),
+            ResourceKind::Sysctl,
+            epoch,
+            members,
+            &FactsRead::new(),
+            &mut world(),
+        )
+    }
+
+    /// The instance `name`, which declares `because`.
+    fn instance(name: &str, because: &str) -> Instance {
+        Instance {
+            name: Name::read(name).expect("a name"),
+            reason: Line::read(because).expect("a reason"),
+        }
+    }
+
+    /// The kernel's two kinds' realisers' epochs a set test keys by.
+    fn ours(kind: ResourceKind) -> Option<[u8; 32]> {
+        match kind {
+            ResourceKind::Sysctl => Some([1; 32]),
+            ResourceKind::KernelModule => Some([2; 32]),
+            _ => None,
+        }
+    }
+
+    /// [`ours`], the kernel modules' realiser's epoch moved.
+    fn another_kind_s_moved(kind: ResourceKind) -> Option<[u8; 32]> {
+        match kind {
+            ResourceKind::Sysctl => Some([1; 32]),
+            ResourceKind::KernelModule => Some([3; 32]),
+            _ => None,
+        }
+    }
+
+    /// [`ours`], the kernel parameters' realiser's epoch moved.
+    fn its_own_moved(kind: ResourceKind) -> Option<[u8; 32]> {
+        match kind {
+            ResourceKind::Sysctl => Some([4; 32]),
+            ResourceKind::KernelModule => Some([2; 32]),
+            _ => None,
+        }
+    }
+
+    /// Verifies: REQ-RESOURCE-63, REQ-BUILD-727. Technique: metamorphic --
+    /// a set's members turned, doubled and changed one at a time, another
+    /// kind's epoch and its own kind's changed, the instance's name and its
+    /// reason changed.
+    /// Oracle: decision 0275 as amended on 2026-12-28 (a set's key is taken
+    /// over the kind, the kind's epoch, the instance and the sorted keys of
+    /// its members, so that neither their order nor another kind's epoch
+    /// moves it).
+    #[test]
+    fn a_set_s_key_is_its_kind_s_epoch_its_instance_and_its_members_in_no_order() {
+        let (first, second) = (
+            parameter("kernel.sysrq", "0"),
+            parameter("vm.overcommit_memory", "1"),
+        );
+        let members = [first.clone(), second.clone()];
+        let before = set_of(ours, "90-atomos", &members).expect("keyed");
+        // Neither the members' order, nor a member twice, nor another
+        // kind's epoch moves it.
+        for same in [
+            set_of(ours, "90-atomos", &[second.clone(), first.clone()]),
+            set_of(
+                ours,
+                "90-atomos",
+                &[first.clone(), second.clone(), first.clone()],
+            ),
+            set_of(another_kind_s_moved, "90-atomos", &members),
+        ] {
+            assert_eq!(same, Ok(before));
+        }
+        // A member changed, one more or one fewer, its kind's epoch and the
+        // instance each move it.
+        let moved: BTreeSet<Key> = [
+            set_of(
+                ours,
+                "90-atomos",
+                &[first.clone(), parameter("vm.overcommit_memory", "2")],
+            ),
+            set_of(ours, "90-atomos", std::slice::from_ref(&first)),
+            set_of(
+                ours,
+                "90-atomos",
+                &[
+                    first.clone(),
+                    second.clone(),
+                    parameter("kernel.panic", "10"),
+                ],
+            ),
+            set_of(its_own_moved, "90-atomos", &members),
+            set_of(ours, "70-atomos", &members),
+            set_by_epoch(
+                &instance("90-atomos", "another reason"),
+                ResourceKind::Sysctl,
+                ours,
+                &members,
+                &FactsRead::new(),
+                &mut world(),
+            ),
+        ]
+        .into_iter()
+        .map(|key| key.expect("keyed"))
+        .chain([before])
+        .collect();
+        assert_eq!(moved.len(), 7, "each change its own key");
+    }
+
+    /// Verifies: REQ-RESOURCE-63, REQ-BUILD-727. Technique: partition -- a
+    /// set holding a member of another kind, a kind no realiser makes, and
+    /// the crate's own kernel parameters. Oracle: decision 0275 as amended
+    /// on 2026-12-28 (a set is one kind's, keyed by that kind's realiser's
+    /// epoch).
+    #[test]
+    fn a_set_of_another_kind_or_of_no_realiser_s_is_unkeyed_and_the_crate_s_is_keyed() {
+        let first = parameter("kernel.sysrq", "0");
+        let members = [first.clone(), parameter("vm.overcommit_memory", "1")];
+        // The crate's own: keyed by the epoch its kind's realiser has.
+        assert_eq!(
+            super::set(
+                &instance("90-atomos", "a test"),
+                ResourceKind::Sysctl,
+                &members,
+                &FactsRead::new(),
+                &mut world()
+            ),
+            set_by_epoch(
+                &instance("90-atomos", "a test"),
+                ResourceKind::Sysctl,
+                crate::realisers::epoch,
+                &members,
+                &FactsRead::new(),
+                &mut world()
+            )
+        );
+        assert!(crate::realisers::epoch(ResourceKind::Sysctl).is_some());
+        // A member of another kind, and a kind no realiser makes.
+        let unit = Resource::read("(boot-critical nftables.service)").expect("a unit");
+        assert_eq!(
+            set_of(ours, "90-atomos", &[first.clone(), unit.clone()]),
+            Err(Unkeyed::Mixed {
+                kind: ResourceKind::Sysctl,
+                resource: unit.canonical(),
+            })
+        );
+        assert_eq!(
+            set_of(|_| None, "90-atomos", &members),
+            Err(Unkeyed::Unrealised(ResourceKind::Sysctl))
+        );
+        assert_eq!(
+            Unkeyed::Mixed {
+                kind: ResourceKind::Sysctl,
+                resource: unit.canonical(),
+            }
+            .to_string(),
+            format!(
+                "{} is no resource of the kind sysctl, the set's",
+                unit.canonical()
+            )
         );
     }
 

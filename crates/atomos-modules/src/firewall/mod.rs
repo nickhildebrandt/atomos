@@ -114,6 +114,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_composition::{Resource, ResourceKind};
 use atomos_config::filtering::{self, WINDOW_SCALE};
 use atomos_config::layers::Layer;
 use atomos_config::openings::{self, Counting, ECHO, Limit, Of, Source};
@@ -129,6 +130,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
+use atomos_objects::KernelDirectory;
 use atomos_program_manifest::{Kind, ProgramManifest, Restart, Root, User};
 use atomos_yaml::Spanned;
 
@@ -435,14 +437,14 @@ fn browse(runs: bool) -> Browse {
 /// the suffix every set of IPv6 has.
 const BROWSE_SET: &str = "scans.asked";
 
-/// Where the image sizes the connection table and says how long it keeps
-/// what (measurements 0051 and 0097).
-const TABLE_SETTINGS: &str = "/etc/sysctl.d/80-atomos-connections.conf";
+/// The file of `sysctl.d` the image sizes the connection table in and
+/// says how long it keeps what (measurements 0051 and 0097).
+const TABLE_SETTINGS: &str = "80-atomos-connections";
 
-/// And where it has the table's module loaded before the settings are
-/// applied: a setting of a module not loaded yet is no setting, and the
-/// ruleset would load it only later.
-const TABLE_MODULE: &str = "/etc/modules-load.d/atomos-conntrack.conf";
+/// And the file of `modules-load.d` it has the table's module loaded by
+/// before the settings are applied: a setting of a module not loaded yet is
+/// no setting, and the ruleset would load it only later.
+const TABLE_MODULE: &str = "atomos-conntrack";
 
 /// Where the image carries the share of the memory the table may take, on a
 /// machine that carries other machines' connections: [`TABLE_UNIT`] works
@@ -450,11 +452,11 @@ const TABLE_MODULE: &str = "/etc/modules-load.d/atomos-conntrack.conf";
 /// (`atomos_connection_table::SHARE` names it).
 pub const CONNECTION_SHARE: &str = "/etc/atomos/connection-share";
 
-/// Where the size such a machine's table has is written for
-/// `systemd-sysctl`: by the build for the least table, and again by
-/// [`TABLE_UNIT`] at every start for the table it sizes
-/// (`atomos_connection_table::SETTINGS` names it).
-pub const TABLE_SIZED: &str = "/etc/sysctl.d/81-atomos-connection-table.conf";
+/// The file of `sysctl.d` the size such a machine's table has is written
+/// to for `systemd-sysctl` ([`KernelDirectory::file`]): by the build for the
+/// least table, and again by [`TABLE_UNIT`] at every start for the table it
+/// sizes (`atomos_connection_table::SETTINGS` names its path).
+pub const TABLE_SIZED: &str = "81-atomos-connection-table";
 
 /// How long sizing the table may take: two files written.
 const TABLE_LIMIT: &str = "30s";
@@ -468,25 +470,18 @@ const FIXED: &str = "fixed";
 /// out at every start ([`table_sized`]), and elsewhere the fixed size every
 /// client's ceiling is a sixteenth of (Q-156, Q-196, measurements 0051 and
 /// 0097) -- followed by what the tracker is told beside it, `tracking`
-/// ([`tracking`]).
-fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(), Error> {
-    systemfile::install(
+/// ([`tracking`]), each parameter and its value.
+fn sized(build: &mut Build<'_>, connections: &str, tracking: &[(&str, &str)]) -> Result<(), Error> {
+    systemfile::install_kernel(
         build.image,
-        &SystemFile {
-            path: TABLE_MODULE.to_owned(),
-            contents: "nf_conntrack\n".to_owned(),
-            because: "the connection table is the image's to size, before anything is \
-                      connected"
-                .to_owned(),
-        },
+        ID,
+        (ResourceKind::KernelModule, TABLE_MODULE),
+        "the connection table is the image's to size, before anything is connected",
+        &[systemfile::loaded(ID, "nf_conntrack")?],
     )?;
-    let mut settings = String::new();
+    let mut settings = Vec::new();
     if connections == FIXED {
-        let _ = writeln!(
-            settings,
-            "net.netfilter.nf_conntrack_max = {CONNECTION_TABLE}\n\
-             net.netfilter.nf_conntrack_buckets = {CONNECTION_TABLE}"
-        );
+        settings.extend(least_table()?);
     } else {
         let share: u8 = connections.parse().map_err(|_| Error::Unsupported {
             module: ID,
@@ -512,21 +507,28 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
         )?;
         table_sized(build)?;
     }
-    settings.push_str(tracking);
-    if settings.is_empty() {
-        return Ok(());
+    for &(key, value) in tracking {
+        settings.push(systemfile::parameter(ID, key, value)?);
     }
-    systemfile::install(
+    systemfile::install_kernel(
         build.image,
-        &SystemFile {
-            path: TABLE_SETTINGS.to_owned(),
-            contents: settings,
-            because: "the connection table's size, which every client's ceiling is a share of, \
-                      how the SYN proxy has it track (measurements 0051 and 0097), and what it \
-                      counts of each connection for a PPPoE session's renewal (roadmap M21.33)"
-                .to_owned(),
-        },
+        ID,
+        (ResourceKind::Sysctl, TABLE_SETTINGS),
+        "the connection table's size, which every client's ceiling is a share of, how the SYN \
+         proxy has it track (measurements 0051 and 0097), and what it counts of each connection \
+         for a PPPoE session's renewal (roadmap M21.33)",
+        &settings,
     )
+}
+
+/// The least connection table: the fixed size every client's ceiling is a
+/// sixteenth of, in entries and in buckets.
+fn least_table() -> Result<[Resource; 2], Error> {
+    let size = CONNECTION_TABLE.to_string();
+    Ok([
+        systemfile::parameter(ID, "net.netfilter.nf_conntrack_max", &size)?,
+        systemfile::parameter(ID, "net.netfilter.nf_conntrack_buckets", &size)?,
+    ])
 }
 
 /// A machine's table sized at every start by a unit of its own,
@@ -541,20 +543,13 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
 /// every other of the image's settings are, and never a program's that sees
 /// `/proc/sys`: `ProcSubset=pid` shows the unit none of it.
 fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
-    systemfile::install(
+    systemfile::install_kernel(
         build.image,
-        &SystemFile {
-            path: TABLE_SIZED.to_owned(),
-            contents: format!(
-                "# The connection table's least size, which atomos-connection-table writes\n\
-                 # again at every start for the table it sizes (measurement 0097).\n\
-                 net.netfilter.nf_conntrack_max = {CONNECTION_TABLE}\n\
-                 net.netfilter.nf_conntrack_buckets = {CONNECTION_TABLE}\n"
-            ),
-            because: "the connection table's least size, which this machine sizes again for \
-                      its memory"
-                .to_owned(),
-        },
+        ID,
+        (ResourceKind::Sysctl, TABLE_SIZED),
+        "the connection table's least size, which atomos-connection-table writes again at \
+         every start for the table this machine's memory holds (measurement 0097)",
+        &least_table()?,
     )?;
     let mut program = ProgramManifest::new(
         TABLE_UNIT.trim_end_matches(".service"),
@@ -567,7 +562,7 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
     // The thresholds where the image proxies a port: `-`, as one that
     // proxies none carries none.
     program.writable = vec![
-        TABLE_SIZED.to_owned(),
+        KernelDirectory::Sysctl.file(TABLE_SIZED),
         format!("-{}", filtering::HANDSHAKE_LIMITS),
     ];
     program.limits.time = Some(TABLE_LIMIT.to_owned());
@@ -820,7 +815,6 @@ impl Legacy for Firewall {
             filtering::connection_share(config)
                 .map_or_else(|| FIXED.to_owned(), |share| share.to_string()),
         )
-        .with("tracking", tracking(config))
         .with("arrival", arrival(config))
         .with("browse_sets", browse.sets)
         .with("browse_asked", browse.asked)
@@ -845,6 +839,17 @@ impl Legacy for Firewall {
             } else {
                 networkmanager::UNIT
             },
+        );
+        let told = tracking(config);
+        let step = told.iter().fold(
+            step.with(
+                "tracking",
+                told.iter()
+                    .map(|(key, _)| *key)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ),
+            |step, (key, value)| step.with(format!("{TRACKING}{key}"), value.as_str()),
         );
         // The proof before the version (roadmap M21.24, decision 0309): the
         // ruleset this step writes, read as the kernel will load it and held
@@ -885,10 +890,23 @@ impl Legacy for Firewall {
             .ok_or_else(|| Error::Unsupported {
                 module: ID,
                 problem: "a step that does not say what the connection tracker is told beside its \
-                      table's size -- not even nothing"
+                          table's size -- not even nothing"
                     .to_owned(),
-            })?;
-        sized(build, connections, tracking)?;
+            })?
+            .split_whitespace()
+            .map(|key| {
+                step.inputs
+                    .get(&format!("{TRACKING}{key}"))
+                    .map(|value| (key, value.as_str()))
+                    .ok_or_else(|| Error::Unsupported {
+                        module: ID,
+                        problem: format!(
+                            "a step that tells the connection tracker {key}, and not what"
+                        ),
+                    })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        sized(build, connections, &tracking)?;
         let handshakes = step
             .inputs
             .get("handshakes")
@@ -1017,11 +1035,19 @@ fn ruleset(template: &str, context: &atomos_template::Context) -> Result<String,
     })
 }
 
-/// What the connection tracker is told beside its table's size (`tracking`
-/// in the step): where the SYN proxy answers, what it needs -- no connection
-/// taken up in its middle (`nf_conntrack_tcp_loose`), or the client's answer
-/// to the proxy's cookie would be taken for one rather than handed to the
-/// proxy as the stranger it is; timestamps, which carry the options the
+/// What the inputs of the step name the value of a parameter the
+/// connection tracker is told by, before its key ([`tracking`]): each key
+/// the step's `tracking` input lists, apart by spaces -- none where the
+/// tracker is told nothing, and the input there all the same, so that a
+/// step that does not say is told from one that says nothing.
+const TRACKING: &str = "tracking:";
+
+/// What the connection tracker is told beside its table's size, each
+/// parameter and its value ([`TRACKING`] in the step): where the SYN proxy
+/// answers, what it needs -- no connection taken up in its middle
+/// (`nf_conntrack_tcp_loose`), or the client's answer to the proxy's cookie
+/// would be taken for one rather than handed to the proxy as the stranger
+/// it is; timestamps, which carry the options the
 /// cookie encodes; and the receive buffers the window scale it announces is
 /// derived from ([`WINDOW_SCALE`]). Elsewhere the kernel's own: a connection
 /// forgotten there is taken up again by its next packet. How long an idle
@@ -1029,33 +1055,32 @@ fn ruleset(template: &str, context: &atomos_template::Context) -> Result<String,
 /// what this machine translates ([`timeouts`]). And where the machine dials
 /// a PPPoE session, each connection's packets and bytes counted and its
 /// start stamped ([`filtering::accounted`]).
-fn tracking(config: &Config) -> String {
-    let mut out = String::new();
+fn tracking(config: &Config) -> Vec<(&'static str, String)> {
+    let mut told = Vec::new();
     if !filtering::proxied(config).is_empty() {
         let [least, first, most] = filtering::RECEIVE_BUFFER;
-        let _ = write!(
-            out,
-            "net.netfilter.nf_conntrack_tcp_loose = 0\n\
-             net.ipv4.tcp_timestamps = 1\n\
-             net.ipv4.tcp_rmem = {least} {first} {most}\n\
-             net.core.rmem_max = {}\n",
-            filtering::RECEIVE_BUFFER_ASKED
-        );
+        told.extend([
+            ("net.netfilter.nf_conntrack_tcp_loose", "0".to_owned()),
+            ("net.ipv4.tcp_timestamps", "1".to_owned()),
+            ("net.ipv4.tcp_rmem", format!("{least} {first} {most}")),
+            (
+                "net.core.rmem_max",
+                filtering::RECEIVE_BUFFER_ASKED.to_string(),
+            ),
+        ]);
     }
     // The Network Manager learns when the line is quiet from what the
     // tracker's entries carried, and renews the session then (roadmap
     // M21.33): the kernel counts and stamps only an entry made once these
     // are set, so the image sets them before anything is connected.
     if filtering::accounted(config) {
-        out.push_str(
-            "# Each connection's packets and bytes counted and its start stamped: the\n\
-             # Network Manager renews the PPPoE session when the line is quiet.\n",
+        told.extend(
+            filtering::ACCOUNTED
+                .iter()
+                .map(|setting| (*setting, "1".to_owned())),
         );
-        for setting in filtering::ACCOUNTED {
-            let _ = writeln!(out, "{setting} = 1");
-        }
     }
-    out
+    told
 }
 
 /// The TCP flag combinations no stack sends, each a mask and what under it
