@@ -1719,6 +1719,10 @@ name = "read_threat_collection"
 path = "targets/read_threat_collection.rs"
 
 [[bin]]
+name = "read_program_lists"
+path = "targets/read_program_lists.rs"
+
+[[bin]]
 name = "read_cache_root"
 path = "targets/read_cache_root.rs"
 
