@@ -45,21 +45,28 @@
 //!
 //! The device is the session's, opened by logind, which takes DRM's master
 //! from it while another session is in front ([`Screen::set_active`]).
-//! It is the one open of the card the compositor holds, and it only sets
-//! modes and flips: the frames are drawn on the GPU's render node -- the
-//! interface for drawing, which can set no mode -- and each buffer drawn
-//! is shared with the card's open as a DMA-BUF and scanned out from there
-//! (`DRM_IOCTL_PRIME_FD_TO_HANDLE`). Mesa names the GPU's driver by the
-//! node of the descriptor it is given, which libdrm looks for in
-//! `/dev/dri` (measured, the inputlag block's report): the render node is
-//! there, bound into the compositor's `/dev`; the card is not, and never
-//! needs to be. A GPU with no render node, or none the compositor can
-//! open or Mesa has no driver for, draws on the card's own open -- with
-//! the GPU's driver where Mesa has one for the card, in software otherwise,
-//! whose frames go into dumb buffers, which only a card has. Either way it
-//! says one line, `draws with <renderer> on <node>`, ending `, on the GPU`
-//! or, as a warning, `, in software`, which the hardware harness's driver
-//! keeps in each trend row.
+//! It is the one open of the card the compositor holds: it sets the modes,
+//! flips the frames, and is the GBM device they are drawn on, whose own
+//! handles of the buffers drawn are made framebuffers -- one device and
+//! one path for every GPU, as Mutter's native backend draws on the card
+//! logind hands it. Mesa names the GPU's driver by the node of the
+//! descriptor it is given, which libdrm looks for in `/dev/dri` (measured,
+//! the inputlag block's report): the cards' nodes are there, bound into the
+//! compositor's `/dev`, which no person may open (decision 0293, rule 1),
+//! the compositor's own account among them. The compositor opens no other
+//! node of the GPU, so that no close of its own is the device's last before
+//! it has the card (`crate::drawing`). Whichever renderer Mesa makes on the
+//! card, the compositor says one line, `draws with <renderer> on <node>`,
+//! ending `, on the GPU` or, as a warning, `, in software`, which the
+//! hardware harness's driver keeps in each trend row; no branch of this
+//! module depends on which.
+//!
+//! The monitors shown are this card's alone: a monitor connected to another
+//! GPU -- a hybrid laptop's second one -- is not shown, and each such
+//! monitor is said, as a warning, when the screen is opened, until roadmap
+//! M22.9 draws for a second GPU's outputs as Mutter does, a copy of each
+//! frame for them alone. udev's word of a hot plug is heard for this card
+//! alone, so a monitor plugged into another GPU later is not said.
 //!
 //! What a master reads of the card is every framebuffer on it, whoever
 //! made it (`DRM_IOCTL_MODE_GETFB2`), and a handle to one holds its buffer,
@@ -115,8 +122,9 @@ use atomos_graphics::{
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_EDID_NOT_READ,
-    COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET, COMPOSITOR_MONITOR_NOT_SHOWN, COMPOSITOR_MONITOR_SHOWN,
-    COMPOSITOR_NO_MONITOR_SHOWN, NODE, RENDERER,
+    COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET, COMPOSITOR_MONITOR_NOT_SHOWN,
+    COMPOSITOR_MONITOR_ON_ANOTHER_GPU, COMPOSITOR_MONITOR_SHOWN, COMPOSITOR_NO_MONITOR_SHOWN,
+    COMPOSITOR_OTHER_GPUS_NOT_READ, NODE, RENDERER,
 };
 use atomos_journal::{Priority, Said};
 use atomos_monitor::{Candidate, edid};
@@ -130,7 +138,7 @@ use atomos_syscall_process::Errno;
 
 use crate::compose::{self, Check, Composer};
 use crate::desktop::Desktop;
-use crate::drawing::Drawing;
+use crate::drawing::Told;
 use crate::logind::DeviceNumber;
 use crate::paint::{BACKGROUND, HANDOVER_BLACK, View};
 use crate::scene::Painted;
@@ -178,8 +186,8 @@ pub enum Error {
 }
 
 /// The card's calls the screen makes once the device is read: the mode
-/// blobs, the commits, the framebuffers and the buffers imported for them,
-/// a CRTC's last blank, the events of the flips, a second open for a
+/// blobs, the commits, the framebuffers, a CRTC's last blank, the events of
+/// the flips, a second open for a
 /// cursor plane -- each a DRM request the kernel answers --, and the
 /// pointer's buffers made for the cursor planes, which libgbm makes on the
 /// renderer's GBM device. The card's own open, a [`File`], is the one
@@ -249,21 +257,6 @@ pub trait Card: Sized + std::fmt::Debug {
     /// The kernel's refusal.
     fn close_framebuffer(&self, framebuffer: FramebufferId) -> Result<(), Errno>;
 
-    /// [`drm::import_buffer`]: the handle the card's open has for the
-    /// DMA-BUF `buffer`.
-    ///
-    /// # Errors
-    ///
-    /// The kernel's refusal.
-    fn import_buffer(&self, buffer: &OwnedFd) -> Result<u32, Errno>;
-
-    /// [`drm::close_buffer`].
-    ///
-    /// # Errors
-    ///
-    /// The kernel's refusal.
-    fn close_buffer(&self, handle: u32) -> Result<(), Errno>;
-
     /// [`drm::crtc_sequence`].
     ///
     /// # Errors
@@ -326,14 +319,6 @@ impl Card for File {
 
     fn close_framebuffer(&self, framebuffer: FramebufferId) -> Result<(), Errno> {
         drm::close_framebuffer(self, framebuffer)
-    }
-
-    fn import_buffer(&self, buffer: &OwnedFd) -> Result<u32, Errno> {
-        drm::import_buffer(self, buffer)
-    }
-
-    fn close_buffer(&self, handle: u32) -> Result<(), Errno> {
-        drm::close_buffer(self, handle)
     }
 
     fn crtc_sequence(&self, crtc: CrtcId) -> Result<Blank, Errno> {
@@ -831,9 +816,10 @@ pub struct Kms<C: Card = File, S: Surface = GbmTarget> {
 impl Kms {
     /// The monitors of the DRM device `device`, the card node `path` of
     /// device number `number`, which logind opened for the session
-    /// ([`crate::logind::Logind::take_device`]), drawn as `drawing` says
-    /// ([`crate::drawing::decided`]): on the GPU's render node, or on the
-    /// card's own open in software.
+    /// ([`crate::logind::Logind::take_device`]), drawn on that open: the
+    /// one drawing path, whatever renderer Mesa makes for the card -- said,
+    /// and a warning where it is not what the session's units were started
+    /// for (`told`).
     ///
     /// # Errors
     ///
@@ -843,7 +829,7 @@ impl Kms {
         device: OwnedFd,
         path: &Path,
         number: DeviceNumber,
-        drawing: Drawing,
+        told: Told,
     ) -> Result<Self, Error> {
         let card = File::from(device);
         drm::set_client_capability(&card, ClientCapability::UniversalPlanes)
@@ -855,26 +841,20 @@ impl Kms {
         // and lists its cursor planes without it.
         let _virtual = drm::set_client_capability(&card, ClientCapability::CursorPlaneHotspot);
         let uevents = udev::open().map_err(refused("be watched for hot plugs"))?;
-        // Said at once, why first: what draws the frames is the
-        // compositor's start's, before any monitor is read.
-        let (renderer, drawn_on) = match drawing {
-            Drawing::Gpu { node, renderer } => (renderer, node),
-            // Mesa's software rasteriser puts its frames into dumb buffers,
-            // which only the card has: a GPU Mesa has no driver for -- a
-            // virtual one without 3D, virtio-gpu's -- is drawn for on the
-            // card's own open.
-            Drawing::Software(why) => {
-                if let Some((priority, message, line)) = why.said() {
-                    atomos_journal::say(priority, message, line);
-                }
-                (on_the_card(&card)?, path.to_owned())
-            }
-        };
-        let (priority, message, line) =
-            drawn_with(renderer.name(), renderer.is_software(), &drawn_on);
-        let node = drawn_on.display().to_string();
+        // Said at once: what draws the frames is the compositor's start's,
+        // before any monitor is read.
+        let renderer = renderer_on(&card)?;
+        let (priority, message, line) = drawn_with(renderer.name(), renderer.is_software(), path);
+        let node = path.display().to_string();
         let fields = [(RENDERER, renderer.name()), (NODE, node.as_str())];
         atomos_journal::record(&Entry::new(priority, message, &line).with(&fields));
+        // Then whether that is what the session's units were started for,
+        // and each monitor this card does not show.
+        let differs = told.otherwise(renderer.is_software());
+        let others = unshown_monitors(Path::new(SYSFS_DRM), path);
+        for (priority, message, line) in differs.into_iter().chain(others) {
+            atomos_journal::say(priority, message, line);
+        }
         let (cursor_width, cursor_height) = cursor::plane_size(&card);
         let mut kms = Self {
             heads: Vec::new(),
@@ -1164,7 +1144,7 @@ impl Kms {
         frame.clear(colour, &[atomos_graphics::Rect::of(size)]);
         frame.finish()?;
         let buffer = running.target.present()?;
-        let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
+        let framebuffer = framebuffer_of(&self.card, &buffer)?;
         Ok(Scanout {
             _buffer: buffer,
             framebuffer,
@@ -1186,7 +1166,7 @@ impl Kms {
             .composer
             .compose(&mut self.renderer, &mut running.target, desktop, view)?;
         let buffer = running.target.present()?;
-        let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
+        let framebuffer = framebuffer_of(&self.card, &buffer)?;
         Ok(Scanout {
             _buffer: buffer,
             framebuffer,
@@ -1638,7 +1618,7 @@ impl Screen for Kms {
         }
         let running = &mut self.heads[head];
         let buffer = running.target.present()?;
-        let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
+        let framebuffer = framebuffer_of(&self.card, &buffer)?;
         let fences = write_fences(&buffer);
         let scanout = Scanout {
             _buffer: buffer,
@@ -1861,90 +1841,100 @@ fn candidate(mode: &Mode) -> Candidate {
     }
 }
 
-/// A KMS framebuffer of `buffer`, drawn on `target`, in its own format and
-/// layout, as Mutter's is (`drmModeAddFB2`).
-///
-/// A buffer drawn on the render node is first shared with the card's open,
-/// and the handle it has there given back once the framebuffer holds the
-/// buffer: the framebuffer keeps it alive until it is removed. One drawn on
-/// the card's own open is made a framebuffer of the handle GBM holds for
-/// it, which stays GBM's and is never closed here.
-fn framebuffer_of(
-    card: &impl Card,
-    target: &GbmTarget,
-    buffer: &ScanoutBuffer,
-) -> Result<FramebufferId, Error> {
-    let imported = if target.is_on_render_node() {
-        let shared = buffer.share()?;
-        Some(
-            card.import_buffer(&shared)
-                .map_err(refused("import a buffer"))?,
-        )
-    } else {
-        None
-    };
-    framebuffer_of_imported(
-        card,
-        imported,
-        Buffer {
-            handle: buffer.handle(),
-            width: buffer.width(),
-            height: buffer.height(),
-            format: buffer.format().fourcc(),
-            pitch: buffer.stride(),
-        },
-    )
+/// A KMS framebuffer of `buffer`, in its own format and layout, as
+/// Mutter's is (`drmModeAddFB2`), of the handle GBM holds for it on the
+/// card's open, which stays GBM's and is never closed here.
+fn framebuffer_of(card: &impl Card, buffer: &ScanoutBuffer) -> Result<FramebufferId, Error> {
+    card.add_framebuffer(&Buffer {
+        handle: buffer.handle(),
+        width: buffer.width(),
+        height: buffer.height(),
+        format: buffer.format().fourcc(),
+        pitch: buffer.stride(),
+    })
+    .map_err(refused("make a framebuffer"))
 }
 
-/// A KMS framebuffer of `buffer`: of the handle `imported` the card's open
-/// has for it where it was shared with that open, of its own handle
-/// otherwise ([`framebuffer_of`]); an imported handle is given back once
-/// the framebuffer holds the buffer.
-fn framebuffer_of_imported(
-    card: &impl Card,
-    imported: Option<u32>,
-    buffer: Buffer,
-) -> Result<FramebufferId, Error> {
-    let scanned = Buffer {
-        handle: imported.unwrap_or(buffer.handle),
-        ..buffer
-    };
-    let made = card
-        .add_framebuffer(&scanned)
-        .map_err(refused("make a framebuffer"));
-    if let Some(handle) = imported {
-        // The framebuffer holds the buffer now, or was not made; either way
-        // the handle is not needed again, and the kernel counts no
-        // references to it, so it is given back exactly once, here.
-        let _given_back = card.close_buffer(handle);
-    }
-    made
-}
-
-/// A renderer on the DRM node `node`, whose surfaces each head draws into.
-fn renderer_on(node: OwnedFd) -> Result<Renderer, Error> {
-    let display = Display::gbm(node)?;
-    Ok(Renderer::new(&display)?)
-}
-
-/// A renderer on the card's own open: for a GPU with no render node the
-/// compositor can draw on, which Mesa's software rasteriser draws for into
-/// dumb buffers, which only a card has.
-fn on_the_card(card: &File) -> Result<Renderer, Error> {
-    let node: OwnedFd = card
+/// A renderer on the card's own open, whose surfaces each head draws into:
+/// a second descriptor of the one open logind handed over, which the GBM
+/// device the renderer is made on keeps.
+fn renderer_on(card: &File) -> Result<Renderer, Error> {
+    let open: OwnedFd = card
         .try_clone()
         .map_err(|source| Error::Device {
             what: "be opened twice",
             source,
         })?
         .into();
-    renderer_on(node)
+    let display = Display::gbm(open)?;
+    Ok(Renderer::new(&display)?)
+}
+
+/// Where the kernel lists the DRM devices and their connectors in sysfs.
+const SYSFS_DRM: &str = "/sys/class/drm";
+
+/// A warning for each monitor connected to a GPU other than the card `card`
+/// (`/dev/dri/card0`) -- a connector of another card whose `status` is
+/// `connected`, as `drm`'s class in sysfs (`drm`) lists it, `card1-HDMI-A-1`
+/// --, which this screen does not show: the screen is drawn and shown on
+/// one card. None where every monitor is on the card; one that says so
+/// where sysfs cannot be read.
+fn unshown_monitors(drm: &Path, card: &Path) -> Vec<Said> {
+    let Some(own) = card.file_name().and_then(|name| name.to_str()) else {
+        return Vec::new();
+    };
+    let entries = match std::fs::read_dir(drm) {
+        Ok(entries) => entries,
+        Err(error) => {
+            return vec![(
+                Priority::Warning,
+                &COMPOSITOR_OTHER_GPUS_NOT_READ,
+                format!(
+                    "whether a monitor is connected to a GPU other than {} is not known: {} \
+                     could not be read: {}",
+                    card.display(),
+                    drm.display(),
+                    atomos_error::said(&error)
+                ),
+            )];
+        }
+    };
+    let mut connected: Vec<(String, String)> = entries
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter_map(|name| {
+            let (other, connector) = name.split_once('-')?;
+            let numbered = other.strip_prefix("card").is_some_and(|number| {
+                !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+            });
+            (numbered && other != own).then(|| (other.to_owned(), connector.to_owned()))
+        })
+        .filter(|(other, connector)| {
+            std::fs::read_to_string(drm.join(format!("{other}-{connector}")).join("status"))
+                .is_ok_and(|status| status.trim_end() == "connected")
+        })
+        .collect();
+    connected.sort();
+    connected
+        .into_iter()
+        .map(|(other, connector)| {
+            (
+                Priority::Warning,
+                &COMPOSITOR_MONITOR_ON_ANOTHER_GPU,
+                format!(
+                    "the monitor on {connector} of /dev/dri/{other} is not shown: the screen is \
+                     drawn and shown on one GPU, {}, and a second GPU's monitors wait for roadmap \
+                     M22.9",
+                    card.display()
+                ),
+            )
+        })
+        .collect()
 }
 
 /// What every line naming the renderer the frames are drawn with begins
-/// with: said once as the screen is opened, whichever node the renderer is
-/// on, as [`COMPOSITOR_DRAWS_ON_THE_GPU`] or [`COMPOSITOR_DRAWS_IN_SOFTWARE`]
-/// with the renderer and the node in fields of their own, [`RENDERER`] and
+/// with: said once as the screen is opened, naming the card it draws on,
+/// as [`COMPOSITOR_DRAWS_ON_THE_GPU`] or [`COMPOSITOR_DRAWS_IN_SOFTWARE`]
+/// with the renderer and the card in fields of their own, [`RENDERER`] and
 /// [`NODE`]. The hardware harness's driver (`cargo xtask hardware`) reads
 /// the last such entry of the session's unit into every trend row, so that
 /// a figure measured on a machine says what drew its frames.

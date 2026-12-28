@@ -360,10 +360,40 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     )
 }
 
+/// The group a graphics card's primary node is opened by, besides root
+/// (Debian's `video`, which opens cameras' V4L2 nodes and framebuffer
+/// devices too): no account joins it, a person's or a service's, since a
+/// process of it that becomes DRM's master whenever no session holds the
+/// card reads every session's framebuffers (decision 0293, rule 1).
+const CARDS_GROUP: &str = "video";
+
 /// That `group` is a group's name by Debian's rule for a system account or
 /// group (`SYS_NAME_REGEX`): the groups a person joins are the image's own,
 /// base-passwd's or a package's, made by that rule -- `_ssh` among them.
 fn validate_group(path: &str, group: &Spanned<String>) -> Result<(), Error> {
+    if group.value == CARDS_GROUP {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(group),
+            field: "users.groups".to_owned(),
+            problem: "the video group opens every graphics card's primary node, which no \
+                      account is granted, a person's or a service's: a process of it becomes \
+                      DRM's master whenever no session holds the card and reads every \
+                      session's framebuffers (decision 0293, rule 1); it opens every \
+                      camera's V4L2 node (/dev/video*) and every framebuffer device \
+                      (/dev/fb*) as well"
+                .to_owned(),
+            expected: "a group that grants no graphics card, camera or framebuffer device"
+                .to_owned(),
+            found: format!("{:?}", group.value),
+            remedy: "leave it out: a session's compositor draws on the card logind hands it, \
+                     and an app draws on the GPU's render node, which the person in front \
+                     opens without a group; a service that records from a camera takes it \
+                     from PipeWire, never from /dev/video* (Q-593, decision 0223)"
+                .to_owned(),
+        }
+        .at());
+    }
     if atomos_accounts::name::Rule::System.admits(&group.value) {
         return Ok(());
     }
