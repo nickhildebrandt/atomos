@@ -205,6 +205,23 @@ impl Set {
     pub fn position(&self, key: &Key) -> Option<usize> {
         self.0.binary_search(key).ok()
     }
+
+    /// The places of its monitors in the order of who they are: by maker,
+    /// product and serial, and monitors alike in all of those in their
+    /// connectors' natural order -- the only order a renumbering of the
+    /// connectors keeps. The same monitors on other connectors stand in
+    /// the same order, monitor for monitor, which is how
+    /// [`correspondence`] matches them; the keys' own order does not
+    /// (`DP-10` sorts before `DP-9`).
+    #[must_use]
+    pub fn natural_order(&self) -> Vec<usize> {
+        let mut places: Vec<usize> = (0..self.len()).collect();
+        places.sort_by_key(|&place| {
+            let key = &self.0[place];
+            (key.make(), natural(key.connector.as_deref()))
+        });
+        places
+    }
 }
 
 impl std::fmt::Display for Set {
@@ -332,15 +349,7 @@ pub fn correspondence(remembered: &Set, now: &Set) -> Option<Vec<usize>> {
     if remembered.len() != now.len() {
         return None;
     }
-    let order = |set: &Set| {
-        let mut places: Vec<usize> = (0..set.len()).collect();
-        places.sort_by_key(|&place| {
-            let key = &set.0[place];
-            (key.make(), natural(key.connector.as_deref()))
-        });
-        places
-    };
-    let (from, to) = (order(remembered), order(now));
+    let (from, to) = (remembered.natural_order(), now.natural_order());
     let mut found = vec![0; remembered.len()];
     for (&was, &is) in from.iter().zip(&to) {
         if remembered.0[was].monitor() != now.0[is].monitor() {
