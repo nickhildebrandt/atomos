@@ -410,6 +410,7 @@ case "$1" in
     [ -s "refused.$n" ] || exit 0
     cat "refused.$n" >&2; exit 1 ;;
   build)
+    [ -f early ] && { cat built >&2; exit 1; }
     for word in "$@"; do [ -n "$cache" ] && { mkdir -p "$word"; break; }; [ "$word" = --cache ] && cache=1; done
     [ -f built ] && cat built >&2; exit 1 ;;
 esac
@@ -564,6 +565,25 @@ esac
                 .all(|line| line == "drawn for the run"),
             "every program is given the passphrase"
         );
+    }
+
+    #[test]
+    fn a_build_refused_before_its_cache_is_answered_and_leaves_no_probe() {
+        // Technique: example, the build's refusal said before it makes the
+        // cache it is given, as a build refuses a machine's file it does
+        // not take. Oracle: the operator's rule -- the write keyed to the
+        // refusal made, and no probe left behind, whether the build made
+        // one or not.
+        let root = tempfile::tempdir().expect("a directory");
+        let planted = project(root.path(), &[], Some(SOCKET));
+        std::fs::write(planted.1.join("early"), "").expect("written");
+        operated(&planted, &OPERATION, false).expect("operated");
+        let read = |name: &str| std::fs::read_to_string(planted.1.join(name)).expect("read");
+        assert_eq!(
+            read("desk.atomos.yaml"),
+            "networks: []\nsocket: pci-0000:00:03.0\n"
+        );
+        assert!(!planted.1.join(".bench-probe").exists(), "no probe left");
     }
 
     #[test]
