@@ -29,7 +29,7 @@ const CARGO: &str = env!("CARGO");
 /// (`mute`), naming a package built from a path no file system holds
 /// (`ghost`), or as a file of the test's own says it, the directory it is
 /// asked in for `@ROOT@` (`file:<path>`); each tool passing, refusing with coded diagnostics
-/// (`banned`), stopping on a lock that no longer fits (`broken`), or
+/// (`banned`; `refused`, a crate and a feature), stopping on a lock that no longer fits (`broken`), or
 /// failing with no error said (`unsaid`) -- each call noted, the
 /// directory it was started in, and the toolchain rustup would run it
 /// under and whether rustup may install one.
@@ -63,6 +63,13 @@ case "$answer" in
         for _ in 1 2; do
             echo "error[feature-banned]: feature 'color' for crate 'clap_builder = 4.6.7' is explicitly denied" >&2
         done
+        exit 1 ;;
+    refused)
+        for _ in 1 2; do
+            echo "error[banned]: crate 'regex = 1.13.2' is explicitly banned" >&2
+        done
+        echo "error[banned]: crate 'tss-esapi = 7.7.0' is explicitly banned" >&2
+        echo "error[feature-banned]: feature 'color' for crate 'clap_builder = 4.6.7' is explicitly denied" >&2
         exit 1 ;;
     broken)
         echo "    Blocking waiting for file lock on package cache" >&2
@@ -260,12 +267,14 @@ impl Repository {
     }
 }
 
-/// Crates standing in for clap, `clap_builder` and tracing, by path, so that
-/// the real cargo-deny resolves their features offline: clap's `color` on
-/// by default and handed to `clap_builder`'s, as the real crates have it,
-/// and tracing's `log`. Out of the workspace's members, as a crate of the
-/// registry is: cargo-deny turns on every feature of every member.
-const STAND_INS: [(&str, &str); 6] = [
+/// Crates standing in for clap, `clap_builder`, tracing, regex and
+/// tss-esapi, by path, so that the real cargo-deny resolves their features
+/// and their graph offline: clap's `color` on by default and handed to
+/// `clap_builder`'s, as the real crates have it, tracing's `log`, and
+/// tss-esapi depending on regex, as the real one does. Out of the
+/// workspace's members, as a crate of the registry is: cargo-deny turns on
+/// every feature of every member.
+const STAND_INS: [(&str, &str); 10] = [
     (
         "stand-ins/clap_builder/Cargo.toml",
         "[package]\nname = \"clap_builder\"\nversion = \"4.6.7\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[features]\ncolor = []\n",
@@ -278,9 +287,19 @@ const STAND_INS: [(&str, &str); 6] = [
         "stand-ins/tracing/Cargo.toml",
         "[package]\nname = \"tracing\"\nversion = \"0.1.44\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[features]\nlog = []\n",
     ),
+    (
+        "stand-ins/regex/Cargo.toml",
+        "[package]\nname = \"regex\"\nversion = \"1.13.2\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n",
+    ),
+    (
+        "stand-ins/tss-esapi/Cargo.toml",
+        "[package]\nname = \"tss-esapi\"\nversion = \"7.7.0\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[dependencies]\nregex = { path = \"../regex\" }\n",
+    ),
     ("stand-ins/clap_builder/src/lib.rs", ""),
     ("stand-ins/clap/src/lib.rs", ""),
     ("stand-ins/tracing/src/lib.rs", ""),
+    ("stand-ins/regex/src/lib.rs", ""),
+    ("stand-ins/tss-esapi/src/lib.rs", ""),
 ];
 
 /// A dependency on the clap standing in, from a member, written `more`:
@@ -294,7 +313,9 @@ const STANDING_IN: &str = "\n[workspace.dependencies]\n\
      arguments = { package = \"clap\", path = \"stand-ins/clap\", default-features = false }\n\
      atomos-alpha = { path = \"crates/atomos-alpha\" }\n\
      clap = { path = \"stand-ins/clap\", default-features = false }\n\
-     tracing = { path = \"stand-ins/tracing\" }\n";
+     regex = { path = \"stand-ins/regex\" }\n\
+     tracing = { path = \"stand-ins/tracing\" }\n\
+     tss-esapi = { path = \"stand-ins/tss-esapi\" }\n";
 
 impl Repository {
     /// The repository with the stand-ins ([`STAND_INS`]), held by the
@@ -418,9 +439,77 @@ fn the_real_cargo_deny_refuses_clap_s_colour_in_what_ships_and_nothing_else() {
     let shipped = judged(&repository, |root, log| deps::shipped(root, &cargo, log));
     assert!(
         shipped.failed.len() == 1
-            && shipped.failed[0].starts_with("cargo deny could not judge atomos-cli's features: ")
+            && shipped.failed[0].starts_with("cargo deny could not judge atomos-cli's graph: ")
             && shipped.failed[0].contains("cannot create the lock file")
             && shipped.failed[0].contains("--frozen"),
+        "{}",
+        shipped.log
+    );
+}
+
+/// Verifies: REQ-DEP-278. Technique: equivalence partitioning over how a
+/// shipped program comes by regex -- itself, through a member it links,
+/// through that member's build script -- against the ways it may: beneath
+/// tss-esapi, the one wrapper, and in its tests. Oracle: specification
+/// (decision 0437), judged by the pinned cargo-deny itself over the
+/// repository's own ci/deny-shipped.toml; the finding names regex and the
+/// `cargo tree` that shows a build script's edge too.
+#[test]
+fn the_real_cargo_deny_refuses_regex_in_what_ships_but_beneath_tss_esapi() {
+    let cargo = Program::new(toolchain_cargo());
+    let refused = "atomos-cli, a program a release ships, has regex in its graph as a release builds it, build scripts' dependencies too, and ci/deny-shipped.toml refuses it there (its entry says why): cargo tree -e no-dev -i regex -p atomos-cli names what brings it in";
+    let regex = "regex = { workspace = true }";
+    let alpha = "atomos-alpha = { workspace = true }";
+    for (case, program, library) in [
+        (
+            "regex linked by the program",
+            regex.to_owned(),
+            String::new(),
+        ),
+        (
+            "regex linked by a library the program links",
+            alpha.to_owned(),
+            regex.to_owned(),
+        ),
+        (
+            "regex beside tss-esapi, a second crate bringing it in",
+            format!("tss-esapi = {{ workspace = true }}\n{alpha}"),
+            regex.to_owned(),
+        ),
+        (
+            "regex in the build script of a library the program links",
+            alpha.to_owned(),
+            format!("\n[build-dependencies]\n{regex}"),
+        ),
+    ] {
+        let repository = Repository::standing_in(&program, "", &library, "", true);
+        repository.write("crates/atomos-alpha/build.rs", "fn main() {}\n");
+        repository.git(&["add", "-A"]);
+        let shipped = judged(&repository, |root, log| deps::shipped(root, &cargo, log));
+        assert_eq!(shipped.failed, [refused], "{case}: {}", shipped.log);
+        assert!(
+            shipped
+                .log
+                .contains("error[banned]: crate 'regex = 1.13.2' is explicitly banned"),
+            "{case}: {}",
+            shipped.log
+        );
+    }
+    // regex where it may stand: beneath tss-esapi alone, through a member,
+    // and in the program's tests and a member the program does not link.
+    let repository = Repository::standing_in(
+        alpha,
+        regex,
+        "tss-esapi = { workspace = true }",
+        regex,
+        true,
+    );
+    let shipped = judged(&repository, |root, log| deps::shipped(root, &cargo, log));
+    assert_eq!(shipped.outcome, Outcome::Passed, "{}", shipped.log);
+    assert!(
+        shipped
+            .log
+            .contains("none with a feature or a crate ci/deny-shipped.toml refuses"),
         "{}",
         shipped.log
     );
@@ -713,13 +802,36 @@ fn a_lock_that_no_longer_fits_is_one_finding_and_never_rewritten() {
     assert_eq!(
         shipped.failed,
         [
-            "cargo deny could not judge atomos-cli's features: error: cannot update the lock file because --frozen was passed to prevent this"
+            "cargo deny could not judge atomos-cli's graph: error: cannot update the lock file because --frozen was passed to prevent this"
         ]
     );
     assert_eq!(
         repository.locks(),
         locks,
         "the lock is judged, never rewritten"
+    );
+}
+
+/// Verifies: REQ-DEP-4, REQ-DEP-278. Technique: equivalence partitions over what
+/// cargo-deny refuses in a shipped program's graph -- a feature and two
+/// crates at once, one of them said twice. Oracle: specification
+/// (decisions 0156 and 0437) -- the feature said once for the program, and
+/// each crate once by its own name.
+#[test]
+fn a_crate_and_a_feature_refused_in_what_ships_are_each_said_once() {
+    let repository = Repository::new();
+    let cargo = repository.cargo(&[("@SHIPPED@", "refused")]);
+    let cargo = &Program::new(cargo);
+    let shipped = judged(&repository, |root, log| deps::shipped(root, cargo, log));
+    assert_eq!(
+        shipped.failed,
+        [
+            "atomos-cli, a program a release ships, turns on a feature ci/deny-shipped.toml refuses (decision 0156): cargo tree -e features -i <crate> -p atomos-cli names what asks for it; atomos-output alone decides whether a terminal is coloured",
+            "atomos-cli, a program a release ships, has regex in its graph as a release builds it, build scripts' dependencies too, and ci/deny-shipped.toml refuses it there (its entry says why): cargo tree -e no-dev -i regex -p atomos-cli names what brings it in",
+            "atomos-cli, a program a release ships, has tss-esapi in its graph as a release builds it, build scripts' dependencies too, and ci/deny-shipped.toml refuses it there (its entry says why): cargo tree -e no-dev -i tss-esapi -p atomos-cli names what brings it in",
+        ],
+        "{}",
+        shipped.log
     );
 }
 
