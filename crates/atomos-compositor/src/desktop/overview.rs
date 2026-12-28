@@ -105,7 +105,7 @@ use atomos_wayland_server::Resource;
 use super::chrome::CLOSE_DIAMETER;
 use super::dock::Dock;
 use super::expose;
-use super::ready::{Awaited, Dropped, Typing};
+use super::ready::{Awaited, Dropped, OverviewSaid, Typing};
 use super::shell::{ShellChange, ShellSurface, WindowNumber};
 use super::transition::{FrameTime, Transition};
 use super::{Changed, Desktop};
@@ -258,6 +258,10 @@ pub(super) struct Overview {
     /// Why what is held is dropped, where the one rule, judging the
     /// keyboard again now, drops it (`ready`).
     pub(super) dropping: Dropped,
+    /// What is to be said at debug of the component held ready, of each
+    /// opening and of what was held handed on, until it is taken (`ready`,
+    /// decision 0352).
+    pub(super) said: Vec<OverviewSaid>,
 }
 
 /// What moved the overview's highlight last, and whether the pointer may
@@ -382,6 +386,7 @@ impl Default for Overview {
             typing: Typing::Free,
             hold_until: None,
             dropping: Dropped::Elsewhere,
+            said: Vec::new(),
         }
     }
 }

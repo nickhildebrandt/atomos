@@ -336,7 +336,7 @@ fn a_desktop_machine_s_emergency_mode_is_said_on_its_screen() {
     // at the least (clarity round 49, N49-2: a screen mostly black and not
     // wholly, which its cursor alone makes, stood for them before).
     let at = workspace();
-    acceptance::desktop::a_desktop_built_laying(&at, "", &a_broken_mount());
+    acceptance::desktop::a_desktop_built_laying(&at, ("", ""), &a_broken_mount());
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,

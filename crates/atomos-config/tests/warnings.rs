@@ -1673,3 +1673,92 @@ fn an_acknowledgement_of_the_project_s_finding_copied_into_another_project_answe
         assert!(held.contains(words), "{words}: {held}");
     }
 }
+
+/// Verifies: decision 0352 (D-20261224-1426). Technique: boundary-value-analysis. Oracle: specification.
+///
+/// The day raised detail expires, read after the build: before it nothing
+/// is said; from it on `diagnostic-detail-past-its-date` is said at
+/// `expires`' line -- operational, so nothing holds a command for it --
+/// and the configuration is never refused for a day nobody edited.
+#[test]
+fn raised_detail_past_its_day_is_said_and_never_refused() {
+    use atomos_config::schema::diagnostics::past_its_date;
+    use atomos_vault::administrator::Day;
+
+    let day = |text: &str| text.parse::<Day>().expect("a day");
+    let raised = alone("diagnostics:\n  debug: [desktop]\n  expires: 2027-01-31\n")
+        .unwrap_or_else(|error| panic!("read:\n{}", atomos_error::said(&error)));
+    assert!(past_its_date(&raised, day("2027-01-30")).is_none());
+    for today in ["2027-01-31", "2027-02-01", "2031-06-01"] {
+        let said = past_its_date(&raised, day(today)).expect("past its date");
+        assert_eq!(said.id(), "diagnostic-detail-past-its-date", "{today}");
+        assert!(
+            said.text.contains("of desktop expired on 2027-01-31"),
+            "{}",
+            said.text
+        );
+        let (field, location) = said.at.expect("at its line");
+        assert_eq!((field.as_str(), location.line), ("diagnostics.expires", 3));
+    }
+    let gone = alone("diagnostics:\n  debug: [everything]\n  expires: 2020-01-01\n")
+        .unwrap_or_else(|error| panic!("read:\n{}", atomos_error::said(&error)));
+    assert!(
+        warnings::of_the_configuration(&gone)
+            .iter()
+            .any(|warning| warning.id() == "diagnostic-detail-past-its-date")
+    );
+    assert!(
+        warnings::acknowledged(FILE, &gone).is_ok(),
+        "nothing holds it"
+    );
+    let unraised = alone("").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(past_its_date(&unraised, day("2031-06-01")).is_none());
+}
+
+/// Verifies: decision 0352 (the review's finding 8). Technique:
+/// equivalence-partitioning. Oracle: measurement 0351 §4.
+///
+/// Raising `system` sends the service manager's and the kernel's debug to
+/// the main journal: where its largest room no longer holds the security
+/// evidence's days beside them, every command says so at `debug`'s line;
+/// raising components without `system` says nothing of it.
+#[test]
+fn raised_system_detail_that_crowds_the_journal_is_said() {
+    use atomos_config::schema::diagnostics::{SYSTEM_DEBUG_PER_DAY, crowds_the_journal};
+    use atomos_journal::room::FILLED_MOST;
+
+    let read = |debug: &str| {
+        alone(&format!(
+            "diagnostics:\n  debug: {debug}\n  expires: 2027-01-31\n"
+        ))
+        .unwrap_or_else(|error| panic!("read:\n{}", atomos_error::said(&error)))
+    };
+    let held = FILLED_MOST * 24 / SYSTEM_DEBUG_PER_DAY;
+    // Measured (0351 §4): about 30 MB a minute, two hours of the 4 GiB.
+    assert_eq!(held, 2);
+    for debug in ["[everything]", "[system]", "[desktop, system]"] {
+        let config = read(debug);
+        assert!(
+            held < config.journal_keeps() * 24,
+            "the measured rate crowds the days"
+        );
+        let said = crowds_the_journal(&config).expect("said");
+        assert_eq!(said.id(), "diagnostic-detail-crowds-the-journal");
+        assert!(
+            said.text
+                .contains("holds 2 hours of it, where the security evidence's period is"),
+            "{}",
+            said.text
+        );
+        let (field, location) = said.at.expect("at its line");
+        assert_eq!((field.as_str(), location.line), ("diagnostics.debug", 2));
+        assert!(
+            warnings::of_the_configuration(&config)
+                .iter()
+                .any(|warning| warning.id() == "diagnostic-detail-crowds-the-journal")
+        );
+    }
+    assert!(crowds_the_journal(&read("[desktop, networks]")).is_none());
+    let unraised = alone("").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(crowds_the_journal(&unraised).is_none());
+}
