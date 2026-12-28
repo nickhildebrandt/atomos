@@ -18,7 +18,9 @@
 //! atomos-syscall's `fs::openat2` makes with its typed flag sets, and which
 //! the CI's driver makes to read and write each file it mends beneath the
 //! repository's root ([`OpenHow::READ_BENEATH`], [`OpenHow::WRITE_BENEATH`],
-//! decision 0200).
+//! decision 0200). A file to be judged by its descriptor before it is read
+//! -- a credential, a key -- is [`openat`]'s with [`READ_UNFOLLOWED`]: no
+//! link at the path's end, no wait.
 
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
@@ -44,6 +46,19 @@ impl At<'_> {
         }
     }
 }
+
+/// The flags [`openat`] opens a file there already with to read it once it
+/// has been judged by its descriptor -- a credential, a key -- with no look
+/// at its name before: for reading alone; never through a symbolic link at
+/// the path's end (`O_NOFOLLOW`: the kernel answers `ELOOP`, so a link put
+/// there at any time before the open is refused by the open itself); never
+/// waiting (`O_NONBLOCK`: a named pipe without a writer opens at once, to be
+/// refused by what its descriptor says it is); never the process's
+/// controlling terminal (`O_NOCTTY`); and closed when the process executes
+/// a program (`O_CLOEXEC`).
+pub const READ_UNFOLLOWED: u32 =
+    (libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC)
+        .cast_unsigned();
 
 /// `openat(2)`: the file at `path` opened, or made, as `flags` say, with
 /// `mode` less the umask where it is made.
@@ -218,7 +233,8 @@ mod tests {
     use std::os::unix::ffi::OsStrExt as _;
 
     use super::{
-        At, OpenHow, fstatfs, linkat, mkdirat, openat, openat2, renameat2, syncfs, unlinkat,
+        At, OpenHow, READ_UNFOLLOWED, fstatfs, linkat, mkdirat, openat, openat2, renameat2, syncfs,
+        unlinkat,
     };
     use crate::Errno;
 
@@ -378,6 +394,54 @@ mod tests {
         );
         let refused = unread.write(b"+").expect_err("nobody reads");
         assert_eq!(Errno::from_io_error(&refused), Some(Errno::PIPE));
+    }
+
+    /// The flags [`READ_UNFOLLOWED`] names, as the kernel's headers define
+    /// them.
+    #[test]
+    fn reading_unfollowed_is_the_kernel_s_flags_by_name() {
+        use linux_raw_sys::general as kernel;
+        assert_eq!(
+            READ_UNFOLLOWED,
+            kernel::O_RDONLY
+                | kernel::O_NOFOLLOW
+                | kernel::O_NONBLOCK
+                | kernel::O_NOCTTY
+                | kernel::O_CLOEXEC
+        );
+    }
+
+    /// Technique: equivalence partitioning over what stands at the path's
+    /// end: a regular file, a link to one, a link through a linked
+    /// directory to one. Oracle: open(2) -- `O_NOFOLLOW` refuses a link at
+    /// the end with `ELOOP` and follows one above it; the file opened reads
+    /// as it was written.
+    #[test]
+    fn reading_unfollowed_refuses_a_link_at_the_end_alone() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        std::fs::write(root.join("file"), "read").expect("written");
+        std::os::unix::fs::symlink(root.join("file"), root.join("link")).expect("linked");
+        std::os::unix::fs::symlink(root, root.join("above")).expect("linked");
+        let open = |path: &str| {
+            openat(
+                At::WorkingDirectory,
+                &c(&root.join(path)),
+                READ_UNFOLLOWED,
+                0,
+            )
+        };
+        let mut read = String::new();
+        std::fs::File::from(open("file").expect("opened"))
+            .read_to_string(&mut read)
+            .expect("read");
+        assert_eq!(read, "read");
+        assert_eq!(open("link").map(drop), Err(Errno::LOOP));
+        assert!(
+            open("above/file").is_ok(),
+            "a link above the end is followed"
+        );
+        assert_eq!(open("above/link").map(drop), Err(Errno::LOOP));
     }
 
     /// Technique: equivalence partitioning over where the file stands to
