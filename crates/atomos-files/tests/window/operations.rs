@@ -1376,7 +1376,8 @@ fn thumbnails() {
             &super::thumbnailer_path(),
             &pictures.join("a-broken.png"),
             thumbnail::size_for_scale(1),
-            thumbnails::WITHIN
+            thumbnails::WITHIN,
+            &thumbnail::Stop::default(),
         )
         .is_err()
     );

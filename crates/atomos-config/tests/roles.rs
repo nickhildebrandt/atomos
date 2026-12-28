@@ -29,6 +29,14 @@ fn catalogue(entries: &[&str]) -> String {
     out
 }
 
+/// A role's `name` line for the name `name`, written in double quotes so
+/// that it is read as text whatever YAML reads the plain word as: a role
+/// may be named `null`, which written plain is no value
+/// (`a_role_may_be_named_null_where_its_name_is_written_as_text`).
+fn named(name: &str) -> String {
+    format!("name: \"{name}\"")
+}
+
 /// The field and the line `blocks` is refused at.
 fn field_and_line(blocks: &str) -> (String, u64) {
     match of_a_project(blocks) {
@@ -122,6 +130,33 @@ fn a_role_s_name_is_held_to_the_grammar_of_names_at_its_line() {
             "{name} is not a name"
         );
     }
+}
+
+/// Verifies: REQ-SEC-27. Technique: boundary. Oracle: specification.
+/// The word `null` is a name by the grammar of names and no right's word,
+/// so a role may be named so; written plain, YAML reads it as no value
+/// (docs/schema/rules.md, "Names"; atomos-yaml's core schema), refused at
+/// its line with the reader's remedy, and written in quotes it is the
+/// role `null` -- the form the catalogue's properties write every name in.
+#[test]
+fn a_role_may_be_named_null_where_its_name_is_written_as_text() {
+    let Err(Error::Parse {
+        location, message, ..
+    }) = of_a_project(&catalogue(&["name: accounting", "name: null"]))
+    else {
+        panic!("a plain null read as a name");
+    };
+    assert_eq!(location.map(|at| at.line), Some(3), "{message}");
+    assert!(
+        message.starts_with("expected a value here, and found none"),
+        "{message}"
+    );
+    let config = of_a_project(&catalogue(&["name: accounting", &named("null")]))
+        .expect("a quoted null is a name");
+    assert_eq!(
+        read_back(&config),
+        [("accounting".to_owned(), None), ("null".to_owned(), None)]
+    );
 }
 
 /// Verifies: REQ-SEC-26. Technique: partition, boundary. Oracle: specification.
@@ -322,9 +357,9 @@ proptest! {
             entries.push(match description {
                 Some(description) => {
                     line += 1 + u64::from(description.contains('\n')) * 2;
-                    format!("name: {name}\ndescription: {description}")
+                    format!("{}\ndescription: {description}", named(name))
                 }
-                None => format!("name: {name}"),
+                None => named(name),
             });
         }
         let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
@@ -377,7 +412,7 @@ proptest! {
         let mut turned = names.clone();
         turned.rotate_left(turn % names.len());
         let digest = |names: &[&String]| {
-            let entries: Vec<String> = names.iter().map(|name| format!("name: {name}")).collect();
+            let entries: Vec<String> = names.iter().map(|name| named(name)).collect();
             let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
             let config = of_a_project(&catalogue(&entries)).expect("taken");
             let unbuilt = held_by(&config, "unbuilt-roles").expect("held");
