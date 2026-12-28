@@ -958,6 +958,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-bus",
  "atomos-bus-policy",
+ "atomos-colour",
  "atomos-compositor-interface",
  "atomos-dbus",
  "atomos-desktop-kit",

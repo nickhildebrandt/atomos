@@ -63,6 +63,7 @@ pub(crate) mod memory_budgets;
 pub(crate) mod mirrored;
 pub(crate) mod natives;
 pub(crate) mod pacing;
+pub(crate) mod panel_colours;
 pub(crate) mod pointer;
 pub(crate) mod pooled;
 pub(crate) mod pooled_lost;

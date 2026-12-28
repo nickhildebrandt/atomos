@@ -29,7 +29,9 @@
 //! lost network (decision 0224, roadmap M22.96); an app's unsaved work
 //! holding the session's end (decision 0209); an app on a monitor whose
 //! density asks for a scale of 1.5, drawn at it on the KMS path and
-//! clicked where it is drawn (roadmap M22.9); the desktop alone and with
+//! clicked where it is drawn (roadmap M22.9); a wide panel's colours
+//! mapped by a pass of the composition on a GPU without a colour
+//! pipeline, every pixel (decision 0430); the desktop alone and with
 //! one application chosen, each claiming what it carries (roadmap
 //! M22.298); and the desktop with every app open drawing nothing it need
 //! not at rest (M22.426). And a file made in the person's home found by
@@ -1707,6 +1709,38 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
     } = a_desktop_machine_on(&at, vec![DENSE]).session();
     println!("{}", the_compositor_chose_the_scale(&machine));
     an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn(&mut machine, port, &key);
+    nothing_failed_to_start(&plain(&machine.said()));
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+#[test]
+fn on_a_wide_panel_without_a_colour_pipeline_every_pixel_is_mapped_by_the_pass() {
+    // Decision 0430, REQ-DISPLAY-13 (screencolour's review, finding 4): on
+    // a virtio GPU, whose CRTC has no colour pipeline, the monitor's EDID
+    // QEMU's -- sRGB declared, the screen shown as drawn and said so --,
+    // then the kernel told a Display P3 panel's EDID for the connector by
+    // `drm.edid_firmware` and the monitor plugged again: the kernel reads
+    // the override, the compositor says the head is mapped by a pass with
+    // the panel's figures, and every pixel of the screen, the Calculator
+    // open, is the one before mapped onto P3 by the module's own matrix.
+    // The breaker: the screen as drawn, held to itself, is refused.
+    use crate::acceptance::panel_colours::a_wide_panel_s_colours_are_mapped_by_the_pass;
+    use crate::acceptance::scaled::DENSE;
+
+    let at = workspace();
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        ..
+    } = a_desktop_machine_on(&at, vec![DENSE]).session();
+    a_wide_panel_s_colours_are_mapped_by_the_pass(
+        &mut machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+    );
     nothing_failed_to_start(&plain(&machine.said()));
     machine
         .power_off(Timeout::Boot.duration())

@@ -697,6 +697,33 @@ pub(crate) fn create_mode_blob(
         .map(drop)
 }
 
+/// The `struct drm_mode_create_blob` of `data`: its address and its
+/// length (SC-7).
+fn data_blob_request(data: &[u8]) -> Result<CreateBlob, Errno> {
+    Ok(CreateBlob {
+        data: data.as_ptr().expose_provenance() as u64,
+        length: u32::try_from(data.len()).map_err(|_| Errno::INVAL)?,
+        blob_id: 0,
+    })
+}
+
+/// `ioctl(DRM_IOCTL_MODE_CREATEPROPBLOB)` of `data`: a blob a property
+/// such as a CRTC's `CTM` or `GAMMA_LUT` names, its ID written into
+/// `request`.
+pub(crate) fn create_blob(
+    card: BorrowedFd<'_>,
+    data: &[u8],
+    request: &mut CreateBlob,
+) -> Result<(), Errno> {
+    *request = data_blob_request(data)?;
+    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_create_blob`, borrowed for the
+    // call and read after it; SC-7 -- `CREATE_BLOB` is defined with it, and
+    // its data is `data`, a slice borrowed for the call with its own length,
+    // which the kernel only reads.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), CREATE_BLOB, std::ptr::from_mut(request)) })
+        .map(drop)
+}
+
 /// `ioctl(DRM_IOCTL_MODE_DESTROYPROPBLOB)`.
 pub(crate) fn destroy_blob(card: BorrowedFd<'_>, blob: u32) -> Result<(), Errno> {
     let mut request = DestroyBlob { blob_id: blob };
@@ -888,8 +915,9 @@ mod tests {
 
     use super::{
         ModeInfo, PropertyEnum, atomic_request, blob_request, connector_request, count,
-        mode_blob_request, object_properties_request, plane_request, plane_resources_request,
-        property_request, read_write, refuse_addresses, resources_request, takes_an_address,
+        data_blob_request, mode_blob_request, object_properties_request, plane_request,
+        plane_resources_request, property_request, read_write, refuse_addresses, resources_request,
+        takes_an_address,
     };
 
     /// A slice's address, as the kernel is to follow it.
@@ -1004,6 +1032,10 @@ mod tests {
         let request = mode_blob_request(&mode).expect("a request");
         assert_eq!(request.data, at(std::slice::from_ref(&mode)));
         assert_eq!(request.length, 68, "struct drm_mode_modeinfo's size");
+        assert_eq!(request.blob_id, 0);
+        let lut = [7_u8; 8 * 33];
+        let request = data_blob_request(&lut).expect("a request");
+        assert_eq!((request.data, request.length), (at(&lut), 264));
         assert_eq!(request.blob_id, 0);
     }
 

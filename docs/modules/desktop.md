@@ -1267,6 +1267,22 @@ monitor of the same mode on 520x330 mm into the same head: the compositor
 chooses 1, and the window is drawn at its logical size in the monitor's
 pixels.
 
+On a virtio GPU, whose CRTC has no colour pipeline, a wide panel's colours
+are mapped by a pass of the composition (decision 0430):
+`on_a_wide_panel_without_a_colour_pipeline_every_pixel_is_mapped_by_the_pass`
+reads the compositor's word that QEMU's own EDID, which declares sRGB, is
+shown as drawn, opens the Calculator and takes the screen; then root gives
+the connector a Display P3 panel's EDID -- QEMU's with P3's primaries and
+the sRGB bit off -- by `firmware_class.path` and `drm.edid_firmware`, which
+the machine's kernel reads in place of the device's at the next read of the
+EDID (`drm_edid_read_custom` in the virtio GPU's driver), and the head is
+told a monitor again. It holds the kernel's EDID to the override, reads the
+compositor's word that the head is mapped by a pass with P3's figures, and
+holds every pixel of the screen, the clock left out, to the one before
+mapped onto P3 by the claim's own matrix within two steps -- the Calculator's
+accent blue moves by 21. Its breaker holds the screen before to itself: the
+check refuses it.
+
 The alarms are held by `atomos-cli`'s QEMU test
 `a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end`: a
 person logged in starts a timer of 90 seconds through the alarm service's
