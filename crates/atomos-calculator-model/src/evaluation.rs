@@ -30,6 +30,7 @@ use crate::budget::{Budget, exhausted};
 use crate::constants;
 use crate::equation::{Effect, Environment, LastOperation};
 use crate::error::{Error, Kind};
+use crate::form::Form;
 use crate::functions::Function;
 use crate::functions::builtin::{self, Context};
 use crate::functions::user::{Definition, UserFunction};
@@ -142,6 +143,9 @@ pub(crate) struct Outcome {
     pub(crate) value: Number,
     /// The base `x in hex` asks the value to be shown in.
     pub(crate) representation_base: Option<u32>,
+    /// The form the function the expression is one call of shows its
+    /// result in ([`crate::functions::builtin::Builtin::form`]).
+    pub(crate) form: Form,
     /// What the expression asks to change.
     pub(crate) effect: Option<Effect>,
     /// The operation `=` repeats.
@@ -162,6 +166,7 @@ pub(crate) fn evaluate(
         depth: 0,
         calls: 0,
         representation_base: None,
+        form: Form::Decimal,
         effect: None,
         last_operation: None,
     };
@@ -176,6 +181,7 @@ pub(crate) fn evaluate(
     Ok(Outcome {
         value,
         representation_base: evaluator.representation_base,
+        form: evaluator.form,
         effect: evaluator.effect,
         last_operation: evaluator.last_operation,
     })
@@ -232,6 +238,7 @@ struct Evaluator<'e, 'r> {
     depth: usize,
     calls: usize,
     representation_base: Option<u32>,
+    form: Form,
     effect: Option<Effect>,
     last_operation: Option<LastOperation>,
 }
@@ -697,6 +704,13 @@ impl Evaluator<'_, '_> {
             return Err(Stop::Failed(error.at(tree.span(name_node))));
         }
         let value = self.call(&name, arguments, tree.span(name_node), &span)?;
+        if frame.root
+            && tree.root == Some(id)
+            && power == 1
+            && let Some(Function::Builtin(builtin)) = self.environment.functions.get(&name)
+        {
+            self.form = builtin.form;
+        }
         let result = if power == 1 {
             Ok(value)
         } else {
