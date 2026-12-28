@@ -589,6 +589,7 @@ dependencies = [
  "atomos-roadmap",
  "atomos-secret-patterns",
  "atomos-statistics",
+ "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",
@@ -620,6 +621,7 @@ dependencies = [
  "atomos-code-coverage",
  "atomos-compositor-interface",
  "atomos-config",
+ "atomos-conformance",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-directories",
@@ -666,6 +668,7 @@ dependencies = [
  "atomos-settings",
  "atomos-signer",
  "atomos-statistics",
+ "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
@@ -4130,6 +4133,13 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
+]
+
+[[package]]
+name = "atomos-synthetic"
+version = "0.1.0"
+dependencies = [
+ "proptest",
 ]
 
 [[package]]
