@@ -74,14 +74,6 @@ msgstr "Кері санау"
 msgid "Main Menu"
 msgstr "Басты мәзір"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Камера порталы жоқ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Бұл жүйеде қолданбаларға камераларға қатынауды беретін қызмет жоқ"
-
 msgid "Missing Camera Permission"
 msgstr "Камераға рұқсат жоқ болып тұр"
 

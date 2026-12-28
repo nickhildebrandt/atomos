@@ -74,14 +74,6 @@ msgstr "Αντίστροφη μέτρηση"
 msgid "Main Menu"
 msgstr "Κυρίως μενού"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Δεν υπάρχει πύλη κάμερας"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Αυτό το σύστημα δεν διαθέτει υπηρεσία που δίνει στις εφαρμογές πρόσβαση σε κάμερες"
-
 msgid "Missing Camera Permission"
 msgstr "Απουσία άδειας κάμερας"
 

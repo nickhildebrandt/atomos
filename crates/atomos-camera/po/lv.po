@@ -67,12 +67,6 @@ msgstr "Laika atskaite"
 msgid "Main Menu"
 msgstr "Galvenā izvēlne"
 
-msgid "No Camera Portal"
-msgstr ""
-
-msgid "This system has no service that gives apps access to cameras"
-msgstr ""
-
 msgid "Missing Camera Permission"
 msgstr "Trūkst kameras atļaujas"
 

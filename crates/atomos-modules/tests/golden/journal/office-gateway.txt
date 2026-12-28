@@ -395,23 +395,7 @@ What to do: Calculate again. Where it stays, the kernel gives the session no ran
 Subject: The Camera's window came to another state
 Defined-By: atomos
 
-The Camera's window is in one state at a time -- asking, unserved, refused, absent, opening, viewing, counting, photographing, recording, finishing or failed -- and the page it shows follows from the state alone. The entry names the state the window came to, so that a reader of the journal knows what the window shows without looking at it.
-
-What to do: Nothing.
-
--- 76cf1b6052af4aaeb707c749f25d3aa1
-Subject: The session has no Camera portal, so the Camera shows no camera
-Defined-By: atomos
-
-The Camera reaches the cameras only through the Camera portal (org.freedesktop.portal.Camera on the session bus), which asks the person and hands over the camera's stream. No connection owns the portal's name, and the bus can start none: the window says that the system has no camera portal, and asks the portal as soon as one comes on the bus. The entry says what the bus answered.
-
-What to do: An image that is to use cameras carries the desktop's portal: where it does not yet, nothing can be done in the session. Where it does, see why xdg-desktop-portal did not start in the person's service manager.
-
--- f5d51ce419c24ebeba2046ca77ff8007
-Subject: A Camera portal came on the session bus
-Defined-By: atomos
-
-The Camera had found no Camera portal on the session bus (camera-portal-absent) and waited for one. A connection now owns the portal's name, and the Camera asks it for the camera: what the earlier entry said no longer holds.
+The Camera's window is in one state at a time -- asking, refused, absent, opening, viewing, counting, photographing, recording, finishing or failed -- and the page it shows follows from the state alone. The entry names the state the window came to, so that a reader of the journal knows what the window shows without looking at it.
 
 What to do: Nothing.
 

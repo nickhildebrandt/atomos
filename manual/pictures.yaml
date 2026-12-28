@@ -376,10 +376,6 @@ pictures:
     source: crates/atomos-camera/tests/golden/failed/window.png
     alt: "Camera with no picture, a crossed-out camera icon and the words Could not play camera stream; the round button is greyed out."
     caption: "A camera that stops working leaves the window saying Could not play camera stream."
-  - id: camera-unserved
-    source: crates/atomos-camera/tests/golden/unserved/window.png
-    alt: "Camera with no picture, a crossed-out camera icon and the words No Camera Portal, This system has no service that gives apps access to cameras."
-    caption: "Where the system has no camera portal, the window says so, and shows the camera once one starts."
   - id: camera-last-capture
     source: crates/atomos-camera/tests/golden/last-capture/window.png
     alt: "Camera after a picture was taken: the test pattern, a small round picture of it at the bottom left, the round shutter in the middle."

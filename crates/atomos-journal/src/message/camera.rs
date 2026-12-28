@@ -18,44 +18,12 @@ messages! {
         name: "camera-window-state",
         subject: "The Camera's window came to another state",
         explanation: "The Camera's window is in one state at a time -- \
-                      asking, unserved, refused, absent, opening, viewing, \
+                      asking, refused, absent, opening, viewing, \
                       counting, photographing, recording, finishing or failed \
                       -- and the page it shows follows from the state alone. The entry \
                       names the state the window came to, so that a reader of \
                       the journal knows what the window shows without looking \
                       at it.",
-        remedy: "Nothing.",
-        finding: None,
-    };
-
-    /// The session bus has no Camera portal, and the window says so.
-    CAMERA_PORTAL_ABSENT = Message {
-        id: 0x76cf_1b60_52af_4aae_b707_c749_f25d_3aa1,
-        name: "camera-portal-absent",
-        subject: "The session has no Camera portal, so the Camera shows no camera",
-        explanation: "The Camera reaches the cameras only through the Camera \
-                      portal (org.freedesktop.portal.Camera on the session \
-                      bus), which asks the person and hands over the camera's \
-                      stream. No connection owns the portal's name, and the bus \
-                      can start none: the window says that the system has no \
-                      camera portal, and asks the portal as soon as one comes \
-                      on the bus. The entry says what the bus answered.",
-        remedy: "An image that is to use cameras carries the desktop's portal: \
-                 where it does not yet, nothing can be done in the session. \
-                 Where it does, see why xdg-desktop-portal did not start in \
-                 the person's service manager.",
-        finding: None,
-    };
-
-    /// A Camera portal came on the session bus, and it is asked.
-    CAMERA_PORTAL_APPEARED = Message {
-        id: 0xf5d5_1ce4_19c2_4ebe_ba20_46ca_77ff_8007,
-        name: "camera-portal-appeared",
-        subject: "A Camera portal came on the session bus",
-        explanation: "The Camera had found no Camera portal on the session bus \
-                      (camera-portal-absent) and waited for one. A connection \
-                      now owns the portal's name, and the Camera asks it for \
-                      the camera: what the earlier entry said no longer holds.",
         remedy: "Nothing.",
         finding: None,
     };

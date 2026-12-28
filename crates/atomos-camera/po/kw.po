@@ -74,14 +74,6 @@ msgstr "Termynador"
 msgid "Main Menu"
 msgstr "Pennrol"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Porth Kamera Vyth"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Nyns eus gonis vyth y'n system-ma a re dhe appys hedhas dhe gameraow"
-
 msgid "Missing Camera Permission"
 msgstr "Kummyas Kamera yw ow Fyllel"
 
