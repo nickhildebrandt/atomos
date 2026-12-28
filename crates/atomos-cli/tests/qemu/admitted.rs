@@ -678,7 +678,7 @@ fn the_relay_s_socket_is_its_group_s_alone(desktop: &Desktop) {
     }
 
     // Root, in root's group and in the relay's: refused, and said.
-    let since = cursor(desktop);
+    let since = journal_cursor(|script| desktop.as_root(script));
     let as_root = desktop.as_root(&call(""));
     let in_the_group = desktop.as_root(&call(
         "systemd-run --wait --pipe --quiet -p Group=atomos-hotplug-relay",
@@ -696,7 +696,7 @@ fn the_relay_s_socket_is_its_group_s_alone(desktop: &Desktop) {
     // Started again with systemd's user database stopped and its socket's
     // directory left in root's group and open to all: the directory and the
     // socket made the relay's group's again, the relay connected again.
-    let since = cursor(desktop);
+    let since = journal_cursor(|script| desktop.as_root(script));
     let restarted = desktop.as_root(&format!(
         "chgrp root /run/atomos-hotplug/relay && chmod 0777 /run/atomos-hotplug/relay && \
          systemctl mask --quiet --runtime --now systemd-userdbd.socket \
