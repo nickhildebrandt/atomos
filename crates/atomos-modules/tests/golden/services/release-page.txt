@@ -107,6 +107,7 @@ RequiresMountsFor=/var/lib/releases /srv/work/releases
 [Service]
 Type=exec
 Slice=workload.slice
+OOMScoreAdjust=500
 ExecStart=/usr/sbin/nginx -e stderr -c /etc/releases/nginx.conf -g "daemon off;"
 Restart=on-failure
 User=releases
