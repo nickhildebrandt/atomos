@@ -9987,7 +9987,11 @@ measured, never assumed: its cores as the scheduler gives them to the
 process, `CARGO_BUILD_JOBS` or `ATOMOS_CI_CORES` lower where set, and its
 memory as `/proc/meminfo` says it, under the cgroup's `memory.max` where one
 is lower, four gigabytes kept for the rest of the machine (half of a small
-one). The driver owns one GNU make jobserver of a token a core, and every
+one). A bound that cannot be read is never taken for none: where the
+process's list of groups names no group of the unified hierarchy (cgroup
+v1), or a group of it cannot be read under `/sys/fs/cgroup` (a hybrid
+host, or a hierarchy mounted elsewhere or nowhere), the driver refuses to
+plan and names the file (REQ-CI-353). The driver owns one GNU make jobserver of a token a core, and every
 cargo it starts inherits it, so that concurrent builds share the cores
 rather than each taking all of them; a running job holds one token, and
 its cargo draws the rest from the pool, as the runner of the test programs
@@ -10008,7 +10012,8 @@ difference (§5d rule 32); a job is given the directory as
 reader -- a test, a tool -- takes it by that (`atomos_ci::run::found`),
 never by the order of the runs' names, which `atomos_ci::run::Name` alone
 makes and reads and the pruner alone orders, by the clock. The record of
-each test a test job ran is 02-testrecord's one record of a test run (archreview-r48 R48-6). A failure ends the jobs
+each test a test job ran is 02-testrecord's one record of a test run
+(archreview-r48 R48-6). A failure ends the jobs
 still running -- none with `--keep-going`, which runs every job to its end
 and fails all the same, and which a run of the feature tier, stage 2, does
 whether asked or not (R48-5) -- and names the one to run again alone.
@@ -10325,7 +10330,10 @@ its bound, the bounds of the groups above it that it shares with other
 runs, and the host's memory, read by the driver as the tests start --
 never what other runs hold, which ends -- and at every grant what the host
 has free and what every bounded group has left, beside what granted
-machines' QEMUs do not yet hold (`atomos_ci::admission::room`), the
+machines' QEMUs do not yet hold (`atomos_ci::admission::room`) -- every
+group from the run's to the root of its control-group namespace, a
+container's own among them, and a bound that cannot be read an error that
+starts nothing, never "no bound" -- the
 tests' scope laid in the run's own slice so that its bound holds them;
 each test admitted by the most it held or reserved at once in its last five
 runs, ten gigabytes where it was never measured (round 15's 3.3, Q-288,
@@ -10341,8 +10349,12 @@ at the run's broker (`atomos_qemu::reservation::needed`, `cargo xtask acceptance
 a test counted at the larger of its history and its machines' reservations,
 so that a history too low never overbooks the host, a machine larger than
 the room is refused at once by name, a process the kernel kills for want of
-memory in a test's groups is said after what the test said, so that a
-machine killed so is not taken for one that hung, and a wait for room is
+memory in a test's groups, or in the runner's own group while it ran --
+where a test in no group of its own runs, so that the kill counts for every
+test that ran meanwhile -- is said after what the test said, so that a
+machine killed so is not taken for one that hung -- beside its red the
+words "no verdict: its machine was killed for memory", and the most it
+held, cut short, never kept as its need -- and a wait for room is
 no time of the test's own and moves its deadline -- but for a wait while
 every test waits only for what other runs hold, which is said and counts
 against it (REQ-CI-641, REQ-CI-642; the plane floor's
