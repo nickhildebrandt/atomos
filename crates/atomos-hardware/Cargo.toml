@@ -27,6 +27,10 @@ atomos-error = { workspace = true }
 # `control_group`); and in the tests a block device renamed in a test's
 # tree, by the one move (§5d rule 52).
 atomos-syscall-process = { workspace = true }
+# A GUID the kernel writes read in its lower-case form, and a signature
+# list's type GUIDs in the order the firmware stores them, by the one UUID
+# (coretech-r5).
+atomos-uuid = { workspace = true }
 # The hardware's parts as their record writes identifiers and digests, in
 # lowercase hexadecimal (decision 0053: the one place).
 hex = { workspace = true }

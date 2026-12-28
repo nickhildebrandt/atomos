@@ -15,7 +15,7 @@ use super::{
 };
 use crate::error::Error;
 use crate::schema::networks::Isolation;
-use crate::schema::units::{self, NETWORK_NAME};
+use crate::schema::units;
 use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
 
@@ -382,11 +382,10 @@ impl Project {
             .collect();
         crate::schema::once(path, &names, "networks.name", "network")?;
         for network in &self.networks {
-            units::named(
+            units::interface_named(
                 path,
                 "networks.name",
                 &network.name,
-                NETWORK_NAME,
                 "becomes an interface's name",
             )?;
             if let Some(vlan) = &network.vlan {

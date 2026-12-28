@@ -25,8 +25,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
-use std::str::FromStr;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_ip_address::{Family, Prefix};
 use atomos_netlink::route::{Congestion, InetSetting};
 use atomos_network_plan::{
@@ -145,53 +145,12 @@ const RULE_MAIN: u32 = 32_766;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Served {
     /// The client's hardware address.
-    pub hardware: Hardware,
+    pub hardware: HardwareAddress,
     /// The name the client gave, checked against RFC 1123 by the reader.
     pub hostname: Option<String>,
     /// When it ends, in seconds since 1970.
     pub expires: u64,
 }
-
-/// An Ethernet hardware address (EUI-48).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Hardware(pub [u8; 6]);
-
-impl fmt::Display for Hardware {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let [one, two, three, four, five, six] = self.0;
-        write!(
-            formatter,
-            "{one:02x}:{two:02x}:{three:02x}:{four:02x}:{five:02x}:{six:02x}"
-        )
-    }
-}
-
-impl FromStr for Hardware {
-    type Err = Unhardware;
-
-    fn from_str(word: &str) -> Result<Self, Self::Err> {
-        let mut bytes = [0u8; 6];
-        let mut parts = word.split(':');
-        for byte in &mut bytes {
-            let part = parts.next().ok_or_else(|| Unhardware(word.to_owned()))?;
-            // `from_str_radix` takes a sign as well: "+1" is no two digits.
-            if part.len() != 2 || !part.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                return Err(Unhardware(word.to_owned()));
-            }
-            *byte = u8::from_str_radix(part, 16).map_err(|_| Unhardware(word.to_owned()))?;
-        }
-        if parts.next().is_some() {
-            return Err(Unhardware(word.to_owned()));
-        }
-        Ok(Self(bytes))
-    }
-}
-
-/// A word that is no hardware address: six bytes, each two hexadecimal
-/// digits, joined by colons.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no hardware address of six bytes, each two hexadecimal digits, joined by colons")]
-pub struct Unhardware(pub String);
 
 /// The intended state.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

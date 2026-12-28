@@ -93,7 +93,7 @@ pub(super) fn cards_in(at: &Path, bound: &BTreeSet<u8>, unbound: &[u8]) -> Vec<m
         .chain(unbound.iter().map(|kind| (*kind, None)))
         .enumerate()
         .map(|(index, (kind, slot))| Card {
-            address: machine::HardwareAddress([
+            address: atomos_hardware_address::HardwareAddress([
                 0x52,
                 0x54,
                 0,

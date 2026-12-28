@@ -95,6 +95,10 @@ atomos-graph = { workspace = true }
 # What an image needs of its hardware, as every check holds a machine to
 # it: the record each part of a machine contributes to (Q-318), a leaf.
 atomos-hardware = { workspace = true }
+# A card's hardware address, as the settings hold it -- a socket, a bond's
+# port -- and as a run's capture names a card, read by the one reader of
+# them.
+atomos-hardware-address = { workspace = true }
 # The register of what atomos's own code asks over HTTPS -- each program's
 # policy and the hosts it names -- which the threat protection never refuses
 # (roadmap M5.53): data of the one client's driver, which links no TLS.
@@ -109,6 +113,10 @@ atomos-image = { workspace = true }
 # expectations are derived as: its definition, a leaf that links none of
 # the loader and reaches nothing of the build.
 atomos-ingress-definition = { workspace = true }
+# An interface's name held to the one rule of them, systemd's, which a name
+# that becomes a network's, a bond's or a link's interface is held to (roadmap
+# M3.339): a pure leaf, so that the configuration links no system call.
+atomos-interface-name = { workspace = true }
 # An address's prefix and scope, by the one vocabulary every reader of an
 # address shares (decision 0364): the firewall's bogons and martians, a
 # resolver's and a host's refusals.
@@ -231,6 +239,9 @@ atomos-tsv = { workspace = true }
 # An observation plan's query written by the one percent coder (decision
 # 0366), its unreserved characters bare.
 atomos-uri = { workspace = true }
+# A filesystem's UUID a mount names, read by the one reader of them, and the
+# identifiers of the test world's indicators written by its writer.
+atomos-uuid = { workspace = true }
 # The administrators' keys, signatures and days (decision 0057): the list in
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.

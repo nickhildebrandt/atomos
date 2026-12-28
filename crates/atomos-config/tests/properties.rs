@@ -397,7 +397,8 @@ proptest! {
         network in "[a-z][a-z0-9]{0,5}",
         label in "[a-z][a-z0-9]{0,5}",
     ) {
-        prop_assume!(network != "uplink" && network != "gw" && label != "gw");
+        // `all` is the name of every interface's settings, no network's.
+        prop_assume!(network != "uplink" && network != "gw" && network != "all" && label != "gw");
         let asked = router_testing(&network, &format!("resolves: {label}.office.example.com"));
         prop_assert_eq!(asked.is_err(), label == network, "{:?}", asked.err());
         let below = format!("resolves: {label}.{network}.office.example.com");

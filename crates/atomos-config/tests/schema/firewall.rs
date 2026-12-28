@@ -186,9 +186,12 @@ fn a_route_s_limit_name_stays_within_what_nftables_takes() {
     // fifteen characters, an interface's -- the longest two, and the longer
     // way, stay far below it, and a name one character longer is refused.
     use atomos_config::schema::firewall::{Way, route_limit};
-    use atomos_config::schema::units::NETWORK_NAME;
+    use atomos_interface_name::InterfaceName;
     let (from, to) = ("officefloor-one", "uplinkprovider1");
-    assert_eq!((from.len(), to.len()), (NETWORK_NAME, NETWORK_NAME));
+    assert_eq!(
+        (from.len(), to.len()),
+        (InterfaceName::LONGEST, InterfaceName::LONGEST)
+    );
     let project = |from: &str, to: &str| {
         format!(
             "domain: home.arpa\nnetworks:\n  - name: {from}\n    range: 192.168.10.0/24\n    \
@@ -386,9 +389,9 @@ fn a_network_s_limit_and_set_names_stay_within_what_nftables_takes() {
     use atomos_config::schema::firewall::{
         Way, network_concurrent_set, network_limit, network_new_set,
     };
-    use atomos_config::schema::units::NETWORK_NAME;
+    use atomos_interface_name::InterfaceName;
     let name = "officefloor-one";
-    assert_eq!(name.len(), NETWORK_NAME);
+    assert_eq!(name.len(), InterfaceName::LONGEST);
     assert_eq!(
         network_limit(name, Way::Egress),
         "network.officefloor-one.egress"

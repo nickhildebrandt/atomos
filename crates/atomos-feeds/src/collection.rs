@@ -207,7 +207,8 @@ pub fn read(text: &str) -> Result<Collection, Error> {
         .strip_suffix('/')
         .and_then(|path| path.rsplit_once("/collections/"))
         .map(|(_, id)| id)
-        .filter(|id| uuid(id))
+        // An RFC 4122 UUID in lower case: the one UUID's reader of that form.
+        .filter(|id| atomos_uuid::Uuid::read_lower_case(id).is_ok())
         .ok_or(Error::Path)?;
     let url = format!("https://{authority}{path}");
     Ok(Collection {
@@ -221,15 +222,6 @@ pub fn read(text: &str) -> Result<Collection, Error> {
 /// 1 to 63 characters, 253 at most in all, as a resolver looks one up.
 fn named(name: &str) -> bool {
     name.len() <= 253 && name.split('.').all(|label| label.len() <= 63)
-}
-
-/// Whether `text` is an RFC 4122 UUID in lower case.
-fn uuid(text: &str) -> bool {
-    text.len() == 36
-        && text.bytes().enumerate().all(|(index, byte)| match index {
-            8 | 13 | 18 | 23 => byte == b'-',
-            _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte),
-        })
 }
 
 /// The longest credentials taken.

@@ -318,10 +318,6 @@ pub fn set_socket_broadcast(socket: impl AsFd, broadcast: bool) -> Result<(), Er
     )
 }
 
-/// The longest name of a network card, its NUL not counted: `IFNAMSIZ`
-/// less one.
-const LONGEST_CARD_NAME: usize = 15;
-
 /// `setsockopt(SO_BINDTODEVICE)`: the socket bound to the network card
 /// named `card` -- an IP socket hears only what arrives by that card, and
 /// what it sends leaves by it, whatever the routes say -- or, for `None`,
@@ -329,24 +325,25 @@ const LONGEST_CARD_NAME: usize = 15;
 /// and keeps its index. A packet socket's receive does not heed it: a
 /// packet socket is bound to its card by [`packet_socket`](super::packet_socket).
 ///
-/// A name the kernel would cut short to its fifteen bytes, and so read as
-/// another card's, is refused before the call, as is one with a NUL.
+/// A name no card has by the one rule of interface names
+/// ([`InterfaceName`](atomos_interface_name::InterfaceName)) is refused
+/// before the call: one the kernel would cut short to its fifteen bytes,
+/// and so read as another card's, one with a NUL, and every other name
+/// systemd refuses.
 ///
 /// # Errors
 ///
 /// [`Errno::NODEV`] for a name no card can have -- none, 16 bytes or more,
-/// or with a NUL -- and for one no card of the socket's network namespace
-/// has; [`Errno::PERM`] where the socket is bound to a card already and
-/// the caller lacks `CAP_NET_RAW` in that namespace.
+/// or any other the rule refuses -- and for one no card of the socket's
+/// network namespace has; [`Errno::PERM`] where the socket is bound to a
+/// card already and the caller lacks `CAP_NET_RAW` in that namespace.
 pub fn set_socket_bindtodevice(socket: impl AsFd, card: Option<&str>) -> Result<(), Errno> {
     // No name at all is what the kernel reads as no card.
-    let name = match card {
-        None => &[][..],
-        Some(name) if name.is_empty() || name.len() > LONGEST_CARD_NAME || name.contains('\0') => {
-            return Err(Errno::NODEV);
-        }
-        Some(name) => name.as_bytes(),
-    };
+    let name = card
+        .map(atomos_interface_name::InterfaceName::read)
+        .transpose()
+        .map_err(|_| Errno::NODEV)?;
+    let name = name.as_ref().map_or(&[][..], |name| name.word().as_bytes());
     raw::net::setsockopt_bytes(
         socket.as_fd(),
         libc::SOL_SOCKET,
@@ -1077,6 +1074,8 @@ mod tests {
             ("", "no name"),
             ("l\0o", "a NUL"),
             ("abcdefghijklmnop", "sixteen bytes"),
+            ("lo%d", "a `%`, which the rule of names refuses"),
+            ("all", "the kernel's settings of every card"),
             ("atomos-none", "no such card"),
         ] {
             assert_eq!(

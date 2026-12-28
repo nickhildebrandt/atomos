@@ -393,7 +393,7 @@ impl SocketAddress for SocketAddrLink {
 }
 
 /// The bytes of a network card's name, its NUL included: `IFNAMSIZ`.
-const CARD_NAME: usize = 16;
+const CARD_NAME: usize = atomos_interface_name::InterfaceName::LONGEST + 1;
 
 /// `PX_PROTO_OE`: PPPoE, the protocol of `AF_PPPOX` this address is of.
 const PPPOE: u32 = 0;
@@ -418,13 +418,12 @@ impl SocketAddrPppoe {
     ///
     /// # Errors
     ///
-    /// [`Errno::NODEV`] for a name no card can have: empty, 16 bytes or
-    /// more, or with a NUL.
+    /// [`Errno::NODEV`] for a name no card has by the one rule of
+    /// interface names ([`InterfaceName`](atomos_interface_name::InterfaceName)):
+    /// empty, 16 bytes or more, with a NUL, or any other it refuses.
     pub fn new(session: NonZeroU16, concentrator: [u8; 6], card: &str) -> Result<Self, Errno> {
-        let name = card.as_bytes();
-        if name.is_empty() || name.len() >= CARD_NAME || name.contains(&0) {
-            return Err(Errno::NODEV);
-        }
+        let card = atomos_interface_name::InterfaceName::read(card).map_err(|_| Errno::NODEV)?;
+        let name = card.word().as_bytes();
         let mut address = Self {
             session,
             concentrator,
@@ -634,7 +633,7 @@ mod tests {
         // The longest name a card has, fifteen bytes, and none longer or
         // shorter: the kernel reads the field up to its NUL.
         assert!(SocketAddrPppoe::new(session, concentrator, &"c".repeat(15)).is_ok());
-        for refused in ["", "c".repeat(16).as_str(), "e\0th"] {
+        for refused in ["", "c".repeat(16).as_str(), "e\0th", "ppp%d", "all"] {
             assert_eq!(
                 SocketAddrPppoe::new(session, concentrator, refused),
                 Err(Errno::NODEV),

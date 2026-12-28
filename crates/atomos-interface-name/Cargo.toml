@@ -1,0 +1,34 @@
+[package]
+name = "atomos-interface-name"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one rule of a network interface's name in atomos: systemd's ifname_valid_full without flags, a name of 1 to 15 printable bytes that no program on the machine reads as anything but a card's"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Its refusal's type (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said whole where the oracle cannot be asked (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51); and the pinned oracle's program, started
+# bounded, which the differential test asks.
+atomos-testkit = { workspace = true }
+# Any text read, its verdict held to the kernel's looser rule (§7).
+proptest = { workspace = true }
+# A root of each name's own, which systemd's network generator writes into.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

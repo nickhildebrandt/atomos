@@ -52,10 +52,11 @@ atomos-serving = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# A printer's UUID in the device directory read in lower case, and a job's
+# made and both written as `urn:uuid:` URIs, by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# A job's UUID written as hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
