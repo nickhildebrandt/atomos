@@ -699,16 +699,15 @@ fn killed_with_its_group(child: &Child) {
     });
 }
 
-/// The command of `program`, as the testkit starts every program: with
-/// the test process's environment, but both D-Bus buses at [`bus::CLOSED`]
-/// and its state directory at [`NO_STATE`] -- whatever the test's own
-/// environment says, unless the testkit gave the test these
-/// ([`bus::GIVEN`]), which are passed on (CONTRIBUTING §7). A test that
-/// gives the program a bus or a state directory of its own names it over
-/// that ([`Command::env`], [`Run::env`]); one that clears the environment
-/// names them again, and the mark, since a client given no address goes to
-/// the machine's system bus, and a program given neither a state directory
-/// nor a home to the one its user's account names.
+/// The command of `program`, as the testkit starts every program: with the test
+/// process's environment, but both D-Bus buses at [`bus::CLOSED`] and its state
+/// directory at [`NO_STATE`] -- whatever the test's own environment says,
+/// unless the testkit gave the test these ([`bus::GIVEN`]), passed on
+/// (CONTRIBUTING §7). A test that gives the program a bus or a state directory
+/// of its own names it over that ([`Command::env`], [`Run::env`]); one that
+/// clears the environment names them again, and the mark: a client given no
+/// address goes to the system bus, a program given neither a state directory
+/// nor a home to its account's. Beside others, it panics ([`crate::sharing`]).
 #[must_use]
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     self::program(program).command()
@@ -718,13 +717,15 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 /// ([`atomos_syscall_process::supervision`]): with the test process's
 /// environment, its buses and its state directory as [`command`] gives
 /// them. A test that holds a program to a bound, or follows one as a
-/// product's code does, starts it from here.
+/// product's code does, starts it from here. Beside others, it panics
+/// ([`crate::sharing`]).
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
     reason = "the one way a test starts a program: given its buses and its state here"
 )]
 pub fn program(program: impl AsRef<OsStr>) -> Program {
+    crate::sharing::refused();
     let given = std::env::var_os(bus::GIVEN).is_some();
     [
         (bus::SYSTEM_BUS, bus::CLOSED),
