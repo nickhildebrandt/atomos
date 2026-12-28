@@ -3,8 +3,11 @@
 //! The compositor's privileged interfaces on a machine with a desktop session,
 //! as the portal and everybody else finds them on the person's bus (decision
 //! 0219): served and said; a call from a login refused, and the portal's name
-//! from a unit file in the home; and the portal's installed unit given its
-//! picture, which flashes on the screen and is gone.
+//! from a transient unit, from a unit file in the home and from the image's
+//! unit under a drop-in of the person's -- each judged by the one judgement of
+//! a unit the image installed (`atomos_systemd_client::unit::Unit::installed`)
+//! on the person's real service manager; and the portal's installed unit
+//! given its picture, which flashes on the screen and is gone.
 
 #![expect(
     clippy::print_stdout,
@@ -59,6 +62,20 @@ const INTERFACES_SERVED: &str =
 /// The portal's call, as `ada` makes it from a login of hers: in no unit.
 const ASKED: &str = "busctl --user call de.ts13.atomos.Compositor /de/ts13/atomos/Compositor \
                      de.ts13.atomos.Compositor.Screenshot Area iiuub 0 0 640 400 false";
+
+/// The portal's call from a transient unit of the portal's own name in the
+/// session's slice, as any process of `ada`'s may make one while the image's
+/// unit is not loaded (`systemd-run --user`): its group the portal's, its
+/// unit made at the call, and unloaded as it ends however it ends
+/// (`--collect`), so that the image's unit laid after is the one loaded.
+const MADE: &str = "systemd-run --user --quiet --collect --unit=atomos-portal.service \
+                    --slice=session.slice --pipe --wait /usr/bin/busctl --user call \
+                    de.ts13.atomos.Compositor /de/ts13/atomos/Compositor \
+                    de.ts13.atomos.Compositor.Screenshot Area iiuub 0 0 640 400 false";
+
+/// A drop-in of `ada`'s on the portal's unit, as the person's manager reads
+/// it from her home: it could give the image's unit another `ExecStart=`.
+const DROP_IN: &str = "/home/ada/.config/systemd/user/atomos-portal.service.d/50-hers.conf";
 
 /// The area the portal asks for: the screen's top left quarter.
 const AREA: (usize, usize, usize, usize) = (0, 0, 640, 400);
@@ -161,7 +178,8 @@ fn compositor_line(port: u16, root: &Path, what: &str) -> String {
 /// The compositor's privileged interfaces on `ada`'s bus, as the portal
 /// and everybody else finds them (decision 0219): served, said on the
 /// console; a call of hers from a login refused, and of the portal's name
-/// from a unit file in her home; and the portal's own unit, laid under
+/// from a transient unit of hers, from a unit file in her home and from the
+/// image's unit under a drop-in of hers; and the portal's own unit, laid under
 /// `/usr` by root (`root` its key), given its picture, which flashes on the
 /// screen and is gone. The pictures of the screen before, during and after
 /// the flash are written to `pictures`.
@@ -185,6 +203,28 @@ pub(crate) fn only_the_portal_takes_a_picture(
         )]
         std::thread::sleep(Duration::from_secs(3));
     }
+    // The portal's name, from a unit of hers made at the call: before the
+    // image's unit is laid, as systemd makes no transient unit of a name it
+    // loaded a file of.
+    let made = as_ada(
+        port,
+        key,
+        &format!("{MADE} 2>&1; echo status=$?"),
+        "a transient unit of the portal's name could not be made",
+    );
+    println!("a transient unit: {made}");
+    assert!(
+        made.contains("Access denied") && made.lines().any(|line| line == "status=1"),
+        "{made}"
+    );
+    println!(
+        "{}",
+        compositor_line(
+            port,
+            root,
+            "unit atomos-portal.service is transient: made at run time, not installed"
+        )
+    );
     let (laid, said) = logged_in_as(
         "root",
         port,
@@ -209,13 +249,36 @@ pub(crate) fn only_the_portal_takes_a_picture(
     println!("a login's call: {refused}");
     // busctl says the error's kind; the compositor says why.
     assert!(
-        refused.contains("Access denied") && refused.contains("status=1"),
+        refused.contains("Access denied") && refused.lines().any(|line| line == "status=1"),
         "{refused}"
     );
     println!(
         "{}",
         compositor_line(port, root, "is in none of the units that may ask")
     );
+    the_portal_s_unit_is_refused_as_she_changed_it(port, key, root);
+    // None was given a picture: the compositor took none.
+    assert!(
+        !compositor_said(port, root).contains("took a picture"),
+        "a refused call was given a picture"
+    );
+
+    // The apps out of the way, stopped once her manager's reloads are
+    // done -- a run of this test found the screen changed across them --
+    // so that the screen is the background alone, before the flash and
+    // after it.
+    let before = every_app_stopped(machine, port, key);
+
+    the_portal_s_picture_flashes(machine, port, (key, root), &before, pictures);
+}
+
+/// The portal's unit as `ada` changed it, each start of it refused by the
+/// compositor and the reason in its journal (`root` its key): a unit file of
+/// hers under the portal's name that shadows the image's, and the image's
+/// own under a drop-in of hers -- each read by her real service manager,
+/// which says where it read the unit from, and judged by the one judgement
+/// of a unit the image installed. The image's unit is as it was after each.
+fn the_portal_s_unit_is_refused_as_she_changed_it(port: u16, key: &Path, root: &Path) {
     // The portal's name, from a unit file of hers that shadows the image's.
     let shadowed = as_ada(
         port,
@@ -224,7 +287,8 @@ pub(crate) fn only_the_portal_takes_a_picture(
             "mkdir -p ~/.config/systemd/user && \
              cp {} ~/.config/systemd/user/ && \
              systemctl --user daemon-reload && \
-             {{ systemctl --user start atomos-portal.service; \
+             {{ rm -f \"$XDG_RUNTIME_DIR/atomos-portal.said\"; \
+               systemctl --user start atomos-portal.service; \
                cat \"$XDG_RUNTIME_DIR/atomos-portal.said\"; }} ; \
              rm ~/.config/systemd/user/atomos-portal.service && systemctl --user daemon-reload",
             portal_unit()
@@ -242,19 +306,31 @@ pub(crate) fn only_the_portal_takes_a_picture(
              atomos-portal.service\", not from under /usr"
         )
     );
-    // Neither was given a picture: the compositor took none.
-    assert!(
-        !compositor_said(port, root).contains("took a picture"),
-        "a refused call was given a picture"
+    // The image's own unit, changed by a drop-in of hers.
+    let changed = as_ada(
+        port,
+        key,
+        &format!(
+            "mkdir -p {directory} && printf '[Service]\\n' > {DROP_IN} && \
+             systemctl --user daemon-reload && \
+             {{ rm -f \"$XDG_RUNTIME_DIR/atomos-portal.said\"; \
+               systemctl --user start atomos-portal.service; \
+               cat \"$XDG_RUNTIME_DIR/atomos-portal.said\"; }} ; \
+             rm -r {directory} && systemctl --user daemon-reload",
+            directory = DROP_IN.trim_end_matches("/50-hers.conf"),
+        ),
+        "the portal's unit could not be changed by a drop-in",
     );
-
-    // The apps out of the way, stopped once her manager's reloads are
-    // done -- a run of this test found the screen changed across them --
-    // so that the screen is the background alone, before the flash and
-    // after it.
-    let before = every_app_stopped(machine, port, key);
-
-    the_portal_s_picture_flashes(machine, port, (key, root), &before, pictures);
+    println!("a drop-in in the home: {changed}");
+    assert!(changed.contains("Access denied"), "{changed}");
+    println!(
+        "{}",
+        compositor_line(
+            port,
+            root,
+            &format!("unit atomos-portal.service is read from \"{DROP_IN}\", not from under /usr")
+        )
+    );
 }
 
 /// The portal's own unit asks for its picture, as `ada`, while pictures of

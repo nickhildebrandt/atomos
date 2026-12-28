@@ -408,3 +408,26 @@ before.
   "rare": two ways of one act, and the rare one still freezes every
   client's frame while it runs; a native fence's descriptor where the
   driver has it: a second way, and none on the machines the tests run on.
+
+## Amended 2026-12-27: point 3 is the one judgement (block 02-oneinstalled)
+
+Point 3's test of the manager's answer -- not `Transient`, its
+`FragmentPath` and every one of its `DropInPaths` under `/usr` -- was the
+compositor's own copy beside the one the Console and the permission model
+used. It is now that one judgement, `atomos_systemd_client::unit::Unit::installed`,
+whose refusal the compositor says under its own ("`<sender>`'s unit is
+not as the image installed it: the unit atomos-portal.service is read
+from ..., not from under /usr"); its constant and its path test are
+deleted. What the description is worth and when it is asked are said
+there and in decision 0216's amendment of today: asked at each call,
+never kept (as this record's Alternatives already refuse a cache), and
+the caller judged again by its pidfd after. The QEMU claim holds point 3
+on the person's real manager for a transient unit of the portal's name, a
+unit file of the person's under it and a drop-in of the person's on the
+image's unit, each refused, and the image's unit given its picture. The
+unit described must be the unit asked about: an alias, described under
+its own name, is refused; and it must be the person's own manager's unit,
+which the compositor asked -- its file in `/usr/lib/systemd/user`, not the
+system manager's directory (amended 2026-12-28, as the judgement's
+`Installed` says its manager). The order of the questions and their bound
+(point 4) are unchanged.

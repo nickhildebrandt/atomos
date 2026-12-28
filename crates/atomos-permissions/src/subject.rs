@@ -8,14 +8,20 @@
 //!   as `atomos_peer::unit` reads an app's unit (decision 0227) -- the one
 //!   reader of that name, which this crate never spells. Its id is a D-Bus
 //!   name, as the freedesktop specifications make an application's id. An
-//!   app told by a unit the image did not install -- a transient one, or
-//!   one read from a file the person wrote, as
-//!   `atomos_systemd_client::unit::Unit::installed` judges -- is asked "only this
-//!   time" alone ([`Subject::app`]): any process of the person's may make
-//!   a unit of an app's name.
-//! - A **service** of the image by its system unit: installed under
-//!   `/usr`, not transient (rulebook R22.35, whole). Only the project grants
-//!   it anything.
+//!   app is remembered only in its own unit (`app-<AppID>.service`, as
+//!   `atomos_peer::unit::app_unit` names it) as the image installed it for
+//!   a person's own manager, by the one judgement of that
+//!   (`atomos_systemd_client::unit::Unit::installed`, whose
+//!   `Installed` alone makes a remembered app) -- the unit an app's claim
+//!   is made for (`atomos_peer::unit::Placement::claim`), so that the two
+//!   say one thing; one told by any other unit -- a transient one, one
+//!   read from a file the person wrote, a scope or an instance of the
+//!   app's -- is asked "only this time" alone ([`Subject::app`]): any
+//!   process of the person's may make a unit of an app's name.
+//! - A **service** of the image by its system unit, as the image installed
+//!   it: not transient, in `/usr/lib/systemd/system` (rulebook R22.35,
+//!   whole), made only from that judgement's `Installed` of the system
+//!   manager ([`Subject::service`]). Only the project grants it anything.
 //! - A **unit** of the person's own service manager that is no app's: one
 //!   of the image's user units, or one the person started (`systemd-run
 //!   --user`, the manager reading units from the image alone, R22.51). Its
@@ -41,17 +47,23 @@
 //! printable ASCII, the space and the backslash as `\xNN`. A localised
 //! directory's name in UTF-8 is written `T\xc3\xa9l\xc3\xa9chargements`, so
 //! any path the kernel names is a subject. A name that is not one of its
-//! kind is no subject: a subject is made only through [`Subject::new`],
-//! [`Subject::app`], [`Subject::unit`], [`Subject::executable`] or read,
-//! never otherwise, so that none written breaks the line it is written in.
-//! A subject read is remembered by its kind alone; one told from a unit the
-//! image did not install is never written ([`crate::table`]).
+//! kind is no subject: a subject is made only through [`Subject::app`]
+//! and [`Subject::service`] -- from a unit's description, the one their
+//! caller read of a service manager, held to the one judgement of a unit
+//! the image installed, never from a bare name, so that no app or service
+//! is remembered or granted by a name alone --, [`Subject::unit`] and
+//! [`Subject::executable`] -- by the name the manager or the kernel gives,
+//! granted by consent alone --, or read back from a table or a history
+//! ([`crate::table::Table::read`], [`crate::history`]), whose reading of a
+//! subject (`Subject::read`) is this crate's own and tells nobody who
+//! asks; so that none written breaks the line it is written in. A subject
+//! read is remembered by its kind alone; one told from a unit the image
+//! did not install is never written ([`crate::table`]).
 
 use std::fmt;
-use std::str::FromStr;
 
 use atomos_peer::unit;
-use atomos_systemd_client::unit::Unit;
+use atomos_systemd_client::unit::{Installed, Manager, Unit};
 
 /// Bytes of a unit's name at most, as of every systemd unit name
 /// (systemd.unit(5)); an app's id is bounded by its units' names, as
@@ -103,6 +115,11 @@ pub enum Error {
          name"
     )]
     Kind(String),
+    /// A unit a service is told by that the image installed for a
+    /// person's own manager, not the system's: never a service of the
+    /// image (R22.35, whole).
+    #[error("{0:?} is installed as a user manager's unit, no system unit of the image's")]
+    NotSystem(String),
     /// An app's id that is no D-Bus name.
     #[error(
         "{0:?} is no app's id: two or more elements of letters, digits, `_` and `-`, joined by \
@@ -167,7 +184,8 @@ impl Kind {
 }
 
 impl Subject {
-    /// The subject of kind `kind` named `name`.
+    /// The subject of kind `kind` named `name`: the check every constructor
+    /// and the reading back share, and no way of its own to make one.
     ///
     /// # Errors
     ///
@@ -175,7 +193,7 @@ impl Subject {
     /// is no D-Bus name, a unit's that is no service unit's or is an app's,
     /// a program's path that is not absolute and plain or not written in
     /// its one escaped form.
-    pub fn new(kind: Kind, name: &str) -> Result<Self, Error> {
+    fn named(kind: Kind, name: &str) -> Result<Self, Error> {
         let refusal: Option<fn(String) -> Error> = match kind {
             Kind::App if name.parse::<unit::AppId>().is_err() => Some(Error::App),
             Kind::Unit | Kind::Transient if is_an_app_s(name) => Some(Error::AppUnit),
@@ -200,38 +218,79 @@ impl Subject {
     ///
     /// # Errors
     ///
-    /// [`Error::Unit`] or [`Error::AppUnit`] as [`Subject::new`] says.
+    /// [`Error::Unit`] or [`Error::AppUnit`] for a name that is no service
+    /// unit's, or is an app's or a terminal's.
     pub fn unit(name: &str, transient: bool) -> Result<Self, Error> {
         let kind = if transient {
             Kind::Transient
         } else {
             Kind::Unit
         };
-        Self::new(kind, name)
+        Self::named(kind, name)
+    }
+
+    /// The service whose system unit is `installed`: the one judgement of
+    /// a unit the image installed (R22.35, whole) over the description its
+    /// caller read of the system's manager, a unit of that manager's
+    /// ([`Installed::manager`]) -- never a user manager's unit of the same
+    /// name, nor a bare name, which would be given the project's grant of
+    /// whatever service it names.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotSystem`] for a unit of a user manager's, and
+    /// [`Error::Unit`] for a unit that is no service.
+    pub fn service(installed: &Installed) -> Result<Self, Error> {
+        if installed.manager() != Manager::System {
+            return Err(Error::NotSystem(installed.id().to_owned()));
+        }
+        Self::named(Kind::Service, installed.id())
     }
 
     /// The app whose unit is `unit`, as the app's own manager describes it:
     /// the app `atomos_peer::unit` reads the unit's name as (systemd's
-    /// convention, decision 0227), remembered only where the unit is as
-    /// the image installed it -- not transient, its file and every drop-in
-    /// under `/usr` ([`Unit::installed`], the one judgement of that,
-    /// R22.35). A transient unit named as the app -- `systemd-run --user
-    /// --scope --slice=app.slice --unit=app-org.example.Maps-1` -- or one
-    /// read from a file the person wrote is the app all the same, asked
-    /// "only this time": what the person granted the app for good is not
-    /// its (decision 0274).
+    /// convention, decision 0227), remembered only in the app's own unit
+    /// (`atomos_peer::unit::app_unit`) where the one judgement of a unit
+    /// the image installed holds it so for a person's own manager -- not
+    /// transient, its file and every drop-in in `/usr/lib/systemd/user`
+    /// ([`Unit::installed`], R22.35) --, and made remembered from its
+    /// [`Installed`] alone. A transient unit named as the app --
+    /// `systemd-run --user --scope --slice=app.slice
+    /// --unit=app-org.example.Maps-1` --, one read from a file the person
+    /// wrote, and an instance of the app's unit, even of the image's
+    /// template, are the app all the same, asked "only this time": what the
+    /// person granted the app for good is not theirs (decision 0274). An
+    /// instance is the app's own unit on neither side -- no claim is made
+    /// for it either -- until 12-appunits widens both together with its
+    /// user's check (D-20261223-0822).
     ///
     /// # Errors
     ///
     /// [`Error::NoAppUnit`] for a unit named as no app's, and
     /// [`Error::App`] for one named as an app whose id is no D-Bus name.
     pub fn app(unit: &Unit) -> Result<Self, Error> {
-        let id = unit::app_named(&unit.id).ok_or_else(|| Error::NoAppUnit(unit.id.clone()))?;
-        let app = Self::new(Kind::App, &id)?;
-        Ok(Self {
-            remembered: unit.installed(),
-            ..app
-        })
+        let app = Self::app_named(&unit.id)?;
+        match unit.installed() {
+            Ok(installed) if Self::own(&app, &installed) => Ok(app),
+            _ => Ok(Self {
+                remembered: false,
+                ..app
+            }),
+        }
+    }
+
+    /// Whether `installed` is `app`'s own unit, the one the image names
+    /// the app's by, of a person's own manager: what an app's claim is
+    /// made for (`atomos_peer::unit::Placement::claim`), by the same
+    /// function.
+    fn own(app: &Self, installed: &Installed) -> bool {
+        installed.manager() == Manager::User && installed.id() == unit::app_unit(&app.name)
+    }
+
+    /// The app the unit named `unit` is named as.
+    fn app_named(unit: &str) -> Result<Self, Error> {
+        let id = unit::app_named(unit).ok_or_else(|| Error::NoAppUnit(unit.to_owned()))?;
+        Self::named(Kind::App, &id)
     }
 
     /// The program whose executable the kernel names `path`
@@ -248,7 +307,26 @@ impl Subject {
         } else {
             Kind::Program
         };
-        Self::new(kind, &escaped(path))
+        Self::named(kind, &escaped(path))
+    }
+
+    /// The subject `text` writes, `<kind>:<name>`, read back from a table
+    /// or a history this crate wrote: the reading of what was told and kept
+    /// once, a path of its own, never a way to tell who asks.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kind`] for no kind, and [`Error`] for a name not of its
+    /// kind.
+    pub(crate) fn read(text: &str) -> Result<Self, Error> {
+        let (word, name) = text
+            .split_once(':')
+            .ok_or_else(|| Error::Kind(text.to_owned()))?;
+        let kind = Kind::ALL
+            .into_iter()
+            .find(|kind| kind.word() == word)
+            .ok_or_else(|| Error::Kind(text.to_owned()))?;
+        Self::named(kind, name)
     }
 
     /// Its kind.
@@ -305,21 +383,6 @@ impl fmt::Display for Kind {
 impl fmt::Display for Subject {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}:{}", self.kind, self.name)
-    }
-}
-
-impl FromStr for Subject {
-    type Err = Error;
-
-    fn from_str(text: &str) -> Result<Self, Error> {
-        let (word, name) = text
-            .split_once(':')
-            .ok_or_else(|| Error::Kind(text.to_owned()))?;
-        let kind = Kind::ALL
-            .into_iter()
-            .find(|kind| kind.word() == word)
-            .ok_or_else(|| Error::Kind(text.to_owned()))?;
-        Self::new(kind, name)
     }
 }
 
@@ -414,7 +477,6 @@ fn is_unlinked(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr as _;
 
     use atomos_peer::unit;
     use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
@@ -430,7 +492,7 @@ mod tests {
             ("transient:run-u7.service", Kind::Transient),
             ("program:/usr/bin/ffmpeg", Kind::Program),
         ] {
-            let subject = Subject::from_str(text).unwrap();
+            let subject = Subject::read(text).unwrap();
             assert_eq!(subject.to_string(), text);
             assert_eq!(subject.kind(), kind);
             assert_eq!(
@@ -443,21 +505,21 @@ mod tests {
     #[test]
     fn a_text_without_a_known_kind_names_no_subject() {
         for text in ["org.gnome.Maps", "flatpak:org.gnome.Maps", ":x"] {
-            assert_eq!(Subject::from_str(text), Err(Error::Kind(text.to_owned())));
+            assert_eq!(Subject::read(text), Err(Error::Kind(text.to_owned())));
         }
     }
 
     #[test]
     fn a_subject_is_made_only_with_a_name_of_its_kind() {
         assert_eq!(
-            Subject::new(Kind::Program, "/a camera allowed\nprogram:/b"),
+            Subject::named(Kind::Program, "/a camera allowed\nprogram:/b"),
             Err(Error::Program("/a camera allowed\nprogram:/b".to_owned()))
         );
         assert_eq!(
-            Subject::new(Kind::App, "x"),
+            Subject::named(Kind::App, "x"),
             Err(Error::App("x".to_owned()))
         );
-        assert!(Subject::new(Kind::Service, "a.service").is_ok());
+        assert!(Subject::named(Kind::Service, "a.service").is_ok());
     }
 
     /// Verifies: R22.35. Technique: partition. Oracle: specification --
@@ -476,7 +538,7 @@ mod tests {
             "de.ts13.my-app",
             longest.as_str(),
         ] {
-            assert!(Subject::new(Kind::App, good).is_ok(), "{good}");
+            assert!(Subject::named(Kind::App, good).is_ok(), "{good}");
         }
         let longer = format!("{longest}c");
         for bad in [
@@ -491,7 +553,7 @@ mod tests {
             longer.as_str(),
         ] {
             assert_eq!(
-                Subject::new(Kind::App, bad),
+                Subject::named(Kind::App, bad),
                 Err(Error::App(bad.to_owned())),
                 "{bad}"
             );
@@ -501,20 +563,20 @@ mod tests {
     #[test]
     fn a_unit_is_named_as_a_service() {
         assert_eq!(
-            Subject::from_str("service:sshd.socket"),
+            Subject::read("service:sshd.socket"),
             Err(Error::Unit("sshd.socket".to_owned()))
         );
         assert_eq!(
-            Subject::from_str("unit:.service"),
+            Subject::read("unit:.service"),
             Err(Error::Unit(".service".to_owned()))
         );
         assert_eq!(
-            Subject::from_str("unit:my unit.service"),
+            Subject::read("unit:my unit.service"),
             Err(Error::Unit("my unit.service".to_owned()))
         );
         let longest = format!("{}.service", "u".repeat(247));
-        assert!(Subject::from_str(&format!("unit:{longest}")).is_ok());
-        assert!(Subject::from_str(&format!("unit:u{longest}")).is_err());
+        assert!(Subject::read(&format!("unit:{longest}")).is_ok());
+        assert!(Subject::read(&format!("unit:u{longest}")).is_err());
     }
 
     /// Verifies: R22.35. Technique: partition. Oracle: specification --
@@ -536,7 +598,7 @@ mod tests {
         ] {
             for kind in [Kind::Unit, Kind::Transient] {
                 assert_eq!(
-                    Subject::new(kind, &name),
+                    Subject::named(kind, &name),
                     Err(Error::AppUnit(name.clone())),
                     "{kind}:{name}"
                 );
@@ -555,8 +617,8 @@ mod tests {
             "run-u7.service",
             "application.service",
         ] {
-            assert!(Subject::new(Kind::Unit, name).is_ok(), "{name}");
-            assert!(Subject::new(Kind::Transient, name).is_ok(), "{name}");
+            assert!(Subject::named(Kind::Unit, name).is_ok(), "{name}");
+            assert!(Subject::named(Kind::Transient, name).is_ok(), "{name}");
         }
     }
 
@@ -597,8 +659,8 @@ mod tests {
             program.to_string(),
             "program:/home/ana/T\\xc3\\xa9l\\xc3\\xa9chargements/my\\x20rec\\x5cx"
         );
-        assert_eq!(Subject::from_str(&program.to_string()), Ok(program));
-        assert!(Subject::from_str("program:/usr/bin/ffmpeg").is_ok());
+        assert_eq!(Subject::read(&program.to_string()), Ok(program));
+        assert!(Subject::read("program:/usr/bin/ffmpeg").is_ok());
     }
 
     #[test]
@@ -614,12 +676,12 @@ mod tests {
             "/usr/bin/a\\x2f",
         ] {
             assert_eq!(
-                Subject::new(Kind::Program, bad),
+                Subject::named(Kind::Program, bad),
                 Err(Error::Program(bad.to_owned())),
                 "{bad}"
             );
         }
-        assert!(Subject::new(Kind::Program, "/usr/bin/a\\x5c").is_ok());
+        assert!(Subject::named(Kind::Program, "/usr/bin/a\\x5c").is_ok());
     }
 
     #[test]
@@ -637,7 +699,7 @@ mod tests {
             let unlinked = Subject::executable(path).unwrap();
             assert_eq!(unlinked.kind(), Kind::Unlinked);
             assert_eq!(unlinked.to_string(), written);
-            assert_eq!(Subject::from_str(written), Ok(unlinked.clone()));
+            assert_eq!(Subject::read(written), Ok(unlinked.clone()));
             assert!(!unlinked.remembered());
             assert!(unlinked.consent_only());
             assert!(unlinked.asks_the_person());
@@ -647,11 +709,11 @@ mod tests {
             Err(Error::Unlinked("relative\\x20(deleted)".to_owned()))
         );
         assert_eq!(
-            Subject::new(Kind::Unlinked, "/usr/bin/rec"),
+            Subject::named(Kind::Unlinked, "/usr/bin/rec"),
             Err(Error::Unlinked("/usr/bin/rec".to_owned()))
         );
         assert_eq!(
-            Subject::new(Kind::Program, "/usr/bin/rec\\x20(deleted)"),
+            Subject::named(Kind::Program, "/usr/bin/rec\\x20(deleted)"),
             Err(Error::Program("/usr/bin/rec\\x20(deleted)".to_owned()))
         );
     }
@@ -667,7 +729,7 @@ mod tests {
             "unlinked:/a\\x20(deleted)",
         ]
         .into_iter()
-        .map(|text| Subject::from_str(text).unwrap())
+        .map(|text| Subject::read(text).unwrap())
         .collect()
     }
 
@@ -685,59 +747,247 @@ mod tests {
         assert_eq!(kinds, Kind::ALL);
     }
 
-    /// Verifies: R22.35. Technique: partition. Oracle: specification --
-    /// decision 0274: an app is told by the unit its manager describes,
-    /// read as the app's by `atomos_peer::unit`, and remembered only where
-    /// `atomos_systemd_client::unit::Unit::installed` judges the unit the
-    /// image's.
-    #[test]
-    fn an_app_told_by_a_unit_the_image_did_not_install_is_never_remembered() {
-        let described = |id: &str, transient: bool, fragment: &str| Unit {
+    /// The unit `id` as its manager describes it: transient or not, read
+    /// from `fragment`, changed by `drop_ins`.
+    fn described(id: &str, transient: bool, fragment: &str, drop_ins: &[&str]) -> Unit {
+        Unit {
             id: id.to_owned(),
             load_state: LoadState::Loaded,
             active_state: ActiveState::Active,
             sub_state: "running".to_owned(),
             transient,
             fragment: fragment.to_owned(),
-            drop_ins: Vec::new(),
-        };
-        let own = described(
-            "app-org.example.Maps.service",
+            drop_ins: drop_ins.iter().map(|path| (*path).to_owned()).collect(),
+        }
+    }
+
+    /// Verifies: R22.35. Technique: partition -- the app's unit as the
+    /// image installed it; an instance of the image's own template (the
+    /// form D-20261223-0822 will run a person's app in); a person's own
+    /// unit under Settings' exact name; a drop-in of the person's on the
+    /// image's unit; a scope; an instance of a template the person wrote; a
+    /// unit gone in between, described as not found, of no file; the app's
+    /// unit read from the system manager's directory. Oracle: specification
+    /// -- decision 0274 and the coordinator's ruling 4 of 2026-12-28: an app
+    /// is told by the unit its manager describes, read as the app's by
+    /// `atomos_peer::unit`, and remembered only in its own unit of a
+    /// person's own manager where the one judgement of a unit the image
+    /// installed (`atomos_systemd_client::unit::Unit::installed`) holds it
+    /// so; an instance is no app's own unit until 12-appunits.
+    #[test]
+    fn an_app_told_by_a_unit_the_image_did_not_install_is_never_remembered() {
+        const SETTINGS: &str = "app-de.ts13.atomos.SystemSettings.service";
+        let image = format!("/usr/lib/systemd/user/{SETTINGS}");
+        let remembered = Subject::read("app:de.ts13.atomos.SystemSettings").unwrap();
+        let app = Subject::app(&described(
+            SETTINGS,
             false,
-            "/usr/lib/systemd/user/app-org.example.Maps.service",
-        );
-        let app = Subject::app(&own).unwrap();
-        assert_eq!(app, Subject::from_str("app:org.example.Maps").unwrap());
+            &image,
+            &["/usr/lib/systemd/user/service.d/10-timeout-abort.conf"],
+        ))
+        .unwrap();
+        assert_eq!(app, remembered);
         assert!(app.remembered());
         for told in [
-            described("app-org.example.Maps-1.scope", true, ""),
             described(
-                "app-org.example.Maps@2.service",
+                "app-de.ts13.atomos.SystemSettings@1000.service",
                 false,
-                "/home/a/.config/systemd/user/app-org.example.Maps@.service",
+                "/usr/lib/systemd/user/app-de.ts13.atomos.SystemSettings@.service",
+                &["/usr/lib/systemd/user/service.d/10-timeout-abort.conf"],
+            ),
+            described(
+                SETTINGS,
+                false,
+                &format!("/usr/lib/systemd/system/{SETTINGS}"),
+                &[],
+            ),
+            described(
+                SETTINGS,
+                false,
+                &format!("/home/a/.config/systemd/user/{SETTINGS}"),
+                &[],
+            ),
+            described(
+                SETTINGS,
+                false,
+                &image,
+                &[&format!("/home/a/.config/systemd/user/{SETTINGS}.d/x.conf")],
+            ),
+            described(
+                SETTINGS,
+                false,
+                &image,
+                &["/run/user/1000/systemd/user.control/x.conf"],
+            ),
+            described("app-de.ts13.atomos.SystemSettings-1.scope", true, "", &[]),
+            described(
+                "app-de.ts13.atomos.SystemSettings@2.service",
+                false,
+                "/home/a/.config/systemd/user/app-de.ts13.atomos.SystemSettings@.service",
+                &[],
             ),
             Unit {
-                drop_ins: vec!["/run/user/1000/systemd/user.control/x.conf".to_owned()],
-                ..own.clone()
+                load_state: LoadState::NotFound,
+                active_state: ActiveState::Inactive,
+                ..described(SETTINGS, false, "", &[])
             },
         ] {
             let app = Subject::app(&told).unwrap();
             assert_eq!(app.kind(), Kind::App, "{told:?}");
-            assert_eq!(app.name(), "org.example.Maps", "{told:?}");
+            assert_eq!(app.name(), "de.ts13.atomos.SystemSettings", "{told:?}");
             assert!(!app.remembered(), "{told:?}");
-            assert_ne!(app, Subject::from_str("app:org.example.Maps").unwrap());
+            // A table looks its keys up by the whole subject: the app asked
+            // only this time finds none of the person's answers for good.
+            assert_ne!(app, remembered, "{told:?}");
         }
         assert_eq!(
-            Subject::app(&described("run-u7.scope", true, "")),
+            Subject::app(&described("run-u7.scope", true, "", &[])),
             Err(Error::NoAppUnit("run-u7.scope".to_owned()))
         );
         assert_eq!(
-            Subject::app(&described("app-chromium-12.scope", true, "")),
+            Subject::app(&described("app-chromium-12.scope", true, "", &[])),
             Err(Error::App("chromium".to_owned()))
         );
         assert_eq!(
             Error::NoAppUnit("run-u7.scope".to_owned()).to_string(),
             "\"run-u7.scope\" is named as no app's unit by systemd's convention"
+        );
+    }
+
+    /// Verifies: R22.35, decision 0274. Technique: one table of cases asked
+    /// of both sides -- an app's claim to its own unit turned into the proof
+    /// of an installed app (`Placement::claim`, `Unit::granted`), and the
+    /// remembered app subject (`Subject::app`) -- the app's own unit as
+    /// the image installed it; an instance of the image's template and of
+    /// the person's; a scope; a launcher's unit; a letter escaped; the own
+    /// unit's name read from the system manager's directory, from the
+    /// person's home, with a drop-in of the person's, made at run time.
+    /// Oracle: the coordinator's ruling 4 of 2026-12-28: both say "the
+    /// app's own unit" alike, an instance on neither side, so that they
+    /// cannot drift apart.
+    #[test]
+    fn a_claim_is_granted_exactly_where_the_app_subject_is_remembered() {
+        let user = |id: &str| format!("/usr/lib/systemd/user/{id}");
+        let own = "app-org.example.Maps.service";
+        let instance = "app-org.example.Maps@1000.service";
+        let template = "app-org.example.Maps@.service";
+        let cases = [
+            (described(own, false, &user(own), &[]), true),
+            (described(instance, false, &user(template), &[]), false),
+            (
+                described(
+                    instance,
+                    false,
+                    &format!("/home/a/.config/systemd/user/{template}"),
+                    &[],
+                ),
+                false,
+            ),
+            (
+                described("app-org.example.Maps-12.scope", true, "", &[]),
+                false,
+            ),
+            (
+                described(
+                    "app-gnome-org.example.Maps.service",
+                    false,
+                    &user("app-gnome-org.example.Maps.service"),
+                    &[],
+                ),
+                false,
+            ),
+            (
+                described(
+                    "app-org.\\x41pp.service",
+                    false,
+                    &user("app-org.\\x41pp.service"),
+                    &[],
+                ),
+                false,
+            ),
+            (
+                described(own, false, &format!("/usr/lib/systemd/system/{own}"), &[]),
+                false,
+            ),
+            (
+                described(
+                    own,
+                    false,
+                    &format!("/home/a/.config/systemd/user/{own}"),
+                    &[],
+                ),
+                false,
+            ),
+            (
+                described(
+                    own,
+                    false,
+                    &user(own),
+                    &[&format!("/home/a/.config/systemd/user/{own}.d/x.conf")],
+                ),
+                false,
+            ),
+            (described(own, true, "", &[]), false),
+        ];
+        for (told, expected) in cases {
+            let placement = unit::Placement {
+                slices: vec![unit::APP_SLICE.to_owned()],
+                unit: told.id.clone(),
+            };
+            let granted = placement
+                .claim()
+                .ok()
+                .flatten()
+                .is_some_and(|claim| told.granted(&claim).is_ok());
+            let remembered = Subject::app(&told).is_ok_and(|app| app.remembered());
+            assert_eq!((granted, remembered), (expected, expected), "{told:?}");
+        }
+    }
+
+    /// Verifies: R22.35 whole, decision 0274 point 3. Technique: partition
+    /// -- a service unit and a unit of another kind, each as the image
+    /// installed it for the system's manager, and a user manager's unit of
+    /// a service's name. Oracle: specification -- a service is told by its
+    /// system unit as the one judgement holds it, granted by the project
+    /// alone and never asked for; review finding 2 of 2026-12-28: a user
+    /// manager's unit is no service of the image.
+    #[test]
+    fn a_service_is_told_by_its_unit_as_the_image_installed_it() {
+        let installed = |id: &str| {
+            described(id, false, &format!("/usr/lib/systemd/system/{id}"), &[])
+                .installed()
+                .unwrap()
+        };
+        let forecasts = Subject::service(&installed("atomos-forecasts.service")).unwrap();
+        assert_eq!(
+            forecasts,
+            Subject::read("service:atomos-forecasts.service").unwrap()
+        );
+        assert!(forecasts.remembered());
+        assert!(!forecasts.consent_only());
+        assert!(!forecasts.asks_the_person());
+        assert_eq!(
+            Subject::service(&installed("sshd.socket")),
+            Err(Error::Unit("sshd.socket".to_owned()))
+        );
+        // A user manager's unit of the image's, under a service's name: no
+        // system unit, whatever manager its caller says it asked.
+        let user = described(
+            "atomos-alarms.service",
+            false,
+            "/usr/lib/systemd/user/atomos-alarms.service",
+            &[],
+        )
+        .installed()
+        .unwrap();
+        assert_eq!(
+            Subject::service(&user),
+            Err(Error::NotSystem("atomos-alarms.service".to_owned()))
+        );
+        assert_eq!(
+            Error::NotSystem("atomos-alarms.service".to_owned()).to_string(),
+            "\"atomos-alarms.service\" is installed as a user manager's unit, no system unit of \
+             the image's"
         );
     }
 
@@ -756,7 +1006,7 @@ mod tests {
             assert_eq!(installed.kind(), Kind::Unit);
             assert!(installed.remembered());
         }
-        let remembered = |text: &str| Subject::from_str(text).unwrap().remembered();
+        let remembered = |text: &str| Subject::read(text).unwrap().remembered();
         assert!(remembered("service:run-thing.service"));
         assert!(remembered("program:/usr/bin/run-parts"));
         assert!(!remembered("transient:run-r0123abcd.service"));

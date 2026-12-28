@@ -85,7 +85,6 @@ impl Once {
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr as _;
 
     use super::Once;
     use crate::resource::{Access, Resource};
@@ -93,7 +92,7 @@ mod tests {
     use crate::table::{Coarsenable, Key};
 
     fn key(subject: &str, resource: Resource) -> Key {
-        Key::new(Subject::from_str(subject).unwrap(), resource, None).unwrap()
+        Key::new(Subject::read(subject).unwrap(), resource, None).unwrap()
     }
 
     #[test]
@@ -112,7 +111,7 @@ mod tests {
     #[test]
     fn an_instance_that_ends_takes_its_grants_and_no_other_s() {
         let mut once = Once::new();
-        let snapshot = Subject::from_str("app:org.gnome.Snapshot").unwrap();
+        let snapshot = Subject::read("app:org.gnome.Snapshot").unwrap();
         let camera = key("app:org.gnome.Snapshot", Resource::Camera);
         let microphone = key("app:org.gnome.Snapshot", Resource::Microphone);
         let other = key("app:org.example.Chat", Resource::Camera);

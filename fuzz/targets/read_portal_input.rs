@@ -162,28 +162,29 @@ fn group(rest: &[u8]) {
                 "an app its unit's name does not name"
             );
         }
-        // An app granted is the app asked, in the unit the image names its
-        // own by, and nothing else is granted.
-        match placement.granted() {
+        // An app claimed is the app asked, in the unit the image names its
+        // own by and as `Claim::unit` names it, and nothing else is claimed.
+        match placement.claim() {
             Ok(Some(own)) => {
                 assert_eq!(
                     placement.app().ok().flatten().as_ref(),
                     Some(own.app()),
-                    "an app granted that is not the app asked"
+                    "an app claimed that is not the app asked"
                 );
                 assert_eq!(
                     placement.unit,
                     unit::app_unit(own.app().as_str()),
-                    "an app granted in a unit not its own"
+                    "an app claimed in a unit not its own"
                 );
+                assert_eq!(placement.unit, own.unit(), "a claim of another unit");
             }
             Ok(None) => assert!(
                 matches!(placement.app(), Ok(None)),
-                "an app asked taken for the host where it is granted"
+                "an app asked taken for the host where it is claimed"
             ),
             Err(_) => assert!(
                 !matches!(placement.app(), Ok(None)),
-                "the host refused where it is granted"
+                "the host refused where it is claimed"
             ),
         }
         // Fail closed: what runs in the apps' slice is its app or refused,

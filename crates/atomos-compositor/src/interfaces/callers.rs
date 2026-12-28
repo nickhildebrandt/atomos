@@ -30,9 +30,12 @@
 //! name (`systemd-run --user --unit=atomos-portal.service`) while the
 //! portal does not run, or shadow its file with one in the home. So the
 //! unit judged is asked of the person's own service manager, on the
-//! session's bus (R22.35): not transient, its fragment under `/usr`, and
-//! every drop-in under `/usr` -- the image's, which nothing of the person
-//! writes. The manager is asked by its unique name, which the bus names
+//! session's bus (R22.35), and held to the one judgement of a unit the
+//! image installed (`atomos_systemd_client::unit::Unit::installed`): not
+//! transient, its fragment and every drop-in under `/usr` -- the image's,
+//! which nothing of the person writes. What the manager's description is
+//! worth, and why it is asked at each call, that judgement says. The
+//! manager is asked by its unique name, which the bus names
 //! the owner of systemd's name at the moment ([`manager::owner`]), and
 //! only that connection's answer, or the bus's own error, is read; the
 //! questions and their answers are the one client's of systemd
@@ -42,14 +45,13 @@
 //! the name while the image's was started in its place.
 
 use std::os::fd::OwnedFd;
-use std::path::{Component, Path};
 
 use atomos_dbus::connection::{self, Credentials};
 use atomos_dbus::message::Message;
 use atomos_dbus::names::BusName;
 use atomos_peer::{Roots, UserUnit};
 use atomos_systemd_client::manager;
-use atomos_systemd_client::unit::{self, Unit, UnitPath};
+use atomos_systemd_client::unit::{self, Manager, NotInstalled, Unit, UnitPath};
 use atomos_systemd_client::{Answer, Error as Refusal};
 
 /// The portal's unit, of the person's own service manager, in the
@@ -63,10 +65,6 @@ pub const PORTAL: UserUnit<'static> = UserUnit {
 
 /// The units that may call the compositor's privileged methods.
 pub const ALLOWED: &[UserUnit<'static>] = &[PORTAL];
-
-/// The image's own tree, which no process of the person writes: an
-/// allowed unit's fragment and drop-ins are read from it alone.
-pub const INSTALLED: &str = "/usr";
 
 /// Why a caller was not judged one that may call.
 #[derive(Debug, thiserror::Error)]
@@ -140,14 +138,6 @@ pub enum Error {
         /// The unit.
         unit: String,
     },
-    /// The unit was made at run time, not installed.
-    #[error("{sender}'s unit {unit} is transient: made at run time, not installed")]
-    Transient {
-        /// The sender.
-        sender: String,
-        /// The unit.
-        unit: String,
-    },
     /// The sender's process left the unit it was judged in while the unit
     /// was asked about, for another allowed.
     #[error("{sender} left its unit {unit} while it was asked about")]
@@ -157,16 +147,36 @@ pub enum Error {
         /// The unit it was judged in.
         unit: String,
     },
-    /// The unit, or a part of it, is read from a file outside the image's
-    /// own tree.
-    #[error("{sender}'s unit {unit} is read from {path:?}, not from under {INSTALLED}")]
-    Uninstalled {
+    /// The manager described another unit than the one asked about: an
+    /// alias of it, whose own name is another.
+    #[error("the person's manager described {described} for {sender}'s unit {unit}")]
+    Other {
         /// The sender.
         sender: String,
-        /// The unit.
+        /// The unit asked about.
         unit: String,
-        /// Its fragment or a drop-in.
-        path: String,
+        /// The unit described.
+        described: String,
+    },
+    /// The unit is not as the image installed it.
+    #[error("{sender}'s unit is not as the image installed it")]
+    NotInstalled {
+        /// The sender.
+        sender: String,
+        /// Why, as the one judgement of that says.
+        #[source]
+        source: NotInstalled,
+    },
+    /// The unit is installed as the system manager's, where the person's
+    /// own manager was asked about a unit of its own.
+    #[error("{sender}'s unit {unit} is installed as the {manager} manager's, not the person's own")]
+    Manager {
+        /// The sender.
+        sender: String,
+        /// The unit asked about.
+        unit: String,
+        /// The manager its file's directory says.
+        manager: Manager,
     },
 }
 
@@ -331,14 +341,17 @@ impl Callers {
     }
 
     /// Whether `unit`, as the manager's `answer` to [`Callers::unit_asked`]
-    /// says, read by `reading`, is installed: not transient, its fragment
-    /// and every drop-in under [`INSTALLED`].
+    /// says, read by `reading`, is as the image installed it, by the one
+    /// judgement of that ([`Unit::installed`]), the unit described is
+    /// `unit` itself, and it is the person's own manager's unit, which the
+    /// compositor asked ([`Manager::User`]).
     ///
     /// # Errors
     ///
     /// [`Error::Unsaid`] for a refusal, [`Error::Shapeless`] for an answer
-    /// of another shape, [`Error::Transient`] and [`Error::Uninstalled`]
-    /// for a unit not installed.
+    /// of another shape, [`Error::NotInstalled`] for a unit not installed,
+    /// [`Error::Other`] for another unit described, [`Error::Manager`] for
+    /// a unit installed as the system manager's.
     pub fn installed(
         sender: &str,
         unit: &str,
@@ -356,35 +369,28 @@ impl Callers {
                 source,
             },
         })?;
-        if described.transient {
-            return Err(Error::Transient {
+        let installed = described
+            .installed()
+            .map_err(|source| Error::NotInstalled {
+                sender: sender.to_owned(),
+                source,
+            })?;
+        if installed.id() != unit {
+            return Err(Error::Other {
                 sender: sender.to_owned(),
                 unit: unit.to_owned(),
+                described: installed.id().to_owned(),
             });
         }
-        match std::iter::once(&described.fragment)
-            .chain(&described.drop_ins)
-            .find(|path| !under_installed(path))
-        {
-            Some(path) => Err(Error::Uninstalled {
+        match installed.manager() {
+            Manager::User => Ok(()),
+            manager @ Manager::System => Err(Error::Manager {
                 sender: sender.to_owned(),
                 unit: unit.to_owned(),
-                path: path.clone(),
+                manager,
             }),
-            None => Ok(()),
         }
     }
-}
-
-/// Whether `path` is a file under [`INSTALLED`]: absolute, below it, and no
-/// step of it a way back up.
-fn under_installed(path: &str) -> bool {
-    let path = Path::new(path);
-    path.starts_with(INSTALLED)
-        && path != Path::new(INSTALLED)
-        && path
-            .components()
-            .all(|step| matches!(step, Component::RootDir | Component::Normal(_)))
 }
 
 /// Why the bus's answer of who `sender` is names nobody, as `error`, the
@@ -413,7 +419,7 @@ mod tests {
     use atomos_syscall_process::process::Pid;
     use atomos_testkit::peers::{own_uid, written};
 
-    use super::{ALLOWED, Callers, Error, PORTAL, under_installed};
+    use super::{ALLOWED, Callers, Error, PORTAL};
 
     /// A unit the tests allow.
     const ASKING: UserUnit<'static> = UserUnit {
@@ -736,29 +742,6 @@ mod tests {
     }
 
     #[test]
-    fn only_a_file_below_usr_is_installed() {
-        for path in [
-            "/usr/lib/systemd/user/atomos-portal.service",
-            "/usr/lib/systemd/user/service.d/10-timeout-abort.conf",
-        ] {
-            assert!(under_installed(path), "{path}");
-        }
-        for path in [
-            "/usr",
-            "/usr/",
-            "/usr/../home/person/.config/systemd/user/atomos-portal.service",
-            "/usrlocal/lib/x.service",
-            "/etc/systemd/user/atomos-portal.service",
-            "/home/person/.config/systemd/user/atomos-portal.service",
-            "/run/user/1000/systemd/transient/atomos-portal.service",
-            "usr/lib/x.service",
-            "",
-        ] {
-            assert!(!under_installed(path), "{path}");
-        }
-    }
-
-    #[test]
     fn the_manager_is_asked_of_the_bus_and_named_by_its_answer() {
         let (asked, reading) = Callers::manager_asked().expect("asked");
         assert_eq!(
@@ -825,7 +808,8 @@ mod tests {
         assert_eq!(
             judged_unit(&unit(installed(true, transient, &[]))),
             Err(format!(
-                "{SENDER}'s unit atomos-portal.service is transient: made at run time, not installed"
+                "{SENDER}'s unit is not as the image installed it: the unit atomos-portal.service is \
+                 transient: made at run time, not installed"
             ))
         );
         // A file of the person's shadowing the image's, a drop-in of the
@@ -840,10 +824,43 @@ mod tests {
             assert_eq!(
                 judged_unit(&unit(installed(false, fragment, &drop_ins))),
                 Err(format!(
-                    "{SENDER}'s unit atomos-portal.service is read from {refused:?}, not from under /usr"
+                    "{SENDER}'s unit is not as the image installed it: the unit atomos-portal.service \
+                     is read from {refused:?}, not from under /usr"
                 ))
             );
         }
+        // An alias of the portal's name: the manager describes the unit it
+        // names, under its own name, from the image's file.
+        let mut alias = installed(false, "/usr/lib/systemd/user/atomos-other.service", &[]);
+        alias[0] = ("Id", Value::from("atomos-other.service"));
+        assert_eq!(
+            judged_unit(&unit(alias)),
+            Err(format!(
+                "the person's manager described atomos-other.service for {SENDER}'s unit \
+                 atomos-portal.service"
+            ))
+        );
+        // The portal's name read from the system manager's directory: the
+        // image's file, and no unit of the person's own manager, which the
+        // compositor asked.
+        let system = "/usr/lib/systemd/system/atomos-portal.service";
+        assert_eq!(
+            judged_unit(&unit(installed(false, system, &[]))),
+            Err(format!(
+                "{SENDER}'s unit atomos-portal.service is installed as the system manager's, not \
+                 the person's own"
+            ))
+        );
+        // A unit gone in between: described as not found.
+        let mut gone = installed(false, "", &[]);
+        gone[1] = ("LoadState", Value::from("not-found"));
+        assert_eq!(
+            judged_unit(&unit(gone)),
+            Err(format!(
+                "{SENDER}'s unit is not as the image installed it: the unit atomos-portal.service \
+                 is not-found, not loaded from a file"
+            ))
+        );
     }
 
     #[test]

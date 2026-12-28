@@ -319,7 +319,7 @@ fn open(
     shells.insert(object, unit.clone());
     say(
         Priority::Info,
-        &format!("started {unit} for {}", caller.unit.id),
+        &format!("started {unit} for {}", caller.console.unit().id()),
     );
     Ok((
         vec![Value::UnixFd(0), unit.into()],

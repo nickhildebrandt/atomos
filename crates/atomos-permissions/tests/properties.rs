@@ -6,6 +6,8 @@
 //! asked, nothing by the project for what the person alone grants, no
 //! prompt for a service, and the person's word kept as said.
 
+mod common;
+
 use atomos_peer::unit;
 use atomos_permissions::decision::{
     Narrowing, Outcome, Reply, Source, Tables, Verdict, decide, narrowed, replied,
@@ -22,11 +24,20 @@ fn any_machine() -> impl Strategy<Value = Machine> {
 }
 
 fn any_subject() -> impl Strategy<Value = Subject> {
+    // An app and a service are told by their units, as the image installed
+    // them: never by a bare name.
     let named = prop_oneof![
-        "[a-z][a-z0-9_]{0,6}\\.[A-Za-z][A-Za-z0-9_-]{0,8}".prop_map(|name| (Kind::App, name)),
-        "[a-z][a-z0-9-]{0,8}\\.service".prop_map(|name| (Kind::Service, name)),
-    ]
-    .prop_map(|(kind, name)| Subject::new(kind, &name).expect("a subject"));
+        "[a-z][a-z0-9_]{0,6}\\.[A-Za-z][A-Za-z0-9_-]{0,8}".prop_map(|id| Subject::app(
+            &common::the_image_s(&unit::app_unit(&id), "user")
+        )
+        .expect("an app")),
+        "[a-z][a-z0-9-]{0,8}\\.service".prop_map(|name| {
+            let installed = common::the_image_s(&name, "system")
+                .installed()
+                .expect("installed");
+            Subject::service(&installed).expect("a service")
+        }),
+    ];
     let unit = ("(run-)?[a-z][a-z0-9-]{0,8}\\.service", proptest::bool::ANY).prop_filter_map(
         "a name read as an app's is no unit of the person's",
         |(name, transient)| unit_of(&name, transient),

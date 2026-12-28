@@ -339,7 +339,6 @@ pub fn narrowed(
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr as _;
 
     use super::{
         Error, Misplaced, Narrowing, Outcome, Reply, Source, Tables, Verdict, decide, narrowed,
@@ -351,7 +350,7 @@ mod tests {
     use crate::table::{Answer, Coarsenable, Key, Machine, Origin, Refused, Table};
 
     fn key(subject: &str, resource: Resource) -> Key {
-        Key::new(Subject::from_str(subject).unwrap(), resource, None).unwrap()
+        Key::new(Subject::read(subject).unwrap(), resource, None).unwrap()
     }
 
     fn approximate(key: &Key) -> Narrowing {
@@ -960,7 +959,7 @@ mod tests {
                 .per_object()
                 .then(|| "app:org.example.Wallet".to_owned());
             let key = Key::new(
-                Subject::from_str("app:org.gnome.Snapshot").unwrap(),
+                Subject::read("app:org.gnome.Snapshot").unwrap(),
                 resource,
                 object,
             )
@@ -1115,7 +1114,7 @@ mod tests {
         let mut person = Table::new(Origin::Person);
         let mut once = Once::new();
         let maps = Subject::app(&unit("app-org.example.Maps.service", true)).unwrap();
-        assert_eq!(maps, Subject::from_str("app:org.example.Maps").unwrap());
+        assert_eq!(maps, Subject::read("app:org.example.Maps").unwrap());
         let granted = Key::new(maps, Resource::Location, None).unwrap();
         replied(
             &mut person,

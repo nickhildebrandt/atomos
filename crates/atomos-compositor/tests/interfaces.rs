@@ -1249,7 +1249,13 @@ fn a_caller_in_a_unit_made_at_run_time_or_read_from_outside_usr_is_denied() {
         let sender = place.client.unique_name().to_string();
         let (name, text) = refusal(&place.asked(&screen(false)));
         assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
-        assert_eq!(text, format!("{sender}'s unit atomos-asking.service {why}"));
+        assert_eq!(
+            text,
+            format!(
+                "{sender}'s unit is not as the image installed it: the unit \
+                 atomos-asking.service {why}"
+            )
+        );
         assert_eq!(
             place.said(),
             vec![(Priority::Notice, format!("refused a call judged in 0.000 ms: {text}"))]
@@ -1439,8 +1445,9 @@ fn a_manager_stalled_past_a_second_still_judges_by_what_it_says() {
     assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
     assert!(
         text.ends_with(
-            "'s unit atomos-asking.service is read from \"/home/person/.config/systemd/user/\
-             atomos-asking.service\", not from under /usr"
+            "'s unit is not as the image installed it: the unit atomos-asking.service is read \
+             from \"/home/person/.config/systemd/user/atomos-asking.service\", not from under \
+             /usr"
         ),
         "{text}"
     );
@@ -1495,8 +1502,9 @@ fn answers_come_in_time_but_read_late_by_a_loaded_turn_still_judge() {
     assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
     assert!(
         text.ends_with(
-            "'s unit atomos-asking.service is read from \"/home/person/.config/systemd/user/\
-             atomos-asking.service\", not from under /usr"
+            "'s unit is not as the image installed it: the unit atomos-asking.service is read \
+             from \"/home/person/.config/systemd/user/atomos-asking.service\", not from under \
+             /usr"
         ),
         "{text}"
     );

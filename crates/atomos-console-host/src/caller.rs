@@ -3,9 +3,12 @@
 //! Who calls: the process behind a caller's connection, identified as the
 //! desktop's rulebook asks of every privileged method (R22.35) -- by a
 //! descriptor of the process, and the unit the person's service manager
-//! places that process in, not transient, its unit file and drop-ins under
-//! `/usr` ([`atomos_console_model::unit::console`]) -- never by a bus name
-//! or a process number alone.
+//! places that process in: the Console's own by its name, and as the image
+//! installed it by the manager's description -- not transient, its unit
+//! file and drop-ins in `/usr/lib/systemd/user` --, the proof of an app
+//! ([`atomos_systemd_client::unit::InstalledApp`],
+//! [`atomos_console_model::unit::console`]) -- never by a bus name or a
+//! process number alone.
 //!
 //! The bus hands the descriptor: `GetConnectionCredentials`' `ProcessFD`
 //! ([`Connection::credentials`]), a pidfd the bus took when the caller
@@ -32,15 +35,15 @@ use atomos_console_model::unit;
 use atomos_dbus::connection::{self, Connection, Credentials};
 use atomos_dbus::message::Message;
 use atomos_systemd_client::service;
-use atomos_systemd_client::unit::Unit;
+use atomos_systemd_client::unit::InstalledApp;
 
 use crate::manager;
 
-/// A caller, identified.
+/// A caller, identified: the Console, proven so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Caller {
-    /// The unit its process runs in.
-    pub unit: Unit,
+    /// The Console in its own unit, as the image installed it.
+    pub console: InstalledApp,
 }
 
 /// Why a caller is refused.
@@ -114,12 +117,12 @@ pub fn identify(
     let unit = atomos_systemd_client::unit::described(&object)
         .and_then(|call| call.on(connection, manager::PATIENCE))
         .map_err(manager::Error::from)?;
-    unit::console(&unit, &atomos_peer::unit::app_unit(unit::CONSOLE_ID))?;
+    let console = unit::console(&placed, &unit)?;
     // R22.35: the process placed is still there after the check.
     if atomos_syscall::process::pidfd_ended(&process) != Ok(false) {
         return Err(Refusal::Ended);
     }
-    Ok(Caller { unit })
+    Ok(Caller { console })
 }
 
 /// The group of user `user`'s manager that `placed` names: the manager's

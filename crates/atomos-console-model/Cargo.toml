@@ -25,6 +25,10 @@ version = "51.0"
 # The console host's name on the bus, built from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The claim of an app to its own unit by the unit's name, read of where
+# the caller's process runs, which the Console's grant starts from
+# (decision 0216, amended 2026-12-27).
+atomos-peer = { workspace = true }
 # A unit as systemd's manager describes it, read by the one client of it,
 # and the one judgement of whether it is as the image installed it
 # (R22.35), which the permission service holds an app's unit by too
@@ -36,6 +40,8 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
