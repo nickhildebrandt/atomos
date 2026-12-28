@@ -19,6 +19,7 @@ pub mod digest;
 pub mod fetch;
 pub mod image;
 pub mod layer;
+pub mod local;
 pub mod manifest;
 pub mod reference;
 pub mod token;

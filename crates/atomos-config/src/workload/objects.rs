@@ -60,6 +60,11 @@
 //!   machine alone -- the plane's, or the one server of its cluster -- whose
 //!   drain is its pause.
 //!
+//! A workload whose image is a local one (`local_image`, Q-709) is given
+//! no object until the lock list pins the digest the build took (roadmap
+//! M5.35): a Deployment naming the image by its tag would not be held to
+//! that image, and `unbuilt-workloads` says what waits.
+//!
 //! **What its entries are given:** nothing yet, each kind for the reason
 //! [`PROVIDERS`] names: a database cluster is `CloudNativePG`'s (roadmap
 //! M5.9), a key-value store Valkey's (M5.101), a bucket atomos's own object
@@ -98,6 +103,7 @@ use super::projection::{self, Generations, Projection};
 use super::{Platform, Running, Trust};
 use crate::error::Error;
 use crate::schema::at;
+use crate::schema::workloads::Source;
 
 /// The longest name a workload may have: its namespace,
 /// `workload-<name>`, is one DNS label of 63 characters at most.
@@ -782,6 +788,14 @@ pub const PROVIDERS: [Provider; 4] = [
 pub fn of(running: &Running<'_>, generations: &Generations) -> Result<Vec<Object>, Error> {
     let declaration = &running.declaration;
     let workload = declaration.declared;
+    // A local image's digest is the build's to find, and its home is the
+    // lock list's pin, not built yet (roadmap M5.35): until then such a
+    // workload is given no object, and `unbuilt-workloads` says why -- a
+    // Deployment naming an image by a tag would not be held to the image the
+    // build took.
+    let Some(Source::Registry(image)) = workload.source() else {
+        return Ok(Vec::new());
+    };
     let name = workload.name.value.clone();
     let unwritten = |field: &str| {
         super::invalid(
@@ -854,7 +868,7 @@ pub fn of(running: &Running<'_>, generations: &Generations) -> Result<Vec<Object
                 &projected,
                 generations,
                 scheduling,
-                container(workload, memory, &projected),
+                container(workload, &image.value, memory, &projected),
             ),
         },
     };
@@ -952,16 +966,17 @@ fn pod(scheduling: Scheduling, container: Container, projected: &Projection) -> 
     }
 }
 
-/// `workload`'s one container, its memory `memory` bytes as request and
-/// limit, given what `projected` says of its secrets.
+/// `workload`'s one container, of the image `image`, its memory `memory`
+/// bytes as request and limit, given what `projected` says of its secrets.
 fn container(
     workload: &crate::schema::workloads::Workload,
+    image: &str,
     memory: String,
     projected: &Projection,
 ) -> Container {
     Container {
         name: workload.name.value.clone(),
-        image: workload.image.value.clone(),
+        image: image.to_owned(),
         image_pull_policy: "Never",
         command: workload
             .command

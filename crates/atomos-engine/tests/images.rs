@@ -18,13 +18,7 @@ use atomos_engine::images;
 use atomos_engine::store::Cache;
 use atomos_oci::digest::Digest;
 
-/// A digest, as a registry writes one.
-fn digest(bytes: &[u8]) -> String {
-    format!(
-        "sha256:{}",
-        atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
-    )
-}
+use common::digest;
 
 /// A layer holding these files, compressed as a registry serves one.
 fn layer(files: &[(&str, &[u8])]) -> Vec<u8> {

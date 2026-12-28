@@ -1,0 +1,29 @@
+# shop -- a project whose one workload runs an image its developer built on
+# the computer that builds, with Podman or Docker, and named by its tag.
+
+name: shop
+domain: shop.example.com
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: alpha
+    instances: one
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+    people: 4
+    hours: monday-friday 08:00-18:00  # when its people work
+workloads:
+  - name: shop
+    local_image: shop:1.4  # docker build --tag shop:1.4 .
+    minimum_replicas: 2
+    maximum_replicas: 2
+    memory: 512MiB
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Shop
+title: The shop, built where its developer works
+language: en

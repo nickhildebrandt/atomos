@@ -141,6 +141,7 @@ fn clustered() -> Config {
         objects: String::new(),
         secrets: Vec::new(),
         generations: atomos_config::workload::projection::Generations::new(),
+        local_images: Vec::new(),
     });
     config
 }

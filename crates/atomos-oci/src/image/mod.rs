@@ -94,7 +94,9 @@ pub const INDEX: &str = "application/vnd.oci.image.index.v1+json";
 /// specification's "Pre-Defined Annotation Keys").
 pub const REFERENCE_NAME: &str = "org.opencontainers.image.ref.name";
 
-/// The version of the image layout this writes, as `oci-layout` says it.
+/// The version of the image layout this writes and reads, as `oci-layout`
+/// says it -- in a layout of atomos's and in one a tool saved
+/// ([`crate::local`]).
 pub const LAYOUT_VERSION: &str = "1.0.0";
 
 /// The version of the schema a manifest and an index are written in: the
@@ -107,8 +109,10 @@ const LAYOUT_FILE: &str = "oci-layout";
 /// The file of a layout that names its images.
 const INDEX_FILE: &str = "index.json";
 
-/// The directory of a layout's blobs, by their algorithm.
-const BLOBS: &str = "blobs/sha256";
+/// The directory of a layout's blobs, by their algorithm: atomos reads
+/// SHA-256 digests, in the layout it writes and in one a tool saved
+/// ([`crate::local`]).
+pub(crate) const BLOBS: &str = "blobs/sha256";
 
 /// The most a layout's index, a manifest or a configuration may be, read:
 /// a document of a few hundred bytes for every image and layer.

@@ -2028,6 +2028,7 @@ fn member_of_a_cluster(text: &str) -> Config {
         objects: String::new(),
         secrets: Vec::new(),
         generations: crate::workload::projection::Generations::new(),
+        local_images: Vec::new(),
     });
     member
 }

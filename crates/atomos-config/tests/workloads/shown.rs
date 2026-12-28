@@ -388,6 +388,7 @@ fn cluster_member(name: &str) -> atomos_config::schema::Config {
         objects: String::new(),
         secrets: Vec::new(),
         generations: atomos_config::workload::projection::Generations::new(),
+        local_images: Vec::new(),
     });
     member
 }

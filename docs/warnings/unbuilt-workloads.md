@@ -21,6 +21,10 @@ for this project:
 - **the images** on the cluster's machines: nothing is pulled from a
   registry (decision 0148), and the delivery of a workload's image by its
   digest is roadmap M5.35;
+- **each workload of a local image** (`local_image`), by its name and
+  its image: every build takes the image and keeps it by its digest, and
+  nothing deploys it until the lock list pins that digest (Q-709, roadmap
+  M5.35);
 - **each kind of entry's provider**: a database cluster's is CloudNativePG
   (M5.9), a key-value store's Valkey (M5.101), a bucket's atomos's own
   object storage (M23), a volume's a claim on the storage class decision

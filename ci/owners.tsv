@@ -67,10 +67,11 @@ method	std::process::Command::new	crates/atomos-syscall-process/src/supervision/
 # D-Bus buses at the testkit's closed address, or the buses the testkit gave
 # the test, never the machine's (CONTRIBUTING.md §7) -- and a product's own
 # way to start a program -- the CI's driver, the engine's sandbox and its
-# variables' commands, the machine's launch, the in-image daemon -- a granted
+# variables' commands and its take of a local image from the computer's
+# container tool, the machine's launch, the in-image daemon -- a granted
 # exception of §15 that says why in an `expect`, where it is the one (§3);
 # and the runner's own tests.
-method	atomos_syscall_process::supervision::Program::new	crates/atomos-ci/src/process.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-qemu/src/launch/mod.rs,crates/atomos-syscall-process/src/supervision/tests.rs,crates/atomos-syscall-process/tests/own.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run.rs	where-depended	a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)
+method	atomos_syscall_process::supervision::Program::new	crates/atomos-ci/src/process.rs,crates/atomos-engine/src/local_image.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-qemu/src/launch/mod.rs,crates/atomos-syscall-process/src/supervision/tests.rs,crates/atomos-syscall-process/tests/own.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run.rs	where-depended	a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)
 # The right to run a variable's command is the build's (R139-7): whoever
 # builds an image holds it -- atomos build, test, install and publish, and
 # lock's raise only for a value it fetches with -- and every other reading of

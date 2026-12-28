@@ -38,6 +38,7 @@ mod installer;
 mod journal;
 mod key;
 mod ledger;
+mod local_images;
 mod lock;
 mod machine;
 mod material;

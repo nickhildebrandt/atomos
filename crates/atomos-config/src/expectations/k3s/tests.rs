@@ -1466,6 +1466,7 @@ fn the_scripts_ask_the_members_and_the_address() {
             objects: String::new(),
             secrets: Vec::new(),
             generations: crate::workload::projection::Generations::new(),
+            local_images: Vec::new(),
         },
         crate::expectations::Origin::defaulted("sites.cluster"),
     )
