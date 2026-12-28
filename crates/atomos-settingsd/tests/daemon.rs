@@ -1272,15 +1272,20 @@ fn the_watchdog_hears_the_daemon_alive_at_half_its_time_and_no_more_often() {
         watchdog: Some(beat * 2),
         ..Setup::laptop()
     });
-    let told = || watched.told.lock().expect("told").clone();
-    awaited("three beats", || told().len() >= 3);
+    watched
+        .told
+        .awaited_where("three beats", Timeout::Answer.duration(), |states| {
+            states.len() >= 3
+        })
+        .expect("three beats");
     let elapsed = started.elapsed();
-    let told = told();
+    // Every beat told by the time the clock was read.
+    let told = watched.told.states();
     assert!(told.iter().all(|state| state == "WATCHDOG=1"), "{told:?}");
     // Nothing changing, the daemon wakes for it alone: once a half.
     let most = usize::try_from(elapsed.as_millis() / beat.as_millis()).unwrap_or(usize::MAX) + 1;
     assert!(told.len() <= most, "{} beats in {elapsed:?}", told.len());
     // Unwatched, nothing is told and nothing wakes it.
     let unwatched = laptop_serving();
-    assert_eq!(*unwatched.told.lock().expect("told"), Vec::<String>::new());
+    assert_eq!(unwatched.told.states(), Vec::<String>::new());
 }

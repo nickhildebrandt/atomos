@@ -14,12 +14,13 @@
 //! hears its peer hang up.
 //!
 //! Nothing here waits by the clock. The played services are the test kit's
-//! stand-ins (`atomos_testkit::bus::Service`), and they, the journal and
-//! the played systemd tell one [`Changed`] of the session's each time they
-//! did something, which a test's wait looks at again; an inhibitor let go is
-//! waited for as its kept end hears the hang-up, and a bus name as the
-//! bus's `NameOwnerChanged` says it. Each wait has one deadline, and says
-//! what it waited for where it passes.
+//! stand-ins (`atomos_testkit::bus::Service`), and they and the journal
+//! tell one [`Changed`] of the session's each time they did something,
+//! which a test's wait looks at again; the played systemd, a [`Told`], is
+//! waited on as it is told; an inhibitor let go is waited for as its kept
+//! end hears the hang-up, and a bus name as the bus's `NameOwnerChanged`
+//! says it. Each wait has one deadline, and says what it waited for where
+//! it passes.
 
 #![expect(
     dead_code,
@@ -38,7 +39,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::specified::{self, BUS};
 use atomos_dbus::value::Value;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::Told;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_session_manager::ending::{ASKED_AT_MOST, DIALOG, DIALOG_PATH, SHELL};
 use atomos_session_manager::interface::{INHIBITOR, NAME, PATH};
@@ -357,29 +358,10 @@ pub(crate) fn dialog_signal(member: &str) -> Message {
     Message::signal(DIALOG_PATH, DIALOG, member).expect("a signal")
 }
 
-/// systemd as a test plays it: what it is told kept, and told to the
-/// session's [`Changed`]; its watchdog the test's.
-pub(crate) struct Watching {
-    pub(crate) told: Arc<Mutex<Vec<String>>>,
-    pub(crate) changed: Changed,
-    pub(crate) watchdog: Option<Duration>,
-}
-
-impl Supervisor for Watching {
-    fn tell(&mut self, state: &str) {
-        self.told.lock().expect("told").push(state.to_owned());
-        self.changed.tell();
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        self.watchdog
-    }
-}
-
 /// A session, its service running.
 pub(crate) struct Session {
-    /// Where everything the test waits on is told: logind, the dialogs,
-    /// the journal and systemd.
+    /// Where everything the test waits on but systemd is told: logind, the
+    /// dialogs and the journal.
     pub(crate) changed: Changed,
     /// What the service says.
     pub(crate) journal: Journal,
@@ -389,8 +371,8 @@ pub(crate) struct Session {
     pub(crate) inhibitors: Inhibitors,
     /// An app, a client of the service on the session bus.
     pub(crate) app: Connection,
-    /// What the service told systemd.
-    pub(crate) told: Arc<Mutex<Vec<String>>>,
+    /// systemd, as the service tells it.
+    pub(crate) told: Told,
     /// The service's thread, until it is joined.
     pub(crate) service: Option<JoinHandle<Result<Infallible, Error>>>,
     /// The system bus.
@@ -435,18 +417,14 @@ impl Session {
         };
         placed(processes.path(), PANEL);
         let journal = Journal::telling(&changed);
-        let told = Arc::new(Mutex::new(Vec::new()));
+        let told = watchdog.map_or_else(Told::default, Told::watched);
         let service = {
             let mut journal = journal.clone();
-            let mut watching = Watching {
-                told: Arc::clone(&told),
-                changed: changed.clone(),
-                watchdog,
-            };
+            let mut telling = told.clone();
             std::thread::spawn(move || {
                 let mut service = Service::start(&places, &mut journal)?;
                 loop {
-                    service.serve_once(&mut journal, &mut watching)?;
+                    service.serve_once(&mut journal, &mut telling)?;
                 }
             })
         };

@@ -2,10 +2,10 @@
 
 //! A change told to whoever waits for one: a stand-in's thread tells it
 //! each time it has done something -- a call answered, a signal heard, a
-//! word sent -- a played journal each time it is written, a played systemd
-//! each time it is told; a test waits until what it waits for holds,
-//! looked at again as each change is told, never after a pause
-//! (CONTRIBUTING.md §5d rule 44).
+//! word sent -- and a played journal each time it is written; a test waits
+//! until what it waits for holds, looked at again as each change is told,
+//! never after a pause (CONTRIBUTING.md §5d rule 44). A played systemd is
+//! `atomos_journal::notify::Told`, which is waited on by itself.
 //!
 //! The wait has one deadline, set once for the whole wait, and says what it
 //! waited for where it passes: a change that does not make it hold never

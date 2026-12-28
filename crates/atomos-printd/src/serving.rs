@@ -442,10 +442,10 @@ fn encoded(service: &Service, answer: &Message) -> Answered {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use atomos_ipp::message::{Attribute, Group, Message, Tag, Value};
-    use atomos_journal::notify::Supervisor;
+    use atomos_journal::notify::Told;
     use atomos_peer::accounts::Accounts;
 
     use super::{
@@ -456,20 +456,6 @@ mod tests {
     use crate::printers::Network;
     use crate::service::{Places, Service};
 
-    /// What systemd was told.
-    #[derive(Default)]
-    struct Told(Vec<String>);
-
-    impl Supervisor for Told {
-        fn tell(&mut self, state: &str) {
-            self.0.push(state.to_owned());
-        }
-
-        fn watchdog(&self) -> Option<Duration> {
-            None
-        }
-    }
-
     /// Verifies: M12.72 (the service's end told to systemd or said, with
     /// the status systemd restarts it by). Technique: equivalence
     /// partitioning of the ends. Oracle: `sd_notify(3)`'s `STOPPING=1`, and
@@ -479,9 +465,8 @@ mod tests {
         let mut journal = Vec::new();
         let mut told = Told::default();
         assert_eq!(ended(&Ok(Ended::Idle), &mut journal, &mut told), 0);
-        assert_eq!(told.0, ["STOPPING=1"]);
+        assert_eq!(told.states(), ["STOPPING=1"]);
         assert_eq!(journal, b"");
-        assert_eq!(told.watchdog(), None);
         assert_eq!(ended(&Ok(Ended::Closed), &mut journal, &mut told), 1);
         assert_eq!(
             ended(
@@ -491,7 +476,7 @@ mod tests {
             ),
             1
         );
-        assert_eq!(told.0.len(), 1, "a failure tells systemd nothing");
+        assert_eq!(told.states().len(), 1, "a failure tells systemd nothing");
         assert_eq!(
             String::from_utf8(journal)
                 .expect("text")

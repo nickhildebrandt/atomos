@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::Told;
 use atomos_node_health::kernel::{self, Waiting, Wake};
 use atomos_node_health::program::{Places, watch};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -186,23 +186,6 @@ impl Waiting for Scripted {
     }
 }
 
-/// systemd as a test hears it: every state told, and its watchdog, where
-/// the unit has one.
-struct Heard {
-    told: Vec<String>,
-    watchdog: Option<Duration>,
-}
-
-impl Supervisor for Heard {
-    fn tell(&mut self, state: &str) {
-        self.told.push(state.to_owned());
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        self.watchdog
-    }
-}
-
 /// A step that writes `contents` at `path` and wakes the watch with
 /// `wake`.
 fn writes(path: &'static str, contents: &'static str, wake: Wake) -> Step {
@@ -266,10 +249,7 @@ fn each_change_is_said_once_and_the_verdict_told_when_it_changes() {
         held: Rc::clone(&held),
     };
     let mut journal: Vec<u8> = Vec::new();
-    let mut heard = Heard {
-        told: Vec::new(),
-        watchdog: Some(Duration::from_secs(180)),
-    };
+    let mut heard = Told::watched(Duration::from_secs(180));
     let ended = watch(
         &Places {
             sysfs: machine.root(),
@@ -296,7 +276,7 @@ fn each_change_is_said_once_and_the_verdict_told_when_it_changes() {
         ]
     );
     assert_eq!(
-        heard.told,
+        heard.states(),
         [
             "READY=1\nSTATUS=No sensor past a critical limit, none past another; no memory error counted\nWATCHDOG=1",
             "STATUS=1 sensor past a critical limit, none past another; no memory error counted\nWATCHDOG=1",
@@ -361,10 +341,7 @@ fn a_machine_without_sensors_runs_no_timer_until_one_comes() {
         held: Rc::new(RefCell::new(Vec::new())),
     };
     let mut journal: Vec<u8> = Vec::new();
-    let mut heard = Heard {
-        told: Vec::new(),
-        watchdog: None,
-    };
+    let mut heard = Told::default();
     let Err(ended) = watch(
         &Places {
             sysfs: directory.path().to_owned(),
@@ -391,7 +368,7 @@ fn a_machine_without_sensors_runs_no_timer_until_one_comes() {
     assert_eq!(*paced.borrow(), [None, Some(Duration::from_mins(1))]);
     // Without a watchdog, nothing is told of a wait without a round.
     assert_eq!(
-        heard.told,
+        heard.states(),
         [
             "READY=1\nSTATUS=No sensor past a critical limit, none past another; no memory error counted",
             "STATUS=No sensor past a critical limit, none past another; 1 memory controller unread",
@@ -410,10 +387,7 @@ fn watched(machine: &Machine, kept: &Path, steps: Vec<Step>) -> (Vec<String>, Ve
         held: Rc::new(RefCell::new(Vec::new())),
     };
     let mut journal: Vec<u8> = Vec::new();
-    let mut heard = Heard {
-        told: Vec::new(),
-        watchdog: None,
-    };
+    let mut heard = Told::default();
     let Err(ended) = watch(
         &Places {
             sysfs: machine.root(),
@@ -428,7 +402,7 @@ fn watched(machine: &Machine, kept: &Path, steps: Vec<Step>) -> (Vec<String>, Ve
         "the kernel's announcements and the alarms could not be waited for"
     );
     let said = String::from_utf8(journal).expect("text");
-    (said.lines().map(str::to_owned).collect(), heard.told)
+    (said.lines().map(str::to_owned).collect(), heard.states())
 }
 
 /// The step that ends a watch.
