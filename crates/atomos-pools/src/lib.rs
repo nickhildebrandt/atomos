@@ -96,7 +96,10 @@
 
 pub mod arc;
 pub mod configuration;
+pub mod held;
 mod labels;
+pub mod laid;
+mod machine;
 pub mod members;
 pub mod record;
 pub mod signatures;
@@ -111,6 +114,7 @@ use configuration::Identity;
 use tables::{Shown, shown};
 
 pub use labels::{Content, LABEL, content, label_places};
+pub use machine::Machine;
 pub use tables::{Entry, entry};
 
 /// Where an image that creates pools carries this program, under its root.
@@ -498,45 +502,6 @@ pub fn layout(devices: &[String], mirrored: bool) -> Vec<String> {
         out.extend(spare.iter().cloned());
     }
     out
-}
-
-/// Where the machine shows its disks -- the kernel's block devices, and the
-/// devices' own files -- its host ID, and where it keeps the GUID of each
-/// pool it created.
-#[derive(Debug, Clone)]
-pub struct Machine {
-    /// `/sys/class/block`.
-    pub block: PathBuf,
-    /// `/dev`.
-    pub dev: PathBuf,
-    /// `/etc/hostid`, which `atomos-init` writes at every start, of the
-    /// machine's ID, and which ZFS writes into every label of a pool the
-    /// machine creates or imports.
-    pub hostid: PathBuf,
-    /// [`record::FILE`].
-    pub record: PathBuf,
-    /// [`members::FILE`].
-    pub members: PathBuf,
-    /// [`arc::SHARE`].
-    pub arc_share: PathBuf,
-    /// [`arc::PARAMETER`].
-    pub arc_parameter: PathBuf,
-}
-
-impl Machine {
-    /// The machine this runs on.
-    #[must_use]
-    pub fn this() -> Self {
-        Self {
-            block: PathBuf::from("/sys/class/block"),
-            dev: PathBuf::from("/dev"),
-            hostid: PathBuf::from("/etc/hostid"),
-            record: PathBuf::from(record::FILE),
-            members: PathBuf::from(members::FILE),
-            arc_share: PathBuf::from(arc::SHARE),
-            arc_parameter: PathBuf::from(arc::PARAMETER),
-        }
-    }
 }
 
 /// The host ID in the file at `path`, as `gethostid(3)` reads it: four
@@ -1803,6 +1768,8 @@ mod tests {
                 members: self.directory.path().join("efi/EFI/atomos/members.id"),
                 arc_share: self.directory.path().join("etc/atomos/zfs-arc-share"),
                 arc_parameter: self.directory.path().join("zfs_arc_max"),
+                laid: self.directory.path().join("efi/EFI/atomos/laid.id"),
+                started_from: self.directory.path().join("efivars/started-from"),
             }
         }
 
@@ -1956,6 +1923,8 @@ mod tests {
             members: Path::new("/nonexistent/members.id").to_owned(),
             arc_share: Path::new("/nonexistent/zfs-arc-share").to_owned(),
             arc_parameter: Path::new("/nonexistent/zfs_arc_max").to_owned(),
+            laid: Path::new("/nonexistent/laid.id").to_owned(),
+            started_from: Path::new("/nonexistent/started-from").to_owned(),
         };
         assert_eq!(seen(&nowhere, &pool(1, false)).expect("seen"), []);
     }

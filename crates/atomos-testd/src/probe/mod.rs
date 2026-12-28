@@ -1708,10 +1708,16 @@ mod tests {
         let asked = |own: &str| {
             let commands = std::cell::RefCell::new(Vec::new());
             let run = |argv: &[&str], _: std::time::Duration| {
-                commands
-                    .borrow_mut()
-                    .push(argv.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>());
-                let printed = if argv.contains(&"ask-page") { own } else { page };
+                commands.borrow_mut().push(
+                    argv.iter()
+                        .map(|word| (*word).to_owned())
+                        .collect::<Vec<_>>(),
+                );
+                let printed = if argv.contains(&"ask-page") {
+                    own
+                } else {
+                    page
+                };
                 crate::answer::ran_once(
                     &["printf", "%s", printed],
                     atomos_testkit::timeout::Timeout::Start.duration(),

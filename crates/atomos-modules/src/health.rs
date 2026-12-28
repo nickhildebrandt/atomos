@@ -5,10 +5,11 @@
 //! A disk says long before it fails that it is failing: the sectors it moved
 //! aside, the reads it retried, the self-test it did not pass. Nobody asks it
 //! on a machine nobody sits at, so this module does, on every image:
-//! **`smartd` watches every disk that answers SMART**, runs a short self-test
-//! on each every week and a long one every month, and says in the journal
-//! what it found -- a disk whose health fails, at the journal's critical
-//! level.
+//! **`smartd` watches every disk that answers SMART** and says in the
+//! journal what it found -- a disk whose health fails, at the journal's
+//! critical level -- and **each of the disks atomos holds whole is given a short
+//! self-test every week and an extended one every month**, by a program of
+//! atomos's own (roadmap M7.92).
 //!
 //! ## What this module decides, and no configuration can
 //!
@@ -18,8 +19,24 @@
 //! - **A machine with no disk to watch keeps `smartd` waiting**, rather than
 //!   failing its unit: a machine of network-attached storage alone is not
 //!   broken.
+//! - **A disk atomos does not hold whole is only read** (the brief
+//!   smartownonly, found on the test laptop, where the one disk `smartd`
+//!   found was another system's `NVMe` disk: the line before scheduled a
+//!   self-test for it every Sunday, smartmontools 7.4 left `NVMe` disks
+//!   untested, and 7.5 would have run it): `smartd` watches every disk and
+//!   is given no directive that starts a self-test or changes a setting --
+//!   its directives a closed list ([`Directive`]) of what reads; `smartd`
+//!   7.4 itself still enables SMART on each ATA disk it takes in, which no
+//!   directive turns off (`docs/modules/health.md`, pitfalls) -- and the
+//!   self-tests are `atomos-disk-self-test`'s, of the disk the machine
+//!   started from and its pools' members' disks alone, each found by its
+//!   partitions' GUIDs where every partition on it is one the installer
+//!   recorded laying out (`atomos_pools::held`). In doubt, and without the
+//!   record, no test.
 //! - **A sleeping disk is left asleep**: a check that would wake one is put
-//!   off, and a self-test is run when it is awake.
+//!   off, and a self-test is not started on a disk in standby; its test
+//!   waits for the next turn -- and a disk asleep at every turn is never
+//!   tested, which roadmap M7.105 carries.
 //! - **The long self-test is in the middle of the month**, away from the
 //!   pools' scrub at its turn ([`storage`](crate::storage)): each reads a
 //!   whole disk, and two at once would each take twice as long.
@@ -52,6 +69,13 @@
 //!   journal: what `systemd-pstore` would keep under
 //!   `/var/lib/systemd/pstore` is in memory on atomos, lost at the start
 //!   after.
+//! - **The self-tests run on their schedule, the machine on or off**: a
+//!   short one every Sunday at three, an extended one on the fifteenth at
+//!   four, each a timer that catches up on a start it missed while the
+//!   machine was off, at once -- a self-test burdens its held disk alone,
+//!   so no fleet is spread out for it -- as root of the case
+//!   [`Root::DiskSelfTest`] with the two capabilities passing a command
+//!   through takes, and the disks to read.
 //! - **`smartd` runs under the baseline**, in a drop-in over Debian's unit,
 //!   keeping of root's power what asking a disk takes -- ATA and SCSI
 //!   commands passed through, `NVMe`'s administrative ones -- and reaching the
@@ -66,11 +90,12 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Directories, Kind, Network, Preserved, ProgramManifest,
+    AddressFamily, Capability, Device, Directories, Kind, Network, Preserved, ProgramManifest,
+    Restart, Root, User,
 };
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Daemon, Service, Stage};
+use crate::systemd::{self, Daemon, First, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -82,12 +107,72 @@ const PACKAGE: &str = "smartmontools";
 /// Its unit, as Debian names it; `smartd.service` is an alias of it.
 pub const UNIT: &str = "smartmontools.service";
 
-/// What `smartd` watches, and how: every disk it finds, all of SMART asked
-/// (`-a`), the disk's own collection of its figures and their keeping on
-/// (`-o on -S on`), a sleeping disk not woken and that not said (`-n
-/// standby,q`), and a short self-test every Sunday at three, a long one on
-/// the fifteenth at four (`-s`). No `-m`: nothing is mailed.
-const WATCHED: &str = "DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)\n";
+/// What `smartd` is told of every disk it finds (smartd.conf(5)): a
+/// closed list of what reads a disk and changes nothing on it. A
+/// self-test (`-s`), the disk's off-line data collection and its
+/// attributes' saving (`-o`, `-S`) and its settings (`-e`) change a disk's
+/// state, and none is among them, so no configuration can tell `smartd` to
+/// change a disk -- which may be another system's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Directive {
+    /// `-a`: all of SMART asked -- its health, its attributes, its error
+    /// and self-test logs.
+    All,
+    /// `-n standby,q`: a disk in standby is not woken to be asked, and
+    /// that is not said each time.
+    NotWhenAsleep,
+}
+
+impl Directive {
+    /// Every directive `smartd` may be told.
+    pub const ALL: [Self; 2] = [Self::All, Self::NotWhenAsleep];
+
+    /// How smartd.conf(5) writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::All => "-a",
+            Self::NotWhenAsleep => "-n standby,q",
+        }
+    }
+}
+
+/// What `smartd` watches, and how: every disk it finds, all of SMART asked,
+/// a sleeping disk not woken. No `-m`: nothing is mailed.
+pub const WATCHED: [Directive; 2] = [Directive::All, Directive::NotWhenAsleep];
+
+/// smartd.conf's one line: `DEVICESCAN` and [`WATCHED`].
+#[must_use]
+pub fn watched_line() -> String {
+    WATCHED
+        .iter()
+        .fold("DEVICESCAN".to_owned(), |line, directive| {
+            format!("{line} {}", directive.word())
+        })
+        + "\n"
+}
+
+/// The self-tests' timers: each kind of test, the service and timer named
+/// for it, when it runs, and what it is for.
+const SELF_TESTS: [(&str, &str, &str); 2] = [
+    (
+        "short",
+        "Sun *-*-* 03:00:00",
+        "Give the disks atomos holds whole their short self-test every Sunday",
+    ),
+    (
+        "extended",
+        "*-*-15 04:00:00",
+        "Give the disks atomos holds whole their extended self-test every month",
+    ),
+];
+
+/// The self-test `kind`'s service, named as the claims name it
+/// ([`atomos_config::expectations::self_test_unit`]), without its suffix.
+fn self_test_unit(kind: &str) -> String {
+    let unit = atomos_config::expectations::self_test_unit(kind);
+    unit.strip_suffix(".service").unwrap_or(&unit).to_owned()
+}
 
 /// Where `smartd` reads what it is started with.
 const OPTIONS: &str = "/etc/default/smartmontools";
@@ -139,12 +224,19 @@ impl Module for Health {
     }
 
     /// `atomos-node-health`, the watch of the temperatures, the fans and
-    /// the memory's errors.
+    /// the memory's errors, and `atomos-disk-self-test`, root's alone to
+    /// run.
     fn programs(&self) -> &'static [Runs] {
-        &[Runs {
-            program: &atomos_programs::NODE_HEALTH,
-            mode: 0o755,
-        }]
+        &[
+            Runs {
+                program: &atomos_programs::NODE_HEALTH,
+                mode: 0o755,
+            },
+            Runs {
+                program: &atomos_programs::DISK_SELF_TEST,
+                mode: 0o700,
+            },
+        ]
     }
 
     /// On every machine, as the module is.
@@ -189,8 +281,8 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
         build.image,
         &SystemFile {
             path: "/etc/smartd.conf".to_owned(),
-            contents: WATCHED.to_owned(),
-            because: "what smartd watches, and when each disk tests itself".to_owned(),
+            contents: watched_line(),
+            because: "what smartd watches: every disk, read alone".to_owned(),
         },
     )?;
     systemfile::install(
@@ -248,7 +340,51 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
                 .to_owned(),
         },
     )?;
+    self_tested(build)?;
     hardware_watched(build)
+}
+
+/// Each of the disks atomos holds whole given its self-test, short every week
+/// and extended every month, by `atomos-disk-self-test`: root of the case
+/// [`Root::DiskSelfTest`], which reads the list of the pools' members and the
+/// record of the partitions laid out on the ESP and opens the disks' nodes, with `CAP_SYS_RAWIO` -- an ATA command
+/// passed through -- and `CAP_SYS_ADMIN` -- `NVMe`'s administrative ones --
+/// and the disks to read; on real hardware alone, as `smartd` is (round 15:
+/// a virtual machine's disks are the host's).
+fn self_tested(build: &mut Build<'_>) -> Result<(), Error> {
+    for (kind, calendar, description) in SELF_TESTS {
+        let mut program = ProgramManifest::new(self_test_unit(kind), description)
+            .program(&atomos_programs::DISK_SELF_TEST, &[kind]);
+        program.kind = Kind::Oneshot;
+        program.restart = Restart::Never;
+        program.user = User::Root(Root::DiskSelfTest);
+        program.capabilities = vec![Capability::ReachHardware, Capability::Administer];
+        program.devices = vec![Device::DiskCommands];
+        let mut service = Service::declared(program).in_layer(Layer::Agent);
+        service.conditions = vec![("ConditionVirtualization".to_owned(), "no".to_owned())];
+        // Both due at once -- caught up at a start after the machine was
+        // off at both times -- the extended test starts first, and the
+        // short one finds it running and leaves it: a test started on a
+        // disk that runs one cuts it short (ACS-4 7.48.5.2), and a week's
+        // short test is the smaller loss than a month's extended one.
+        if kind == SELF_TESTS[0].0 {
+            service.after = vec![format!("{}.service", self_test_unit(SELF_TESTS[1].0))];
+        }
+        systemd::timer(
+            build.image,
+            ID,
+            &Timer {
+                service: &service,
+                description,
+                calendar,
+                // A self-test burdens its held disk alone: nothing a fleet
+                // shares is asked at once.
+                spread: "0",
+                first: First::AtItsDate,
+            },
+        )?;
+    }
+    Ok(())
 }
 
 /// The temperatures, the fans and the memory's errors watched, by
@@ -285,4 +421,55 @@ fn hardware_watched(build: &mut Build<'_>) -> Result<(), Error> {
          which nothing asks for",
     );
     systemd::install(build.image, ID, &service)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Directive, SELF_TESTS, WATCHED, self_test_unit, watched_line};
+
+    // Requirement: no configuration gives `smartd` a directive that changes
+    // a disk (roadmap M7.92): `-s` (a self-test), `-o` (off-line data
+    // collection), `-S` (attribute autosave), `-e` (a setting). Technique:
+    // exhaustive over the closed list of directives. Oracle: smartd.conf(5),
+    // which names the directives that send a disk more than a read.
+    #[test]
+    fn no_directive_changes_a_disk() {
+        for directive in Directive::ALL {
+            let word = directive.word();
+            for changes in ["-s", "-o", "-S", "-e"] {
+                assert!(
+                    !word.split_whitespace().any(|part| part == changes),
+                    "{directive:?} is {word}"
+                );
+            }
+        }
+        assert_eq!(watched_line(), "DEVICESCAN -a -n standby,q\n");
+        assert_eq!(WATCHED, Directive::ALL);
+    }
+
+    // Requirement: the line the module writes is the one the image's claim
+    // holds `/etc/smartd.conf` to, and the self-tests' kinds the ones whose
+    // timers the claims ask. Technique: equality with the claims' own
+    // constants. Oracle: atomos-config's claims.
+    #[test]
+    fn the_module_writes_what_its_claims_ask() {
+        assert_eq!(
+            watched_line(),
+            format!("{}\n", atomos_config::expectations::SMARTD_WATCHES)
+        );
+        assert_eq!(
+            SELF_TESTS.map(|(kind, _, _)| kind),
+            atomos_config::expectations::SELF_TESTS
+        );
+        for (kind, _, _) in SELF_TESTS {
+            assert!(
+                atomos_hardware::self_test::Kind::from_word(kind).is_some(),
+                "{kind}"
+            );
+            assert_eq!(
+                self_test_unit(kind),
+                format!("{}-{kind}", atomos_programs::DISK_SELF_TEST.name)
+            );
+        }
+    }
 }

@@ -122,6 +122,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-time-retain-journal.service", true, Layer::Agent),
     ("atomos-node-journal.service", true, Layer::Agent),
     ("atomos-node-health.service", true, Layer::Agent),
+    ("atomos-disk-self-test-", false, Layer::Agent),
     ("smartmontools.service", true, Layer::Agent),
     ("atomos-power.service", true, Layer::Agent),
     ("atomos-update", false, Layer::Agent),

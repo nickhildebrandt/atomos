@@ -497,7 +497,10 @@ mod tests {
             at(Some("Shop"), true, (200, "<h1>Shop</h1>")),
             Answer::Ok(content("<h1>Shop</h1>\ntext/html\n200"))
         );
-        assert_eq!(at(None, false, (403, "no")), Answer::Ok(content("no\ntext/html\n403")));
+        assert_eq!(
+            at(None, false, (403, "no")),
+            Answer::Ok(content("no\ntext/html\n403"))
+        );
         assert_eq!(
             at(Some("Shop"), true, (200, "<h1>Closed</h1>")),
             Answer::compared(
