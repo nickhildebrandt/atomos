@@ -13,9 +13,9 @@
 //! - a name a crate links under resolves to a package that is non-empty
 //!   wherever the name is;
 //! - the package's name, its `[[bin]]` targets, the workspace's members and
-//!   what it excludes, and the program's facts of
-//!   `[package.metadata.atomos]` (`atomos-programs`) are read back the same
-//!   from the shape they are written in again.
+//!   what it excludes, the program's facts of `[package.metadata.atomos]`
+//!   (`atomos-programs`) and the Debian package's assets are read back the
+//!   same from the shape they are written in again.
 //!
 //! Checksums: none.
 
@@ -71,7 +71,18 @@ fn written(read: &Manifest) -> String {
     for (key, said) in &read.program {
         text.push_str(&format!("{} = {}\n", quoted(key), fact(said)));
     }
-    text.push_str("\n[workspace]\nmembers = [\n");
+    text.push_str("\n[package.metadata.deb]\nassets = [\n");
+    for asset in &read.assets {
+        let fields: Vec<String> = [("source", &asset.source), ("dest", &asset.destination)]
+            .into_iter()
+            .filter_map(|(key, said)| {
+                said.as_ref()
+                    .map(|said| format!("{key} = {}", quoted(said)))
+            })
+            .collect();
+        text.push_str(&format!("    {{ {} }},\n", fields.join(", ")));
+    }
+    text.push_str("]\n\n[workspace]\nmembers = [\n");
     for member in &read.members {
         text.push_str(&format!("    {},\n", quoted(member)));
     }

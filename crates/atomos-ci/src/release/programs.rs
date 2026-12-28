@@ -1202,34 +1202,26 @@ mod tests {
     #[test]
     fn the_debian_package_ships_the_set_s_command_line_and_every_program_beside_it() {
         let text = std::fs::read_to_string(COMMAND_LINE_MANIFEST).expect("atomos-cli's manifest");
-        let manifest: toml::Table = text.parse().expect("TOML");
-        let bins: Vec<&str> = manifest["bin"]
-            .as_array()
-            .expect("its binaries")
-            .iter()
-            .filter_map(|bin| bin.get("name")?.as_str())
-            .collect();
-        assert_eq!(manifest["package"]["name"].as_str(), Some("atomos-cli"));
-        assert!(bins.contains(&"atomos"), "{bins:?}");
+        let manifest = atomos_cargo_workspace::manifest::read(&text)
+            .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)));
+        assert_eq!(manifest.name.as_deref(), Some("atomos-cli"));
+        assert!(
+            manifest.binaries.iter().any(|bin| bin == "atomos"),
+            "{:?}",
+            manifest.binaries
+        );
         let mut packaged = BTreeSet::new();
-        for asset in manifest["package"]["metadata"]["deb"]["assets"]
-            .as_array()
-            .expect("the package's assets")
-        {
-            // A list of three, or a table with its source and dest.
-            let (source, dest) = match asset {
-                toml::Value::Array(fields) => (fields[0].as_str(), fields[1].as_str()),
-                toml::Value::Table(fields) => (
-                    fields.get("source").and_then(toml::Value::as_str),
-                    fields.get("dest").and_then(toml::Value::as_str),
-                ),
-                other => panic!("an asset is a list or a table: {other}"),
-            };
-            if let Some(program) = source
+        for asset in &manifest.assets {
+            if let Some(program) = asset
+                .source
+                .as_deref()
                 .and_then(|source| source.strip_prefix("target/release/"))
                 .filter(|path| !path.contains('/'))
             {
-                packaged.insert((program.to_owned(), dest.unwrap_or_default().to_owned()));
+                packaged.insert((
+                    program.to_owned(),
+                    asset.destination.clone().unwrap_or_default(),
+                ));
             }
         }
         let shipped: BTreeSet<(String, String)> = the_set()
@@ -1453,6 +1445,9 @@ mod tests {
         let flags = written[5]
             .strip_prefix(&format!("target.{PLATFORM}.rustflags="))
             .expect("the platform's flags");
+        // The oracle is the reader Cargo reads a `--config` value with, the
+        // toml crate itself: no reading of the workspace's, which a fault
+        // shared with the writer could pass.
         let read: toml::Table = format!("flags = {flags}").parse().expect("TOML");
         assert_eq!(
             read["flags"],
