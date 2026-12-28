@@ -34,7 +34,7 @@ crates/atomos-config/src/project/assemble.rs	2	open: M0.383, until 2027-01-31: a
 crates/atomos-config/src/project/links.rs	4
 crates/atomos-config/src/schema/units.rs	2	open: M0.383, until 2027-01-31: two lines of its tests that only a failing case reaches
 crates/atomos-dyndns/src/address.rs	3	open: M0.383, until 2027-01-31: a netlink socket the kernel will not read (an error other than AGAIN, NOBUFS or INTR), and the end of 64 announcements read in a row
-crates/atomos-dyndns/src/main.rs	30
+crates/atomos-dyndns/src/main.rs	29
 crates/atomos-dyndns/src/settings.rs	1
 crates/atomos-dyndns/src/tsig.rs	1
 crates/atomos-dyndns/src/update.rs	2	open: M0.383, until 2027-01-31: a DNS message past 65,535 bytes, which bounded names cannot make: an encoder in atomos-dns that cannot fail for them

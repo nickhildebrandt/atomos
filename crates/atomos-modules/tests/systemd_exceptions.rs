@@ -258,6 +258,16 @@ fn opening_beneath() -> ProgramManifest {
     }
 }
 
+/// The feed's `program` as the image starts it, for each connection
+/// ([`atomos_modules::desktop::search_feed`]): a unit of a connection's
+/// work, which no watchdog watches.
+fn the_feed(program: ProgramManifest) -> Service {
+    Service {
+        accepting: atomos_modules::desktop::search_feed().accepting,
+        ..Service::declared(program)
+    }
+}
+
 /// Verifies: REQ-PERM-280. Technique: decision table -- a program that
 /// opens beneath, writing nowhere as an account of its own; and the same
 /// as a user of the moment, with a writable path, and with a directory of
@@ -267,7 +277,7 @@ fn opening_beneath() -> ProgramManifest {
 #[test]
 fn a_system_unit_of_a_program_that_opens_beneath_leaves_restrict_suid_sgid_out_only_writing_nowhere()
  {
-    let unit = unit_of(&Service::declared(opening_beneath()));
+    let unit = unit_of(&the_feed(opening_beneath()));
     assert!(
         unit.contains(&format!(
             "\nProtectHostname=yes\n# RestrictSUIDSGID= left out: {}; harmless, as it writes \
@@ -309,12 +319,9 @@ fn a_system_unit_of_a_program_that_opens_beneath_leaves_restrict_suid_sgid_out_o
         ),
     ] {
         let mut rootfs = Rootfs::new();
-        let refused = systemd::install(
-            &mut rootfs,
-            atomos_modules::systemd::ID,
-            &Service::declared(program),
-        )
-        .expect_err(why);
+        let refused =
+            systemd::install(&mut rootfs, atomos_modules::systemd::ID, &the_feed(program))
+                .expect_err(why);
         let refused = atomos_error::said(&refused);
         assert!(
             refused.contains("the atomos-search-feed service") && refused.contains(why),

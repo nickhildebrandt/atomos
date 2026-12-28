@@ -59,6 +59,7 @@ Type=exec
 Slice=user-36398-session.slice
 ExecStart=/usr/bin/pipewire-pulse
 Restart=always
+RestartMode=debug
 User=ada
 Group=ada
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
@@ -131,6 +132,7 @@ Type=exec
 Slice=user-36398-session.slice
 ExecStart=/usr/bin/pipewire
 Restart=always
+RestartMode=debug
 User=ada
 Group=ada
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
@@ -209,6 +211,7 @@ Type=exec
 Slice=user-36398-session.slice
 ExecStart=/usr/bin/wireplumber
 Restart=always
+RestartMode=debug
 User=ada
 Group=ada
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas

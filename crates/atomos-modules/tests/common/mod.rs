@@ -1428,3 +1428,44 @@ pub(crate) fn goldens() -> Vec<(String, String)> {
     assert!(out.len() > 40, "{}", out.len());
     out
 }
+
+/// The stand-in image with the groups Debian's packages make as they are
+/// installed, which an example's accounts join -- `kvm` and `render`,
+/// `udev`'s, among them: the stand-in carries no package, and a machine
+/// that joins one of these would otherwise not build in process at all.
+pub(crate) fn with_the_packages_groups() -> Rootfs {
+    let mut image = image();
+    for (path, line) in [("/etc/group", "x:{id}:"), ("/etc/gshadow", "*::")] {
+        let mut entry = image.entry(path).expect("the stand-in's").clone();
+        let Content::File(text) = &mut entry.content else {
+            panic!("{path} is a file");
+        };
+        for (at, name) in PACKAGES_GROUPS.iter().enumerate() {
+            if !String::from_utf8_lossy(text)
+                .lines()
+                .any(|known| known.starts_with(&format!("{name}:")))
+            {
+                let id = (900 + at).to_string();
+                text.extend(format!("{name}:{}\n", line.replace("{id}", &id)).bytes());
+            }
+        }
+        image.put(path, entry).expect("written");
+    }
+    image
+}
+
+/// The groups [`with_the_packages_groups`] adds: what `udev`, `systemd`
+/// and the desktop's packages make in a Debian image.
+const PACKAGES_GROUPS: &[&str] = &[
+    "kvm",
+    "render",
+    "input",
+    "netdev",
+    "plugdev",
+    "systemd-journal",
+    "lpadmin",
+    "scanner",
+    "bluetooth",
+    "sgx",
+    "tss",
+];

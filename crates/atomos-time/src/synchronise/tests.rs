@@ -24,6 +24,7 @@ use atomos_journal::message::time::{
     TIME_ROUTES_UNHEARD, TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
     TIME_SERVICE_NOT_STARTED, TIME_SYNCHRONISATION_STARTED,
 };
+use atomos_journal::notify::Systemd;
 use atomos_journal::{Detailed, Priority, Recording};
 use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
 use atomos_ntp::identifiers::ReferenceId;
@@ -304,8 +305,14 @@ where
     }
     let mut journal = Recording::default();
     let done = std::thread::scope(|scope| {
-        let answering =
-            scope.spawn(|| program::steer(&listener, owner, &mut steerer, &mut journal));
+        let answering = scope.spawn(|| {
+            program::steer(
+                &listener,
+                owner,
+                &mut steerer,
+                (&mut journal, &mut Systemd::default()),
+            )
+        });
         // The steerer ended whatever `work` came to, so that a failing
         // test fails rather than waits on it for ever.
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
@@ -1623,7 +1630,7 @@ fn the_program_ends_where_no_route_can_be_waited_for() {
                 Err(Errno::PERM)
             ),
             &mut Prepared(VecDeque::new()),
-            &mut journal,
+            (&mut journal, &mut Systemd::default()),
         ),
         ExitCode::FAILURE
     );
@@ -1681,7 +1688,7 @@ fn a_client_the_machine_s_store_cannot_make_ends_the_program() {
                 unrouted()
             ),
             &mut Prepared(VecDeque::new()),
-            &mut journal,
+            (&mut journal, &mut Systemd::default()),
         ),
         ExitCode::FAILURE
     );
@@ -1702,7 +1709,7 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
             &context,
             (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
             &mut hypervisor,
-            &mut journal,
+            (&mut journal, &mut Systemd::default()),
         ),
         ExitCode::FAILURE
     );
@@ -1718,7 +1725,7 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
             &listless,
             (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
             &mut hypervisor,
-            &mut journal,
+            (&mut journal, &mut Systemd::default()),
         ),
         ExitCode::FAILURE
     );
@@ -1736,7 +1743,7 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
             &context,
             (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
             &mut hypervisor,
-            &mut journal,
+            (&mut journal, &mut Systemd::default()),
         ),
         ExitCode::SUCCESS
     );
@@ -1779,7 +1786,7 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
                 unrouted()
             ),
             &mut hypervisor,
-            &mut journal,
+            (&mut journal, &mut Systemd::default()),
         ),
         ExitCode::SUCCESS
     );
@@ -1810,7 +1817,7 @@ fn the_record_is_there_from_the_start_with_nothing_to_keep_the_clock_by() {
             &context,
             (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
             &mut Prepared(VecDeque::new()),
-            &mut journal,
+            (&mut journal, &mut Systemd::default()),
         ),
         ExitCode::SUCCESS
     );

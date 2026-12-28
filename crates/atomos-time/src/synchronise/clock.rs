@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_cryptography::tls::Validity;
 use atomos_error::said;
 use atomos_journal::message::time::{CLOCK_FOUND_SET, STEERER_NOT_ASKED, STEERER_UNANSWERED};
+use atomos_journal::notify::{Supervisor, Watch};
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
 use atomos_ntp::configuration::SourceId;
@@ -234,27 +235,35 @@ impl Synchroniser {
     /// `hypervisor`; the time saved by `saver` while the clock is
     /// synchronised -- the kernel's state asked of `kernel` -- every
     /// [`crate::saved::SAVED_EVERY`], the round's wait cut short for it, and
-    /// once more as it stops; and the waiters' marker kept as the clock
-    /// stands (`marked`).
+    /// once more as it stops; the waiters' marker kept as the clock stands
+    /// (`marked`); and `supervisor` told the loop is alive at every beat of
+    /// its watchdog, which the round waits no longer than
+    /// (D-20261224-1434-20).
     pub fn kept(
         &mut self,
         hypervisor: &mut dyn Reads,
         saver: &mut Saver,
         kernel: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
-        journal: &mut dyn Journal,
+        (journal, supervisor): (&mut dyn Journal, &mut dyn Supervisor),
     ) {
         let mut synchronised = self.synchronised(kernel());
+        let mut watch = Watch::of(&*supervisor, Instant::now());
         while !self.stopping() {
             // The waiters' markers as the clock stands -- those left by a
             // process before taken away at the first -- and, while
             // synchronised, the round waits no longer than until the time
-            // is due to be saved again.
+            // is due to be saved again, or the next beat.
             self.marked(synchronised, journal);
-            let longest = round_bound(synchronised, saver, SystemTime::now(), since_boot());
+            let now = Instant::now();
+            let saving = round_bound(synchronised, saver, SystemTime::now(), since_boot());
+            let longest = watch.until(supervisor, now, None).map_or(saving, |beat| {
+                beat.saturating_duration_since(now).min(saving)
+            });
             self.round(hypervisor, longest, journal);
             synchronised = self.synchronised(kernel());
             saver.kept(synchronised, SystemTime::now(), since_boot(), journal);
             self.vouch(synchronised, Instant::now(), journal);
+            watch.alive(supervisor, Instant::now());
         }
         // Stopped, the process holds the clock no more.
         self.unmarked(journal);
@@ -397,6 +406,7 @@ mod tests {
         CLOCK_FOUND_SET, CLOCK_RAISED, CLOCK_STATUS_SET, CLOCK_STEP_REFUSED, SAVED_TIME_FAILED,
         STEERER_NOT_ASKED, STEERER_UNANSWERED, TIME_SERVICE_NOT_STARTED,
     };
+    use atomos_journal::notify::{Systemd, Told};
     use atomos_journal::{Priority, Recording};
     use atomos_ntp::time::NtpDuration;
     use atomos_syscall::net::{
@@ -1046,7 +1056,7 @@ mod tests {
                 &context,
                 (Ok(client()), None, stopped(), unrouted()),
                 &mut Prepared(VecDeque::new()),
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             )
         });
         assert_eq!(code, ExitCode::SUCCESS);
@@ -1189,13 +1199,16 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(200));
             drop(stopping);
         });
+        let mut unwatched = Told::default();
         synchroniser.kept(
             &mut Prepared(VecDeque::new()),
             &mut saver,
             &mut || Ok((true, 16_000_000)),
-            &mut journal,
+            (&mut journal, &mut unwatched),
         );
         said_to_stop.join().expect("said");
+        // Unwatched, nothing is told and the round's wait is its own.
+        assert_eq!(unwatched.states(), Vec::<String>::new());
         let waited = started.elapsed();
         assert!(waited < Timeout::Answer.duration(), "{waited:?}");
         assert!(synchroniser.stopping());
@@ -1246,7 +1259,7 @@ mod tests {
                 &mut hypervisor,
                 &mut saver,
                 &mut || Ok((false, 1_000)),
-                &mut journal,
+                (&mut journal, &mut Told::default()),
             );
             assert!(
                 !directory
@@ -1282,7 +1295,7 @@ mod tests {
                 &context,
                 (Ok(client()), None, Err(Errno::MFILE), unrouted()),
                 &mut Prepared(VecDeque::new()),
-                &mut journal,
+                (&mut journal, &mut Told::default()),
             ),
             ExitCode::FAILURE
         );
@@ -1483,5 +1496,44 @@ mod tests {
             );
             std::fs::remove_file(directory.path().join("steer")).expect("the socket removed");
         }
+    }
+
+    /// Requirement: D-20261224-1434-20 item 1 -- the synchroniser tells
+    /// systemd it is alive from its rounds, every half of its watchdog,
+    /// though nothing is to be asked and no timer is due: the round's
+    /// longest wait, 1024 s, is cut at the beat. Technique: the rounds run
+    /// for 200 ms under a watchdog of 40 ms; the breaker is the stop test's
+    /// unwatched run above, told nothing. Oracle: the words told.
+    #[test]
+    fn an_idle_round_is_cut_at_the_beat_and_systemd_told_it_is_alive() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut synchroniser = synchroniser(&[], false, directory.path());
+        let (stop, stopping) = std::io::pipe().expect("a pipe");
+        synchroniser.stop_on(stop.into());
+        let mut saver =
+            crate::saved::Saver::new(directory.path().join("clock"), Bounds::of_the_image(EPOCH));
+        let said_to_stop = std::thread::spawn(move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the subject is a while: the rounds run 200 ms, five beats of 20 ms and more"
+            )]
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            drop(stopping);
+        });
+        let mut watched = Told::watched(std::time::Duration::from_millis(40));
+        let mut journal = Recording::default();
+        synchroniser.kept(
+            &mut Prepared(VecDeque::new()),
+            &mut saver,
+            &mut || Ok((true, 16_000_000)),
+            (&mut journal, &mut watched),
+        );
+        said_to_stop.join().expect("said");
+        let told = watched.states();
+        assert!(
+            told.len() >= 3 && told.iter().all(|told| told == "WATCHDOG=1"),
+            "{told:?}"
+        );
+        assert!(journal.entries.is_empty(), "{journal:?}");
     }
 }
