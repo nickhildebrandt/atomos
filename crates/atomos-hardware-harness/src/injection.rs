@@ -72,16 +72,16 @@ use atomos_frametrace::marker::Marker;
 use atomos_frametrace::tracefs::{self, Tracefs};
 use atomos_journal::message::compositor::says_input_device_taken;
 use atomos_node::journal::file::Entry;
+use atomos_session_driver::input::{self, Maker, TOUCHPAD_HEIGHT, TOUCHPAD_WIDTH};
 use atomos_syscall::event::epoll::{self, EventFlags, Events};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall::io;
 use atomos_syscall::time::{
     self, ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
-use atomos_syscall::uinput::{BUTTON_LEFT, Description, Event};
+use atomos_syscall::uinput::{BUTTON_LEFT, Description, Emitter, Event};
 use atomos_syscall_process::Errno;
 
-use crate::input::{self, Emitter, Maker, TOUCHPAD_HEIGHT, TOUCHPAD_WIDTH};
 use crate::journal_reader::{self, Journals, Waited};
 use crate::machine::Machine;
 use crate::pace::Pace;
@@ -804,7 +804,7 @@ impl<'a, M: Maker, P: Pace, T: Told> Hardware<'a, M, P, T> {
     fn made(&mut self, description: &Description) -> Result<(M::Made, String), Error> {
         let listening = self.told.listen();
         let made = self.maker.make(description)?;
-        let system_name = made.system_name()?;
+        let system_name = made.system_name().map_err(input::Error::Named)?;
         let node = event_node(self.machine, &system_name).ok_or(Error::NoNode(system_name))?;
         self.told.taken(listening, &description.name, &node)?;
         Ok((made, node))
@@ -818,7 +818,12 @@ impl<M: Maker, P: Pace, T: Told> Drive for Hardware<'_, M, P, T> {
         let mut let_go: Result<(), Error> = Ok(());
         if let Some(keyboard) = self.keyboard.take() {
             for code in std::mem::take(&mut self.keys_held).into_iter().rev() {
-                let_go = let_go.and(keyboard.emit(&input::key(code, false)).map_err(Error::from));
+                let_go = let_go.and(
+                    keyboard
+                        .emit(&input::key(code, false))
+                        .map_err(input::Error::Sent)
+                        .map_err(Error::from),
+                );
             }
         }
         if let Some(placing) = self.placing.take()
@@ -827,12 +832,16 @@ impl<M: Maker, P: Pace, T: Told> Drive for Hardware<'_, M, P, T> {
             let_go = let_go.and(
                 placing
                     .emit(&input::key(BUTTON_LEFT, false))
+                    .map_err(input::Error::Sent)
                     .map_err(Error::from),
             );
         }
         self.watched = None;
         let lifted = match self.attached.take() {
-            Some((Device::Touchpad, made)) => made.emit(&input::touch_ended()).map_err(Error::from),
+            Some((Device::Touchpad, made)) => made
+                .emit(&input::touch_ended())
+                .map_err(input::Error::Sent)
+                .map_err(Error::from),
             _ => Ok(()),
         };
         let_go.and(lifted)
@@ -855,7 +864,8 @@ impl<M: Maker, P: Pace, T: Told> Pointing for Hardware<'_, M, P, T> {
                 1,
                 TOUCHPAD_WIDTH / 2,
                 TOUCHPAD_HEIGHT / 2,
-            ))?;
+            ))
+            .map_err(input::Error::Sent)?;
         }
         self.attached = Some((device, made));
         Ok(node)
@@ -870,7 +880,7 @@ impl<M: Maker, P: Pace, T: Told> Pointing for Hardware<'_, M, P, T> {
                 TOUCHPAD_HEIGHT / 2,
             ),
         };
-        Ok(made.emit(&events)?)
+        Ok(made.emit(&events).map_err(input::Error::Sent)?)
     }
 }
 
@@ -883,7 +893,7 @@ impl<M: Maker, P: Pace, T: Told> Touching for Hardware<'_, M, P, T> {
 
     fn touch(&mut self, events: &[Event]) -> Result<(), Error> {
         let (_, made) = self.device()?;
-        Ok(made.emit(events)?)
+        Ok(made.emit(events).map_err(input::Error::Sent)?)
     }
 }
 
@@ -896,7 +906,9 @@ impl<M: Maker, P: Pace, T: Told> Typing for Hardware<'_, M, P, T> {
 
     fn press(&mut self, code: u16, pressed: bool) -> Result<(), Error> {
         let keyboard = self.keyboard.as_ref().ok_or(Error::Detached)?;
-        keyboard.emit(&input::key(code, pressed))?;
+        keyboard
+            .emit(&input::key(code, pressed))
+            .map_err(input::Error::Sent)?;
         self.keys_held.retain(|held| *held != code);
         if pressed {
             self.keys_held.push(code);
@@ -914,12 +926,16 @@ impl<M: Maker, P: Pace, T: Told> Placing for Hardware<'_, M, P, T> {
 
     fn place(&mut self, x: i32, y: i32) -> Result<(), Error> {
         let placing = self.placing.as_ref().ok_or(Error::Detached)?;
-        Ok(placing.emit(&input::placed(x, y))?)
+        Ok(placing
+            .emit(&input::placed(x, y))
+            .map_err(input::Error::Sent)?)
     }
 
     fn hold(&mut self, pressed: bool) -> Result<(), Error> {
         let placing = self.placing.as_ref().ok_or(Error::Detached)?;
-        placing.emit(&input::key(BUTTON_LEFT, pressed))?;
+        placing
+            .emit(&input::key(BUTTON_LEFT, pressed))
+            .map_err(input::Error::Sent)?;
         self.button_held = pressed;
         Ok(())
     }
@@ -1080,8 +1096,9 @@ mod tests {
     use atomos_frametrace::marker::{Input, Marker};
     use atomos_journal::message::compositor::{INPUT_DEVICE_TAKEN, INPUT_NAME, INPUT_NODE};
     use atomos_node::journal::file::Entry;
+    use atomos_session_driver::input::{self, Maker};
     use atomos_syscall::uinput::{
-        BUTTON_LEFT, Description, Event, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_TAB, Kind,
+        BUTTON_LEFT, Description, Emitter, Event, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_TAB, Kind,
         MULTITOUCH_TRACKING_ID, RELATIVE_X,
     };
     use atomos_syscall_process::Errno;
@@ -1091,7 +1108,6 @@ mod tests {
         Recording, Session, Source, Timing, Told, Touching, Typing, VBLANK_OFF_DELAY, Watching,
         compositor_reads, event_node, motion, offset, says_taken,
     };
-    use crate::input::{self, Emitter, Maker};
     use crate::journal_reader::{self, JOURNALS, MACHINE_ID};
     use crate::machine::Machine;
     use crate::pace::Pace;
@@ -1105,16 +1121,16 @@ mod tests {
     struct Kept(Sent, bool);
 
     impl Emitter for Kept {
-        fn emit(&self, events: &[Event]) -> Result<(), input::Error> {
+        fn emit(&self, events: &[Event]) -> Result<(), Errno> {
             self.0.borrow_mut().push(events.to_vec());
             Ok(())
         }
 
-        fn system_name(&self) -> Result<String, input::Error> {
+        fn system_name(&self) -> Result<String, Errno> {
             if self.1 {
                 Ok("input9".to_owned())
             } else {
-                Err(input::Error::Named(Errno::NOTTY))
+                Err(Errno::NOTTY)
             }
         }
     }
@@ -1254,10 +1270,7 @@ mod tests {
             hardware.attach(Device::Pointer).expect("attached"),
             "/dev/input/event21"
         );
-        assert_eq!(
-            *asked.borrow(),
-            asked_once("atomos hardware harness pointer")
-        );
+        assert_eq!(*asked.borrow(), asked_once("atomos session driver pointer"));
         hardware.step(0).expect("stepped");
         hardware.step(1).expect("stepped");
         hardware.pause(Duration::from_millis(1));
@@ -1292,7 +1305,7 @@ mod tests {
         hardware.attach(Device::Touchpad).expect("attached");
         assert_eq!(
             *asked.borrow(),
-            asked_once("atomos hardware harness touchpad")
+            asked_once("atomos session driver touchpad")
         );
         hardware.step(0).expect("stepped");
         hardware.step(1).expect("stepped");
@@ -1328,7 +1341,7 @@ mod tests {
         hardware.attach_touchpad().expect("attached");
         assert_eq!(
             *asked.borrow(),
-            asked_once("atomos hardware harness touchpad")
+            asked_once("atomos session driver touchpad")
         );
         assert!(sent.borrow().is_empty(), "a finger went down unasked");
         hardware.touch(&frame).expect("sent");
@@ -1355,7 +1368,7 @@ mod tests {
         );
         assert_eq!(
             *asked.borrow(),
-            asked_once("atomos hardware harness keyboard")
+            asked_once("atomos session driver keyboard")
         );
         hardware.press(KEY_TAB, true).expect("pressed");
         hardware.press(KEY_TAB, false).expect("let go");
@@ -1441,19 +1454,19 @@ mod tests {
         assert_eq!(INPUT_DEVICE_TAKEN.id(), "1918cb869546f1472cfb23c0b4d873c7");
         assert_eq!(COMPOSITOR, "/usr/lib/atomos/atomos-compositor");
         let touchpad = [
-            (name, "atomos hardware harness touchpad"),
+            (name, "atomos session driver touchpad"),
             (node, "/dev/input/event21"),
         ];
         let taken = |entry: &Entry| {
             says_taken(
                 entry,
-                "atomos hardware harness touchpad",
+                "atomos session driver touchpad",
                 "/dev/input/event21",
             )
         };
         assert!(taken(&entry(&touchpad)));
         assert!(!taken(&entry(&[
-            (name, "atomos hardware harness pointer"),
+            (name, "atomos session driver pointer"),
             touchpad[1]
         ])));
         assert!(!taken(&entry(&[touchpad[0], (node, "/dev/input/event2")])));
@@ -1515,7 +1528,7 @@ mod tests {
         let unread = told
             .taken(
                 listening,
-                "atomos hardware harness pointer",
+                "atomos session driver pointer",
                 "/dev/input/event21",
             )
             .expect_err("not said");
@@ -1530,7 +1543,7 @@ mod tests {
         let unreadable = told
             .taken(
                 listening,
-                "atomos hardware harness pointer",
+                "atomos session driver pointer",
                 "/dev/input/event21",
             )
             .expect_err("not known");
@@ -1625,7 +1638,7 @@ mod tests {
         let listening = held.listen();
         held.taken(
             listening,
-            "atomos hardware harness pointer",
+            "atomos session driver pointer",
             "/dev/input/event21",
         )
         .expect("held on the third look");
@@ -1636,7 +1649,7 @@ mod tests {
         let unread = never
             .taken(
                 listening,
-                "atomos hardware harness pointer",
+                "atomos session driver pointer",
                 "/dev/input/event21",
             )
             .expect_err("never held");

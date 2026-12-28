@@ -57,6 +57,8 @@ pub const KEY_S: u16 = 31;
 pub const KEY_2: u16 = 3;
 /// `KEY_TAB`.
 pub const KEY_TAB: u16 = 15;
+/// `KEY_Q`: the first letter of the keyboard's top row.
+pub const KEY_Q: u16 = 16;
 /// `KEY_W`.
 pub const KEY_W: u16 = 17;
 /// `KEY_T`.
@@ -67,11 +69,13 @@ pub const KEY_E: u16 = 18;
 pub const KEY_R: u16 = 19;
 /// `KEY_I`.
 pub const KEY_I: u16 = 23;
+/// `KEY_P`: the last letter of the top row.
+pub const KEY_P: u16 = 25;
 /// `KEY_ENTER`: the Return key.
 pub const KEY_ENTER: u16 = 28;
 /// `KEY_LEFTCTRL`.
 pub const KEY_LEFT_CTRL: u16 = 29;
-/// `KEY_A`.
+/// `KEY_A`: the first letter of the middle row.
 pub const KEY_A: u16 = 30;
 /// `KEY_D`.
 pub const KEY_D: u16 = 32;
@@ -85,8 +89,14 @@ pub const KEY_H: u16 = 35;
 pub const KEY_L: u16 = 38;
 /// `KEY_LEFTSHIFT`.
 pub const KEY_LEFT_SHIFT: u16 = 42;
+/// `KEY_Z`: the first letter of the bottom row.
+pub const KEY_Z: u16 = 44;
+/// `KEY_M`: the last letter of the bottom row.
+pub const KEY_M: u16 = 50;
 /// `KEY_LEFTALT`.
 pub const KEY_LEFT_ALT: u16 = 56;
+/// `KEY_SPACE`: the space bar.
+pub const KEY_SPACE: u16 = 57;
 /// `KEY_HOME`.
 pub const KEY_HOME: u16 = 102;
 /// `KEY_LEFT`: the arrow.
@@ -339,7 +349,28 @@ impl Device {
             uinput: File::from(uinput),
         })
     }
+}
 
+/// What a virtual device sends through: a [`Device`] the kernel made, or
+/// a test's recorder of what it was sent, which the injector's callers take
+/// alike (decision 0263).
+pub trait Emitter {
+    /// `events` sent, then the end of their frame ([`Event::REPORT`]).
+    ///
+    /// # Errors
+    ///
+    /// What refused them.
+    fn emit(&self, events: &[Event]) -> Result<(), Errno>;
+
+    /// The device's name under `/sys/class/input`, `inputN`.
+    ///
+    /// # Errors
+    ///
+    /// What refused to say it.
+    fn system_name(&self) -> Result<String, Errno>;
+}
+
+impl Emitter for Device {
     /// `events` sent, then the end of their frame ([`Event::REPORT`]), in
     /// one write: a reader sees them together.
     ///
@@ -348,7 +379,7 @@ impl Device {
     /// What the kernel answered to the write: [`Errno::INVAL`] for an event
     /// the device has no capability for is not among them -- the kernel
     /// drops such an event silently.
-    pub fn emit(&self, events: &[Event]) -> Result<(), Errno> {
+    fn emit(&self, events: &[Event]) -> Result<(), Errno> {
         let bytes: Vec<u8> = events
             .iter()
             .chain([&Event::REPORT])
@@ -366,7 +397,7 @@ impl Device {
     ///
     /// What the kernel answered: [`Errno::NOTTY`] for a file that is no
     /// uinput device, [`Errno::NOENT`] for a device not made yet.
-    pub fn system_name(&self) -> Result<String, Errno> {
+    fn system_name(&self) -> Result<String, Errno> {
         let mut name = [0; raw::uinput::SYSTEM_NAME_ROOM];
         let written = raw::uinput::system_name(self.uinput.as_fd(), &mut name);
         named(&name, written)
@@ -402,8 +433,8 @@ mod tests {
 
     use super::{
         ABSOLUTE_X, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOUCH, Description, Device, EVENT_SIZE,
-        Event, Kind, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, Request, SWITCH_LID, made, named,
-        requests,
+        Emitter, Event, Kind, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, Request, SWITCH_LID, made,
+        named, requests,
     };
     use crate::raw::uinput::{
         ABSOLUTE_SETUP, AbsoluteInformation, AbsoluteSetup, DEVICE_CREATE, DEVICE_DESTROY,

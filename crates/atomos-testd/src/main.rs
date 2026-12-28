@@ -90,6 +90,7 @@ mod mounted;
 mod neighbours;
 mod network_state;
 mod nts;
+mod opening;
 mod page;
 mod pool_services;
 mod probe;
@@ -440,9 +441,11 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // What one call answers -- what the machine holds, read out: how
         // full its connection table is, around a flood (measurement 0097),
         // and what each part held at most, once a test asked everything of it
-        // (decision 0099) -- said; the prober's commands, and the breaking
-        // run on a boot that asks for none, nothing.
-        asked => transcript::say(&asked::answered(&asked, READ_FROM)),
+        // (decision 0099), and an app opened as a person opens it, its
+        // moments and what it holds (D-20261227-1526-4) -- said; the
+        // prober's commands, and the breaking run on a boot that asks for
+        // none, nothing.
+        asked => transcript::say(&asked::answered(&asked, READ_FROM, &opening::MACHINE)),
     }
 }
 
@@ -468,9 +471,7 @@ fn rebooted(reboot: &[&str]) {
 fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     let rest = arguments.get(2..).unwrap_or_default();
     let verb = arguments.get(1).map(String::as_str);
-    if let Some(ended) =
-        verb.and_then(|verb| kernel_refusal(verb, rest).or_else(|| manager_verb(verb, rest)))
-    {
+    if let Some(ended) = verb.and_then(|verb| apart(verb, rest)) {
         return Some(ended);
     }
     Some(match verb {
@@ -625,6 +626,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // stepped: what `updates:clock_wait_unprivileged` makes the
         // updater's raise wait by.
         Some(unsynchronised::VERB) => unsynchronised::mark_unsynchronised(rest),
+        // A key held on a virtual keyboard of its own until it is killed:
+        // what `abandon` runs (roadmap M22.709).
+        Some(opening::HOLD_KEY) => holding_a_key(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
@@ -632,6 +636,13 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         ),
         _ => return None,
     })
+}
+
+/// A verb of the groups apart from [`subcommand`]'s own -- how it ended, or
+/// none where `verb` names none of theirs: what the kernel refuses
+/// ([`kernel_refusal`]), and systemd's manager, asked ([`manager_verb`]).
+fn apart(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    kernel_refusal(verb, rest).or_else(|| manager_verb(verb, rest))
 }
 
 /// What the kernel refuses a process, asked from inside one -- how it
@@ -662,6 +673,21 @@ fn manager_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
         manager::REACHED => exited(verb, manager::reached(rest)),
         _ => return None,
     })
+}
+
+/// `hold-key <name>` (`arguments`), on the daemon's own standard input and
+/// output ([`opening::holding`]): how it ended.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
+fn holding_a_key(arguments: &[String]) -> ExitCode {
+    let held = opening::holding(
+        arguments,
+        std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
+    );
+    exited(opening::HOLD_KEY, held)
 }
 
 /// How a command the prober runs itself as ended: what `what` could not
@@ -1689,6 +1715,7 @@ mod tests {
             "ask-scanner",
             "weighed",
             "grant-device",
+            "hold-key",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
@@ -1725,6 +1752,7 @@ mod tests {
             &["listen", "127.0.0.1", "tcp/none"][..],
             &["ask-time", "255.255.255.255"],
             &["serve-update", "127.0.0.1:0", "/nonexistent/provider"],
+            &["hold-key", "capslock"],
         ] {
             let mut called = vec!["atomos-testd"];
             called.extend(words);
