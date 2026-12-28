@@ -1876,6 +1876,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-drawing-tablets"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-methods",
+ "atomos-archive-read",
+ "atomos-cryptography",
+ "atomos-desktop-entry",
+ "atomos-error",
+ "atomos-output",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-drive-model"
 version = "0.1.0"
 dependencies = [
