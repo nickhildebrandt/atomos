@@ -21,6 +21,7 @@ use atomos_image_viewer_model::pipeline::{Renderer, Source};
 use atomos_metadata::Orientation;
 use atomos_metadata::allowed::Record;
 use atomos_statistics::Sample;
+use atomos_testkit::budget::held::thread_time;
 
 use common::photo::{PUPILS, photo};
 
@@ -53,22 +54,6 @@ fn median_of(times: &[Duration]) -> Duration {
         .expect("a time or more")
         .median_rounded();
     Duration::from_nanos(u64::try_from(median).expect("a time no less than nought"))
-}
-
-/// The processor time the calling thread has run, from the scheduler's
-/// count (`/proc/thread-self/schedstat`, its first field, in
-/// nanoseconds). The count of a running thread is brought up to date at
-/// each tick and each switch only, so a reading is a tick behind at most:
-/// a drag's frames are timed in batches long enough to make that small.
-fn thread_time() -> Duration {
-    let text =
-        std::fs::read_to_string("/proc/thread-self/schedstat").expect("the scheduler's count");
-    let nanoseconds = text
-        .split_whitespace()
-        .next()
-        .and_then(|field| field.parse().ok())
-        .expect("a count of nanoseconds");
-    Duration::from_nanos(nanoseconds)
 }
 
 /// `region` of `edit` at `scale` rendered in stripes on `threads`

@@ -17,8 +17,8 @@ use super::{
     Account, Accounting, Answer, Answerer, Bound, Counts, Error, Kept, NO_STATE, Overrun, Run,
     SAMPLING_PERIOD, STATE_HOME, Taken, Typing, ceiling, cleared, command, counts_of, descriptor,
     ended, ended_with_its_group, ended_within, finished, from_words, interrupted, named_for,
-    nonblocking, orphanless, pinned, pinned_orphanless, put, reaped, reaped_by, runnable,
-    stat_field, stopped, taken, test_output, test_started, waited_for_a_processor,
+    nonblocking, orphanless, pinned, pinned_orphanless, put, reaped, reaped_by, runnable, stopped,
+    taken, test_output, test_started,
 };
 use crate::bus;
 use crate::timeout::Timeout;
@@ -630,34 +630,6 @@ fn the_clock_s_ceiling_is_ten_times_a_bound_and_ten_minutes_past_it_at_most() {
 }
 
 #[test]
-fn the_wait_for_a_processor_is_the_second_field_of_schedstat() {
-    assert_eq!(
-        waited_for_a_processor("1250000000 6080000000 812\n"),
-        Some(Duration::from_millis(6080))
-    );
-    // A kernel that keeps no account says nought; one that says nothing
-    // readable counts no wait.
-    assert_eq!(waited_for_a_processor("0 0 0\n"), Some(Duration::ZERO));
-    for unreadable in [
-        "",
-        "1250000000",
-        "1250000000 6080000000",
-        "1250000000 many 812",
-    ] {
-        assert_eq!(waited_for_a_processor(unreadable), None, "{unreadable:?}");
-    }
-    // All three: its time on a processor, its waits, its turns.
-    assert_eq!(
-        Counts::said("1250000000 6080000000 812\n"),
-        Some(Counts {
-            ran: Duration::from_millis(1250),
-            waited: Duration::from_millis(6080),
-            turns: 812,
-        })
-    );
-}
-
-#[test]
 fn every_thread_of_a_process_is_read_by_its_id_and_none_of_one_not_there() {
     let read = counts_of(std::process::id());
     let thread = atomos_syscall::thread::gettid().expect("this thread's ID");
@@ -978,10 +950,6 @@ fn what_else_a_program_waited_for_is_read_from_its_stat_and_status() {
     fields[12 - 3] = "77".to_owned();
     fields[42 - 3] = "250".to_owned();
     let stat = format!("4711 (a (b) c) {}\n", fields.join(" "));
-    assert_eq!(stat_field(&stat, 5), Some(5));
-    assert_eq!(stat_field(&stat, 2), None, "the name is no number");
-    assert_eq!(stat_field(&stat, 99), None);
-    assert_eq!(stat_field("no name", 5), None);
     let status = "Name:\tatomos\nVmSwap:\t  123456 kB\nThreads:\t4\n";
     assert_eq!(
         Accounting::said(&stat, status),

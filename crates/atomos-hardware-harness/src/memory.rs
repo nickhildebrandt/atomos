@@ -91,14 +91,8 @@ pub mod pressure {
     ///
     /// [`Error::Malformed`] where it has no such line or total.
     pub fn read(text: &str) -> Result<u64, Error> {
-        text.lines()
-            .find_map(|line| line.strip_prefix("some "))
-            .and_then(|line| {
-                line.split_whitespace()
-                    .find_map(|field| field.strip_prefix("total="))?
-                    .parse()
-                    .ok()
-            })
+        atomos_syscall_process::accounting::Pressure::said(text)
+            .and_then(|pressure| u64::try_from(pressure.some.total.as_micros()).ok())
             .ok_or(Error::Malformed {
                 file: FILE,
                 line: "some",
