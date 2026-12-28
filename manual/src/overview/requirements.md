@@ -100,6 +100,11 @@ The first build that installs packages needs what the sandbox runs in:
   `useradd` gives every account it makes such a range. An account made
   before can be given one with
   `usermod --add-subuids 100000-165535 --add-subgids 100000-165535 <user>`.
+  An account from a directory gets its range through the source
+  `/etc/nsswitch.conf` names for `subid:`, such as FreeIPA's through SSSD,
+  `subid: sss`, or by a line in `/etc/subuid` past the directory's highest
+  `uidNumber`, as [Give accounts their subordinate
+  ids](../guides/building/give-accounts-subordinate-ids.md) shows.
 
 A build machine that lacks any of these is told so by name.
 
@@ -214,7 +219,7 @@ explains. What can stand in the way, with the setting that does it:
 | --- | --- | --- |
 | `kernel.unprivileged_userns_clone = 0`, `user.max_user_namespaces = 0` | Hardened kernels, and some distributions' defaults | The setting, which is a `sysctl` |
 | AppArmor's restriction | Ubuntu from 23.10, and so every long-term release from 24.04 | The profiles the preceding section names |
-| No `newuidmap`, or no range in `/etc/subuid` | Minimal installations, and accounts made before the distribution gave ranges | The package to install, or the `usermod` command the preceding section names; for a package step only |
+| No `newuidmap`, or no range from the `subid:` source | Minimal installations, accounts made before the distribution gave ranges, and accounts from a directory | The package to install, or the two ways to a range the preceding section names; for a package step only |
 | `no_new_privs` | Agents' sessions, and containers run with `no-new-privileges` | The setting, and that cached steps still build |
 | Linux older than 6.6 | Debian 12, Ubuntu 22.04, RHEL 9 | The release, and the version the sandbox needs |
 | Memory and swap together less than the largest room a step may write | Small machines, and machines without swap | The room, why it is that large, and the memory and swap there are |
@@ -234,4 +239,4 @@ refuse it are named, the likeliest first:
 
 `newuidmap`'s verdict on the range is the one that counts: where it refuses
 the range, because `/etc/subuid` names another user's range or none, what
-the files list is said beside it.
+atomos read of the source, the files or SSSD, is said beside it.

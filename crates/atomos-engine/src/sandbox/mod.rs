@@ -1659,10 +1659,11 @@ fn map_the_ids(
 
     // §15's fourth exception: these two, at the path the distribution
     // installs them, while the sandbox is set up, and nothing else. Each holds
-    // the range to /etc/subuid or /etc/subgid itself, and leaves the
-    // namespace able to set its groups, since what it maps is a range given
-    // to this user.
-    let ranges = subordinate::ready().map_err(Error::Unready)?;
+    // the range to its source -- /etc/subuid or /etc/subgid, or a directory
+    // through nsswitch's `subid:` -- itself, and leaves the namespace able to
+    // set its groups, since what it maps is a range given to this user.
+    subordinate::ready().map_err(Error::Unready)?;
+    let ranges = subordinate::ranges();
     let pid = child.id().to_string();
     for (program, range) in [
         (subordinate::NEWUIDMAP, ranges.uid()),
@@ -1695,9 +1696,7 @@ fn map_the_ids(
                      this user, and none another user's range covers{}",
                     mapped.status,
                     String::from_utf8_lossy(&mapped.stderr).trim(),
-                    range
-                        .unlisted()
-                        .map_or_else(String::new, |unlisted| format!(". {unlisted}"))
+                    range.said()
                 ),
             });
         }

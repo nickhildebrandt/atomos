@@ -33,6 +33,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_accounts::subid;
 use atomos_debian::status;
 use atomos_output::Output;
 
@@ -461,6 +462,12 @@ pub struct Host {
     pub user: String,
     /// `/etc/subuid` and `/etc/subgid`.
     pub subordinate: (String, String),
+    /// `/etc/nsswitch.conf`, whose `subid:` line names where the ranges
+    /// are given.
+    pub nsswitch: String,
+    /// `/etc/passwd`, which gives the person's user id and every other name
+    /// of it.
+    pub passwd: String,
     /// How each program of [`STATICALLY_LINKED`] is linked.
     pub linked: BTreeMap<PathBuf, Linked>,
     /// Whether the machine is a gate host: its group of slots there.
@@ -515,7 +522,9 @@ impl Host {
             user: variable("USER")
                 .or_else(|| variable("LOGNAME"))
                 .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
-            subordinate: (text("/etc/subuid"), text("/etc/subgid")),
+            subordinate: (text(subid::SUBUID), text(subid::SUBGID)),
+            nsswitch: text(subid::NSSWITCH),
+            passwd: text("/etc/passwd"),
             linked: STATICALLY_LINKED
                 .iter()
                 .map(|(_, program)| (PathBuf::from(program), linking(&read(program))))
@@ -681,19 +690,7 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
                 )
             })
         }
-        Kind::Setting if tool.name == "subordinate-ids" => {
-            let mine = |table: &str| {
-                table
-                    .lines()
-                    .any(|line| line.split(':').next() == Some(host.user.as_str()))
-            };
-            (!(mine(&host.subordinate.0) && mine(&host.subordinate.1))).then(|| {
-                format!(
-                    "no range of subordinate IDs for {:?} in /etc/subuid and /etc/subgid",
-                    host.user
-                )
-            })
-        }
+        Kind::Setting if tool.name == "subordinate-ids" => subordinate_ids(host),
         // On a gate host, PipeWire's session units masked where they are
         // installed, and served by no manager the run sees: the run's own.
         Kind::Setting if tool.name == "pipewire-session" => {
@@ -1105,6 +1102,50 @@ pub fn page(tools: &[Tool]) -> String {
     page
 }
 
+/// How many ids the build sandbox maps besides the person's own: 1 to
+/// 65,535, `atomos_engine::sandbox::subordinate::MAPPED`.
+const MAPPED: u64 = 65_535;
+
+/// What the build sandbox lacks of the person's subordinate ids, read as
+/// `newuidmap` and `newgidmap` read them (`atomos_accounts::subid`, the one
+/// reader of subuid(5) and subgid(5)): a range of [`MAPPED`] ids of each
+/// kind, by the person's name or user id, in any base, run on across
+/// lines. Where `/etc/nsswitch.conf` names a library for `subid:` -- SSSD's
+/// for a directory's ranges -- the programs ask it and not the files, and
+/// what it grants is theirs to say when a build asks: nothing is lacking
+/// here.
+fn subordinate_ids(host: &Host) -> Option<String> {
+    let source = subid::source(&host.nsswitch);
+    if let subid::Source::Module(_) = source {
+        return None;
+    }
+    let accounts: Vec<_> = atomos_accounts::passwd::entries(&host.passwd).collect();
+    let uid_of = |name: &str| {
+        accounts
+            .iter()
+            .find(|entry| entry.name == name)
+            .map(|entry| entry.uid)
+    };
+    let owner = subid::Owner {
+        name: Some(host.user.as_str()),
+        uid: uid_of(&host.user).unwrap_or(u32::MAX),
+    };
+    let granted = |text: &str| {
+        let ranges = subid::Ranges::read(text);
+        ranges
+            .owned(owner, &uid_of)
+            .any(|range| ranges.grants(owner, &uid_of, range.first, MAPPED))
+    };
+    (!(granted(&host.subordinate.0) && granted(&host.subordinate.1))).then(|| {
+        format!(
+            "no range of {MAPPED} subordinate IDs for {:?} in {} and {}, read from {source}",
+            host.user,
+            subid::SUBUID,
+            subid::SUBGID
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -1114,7 +1155,7 @@ mod tests {
 
     use super::{
         Error, Host, Kind, Left, Linked, Malformed, Tool, installed, lacking, linking, missing,
-        named, page, read, read_file, said_missing, setup,
+        named, page, read, read_file, said_missing, setup, subordinate_ids,
     };
     use crate::model::Stage;
 
@@ -1232,7 +1273,10 @@ mod tests {
                 .collect(),
             path: vec![root.join("bin")],
             user: "nick".to_owned(),
-            subordinate: ("nick:1:2\n".to_owned(), "nick:1:2\n".to_owned()),
+            subordinate: (
+                "nick:100000:65536\n".to_owned(),
+                "nick:100000:65536\n".to_owned(),
+            ),
             ..Host::default()
         };
         (directory, look)
@@ -1674,11 +1718,61 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-379. Technique: partition. Oracle: specification.
+    ///
+    /// The build sandbox's range is looked for as `newuidmap` grants it
+    /// (roadmap M15.115). Partitioned over how a line names the person
+    /// and gives the range -- by name, by user id, in hexadecimal, run on
+    /// across lines, too few ids, another's -- and over the `subid:`
+    /// source. Against shadow 4.17.5's `find_range`, `have_range` and
+    /// `nss_init`, as `atomos_accounts::subid` reads them.
+    #[test]
+    fn the_sandbox_s_range_is_looked_for_as_newuidmap_grants_it() {
+        let host = |subuid: &str, subgid: &str, nsswitch: &str| Host {
+            user: "nick".to_owned(),
+            subordinate: (subuid.to_owned(), subgid.to_owned()),
+            nsswitch: nsswitch.to_owned(),
+            passwd: "root:x:0:0::/:/bin/sh\nnick:x:1000:1000::/home/nick:/bin/sh\n".to_owned(),
+            ..Host::default()
+        };
+        for (subuid, subgid) in [
+            ("nick:100000:65536\n", "nick:100000:65536\n"),
+            ("1000:100000:65536\n", "nick:0x186a0:0x10000\n"),
+            (
+                "nick:100000:1000\nnick:101000:64535\n",
+                "nick:100000:65535\n",
+            ),
+        ] {
+            assert_eq!(
+                subordinate_ids(&host(subuid, subgid, "")),
+                None,
+                "{subuid}{subgid}"
+            );
+        }
+        for (subuid, subgid) in [
+            ("nick:1:2\n", "nick:1:2\n"),
+            ("nick:100000:65536\n", "other:100000:65536\n"),
+            ("", "nick:100000:65536\n"),
+        ] {
+            let lacking =
+                subordinate_ids(&host(subuid, subgid, "subid: files\n")).expect("lacking");
+            assert!(
+                lacking.starts_with("no range of 65535 subordinate IDs for \"nick\""),
+                "{lacking}"
+            );
+            assert!(lacking.contains("`subid: files`"), "{lacking}");
+        }
+        // A library the programs ask instead of the files: theirs to say.
+        assert_eq!(subordinate_ids(&host("", "", "subid:\tsss\n")), None);
+    }
+
     #[test]
     fn the_host_is_read_from_its_files_and_its_environment() {
         let files = |path: &str| match path {
             "/var/lib/dpkg/status" => b"Package: git\nStatus: install ok installed\n".to_vec(),
             "/etc/subuid" => b"ada:1:2\n".to_vec(),
+            "/etc/nsswitch.conf" => b"subid: sss\n".to_vec(),
+            "/etc/passwd" => b"ada:x:1:1::/:/bin/sh\n".to_vec(),
             "/proc/sys/kernel/perf_event_paranoid" => b"2\n".to_vec(),
             "/proc/sys/vm/dirty_bytes" => b"4294967296\n".to_vec(),
             "/proc/sys/vm/dirty_background_bytes" => b"1073741824\n".to_vec(),
@@ -1711,6 +1805,8 @@ mod tests {
         assert_eq!(host.user, "ada", "the login's name where USER is not set");
         assert_eq!(host.subordinate, ("ada:1:2\n".to_owned(), String::new()));
         assert_eq!(host.writeback, ["4294967296", "1073741824"]);
+        assert_eq!(host.nsswitch, "subid: sss\n");
+        assert_eq!(host.passwd, "ada:x:1:1::/:/bin/sh\n");
         assert_eq!(
             host.linked.get(std::path::Path::new("/usr/bin/busybox")),
             Some(&Linked::Statically)
