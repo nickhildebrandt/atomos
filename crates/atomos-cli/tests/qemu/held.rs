@@ -34,6 +34,12 @@ const SWAP_CLAIM: &str = "memory:zram/swap";
 const SWAP: &str = "dev-zram0.swap";
 const SWAP_HELD: &str = "/run/systemd/system/dev-zram0.swap.d/atomos-held.conf";
 
+/// The generator's setup of the device, which the swap requires, held with
+/// it: started by a start that pulled the held swap in, it made the device
+/// anew and stayed active over the mend's reset (2026-12-28).
+const SETUP: &str = "systemd-zram-setup@zram0.service";
+const SETUP_HELD: &str = "/run/systemd/system/systemd-zram-setup@zram0.service.d/atomos-held.conf";
+
 /// The `MESSAGE_ID` of a unit's start (`SD_MESSAGE_UNIT_STARTING`), which
 /// the daemon reads the starts beside a held unit by.
 const STARTING: &str = "7d4958e842da4a758f6c1cdc7b36dcc5";
@@ -212,6 +218,18 @@ fn the_swap_is_held_as_a_unit_of_atomos_s_is(
         !held.lines().any(|line| line == "/dev/zram0"),
         "the kernel swaps to the device:\n{held}"
     );
+    // Its setup held too: the start that pulled the swap in did not make
+    // the device anew.
+    let setup = as_root(&format!(
+        "systemctl show --property=ActiveState --property=DropInPaths {SETUP}"
+    ));
+    assert!(
+        setup.lines().any(|line| line == "ActiveState=inactive")
+            && setup.lines().any(|line| line
+                .strip_prefix("DropInPaths=")
+                .is_some_and(|paths| paths.split_whitespace().any(|path| path == SETUP_HELD))),
+        "{setup}"
+    );
     let asked = machine.asked_once(SWAP_CLAIM, patience);
     assert!(
         asked.starts_with(&format!("TESTD failed {SWAP_CLAIM} [")),
@@ -225,7 +243,8 @@ fn the_swap_is_held_as_a_unit_of_atomos_s_is(
         "it did not hold once mended:\n{asked}"
     );
     let released = as_root(&format!(
-        "systemctl show --property=ActiveState {SWAP}; test ! -e {SWAP_HELD} && echo gone"
+        "systemctl show --property=ActiveState {SWAP}; test ! -e {SWAP_HELD} && \
+         test ! -e {SETUP_HELD} && echo gone"
     ));
     assert_eq!(
         released.lines().collect::<Vec<_>>(),
