@@ -5,7 +5,7 @@
 //! is given and hosts none). Never one an agent finds for itself: an agent
 //! is handed its proxies ([`crate::Client::through`], [`Proxies`]) by whoever
 //! read them from where the operator says them -- `atomos` on the build
-//! machine, from the environment's `http_proxy`, `https_proxy` and
+//! host, from the environment's `http_proxy`, `https_proxy` and
 //! `no_proxy`, as apt, curl and cargo take them. `ALL_PROXY` is not read:
 //! apt does not read it either, and it names a SOCKS proxy as often as not,
 //! which atomos does not speak.

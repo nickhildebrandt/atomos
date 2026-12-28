@@ -35,9 +35,9 @@ pub enum Error {
     )]
     Unnamed,
 
-    /// A class's device's settings that name it.
+    /// A class's machine's settings that name it.
     #[error(
-        "hostname is {name:?}, and this machine is a device of a class, which its image names at \
+        "hostname is {name:?}, and this machine is one of a class, which its image names at \
          boot by the class's name and its machine ID (Q-273): a name written here would be one \
          device's in the image every device boots. Leave `hostname` out"
     )]
@@ -203,7 +203,7 @@ pub(crate) fn everything(settings: &Settings) -> Result<(), Error> {
 }
 
 /// A name where the machine is named by its settings, and none where its
-/// image names it: a class's device (Q-273).
+/// image names it: a class's machine (Q-273).
 pub(crate) fn named(settings: &Settings, naming: Naming) -> Result<(), Error> {
     match (naming, &settings.hostname) {
         (Naming::Itself, None) => Err(Error::Unnamed),

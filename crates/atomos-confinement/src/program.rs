@@ -31,7 +31,7 @@
 //!    file of ABI 3 and grants reading, listing and running beneath the
 //!    root, and making, writing and removing beneath the places the action
 //!    may write; a device it makes nowhere. ABI 3 is Linux 6.2's, below
-//!    the build machine's floor (Linux 6.6, Q-308): what the later ABIs
+//!    the build host's floor (Linux 6.6, Q-308): what the later ABIs
 //!    add -- a device's `ioctl`, abstract sockets and signals scoped -- the
 //!    sandbox's own namespaces already hold for a program action, which
 //!    has no device to reach, a network and processes of its own.

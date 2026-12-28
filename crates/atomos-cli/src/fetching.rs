@@ -3,10 +3,10 @@
 //! The invocation's one fetch scheduler: every build an invocation runs
 //! fetches through a fetcher of its, so that two builds asking for one file
 //! fetch it once and the connections per host are counted across them, and
-//! the proxy the build machine's environment names is the one it goes
+//! the proxy the build host's environment names is the one it goes
 //! through.
 //!
-//! atomos hosts no proxy and needs none; where the network a build machine
+//! atomos hosts no proxy and needs none; where the network a build host
 //! stands in reaches the internet only through one, the standard variables
 //! name it, as they do for curl and apt: `http_proxy` for `http://`
 //! addresses, `https_proxy` (or `HTTPS_PROXY`) for `https://` ones, and
@@ -18,7 +18,7 @@
 //! was fetched and through which proxy, without the credentials it may
 //! carry.
 //!
-//! Where it reaches Debian's archives is the build machine's fact as well
+//! Where it reaches Debian's archives is the build host's fact as well
 //! ([decision 0357]): `ATOMOS_MIRROR` names a mirror of an archive, which
 //! is then asked alone -- `debian=http://mirror.example/debian` -- and the
 //! release's archive is otherwise raced between Debian's network and the
@@ -52,7 +52,7 @@ pub(crate) fn shared() -> Result<Fetcher, Error> {
     Ok(SHARED.get_or_init(|| Scheduler::new(settings)).fetcher())
 }
 
-/// Where this build machine reaches Debian's archives, as its environment
+/// Where this build host reaches Debian's archives, as its environment
 /// says: [`atomos_engine::mirror::race::VARIABLE`]'s mirrors, and the
 /// country of its time zone.
 ///
@@ -72,7 +72,7 @@ fn localtime() -> Option<String> {
         .map(|link| link.to_string_lossy().into_owned())
 }
 
-/// Where a build machine reaches Debian's archives, as the variables
+/// Where a build host reaches Debian's archives, as the variables
 /// `variable` reads say -- the mirrors it names, and the zone `TZ` names --
 /// and, where `TZ` names none, as `linked` says: the zone the C library
 /// would take, `/etc/localtime`'s.
@@ -422,7 +422,7 @@ mod tests {
         );
     }
 
-    // Requirement Q-635 Q2: the mirror is the build machine's -- its
+    // Requirement Q-635 Q2: the mirror is the build host's -- its
     // environment's word, else the race among its zone's candidates.
     // Technique: partition over (variable set, TZ set, link only, nothing);
     // oracle: decision 0357.

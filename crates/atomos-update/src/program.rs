@@ -450,6 +450,20 @@ fn said_hardware(version: &str, hardware: &written::Hardware) {
     }
 }
 
+/// What is said where Secure Boot is `state` -- off, or in setup mode:
+/// what it leaves open, why the updates are written all the same, and where
+/// a person turns it on, in the terminology's word.
+fn unenforced(state: impl std::fmt::Display) -> String {
+    format!(
+        "Secure Boot is {state} in this machine's firmware: nothing it starts is held to the \
+         project's signature, and a boot entry may hand the kernel a command line of its own, \
+         which atomos-init refuses only while the image is the project's own. Its updates are \
+         written all the same, as refusing them would leave it unpatched -- turn Secure Boot on \
+         in the {}",
+        atomos_terms::FIRMWARE_SETTINGS
+    )
+}
+
 /// `hardware`: the hardware the machine has, read where it can be seen --
 /// the processor's answer to CPUID, the kernel's files -- recorded for the
 /// writer, which holds each version to it (decision 0099), and held to the
@@ -494,17 +508,7 @@ fn hardware(machine: &Machine) -> u8 {
         atomos_hardware::sysfs::SecureBoot::Off | atomos_hardware::sysfs::SecureBoot::SetupMode
     ) {
         held = false;
-        say(
-            Priority::Critical,
-            format_args!(
-                "Secure Boot is {} in this machine's firmware: nothing it starts is held to the \
-                 project's signature, and a boot entry may hand the kernel a command line of its \
-                 own, which atomos-init refuses only while the image is the project's own. Its \
-                 updates are written all the same, as refusing them \
-                 would leave it unpatched -- turn Secure Boot on in the firmware's setup",
-                read.secure_boot
-            ),
-        );
+        say(Priority::Critical, unenforced(read.secure_boot));
     }
     // The floor the configuration alone holds the machine to, which the
     // image carries (decision 0099, amended 2026-12-26; Q-513): a machine
@@ -1848,10 +1852,32 @@ mod tests {
 
     use super::{
         MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, outstanding_judged,
-        passed_said, restart_by_word, said_held, started_by, unconnected,
+        passed_said, restart_by_word, said_held, started_by, unconnected, unenforced,
     };
     use crate::braked::{Blocked, Kept, Passed};
     use crate::machine::Restart;
+
+    #[test]
+    fn secure_boot_off_sends_a_person_to_the_firmware_settings_in_the_terminologys_word() {
+        // Technique: example, both states that are said. Oracle: the term
+        // of atomos-terms (CONTRIBUTING §8a) where a person turns it on.
+        for state in [
+            atomos_hardware::sysfs::SecureBoot::Off,
+            atomos_hardware::sysfs::SecureBoot::SetupMode,
+        ] {
+            let said = unenforced(state);
+            assert!(said.starts_with(&format!(
+                "Secure Boot is {state} in this machine's firmware: "
+            )));
+            assert!(
+                said.ends_with(&format!(
+                    "-- turn Secure Boot on in the {}",
+                    atomos_terms::FIRMWARE_SETTINGS
+                )),
+                "{said}"
+            );
+        }
+    }
 
     #[test]
     fn the_administrator_s_word_on_the_quorum_risks_it_only_where_it_says_so() {

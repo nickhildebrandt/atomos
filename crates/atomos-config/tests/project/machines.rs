@@ -21,7 +21,7 @@ fn what_the_internet_is_to_a_network_is_the_project_s() {
         Some(Internet::Exposed)
     );
     // A machine handed an address out of the network's range has it as its
-    // own, which an inward service is accepted from; one at a fixed address
+    // own, which an inward service is accepted from; one at a static address
     // says it with that address.
     let desk = of_the_office("desk", "networks:\n  - network: lan\n    role: consumer\n")
         .expect("a desk assembles");
@@ -228,7 +228,7 @@ fn a_class_takes_its_address_from_dhcp_and_provides_nothing() {
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.9\n",
     ));
     assert!(
-        fixed.problem.contains("fixed address on a class"),
+        fixed.problem.contains("static address on a class"),
         "{}",
         fixed.problem
     );
@@ -652,7 +652,7 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_nam
     // block names its resolvers asks them through a resolver of its own --
     // and asks the project's names of the machine that runs the network it
     // is on, which alone knows them: the instance's domain and the network's
-    // reverse zone. Partitioned by how the server is on `lan` (a fixed
+    // reverse zone. Partitioned by how the server is on `lan` (a static
     // address, a lease), and by what asks: a router that runs a network of
     // its own and joins another's asks so too, though it has no way out
     // (Q-268); the router that runs `lan` asks itself. Oracle: the zones

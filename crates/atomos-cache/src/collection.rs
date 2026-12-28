@@ -13,7 +13,7 @@
 //!
 //! Both optional ([`Policy`]):
 //!
-//! - **The build machine's**, its operator's, bounds the whole cache: past
+//! - **The build host's**, its operator's, bounds the whole cache: past
 //!   it what nothing reaches goes first, then what has gone longest unused
 //!   of what is reached, whoever's it is.
 //! - **A project's** bounds what that project's roots alone reach, and is met
@@ -172,7 +172,7 @@ pub struct Bound {
 pub struct Policy {
     /// What it keeps.
     pub keeping: Keeping,
-    /// How much the whole cache may hold: the build machine's cap.
+    /// How much the whole cache may hold: the build host's cap.
     pub cap: Option<u64>,
     /// How much one project's roots may alone reach: its own cap.
     pub project: Option<Bound>,
@@ -182,7 +182,7 @@ pub struct Policy {
 
 impl Policy {
     /// What a build collects by: what is reached and the grace, under the
-    /// build machine's `cap` where there is one.
+    /// build host's `cap` where there is one.
     #[must_use]
     pub fn reached(cap: Option<u64>) -> Self {
         Self {
@@ -248,7 +248,7 @@ pub struct Collected {
     /// Taken, besides, to bring what the project's roots alone reach under
     /// its cap.
     pub over_project: Amount,
-    /// Taken, besides, to bring the whole cache under the build machine's
+    /// Taken, besides, to bring the whole cache under the build host's
     /// cap.
     pub over_cap: Amount,
     /// What is left of what a cap bounds: every place but the retained.
@@ -262,7 +262,7 @@ pub struct Collected {
     /// Roots taken away: their anchor gone or changed, or their file not
     /// one atomos wrote.
     pub roots: u64,
-    /// The build machine's cap it was held to, where there was one.
+    /// The build host's cap it was held to, where there was one.
     pub cap: Option<u64>,
     /// The project's cap it was held to, where there was one.
     pub project_cap: Option<u64>,

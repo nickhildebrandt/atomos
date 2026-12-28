@@ -387,7 +387,7 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
         assert!(!joining.contains(id), "{id}: {joining:?}");
     }
 
-    // A fixed address on a network nobody runs, which is no way out, and no
+    // A static address on a network nobody runs, which is no way out, and no
     // `dns` block: told nothing, it asks nobody, and that alone is claimed;
     // given resolvers of its own, it asks them through its own resolver
     // (`Config::resolution`), as a machine that runs a network does.

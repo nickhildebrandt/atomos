@@ -53,7 +53,7 @@ processor's, or the microcode's that runs now.
   [`proprietary-left-out`](proprietary-left-out.md)'s: one root cause, one
   finding ([decision 0154](../decisions/0154-one-taxonomy-of-findings.md)).
   Where the project takes the microcode and the image runs -- the
-  installed machine, or the project's installer medium, which starts the
+  installed machine, or the project's installation medium, which starts the
   image's own UKI -- the image's early microcode is loaded and the flaw is
   still open: it is raised like any other, with what mends it. Where
   another system runs, it is said as not judged, naming the command that

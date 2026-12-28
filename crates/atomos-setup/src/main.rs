@@ -4,7 +4,7 @@
 //! its service runs once `atomos-setup.target` is reached (decision 0260).
 //! It installs the image the machine started from onto the disks the
 //! settings on its ESP name, asking nobody -- an installed disk's, or, on
-//! the project's installer medium, the settings of the machine whose entry
+//! the project's installation medium, the settings of the machine whose entry
 //! started it ([`started::Origin`]): the UKI and the system as
 //! `atomos-init` found them ([`started`]), what the image declares
 //! (`atomos_installer::declared`), and the installer's one installation
@@ -451,11 +451,11 @@ mod tests {
         // Requirement: M8.29, Setup installs the image it started -- its UKI
         // beside the settings and the machine's ID on the disk's ESP -- onto
         // the disks the settings on its ESP name, by the installer's one
-        // installation. Technique: example, end to end, of a class's device
+        // installation. Technique: example, end to end, of a class's machine
         // laid out under a root of the test's, its one disk a file. Oracle:
         // the disk read back by the image crate's reader.
         let directory = tempfile::tempdir().expect("a directory");
-        // No hostname: a class's device, the machine the image declares.
+        // No hostname: a class's machine, the machine the image declares.
         let settings = "pools:\n  - pool: data\n    disks: [S1]\n";
         let (laid, named) = started(
             directory.path(),

@@ -25,7 +25,7 @@
 //! from snapshot.debian.org as they were, and holds them to the recorded state.
 //!
 //! Every release file is named by its path below the root of Debian's
-//! archives, and asked of the places the build machine's mirrors give it
+//! archives, and asked of the places the build host's mirrors give it
 //! ([`crate::mirror`]): an answer is taken only signed by the keys the
 //! module carries, of the suite its path names, inside its own dates, and
 //! no older than the newest this machine verified of it or the lock list
@@ -172,7 +172,7 @@ pub enum Error {
         /// When it stopped being good.
         until: SystemTime,
     },
-    /// A release file older than one of its path this build machine
+    /// A release file older than one of its path this build host
     /// verified before, or the lock list names: a mirror that froze or
     /// withholds what Debian published since, or a rollback.
     #[error(
@@ -449,7 +449,7 @@ pub struct ReleaseFile {
     pub date: u64,
     /// Each index the module reads of it, as it names it.
     pub indexes: Vec<Named>,
-    /// Where it was taken from, where that was not the build machine's
+    /// Where it was taken from, where that was not the build host's
     /// mirror of its archive: the import of snapshot.debian.org a build
     /// from a record took it from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -542,7 +542,7 @@ impl Moments {
 }
 
 /// The date below which a release file of a path is refused, and what
-/// holds it there: the newest this build machine verified of it, and the
+/// holds it there: the newest this build host verified of it, and the
 /// lock list's, whichever is newer. None for a fixed state, which is held
 /// to the state it names instead.
 #[derive(Debug, Clone, Default)]
@@ -679,7 +679,7 @@ pub fn ask(
             remembered
                 .as_ref()
                 .map_or(&[][..], |remembered| &remembered.releases),
-            "this build machine verified before",
+            "this build host verified before",
         )
         .raised(held_to, "the lock list names");
     let get = |path: &str, taken: &dyn Fn(&[u8]) -> Result<(), String>| {
@@ -888,7 +888,7 @@ pub fn raced(
         remembered
             .as_ref()
             .map_or(&[][..], |remembered| &remembered.releases),
-        "this build machine verified before",
+        "this build host verified before",
     );
     let held = Held {
         now,

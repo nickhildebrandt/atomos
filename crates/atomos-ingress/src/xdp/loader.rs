@@ -29,7 +29,7 @@
 //! said with the refusal.
 //!
 //! Every call to the kernel here acts on the kernel of the machine it runs
-//! on, and the build machine's kernel loads no program for an unprivileged
+//! on, and the build host's kernel loads no program for an unprivileged
 //! user; so no test outside a machine reaches those, and the file is on
 //! `ci/coverage-machines.tsv`, measured in the gateway's machine of an
 //! acceptance test (M0.101). What it decides before the kernel is asked --

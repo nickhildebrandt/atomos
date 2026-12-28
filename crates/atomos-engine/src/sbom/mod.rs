@@ -514,7 +514,7 @@ fn installed(reference: &str, package: &crate::manifest::Package, release: &str)
         None => (Some(Supplier { name: "Debian" }), "debian"),
     };
     // Where Debian publishes it: its path on Debian's own network, the same
-    // whichever mirror the build machine fetched it from.
+    // whichever mirror the build host fetched it from.
     let distribution = package.path.iter().map(|path| ExternalReference {
         kind: "distribution",
         url: crate::mirror::address(path),

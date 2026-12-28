@@ -3,7 +3,7 @@
 """Regenerate package-accounts.tab: the accounts Debian's packages create.
 
 Q-090: the check step knows which accounts an image will have without asking
-the build machine. base-passwd's are copied whole beside this file; these are
+the build host. base-passwd's are copied whole beside this file; these are
 the others -- the ones a package's maintainer script or sysusers.d file
 creates when it is installed. Run it when the release changes:
 

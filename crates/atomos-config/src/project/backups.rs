@@ -6,9 +6,9 @@
 //!
 //! A pool that `holds: [backups]` makes its machine its site's hub. Every
 //! other single machine of that site with a pool is backed up there: the hub
-//! pulls it, at its fixed address on a network both are on, and the machine
+//! pulls it, at its static address on a network both are on, and the machine
 //! fetches its own backups back from the hub's address there. A class is not
-//! pulled -- its devices have no fixed address a hub could reach them at --
+//! pulled -- its devices have no static address a hub could reach them at --
 //! and a hub's own data never goes to itself. One hub per site, until a hub
 //! has members (roadmap M10.10).
 //!
@@ -92,14 +92,14 @@ pub(super) fn derived(
                     "machines.site",
                     (
                         "a machine its site's backup hub reaches on no network",
-                        "a network both are on, each with a fixed address",
+                        "a network both are on, each with a static address",
                     ),
                     format!(
                         "{:?} and its hub {:?} share no network on which both have one",
                         entry.name.value, hub.name.value
                     ),
                     "the hub pulls the machine at its address: put both on one network of the \
-                     project, each with a fixed address there",
+                     project, each with a static address there",
                 ));
             };
             // Every pool encrypted, so a vault, whose key it is
@@ -191,7 +191,7 @@ fn hubs(
                     "`holds` on a pool of a single machine",
                     format!("{:?}, a class", entry.name.value),
                     "a hub pulls its site's machines and is reached for their restores at its \
-                     fixed address, which a class's devices do not have: let a single machine \
+                     static address, which a class's machines do not have: let a single machine \
                      hold the backups",
                 ));
             }
@@ -247,7 +247,7 @@ fn encrypted(path: &str, config: &Config, hub: &str) -> Result<(), Error> {
 }
 
 /// The network on which `source` and `hub` reach each other, and the two
-/// addresses there: each one's fixed address, without its prefix length, on
+/// addresses there: each one's static address, without its prefix length, on
 /// the first network of `source`'s that both are on with one.
 fn shared(source: &Config, hub: &Config) -> Option<(String, String, String)> {
     source.networks.iter().find_map(|network| {

@@ -112,7 +112,7 @@ pub(super) fn attributes_kept(root: &Path) -> Result<(), Error> {
 
 /// The sandbox's own tmpfs keeps `user.` attributes: what an upper layer on
 /// a tmpfs needs, which tmpfs does from Linux 6.6 on -- Q-308's floor for a
-/// build machine, said as the capability it is, not as a version (Q-318).
+/// build host, said as the capability it is, not as a version (Q-318).
 /// Set on its `/dev`, which is in no image, and taken away.
 pub(super) fn memory_keeps_attributes(dev: &Path) -> Result<(), Error> {
     let what = "the sandbox's own tmpfs keeps no `user.` attributes, which a build's upper layer \

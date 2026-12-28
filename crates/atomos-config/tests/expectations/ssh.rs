@@ -450,7 +450,7 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
         "{breaks}"
     );
     assert!(mends.contains("nft -f"), "{mends}");
-    // A fixed address says its subnet with its prefix length.
+    // A static address says its subnet with its prefix length.
     let fixed = claims_on(
         outbound,
         &source(

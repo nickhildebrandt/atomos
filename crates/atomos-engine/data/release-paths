@@ -6,7 +6,7 @@
 # for every build of the release programs, read from here by both:
 #
 # - `cargo xtask release programs` (atomos-ci's release::programs), the one
-#   build of the release programs on the build machine -- the effect stage's,
+#   build of the release programs on the build host -- the effect stage's,
 #   the release step's, the README's -- which remaps the checkout and
 #   cargo's and rustup's homes to these paths (--remap-path-prefix);
 # - atomos-engine's build script, for atomos_engine::programs, which lays

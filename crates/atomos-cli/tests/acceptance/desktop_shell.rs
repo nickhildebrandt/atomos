@@ -82,7 +82,7 @@ const LOOP: usize = 7;
 const LONGEST_WAIT: f64 = 5.0;
 
 /// The margin a start of the shell takes beyond its unit's wait, in
-/// seconds: GTK's start in software on a loaded build machine.
+/// seconds: GTK's start in software on a loaded build host.
 const START_MARGIN: f64 = 3.0;
 
 /// The unit of the shell's part `part`.
@@ -801,7 +801,7 @@ fn clock_width(picture: &Picture) -> usize {
 /// The bar's clock widths seen until one is `ends`, within
 /// [`Timeout::Answer`]: each screen's width, the ending one last. dconf's
 /// writer tells GSettings on the bus, and the clock is drawn anew at the
-/// next frame -- within some 2.5 s on a loaded build machine, drawn in
+/// next frame -- within some 2.5 s on a loaded build host, drawn in
 /// software.
 fn clock_until(machine: &Machine, what: &str, ends: impl Fn(usize) -> bool) -> Vec<usize> {
     let deadline = Instant::now() + Timeout::Answer.duration();
@@ -1296,7 +1296,7 @@ struct Back {
 /// The panel killed, and back ([`Back`]), its restart scheduled at its
 /// wait ([`wait_before`]) and its process served within
 /// [`Timeout::Answer`], a liveness bound: how long a start takes is the
-/// laptop's to measure (M22.12), not a loaded build machine's.
+/// laptop's to measure (M22.12), not a loaded build host's.
 fn killed_and_back(port: u16, root: &Path) -> Back {
     let unit = unit("panel");
     let now = as_root(port, root, "date +%s.%N");

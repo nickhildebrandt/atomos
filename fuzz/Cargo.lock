@@ -491,6 +491,7 @@ dependencies = [
  "atomos-password-policy",
  "atomos-program-manifest",
  "atomos-programs",
+ "atomos-terms",
  "atomos-test-world",
  "atomos-text-location",
  "atomos-tsv",
@@ -1319,6 +1320,7 @@ dependencies = [
  "atomos-crc",
  "atomos-cryptography",
  "atomos-init",
+ "atomos-terms",
  "hex",
  "thiserror",
  "zstd",
@@ -1369,6 +1371,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-terms",
  "atomos-version",
  "hex",
  "thiserror",
@@ -2695,6 +2698,10 @@ name = "atomos-terminal-text"
 version = "0.1.0"
 
 [[package]]
+name = "atomos-terms"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-test-harness"
 version = "0.1.0"
 dependencies = [
@@ -2910,6 +2917,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-terms",
  "atomos-time-record",
  "atomos-update-interface",
  "atomos-vault",

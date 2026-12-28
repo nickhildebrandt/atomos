@@ -278,7 +278,7 @@ fn header(archive: &mut Vec<u8>, start: usize, name: &str, mode: u32, size: u32,
     let fields: [u32; 13] = [
         inode,
         mode,
-        0, // uid: root, always. The build machine's identity is not the image's
+        0, // uid: root, always. The build host's identity is not the image's
         0, // gid
         1, // nlink
         0, // mtime: zero, so two builds of the same tree are the same bytes

@@ -586,7 +586,7 @@ impl Rootfs {
     /// several hundred megabytes. And holds them to what every other way in
     /// holds a path to, because these come from outside — a layer is somebody
     /// else's tar file — and the tree is later written out onto the build
-    /// machine as it stands: every name is one the image can hold, nothing is
+    /// host as it stands: every name is one the image can hold, nothing is
     /// below a link or a file, and a hard link names a file that is there.
     ///
     /// # Errors

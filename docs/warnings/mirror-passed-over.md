@@ -7,12 +7,12 @@ configuration.
 
 ## What it says
 
-The build machine reaches Debian's archive through the mirror a race chose for
+The build host reaches Debian's archive through the mirror a race chose for
 it ([the mirror](../decisions/0357-the-archive-mirror-is-the-build-machine-s.md)),
 and that mirror gave an answer for a release file, an index or a package the
 build did not take, or none at all. The warning names
 each place and why: a release file of another suite than its path names,
-one older than the newest this build machine verified or than the lock list
+one older than the newest this build host verified or than the lock list
 names, one that is not signed by Debian's keys or past its own
 `Valid-Until`; an index or a package other than the hash that names it; or
 no file. Debian's own network,
@@ -36,7 +36,7 @@ named it, can be told.
 
 Nothing: the build already took the file from Debian's network, and the next
 build races again rather than ask that mirror first. A mirror the build
-machine names in `ATOMOS_MIRROR` stands alone -- a builder that may reach
+host names in `ATOMOS_MIRROR` stands alone -- a builder that may reach
 nothing else -- so its refused answer is no warning of this kind: the build has
 no other place to ask, and says so with
 [`archive-not-asked`](archive-not-asked.md) or

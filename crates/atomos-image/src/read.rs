@@ -276,11 +276,11 @@ pub struct Image {
     pub format: Format,
     /// The UKI: the file itself, or what the disk holds where the firmware
     /// looks -- or, where that is systemd-boot, the newest version's it
-    /// starts, or on an installer medium the UKI of the entry its menu
+    /// starts, or on an installation medium the UKI of the entry its menu
     /// begins on, its `default`.
     pub uki: Vec<u8>,
     /// What starts that UKI where it is a version's under `EFI/Linux/`
-    /// (decision 0061), or a machine's on an installer medium: nothing for
+    /// (decision 0061), or a machine's on an installation medium: nothing for
     /// a UKI, a disk that holds it where the firmware looks, or one with no
     /// boot loader to start it by.
     pub started: Option<Started>,
@@ -313,7 +313,7 @@ pub struct Started {
     pub version: String,
     /// The UKI's name under `EFI/Linux/`, its boot counter with it where it
     /// has one -- `atomos_20261209T0130Z+2-1.efi` -- as systemd-boot reads
-    /// and renames it; on an installer medium its name in its machine's
+    /// and renames it; on an installation medium its name in its machine's
     /// directory, which counts nothing.
     pub name: String,
     /// The boot loader the firmware starts it by: systemd-boot under
@@ -343,7 +343,7 @@ pub struct Esp {
     /// directories list them.
     pub files: Vec<(String, Vec<u8>)>,
     /// The path of the UKI the disk starts, as [`Image::uki`] is found: a
-    /// version's under `EFI/Linux/`, a machine's on an installer medium,
+    /// version's under `EFI/Linux/`, a machine's on an installation medium,
     /// or the file at the fallback path.
     pub started: String,
     /// What the volume records of how it was last let go.
@@ -1277,7 +1277,7 @@ impl<'a> Fat<'a> {
     /// The UKI the disk starts, and its path: of the versions' under
     /// `EFI/Linux/`, the one systemd-boot starts on a disk whose system is
     /// in a slot (decision 0061, [`Entry::rank`]), with its name and that
-    /// boot loader; where there is none, the UKI of the entry an installer
+    /// boot loader; where there is none, the UKI of the entry an installation
     /// medium's menu begins on ([`Self::medium_s`]); and
     /// where there is none either, the file at the fallback path itself.
     fn boot_file(&mut self) -> Result<(Vec<u8>, Option<Started>, String), Unreadable> {
@@ -1328,7 +1328,7 @@ impl<'a> Fat<'a> {
         ))
     }
 
-    /// The UKI of the entry an installer medium's menu begins on
+    /// The UKI of the entry an installation medium's menu begins on
     /// ([`crate::installer`]), its version and its path: the one the
     /// entry systemd-boot's settings name as their `default` starts as its
     /// `efi`, where both are there and the UKI is named as a version's is.

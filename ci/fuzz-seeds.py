@@ -58,7 +58,7 @@ is started, and the target does once what AFL's persistent loop does once
 for many executions -- a five-byte seed of read_places_table takes 31 ms.
 And processor time is the code's work at the speed the processor gives it,
 which a loaded machine's shared caches and clocks lower: the slowest seed
-of 2026-12-21, 55 ms on a quiet build machine, took 88 to 101 ms on the
+of 2026-12-21, 55 ms on a quiet build host, took 88 to 101 ms on the
 same machine at load 90 to 185, a sibling thread busy or not. The budget is
 two and a half times that, so that the slowest seed of today's kind keeps
 its margin in the worst of it; what is past it is slow by an order of
@@ -261,7 +261,7 @@ def run(program, seed, deadline):
     is no wait of the child's to take away, or after a fast child ended,
     which is. And the kernel's account of a wait for a processor at times
     holds a whole sleep (measurement 0170: 3 of 4,800 sleeps of 300 ms on
-    a loaded build machine, each counted whole): a measurer that slept for
+    a loaded build host, each counted whole): a measurer that slept for
     the child's whole life in one wait could take all of it away, so it
     waits in slices, and takes off its account of the last slice only.
     Where the kernel does not say, all of it is taken as the wait for a
@@ -363,7 +363,7 @@ def timed(program, seed, deadline):
     in a row agree on which, MEASURES runs in all at most: a run a
     machine's hiccup disturbed decides nothing alone (measurement 0170: a
     sleeper of 30 ms of the processor measured once at 1.85 s of it, on a
-    build machine at a load of 4.3 a processor). A run the clock ended is
+    build host at a load of 4.3 a processor). A run the clock ended is
     not run again: it took `deadline` already, and decides alone."""
     runs = [run(program, seed, deadline)]
     while (len(runs) < MEASURES and runs[-1].end in (None, "ceiling")

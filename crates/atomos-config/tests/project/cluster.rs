@@ -430,7 +430,7 @@ fn an_even_cluster_is_built_and_said_to_add_no_fault_tolerance() {
          answers, on lab at 10.9.1.11"
     );
     assert!(
-        cluster.because.contains("at a fixed address"),
+        cluster.because.contains("at a static address"),
         "{cluster:?}"
     );
     // Six, as five; three, four and five nothing of it; the desk nothing.
@@ -609,7 +609,7 @@ fn the_cluster_s_network_is_the_one_shared_or_the_one_written() {
         (refusal.field.as_str(), refusal.problem.as_str()),
         (
             "sites.cluster.network",
-            "a network not every member is on at a fixed address"
+            "a network not every member is on at a static address"
         )
     );
     // Written where the one shared follows.
@@ -637,7 +637,7 @@ fn members_that_share_no_network_at_fixed_addresses_are_refused() {
         (refusal.field.as_str(), refusal.problem.as_str()),
         (
             "sites.cluster.machines",
-            "members that share no network at fixed addresses"
+            "members that share no network at static addresses"
         ),
         "{refusal:?}"
     );

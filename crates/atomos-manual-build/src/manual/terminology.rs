@@ -72,6 +72,27 @@ pub(super) enum Malformed {
          `<directory>/<page>.md`, without `..`"
     )]
     Unexplained(String, String),
+    /// Two terms make one constant's name in `atomos-terms`.
+    #[error(
+        "{0:?} and {1:?} are both the constant {2} of atomos-terms: one is to be worded otherwise"
+    )]
+    Clash(String, String, String),
+    /// A term makes no constant's name: no letter or digit in it.
+    #[error("{0:?} has no letter or digit to name its constant in atomos-terms by")]
+    Nameless(String),
+    /// A term with a backtick, which its constant's documentation quotes
+    /// it in.
+    #[error(
+        "{0:?} has a backtick, which its constant's documentation in atomos-terms quotes it in"
+    )]
+    Backticked(String),
+    /// A term whose macro in `atomos-terms` would be named by a keyword of
+    /// Rust or a macro of its standard library.
+    #[error(
+        "{0:?} would be the macro {1}! of atomos-terms, which is Rust's own name: one is to be \
+         worded otherwise"
+    )]
+    Reserved(String, String),
 }
 
 /// The terminology, every term checked.
@@ -227,11 +248,280 @@ fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
 }
 
+/// Where the terms' constants are generated, from the workspace's root:
+/// the whole of `atomos-terms`'s library.
+pub(crate) const CONSTANTS: &str = "crates/atomos-terms/src/lib.rs";
+
+/// The name of a term's constant: its letters and digits in capitals,
+/// every run of anything else one underscore, none at either end, and
+/// `TERM_` before a name that would begin with a digit -- `atomos Setup`
+/// is `ATOMOS_SETUP`, `D-Bus` is `D_BUS`.
+fn constant(term: &str) -> Option<String> {
+    let mut name = String::new();
+    for character in term.chars() {
+        if character.is_ascii_alphanumeric() {
+            name.push(character.to_ascii_uppercase());
+        } else if !name.is_empty() && !name.ends_with('_') {
+            name.push('_');
+        }
+    }
+    let name = name.trim_end_matches('_');
+    match name.chars().next() {
+        None => None,
+        Some(first) if first.is_ascii_digit() => Some(format!("TERM_{name}")),
+        Some(_) => Some(name.to_owned()),
+    }
+}
+
+/// A Rust string literal of `text`, every character outside printable
+/// ASCII written as its escape, so that the code stays ASCII (§5d).
+fn literal(text: &str) -> String {
+    let mut literal = String::from('"');
+    for character in text.chars() {
+        match character {
+            '"' | '\\' => {
+                literal.push('\\');
+                literal.push(character);
+            }
+            ' '..='~' => literal.push(character),
+            other => {
+                let _ = write!(literal, "\\u{{{:x}}}", u32::from(other));
+            }
+        }
+    }
+    literal.push('"');
+    literal
+}
+
+/// `atomos-terms`'s library: every term of the terminology as a constant
+/// of its spelling, in the terminology's order, so that a program's
+/// message names a thing in the manual's word by construction -- the
+/// medium, the disk, the act -- and a term renamed here renames it in
+/// every message that says it (the clarity review's S3, S4 and R8).
+///
+/// Every term is a macro as well, named by its constant's name in small
+/// letters, which expands to the term's literal: a help text, a `#[doc]`
+/// attribute and `concat!` take a literal and no constant, so the command
+/// line's help names a term through it (`installation_medium!()`), and the
+/// constant is the macro's expansion, the spelling written once.
+///
+/// # Errors
+///
+/// [`Malformed::Clash`]: two terms of one constant's name, or a term of
+/// the name of the library's own list, `EXACT`; [`Malformed::Nameless`]: a
+/// term with no letter or digit to name it by; [`Malformed::Backticked`]: a
+/// term with a backtick; [`Malformed::Reserved`]: a term whose macro would
+/// be named by Rust's keyword or a macro of its standard library.
+pub(super) fn constants(terms: &[Entry]) -> Result<String, Malformed> {
+    let mut named: std::collections::BTreeMap<String, &str> = std::collections::BTreeMap::new();
+    named.insert("EXACT".to_owned(), "the list of exact terms");
+    let mut code = String::from(LIBRARY_OPENING);
+    let mut exact = Vec::new();
+    for term in terms {
+        if term.term.contains('`') {
+            return Err(Malformed::Backticked(term.term.clone()));
+        }
+        let name = constant(&term.term).ok_or_else(|| Malformed::Nameless(term.term.clone()))?;
+        if let Some(first) = named.insert(name.clone(), &term.term) {
+            return Err(Malformed::Clash(first.to_owned(), term.term.clone(), name));
+        }
+        let small = name.to_ascii_lowercase();
+        if RUST_NAMES.contains(&small.as_str()) {
+            return Err(Malformed::Reserved(term.term.clone(), small));
+        }
+        let quoted = literal(&term.term).replace('"', "`");
+        let _ = write!(
+            code,
+            "\n/// The term {quoted} as a literal, for `concat!`, a help text and a\n/// `#[doc]` \
+             attribute, which take no constant.\n#[macro_export]\nmacro_rules! {small} {{\n    () \
+             => {{\n        {}\n    }};\n}}\n\n/// The term {quoted}, as \
+             `manual/terminology.yaml` defines it.\npub const {name}: &str = {small}!();\n",
+            literal(&term.term)
+        );
+        if term.exact {
+            exact.push(name);
+        }
+    }
+    // One name to a line, however many: rustfmt leaves a generated file
+    // as it is written.
+    let mut array = String::from("const EXACT: &[&str] = &[\n");
+    for name in &exact {
+        let _ = writeln!(array, "    {name},");
+    }
+    array.push_str("];");
+    let _ = write!(
+        code,
+        "\n/// The terms written only as they are, even at the start of a sentence.\n{array}\n"
+    );
+    code.push_str(LIBRARY_CLOSING);
+    Ok(code)
+}
+
+/// The names a term's macro may not take: Rust's keywords, strict and
+/// reserved (the Reference's "Keywords", the 2024 edition's `gen` among
+/// them), and the macros of its standard library's prelude, which a macro
+/// of the library's own would shadow in its own file.
+const RUST_NAMES: &[&str] = &[
+    "abstract",
+    "as",
+    "assert",
+    "assert_eq",
+    "assert_ne",
+    "async",
+    "await",
+    "become",
+    "box",
+    "break",
+    "cfg",
+    "column",
+    "compile_error",
+    "concat",
+    "const",
+    "continue",
+    "crate",
+    "dbg",
+    "debug_assert",
+    "debug_assert_eq",
+    "debug_assert_ne",
+    "do",
+    "dyn",
+    "else",
+    "enum",
+    "env",
+    "eprint",
+    "eprintln",
+    "extern",
+    "false",
+    "file",
+    "final",
+    "fn",
+    "for",
+    "format",
+    "format_args",
+    "gen",
+    "if",
+    "impl",
+    "in",
+    "include",
+    "include_bytes",
+    "include_str",
+    "let",
+    "line",
+    "loop",
+    "macro",
+    "match",
+    "matches",
+    "mod",
+    "module_path",
+    "move",
+    "mut",
+    "option_env",
+    "override",
+    "panic",
+    "print",
+    "println",
+    "priv",
+    "pub",
+    "ref",
+    "return",
+    "self",
+    "static",
+    "stringify",
+    "struct",
+    "super",
+    "thread_local",
+    "todo",
+    "trait",
+    "true",
+    "try",
+    "type",
+    "typeof",
+    "unimplemented",
+    "unreachable",
+    "unsafe",
+    "unsized",
+    "use",
+    "vec",
+    "virtual",
+    "where",
+    "while",
+    "write",
+    "writeln",
+    "yield",
+];
+
+/// What `atomos-terms`'s library opens with: the licence, the mark of a
+/// generated file (C-GENERATED-1) and the crate's description.
+const LIBRARY_OPENING: &str = "// SPDX-License-Identifier: Apache-2.0
+//
+// @generated by `cargo xtask generate vocabulary` from
+// manual/terminology.yaml; never edited by hand.
+
+//! The one terminology's words, for the programs that say them: every term
+//! of `manual/terminology.yaml` (CONTRIBUTING.md §8a) as a constant of its
+//! spelling, its name the term's in capitals -- `INSTALLATION_MEDIUM` is
+//! \"installation medium\" -- and as a macro of that name in small letters,
+//! `installation_medium!()`, the same literal where only a literal will do:
+//! in `concat!`, a `#[doc]` attribute or the command line's help.
+//!
+//! A message that names one of atomos's things or acts takes the term from
+//! here rather than writing it, so that the command line, `atomos-init`,
+//! the image's and the update's sentences say what the manual says, and a
+//! term changed in the terminology changes in every message at the next
+//! `cargo xtask generate vocabulary`. A term's definition, the words not
+//! to use for it and the page that explains it are in the terminology and
+//! the manual's glossary.
+//!
+//! ```
+//! use atomos_terms::{INSTALLATION_MEDIUM, capitalised};
+//!
+//! let title = format!(\"{} written\", capitalised(INSTALLATION_MEDIUM));
+//! assert_eq!(title, \"Installation medium written\");
+//!
+//! // Where only a literal will do, as in a help text: the term's macro.
+//! const HELP: &str = concat!(\"Write the \", atomos_terms::installation_medium!(), \".\");
+//! assert_eq!(HELP, \"Write the installation medium.\");
+//! ```
+
+#![forbid(unsafe_code)]
+
+/// `term` as the first word of a sentence or a title, its first letter in
+/// capitals: `Installation medium written`. A term the terminology writes
+/// only as it is, such as `atomos Setup`, keeps its spelling.
+#[must_use]
+pub fn capitalised(term: &str) -> String {
+    let mut characters = term.chars();
+    match characters.next() {
+        Some(first) if !EXACT.contains(&term) => first.to_uppercase().chain(characters).collect(),
+        _ => term.to_owned(),
+    }
+}
+";
+
+/// What `atomos-terms`'s library closes with: the test of its one function,
+/// after every constant, as clippy has a test module last.
+const LIBRARY_CLOSING: &str = "
+#[cfg(test)]
+mod tests {
+    use super::{ATOMOS_SETUP, INSTALLATION_MEDIUM, capitalised};
+
+    #[test]
+    fn a_term_begins_a_sentence_in_capitals_unless_it_is_written_only_as_it_is() {
+        assert_eq!(capitalised(INSTALLATION_MEDIUM), \"Installation medium\");
+        assert_eq!(capitalised(ATOMOS_SETUP), \"atomos Setup\");
+        assert_eq!(capitalised(\"\"), \"\");
+    }
+}
+";
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::{any, proptest};
 
-    use super::{ACCEPTED, Entry, HEADER, Malformed, SUBSTITUTIONS, glossary, read, vale};
+    use super::{
+        ACCEPTED, Entry, HEADER, LIBRARY_CLOSING, LIBRARY_OPENING, Malformed, SUBSTITUTIONS,
+        constant, constants, glossary, read, vale,
+    };
 
     const TERMS: &str = "- term: uplink\n  definition: A network the machine reaches the internet \
                          over.\n  not: [way out, WAN port]\n  also: [WAN]\n- term: atomos\n  \
@@ -364,6 +654,149 @@ mod tests {
         .expect("manual/terminology.yaml is there");
         let terms = read(&text).expect("it reads");
         assert!(terms.len() >= 20, "the first seed: {}", terms.len());
+    }
+
+    #[test]
+    fn every_term_is_a_constant_of_its_spelling_named_by_its_letters_in_capitals() {
+        let terms = read(
+            "- term: installation medium\n  definition: One.\n- term: atomos Setup\n  \
+             definition: Two.\n  exact: true\n- term: D-Bus\n  definition: Three.\n- term: 6in4\n  \
+             definition: Four.\n- term: \"caf\\u00e9 \\\"x\\\"\"\n  definition: Five.\n",
+        )
+        .expect("it reads");
+        // Each term a macro of its literal and a constant of the macro's
+        // expansion, the list of the exact ones last.
+        let body = r#"
+/// The term `installation medium` as a literal, for `concat!`, a help text and a
+/// `#[doc]` attribute, which take no constant.
+#[macro_export]
+macro_rules! installation_medium {
+    () => {
+        "installation medium"
+    };
+}
+
+/// The term `installation medium`, as `manual/terminology.yaml` defines it.
+pub const INSTALLATION_MEDIUM: &str = installation_medium!();
+
+/// The term `atomos Setup` as a literal, for `concat!`, a help text and a
+/// `#[doc]` attribute, which take no constant.
+#[macro_export]
+macro_rules! atomos_setup {
+    () => {
+        "atomos Setup"
+    };
+}
+
+/// The term `atomos Setup`, as `manual/terminology.yaml` defines it.
+pub const ATOMOS_SETUP: &str = atomos_setup!();
+
+/// The term `D-Bus` as a literal, for `concat!`, a help text and a
+/// `#[doc]` attribute, which take no constant.
+#[macro_export]
+macro_rules! d_bus {
+    () => {
+        "D-Bus"
+    };
+}
+
+/// The term `D-Bus`, as `manual/terminology.yaml` defines it.
+pub const D_BUS: &str = d_bus!();
+
+/// The term `6in4` as a literal, for `concat!`, a help text and a
+/// `#[doc]` attribute, which take no constant.
+#[macro_export]
+macro_rules! term_6in4 {
+    () => {
+        "6in4"
+    };
+}
+
+/// The term `6in4`, as `manual/terminology.yaml` defines it.
+pub const TERM_6IN4: &str = term_6in4!();
+
+/// The term `caf\u{e9} \`x\`` as a literal, for `concat!`, a help text and a
+/// `#[doc]` attribute, which take no constant.
+#[macro_export]
+macro_rules! caf_x {
+    () => {
+        "caf\u{e9} \"x\""
+    };
+}
+
+/// The term `caf\u{e9} \`x\``, as `manual/terminology.yaml` defines it.
+pub const CAF_X: &str = caf_x!();
+
+/// The terms written only as they are, even at the start of a sentence.
+const EXACT: &[&str] = &[
+    ATOMOS_SETUP,
+];
+"#;
+        assert_eq!(
+            constants(&terms).expect("named"),
+            format!("{LIBRARY_OPENING}{body}{LIBRARY_CLOSING}")
+        );
+        assert_eq!(constant(" -- "), None);
+        assert_eq!(constant("a  b--"), Some("A_B".to_owned()));
+    }
+
+    #[test]
+    fn two_terms_of_one_constant_a_term_with_no_letter_a_backtick_or_rusts_own_name_are_refused() {
+        let twice = read("- term: D-Bus\n  definition: One.\n- term: d bus\n  definition: Two.\n")
+            .expect("it reads");
+        assert_eq!(
+            constants(&twice),
+            Err(Malformed::Clash(
+                "D-Bus".into(),
+                "d bus".into(),
+                "D_BUS".into()
+            ))
+        );
+        let nameless = read("- term: \"--\"\n  definition: One.\n").expect("it reads");
+        assert_eq!(constants(&nameless), Err(Malformed::Nameless("--".into())));
+        // The library's own list is a name no term takes.
+        let listed = read("- term: exact\n  definition: One.\n").expect("it reads");
+        assert_eq!(
+            constants(&listed),
+            Err(Malformed::Clash(
+                "the list of exact terms".into(),
+                "exact".into(),
+                "EXACT".into()
+            ))
+        );
+        let quoted = read("- term: \"a `b`\"\n  definition: One.\n").expect("it reads");
+        assert_eq!(
+            constants(&quoted),
+            Err(Malformed::Backticked("a `b`".into()))
+        );
+        // A macro of Rust's own name: a keyword, or one of the prelude's.
+        for (term, small) in [("Type", "type"), ("format", "format"), ("gen", "gen")] {
+            let named = read(&format!("- term: {term}\n  definition: One.\n")).expect("it reads");
+            assert_eq!(
+                constants(&named),
+                Err(Malformed::Reserved(term.into(), small.into()))
+            );
+        }
+    }
+
+    #[test]
+    fn the_manuals_own_terms_are_each_a_constant_of_atomos_terms() {
+        let text = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../manual/terminology.yaml"
+        ))
+        .expect("manual/terminology.yaml is there");
+        let terms = read(&text).expect("it reads");
+        let library = constants(&terms).expect("every term named");
+        for term in &terms {
+            let name = constant(&term.term).expect("a name");
+            assert!(
+                library.contains(&format!("\npub const {name}: &str = ")),
+                "{}",
+                term.term
+            );
+        }
+        assert_eq!(library.matches("\npub const ").count(), terms.len());
     }
 
     proptest! {

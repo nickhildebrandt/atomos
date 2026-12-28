@@ -9,7 +9,7 @@ configuration](README.md#acknowledging-a-finding).
 
 The project admits administrators, who push versions to its machines with
 `atomos publish` -- and this machine has no vault, or is a class
-(`instances: many`), whose devices share one image and one name.
+(`instances: many`), whose machines share one image and one name.
 
 ## Why it is held
 
@@ -24,10 +24,10 @@ copy of the image.
 - A machine with no vault has nothing to give it -- nor has one whose vault
   fails to open -- so no receiver runs, and a version reaches it by stick
   alone.
-- A class's devices would answer with the one key the project made for the
-  class: a pin taken from one device would stand for all of them, and one
-  device stolen would let the thief answer as every other. A class runs no
-  receiver; its devices take their versions by their installer stick, or
+- A class's machines would answer with the one key the project made for the
+  class: a pin taken from one machine would stand for all of them, and one
+  machine stolen would let the thief answer as every other. A class runs no
+  receiver; its machines take their versions by their installation medium, or
   from a Management Server once there is one (M9.2).
 
 What ends both is the device key: a key each machine's TPM makes for

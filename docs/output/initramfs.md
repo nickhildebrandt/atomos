@@ -50,7 +50,7 @@ Every field that is not about content is fixed:
 | Field | Value | Why |
 | --- | --- | --- |
 | `mtime` | 0 | A recorded clock makes every build differ from the last for no reason anybody can act on |
-| `uid`, `gid` | 0 | The build machine's identity is not the image's |
+| `uid`, `gid` | 0 | The build host's identity is not the image's |
 | `nlink` | 1 | Hard links are not expressible here and claiming otherwise would be a lie in the header |
 | inode | assigned in order | Sequential from the entries, not from the filesystem the files came off |
 

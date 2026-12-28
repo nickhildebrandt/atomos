@@ -4,7 +4,7 @@
 //! 4) against the shell script's it replaced: `deadlines_of`, as
 //! `ci/legacy.sh` held it until 2026-12-22 (develop 73472ece6), run by awk
 //! as the script ran it. A differential (decision 0200's proof of a port):
-//! on the histories the build machines recorded -- every stage of a
+//! on the histories the build hosts recorded -- every stage of a
 //! machine, and the test steps that hung there -- and on generated ones,
 //! the two answer the same deadline for every name, under each set of
 //! bounds the script asked with.
@@ -119,7 +119,7 @@ fn lines(names: &[Vec<u8>]) -> Vec<u8> {
     })
 }
 
-/// A history the build machines recorded, kept beside this test.
+/// A history the build hosts recorded, kept beside this test.
 fn recorded(file: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/deadline")

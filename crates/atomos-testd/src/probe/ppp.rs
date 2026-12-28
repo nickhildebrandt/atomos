@@ -8,7 +8,7 @@
 //! from it, a data packet each way through the unit and its idle times
 //! read before and after -- and every refusal on the way. Run
 //! as root in a QEMU test's guest whose kernel has PPP, which a build
-//! machine's has not: the test judges what it says.
+//! host's has not: the test judges what it says.
 //!
 //! Each step says one line, `<step> ok [<what it gave>]` or `<step> error
 //! <errno>`, the number the kernel answered; the frames as hexadecimal.

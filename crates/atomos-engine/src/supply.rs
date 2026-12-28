@@ -88,7 +88,7 @@ pub(crate) fn supplied(
             &Patience::default(),
         )
     })?;
-    // From where this takes what it installs: the build machine's mirrors,
+    // From where this takes what it installs: the build host's mirrors,
     // or the imports of snapshot.debian.org a record's or a lock list's
     // state is in -- an index held to the hash its path names, and every
     // place passed over for it said with the release files'.
@@ -121,7 +121,7 @@ pub(crate) fn supplied(
 }
 
 /// Where this build reaches Debian's archives ([`crate::mirror::race`]):
-/// as the build machine's `setting` names them, from the mirror its last
+/// as the build host's `setting` names them, from the mirror its last
 /// race chose, or from the winner of a race run now -- each candidate asked
 /// by a fetcher of `fetcher`'s scheduler of its own, stopped once the race
 /// is decided: what the losers still fetch ends there. Nothing is raced

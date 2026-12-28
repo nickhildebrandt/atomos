@@ -13,7 +13,7 @@ use crate::acceptance::vaulted::PASSPHRASE;
 
 /// Verifies: REQ-UNBOUND-17, REQ-UNBOUND-6. Technique: scenario. Oracle: observation.
 ///
-/// The one server of a cluster, at a fixed address on a network nobody in
+/// The one server of a cluster, at a static address on a network nobody in
 /// the project runs, its resolvers named in its `dns` block and asked over
 /// TLS through a resolver of its own, the prober standing as the router and
 /// the world behind it (Q-275). Its kubelet reads atomos's resolver file,

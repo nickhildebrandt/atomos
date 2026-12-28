@@ -167,7 +167,7 @@ it. That is the job of the **settings file**:
 
 The settings file holds what the image cannot know:
 
-- The machine's host name, where it is a single machine. A device of a class
+- The machine's host name, where it is a single machine. A machine of a class
   is named at its start, from the class's name and its machine ID.
 - For each network of the image, the socket it is on, named by its
   permanent hardware address or by a bond of several sockets, and whether
@@ -176,7 +176,7 @@ The settings file holds what the image cannot know:
 
 The installer writes the settings file when it installs the machine. It
 lives on the machine's disk, outside the image, and every update keeps it: a
-new image replaces the system, never the machine's bindings. An installer
+new image replaces the system, never the machine's bindings. An installation
 medium carries each machine's settings file, given to `atomos installer
 write --settings <machine>=<file>`, and atomos Setup installs the machine
 onto the disks that file names. A machine whose

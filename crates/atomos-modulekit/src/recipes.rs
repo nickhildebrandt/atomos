@@ -397,7 +397,7 @@ pub struct ImagePrograms<'a> {
 
 impl ImagePrograms<'_> {
     /// Where cargo compiles to: the workspace's `target/`, as on a build
-    /// machine.
+    /// host.
     fn target(&self) -> String {
         format!("{}/target", self.checkout)
     }

@@ -225,13 +225,13 @@ const ANSWER: &str = "answer";
 /// the packages that look at the machine. `/proc` is the programs' own, and
 /// shows only their processes -- mounted by their own process, so it is in
 /// [`runner`]; `/dev` is a handful of devices on a filesystem of its own
-/// rather than the build machine's whole `/dev`; `/sys` is an empty
+/// rather than the build host's whole `/dev`; `/sys` is an empty
 /// filesystem of the sandbox's own, read-only ([`system`]). None of it is in
 /// the upper layer, because a mount is not a change to the tree it is
 /// mounted on.
 const MOUNTS: &[&str] = &["sys", "dev"];
 
-/// The devices a `/dev` of the sandbox's own carries: the build machine's,
+/// The devices a `/dev` of the sandbox's own carries: the build host's,
 /// one by one, and nothing that reaches its disks, its terminals or its
 /// shared memory.
 const DEVICES: &[&str] = &["null", "zero", "full", "random", "urandom", "tty"];
@@ -1786,8 +1786,8 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     // for the programs is unmounted by the kernel when they end, whatever
     // happens in between. A name of our own: a maintainer script that asks
     // the machine for its name -- postfix writing its mail name, say -- would
-    // otherwise write the build machine's into the image. And processes of
-    // their own: with the build machine's in sight, a script could read any
+    // otherwise write the build host's into the image. And processes of
+    // their own: with the build host's in sight, a script could read any
     // of them, the build included, and reach the machine's whole filesystem
     // through it -- the sandbox would be a directory, not a boundary (§15.5).
     own_namespaces(
@@ -1798,7 +1798,7 @@ fn namespaces(work: &Path) -> Result<(), Error> {
             | atomos_syscall_process::thread::UnshareFlags::NEWIPC
             // And a network of their own with nothing in it (§15.5): the
             // build fetches what the programs install from, before they run,
-            // and they reach nothing -- not the mirror, not the build machine.
+            // and they reach nothing -- not the mirror, not the build host.
             | atomos_syscall_process::thread::UnshareFlags::NEWNET,
     )?;
     // Ended with the build: a build killed while its programs run would
@@ -1841,7 +1841,7 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     // process of the person's may attach to it from here on (REQ-SEC-11).
     undumpable()?;
     let commands = handed(std::io::stdin())?;
-    // None of the build machine's supplementary groups: ids the namespace
+    // None of the build host's supplementary groups: ids the namespace
     // does not map, which every program would otherwise hold -- and with them
     // whatever they open on the machine -- without the image saying so. A
     // recipe's namespace may not drop them: the kernel denies `setgroups`
@@ -2260,7 +2260,7 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
     }
 }
 
-/// Make the tree the root, with the build machine's root gone rather than
+/// Make the tree the root, with the build host's root gone rather than
 /// merely out of sight.
 ///
 /// Not `chroot`: a process that is root in its namespace can climb out of a
@@ -2291,7 +2291,7 @@ fn become_the_root(root: &Path) -> Result<(), Error> {
 /// installed is being installed onto that machine (§13).
 ///
 /// Read once the tree is the root, so that an `/etc/hostname` that is a link
-/// leads somewhere in the image rather than somewhere on the build machine.
+/// leads somewhere in the image rather than somewhere on the build host.
 fn name_the_machine() -> Result<(), Error> {
     let name = std::fs::read_to_string("/etc/hostname")
         .ok()
@@ -2309,7 +2309,7 @@ fn name_the_machine() -> Result<(), Error> {
 ///
 /// Not ignored when one fails, like the package cache: the overlay is taken
 /// down with everything mounted in it, and what is read back then would be
-/// read through a bind of the build machine's.
+/// read through a bind of the build host's.
 fn take_the_system_away(merged: &Path) -> Result<(), Error> {
     for place in MOUNTS {
         atomos_syscall::mount::unmount(
@@ -2526,7 +2526,7 @@ fn take_away_what_was_made(merged: &Path, made: &[String]) -> Result<(), Error> 
 ///
 /// This process does not stand in the tree: a path through it resolved the
 /// ordinary way would follow a link a program left there to wherever it
-/// pointed on the build machine.
+/// pointed on the build host.
 fn parent_in_the_tree<'a>(
     merged: &Path,
     place: &'a str,

@@ -7,7 +7,7 @@
 //! the calls that allocated it.
 //!
 //! **The instrument is Valgrind's memcheck** (`valgrind --tool=memcheck`,
-//! a host tool of the build machines' since decision 0113), the program
+//! a host tool of the build hosts' since decision 0113), the program
 //! started under it as it ships -- its own binary, its own process, the
 //! heap of everything it links: Rust's allocations, GLib's and GTK's,
 //! Mesa's. While it runs, memcheck is asked through its gdbserver

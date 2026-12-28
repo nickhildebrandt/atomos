@@ -6,7 +6,7 @@
 //! a process of its own -- a server it started, a program held in a
 //! sandbox it made -- by how it came to be, never by what it carries.
 //!
-//! **Why by descent, never by what a process carries.** A build machine
+//! **Why by descent, never by what a process carries.** A build host
 //! runs several gates at once, each the same tests: a process found among
 //! every process of the machine by what it carries -- a word on its command
 //! line, a path -- is another run's as often as it is this one's. The
@@ -35,7 +35,7 @@
 //! look. A process whose parent ends is given to init or to a subreaper,
 //! and is no descendant from then on -- a daemon's double fork leaves its
 //! parent behind so. A listing reads every process's `stat`: on a build
-//! machine of 10,149 processes one took 158 ms at the median and 200 ms at
+//! host of 10,149 processes one took 158 ms at the median and 200 ms at
 //! the 95th percentile (2026-12-24), so a test looks once per question,
 //! not in a tight loop.
 //!

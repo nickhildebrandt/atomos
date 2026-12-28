@@ -20,7 +20,7 @@
 # test kit's guests move onto it (`INITRD=No`; roadmap M24.13's remainder,
 # named in M15.71's Left too).
 #
-# Run from this directory on a build machine: it needs curl, gpg, xz, zstd,
+# Run from this directory on a build host: it needs curl, gpg, xz, zstd,
 # objcopy, depmod (kmod) and the kernel's build tools (gcc, make, flex,
 # bison, bc, libelf, libssl headers); the build takes a few minutes on 32
 # cores and about 3 GiB in TMPDIR.

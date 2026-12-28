@@ -807,7 +807,7 @@ struct SectionHeader {
 
 /// The parts of a PE32+ header we need. Nothing else is read, and nothing that
 /// is read is trusted without a bounds check first: the stub is a file on the
-/// build machine and a malformed one must produce a message, not a panic.
+/// build host and a malformed one must produce a message, not a panic.
 #[derive(Debug)]
 struct Pe {
     optional_header: u32,

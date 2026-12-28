@@ -14,7 +14,7 @@
 //! holds whatever the values come to.
 //!
 //! Only literal values are resolved. A `file:` or a `command:` is the build
-//! machine's to read and run, and a fuzzer that ran the commands its inputs
+//! host's to read and run, and a fuzzer that ran the commands its inputs
 //! named would be running whatever it made up.
 //!
 //! Checksums: none.

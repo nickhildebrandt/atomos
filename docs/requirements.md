@@ -17,7 +17,7 @@ boot path.
 Storage is ZFS, where the machine's configuration declares a pool
 ([decision 0054](decisions/0054-zfs-the-one-filesystem.md)). A virtual
 machine is the same PC, delivered as the one raw disk image the installer
-writes for every hypervisor (the `vm` target, Q-427); the installer medium is a boot disk like any
+writes for every hypervisor (the `vm` target, Q-427); the installation medium is a boot disk like any
 other, and so 20 GB at least as well.
 
 ## What one machine's image needs

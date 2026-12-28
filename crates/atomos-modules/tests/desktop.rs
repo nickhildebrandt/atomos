@@ -889,7 +889,7 @@ fn systemd_verifies_the_consoles_unit_and_what_is_laid_over_the_rescue_modes() {
 
     // Every word of the unit and of the drop-in over the units Debian's
     // systemd ships read by systemd itself; atomos-init stood in for by the
-    // build machine's `env`, as verify asks that the program is there.
+    // build host's `env`, as verify asks that the program is there.
     let image = build(&desktop(""), &Recording::default());
     let temporary = tempfile::Builder::new()
         .prefix("atomos-desktop-consoles-")

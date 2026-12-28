@@ -243,7 +243,7 @@ fn compiled(
             cache: &cache,
             sandbox: &sandbox,
             download: &fetched_or_served,
-            // The build machine's mirror of the archive: the test archive.
+            // The build host's mirror of the archive: the test archive.
             mirrors: &atomos_engine::mirror::Mirrors::network().named("debian", &served.root()),
             packages: &atomos_oci::fetch::Fetcher::default(),
             lay: &lay,

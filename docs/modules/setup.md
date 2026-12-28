@@ -33,7 +33,7 @@ image carries (roadmap M8.29). Asking nobody, it installs the image the
 machine started onto the disks the settings on its ESP name, by the
 installer's two entry points (`atomos_installer::installation::admitted`,
 then `installed`), the very sequence `atomos install` runs. It is started
-from the project's installer medium -- each machine's entry there starts
+from the project's installation medium -- each machine's entry there starts
 its UKI in this profile ([decision
 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
 `atomos installer write`) -- or from an installed disk's own entry; the
@@ -77,7 +77,7 @@ them. Any other entry is refused, nothing written:
 3. the settings on that ESP (`EFI/ATOMOS/SETTINGS.YML`, or on a medium
    the machine's `settings.yml`, which `atomos installer write` held to
    the same rules before it wrote them), held to the image:
-   a single machine's name it, a class's device's name none (its image
+   a single machine's name it, a class's machine's name none (its image
    does), and a socket with no network untagged carries the image's PPPoE
    sessions alone (Q-121);
 4. each disk the settings name found by udev's link naming its serial in

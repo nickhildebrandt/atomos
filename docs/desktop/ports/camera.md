@@ -325,7 +325,7 @@ worker thread (R12.4).
   picture written and read back by GDK in its size, turned by a back
   camera's quarter turn and never mirrored, a video discovered in the
   format the machine's table chooses -- VP9 and Opus in WebM on the build
-  machines, which have no graphics processor -- at the quality steps
+  hosts, which have no graphics processor -- at the quality steps
   chosen and with no tag (roadmap M22.213), every encoder of the table the machine has recording a video a
   player reads, MP4 with AAC, a window closed while it
   records, a recording that never ends left after its bound, captures
@@ -356,7 +356,7 @@ worker thread (R12.4).
   over VA, GL and the sink's caps, against `GStreamer` 1.26's templates;
   a front that cannot be linked failing as the decoder's own. A DMA-BUF
   itself no build
-  machine has -- no camera, no graphics processor, and the safe GStreamer
+  host has -- no camera, no graphics processor, and the safe GStreamer
   API wraps no descriptor as one -- so its negotiation is held by the
   element's caps functions, and the real camera's by the test laptop
   (M22.33).

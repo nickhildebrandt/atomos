@@ -93,7 +93,7 @@ generated from the API (M6.19) one mechanical step.
 | `publish` | yes | Push a version to the machines that run it |
 | `approve` | yes | Sign a statement a second administrator must consent to |
 | `scan` | no | Hold a bill of materials to the advisories |
-| `doctor` | no | Say every requirement of this host and its state (Q-318) |
+| `doctor` | no | Say every requirement of this computer and its state (Q-318) |
 | `diff` | no | Show what a change of the project changes in each image, against its baseline |
 | `completion` | no | Write a shell's completion script |
 
@@ -250,7 +250,7 @@ check` became `validate --settings`, roadmap M3.44).
 | Flag | Short | Value | Global | Meaning |
 | --- | --- | --- | --- | --- |
 | `--verbose` | `-v` | -- | yes | Everything logged, between the steps; a switch, never a count (§6b) |
-| `--yes` | `-y` | `<NAME>` | yes | Nobody is there: every confirmation given, every answer from an argument, a file or `-`; `--yes=<NAME>` confirms writing over the device of that name (decision 0133) |
+| `--yes` | `-y` | `<NAME>` | yes | Nobody is there: every confirmation given, every answer from an argument, a file or `-`; `--yes=<NAME>` confirms erasing the disk of that name (decision 0133) |
 | `--json` | -- | -- | yes | The answer as one JSON document on standard output (CLI-041) |
 | `--dry-run` | `-n` | -- | no | Check everything, change nothing, say what would be done (CLI-060) |
 | `--project` | `-p` | `<PATH>` | no | The project (CLI-022) |

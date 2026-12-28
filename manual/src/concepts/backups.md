@@ -23,7 +23,7 @@ for its own and opens it with its own key.
 
 A pool with `holds: [backups]` makes its machine the backup hub of its site.
 The hub pulls every single machine of the site that has a pool and reaches
-it on a network both share at a fixed address. It never pulls itself, and a
+it on a network both share at a static address. It never pulls itself, and a
 site has one hub. The project says how often and how long, once for all:
 `backup.every`, a whole number of days, one by default, and `backup.keep`,
 ninety days by default.
@@ -179,7 +179,7 @@ made it anew.
   different releases may not understand each other's streams.
 - **A pull cut short starts that step again.** atomos uses no resumable
   receive: a resume token is one more input a hub would have to trust.
-- **Classes are not pulled.** A machine of a class has no fixed address
+- **Classes are not pulled.** A machine of a class has no static address
   for the hub to reach.
 - **The datasets of the early key** -- the journal and the device vault --
   are backed up, and never put back: a pool made anew has another early key,

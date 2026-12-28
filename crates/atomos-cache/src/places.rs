@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The places of a build machine's cache, by name, and the one table a
+//! The places of a build host's cache, by name, and the one table a
 //! collection of it reads ([`PLACES`]).
 //!
 //! A [`crate::Store`] knows no place: it is handed a directory. What
@@ -43,7 +43,7 @@ pub const RECIPES: &str = "recipes";
 /// (`docs/build/recipes.md`, "The source store").
 pub const SOURCES: &str = "sources";
 
-/// Where under a build machine's cache the vulnerability scan keeps its
+/// Where under a build host's cache the vulnerability scan keeps its
 /// feeds (`atomos scan`, decision 0075): beside the build's results,
 /// collected with them.
 pub const SCAN: &str = "scan";

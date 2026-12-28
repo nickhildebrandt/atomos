@@ -71,7 +71,7 @@ interface is the same release's -- and binutils in the destination is
 not, since no image carries a linker. Each pass's `because` says what the
 line would lack without it.
 
-- **Nothing is built for the machine it is built on.** The build machine
+- **Nothing is built for the machine it is built on.** The build host
   is named `x86_64-build-linux-gnu` in every pass, a name of no
   distribution. The tools run on it and make code for
   `x86_64-pc-linux-gnu`; everything for the sysroot and the destination is
@@ -222,7 +222,7 @@ the most of the rest GCC (measurement 0355). Every pass runs in a
 sandbox over the Debian environment with the fixed places `/source`,
 `/build`, `/tools`, `/sysroot`, `/destination` and `/opt/llvm`, a clean
 environment, `PATH=/tools/bin:/opt/llvm/bin:/usr/bin` and
-`SOURCE_DATE_EPOCH`. The programs a build runs on the build machine
+`SOURCE_DATE_EPOCH`. The programs a build runs on the build host
 while it builds -- glibc's and GCC's generators -- are compiled by the
 official Clang too: the passes say `BUILD_CC=clang` and
 `CC_FOR_BUILD=clang`, `CXX_FOR_BUILD=clang++`, which configure would

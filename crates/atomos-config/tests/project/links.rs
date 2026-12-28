@@ -33,7 +33,7 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
         ),
     )
     .expect("the sites assemble");
-    // Berlin is reached nowhere: it dials Hamburg's fixed address and keeps
+    // Berlin is reached nowhere: it dials Hamburg's static address and keeps
     // the way open; Hamburg answers what Berlin sends.
     assert_eq!(
         machines[0].links,

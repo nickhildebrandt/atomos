@@ -234,7 +234,7 @@ one dependency model's engine
 
 - **A declared network** for each name `reachable_from` gives, one the
   internet does not reach into; on a network the internet is behind, its
-  `range`, or a fixed address whose prefix says it.
+  `range`, or a static address whose prefix says it.
 - **The program in the image**: from `package`, or from what the image has.
   The build does not run it; a program that is not there is a unit that fails
   at boot and says so, and `services:running/<name>` fails with it.

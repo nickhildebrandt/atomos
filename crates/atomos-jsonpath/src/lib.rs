@@ -83,7 +83,7 @@ pub const MOST_DEPTH: usize = 64;
 /// is matched and each state its automaton reaches, and a step of a
 /// selected node's Normalized Path and each byte of a member's name it
 /// copies -- so that time and memory both stay in proportion to the work.
-/// Measured on a build machine, a unit costs between ten and a hundred
+/// Measured on a build host, a unit costs between ten and a hundred
 /// nanoseconds: `$..*` selects all 260 000 nodes of a 2 MiB document with
 /// 2.7 million units in some forty milliseconds, and ten million units
 /// end within half a second. A query of linear cost selects over a

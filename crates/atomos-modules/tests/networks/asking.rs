@@ -53,7 +53,7 @@ fn handed_and_with_resolvers() -> (atomos_config::schema::Config, Rootfs) {
     )
 }
 
-/// A machine with a fixed address on a network nobody here runs, none its
+/// A machine with a static address on a network nobody here runs, none its
 /// way out, and no `dns` block.
 fn fixed_and_told_nothing() -> (atomos_config::schema::Config, Rootfs) {
     assembled_and_built(
@@ -133,8 +133,8 @@ impl Said {
 /// The kinds of machine Q-053 tells apart, as the owner's answer of
 /// 2026-12-22 (item 11.8) amends it, each with where it asks: one that
 /// provides a network, a tunnel's end among them; one with resolvers of its
-/// own, at a fixed address and at one handed out; and one that only joins,
-/// by DHCP, by a session, at a fixed address its project's router answers,
+/// own, at a static address and at one handed out; and one that only joins,
+/// by DHCP, by a session, at a static address its project's router answers,
 /// and at one with none.
 fn kinds_of_machine() -> [(&'static str, Case, Asks); 8] {
     [
@@ -152,7 +152,7 @@ fn kinds_of_machine() -> [(&'static str, Case, Asks); 8] {
             Asks::Itself,
         ),
         (
-            "a fixed address and a dns block",
+            "a static address and a dns block",
             behind_a_router_with_resolvers,
             Asks::Itself,
         ),
@@ -175,12 +175,12 @@ fn kinds_of_machine() -> [(&'static str, Case, Asks); 8] {
         // The studio's file server holds the address derived from its name
         // on the servers' network, which the router runs.
         (
-            "a fixed address on a network the project runs",
+            "a static address on a network the project runs",
             || common::example("studio/files.atomos.yaml"),
             Asks::Told(Some("192.168.20.1")),
         ),
         (
-            "a fixed address alone",
+            "a static address alone",
             fixed_and_told_nothing,
             Asks::Nobody,
         ),

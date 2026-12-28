@@ -202,7 +202,7 @@ the run's tier: three times the most its last five runs took, the
 stage's floor at the least, the stage's bound of the never measured where
 it has no run yet; a run that hung raises it no further than that bound,
 or three times the most a run that did not hang took. Each stage declares
-its two bounds, sized from what the stages took on the build machines
+its two bounds, sized from what the stages took on the build hosts
 ([measurement 0194](measurements/0194-stage-durations-and-the-bounds-of-a-job.md)):
 
 | Stages | Floor | Never measured |
@@ -222,7 +222,7 @@ its two bounds, sized from what the stages took on the build machines
 | candidate | 3 h | 6 h |
 
 A floor is about twice the slowest passing run measured on any build
-machine, so that a slow run after five fast ones is not ended. Where a
+host, so that a slow run after five fast ones is not ended. Where a
 stage's tests hold deadlines of their own -- each step of affected and
 mechanism, each acceptance test of effect, up to eight hours never
 measured in the release tier -- those are the first line, and the
@@ -1160,7 +1160,7 @@ its images, and every run takes a copy of one. Before it lays anything
 out, the bench asks `df` how much room the file system of `--into` has and
 refuses to start where it cannot hold every seed of both versions and one
 run's copy: six gibibytes a seed (`--seed-room`), from four seeds of the
-studio and the office that took 13 GB and filled a build machine's 32 GB
+studio and the office that took 13 GB and filled a build host's 32 GB
 system disk on 2026-12-23. So the bench writes below a machine's large
 disk -- the release tier into `target/bench/run` -- never into a home
 directory on its system disk.
@@ -1179,7 +1179,7 @@ that size neither shown nor ruled out, which passes the gate as `same`
 does ([decision 0343](decisions/0343-the-statistics-of-every-measurement.md);
 the estimators are `atomos-statistics`', which every measurement is said
 in). The wall time is said
-beside it with its own interval and never gates: on a shared build machine
+beside it with its own interval and never gates: on a shared build host
 it varies with the others' load far beyond what a change shows, while the
 processor time of the same work varies by a few per cent
 ([measurement 0191](measurements/0191-the-bench-s-baseline.md)). Why not a
@@ -1403,7 +1403,7 @@ and why:
   noise. An interval at 99 % already holds the noise of the runs it is made
   of; the least change only says what size of a difference is worth a red
   gate. [Measurement 0191](measurements/0191-the-bench-s-baseline.md), the
-  same version twice on a loaded build machine, tells what the processor
+  same version twice on a loaded build host, tells what the processor
   time resolves there.
 - **Processor time gates, wall time is said**: the research judged both;
   0191 measured wall times varying by up to a factor of 3.3 between rounds

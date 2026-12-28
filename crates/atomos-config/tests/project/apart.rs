@@ -19,7 +19,7 @@ use atomos_config::schema::firewall::Protocol;
 use super::{OFFICE, ROUTER, office_of, refused};
 use crate::common::projects::named;
 
-/// A file server on `lan` at a fixed address, answering SMB to the network
+/// A file server on `lan` at a static address, answering SMB to the network
 /// and a second service to another network alone.
 const NAS: &str = "\
 networks:
@@ -304,7 +304,7 @@ machines:
 
 #[test]
 fn a_machine_opening_to_a_network_kept_apart_with_no_address_there_is_refused() {
-    // The provider names a machine by its address; a class's devices and a
+    // The provider names a machine by its address; a class's machines and a
     // machine on DHCP have none it knows at build time, so their opening
     // would answer nobody: refused at the machine's line for the network
     // (partitions: a single machine on DHCP, a class) -- and accepted where
@@ -323,7 +323,10 @@ fn a_machine_opening_to_a_network_kept_apart_with_no_address_there_is_refused() 
     let class = NAS.replace("    address: 192.168.10.5\n", "");
     let said = refused(office_of(OFFICE, &[("gw", ROUTER), ("kiosk", &class)]));
     assert_eq!(said.path, "kiosk.atomos.yaml", "{said}");
-    assert!(said.problem.starts_with("a class's device opens"), "{said}");
+    assert!(
+        said.problem.starts_with("a class's machine opens"),
+        "{said}"
+    );
     assert!(said.found.contains("a class"), "{said}");
 
     let together = OFFICE.replace("    vlan: 10\n", "    vlan: 10\n    isolation: none\n");

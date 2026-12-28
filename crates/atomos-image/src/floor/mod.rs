@@ -419,15 +419,17 @@ fn refusal(step: Step, cause: Cause, said: &str) -> String {
     match (step, cause) {
         (Step::Reached, Cause::Unanswered) => format!(
             "the TPM did not answer for {READ_PATIENCE} seconds of tries, and the minimum \
-             version was not read: no /dev/tpmrm0, or the TPM turned off in the firmware's \
-             setup -- a machine without a TPM 2.0 is not supported (Q-343) -- ({said})"
+             version was not read: no /dev/tpmrm0, or the TPM turned off in the {} -- a machine \
+             without a TPM 2.0 is not supported (Q-343) -- ({said})",
+            atomos_terms::FIRMWARE_SETTINGS
         ),
         (Step::Defined, Cause::Authorization) => format!(
             "the TPM refused to {} {index}: its owner hierarchy has an authorization value, \
              set by another system or by hand, which atomos's units do not know and never ask \
              for. `tpm2_changeauth -c o -p <value>` sets it empty again; clearing the TPM in \
-             the firmware's setup does too, and takes every secret sealed to it -- ({said})",
-            step.asked()
+             the {} does too, and takes every secret sealed to it -- ({said})",
+            step.asked(),
+            atomos_terms::FIRMWARE_SETTINGS
         ),
         (Step::Defined, Cause::Space) => format!(
             "the TPM refused to {} {index}: its NV memory is full of indices other programs \
@@ -1180,6 +1182,30 @@ mod tests {
                 .to_string()
                 .starts_with("tpm2-tools could not list"),
             "{unanswered}"
+        );
+    }
+
+    #[test]
+    fn the_tpms_refusals_send_a_person_to_the_firmware_settings_in_the_terminologys_word() {
+        // Technique: example, one record per refusal that names the
+        // firmware. Oracle: the term of atomos-terms (CONTRIBUTING §8a), in
+        // the sentence that sends a person there.
+        use super::refused;
+        let settings = atomos_terms::FIRMWARE_SETTINGS;
+        let unanswered = refused("reached\nERROR: no code\n").to_string();
+        assert!(
+            unanswered.contains(&format!(
+                "no /dev/tpmrm0, or the TPM turned off in the {settings} -- a machine without a \
+                 TPM 2.0 is not supported"
+            )),
+            "{unanswered}"
+        );
+        let owned = refused("defined\nERROR: Esys_NV_DefineSpace(0x9A2)\n").to_string();
+        assert!(
+            owned.contains(&format!(
+                "clearing the TPM in the {settings} does too, and takes every secret sealed to it"
+            )),
+            "{owned}"
         );
     }
 

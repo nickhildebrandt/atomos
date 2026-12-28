@@ -12,7 +12,7 @@
 //! a compiler or the kernel's build leaves one ([`Builder::relocatable`]).
 //! The tests of `atomos_elf`, the one reader of ELF, and of everything
 //! that reads a binary through it build their files with it. And what a
-//! test's initramfs lays of the build machine's to start a program, found
+//! test's initramfs lays of the build host's to start a program, found
 //! by that reader's search ([`with_their_libraries`]).
 
 /// Where the first table lies: past the file header and room for fifteen
@@ -391,7 +391,7 @@ pub fn note(owner: &[u8], kind: u32, description: &[u8], align: usize) -> Vec<u8
 
 /// Each of `programs` -- its path relative to the root, and its bytes --
 /// with what the loader loads to start it, each once, out of the tree at
-/// `root` (the build machine's `/` for a test's initramfs), as the one
+/// `root` (the build host's `/` for a test's initramfs), as the one
 /// search finds it ([`atomos_elf::closure`] over glibc's trusted
 /// directories): the loader at the path the programs name it by, and each
 /// library under the name the search found it by -- the name a program

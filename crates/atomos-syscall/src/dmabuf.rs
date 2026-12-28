@@ -124,14 +124,14 @@ pub(crate) mod tests {
             panic!(
                 "no sync file of a DMA-BUF ({}): the kms feature's tests run in a guest \
                  whose kernel has sync files (CONFIG_SYNC_FILE) -- Debian's own, as decision \
-                 0157 and measurement 0143 run them -- never on a build machine, whose cloud \
+                 0157 and measurement 0143 run them -- never on a build host, whose cloud \
                  kernel has none",
                 atomos_error::said(&errno)
             )
         })
     }
 
-    /// `/dev/udmabuf`, which the build machines give the group `kvm` the
+    /// `/dev/udmabuf`, which the build hosts give the group `kvm` the
     /// tests run in (udev's default rule).
     fn device() -> File {
         File::options()

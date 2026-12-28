@@ -3,7 +3,7 @@
 //! Values the configuration looks up once, before anything is built.
 //!
 //! A variable has a name and exactly one source: a literal, a file on the build
-//! machine, or a command run there (§15.7). What it is *for* is the file it is
+//! host, or a command run there (§15.7). What it is *for* is the file it is
 //! declared in -- and, for a project's variable, every machine's file of the
 //! project: a value `${name}` stands for, put into the file as read
 //! ([`crate::substitution`], decision 0282 T1-T5).
@@ -172,11 +172,11 @@ pub struct Variable {
     #[serde(default)]
     pub value: Option<Spanned<Datum>>,
 
-    /// Read from a file on the build machine, trimmed.
+    /// Read from a file on the build host, trimmed.
     #[serde(default)]
     pub file: Option<Spanned<String>>,
 
-    /// Run on the build machine: a program and its arguments, however many.
+    /// Run on the build host: a program and its arguments, however many.
     ///
     /// Never a string that gets split, and never a `PATH` lookup — the first
     /// element is an absolute path to a program (§15.7).

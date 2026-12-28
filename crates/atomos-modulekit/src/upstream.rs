@@ -43,7 +43,7 @@ pub struct Archive {
 pub struct Release {
     /// Where its `InRelease` is below the root of Debian's archives, the
     /// archive's name first: `debian/dists/trixie/InRelease`. Never an
-    /// address: which host serves it is the build machine's fact.
+    /// address: which host serves it is the build host's fact.
     pub path: String,
     /// The indexes it names whose hashes make the state, as it names them:
     /// `main/binary-amd64/Packages`.

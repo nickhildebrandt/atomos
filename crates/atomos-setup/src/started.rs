@@ -17,7 +17,7 @@
 //! entry systemd-boot says it started tells ([`Origin`]): an installed
 //! disk's version, `atomos_<version>.efi@setup`, keeps its UKI under
 //! `EFI/Linux/` and its settings where an installation put them; an
-//! installer medium's entry of the machine, `<machine>.conf`, keeps them in
+//! installation medium's entry of the machine, `<machine>.conf`, keeps them in
 //! the machine's directory there (`atomos_image::installer`), the version
 //! the name of the UKI that names the root.
 //!
@@ -100,7 +100,7 @@ pub(crate) enum Origin {
         /// The version, as the entry's name says it.
         version: String,
     },
-    /// An installer medium, started by the entry of `machine`, the machine
+    /// An installation medium, started by the entry of `machine`, the machine
     /// the image declares: its UKI and its settings in its directory there.
     Medium {
         /// The machine.

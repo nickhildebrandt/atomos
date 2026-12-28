@@ -36,7 +36,7 @@ mod limits {
     /// again ([`atomos_oci::fetch::Settings::unanswered`], 71 seconds): the
     /// fetcher gives such a request up and asks again before the phase's
     /// limit ends the build. Its work is under a second even on a loaded
-    /// build machine; a lost request waits as long as the fetcher lets it,
+    /// build host; a lost request waits as long as the fetcher lets it,
     /// and the release files' 30 seconds alone ended a build while one
     /// waited ([measurement 0082], 2026-12-24).
     ///

@@ -47,7 +47,7 @@ pub(super) fn looked_up(namespace: &str, name: &str) -> Option<Ipv4Addr> {
 }
 
 /// The address of the card whose hardware address is `card`, on the network
-/// in `namespace`: a class's device, whose name only it knows -- made at
+/// in `namespace`: a class's machine, whose name only it knows -- made at
 /// boot from its machine ID (Q-273) -- found by its card, which the test
 /// gave it. Asked by ARP of the whole network the prober took its lease on,
 /// until it answers, as [`looked_up`] asks a name.
@@ -107,7 +107,7 @@ pub(super) fn reversed(said: &str) -> Option<String> {
 }
 
 /// Whether what `atomos test` hands for a network another machine runs is a
-/// card's hardware address -- a class's device's -- rather than a name, which
+/// card's hardware address -- a class's machine's -- rather than a name, which
 /// has no colon.
 pub(super) fn a_card(handed: &str) -> bool {
     let parts: Vec<&str> = handed.split(':').collect();

@@ -12,7 +12,7 @@
 //! and a client that reads afresh reads the volume unchanged; measured
 //! 2026-12-25: the node's own `pw-cli set-param` of its `Props` leaves
 //! `pw-dump` reading 1.0 too, every node suspended and nothing linked), and
-//! the build machines carry no WirePlumber, nor are they given one for it
+//! the build hosts carry no WirePlumber, nor are they given one for it
 //! (the coordinator, 2026-12-25); a default chosen is the server's
 //! configured one, which WirePlumber makes the default. Here each change is
 //! held to what the shell sends and the server's acknowledgement of it,

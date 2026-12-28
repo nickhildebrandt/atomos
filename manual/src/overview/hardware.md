@@ -39,7 +39,7 @@ The flaws are read from the kernel that runs. Where the image takes none
 of the processor's microcode (`proprietary: false`), a flaw the kernel
 says lacks microcode is that choice's, and the missing microcode is the
 one finding. Where the image takes it and is the system that runs -- the
-installed machine, or the project's installer medium, which starts the
+installed machine, or the project's installation medium, which starts the
 image's own UKI -- its microcode is loaded and the flaw is still open: it
 is a finding like any other, and it tells you to update the machine's
 firmware. Where another system runs, the flaw is not judged yet, and

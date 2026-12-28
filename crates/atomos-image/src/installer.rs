@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! An installer medium: one for the project, carrying every machine it
+//! An installation medium: one for the project, carrying every machine it
 //! installs (Q-324, [decision 0133]) -- each machine's system, its UKI and
 //! the settings it is installed by,
 //! and systemd-boot's menu to choose among them.

@@ -16,5 +16,5 @@ packages can run, nor come from the cache.
 
 ## What to do
 
-Make the archive reachable from the build machine — the warning says why it
+Make the archive reachable from the build host — the warning says why it
 was not — and build again.

@@ -3,7 +3,7 @@
 //! What a machine is called, from its machine ID, before systemd starts --
 //! the same at every boot, as the ID is kept on the ESP:
 //!
-//! - a class's device's host name (Q-273): the class's name with a `?` for
+//! - a class's machine's host name (Q-273): the class's name with a `?` for
 //!   each digit the device fills from its machine ID, as the build writes it;
 //! - its host ID (decision 0054): the four bytes of `/etc/hostid`, which
 //!   OpenZFS writes into every pool it imports and holds the next import to,

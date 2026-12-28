@@ -19,7 +19,7 @@ mod common;
 use atomos_engine::material::{Given, Material, WireGuardPair};
 
 /// A machine whose VPN has a device whose pair the build makes, reached at
-/// its public network's fixed address: an address the test's namespace needs
+/// its public network's static address: an address the test's namespace needs
 /// no resolver for.
 const PEERED: (&str, &str) = (
     "domain: home.arpa\nnetworks:\n  - name: external\n    internet: exposed\n  - name: vpn\n    \

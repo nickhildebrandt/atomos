@@ -144,7 +144,7 @@ account <image> <name> <id>
   other.
 - **No host.** A release file and a package are named by their path below
   the archives' root, never by an address: which mirror serves them is a
-  fact of the build machine, not of the project, and the same lock list is
+  fact of the build host, not of the project, and the same lock list is
   the same state whichever mirror a machine reached it through
   ([the archive's mirror](#the-archives-mirror), decision 0357).
 - **Each download** a module's step takes from a publisher that signs
@@ -395,7 +395,7 @@ rounds left the line idle while steps ran
 
 ### The archive's mirror
 
-Which mirror a build fetches Debian's archives from is the build machine's
+Which mirror a build fetches Debian's archives from is the build host's
 (roadmap M15.58, Q-571, Q-635; decision 0357), and the manual explains it
 for a reader ([from the nearest
 mirror](../../manual/src/concepts/how-a-build-fetches.md#from-the-nearest-mirror)).
@@ -448,7 +448,7 @@ holds each `.deb` once, as `<sha256>.deb`:
 package by `(name, version, architecture)` and gives each the hash the pool
 keeps it under; a second index beside it, in the cache, would be a second
 answer to the same question, which can disagree with the first. What the
-build machine keeps per project is therefore nothing but that list; what it
+build host keeps per project is therefore nothing but that list; what it
 keeps across projects is the pool, each index as it was fetched (`blobs/`,
 by the hash of its xz form the release file names) and the tables read of
 them (`steps/`, by each index's hash).

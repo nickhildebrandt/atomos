@@ -156,8 +156,14 @@ fn a_machine_that_takes_updates_carries_the_project_s_limits_and_says_them() {
         "{}",
         decided.decided
     );
-    assert!(decided.because.contains("the project's brake block"));
-    // No block: atomos's defaults, said as such.
+    assert!(
+        decided.because.ends_with(
+            "under the project's brake block over atomos's standard limits (decision 0097)"
+        ),
+        "{}",
+        decided.because
+    );
+    // No block: atomos's standard limits, said as such (rules.md, S-CLASS-9).
     let config = gw_read(&two, false);
     assert_eq!(
         config.published.as_ref().expect("it takes updates").brake,
@@ -167,7 +173,13 @@ fn a_machine_that_takes_updates_carries_the_project_s_limits_and_says_them() {
         .into_iter()
         .find(|decision| decision.about == "velocity brake")
         .expect("said");
-    assert!(decided.because.contains("atomos's defaults"));
+    assert!(
+        decided
+            .because
+            .ends_with("writes no brake limits: atomos's standard limits (decision 0097)"),
+        "{}",
+        decided.because
+    );
     // A machine that takes no updates -- of a project that admits no
     // administrator -- has nothing that counts them.
     let config = gw_read("", false);
@@ -378,7 +390,7 @@ fn one_machine_s_exposure_neither_raises_nor_changes_the_project_s_finding() {
     assert_eq!(serving.severity, quiet.severity);
 }
 
-/// A class's devices are its people's, counted as people (Q-617): a school
+/// A class's machines are its people's, counted as people (Q-617): a school
 /// of a gateway and a class of tablets is judged by its headcount, never as
 /// more machines than any number.
 #[test]

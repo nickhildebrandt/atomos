@@ -39,7 +39,7 @@ pub enum Timeout {
     /// is installed: `atomos install`, which builds the machine before it
     /// writes its disks -- OpenZFS compiled for the kernel first where the
     /// shared cache holds none yet, which took from 1 min 56 s to 5 min
-    /// 23 s on the stage-3 hosts and the build machines (2026-12), and the
+    /// 23 s on the stage-3 hosts and the build hosts (2026-12), and the
     /// rest of a build a minute or two: ten minutes.
     Build,
     /// A machine through a scenario after its boot: disturbed and answering

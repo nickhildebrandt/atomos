@@ -13,7 +13,7 @@
 //!     deletions: [3/h]
 //! ```
 //!
-//! Optional, and so is every field: each class has atomos's defaults
+//! Optional, and so is every field: each class has atomos's standard limits
 //! ([`atomos_brake::class::Class::default_limit`]), realistic for the work
 //! a project does by hand and well short of what a stolen key does in a
 //! minute -- the project's twice one administrator's. A class written takes
@@ -217,7 +217,7 @@ impl Brake {
 }
 
 /// The limits `brake` sets, each class and scope not written at its
-/// default -- atomos's defaults alike where there is no block.
+/// standard -- atomos's standard limits alike where there is no block.
 ///
 /// # Errors
 ///

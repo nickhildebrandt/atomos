@@ -235,7 +235,7 @@ impl<'a> Context<'a> {
     /// project is read.
     ///
     /// The machines that may hold a workload's data are its single
-    /// machines that provide no network. A class's devices have no
+    /// machines that provide no network. A class's machines have no
     /// identity to place data on (rules.md, "Single machine or class"); a
     /// router pair runs no workload; and a router never depends on the
     /// cluster (F11, a hard rule), so a machine whose file provides a

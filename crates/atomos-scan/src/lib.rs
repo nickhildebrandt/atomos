@@ -25,7 +25,7 @@
 //!   [`step`] raises what was found as entries of the one catalogue, which
 //!   the machine's file acknowledges.
 //!
-//! `atomos scan` runs it where images are built, never on a device. It is
+//! `atomos scan` runs it where images are built, never on a machine. It is
 //! its own crate because what it holds is a responsibility of its own --
 //! the feeds, the matching and the step's levels, their formats being read
 //! by `atomos-security-documents` (decision 0281).

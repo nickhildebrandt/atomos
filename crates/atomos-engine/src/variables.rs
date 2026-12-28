@@ -3,7 +3,7 @@
 //! The resolution phase: everything is looked up once, before anything is built.
 //!
 //! §14b in one file. A build starts by resolving every variable — a literal, a
-//! file on the build machine, a command run there — and the configuration is
+//! file on the build host, a command run there — and the configuration is
 //! read with the values put in where `${name}` stands (`atomos_config`'s
 //! `substitution`, decision 0282). What comes out has nothing left to look up,
 //! and everything after it only executes.
@@ -27,7 +27,7 @@
 //! - **Never through a shell.** A program and an explicit argument list. The
 //!   program is an absolute path, which the check step enforces, so which program
 //!   ran does not depend on the `PATH` the build happened to have.
-//! - **On the build machine**, in the configuration's own directory unless the
+//! - **On the build host**, in the configuration's own directory unless the
 //!   declaration names another — the values an operator wants are the revision a
 //!   source tree is at or the name of a branch, and neither exists in an image.
 //! - **In a fixed environment**, so that what a command prints does not depend on
@@ -206,7 +206,7 @@ pub enum Error {
     #[error(
         "the variable {name:?} reads {path}, which cannot be read: {because}\n  \
          expected: a file beside the configuration, or an absolute path\n  \
-         it is read on the build machine, before anything is built (§14b)"
+         it is read on the build host, before anything is built (§14b)"
     )]
     Unreadable {
         /// The variable.

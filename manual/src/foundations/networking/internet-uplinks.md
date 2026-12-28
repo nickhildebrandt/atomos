@@ -29,11 +29,11 @@ provider decides four things about it:
 - **How the router gets its address.** On cable and many fibre lines by
   DHCP; on most DSL and many fibre lines in Europe by a PPPoE session that
   logs in with a user name and a password; on business lines sometimes as
-  a fixed address written into the router.
+  a static address written into the router.
 - **What kind of address it is.** A *public* IPv4 address that the
   internet can reach; a *shared* one behind the provider's own translator;
   or none at all, with IPv4 tunnelled over IPv6.
-- **Whether the address stays.** A fixed address stays; a dynamic one
+- **Whether the address stays.** A static address stays; a dynamic one
   changes when the session or the lease ends, on some lines every day.
 - **Which VLAN carries it.** Many providers send their service tagged
   with a VLAN identifier the router has to use; a well-known example is

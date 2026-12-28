@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A disk image written onto a device, the one way the installer writes a
-//! disk -- an installation's (`atomos install`) and an installer medium's
+//! disk -- an installation's (`atomos install`) and an installation medium's
 //! (`atomos installer write`) -- once it has laid the disk out in the
 //! device's own sectors (decision 0133).
 //!
@@ -19,8 +19,8 @@
 //! Everything that could stop it is asked before the first byte is
 //! written: whether this is root, which writing to a device needs, whether
 //! the device is a whole disk, in use by nothing, large enough, and of the
-//! sectors the image was laid out in -- never found out halfway. Writing
-//! over a device is confirmed by typing its name, `sdc`, as the kernel
+//! sectors the image was laid out in -- never found out halfway. Erasing a
+//! disk is confirmed by typing its name, `sdc`, as the kernel
 //! names it and as it is said with its maker, model, size and serial; under
 //! `--yes`, by giving that name as its value, `--yes=sdc`.
 //!
@@ -76,7 +76,7 @@ impl Moved<'_> {
 }
 
 /// A disk laid out and ready to be written: an installation's or an
-/// installer medium's, and how far its partitions reach -- past that, on a
+/// installation medium's, and how far its partitions reach -- past that, on a
 /// device larger than it, nothing is written but the table's backup at the
 /// end.
 #[derive(Debug)]
@@ -103,7 +103,7 @@ pub struct Stream<'a> {
 enum Of<'a> {
     /// A disk of the one layout ([`atomos_image::disk`]).
     Disk(Box<atomos_image::disk::Laid<'a>>),
-    /// An installer medium ([`atomos_image::installer`]).
+    /// An installation medium ([`atomos_image::installer`]).
     Medium(atomos_image::installer::Laid<'a>),
 }
 
@@ -123,7 +123,7 @@ impl<'a> Laid<'a> {
         })
     }
 
-    /// The installer medium `medium` describes, each machine's system and
+    /// The installation medium `medium` describes, each machine's system and
     /// verity partition read from `files` -- opened when they were verified
     /// -- in the order the medium carries the machines, where it places
     /// them.
@@ -757,7 +757,7 @@ impl Device {
             self.path.display()
         ));
         let writing = route.add(format!("Write {} ({})", self.path.display(), self.said));
-        let flushing = route.add("Flush to the device");
+        let flushing = route.add("Flush to the disk");
         route.plan();
         let size = source
             .metadata()
@@ -863,7 +863,7 @@ pub fn esp_alone(
     let (major, minor) = numbers;
     if numbers != esp.numbers {
         return Err(Error::new(format!(
-            "{} is the device {major}:{minor}, not the ESP of {disk}, which the kernel lists as \
+            "{} is the block device {major}:{minor}, not the ESP of {disk}, which the kernel lists as \
              {}:{} -- its partitions changed while they were read -- and nothing has been \
              written: run it again",
             at.display(),
@@ -1905,7 +1905,7 @@ mod tests {
         // rest of a block written, and held to the bytes it was verified by
         // as they lie in the disk's file. Technique: the files beside this
         // test's own program, in the build's directory -- XFS with reflinks
-        // on the build machines, where the blocks are shared; elsewhere read
+        // on the build hosts, where the blocks are shared; elsewhere read
         // and written -- a system of two blocks and a part of a third, at a
         // block's start and off one. Oracle: whether the file system shares
         // at all (`FICLONE` asked of two files of its own), the extents the
@@ -2242,6 +2242,8 @@ mod tests {
             .expect("put in its place");
         let device = directory.path().join("device");
         let output = atomos_output::Output::new(false);
+        let timeline = directory.path().join("timeline.json");
+        output.timed_into(&timeline).expect("a timeline");
         let disk = stood_in(&device, 8 * 4096, sector::Size::Bytes4096);
         assert_eq!(
             (disk.bytes, disk.sector, disk.to_string()),
@@ -2255,6 +2257,11 @@ mod tests {
         // fourth: the holes zeroed there, and between them left as it was.
         disk.written((&image, staged), 2 * 4096..4 * 4096, &output)
             .expect("written");
+        // Its steps as a person reads them: the disk flushed, in the
+        // terminology's word -- a device is the admission register's.
+        let steps = std::fs::read_to_string(&timeline).expect("the timeline");
+        assert!(steps.contains("\"Flush to the disk\""), "{steps}");
+        assert!(!steps.contains("Flush to the device"), "{steps}");
         let held = std::fs::read(&device).expect("there");
         assert!(held[..4096].iter().all(|byte| *byte == 0x11));
         assert!(

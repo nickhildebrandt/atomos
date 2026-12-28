@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The receiver (decision 0098): what an administrator's `atomos publish`
-//! reaches a machine through, without a Management Server.
+//! reaches a machine through, where the project has no Management Plane.
 //!
 //! systemd accepts each connection on the receiver's port and starts the
 //! receiver for it, as an account of its own with no capability, in a

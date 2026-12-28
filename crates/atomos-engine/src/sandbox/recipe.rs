@@ -175,7 +175,7 @@ pub(super) fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
 fn mount(place: &Path) -> Result<PathBuf, Error> {
     use atomos_syscall::mount::{MountFlags, MountPropagationFlags};
 
-    // Nothing mounted from here on reaches back out to the build machine's
+    // Nothing mounted from here on reaches back out to the build host's
     // mount table.
     atomos_syscall::mount::mount_change(
         "/",

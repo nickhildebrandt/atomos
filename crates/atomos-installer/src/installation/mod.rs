@@ -9,7 +9,7 @@
 //!    seal it there (decision 0258, roadmap M8.30); the settings, read and
 //!    held to who names the machine and to the
 //!    socket rule, as the image declares both ([`crate::declared`]): a
-//!    class's device's settings name no machine, a single machine's name
+//!    class's machine's settings name no machine, a single machine's name
 //!    it, and a socket with no network untagged carries the image's PPPoE
 //!    sessions alone (Q-121).
 //! 2. Each disk they name: as the front end names it, or found by its
@@ -269,7 +269,7 @@ impl Installed {
 /// the machine would find no seal at its first start and stop at every
 /// start. The first hold of an installation ([`admitted`]), which every
 /// front end asks before anything else as well: Setup before it reads the
-/// system it started, `atomos install` and an installer medium before they
+/// system it started, `atomos install` and an installation medium before they
 /// build.
 ///
 /// # Errors

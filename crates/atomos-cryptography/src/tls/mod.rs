@@ -11,7 +11,7 @@
 //! made over, read within a bound that no signal ends sooner,
 //! [`Uninterrupted`] -- which OpenSSL, taking an interrupted read for a
 //! failed one, needs under it (CONTRIBUTING.md §5d rule 38). And the mutual
-//! TLS a version is pushed to a machine over, without a Management Server
+//! TLS a version is pushed to a machine over, where the project has no Management Plane
 //! (decision 0098): the machine's [`Receiver`], the administrator's
 //! [`Pinned`] client, the [`admission`] certificate an administrator's key
 //! issues for one connection, and the key a machine is taken by
@@ -1172,7 +1172,7 @@ pub(crate) mod tests {
         // itself again with neither set.
         if std::env::var_os(AGAIN).is_some() {
             let store = trust::machine().expect("the machine's store");
-            let bundle = store.file.as_ref().expect("a bundle on a build machine");
+            let bundle = store.file.as_ref().expect("a bundle on a build host");
             let pem = std::fs::read_to_string(&bundle.path).expect("the bundle");
             let client = Client::machine().expect("a client");
             assert_eq!(

@@ -2,7 +2,7 @@
 
 //! A display on a GBM device and the window surfaces made on it, whose
 //! buffers the compositor's KMS backend scans out: everything of this crate
-//! that needs a DRM node, which no build machine has, kept in this one file,
+//! that needs a DRM node, which no build host has, kept in this one file,
 //! the GBM calls of the pointer's buffers ([`crate::CursorBuffer`]) among
 //! them -- a renderer's [`crate::CursorDevice`] --, whose cursor plane
 //! scans them out.

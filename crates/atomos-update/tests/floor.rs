@@ -170,7 +170,7 @@ fn the_tpm_s_counter_is_defined_raised_and_never_lowered() {
     let again = read_by(&tpm, &left, 0).expect("read");
     assert!(again.count > raised.count, "{again:?} after {raised:?}");
 
-    // The TPM cleared (`TPM2_Clear`), as its owner or the firmware's setup
+    // The TPM cleared (`TPM2_Clear`), as its owner or the firmware settings
     // clears it: every index of the owner's taken away, and the counter
     // defined again at the next boot above every count it had -- the
     // minimum kept (decision 0078).

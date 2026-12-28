@@ -1,7 +1,7 @@
 # Two sites joined by a WireGuard link, the end that dials going out by two
 # ways (Q-274, Q-272): Berlin's router takes an address from its fibre
 # provider first and from its LTE carrier next, and dials Hamburg's, which
-# has a fixed one. The test pulls Berlin's fibre cable: Berlin goes out by
+# has a static one. The test pulls Berlin's fibre cable: Berlin goes out by
 # LTE, and the link carries again by it -- Hamburg takes the address it
 # arrives from -- and again by the fibre once it is back
 # (docs/planning/projects.md#links-between-sites).

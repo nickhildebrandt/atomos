@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A proxy's address as `atomos build` reads it from the build machine's
+//! A proxy's address as `atomos build` reads it from the build host's
 //! `http_proxy`, `https_proxy` and `no_proxy` (§7: every parser boundary;
 //! PF-3): the reading ends in a proxy or in an error, never in a panic.
 //!

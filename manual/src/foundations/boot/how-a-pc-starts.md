@@ -19,8 +19,8 @@ and [Disks, partitions and filesystems](../storage/disks-and-filesystems.md).
 
 {{#diagram how-a-pc-starts}}
 
-The processor begins by running code from a fixed address that the
-mainboard maps to a flash chip, the *firmware*. The firmware sets up what
+The processor begins by running code from the one address it is built to
+start at, which the mainboard maps to a flash chip, the *firmware*. The firmware sets up what
 the processor needs before anything else can run: it trains the memory,
 finds the buses, PCI Express and USB among them, starts the devices on them
 and runs the small programs, *option ROMs*, that a graphics card or a

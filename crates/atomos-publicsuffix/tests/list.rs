@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 use atomos_publicsuffix::{DEBIAN, Error, SuffixList, read};
 use proptest::prelude::{prop_assert, proptest};
 
-/// Debian's list, as `publicsuffix` installs it on the build machine
+/// Debian's list, as `publicsuffix` installs it on the build host
 /// (`ci/host-setup.sh`) and on an image.
 static DEBIAN_TEXT: LazyLock<String> = LazyLock::new(|| {
     std::fs::read_to_string(DEBIAN).unwrap_or_else(|error| {

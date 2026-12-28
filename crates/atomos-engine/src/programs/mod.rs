@@ -36,8 +36,8 @@
 //! dated by the archive's state (`SOURCE_DATE_EPOCH`). Its paths are those
 //! a release is built at, `data/release-paths`, which the release's build
 //! of its programs (`cargo xtask release programs`) remaps a build
-//! machine's places to: the same in every build, and the
-//! same as a build machine's remapped, so nothing of where a build ran
+//! host's places to: the same in every build, and the
+//! same as a build host's remapped, so nothing of where a build ran
 //! reaches the bytes. The programs are copied out and everything else taken
 //! away inside the sandbox, so that what comes back is the programs and not
 //! gigabytes of objects.
@@ -135,7 +135,7 @@ pub const LOCKED_AS: &str = "programs";
 /// Where the programs a release ships are built, as they carry it in
 /// every panic's location: `data/release-paths`, which the release's build
 /// of its programs (`cargo xtask release programs`) remaps the build
-/// machine's places to. Here everything is laid at those
+/// host's places to. Here everything is laid at those
 /// very paths, so that both ways of building the release programs name
 /// their sources alike, and nothing needs remapping.
 mod release_paths {
@@ -154,7 +154,7 @@ const RUSTUP_HOME: &str = release_paths::RUSTUP_HOME;
 /// The folder cargo unpacks crates.io's crates into, below its home's
 /// `registry/src/`: its name for crates.io's index, the same on every
 /// machine since cargo 1.85. The crates are laid there, as cargo's
-/// directory source, so that their paths are a build machine's.
+/// directory source, so that their paths are a build host's.
 const CRATES_IO_INDEX: &str = "index.crates.io-1949cf8c6b5b557f";
 
 /// Where the programs are put for the build to take, and nothing else.
@@ -245,7 +245,7 @@ pub struct Means<'a> {
     /// Fetching a file of at most so many bytes: the archive's, a
     /// toolchain's or a crate's.
     pub download: &'a Download<'a>,
-    /// Where the build machine reaches Debian's archives
+    /// Where the build host reaches Debian's archives
     /// ([`crate::mirror`]).
     pub mirrors: &'a crate::mirror::Mirrors,
     /// What has a package of the environment in the pool: the invocation's

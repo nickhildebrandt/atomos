@@ -166,7 +166,7 @@ fn what_it_writes_says_what_each_line_is_for() {
 #[test]
 fn who_names_the_machine_is_its_image_s_to_say() {
     use atomos_settings::Naming;
-    // A class's device (Q-273): its image names it at boot, and its settings
+    // A class's machine (Q-273): its image names it at boot, and its settings
     // carry its wiring and disks alone -- and written back, say so.
     let wired = "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: false\n";
     let device = Settings::read_for(wired, Naming::ByItsImage).expect("a device's wiring");
