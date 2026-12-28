@@ -334,7 +334,7 @@ mod tests {
     /// Verifies: §6.1's evidence rule, every state against every class of
     /// hardware address, on a network kept apart -- a network that is not
     /// (`isolation: none`) the build names to the observer not at all, which
-    /// `crates/atomos-config/tests/project/apart.rs` holds. Technique:
+    /// `crates/atomos-config/tests/it/project/apart.rs` holds. Technique:
     /// partition, combinatorial over states x classes. Oracle: §6.1 -- a
     /// leak exactly where the kernel confirmed a neighbour under a hardware
     /// address that is not the provider's.
