@@ -722,9 +722,11 @@ fn a_program_starts_with_every_condition_of_its_round() {
 /// Verifies: REQ-CI-6121. Technique: scenario through the rounds and the
 /// driver's own program, in a workspace of the test's own with the
 /// repository's configuration of cargo's, run where cargo gave this test
-/// another sysroot. Oracle: specification, cargo's `[env]` -- the program
-/// reads the sysroot beneath its workspace, as cargo's own test run hands
-/// it, never the caller's and never none.
+/// another sysroot and a loader's path of its own. Oracle: specification,
+/// cargo's `[env]` and its dynamic library path -- the program reads the
+/// sysroot beneath its workspace, and the loader's path of the directories
+/// its build's scripts named, as cargo's own test run hands them, never the
+/// caller's and never none.
 #[test]
 fn a_program_of_the_rounds_reads_the_sysroot_cargo_s_configuration_names() {
     let root = tempfile::tempdir().expect("a directory of the test's own");
@@ -741,13 +743,18 @@ fn a_program_of_the_rounds_reads_the_sysroot_cargo_s_configuration_names() {
         &directory,
         "sysroot",
         &format!(
-            "printf %s \"${{ATOMOS_SYSROOT-unset}}\" > '{}'",
+            "printf '%s\\n%s' \"${{ATOMOS_SYSROOT-unset}}\" \"${{LD_LIBRARY_PATH-unset}}\" > '{}'",
             seen.display()
         ),
         0,
     )];
-    let placed = atomos_ci::admission::placed(&directory, &|name| std::env::var_os(name))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // A directory a build script named to cargo, as the driver hands it
+    // on: any path, the test's own.
+    let linked = root.path().join("sysroot-libraries");
+    let placed = atomos_ci::admission::placed(&directory, std::slice::from_ref(&linked), &|name| {
+        std::env::var_os(name)
+    })
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let setting = Setting {
         units: &units,
         rounds: 1,
@@ -771,7 +778,11 @@ fn a_program_of_the_rounds_reads_the_sysroot_cargo_s_configuration_names() {
     assert_eq!((ran.whole, ran.failures.len()), (1, 0), "{said:#?}");
     assert_eq!(
         std::fs::read_to_string(&seen).expect("the program wrote what it read"),
-        root.path().join("target/sysroot").display().to_string()
+        format!(
+            "{}\n{}",
+            root.path().join("target/sysroot").display(),
+            linked.display()
+        )
     );
 }
 
