@@ -16,7 +16,7 @@ use atomos_testkit::qemu::{Said, Transcript};
 /// mounted would count nothing of this machine, and fails here rather than
 /// as a gap.
 pub(crate) fn it_handed_over(said: &str) {
-    if atomos_testkit::measured::measurement().is_some() {
+    if atomos_qemu::share::measurement().is_some() {
         assert!(
             said.contains(atomos_init::measurement::KEPT),
             "the measured machine kept no counters:\n{}",
