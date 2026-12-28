@@ -2459,6 +2459,7 @@ can test.
 | `atomos-watch` | The upstream watch, run as `cargo xtask schedule run upstream-watch`: every upstream the code of a checkout follows or is generated from, and every crate its locks pin, read for newer releases, each kept as a dated work item due by the intake's rule, an upstream's archive read in memory by atomos's own tar reader; started by the build program as a program of its own, so that the build program links no C library but OpenSSL; never shipped |
 | `atomos-secret-patterns` | What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask; and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld |
 | `atomos-example-operation` | How each example project that builds only with an administrator is operated to its first build: the writes its administrator makes, each keyed by the refusal of atomos's it answers, and the vault entries made -- one data, and the one loop that answers atomos's refusals by it, which the bench operates its copies by and the effect stage's test founds them by -- and the settings files its operator binds each machine by to test it |
+| `atomos-patterns` | The one matcher of inspection and validation (roadmap M5.254): a set of thousands of literals found in one pass, and regular expressions read from their dialects into one program and run in bounded time, by a lazy automaton that gives up into a Pike machine whose every step the caller grants, resumable across a stream's segments |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
@@ -5165,6 +5166,13 @@ inherited from the workspace, each by the crate it is:
   far from the driver it is. The program runs in the
   repository, or copied into a test guest to record a trace there, never on
   a machine atomos builds.
+- `atomos-patterns` depends on regex-automata and regex-syntax, the regex
+  stack beneath `regex` -- whose high-level representation is the one
+  program form every dialect reader writes, and whose Thompson automaton
+  its own runners run (roadmap M5.254) -- and on thiserror for its errors,
+  nothing else: a leaf, so that the intrusion detection engine, the
+  reverse proxy's inspection and the schemas' patterns match with one
+  matcher and none of them reaches another through it.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from (decision 0071), on `atomos-output`, on
   `atomos-error`, whose one line it says its last word in (§5d rule 39),
@@ -6353,7 +6361,7 @@ it.
     `usage` beside its store at the root, reactor's `counts`, `sockets`
     and `steering` beside its engine at the root and its private rest,
     http's `client`, `server` and `forwarding` machines and its `multipart` reader beside its messages
-    at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, xml's `document` and `canonical` beside its reader at the root, ecosystem's `cargo`, `go` and `npm` beside its pins at the root, directories' `user` beside the
+    at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, patterns' `pcre` beside its matchers at the root, xml's `document` and `canonical` beside its reader at the root, ecosystem's `cargo`, `go` and `npm` beside its pins at the root, directories' `user` beside the
     base directories at the root -- and escl-simulator, font, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
