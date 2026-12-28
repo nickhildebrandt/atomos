@@ -429,7 +429,7 @@ fn translated(source: &str) -> Vec<(String, Vec<String>, Vec<Asked>)> {
 
 /// The SHA-256 of `text`, as the claims name a translation.
 fn digest(text: &str) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()))
+    hex::encode(atomos_cryptography::digest::content(text.as_bytes()))
 }
 
 /// Verifies: R9.5. Technique: decision-table. Oracle: specification.

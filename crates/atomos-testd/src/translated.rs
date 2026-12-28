@@ -99,7 +99,7 @@ pub(crate) fn answer(
                     .join(", ")
             ));
         };
-        let digest = hex::encode(atomos_cryptography::digest::sha256(translation.as_bytes()));
+        let digest = hex::encode(atomos_cryptography::digest::content(translation.as_bytes()));
         if digest != sha256 {
             return Answer::Failed(format!(
                 "{file} translates {shown} as \"{translation}\", which is not {release}'s \
@@ -122,7 +122,7 @@ mod tests {
 
     /// The SHA-256 of `text`, as the claims name a translation.
     fn digest(text: &str) -> String {
-        hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()))
+        hex::encode(atomos_cryptography::digest::content(text.as_bytes()))
     }
 
     /// A catalogue of `pairs`, each a context or none, a message and its
