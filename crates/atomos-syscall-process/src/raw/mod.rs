@@ -435,6 +435,10 @@ mod tests {
         "freeaddrinfo",
         "gai_strerror",
         "gai_strerror's words",
+        // a machine's context ID on vsock given its device,
+        // `VHOST_VSOCK_SET_GUEST_CID`, by which a build machine's channel
+        // to its supervisor is reserved before it starts (roadmap M15.42).
+        "vhost_vsock_set_guest_cid",
     ];
 
     #[test]

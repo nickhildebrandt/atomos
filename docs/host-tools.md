@@ -155,6 +155,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `/dev/kvm` | -- | effect, measurements, readme, bench | every acceptance test's machines run under KVM (section 15.9) |
 | `/dev/vhost-net` | -- | effect, measurements, bench | the virtual 10 GbE links between test machines are fast only with vhost-net |
 | `/dev/udmabuf` | -- | tests | the DMA-BUFs the compositor's, the importer's and the protocol's tests make of memory, as a client without a GPU does (decision 0113) |
+| `/dev/vhost-vsock` | -- | tests | a machine's context ID on vsock, its channel to the build's supervisor, is reserved on it: atomos-syscall's and atomos-qemu's tests reserve IDs there (roadmap M15.42) |
 
 ## Settings
 

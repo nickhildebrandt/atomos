@@ -251,6 +251,7 @@ pub fn described(workspace: &Path) -> machine::Machine {
         vbe_writes: None,
         sound: Sound::None,
         measurement: None,
+        vsock: None,
     }
 }
 

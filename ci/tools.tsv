@@ -156,6 +156,7 @@ program	vale	3.31.0	docs,docbuild	the manual's style (decision 0073), installed 
 device	/dev/kvm	-	effect,measurements,readme,bench	every acceptance test's machines run under KVM (section 15.9)
 device	/dev/vhost-net	-	effect,measurements,bench	the virtual 10 GbE links between test machines are fast only with vhost-net
 device	/dev/udmabuf	-	tests	the DMA-BUFs the compositor's, the importer's and the protocol's tests make of memory, as a client without a GPU does (decision 0113)
+device	/dev/vhost-vsock	-	tests	a machine's context ID on vsock, its channel to the build's supervisor, is reserved on it: atomos-syscall's and atomos-qemu's tests reserve IDs there (roadmap M15.42)
 setting	subordinate-ids	-	tests,effect,measurements,bench	a range of 65536 subordinate IDs the build sandbox maps (decision 0055)
 setting	perf-events	-	by-hand	perf may profile the person's own processes, the kernel's own default, which Debian's 3 forbids: measurement 0123's perf record
 setting	pipewire-session	-	tests	on a gate host (ci/host-setup.sh --slots, its group lanes), PipeWire's session units masked wherever they are installed, so that no test leans on a session daemon -- the Camera's, the Settings' and the Sound Recorder's tests start their own (decisions 0223 and 0241) -- and a gate's verdict never depends on which host drew it (archreview-r27, R27-10)

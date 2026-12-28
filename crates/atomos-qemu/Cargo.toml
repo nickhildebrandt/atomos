@@ -21,6 +21,11 @@ atomos-dbus = { workspace = true }
 # The test daemon's and the clock's ports and the firmware's files, named
 # from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# A machine's context ID on vsock, reserved by the host's kernel before it
+# starts (`/dev/vhost-vsock`), and the kernel's randomness it is drawn from
+# (roadmap M15.42).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # A card's hardware address said as its six octets in hexadecimal: the one
 # encoder of the workspace's (decision 0053).
 hex = { workspace = true }

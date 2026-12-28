@@ -580,6 +580,9 @@ impl Machine<'_> {
             vbe_writes: None,
             measurement: None,
             sound: Sound::None,
+            // A machine `atomos test` boots has no channel on vsock: it is
+            // asked on its ports.
+            vsock: None,
         }
     }
 }
@@ -1612,6 +1615,7 @@ pub(super) mod tests {
                 vbe_writes: None,
                 measurement: None,
                 sound: Sound::None,
+                vsock: None,
             }
         );
         placed_and_captured(&described);

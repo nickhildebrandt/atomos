@@ -65,8 +65,8 @@ cargo xtask setup --for package   # only what building and packaging needs
 ```
 
 It looks first and changes nothing where nothing is missing. What needs
-root -- the Debian packages, Vale, the subordinate IDs and vhost-net --
-it asks for once, through `sudo`, by running
+root -- the Debian packages, Vale, the subordinate IDs, vhost-net and
+vhost-vsock -- it asks for once, through `sudo`, by running
 [`ci/host-setup.sh`](../ci/host-setup.sh); the tools cargo installs it
 installs as the person, at the version the list pins. A device only the
 machine can offer -- KVM, vhost-net -- it says where it is missing, and the
@@ -107,8 +107,9 @@ a C toolchain, rustup and OpenSSL's headers, which section 1 installs:
   tool is missing fails rather than skips
   ([CONTRIBUTING §10](../CONTRIBUTING.md#nothing-disables-itself-silently));
   and busybox, the root the sandbox's and the policy's tests run in;
-- the kernel's vhost-net for the user at the seat, given with acl's
-  `setfacl`.
+- the kernel's vhost-net and vhost-vsock for the user at the seat, given
+  with acl's `setfacl`: vhost-vsock is where a machine's context ID on
+  vsock is reserved before it starts (roadmap M15.42).
 
 Where it brings PipeWire's session daemon, its user units are masked, and
 on a gate host (`--slots`) whatever was there before, and stopped in every
