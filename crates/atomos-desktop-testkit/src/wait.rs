@@ -13,7 +13,11 @@
 //! window in which something is not to happen is run for its length
 //! ([`ran_for`], and [`ran_on`] a context of the test's own); a burst
 //! that says no end is over once such a window brings nothing new
-//! ([`until_quiet`]). Each wait
+//! ([`until_quiet`]). What a peer on the bus sent before now is waited for
+//! until it is taken in ([`answered_through`]): the event a judgement of
+//! an answer waits on where the answer is to change nothing a test could
+//! wait on itself; and a name on the bus until the bus says it is gone
+//! ([`followed`]). Each wait
 //! ending in `_on` is its namesake on a context of the test's own: it
 //! drains after it where its namesake does.
 //!
@@ -64,8 +68,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use atomos_testkit::timeout::Timeout;
-use gtk::glib;
 use gtk::prelude::*;
+use gtk::{gio, glib};
 
 /// The liveness bound of every wait that names no other: an answer's
 /// (§5d rule 35). It ends a wait that would hang; it never judges speed.
@@ -660,6 +664,156 @@ pub fn announce() {
 /// Wakes `context`'s poll, as [`announce`] the default main context's.
 fn announced_on(context: &glib::MainContext) {
     context.wakeup();
+}
+
+/// The bus's own name: the peer that answers in place of a peer that is
+/// not there, a call to a name nobody owns refused by it.
+pub const BUS: &str = "org.freedesktop.DBus";
+
+/// Runs the default main context until what `peer` sent `connection` before
+/// now has been taken in -- an answer to a call `connection` made, a
+/// refusal, a signal -- and then until nothing is pending ([`drained`]).
+///
+/// A test judges an answer by the event that brings it. Where the answer
+/// is to change nothing -- a refusal said to the journal alone, an answer
+/// that does not read and is passed over -- there is no such event to wait
+/// for, and a judgement made at once is made before the answer has come
+/// and holds whatever it brings. This is the event then: what is ready runs
+/// first, so that a call a future has yet to send is sent; then `peer` is
+/// pinged from `connection` (`org.freedesktop.DBus.Peer`), and a ping's
+/// answer comes after whatever `peer` sent `connection` before it -- a bus
+/// hands on one connection's messages in the order they were sent -- and
+/// is dispatched after them, as GIO dispatches one connection's messages
+/// in the order they came.
+///
+/// `peer` is pinged twice, one ping after the other: a peer of the test's
+/// own serving on this main context answers a call from its handler,
+/// which GIO runs here, while it answers a ping on a thread of its own
+/// without one. The first ping's answer is dispatched once every handler
+/// of what `peer` was asked before it has run -- this context dispatches
+/// what came in the order it came -- and the second's once those
+/// handlers' answers have been taken in. A peer elsewhere costs one round
+/// trip more.
+///
+/// What is ordered is one exchange: a call the code under test makes in
+/// answer to what it took in is sent after the pings, and a test that
+/// judges what that call brings waits again.
+///
+/// `peer` is a connection's unique name or a name it owns -- the bus hands
+/// the ping to the same connection -- or [`BUS`] for a refusal the bus
+/// made of a call to a name nobody owns.
+///
+/// # Panics
+///
+/// Where a ping is not answered within the liveness bound ([`LIVENESS`]),
+/// or `peer` refuses it, saying so: the test fails where it waited.
+#[track_caller]
+pub fn answered_through(connection: &gio::DBusConnection, peer: &str) {
+    for _ in 0..2 {
+        drained();
+        pinged(connection, peer);
+    }
+    drained();
+}
+
+/// Pings `peer` from `connection`, and runs the default main context until
+/// the answer has come, and no further.
+///
+/// # Panics
+///
+/// As [`answered_through`].
+#[track_caller]
+fn pinged(connection: &gio::DBusConnection, peer: &str) {
+    let pinged: Rc<RefCell<Option<Result<(), glib::Error>>>> = Rc::default();
+    let answer = Rc::clone(&pinged);
+    connection.call(
+        Some(peer),
+        "/",
+        "org.freedesktop.DBus.Peer",
+        "Ping",
+        None,
+        None,
+        gio::DBusCallFlags::NONE,
+        // No bound of GIO's own, whose default is shorter than the
+        // liveness bound that bounds the wait.
+        i32::MAX,
+        gio::Cancellable::NONE,
+        move |answered| {
+            answer.replace(Some(answered.map(drop)));
+        },
+    );
+    until_undrained(&format!("{peer}'s ping answered"), || {
+        pinged.borrow().is_some()
+    });
+    if let Some(Err(error)) = pinged.take() {
+        panic!("{peer} refused its ping: {}", atomos_error::said(&error));
+    }
+}
+
+/// A name on the bus followed from before its owner is let go: the bus's
+/// word that it has none ([`followed`], [`Followed::until_gone`]).
+#[derive(Debug)]
+pub struct Followed {
+    /// The name.
+    name: String,
+    /// Whether the bus said last that the name has no owner.
+    gone: Rc<Cell<bool>>,
+    /// The subscription to the bus's `NameOwnerChanged` of the name, ended
+    /// as this is dropped.
+    _subscription: gio::SignalSubscription,
+}
+
+/// `name` followed on the bus of `connection` from now on, before the test
+/// lets its owner go: a peer let go has closed its connection, and the bus
+/// sees it go only when it reads the connection's end -- a call to the
+/// name before then still reaches the peer, and is answered in its place
+/// only once the bus has seen it go, which it says (`NameOwnerChanged`).
+/// The bus has taken the subscription when this returns: what it is asked
+/// next, it answers after the subscription ([`answered_through`] the bus),
+/// so the owner's leaving is never said before it.
+///
+/// # Panics
+///
+/// As [`answered_through`], where the bus does not answer.
+#[must_use = "a name is followed only while the answer is held"]
+#[track_caller]
+pub fn followed(connection: &gio::DBusConnection, name: &str) -> Followed {
+    let gone = Rc::new(Cell::new(false));
+    let said = Rc::clone(&gone);
+    let subscription = connection.subscribe_to_signal(
+        Some(BUS),
+        Some(BUS),
+        Some("NameOwnerChanged"),
+        Some("/org/freedesktop/DBus"),
+        Some(name),
+        gio::DBusSignalFlags::NONE,
+        move |signal| {
+            // The name, its former owner and its owner now: none, gone.
+            let owner = signal.parameters.get::<(String, String, String)>();
+            said.set(owner.is_some_and(|(_, _, now)| now.is_empty()));
+        },
+    );
+    answered_through(connection, BUS);
+    Followed {
+        name: name.to_owned(),
+        gone,
+        _subscription: subscription,
+    }
+}
+
+impl Followed {
+    /// Runs the default main context until the bus has said that the name
+    /// has no owner, and then until nothing is pending ([`drained`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`until`], where the name keeps its owner.
+    #[track_caller]
+    pub fn until_gone(&self) {
+        until(&format!("{} gone from the bus", self.name), || {
+            self.gone.get()
+        });
+    }
 }
 
 /// Runs the default main context for `window`, dispatching what comes in

@@ -317,6 +317,13 @@ impl Handler {
         Self::installed(FOLDERS, FOLDER)
     }
 
+    /// The app, serving on a connection of its own: a test pings it there
+    /// to take in what it answered ([`wait::answered_through`]).
+    #[must_use]
+    pub const fn app(&self) -> &App {
+        &self.app
+    }
+
     /// The app `name`, an activatable app of `content_type`, serving on
     /// the session bus and GIO's default of the type once this returns;
     /// where it cannot be, nothing of it is left.

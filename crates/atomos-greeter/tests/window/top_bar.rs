@@ -8,18 +8,18 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::wait::{BUS, answered_through};
 use atomos_greeter::clock;
-use atomos_greeter::power::Act;
+use atomos_greeter::power::{Act, LOGIND};
 use atomos_greeter::window::{GROUP, Journal, Window};
 use atomos_journal::Priority;
 use atomos_journal::message::greeter::GREETER_POWER_ACTION_REFUSED;
 
 use crate::fakes::{Logind, Said, connection, fixed_clock, styled};
-use crate::{descendants, drained, ran_for, until};
+use crate::{descendants, drained, until};
 
 pub(crate) fn top_bar_tests() -> Vec<Test> {
     vec![
@@ -134,12 +134,15 @@ fn the_window_shows_its_clock_s_time() {
 }
 
 /// The power menu offered by `logind` to a window, what goes wrong said
-/// to `said`.
-fn offered(said: &Said) -> Window {
+/// to `said`; and the connection it asks logind on, from which a test
+/// pings logind or the bus to take in what they answered
+/// (`answered_through`).
+fn offered(said: &Said) -> (Window, gio::DBusConnection) {
     let window = window();
     let journal: Journal = said.journal();
-    window.offer_power(&connection(), &journal);
-    window
+    let bus = connection();
+    window.offer_power(&bus, &journal);
+    (window, bus)
 }
 
 fn only_what_logind_allows_is_offered() {
@@ -147,9 +150,10 @@ fn only_what_logind_allows_is_offered() {
     // to ask: not offered; `yes` is.
     let _logind = Logind::start("yes", "challenge");
     let said = Said::default();
-    let window = offered(&said);
+    let (window, bus) = offered(&said);
     until("power off is offered", || window.offers(Act::PowerOff));
-    ran_for(Duration::from_millis(100));
+    // Both of logind's answers taken in: the second offers nothing.
+    answered_through(&bus, LOGIND);
     assert!(!window.offers(Act::Restart));
     window.destroy();
 }
@@ -174,7 +178,7 @@ fn respond(window: &Window, label: &str) {
 fn power_off_is_confirmed_then_asked() {
     let logind = Logind::start("yes", "yes");
     let said = Said::default();
-    let window = offered(&said);
+    let (window, bus) = offered(&said);
     until("both are offered", || {
         window.offers(Act::PowerOff) && window.offers(Act::Restart)
     });
@@ -187,7 +191,8 @@ fn power_off_is_confirmed_then_asked() {
         .unwrap_or_else(|| panic!("a confirmation"));
     assert_eq!(dialog.heading().as_deref(), Some("Power Off"));
     respond(&window, "Cancel");
-    ran_for(Duration::from_millis(100));
+    // What the greeter asked of logind has reached it by its pings' answers.
+    answered_through(&bus, LOGIND);
     assert!(logind.done.borrow().is_empty());
     // Confirmed: asked, without interaction.
     WidgetExt::activate_action(&window, &format!("{GROUP}.restart"), None)
@@ -195,6 +200,8 @@ fn power_off_is_confirmed_then_asked() {
     respond(&window, "Restart");
     until("logind is asked", || !logind.done.borrow().is_empty());
     assert_eq!(*logind.done.borrow(), [("Reboot".to_owned(), false)]);
+    // Its answer taken in: nothing is said of it.
+    answered_through(&bus, LOGIND);
     assert_eq!(said.entries(), []);
     window.destroy();
 }
@@ -203,7 +210,7 @@ fn a_refusal_is_said_to_the_journal() {
     let logind = Logind::start("yes", "no");
     logind.refusing.set(true);
     let said = Said::default();
-    let window = offered(&said);
+    let (window, _bus) = offered(&said);
     until("power off is offered", || window.offers(Act::PowerOff));
     WidgetExt::activate_action(&window, &format!("{GROUP}.power-off"), None)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -222,8 +229,9 @@ fn a_refusal_is_said_to_the_journal() {
 
 fn without_logind_nothing_is_offered() {
     let said = Said::default();
-    let window = offered(&said);
-    ran_for(Duration::from_millis(200));
+    let (window, bus) = offered(&said);
+    // Both questions refused by the bus in logind's place, and taken in.
+    answered_through(&bus, BUS);
     assert!(!window.offers(Act::PowerOff) && !window.offers(Act::Restart));
     window.destroy();
     // Every act's names, as the menu and logind know them.
