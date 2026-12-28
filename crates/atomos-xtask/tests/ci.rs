@@ -1366,6 +1366,22 @@ fn the_unicode_task_takes_in_the_files_published_and_refuses_another() {
     );
 }
 
+/// Verifies: REQ-COMPOSITOR-17. Technique: scenario (the task without an
+/// archive, and with one that is not there). Oracle: specification (the
+/// exit codes of §10: the usage's, and a failure said by its path).
+#[test]
+fn the_tablets_task_needs_the_release_s_archive() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(&["tablets"], &[]);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    assert!(
+        said.all().contains("usage: cargo xtask tablets <archive>"),
+        "{said:?}"
+    );
+    let said = fixture.xtask(&["tablets", "libwacom-0.0.tar.xz"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+}
+
 /// Verifies: REQ-CI-28. Technique: state-transition, fault-injection. Oracle:
 /// specification.
 /// §5d rules 24 and 25: `ci --fix` puts the working tree's Rust in order and
