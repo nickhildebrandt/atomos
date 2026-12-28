@@ -832,6 +832,7 @@ name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [
  "atomos-bus",
+ "atomos-colour",
  "atomos-compositor-interface",
  "atomos-dbus",
  "atomos-desktop-kit",
