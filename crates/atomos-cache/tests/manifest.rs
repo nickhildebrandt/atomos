@@ -7,9 +7,9 @@
 
 use std::collections::BTreeMap;
 
-use atomos_cache::content::Digest;
 use atomos_cache::content::manifest::{Manifest, Part};
-use atomos_cache::content::tree::{Entry, Kind, Malformed, Moment, RelativePath, Times, Tree};
+use atomos_cache::content::tree::{CAPABILITY, Malformed, Times, normal, top};
+use atomos_tree_digest::{Body, Entry, LINK_MODE, Time, Tree};
 use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
 
@@ -31,7 +31,7 @@ fn paths() -> impl Strategy<Value = Vec<Vec<u8>>> {
 enum Leaf {
     File(u32, [u8; 32], u64, Option<Vec<u8>>),
     SymbolicLink(Vec<u8>),
-    /// A second name of the first file in the tree, where there is one.
+    /// A further name of the first file in the tree, where there is one.
     Hardlink,
 }
 
@@ -51,8 +51,9 @@ fn leaves() -> impl Strategy<Value = Leaf> {
     ]
 }
 
-/// A tree that holds together: every directory of every path an entry,
-/// every leaf what `leaves` made of it, times one for all or each its own.
+/// A tree in the normal form: every directory of every path an entry,
+/// every leaf what `leaves` made of it, times one for all or each its own,
+/// and the first file's further names numbered alike with it.
 fn trees() -> impl Strategy<Value = Tree> {
     (
         paths(),
@@ -63,72 +64,86 @@ fn trees() -> impl Strategy<Value = Tree> {
     )
         .prop_map(|(paths, leaves, one, times, modes)| {
             let times_of = match one {
-                Some((seconds, nanoseconds)) => Times::Epoch(Moment {
+                Some((seconds, nanoseconds)) => Times::Epoch(Time {
                     seconds,
                     nanoseconds,
                 }),
                 None => Times::Own,
             };
-            let moment = |index: usize| match times_of {
+            let time = |index: usize| match times_of {
                 Times::Epoch(moment) => moment,
                 Times::Own => {
                     let (seconds, nanoseconds) = times[index % times.len()];
-                    Moment {
+                    Time {
                         seconds,
                         nanoseconds,
                     }
                 }
             };
-            let mut entries = BTreeMap::new();
+            let mut entries: BTreeMap<Vec<u8>, Entry> = BTreeMap::new();
             // Every directory first, so that no leaf is laid over one.
             for path in &paths {
                 let names: Vec<&[u8]> = path.split(|byte| *byte == b'/').collect();
                 for depth in 1..names.len() {
-                    let directory = RelativePath::new(names[..depth].join(&b'/')).expect("a path");
                     let index = entries.len();
                     entries.insert(
-                        directory,
-                        Entry {
-                            kind: Kind::Directory {
-                                mode: modes[index % modes.len()],
-                            },
-                            time: moment(index),
-                        },
+                        names[..depth].join(&b'/'),
+                        Entry::new(Body::Directory, modes[index % modes.len()]).at(time(index)),
                     );
                 }
             }
+            let mut further = Vec::new();
             for (index, path) in paths.iter().enumerate() {
-                let path = RelativePath::new(path.clone()).expect("a path");
-                if entries.contains_key(&path) {
+                if entries.contains_key(path) {
                     continue;
                 }
                 let first_file = entries
                     .iter()
-                    .find(|(_, entry)| matches!(entry.kind, Kind::File { .. }))
-                    .map(|(path, _)| path.clone())
-                    .filter(|first| *first < path);
-                let kind = match (&leaves[index % leaves.len()], first_file) {
-                    (Leaf::Hardlink, Some(file)) => Kind::Hardlink { file },
-                    (Leaf::SymbolicLink(target), _) => Kind::SymbolicLink {
-                        target: target.clone(),
-                    },
-                    (Leaf::File(mode, content, length, capability), _) => Kind::File {
-                        mode: *mode,
-                        content: Digest(*content),
-                        length: *length,
-                        capability: capability.clone(),
-                    },
-                    (Leaf::Hardlink, None) => Kind::Directory { mode: 0o755 },
+                    .find(|(_, entry)| matches!(entry.body, Body::File { .. }))
+                    .map(|(path, entry)| (path.clone(), entry.clone()))
+                    .filter(|(first, _)| first < path);
+                let entry = match (&leaves[index % leaves.len()], first_file) {
+                    (Leaf::Hardlink, Some((first, file))) => {
+                        further.push(first);
+                        file
+                    }
+                    (Leaf::SymbolicLink(target), _) => Entry::link(target.clone()).at(time(index)),
+                    (Leaf::File(mode, content, length, capability), _) => {
+                        let file = Entry::new(
+                            Body::File {
+                                content: *content,
+                                length: *length,
+                                node: None,
+                            },
+                            *mode,
+                        )
+                        .at(time(index));
+                        match capability {
+                            Some(capability) => file.attribute(CAPABILITY, capability.clone()),
+                            None => file,
+                        }
+                    }
+                    (Leaf::Hardlink, None) => Entry::new(Body::Directory, 0o755).at(time(index)),
                 };
-                entries.insert(
-                    path,
-                    Entry {
-                        kind,
-                        time: moment(index),
-                    },
-                );
+                entries.insert(path.clone(), entry);
             }
-            Tree::new(times_of, entries).expect("a tree that holds together")
+            // The first file and its further names, one file of several.
+            if let Some(first) = further.first().cloned() {
+                let held = entries[&first].clone();
+                for entry in entries.values_mut() {
+                    if *entry == held
+                        && let Body::File { node, .. } = &mut entry.body
+                    {
+                        *node = Some(0);
+                    }
+                }
+            }
+            let mut tree = Tree::new(top(times_of));
+            for (path, entry) in entries {
+                tree.insert(path, entry);
+            }
+            normal(&tree).expect("a tree in the normal form");
+            tree
         })
 }
 
@@ -251,12 +266,19 @@ fn a_manifest_out_of_its_one_form_is_refused_saying_why() {
     );
     assert_eq!(
         refused(&one_tree(&[entry(b"a", b"\x02\0\0\0\0")])),
-        "a link to nothing, longer than PATH_MAX, or with a NUL in its target"
+        "a link to nothing, longer than PATH_MAX, with a NUL in its target, or with a mode or an \
+         attribute of its own"
     );
     assert_eq!(
         refused(&one_tree(&[entry(b"a", b"\x03\x01\0\0\0b")])),
         "a hard link to no file kept under an earlier path"
     );
+    // Each entry's own time written where all are one: the one form
+    // writes the one moment.
+    let mut own = b"atomos-cache-manifest\n\x01\x00\x01".to_vec();
+    own.extend(1_u64.to_le_bytes());
+    own.extend(entry(b"a", &[&[0; 12][..], directory].concat()));
+    assert_eq!(refused(&own), "a manifest out of its one form");
     let mut trailing = one_tree(&[]);
     trailing.push(0);
     assert_eq!(refused(&trailing), "bytes after the manifest's end");
@@ -272,62 +294,138 @@ fn a_manifest_out_of_its_one_form_is_refused_saying_why() {
 fn a_tree_holds_only_what_its_form_can_say() {
     // The boundaries a tree is held to whether it was read or made: a
     // moment's nanoseconds, a link's target and a capability's length.
-    let entry = |kind: Kind, time: Moment| Entry { kind, time };
     let one = |times: Times, entry: Entry| {
-        Tree::new(
-            times,
-            BTreeMap::from([(RelativePath::new(b"a".to_vec()).expect("a path"), entry)]),
-        )
-        .map(|_| ())
+        let mut tree = Tree::new(top(times));
+        tree.insert("a", entry);
+        normal(&tree)
     };
-    let late = Moment {
+    let late = Time {
         seconds: 0,
         nanoseconds: 1_000_000_000,
     };
-    let last = Moment {
+    let last = Time {
         seconds: 0,
         nanoseconds: 999_999_999,
     };
-    let directory = Kind::Directory { mode: 0o755 };
+    let directory = || Entry::new(Body::Directory, 0o755);
     let nanoseconds = Err(Malformed(
         "a time with a second's worth of nanoseconds or more",
     ));
+    assert_eq!(one(Times::Epoch(late), directory().at(late)), nanoseconds);
+    assert_eq!(one(Times::Own, directory().at(late)), nanoseconds);
+    assert_eq!(one(Times::Own, directory().at(last)), Ok(()));
     assert_eq!(
-        one(Times::Epoch(late), entry(directory.clone(), late)),
-        nanoseconds
-    );
-    assert_eq!(one(Times::Own, entry(directory.clone(), late)), nanoseconds);
-    assert_eq!(one(Times::Own, entry(directory.clone(), last)), Ok(()));
-    assert_eq!(
-        one(Times::Epoch(last), entry(directory, Moment::at(0))),
+        one(Times::Epoch(last), directory().at(Time::at(0))),
         Err(Malformed(
             "an entry whose time is not the one the tree has for all"
         ))
     );
-    let link = |length: usize| {
-        entry(
-            Kind::SymbolicLink {
-                target: vec![b'x'; length],
-            },
-            last,
-        )
-    };
+    let link = |length: usize| Entry::link(vec![b'x'; length]).at(last);
     assert_eq!(one(Times::Epoch(last), link(4095)), Ok(()));
     assert!(one(Times::Epoch(last), link(4096)).is_err());
-    let file = |length: usize| {
-        entry(
-            Kind::File {
-                mode: 0o644,
-                content: Digest([0; 32]),
-                length: 0,
-                capability: Some(vec![0; length]),
-            },
-            last,
-        )
-    };
-    assert_eq!(one(Times::Epoch(last), file(65_536)), Ok(()));
+    let file = || Entry::new(Body::bytes(b""), 0o644).at(last);
+    let capability = |length: usize| file().attribute(CAPABILITY, vec![0; length]);
+    assert_eq!(one(Times::Epoch(last), capability(65_536)), Ok(()));
     assert_eq!(
-        one(Times::Epoch(last), file(65_537)),
-        Err(Malformed("a capability longer than an attribute can be"))
+        one(Times::Epoch(last), capability(65_537)),
+        Err(Malformed(
+            "an attribute but a capability, or a capability longer than an attribute can be"
+        ))
+    );
+}
+
+/// Verifies: REQ-BUILD-8. Technique: partition, one of each thing the
+/// normal form leaves out. Oracle: specification (`content::tree`, the
+/// owner and the extended attributes said by the one description's fields
+/// and held there).
+#[test]
+fn what_the_normal_form_leaves_out_is_refused_in_the_one_description() {
+    let at = |entry: Entry| {
+        let mut tree = Tree::new(top(Times::Own));
+        tree.insert("a", entry);
+        normal(&tree).map_err(|refused| refused.0)
+    };
+    let file = || Entry::new(Body::bytes(b"x"), 0o644);
+    assert_eq!(
+        at(file().owned(1000, 0)),
+        Err("an entry that is not root's")
+    );
+    assert_eq!(
+        at(file().owned(0, 1000)),
+        Err("an entry that is not root's")
+    );
+    assert_eq!(
+        at(file().attribute("user.note", "x")),
+        Err("an attribute but a capability, or a capability longer than an attribute can be")
+    );
+    assert_eq!(
+        at(Entry::new(Body::Directory, 0o755).attribute(CAPABILITY, "x")),
+        Err("an attribute on a directory, which no kept tree holds")
+    );
+    assert!(
+        at(Entry::new(
+            Body::Link {
+                target: b"x".to_vec()
+            },
+            0o755
+        ))
+        .is_err()
+    );
+    assert_eq!(at(Entry::link("x")).map(|()| LINK_MODE), Ok(0o777));
+    for kind in [
+        Body::Fifo,
+        Body::Socket,
+        Body::CharacterDevice { device: 1 },
+        Body::BlockDevice { device: 1 },
+        Body::Summarised {
+            of: "library interface",
+            digest: [0; 32],
+        },
+    ] {
+        assert_eq!(
+            at(Entry::new(kind, 0o644)),
+            Err("a summarised file, a device, a FIFO or a socket, which no kept tree holds")
+        );
+    }
+    // The top: a directory of 0755, root's, with no attribute.
+    for wrong in [
+        Entry::new(Body::Directory, 0o700),
+        Entry::new(Body::Directory, 0o755).owned(1, 1),
+        Entry::new(Body::Directory, 0o755).attribute(CAPABILITY, "x"),
+        Entry::new(Body::bytes(b"x"), 0o755),
+    ] {
+        assert!(normal(&Tree::new(wrong)).is_err());
+    }
+    // A file of several names: numbered from 0 in its first name's order,
+    // alike under each, never of one name.
+    let named = |numbers: &[(&str, Option<u64>, &[u8])]| {
+        let mut tree = Tree::new(top(Times::Own));
+        for (path, node, bytes) in numbers {
+            let body = match Body::bytes(bytes) {
+                Body::File {
+                    content, length, ..
+                } => Body::File {
+                    content,
+                    length,
+                    node: *node,
+                },
+                other => other,
+            };
+            tree.insert(*path, Entry::new(body, 0o644));
+        }
+        normal(&tree).map_err(|refused| refused.0)
+    };
+    assert_eq!(named(&[("a", Some(0), b"x"), ("b", Some(0), b"x")]), Ok(()));
+    assert_eq!(
+        named(&[("a", Some(1), b"x"), ("b", Some(1), b"x")]),
+        Err("a file of several names numbered out of the order of their paths")
+    );
+    assert_eq!(
+        named(&[("a", Some(0), b"x"), ("b", Some(0), b"y")]),
+        Err("a further name of a file that is not alike under it")
+    );
+    assert_eq!(
+        named(&[("a", Some(0), b"x")]),
+        Err("a file of one name numbered as of several")
     );
 }

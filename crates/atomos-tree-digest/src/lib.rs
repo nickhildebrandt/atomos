@@ -19,13 +19,17 @@
 //! reads the same name for the same tree.
 //!
 //! **A file is named by its content's digest**, never by its bytes: the
-//! digest of a tree of a million files is the digest of a list, and a
-//! file read for its digest once is not read again for the tree's.
+//! digest of a tree of a million files is the digest of a list, and a file
+//! read for its digest once is not read again for the tree's.
 //! [`Body::bytes`] names bytes by their SHA-256, as a download of them
-//! would be named; a caller that compares a file by something less than
-//! its bytes -- a shared library by its interface to a linker -- names it
-//! a [`Body::Summarised`] file, whose word for the summary is a field of
-//! its own, so that no file of any bytes is named as it is.
+//! would be named, and by their length: the one description of a tree holds
+//! all its users need of a file without its bytes -- a cache lays a file it
+//! keeps apart by asking its store for so many bytes of that digest -- and
+//! what the description holds, its digest names. A caller that compares a
+//! file by something less than its bytes -- a shared library by its
+//! interface to a linker -- names it a [`Body::Summarised`] file, whose
+//! word for the summary is a field of its own, so that no file of any bytes
+//! is named as it is.
 //!
 //! **A hard link is a fact of the tree.** A file reached under several
 //! names carries the same `node` under each ([`Body::File`]); the digest says
@@ -108,6 +112,8 @@ pub enum Body {
     File {
         /// The SHA-256 of its bytes ([`Body::bytes`]).
         content: [u8; SHA256],
+        /// How many bytes it holds.
+        length: u64,
         /// Where the file has further names in the tree, a number the
         /// reader gives the file, the same under each of its names and
         /// under no other file's -- its inode, where the tree is on one
@@ -149,11 +155,13 @@ pub enum Body {
 }
 
 impl Body {
-    /// A file of one name holding `bytes`, named by their SHA-256.
+    /// A file of one name holding `bytes`, named by their SHA-256 and
+    /// their length.
     #[must_use]
     pub fn bytes(bytes: &[u8]) -> Self {
         Self::File {
             content: content(bytes),
+            length: bytes.len() as u64,
             node: None,
         }
     }
@@ -233,7 +241,7 @@ pub const LINK_MODE: u32 = 0o777;
 
 /// A tree as its reader read it: its top, and every entry below it by its
 /// path.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Tree {
     /// What is at the top.
     top: Entry,
@@ -252,6 +260,19 @@ impl Tree {
         }
     }
 
+    /// What is at the top.
+    #[must_use]
+    pub fn top(&self) -> &Entry {
+        &self.top
+    }
+
+    /// Every entry below the top, by its path, in its path's byte order:
+    /// a directory before everything in it.
+    #[must_use]
+    pub fn below(&self) -> &BTreeMap<Vec<u8>, Entry> {
+        &self.below
+    }
+
     /// `entry` at `path` below the top, in place of what was there: a
     /// path in the one spelling a reader gives it, its names apart by
     /// single slashes, none of them empty, `.` or `..`.
@@ -261,7 +282,8 @@ impl Tree {
 
     /// The digest that names the tree: the framed SHA-256, of the domain
     /// `atomos tree`, of the top and then of every entry in its path's
-    /// byte order: its path, its kind's word and what it holds, its
+    /// byte order: its path, its kind's word and what it holds -- a file
+    /// its content's digest and its length -- its
     /// permission bits, its owner and group, its time, and its extended
     /// attributes, counted, each by name and value.
     #[must_use]
@@ -303,11 +325,28 @@ impl Tree {
 fn fold(digest: &mut Framed, path: &[u8], entry: &Entry, holder: Option<&[u8]>) {
     digest.field(path);
     match (&entry.body, holder) {
-        (Body::File { content, .. }, Some(first)) => {
-            digest.field(b"hardlink").field(first).field(content);
+        (
+            Body::File {
+                content, length, ..
+            },
+            Some(first),
+        ) => {
+            digest
+                .field(b"hardlink")
+                .field(first)
+                .field(content)
+                .field(&length.to_le_bytes());
         }
-        (Body::File { content, .. }, None) => {
-            digest.field(b"file").field(content);
+        (
+            Body::File {
+                content, length, ..
+            },
+            None,
+        ) => {
+            digest
+                .field(b"file")
+                .field(content)
+                .field(&length.to_le_bytes());
         }
         (
             Body::Summarised {

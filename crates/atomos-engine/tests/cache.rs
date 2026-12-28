@@ -17,6 +17,7 @@ use atomos_engine::keys::Key;
 use atomos_engine::layer;
 use atomos_engine::store::{Cache, Retention};
 use atomos_modulekit::rootfs::{Entry, Rootfs};
+use proptest::strategy::Strategy as _;
 use tempfile::TempDir;
 
 /// Whether a step's result was put back. Every result in these tests either
@@ -1171,4 +1172,93 @@ fn the_first_step_to_run_is_the_first_whose_result_is_not_kept() {
     assert_eq!(first(&Cache::none()), 0);
     plan.steps[1].module = atomos_modulekit::module::ModuleId::new("unregistered");
     assert_eq!(run::first_to_run(&plan, &registry, &cache, None), 1);
+}
+
+/// A tree of directories, files and links laid on the disk below `top`:
+/// each path's names from a small alphabet, so that paths share
+/// directories; a path that would sit inside a file or a link, or that a
+/// directory made already, laid as nothing.
+fn leaves_laid(top: &std::path::Path, leaves: &[(Vec<&str>, Leaf)]) {
+    use std::os::unix::fs::PermissionsExt as _;
+    for (names, leaf) in leaves {
+        let at = names
+            .iter()
+            .fold(top.to_path_buf(), |at, name| at.join(name));
+        let parents_free = (1..names.len()).all(|depth| {
+            let above = names[..depth]
+                .iter()
+                .fold(top.to_path_buf(), |at, name| at.join(name));
+            fs::symlink_metadata(&above).map_or(true, |found| found.is_dir())
+        });
+        if !parents_free || fs::symlink_metadata(&at).is_ok() {
+            continue;
+        }
+        if let Some(parent) = at.parent() {
+            fs::create_dir_all(parent).expect("its directories");
+        }
+        match leaf {
+            Leaf::File(mode, bytes) => {
+                fs::write(&at, bytes).expect("a file");
+                fs::set_permissions(&at, fs::Permissions::from_mode(*mode)).expect("its mode");
+            }
+            Leaf::Link(target) => std::os::unix::fs::symlink(target, &at).expect("a link"),
+            Leaf::Directory(mode) => {
+                fs::create_dir(&at).expect("a directory");
+                fs::set_permissions(&at, fs::Permissions::from_mode(*mode)).expect("its mode");
+            }
+        }
+    }
+}
+
+/// What a generated path holds.
+#[derive(Debug, Clone)]
+enum Leaf {
+    /// A file of these permission bits and bytes.
+    File(u32, Vec<u8>),
+    /// A link to this target.
+    Link(String),
+    /// A directory of these permission bits, with room for its owner.
+    Directory(u32),
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-BUILD-726. Technique: property -- any tree of
+    /// directories, files and links. Oracle: differential: the store's
+    /// reading of a tree it keeps (`atomos_cache::content::tree::read`, at
+    /// the epoch, nothing declared) and the recipe's reading of an artefact
+    /// (`atomos_recipe::artefact::Artefact::read`) are one description of one tree,
+    /// named alike (ruling 10 of 2026-12-27).
+    #[test]
+    fn the_store_and_a_recipe_read_one_tree_alike(
+        leaves in proptest::collection::vec(
+            (
+                proptest::collection::vec(
+                    proptest::sample::select(vec!["a", "b", "lib", "a-b"]),
+                    1..4,
+                ),
+                proptest::prop_oneof![
+                    (0o400..=0o777_u32, proptest::collection::vec(proptest::prelude::any::<u8>(), 0..64))
+                        .prop_map(|(mode, bytes)| Leaf::File(mode, bytes)),
+                    "[a-z/.]{1,12}".prop_map(Leaf::Link),
+                    (0o700..=0o777_u32).prop_map(Leaf::Directory),
+                ],
+            ),
+            0..12,
+        ),
+    ) {
+        let top = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        leaves_laid(top.path(), &leaves);
+        let none = std::collections::BTreeMap::new();
+        let kept = atomos_cache::content::tree::read(
+            top.path(),
+            &atomos_cache::content::tree::Reading {
+                times: atomos_cache::content::tree::Times::Epoch(atomos_tree_digest::Time::EPOCH),
+                capabilities: &none,
+            },
+        )
+        .expect("the store reads it");
+        let built = atomos_recipe::artefact::Artefact::read(top.path()).expect("the recipe reads it");
+        proptest::prop_assert_eq!(kept.tree.digest(), built.output());
+    }
 }
