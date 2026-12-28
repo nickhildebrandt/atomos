@@ -403,7 +403,7 @@ mod tests {
             ),
         ] {
             std::fs::write(&kernel.meminfo, written).expect("written");
-            let error = host.read().expect_err(written).to_string();
+            let error = atomos_error::said(&host.read().expect_err(written));
             assert!(error.ends_with(said), "{error}");
         }
     }
