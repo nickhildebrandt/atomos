@@ -74,14 +74,6 @@ msgstr "Aftellen"
 msgid "Main Menu"
 msgstr "Hoofdmenu"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Geen cameraportaal"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Dit systeem heeft geen dienst die apps toegang geeft tot camera’s"
-
 msgid "Missing Camera Permission"
 msgstr "Camerarechten ontbreken"
 

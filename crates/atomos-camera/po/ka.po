@@ -74,14 +74,6 @@ msgstr "ათვლა"
 msgid "Main Menu"
 msgstr "მთავარი მენიუ"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "კამერის პორტალის გარეშე"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "ამ სისტემას არ გააჩნია სერვისი, რომელიც აპებს კამერებთან წვდომას აძლევს"
-
 msgid "Missing Camera Permission"
 msgstr "კამერაზე წვდომა აკრძალულია"
 

@@ -207,20 +207,14 @@ shutter: giostreamsrc (the wav in the program) ! wavparse ! audioconvert ! audio
   standard interface, through GDBus (decision 0150), so that atomos's own
   front end (M22.42, its Camera in M22.44) replaces Debian's
   xdg-desktop-portal under it unchanged.
-- **A bus without the portal is a state, not a failure** (M22.305): an
-  image may carry no Camera portal (until M22.44 or M22.92). The bus's
-  refusal of the call -- `ServiceUnknown`, or `NameHasNoOwner` -- is judged
-  by asking the bus itself whether a connection owns the portal's name
-  (`NameHasOwner`) and whether it can start one (`ListActivatableNames`),
-  because `dbus-broker` refuses a name whose activation failed with
-  `NameHasNoOwner` as well. Only a name nobody owns and no service provides
-  is the page of its own, `unserved`, said once at `warning`; a portal that
-  runs, one the bus can start, or one that answers wrongly is the failure
-  page at `err`. The window then follows the bus's `NameOwnerChanged` for
-  the name, and asks the portal that comes, as a camera plugged in later is
-  shown (decision 0223, point 9). GIO's watch of a name is not used: as the
-  connection closes, at the session's end, it hands its callback no
-  connection, which gio-rs takes for one, and the program would abort.
+- **The portal is carried with the Camera** (C-SHIPPING-1; the owner,
+  D-20261227-1526-22; roadmap M22.715): an image lays the Camera only with
+  the program that serves the portal's names it asks, so a session bus
+  without the portal is no state the window shows. The bus's refusal of the
+  call -- `ServiceUnknown`, or `NameHasNoOwner` -- is the portal's failure,
+  as a refusal of its own or a wrong answer is: the failure page at `err`.
+  M22.305's page for a bus without the portal, its follow of the bus's
+  `NameOwnerChanged` and the model's state `unserved` went with M22.715.
   An app with no session bus at all asks no portal: its failure page says
   so -- "The camera portal could not be reached: there is no session bus"
   -- rather than that a portal failed.
@@ -279,7 +273,7 @@ privacy menu -- is roadmap **M22.93**, with M22.12's top bar.
 
 | Surface | Widgets | Actions and keys |
 |---|---|---|
-| Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay` over an `AdwBottomSheet` whose sheet, over the whole window, its bottom bar too, is a code read with Copy to Clipboard and Open Link, and whose content is an `AdwToolbarView` with a header bar over the viewfinder (the countdown's menu at the start, the main menu, `primary`, F10, at the end), a `GtkStack` of `asking` (`AdwSpinner`), `unserved`, `refused`, `absent`, `failed` (`AdwStatusPage`s) and `camera` (`GtkGraphicsOffload` over a `GtkPicture`, the composition guidelines, the recording's time above the bottom bar by the bar's height, the countdown's seconds, the flash), a bottom bar of the mode toggles (`AdwToggleGroup`: picture, video, QR code) over the gallery's button (the last capture's thumbnail, 48 by 48 whatever the frame's size), the shutter, and the camera's switch (two cameras) or menu (three or more) | `win.shutter` T and Space, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`, `win.camera` (stateful), `win.countdown` (stateful), `win.show-composition-guidelines` C, `win.gallery` Ctrl+G, `win.copy-code`, `win.open-code`; `app.preferences` Ctrl+,; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
+| Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay` over an `AdwBottomSheet` whose sheet, over the whole window, its bottom bar too, is a code read with Copy to Clipboard and Open Link, and whose content is an `AdwToolbarView` with a header bar over the viewfinder (the countdown's menu at the start, the main menu, `primary`, F10, at the end), a `GtkStack` of `asking` (`AdwSpinner`), `refused`, `absent`, `failed` (`AdwStatusPage`s) and `camera` (`GtkGraphicsOffload` over a `GtkPicture`, the composition guidelines, the recording's time above the bottom bar by the bar's height, the countdown's seconds, the flash), a bottom bar of the mode toggles (`AdwToggleGroup`: picture, video, QR code) over the gallery's button (the last capture's thumbnail, 48 by 48 whatever the frame's size), the shutter, and the camera's switch (two cameras) or menu (three or more) | `win.shutter` T and Space, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`, `win.camera` (stateful), `win.countdown` (stateful), `win.show-composition-guidelines` C, `win.gallery` Ctrl+G, `win.copy-code`, `win.open-code`; `app.preferences` Ctrl+,; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
 | Preferences | `AdwPreferencesDialog`, one page: General (Shutter Sound, Composition Guidelines, Mirror Viewfinder), the camera's (Resolution, Frame Rate, as it offers them), Pictures (Picture Format, Picture Quality), Video Recording (Video Format, Video Quality, Record Audio, Sound Quality, Microphone); every row of an encoding's or a mode's choice the kit's `ChoiceRow`, "Automatic (recommended)" first, each choice explained by its sentence, the size a minute or a picture takes and who does the work (decision 0330 amended 2026-12-25; D-20261224-0145-3) | Ctrl+, |
 | Shortcuts | the kit's dialog, from the keys table | |
 | About | the kit's dialog | |
@@ -348,11 +342,9 @@ worker thread (R12.4).
   the tests' own in PipeWire's place, whose cameras are live test patterns
   (raw, JPEG, failing): every page the portal's answers lead to (granted,
   refused, no camera, failing, malformed, a remote without its
-  descriptor, a portal that answers `ServiceUnknown` itself), a bus
-  without the portal and the portal that comes to it later, a window
-  closed before it comes, the provider that cannot start, a stream that fails, a
-  picture written and read back by GDK in its size, turned by a back
-  camera's quarter turn and never mirrored, a video discovered in the
+  descriptor, a bus without the portal), the provider that cannot start, a
+  stream that fails, a picture written and read back by GDK in its size,
+  turned by a back camera's quarter turn and never mirrored, a video discovered in the
   format the machine's table chooses -- VP9 and Opus in WebM on the build
   machines, which have no graphics processor -- at the quality steps
   chosen and with no tag (roadmap M22.213), every encoder of the table the machine has recording a video a

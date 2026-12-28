@@ -1143,8 +1143,8 @@ module](../modules/desktop.md)):
 
 **Which applications** is the block's one choice, and it need not be
 written: the default is the best there is, so a desktop takes every
-application, the atomos Desktop Utilities whole, and an application atomos
-adds later reaches it by itself. A machine that wants fewer says so one of
+application, the atomos Desktop Utilities an image carries, and an
+application atomos adds to the images later reaches it by itself. A machine that wants fewer says so one of
 two ways, never both:
 
 ```yaml

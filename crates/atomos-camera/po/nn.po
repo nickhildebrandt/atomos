@@ -74,14 +74,6 @@ msgstr "Nedteljing"
 msgid "Main Menu"
 msgstr "Hovudmeny"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Ingen kameraportal"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Systemet har ingen teneste som gjev program tilgang til kamera"
-
 msgid "Missing Camera Permission"
 msgstr "Manglar løyve til kameraet"
 

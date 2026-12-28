@@ -74,14 +74,6 @@ msgstr "Geri sayım"
 msgid "Main Menu"
 msgstr "Ana Menü"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Kamera Portalı Yok"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Bu sistemde uygulamaların kameralara erişmesini sağlayan bir hizmet yok"
-
 msgid "Missing Camera Permission"
 msgstr "Eksik Kamera İzni"
 

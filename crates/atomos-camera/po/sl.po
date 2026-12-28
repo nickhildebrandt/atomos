@@ -74,14 +74,6 @@ msgstr "Odštevalnik"
 msgid "Main Menu"
 msgstr "Glavni meni"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Ni portala za kamero"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Sistem nima storitve, ki bi programom omogočala dostop do kamer"
-
 msgid "Missing Camera Permission"
 msgstr "Manjkajoče dovoljenje za kamero"
 

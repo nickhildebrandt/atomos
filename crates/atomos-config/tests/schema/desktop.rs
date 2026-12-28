@@ -73,6 +73,73 @@ fn the_manual_s_own_desktop_part_lists_every_page_of_its_directory_once() {
     );
 }
 
+/// The title of the manual's page `page` and the first paragraph under it.
+fn opening(source: &std::path::Path, page: &str) -> (String, String) {
+    let text = std::fs::read_to_string(source.join(page))
+        .unwrap_or_else(|error| panic!("{page}: {}", atomos_error::said(&error)));
+    let mut blocks = text
+        .split("\n\n")
+        .skip_while(|block| !block.starts_with("# "));
+    let title = blocks
+        .next()
+        .and_then(|block| block.strip_prefix("# "))
+        .unwrap_or_else(|| panic!("{page} has no title"));
+    let first = blocks
+        .next()
+        .unwrap_or_else(|| panic!("{page} has nothing under its title"));
+    (title.to_owned(), first.to_owned())
+}
+
+#[test]
+fn the_manual_s_apps_are_what_a_desktop_has_and_an_app_no_image_carries_says_so() {
+    // Requirement: the manual's apps table lists what a desktop has, and
+    // the page of an app no image carries says at its top that it is not
+    // in the images yet, and why, in one sentence (the coordinator,
+    // 2026-12-28, on the review of appservices, finding 1 (a)). Technique:
+    // equivalence classes -- an app an image carries, and one built that
+    // no image carries. Oracle: atomos's one table of programs, its
+    // applications and `carried`; an app's page is `desktop/<word>.md`
+    // (R23.11).
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../manual/src");
+    let index = std::fs::read_to_string(source.join("desktop/index.md"))
+        .unwrap_or_else(|error| panic!("the index: {}", atomos_error::said(&error)));
+    // The apps table's rows alone: from its head to the first line that is
+    // no row of it.
+    let mut listed: Vec<&str> = index
+        .lines()
+        .skip_while(|line| *line != "| App | What it does |")
+        .skip(2)
+        .take_while(|line| line.starts_with('|'))
+        .filter_map(|line| line.strip_prefix("| ["))
+        .filter_map(|row| row.split_once("](")?.1.split_once(".md)"))
+        .map(|(page, _)| page)
+        .collect();
+    listed.sort_unstable();
+    let mut carried: Vec<&str> = atomos_programs::applications()
+        .into_iter()
+        .map(atomos_programs::Program::word)
+        .collect();
+    carried.sort_unstable();
+    assert_eq!(listed, carried);
+
+    let apps: Vec<&atomos_programs::Program> = atomos_programs::PROGRAMS
+        .iter()
+        .filter(|program| program.set.is_some())
+        .collect();
+    assert!(
+        apps.iter().any(|app| !app.carried()),
+        "an app no image carries"
+    );
+    for app in apps {
+        let (title, opening) = opening(&source, &format!("desktop/{}.md", app.word()));
+        let said = opening
+            .strip_prefix(&format!("**{title} is not in the images yet:** "))
+            .and_then(|why| why.strip_suffix('.'))
+            .filter(|sentence| !sentence.contains('.'));
+        assert_eq!(said.is_some(), !app.carried(), "{}: {opening}", app.name);
+    }
+}
+
 /// The applications `desktop` takes, by the names a configuration writes.
 fn chosen(desktop: &str) -> Vec<&'static str> {
     let config =
