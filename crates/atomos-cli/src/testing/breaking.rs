@@ -9,8 +9,9 @@ use std::time::Duration;
 
 use anyhow::Error;
 use atomos_output::{Concluded, Outcome, Output, Summary};
-use atomos_test_world::answer::Speaker;
+use atomos_test_world::answer::{Answer, Speaker, Verdict};
 use atomos_test_world::refusal;
+use atomos_test_world::said::{Act, Said};
 
 use super::booting::{Again, Started, refusals};
 use super::qemu::{self, Asked};
@@ -105,11 +106,11 @@ pub(super) fn broken_by(
             display,
             "the summary of what it broke",
             BREAKING,
-            "TESTD broken ",
+            Speaker::Machine,
             |said| {
                 let since = said.get(from..).unwrap_or_default();
                 telling.heard(since);
-                report::summed_up(since, "TESTD broken ")
+                report::broken_summed_up(since)
             },
         )?;
         let console = running.console()?;
@@ -251,7 +252,7 @@ fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
     let mut found = Vec::new();
     let mut since: Vec<&str> = Vec::new();
     for line in said.lines() {
-        if !line.contains("TESTD ") {
+        if Said::read(line).is_none() {
             since.push(line);
             continue;
         }
@@ -279,7 +280,11 @@ fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
 /// The answer says the claim failed: why, in the daemon's words -- a
 /// refusal, or a record that could have been lost unseen.
 fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
-    if denied.contains("TESTD failed ") {
+    let failed = denied
+        .lines()
+        .filter_map(Answer::read)
+        .any(|answer| answer.verdict == Verdict::Failed);
+    if failed {
         anyhow::bail!(
             "AppArmor's refusals on {display} did not hold to none once its claims were broken \
              and mended: {}",
@@ -391,9 +396,9 @@ pub(super) fn broken_and_mended(
     id: &str,
 ) -> Result<Broken, Error> {
     let broke = image.told(&format!("break {id}"), BREAK, &|line| {
-        report::done(line, "broke", id).is_some()
+        report::done(line, Act::Broke, id).is_some()
     })?;
-    if let Some(Err(why)) = report::done(&broke, "broke", id) {
+    if let Some(Err(why)) = report::done(&broke, Act::Broke, id) {
         // A breaker that would not run is wrong; a claim with none says why.
         return Ok(match why.strip_prefix(NOT_BROKEN) {
             Some(_) => Broken::Unmended(why),
@@ -409,9 +414,9 @@ pub(super) fn broken_and_mended(
         (WHILE_BROKEN, false),
     )?;
     let mended = image.told(&format!("mend {id}"), ONE, &|line| {
-        report::done(line, "mended", id).is_some()
+        report::done(line, Act::Mended, id).is_some()
     })?;
-    if let Some(Err(why)) = report::done(&mended, "mended", id) {
+    if let Some(Err(why)) = report::done(&mended, Act::Mended, id) {
         return Ok(of_a_mend(why));
     }
     let again = asked_by(image, prober, id, (ONCE_MENDED, true))?;
@@ -638,6 +643,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_output::{Output, Summary};
+    use atomos_test_world::said::{Act, Reply};
 
     use super::{
         CONSOLE_WHILE_BROKEN, beyond, broken_summary, horizons, none_refused, of_a_mend, to_break,
@@ -794,7 +800,7 @@ mod tests {
             )
         );
         let broken = crate::testing::report::every_broken(&format!(
-            "{run}TESTD broken unmended k3s:running [k3s:1]\tit could not be broken: frozen\n"
+            "{run}TESTD broken unmended k3s:running [k3s:1]\tit could not be broken: frozen\ttook=5\n"
         ));
         assert!(
             broken
@@ -908,14 +914,16 @@ mod tests {
         // activation -- each line between the outcome before and its own,
         // the daemon's left out.
         let said = "\
-[ 1.0] atomos-testd[9]: TESTD broken failed a:one [a:1]\tbroken
+[ 1.0] atomos-testd[9]: TESTD broken failed a:one [a:1]\tbroken\ttook=1
 [ 1.1] systemd[1]: Stopping wpa_supplicant.service - WPA supplicant...
 [ 1.2] atomos-testd[9]: TESTD ok a:one [a:1]
 [ 1.3] dbus-daemon[4]: [system] Activating via systemd: service name='fi.w1.wpa_supplicant1'
-[ 1.4] atomos-testd[9]: TESTD broken unmended b:two [b:2]\tit could not be broken
+[ 1.4] atomos-testd[9]: TESTD broken unmended b:two [b:2]\tit could not be broken\ttook=2
 [ 1.5] systemd[1]: Started atomos-broken.service.
-[ 1.6] atomos-testd[9]: TESTD broken held c:three [c:3]\tit held
-[ 1.7] atomos-testd[9]: TESTD broken none d:four [d:4]\tno breaker
+[ 1.5] atomos-testd[9]: TESTD network tracked 3 131072
+[ 1.5] atomos-testd[9]: TESTD measured units 0
+[ 1.6] atomos-testd[9]: TESTD broken held c:three [c:3]\tit held\ttook=3
+[ 1.7] atomos-testd[9]: TESTD broken none d:four [d:4]\tno breaker\ttook=0
 ";
         assert_eq!(
             while_broken(said),
@@ -937,7 +945,7 @@ mod tests {
         // The last lines alone, where there are more.
         let long: String = (0..=CONSOLE_WHILE_BROKEN)
             .map(|n| format!("line {n}\n"))
-            .chain(["TESTD broken unmended e:five [e:5]\twrong\n".to_owned()])
+            .chain(["TESTD broken unmended e:five [e:5]\twrong\ttook=5\n".to_owned()])
             .collect();
         let [(id, lines)] = &while_broken(&long)[..] else {
             panic!("one claim");
@@ -947,7 +955,7 @@ mod tests {
         assert_eq!(lines.first(), Some(&"line 1"));
         // A run where every breaker did as it should says nothing more.
         assert_eq!(
-            while_broken("[ 1.0] TESTD broken failed a:one [a:1]\tbroken\n"),
+            while_broken("[ 1.0] TESTD broken failed a:one [a:1]\tbroken\ttook=1\n"),
             []
         );
         // Said, and the daemon's transcript handed on whole.
@@ -995,21 +1003,21 @@ mod tests {
         move |line| {
             let (word, id) = line.split_once(' ').expect("a word and a claim");
             let mut broken = broken.lock().expect("unpoisoned");
-            match (word, id) {
-                ("break", "c:none") => format!("TESTD broke {id}\tthe claim has no breaker"),
-                ("break", "d:wrong") => {
-                    format!("TESTD broke {id}\tit could not be broken: no such unit")
-                }
+            let not = |why: &str| Err(why.to_owned());
+            let (act, came) = match (word, id) {
+                ("break", "c:none") => (Act::Broke, not("the claim has no breaker")),
+                ("break", "d:wrong") => (Act::Broke, not("it could not be broken: no such unit")),
                 ("break", _) => {
                     broken.insert(id.to_owned());
-                    format!("TESTD broke {id}")
+                    (Act::Broke, Ok(()))
                 }
-                ("mend", "e:unmended") => format!("TESTD mended {id}\tthe unit would not start"),
+                ("mend", "e:unmended") => (Act::Mended, not("the unit would not start")),
                 _ => {
                     broken.remove(id);
-                    format!("TESTD mended {id}")
+                    (Act::Mended, Ok(()))
                 }
-            }
+            };
+            Reply::new(act, id, came).written()
         }
     }
 

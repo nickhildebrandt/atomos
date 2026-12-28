@@ -10,9 +10,11 @@
 //! that boots with a card in the wrong place answers every claim about that
 //! network wrongly, and nothing it says would show why.
 
-use atomos_config::expectations::wire::{Binding, Error as Unread, NETWORKS, Network};
-use atomos_config::schema::networks::Addressing;
+use std::num::NonZeroU8;
+
+use atomos_config::expectations::wire::{Binding, Error as Unread};
 use atomos_qemu::machine::{FIRST_SLOT, HardwareAddress, LAST_SLOT};
+use atomos_test_world::networks::{Address, Network, Role};
 
 /// Where the image's card on a wire goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -305,22 +307,26 @@ pub(crate) fn radios(
 }
 
 /// The prober's wires file: a line per network -- the network, the hardware
-/// address of the prober's card on its wire, and whether it is tagged there.
-pub(crate) fn for_the_prober(wires: &[Wire]) -> String {
-    let mut out = String::new();
-    for wire in wires {
-        for (network, tagged) in &wire.carries {
-            out.push_str(network);
-            out.push('\t');
-            out.push_str(&wire.prober);
-            out.push_str(if *tagged {
-                "\ttagged\n"
-            } else {
-                "\tuntagged\n"
-            });
-        }
-    }
-    out
+/// address of the prober's card on its wire, and whether it is tagged there
+/// -- written by the file's one form ([`atomos_test_world::wires`]).
+///
+/// # Errors
+///
+/// A network or a card no line of the file may hold.
+pub(crate) fn for_the_prober(wires: &[Wire]) -> Result<String, anyhow::Error> {
+    let lines: Vec<atomos_test_world::wires::Wire> = wires
+        .iter()
+        .flat_map(|wire| {
+            wire.carries
+                .iter()
+                .map(|(network, tagged)| atomos_test_world::wires::Wire {
+                    network: network.clone(),
+                    card: wire.prober.clone(),
+                    tagged: *tagged,
+                })
+        })
+        .collect();
+    Ok(atomos_test_world::wires::written(&lines)?)
 }
 
 /// What of the world the test stands up the machine depends on: which of the
@@ -377,18 +383,13 @@ impl super::Carried {
         let member = self.cluster.iter().any(beside);
         let alone = !self.cluster.is_empty() && self.cluster.iter().all(beside);
         let theirs = super::booting::run_beside(neighbours)?;
-        let mut networks = String::new();
-        for network in Network::all(&self.networks)
+        let own: Vec<Network> = Network::read(&self.networks)
             .map_err(|why| anyhow::anyhow!("its networks, {why}"))?
             .into_iter()
-            .filter(|network| !theirs.contains(network.name))
-        {
-            let row = NETWORKS.write(network.columns())?;
-            networks.push_str(&row);
-            networks.push('\n');
-        }
+            .filter(|network| !theirs.contains(&network.name))
+            .collect();
         let world = world(
-            &networks,
+            &atomos_test_world::networks::written(&own)?,
             &self.wires,
             &self.world,
             !self.providers.is_empty(),
@@ -421,24 +422,16 @@ pub(crate) struct Failover {
 /// The ways out of a networks file on the wires the test gives it, in their
 /// order: each a consumer's network with its place among several, its
 /// `priority` (Q-272), and the index of the wire it is on.
-fn ways_out<'a>(networks: &'a str, wires: &[Wire]) -> Result<Vec<(u8, &'a str, usize)>, Unread> {
-    let mut out: Vec<(u8, &str, usize)> = Network::all(networks)?
+fn ways_out(networks: &str, wires: &[Wire]) -> Result<Vec<(NonZeroU8, String, usize)>, Unread> {
+    let mut out: Vec<(NonZeroU8, String, usize)> = Network::read(networks)?
         .into_iter()
+        .filter(|network| network.role == Role::Consumer)
         .filter_map(|network| {
-            let Network {
-                name,
-                role: "consumer",
-                priority,
-                ..
-            } = network
-            else {
-                return None;
-            };
-            let place = priority.parse::<u8>().ok()?;
+            let place = network.priority?;
             let card = wires
                 .iter()
-                .position(|wire| wire.carries.iter().any(|(on, _)| on == name))?;
-            Some((place, name, card))
+                .position(|wire| wire.carries.iter().any(|(on, _)| *on == network.name))?;
+            Some((place, network.name, card))
         })
         .collect();
     out.sort_unstable();
@@ -459,7 +452,7 @@ pub(crate) fn failover(
     world: &str,
 ) -> Result<Option<Failover>, Unread> {
     let ways = ways_out(networks, wires)?;
-    let [(_, first, card), (_, next, theirs), ..] = ways[..] else {
+    let [(_, first, card), (_, next, theirs), ..] = &ways[..] else {
         return Ok(None);
     };
     let Some(resolver) = atomos_config::expectations::wire::world_read(world)
@@ -473,9 +466,9 @@ pub(crate) fn failover(
         return Ok(None);
     };
     Ok((card != theirs).then(|| Failover {
-        card,
-        first: first.to_owned(),
-        next: next.to_owned(),
+        card: *card,
+        first: first.clone(),
+        next: next.clone(),
         world: resolver,
     }))
 }
@@ -505,23 +498,12 @@ pub(crate) fn world(
         wired: !wires.is_empty(),
         ..World::default()
     };
-    for network in Network::all(networks)? {
-        let Network {
-            name,
-            role: "consumer",
-            address,
-            ..
-        } = network
-        else {
-            continue;
-        };
-        if !on_a_wire(name) {
+    for network in Network::read(networks)? {
+        if network.role != Role::Consumer || !on_a_wire(&network.name) {
             continue;
         }
-        // The column as the image's file writes a network's addressing.
-        let address = address.parse::<Addressing>();
-        world.leases |= address == Ok(Addressing::Dhcp);
-        world.resolves |= address.is_ok_and(|address| address.fixed().is_none());
+        world.leases |= network.address == Address::Dhcp;
+        world.resolves |= matches!(network.address, Address::Dhcp | Address::Pppoe);
     }
     world.ways_out = failover(networks, wires, beyond)?.is_some();
     Ok(world)
@@ -718,7 +700,7 @@ mod tests {
         assert_eq!(wires[1].card, "52:54:00:00:30:02");
         assert_eq!(wires[1].carries, [("private".to_owned(), true)]);
         assert_eq!(
-            for_the_prober(&wires),
+            for_the_prober(&wires).expect("written"),
             "uplink\t52:54:00:a1:00:00\tuntagged\nprivate\t52:54:00:a1:00:01\ttagged\n"
         );
     }
@@ -983,7 +965,7 @@ mod tests {
         );
         assert_eq!(networks(&wired), 4);
         assert_eq!(
-            for_the_prober(&wired),
+            for_the_prober(&wired).expect("written"),
             "private\t52:54:00:a1:00:00\tuntagged\nvoice\t52:54:00:a1:00:00\ttagged\n\
              guests\t52:54:00:a1:00:00\ttagged\nuplink\t52:54:00:a1:00:01\tuntagged\n"
         );

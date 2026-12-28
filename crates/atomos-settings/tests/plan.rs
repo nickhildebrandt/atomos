@@ -20,7 +20,7 @@ use atomos_network_plan::{
     Addressing, BondMode, Country, InterfaceName, LinkKind, Plan, Renewal, Rule, Span, Veto, WORLD,
     WayOut, Work, read,
 };
-use atomos_settings::{Address, Declared, Mode, Place, Settings, plan, profiles};
+use atomos_settings::{Address, Declared, Mode, Place, Settings, Unbound, plan, profiles};
 use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
 
 use common::machines::{
@@ -820,6 +820,20 @@ fn unplannable(declared: &[Declared], settings: &Settings) -> String {
         .to_string()
 }
 
+/// What `plan` refuses `declared` with, where the profiles refuse it too:
+/// an entry's name the vault cannot hold, which the keyring's table of the
+/// secrets refuses, and its writer with it (decision 0432 point 2).
+fn unlisted(declared: &[Declared], settings: &Settings) -> String {
+    let refused = profiles(declared, settings).expect_err("the profiles refuse it");
+    assert!(
+        matches!(&refused, Unbound::Unlisted { why } if why.ends_with("an entry's name last")),
+        "{refused:?}"
+    );
+    plan(declared, &[], settings, None)
+        .expect_err("refused")
+        .to_string()
+}
+
 #[test]
 fn a_value_the_plan_cannot_hold_is_refused_naming_the_network_and_the_value() {
     let prefix = "an address with its prefix length, as `192.0.2.1/24` or `2001:db8::1/64`";
@@ -866,7 +880,7 @@ fn a_value_the_plan_cannot_hold_is_refused_naming_the_network_and_the_value() {
         "ISP Password".clone_into(entry);
     }
     assert_eq!(
-        unplannable(&password, &dialled("untagged")),
+        unlisted(&password, &dialled("untagged")),
         format!("the network external gives \"ISP Password\" where its network plan needs {entry}")
     );
     let mut passphrase = declared();
@@ -874,7 +888,7 @@ fn a_value_the_plan_cannot_hold_is_refused_naming_the_network_and_the_value() {
         "Office WLAN".clone_into(&mut wlan.entry);
     }
     assert_eq!(
-        unplannable(&passphrase, &settings("gw01")),
+        unlisted(&passphrase, &settings("gw01")),
         format!("the network office gives \"Office WLAN\" where its network plan needs {entry}")
     );
     let tunnel = |change: fn(&mut atomos_settings::Tunnel)| {
@@ -882,12 +896,17 @@ fn a_value_the_plan_cannot_hold_is_refused_naming_the_network_and_the_value() {
         if let Address::Tunnel(tunnel) = &mut networks[3].address {
             change(tunnel);
         }
-        unplannable(&networks, &settings("gw01"))
+        networks
     };
     assert_eq!(
-        tunnel(|tunnel| "wireguard vpn".clone_into(&mut tunnel.entry)),
+        unlisted(
+            &tunnel(|tunnel| "wireguard vpn".clone_into(&mut tunnel.entry)),
+            &settings("gw01")
+        ),
         format!("the network vpn gives \"wireguard vpn\" where its network plan needs {entry}")
     );
+    let tunnel =
+        |change: fn(&mut atomos_settings::Tunnel)| unplannable(&tunnel(change), &settings("gw01"));
     assert_eq!(
         tunnel(|tunnel| "10.99.0.1".clone_into(&mut tunnel.address)),
         format!("the network vpn gives \"10.99.0.1\" where its network plan needs {prefix}")

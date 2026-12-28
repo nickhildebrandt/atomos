@@ -1334,7 +1334,17 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
     config.published = Some(atomos_config::schema::update::Published {
         project: "office".to_owned(),
         at: atomos_config::error::Location { line: 9, column: 9 },
-        administrators: Vec::new(),
+        // An administrator who signs its versions: a list of nobody is one
+        // the updater refuses, and the build with it.
+        administrators: vec![atomos_vault::administrator::Administrator {
+            name: "nick".to_owned(),
+            key: atomos_vault::administrator::PublicKey::read(
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER",
+            )
+            .expect("a key"),
+            created: "2026-12-12".parse().expect("a day"),
+            expires: "2027-12-12".parse().expect("a day"),
+        }],
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
     });
@@ -1427,7 +1437,17 @@ fn a_units_step_that_says_no_days_to_keep_the_brake_s_ledger_for_stops() {
     config.published = Some(atomos_config::schema::update::Published {
         project: "office".to_owned(),
         at: atomos_config::error::Location { line: 9, column: 9 },
-        administrators: Vec::new(),
+        // An administrator who signs its versions: a list of nobody is one
+        // the updater refuses, and the build with it.
+        administrators: vec![atomos_vault::administrator::Administrator {
+            name: "nick".to_owned(),
+            key: atomos_vault::administrator::PublicKey::read(
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER",
+            )
+            .expect("a key"),
+            created: "2026-12-12".parse().expect("a day"),
+            expires: "2027-12-12".parse().expect("a day"),
+        }],
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
     });

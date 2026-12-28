@@ -67,8 +67,8 @@ fn each_place_the_daemon_filled_is_said_and_one_it_could_not_with_why() {
     // gives it back to the console; a pool's steps before it.
     let filled = "TESTD full upper 1073741824\r\n\
                       [ 9.1] atomos-testd[1]: TESTD full upper 1073741824\r\n\
-                      TESTD full watched data\nTESTD full emptied data\n\
-                      TESTD full again data\n\
+                      TESTD room watched data\nTESTD room emptied data\n\
+                      TESTD room again data\n\
                       TESTD full pool data at /srv/home 1006632960\nTESTD full done\n";
     assert_eq!(
         super::each_filled(filled, &["data"]).expect("each filled"),
@@ -78,8 +78,8 @@ fn each_place_the_daemon_filled_is_said_and_one_it_could_not_with_why() {
     // A pool filled through the daemon's own dataset is a pool filled.
     assert_eq!(
         super::each_filled(
-            "TESTD full upper 1\nTESTD full watched tank\nTESTD full emptied tank\n\
-                 TESTD full again tank\nTESTD full pool tank through tank/atomos-full 2\n\
+            "TESTD full upper 1\nTESTD room watched tank\nTESTD room emptied tank\n\
+                 TESTD room again tank\nTESTD full pool tank through tank/atomos-full 2\n\
                  TESTD full done\n",
             &["tank"]
         )
@@ -128,8 +128,8 @@ fn each_place_the_daemon_filled_is_said_and_one_it_could_not_with_why() {
 /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
 #[test]
 fn a_pool_whose_room_was_claimed_is_judged_by_its_watch_s_three_steps() {
-    let filled = "TESTD full upper 1\nTESTD full watched data\nTESTD full emptied data\n\
-                  TESTD full again data\nTESTD full pool data at /srv/home 1\n\
+    let filled = "TESTD full upper 1\nTESTD room watched data\nTESTD room emptied data\n\
+                  TESTD room again data\nTESTD full pool data at /srv/home 1\n\
                   TESTD full done\n";
     // Partitions of a pool's steps: each missing in turn -- the pool
     // never watched full, never settled, never watched again -- and
@@ -142,7 +142,7 @@ fn a_pool_whose_room_was_claimed_is_judged_by_its_watch_s_three_steps() {
     ] {
         let steps: Vec<String> = kept
             .iter()
-            .map(|step| format!("TESTD full {step} data"))
+            .map(|step| format!("TESTD room {step} data"))
             .collect();
         let why = super::each_filled(&format!("{}\n{place}", steps.join("\n")), &["data"])
             .expect_err("a step missing");
@@ -153,7 +153,7 @@ fn a_pool_whose_room_was_claimed_is_judged_by_its_watch_s_three_steps() {
         );
     }
     let why = super::each_filled(
-        &format!("TESTD full watched dat\nTESTD full emptied dat\nTESTD full again dat\n{place}"),
+        &format!("TESTD room watched dat\nTESTD room emptied dat\nTESTD room again dat\n{place}"),
         &["data"],
     )
     .expect_err("another pool's steps");
@@ -163,8 +163,8 @@ fn a_pool_whose_room_was_claimed_is_judged_by_its_watch_s_three_steps() {
     // already -- not judged.
     let why = super::each_filled(
         &format!(
-            "TESTD full watched data\tits room watch, atomos-pool-room-data.service, passed \
-             on the full pool\nTESTD full emptied data\nTESTD full again data\n{place}"
+            "TESTD room watched data\tits room watch, atomos-pool-room-data.service, passed \
+             on the full pool\nTESTD room emptied data\nTESTD room again data\n{place}"
         ),
         &["data"],
     )
@@ -175,8 +175,8 @@ fn a_pool_whose_room_was_claimed_is_judged_by_its_watch_s_three_steps() {
          emptied: watched data: its room watch, atomos-pool-room-data.service, passed on the \
          full pool"
     );
-    let other = "TESTD full watched more\nTESTD full emptied more\n\
-                 TESTD full again more\tits room watch, atomos-pool-room-more.service, still \
+    let other = "TESTD room watched more\nTESTD room emptied more\n\
+                 TESTD room again more\tits room watch, atomos-pool-room-more.service, still \
                  failed once the pool was emptied and settled: \n\
                  TESTD full pool more at /srv/more 1\n";
     assert_eq!(
@@ -199,8 +199,8 @@ fn a_pool_that_does_not_settle_is_refused_whether_its_room_was_claimed_or_not() 
     // -- its watch not judged, its settling judged all the same.
     for (pool, pools) in [("data", &["data"][..]), ("more", &["data"][..])] {
         let since = format!(
-            "TESTD full upper 1\nTESTD full watched {pool}\n\
-             TESTD full emptied {pool}\temptied, and `zpool sync` of {pool} refused: \
+            "TESTD full upper 1\nTESTD room watched {pool}\n\
+             TESTD room emptied {pool}\temptied, and `zpool sync` of {pool} refused: \
              cannot sync: pool I/O is currently suspended\n\
              TESTD full pool {pool} at /srv/{pool} 1\nTESTD full done\n"
         );
@@ -1166,7 +1166,7 @@ fn what_held_first_is_every_claim_of_both_and_the_tests_left_to_the_prober() {
              TESTD elsewhere ssh:closed/lan [ssh:-]\tasked from a network\n\
              TESTD elsewhere tests:quick [tests.latency:3]\tasked from a network\n\
              TESTD failed system:locale [locale:4]\tC\n\
-             TESTD summary 1 answered, 1 failed, 2 elsewhere, 0 unbuilt\n",
+             TESTD summary 1 answered, 1 failed, 2 elsewhere, 0 unbuilt, 0 unjudged\n",
         "TESTD probed ok ssh:closed/lan [ssh:-]\n\
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n",
@@ -1187,7 +1187,7 @@ fn held_by_both() -> Held {
              TESTD elsewhere ssh:closed/lan [networks.role:9]\tfrom a network\n\
              TESTD elsewhere tests:quick [tests.latency:3]\tfrom a network\n\
              TESTD elsewhere tests:page [tests.http:7]\tfrom a network\n\
-             TESTD summary 1 answered, 0 failed, 3 elsewhere, 0 unbuilt\n",
+             TESTD summary 1 answered, 0 failed, 3 elsewhere, 0 unbuilt, 0 unjudged\n",
         "TESTD probed ok ssh:closed/lan [networks.role:9]\n\
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n\
@@ -1212,8 +1212,10 @@ fn every_claim_of_both_machines_is_asked_beside_each_other_while_the_link_is_deg
     let claims = "tests:quick\tL4\ttests.latency:3\tlatency\tlan\tlan\ttcp/53\t100\n";
     let mut image = Scripted::saying(&[
         // Meanwhile its own claim fails; again it holds.
-        "TESTD failed dns:asks/lan [networks.role:4]\tno answer\nTESTD summary 0\n",
-        "TESTD ok dns:asks/lan [networks.role:4]\nTESTD summary 1\n",
+        "TESTD failed dns:asks/lan [networks.role:4]\tno answer\n\
+         TESTD summary 0 answered, 1 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n",
+        "TESTD ok dns:asks/lan [networks.role:4]\n\
+         TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n",
     ]);
     let mut prober = Scripted::saying(&[
         "TESTD probed ok ssh:closed/lan [networks.role:9]\n\

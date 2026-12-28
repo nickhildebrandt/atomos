@@ -10,6 +10,8 @@
 use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
 use std::time::Duration;
 
+use atomos_test_world::said::{Act, Reply};
+
 /// How long the world is given to answer.
 const PATIENCE: Duration = Duration::from_secs(2);
 
@@ -31,12 +33,15 @@ pub(crate) fn tell(address: Ipv4Addr) {
     ));
 }
 
-/// The line [`tell`] says of `address` and the way it was found to go.
+/// The line [`tell`] says of `address` and the way it was found to go: the
+/// reply to `way` ([`Act::Way`]), the address and the way out, and why
+/// where the world did not answer by it.
 fn line(address: Ipv4Addr, way: &Result<String, (String, String)>) -> String {
-    match way {
-        Ok(by) => format!("TESTD way {address} {by}"),
-        Err((by, why)) => format!("TESTD way {address} {by}\t{why}"),
-    }
+    let (by, came) = match way {
+        Ok(by) => (by, Ok(())),
+        Err((by, why)) => (by, Err(why.clone())),
+    };
+    Reply::new(Act::Way, &format!("{address} {by}"), came).written()
 }
 
 /// The way out a packet to `at` leaves by, as `route` and the address say,

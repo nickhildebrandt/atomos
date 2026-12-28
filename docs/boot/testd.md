@@ -659,10 +659,12 @@ test's own, runs in the test's slice, which the machine's claim
 prober stands on the
 network at the wire's other end as on any wire -- its DHCP server, its names,
 its probes -- and a cable pulled there is the access point's uplink gone.
-Each is said on the console:
+Each is said on the console, where it broadcasts -- the name, the network
+namespace of its radio, the wire it is bridged to, each after a tab -- or,
+after `failed` and a tab, why it could not be stood up:
 
 ```
-TESTD air shop broadcasts "Shop Floor" in air0, bridged to 52:54:00:a2:00:00
+TESTD access-point shop broadcasts	Shop Floor	air0	52:54:00:a2:00:00
 ```
 
 They outlive the daemon, in the unit that ran it. An image that ships has
@@ -952,8 +954,13 @@ printing what the file holds; where it held, its raw answer is the file's
 length and digest, never its text.
 
 A line of the claims file it cannot read is a failure of its own,
-`TESTD failed <line 7>` and why; a claims file it cannot open is
-`TESTD nothing <path> could not be read`, and nothing else is said.
+`TESTD failed <line 7>` and after a tab why; a claims file it cannot open
+is `TESTD nothing` and after a tab why, and nothing else is said:
+
+```
+TESTD failed <line 7>	3 field(s); a claim is an id, a level, an origin, a kind and what the kind needs
+TESTD nothing	/usr/lib/atomos/expectations could not be read
+```
 
 Before the round, and so before any claim of its own reloads systemd, the
 daemon reads the machine's early bound of tasks and says it on a line of
@@ -967,13 +974,57 @@ TESTD early-tasks journal=9441 default=9441 began=6810998 sysctl=8202275 loaded=
 journal's run began, when `systemd-sysctl` started, and when systemd last
 loaded its units again (`UnitsLoadTimestampMonotonic`, 0 on a boot that has
 not), each time in microseconds of the monotonic clock; or
-`TESTD early-tasks unread` and why. No claim could read it: the round's
-claims reload systemd, and after a reload the next unit started beside the
-journal makes its bound anew from the kernel's `pid_max` of then (decision
-0152 §4). The line is no claim's answer, and nothing counts it; the QEMU
-test `plane_floor` holds it, on a machine of 8 GiB, to the journal made
-before `systemd-sysctl`, no reload since, and its bound at the default --
-which only a command line that set `pid_max` first gives it.
+`TESTD early-tasks unread`, a tab and why, escaped as a field is. No claim
+could read it: the round's claims reload systemd, and after a reload the
+next unit started beside the journal makes its bound anew from the
+kernel's `pid_max` of then (decision 0152 §4). The line is no claim's
+answer, and nothing counts it; the QEMU test `plane_floor` holds it, on a
+machine of 8 GiB, to the journal made before `systemd-sysctl`, no reload
+since, and its bound at the default -- which only a command line that set
+`pid_max` first gives it.
+
+### Every kind of line
+
+Every line the daemon says is of one kind, written and read by one
+definition, `atomos_test_world::said`: the daemon writes each by it, and
+`atomos test`, the CI's bench and the acceptance and QEMU tests that parse
+a line read each by it, from the first `TESTD ` on a line of a console,
+after what the kernel or the journal put before it and without the carriage
+return a console adds. A line that reads as none of them is none of the
+daemon's, and a reader passes over it; a line cut short or garbled is none
+either -- but a summary broken into after its word still ends its round
+(`Summary::ends`). The test kit's waits (`atomos_testkit::qemu`) and the
+tests that only wait for a line's beginning still match its text: the kit
+may not depend on atomos-test-world, which takes it as a dev-dependency. Every field a program's output
+may fill -- a why, a reason, a place, a name, what a command was asked of --
+is escaped as a field of the claims file is (a backslash, a tab, a newline
+and a carriage return as `\\`, `\t`, `\n` and `\r`): a tab in a command's
+output would otherwise read as the tab before a field of its own, and a line
+break in it would end the line.
+
+| Kind | Its line | Where it is said |
+| --- | --- | --- |
+| an answer | `TESTD [probed ]<verdict> <id> [<origin>]`, a tab, the reason and the values | [above](#what-it-says) |
+| a summary | `TESTD summary` and the five counts; the prober's `TESTD probed summary` and its two | [above](#what-it-says), [as the prober](#as-the-prober) |
+| a round | `TESTD [probed ]round <n>` | [`ask`](#asked-on-its-line) |
+| nothing asked | `TESTD [probed ]nothing`, a tab and why | [above](#what-it-says), [as the prober](#as-the-prober) |
+| a line unread | `TESTD failed <line <n>>`, a tab and why | [above](#what-it-says) |
+| a reboot | `TESTD rebooting`, or `TESTD rebooting failed`, a tab and why | [`reboot`](#asked-on-its-line) |
+| a reply | `TESTD [probed ]<word> <what it was asked of>`, and a tab and why where nothing was done: `broke`, `mended`, `quorum`, `air`, `way`, `restarted`; the prober's `gone`, `back`, `at` | [asked on its line](#asked-on-its-line) |
+| a claim broken | `TESTD broken <outcome> <id> [<origin>]`, a tab, why, a tab and `took=`, and a tab and `at=` where it says when | [breaking what it asked](#breaking-what-it-asked) |
+| the breaking run's summary | `TESTD broken summary` and its three counts | [breaking what it asked](#breaking-what-it-asked) |
+| a place filled | `TESTD full <place> <bytes>`, `TESTD full <place>`, a tab and why, `TESTD full done` | [`full`](#asked-on-its-line) |
+| a step of a filled pool's room watch | `TESTD room <step> <pool>` -- `watched`, `emptied` or `again` -- and a tab and why where it did not hold | [`full`](#asked-on-its-line) |
+| what a part held | `TESTD memory <part> <name> <bytes>`, `TESTD memory failed`, a tab and why, `TESTD memory done` | [`memory`](#asked-on-its-line) |
+| the connection table | `TESTD tracked <count> <most>`, or `TESTD tracked failed`, a tab and why | [`tracked`](#asked-on-its-line) |
+| a coverage answer's line | `TESTD coverage <unit> ` and the line of the answer it frames | [a service's coverage](#a-services-coverage) |
+| the prober standing | `TESTD probing: on every wire, waiting for the machine` | [as the prober](#as-the-prober) |
+| an access point | `TESTD access-point <network> broadcasts`, a tab, the name, a tab, the namespace, a tab and the wire; or `failed`, a tab and why | [the test's own access points](#the-tests-own-access-points) |
+| what coming up took | `TESTD measured started`, `ready`, `units` or `memory` and their values, or `TESTD measured nothing`, a tab and why (`atomos_test_world::measured`); a reading that does not read is none | [what coming up took](#what-coming-up-took) |
+| what the machine's network holds | `TESTD network tracked <count> <most>`, `ruleset` or `neighbours` and a tab and a line, `<part> failed`, a tab and why, `TESTD network done` (`atomos_test_world::network_state`) | [`network`](#asked-on-its-line) |
+| the prober's state beside a failure | `TESTD probed network namespaces` or `<namespace> <part>`, `failed` where it could not be read, a tab and the line or why (`atomos_test_world::network_state`) | [the prober's state beside a failure](#the-probers-state-beside-a-failure) |
+| the early bound of tasks | `TESTD early-tasks` and its readings, or `TESTD early-tasks unread`, a tab and why (`atomos_test_world::early`) | [above](#what-it-says) |
+| a mark of the journal | `TESTD marked`, or a tab and why where its end could not be read | [asked on its line](#asked-on-its-line) |
 
 ### Its transcript
 
@@ -1064,8 +1115,9 @@ count the wait for its line -- says just before its first round's summary
 what coming up took the machine: the half of `cargo xtask bench`'s image scenarios that
 only the guest can read (roadmap M0.44, [docs/ci.md](../ci.md) "The
 images"), which the bench takes from the image's transcript `atomos test`
-keeps beside its console (`ATOMOS_TEST_CONSOLES`). No answer reader takes these lines for an
-answer: `measured` is no verdict.
+keeps beside its console (`ATOMOS_TEST_CONSOLES`), by the one definition
+the daemon writes them by (`atomos_test_world::measured`). No answer reader
+takes these lines for an answer: `measured` is no verdict.
 
 ```
 TESTD measured started 9104882051 4180000000
@@ -1089,7 +1141,7 @@ processor away -- less the daemon's own control group's `usage_usec`
 | `ready <clock> <processor>` | as every claim had been answered: the boot, and what the claims made the machine do while they were asked and it settled, up to a minute (`settling`) -- said, never a gate; the clock is a wall clock's, which a loaded host lengthens (CONTRIBUTING.md §5d rule 45) |
 | `units <count>` | how many `memory` lines follow, so that a line not said is told from a unit that holds nothing |
 | `memory <unit> <bytes>` | as every claim had been answered, each service's and scope's proportional set size: every process of the control group named `<unit>` and of the groups below it, each process's `Pss:` of `/proc/<pid>/smaps_rollup`, so that a page several share is counted a share to each; by the units' names, a unit the hierarchy holds twice summed; the test's own slice (`atomos-test.slice`: the daemon, and what a test stands up beside the image -- its radios, its access points -- which the shipped image never holds), a group whose processes have no mappings, and a group systemd removed while it was read left out |
-| `nothing<TAB><why>` | in place of every other line, where a reading failed: a measurement partly there is none |
+| `nothing<TAB><why>` | in place of every other line, where a reading failed: a measurement partly there is none; why escaped as a field is |
 
 A reader holds each of these to its form: the start, the one a gate
 judges, read whole or the readings are none; readiness and the memory each
@@ -1348,7 +1400,15 @@ asked nothing afresh -- five of them had waited a minute of every round.
 
 **`reboot`** starts the machine again, cleanly, as `systemctl reboot` does,
 after saying `TESTD rebooting`; the daemon answers on the way up as at the
-first boot. It is how [a disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine) restarts a
+first boot. Where `systemctl reboot` did not hand the reboot to systemd,
+it says so after, and why:
+
+```
+TESTD rebooting
+TESTD rebooting failed	Failed to connect to bus: No such file or directory
+```
+
+It is how [a disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine) restarts a
 machine that a person would restart.
 
 **`alone`**, to a server of a cluster, starts the machine again as
@@ -1451,14 +1511,29 @@ ended it, `timeout`. Every step waits for its
 own event -- the unit's end, the journal written, the pool's transaction
 groups written -- and none is asked again: a settled pool has every block
 the fill took free, so a watch that still fails is a failure, not a wait
-cut short. Each step is said as it ends, before the pool's own line:
-`TESTD full watched data`, `TESTD full emptied data` and `TESTD full again
-data`, or after a tab why not.
+cut short. Each step is said as it ends, before the pool's own line, on a
+line of its own kind, `room` -- `watched`, `emptied` or `again`, the pool,
+and after a tab why not -- so that no place, whatever it is called, reads
+as a step:
+
+```
+TESTD room watched data
+TESTD room emptied data
+TESTD room again data	its room watch failed again
+```
 
 Each place says `TESTD full upper 1073741824`, `TESTD full pool data at
 /srv/home 1006632960` or `TESTD full pool tank through tank/atomos-full
 1006632960` -- the bytes it took -- or after a tab why it was not filled,
-and the last `TESTD full done`. A place that is not full in five minutes is
+and the last `TESTD full done`:
+
+```
+TESTD full upper 1073741824
+TESTD full pool data at /srv/home	not full after 300 s, 52428800 bytes in
+TESTD full done
+```
+
+A place that is not full in five minutes is
 said so, emptied, and not filled further; its pool is settled all the same,
 and not watched. It is how [the disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)
 fills a machine's disk; the disturbance fails a pool the configuration declares
@@ -1480,7 +1555,13 @@ when the first fails, and by the first again when it is back.
 **`tracked`** says how many connections the kernel's table holds and how
 many it may, `TESTD tracked 212 167772` -- `nf_conntrack_count` and
 `nf_conntrack_max` -- or `TESTD tracked failed` and after a tab why it
-could not read them. `atomos test` asks it of the machine before
+could not read them:
+
+```
+TESTD tracked 212 167772
+```
+
+`atomos test` asks it of the machine before
 and after it asks the prober each `synproxied` claim once more, and holds
 the rise to a sixteenth of the table: what the SYN proxy's thresholds keep
 a flood below every one of them to (measurement 0097). The prober sees what
@@ -1508,7 +1589,15 @@ the machine was given, its online
 memory blocks as the hardware is judged by them, `TESTD memory machine
 given 2147483648`. What could not be read is said as `TESTD memory failed`
 and after a tab why -- the ARC's counters too, where they are there and
-cannot be read -- and the rest said all the same. The acceptance runs ask it once every
+cannot be read -- and the rest said all the same:
+
+```
+TESTD memory unit atomos-kea@private.service 14680064
+TESTD memory failed	/proc/slabinfo: Permission denied
+TESTD memory done
+```
+
+The acceptance runs ask it once every
 claim was answered, and hold each part of the machine to the memory [the
 hardware requirements](../requirements.md) count it by (decision 0099).
 
@@ -1521,11 +1610,23 @@ element's timeout -- `TESTD network ruleset` and after a tab the line; and
 each neighbour the kernel knows with its state, as `ip neigh show` says it,
 `TESTD network neighbours` and after a tab the line. Each line is escaped as
 a field is, as nft indents by tabs. What could not be read is said as `TESTD
-network ruleset failed` or `TESTD network neighbours failed` and after a
-tab why, and the rest said all the same. `atomos test` asks it the moment
-the prober says a claim failed that it asked across the machine, so that
-what dropped the packet -- a rule that counted it, a set that holds its
-sender, a full table, a neighbour that went stale -- is kept in the
+network tracked failed`, `TESTD network ruleset failed` or `TESTD network
+neighbours failed` and after a tab why, escaped too, and the rest said all
+the same:
+
+```
+TESTD network tracked 212 167772
+TESTD network ruleset	table inet atomos {
+TESTD network ruleset	\tchain input {
+TESTD network neighbours	172.16.20.254 dev dmz lladdr 52:54:00:12:34:56 REACHABLE
+TESTD network done
+```
+
+The daemon writes these lines, and `atomos test` reads them, by one
+definition (`atomos_test_world::network_state`). `atomos test` asks it the
+moment the prober says a claim failed that it asked across the machine, so
+that what dropped the packet -- a rule that counted it, a set that holds
+its sender, a full table, a neighbour that went stale -- is kept in the
 machine's console beside the prober's own state as it said it
 ([below](#the-probers-state-beside-a-failure)).
 
@@ -1865,9 +1966,13 @@ name, and for each namespace it stands in, `TESTD probed network
 `addresses`, `ip -br addr show`; `routes`; `neighbours`, `ip neigh show`,
 the machine's hardware address on that network among them; and `listening`,
 as `ss -l -n -t -u` says what listens there, the echo a crossing connects to
-among it. Each line is escaped as a field is; a part that could not be read
-is said as `failed` after the part and after a tab why. None of these is an
-answer: the word after `TESTD probed ` is no verdict.
+among it. Each line is escaped as a field is, the namespace's name too; a
+part that could not be read is said as `failed` after the part and after a
+tab why, escaped as well. None of these is an answer: the word after
+`TESTD ` or `TESTD probed ` says what kind of line it is -- a verdict an
+answer, `network` a network's state -- and no verdict is `network`. The
+prober writes these lines by the definition the machine's `network` is
+written by (`atomos_test_world::network_state`).
 
 ```
 TESTD probed network namespaces	probe2

@@ -779,9 +779,9 @@ mod outcomes {
             (&BTreeMap::new(), &BTreeMap::new()),
         ));
         let said = "[ 9.0] TESTD broken failed system:hostname/live [hostname:4]\t\
-                nothing matched\tat=5000\n\
+                nothing matched\ttook=1\tat=5000\n\
                 TESTD broken none time:servers/0 [atomos.project.yaml: time.servers:3:5]\t\
-                no breaker\tat=5001\n";
+                no breaker\ttook=1\tat=5001\n";
         let entries = subject.broken(&report::every_broken(said), &BTreeMap::new(), CLAIMS);
         let hostname = of(&entries, "system:hostname/live");
         assert_eq!(
@@ -835,7 +835,7 @@ mod outcomes {
         use super::super::Bytes;
         let run = kept_run();
         let subject = subject(run.path());
-        let said = "TESTD broken failed system:hostname/live [hostname:4]\tat=5000\n";
+        let said = "TESTD broken failed system:hostname/live [hostname:4]\t\ttook=1\tat=5000\n";
         let entries = subject.broken(&report::every_broken(said), &BTreeMap::new(), CLAIMS);
         let hostname = of(&entries, "system:hostname/live");
         assert_eq!(
@@ -1292,7 +1292,7 @@ mod recording {
         // The breaking run's entries grow it again.
         let broken = subject.broken(
             &crate::testing::report::every_broken(
-                "TESTD broken held system:hostname/live [hostname:4]\tgiven back\n",
+                "TESTD broken held system:hostname/live [hostname:4]\tgiven back\ttook=1\n",
             ),
             &std::collections::BTreeMap::new(),
             CLAIMS,

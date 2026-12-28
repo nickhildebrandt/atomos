@@ -343,12 +343,14 @@ impl Root {
         })
     }
 
-    /// The root as [`Root::entry`] wrote it into the vault.
+    /// The root as [`Root::entry`] wrote it into the vault: an entry that
+    /// holds a field twice is refused rather than one of its fields taken.
     ///
     /// # Errors
     ///
     /// [`Error`] for an entry that does not begin with the domain, or holds no
-    /// certificate or no key, or a key that is not the certificate's.
+    /// certificate or no key, or a key that is not the certificate's, or
+    /// that holds the domain, the certificate or the key twice.
     pub fn read(entry: &[u8]) -> Result<Self, Error> {
         let unreadable = |why: &str| Error {
             what: "reading the root from the vault",
@@ -367,6 +369,19 @@ impl Root {
         let key = PrivateKey::read_pem(entry).map_err(failed("reading the root's key"))?;
         if !certificate.certifies(&key) {
             return Err(unreadable("its key is not its certificate's"));
+        }
+        // The readers of the certificate and of the key each take the first
+        // block of its kind and pass over the rest: an entry of one domain
+        // line and two blocks holds no field twice, whatever encoding of
+        // the key OpenSSL wrote it in.
+        let domains = text
+            .lines()
+            .filter(|line| line.starts_with("domain "))
+            .count();
+        if domains != 1 || text.matches("-----BEGIN ").count() != 2 {
+            return Err(unreadable(
+                "it is not one domain, one certificate and its key",
+            ));
         }
         Ok(Self {
             domain: domain.to_owned(),

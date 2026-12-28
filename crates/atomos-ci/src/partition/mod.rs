@@ -1250,5 +1250,59 @@ mod tests {
                     "{load} of {total} over {count} parts, the longest {longest}");
             }
         }
+
+        /// Verifies: C-FORMATS-1. Technique: property. Oracle: round trip
+        /// -- any times written are read back as they were, every tenth of
+        /// a second of every test; a target is in the times by a test of
+        /// its own, so none is drawn without one.
+        #[test]
+        fn any_times_written_are_read_back_as_they_were(
+            measured in proptest::collection::btree_map(
+                "[a-z0-9_-]{1,8}/[a-z0-9_-]{1,8}",
+                proptest::collection::btree_map(".{1,16}", any::<u64>(), 1..4),
+                0..4,
+            ),
+        ) {
+            let times = Times { measured };
+            if let Ok(written) = times.written() {
+                prop_assert_eq!(Times::read(&written), Ok(times));
+            }
+        }
+    }
+
+    /// Verifies: C-FORMATS-1. Technique: boundary -- no input, one byte,
+    /// the header alone, the largest count of tenths and one past it -- and
+    /// partition, a column doubled. Oracle: specification -- the file's
+    /// declared columns and a tenth's count within a `u64`.
+    #[test]
+    fn the_times_file_s_edges_are_read_or_refused_at_their_line() {
+        // A refusal of the form, by its line and why.
+        let form = |text: &str| match Times::read(text) {
+            Err(Untimed::Form(refused)) => Some((refused.line(), refused.misfit)),
+            _ => None,
+        };
+        assert!(matches!(Times::read(""), Err(Untimed::Undeclared(_))));
+        assert_eq!(form("x"), Some((1, Misfit::Missing("test".to_owned()))));
+        assert_eq!(Times::read(HEADER), Ok(Times::default()));
+        let most = format!("{}.{}", u64::MAX / 10, u64::MAX % 10);
+        let read = times(&format!("t/q\ta\t{most}\n"));
+        assert_eq!(read.weight("t/q", "a"), u64::MAX);
+        assert_eq!(
+            read.written()
+                .map(|written| written.ends_with(&format!("t/q\ta\t{most}\n"))),
+            Ok(true)
+        );
+        let past = format!("t/q\ta\t{}.{}", u64::MAX / 10, u64::MAX % 10 + 1);
+        assert_eq!(
+            Times::read(&format!("{HEADER}{past}\n")),
+            Err(Untimed::Row {
+                line: 10,
+                text: past.clone()
+            })
+        );
+        assert_eq!(
+            form(&format!("{HEADER}t/q\ta\ta\t1\n")),
+            Some((10, Misfit::Extra("1".to_owned())))
+        );
     }
 }

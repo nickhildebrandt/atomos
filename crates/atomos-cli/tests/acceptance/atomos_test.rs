@@ -14,6 +14,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_provider_simulator::{Concentrator, Proof};
+use atomos_test_world::said::{Broken, BrokenSummary, Outcome, Summary};
 use atomos_testkit::qemu::{Machine, Said};
 use atomos_testkit::timeout::Timeout;
 
@@ -872,82 +873,73 @@ pub(crate) fn broke_as_it_should_on(
     // What the daemon said until its first summary: every claim asked once
     // before anything was broken.
     let transcript = said.transcript();
-    let holding = transcript
-        .find("TESTD summary ")
-        .and_then(|at| {
-            transcript[at..]
-                .find('\n')
-                .map(|end| transcript.before(at + end + 1))
-        })
-        .unwrap_or_else(|| {
+    let holding = through_the_summary(transcript).map_or_else(
+        || {
             panic!(
                 "the daemon did not report before it broke:\n{}",
                 tail(transcript)
             )
-        });
+        },
+        |through| transcript.before(through),
+    );
     every_claim_it_makes_about_itself(&holding, not_built, 20);
     // What the console said until the journal's copy of that summary: the
     // boot, before anything was broken. The cut is the one place the
     // console is read for a line of the daemon's, as its place alone: the
     // console holds no line of its own where the breaking run begins.
     let console = said.console();
-    let booted = console
-        .find("TESTD summary ")
-        .and_then(|at| console[at..].find('\n').map(|end| &console[..at + end]))
-        .unwrap_or_else(|| {
+    let booted = through_the_summary(console).map_or_else(
+        || {
             panic!(
                 "the console holds no copy of the daemon's summary, where the breaking run \
                  begins:\n{}",
                 tail(console)
             )
-        });
+        },
+        |through| console[..through].trim_end_matches('\n'),
+    );
     nothing_failed_to_start(booted, machine);
     // Each line once, by its words.
     let lines: Vec<&str> = reported(said)
         .into_iter()
-        .filter(|line| line.starts_with("TESTD broken "))
+        .filter(|line| Broken::read(line).is_some() || BrokenSummary::read(line).is_some())
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect();
     assert!(
-        lines
-            .iter()
-            .any(|line| line.starts_with("TESTD broken summary ")),
+        lines.iter().any(|line| BrokenSummary::read(line).is_some()),
         "the breaking run did not end:\n{}",
         tail(transcript)
     );
     // For whoever runs it by hand, with --nocapture: what was broken how.
     println!("{}", lines.join("\n"));
-    let held_here = |line: &str| {
-        unbreakable
-            .iter()
-            .any(|(claim, _)| line.starts_with(&format!("TESTD broken held {claim} ")))
-    };
+    let broken: Vec<(&str, Broken)> = lines
+        .iter()
+        .filter_map(|line| Broken::read(line).map(|broken| (*line, broken)))
+        .collect();
+    let held = |claim: &str, broken: &Broken| broken.outcome == Outcome::Held && broken.id == claim;
     for (claim, why) in unbreakable {
         assert!(
-            lines
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD broken held {claim} "))),
+            broken.iter().any(|(_, broken)| held(claim, broken)),
             "{claim} is not unbreakable here, where {why}:\n{}",
             lines.join("\n")
         );
     }
-    let wrong: Vec<&&str> = lines
+    let wrong: Vec<&str> = broken
         .iter()
-        .filter(|line| {
-            (line.starts_with("TESTD broken held ") && !held_here(line))
-                || line.starts_with("TESTD broken unmended ")
+        .filter(|(_, broken)| match broken.outcome {
+            Outcome::Held => !unbreakable.iter().any(|(claim, _)| held(claim, broken)),
+            Outcome::Unmended | Outcome::Unheld | Outcome::Unjudged => true,
+            Outcome::Failed | Outcome::None => false,
         })
+        .map(|(line, _)| *line)
         .collect();
-    let unbroken: Vec<&&str> = lines
+    let unbroken: Vec<&str> = broken
         .iter()
-        .filter(|line| {
-            // Why, after the tab, escaped as the daemon writes it.
-            line.starts_with("TESTD broken none ")
-                && line.split_once('\t').is_some_and(|(_, why)| {
-                    atomos_tsv::unescape(why).is_ok_and(|why| why.starts_with("no breaker for a "))
-                })
+        .filter(|(_, broken)| {
+            broken.outcome == Outcome::None && broken.why.starts_with("no breaker for a ")
         })
+        .map(|(line, _)| *line)
         .collect();
     assert!(
         wrong.is_empty(),
@@ -969,6 +961,21 @@ pub(crate) fn broke_as_it_should_on(
             .collect::<Vec<_>>()
             .join("\n")
     );
+}
+
+/// Where the line of `said` that ends with the daemon's first summary of
+/// its claims ends ([`Summary::Machine`]): the bytes through it, its line
+/// end among them.
+fn through_the_summary(said: &str) -> Option<usize> {
+    let mut through = 0;
+    said.split_inclusive('\n').find_map(|line| {
+        through += line.len();
+        matches!(
+            Summary::read(line.trim_end_matches('\n')),
+            Some(Summary::Machine { .. })
+        )
+        .then_some(through)
+    })
 }
 
 /// That `atomos test` said it started the machine under Secure Boot, on

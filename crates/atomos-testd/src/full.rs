@@ -41,8 +41,9 @@
 //! journal written (`journalctl --sync`), the pool's transaction groups
 //! written -- and none is asked again: the settled pool holds every block
 //! the fill took free again, so a watch that still fails then is a failure,
-//! not a wait cut short. Each is said as it ends, `TESTD full <step>
-//! <pool>`, or after a tab why not: [`WATCHED`], [`EMPTIED`], [`AGAIN`].
+//! not a wait cut short. Each is said as it ends, a line of its own kind,
+//! `TESTD room <step> <pool>`, or after a tab why not ([`Room`]):
+//! [`Step::Watched`], [`Step::Emptied`], [`Step::Again`].
 
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -50,21 +51,10 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_mounts::Mount;
+use atomos_test_world::said::{Full, Room, Step};
 
 use crate::answer::{PATIENCE, output_within};
 use crate::journal::{self, Line};
-
-/// The step of a pool's room watch run while the pool is full, failing with
-/// its warning ([`watched`]).
-const WATCHED: &str = "watched";
-
-/// The step of a pool emptied and settled, its transaction groups written
-/// and what a destroyed dataset left freed ([`settled`]).
-const EMPTIED: &str = "emptied";
-
-/// The step of a pool's room watch run again once the pool settled, and
-/// passing ([`passes_again`]).
-const AGAIN: &str = "again";
 
 /// How the room watch's run ends where its act failed: by its own exit
 /// (systemd's `Result=exit-code`), and `atomos-pools` exits 1 where the act
@@ -496,24 +486,26 @@ fn passes_again(programs: Programs<'_>, pool: &str, patience: Duration) -> Resul
     ))
 }
 
-/// `step` of the pool `pool` said to `out` as it `ended`: `TESTD full
-/// <step> <pool>`, or after a tab why not. Whether it held.
+/// `step` of the pool `pool` said to `out` as it `ended` ([`Room`]):
+/// `TESTD room <step> <pool>`, or after a tab why not. Whether it held.
 fn stepped(
     out: &mut dyn std::io::Write,
-    step: &str,
+    step: Step,
     pool: &str,
     ended: &Result<(), String>,
 ) -> bool {
-    let _ = match ended {
-        Ok(()) => writeln!(out, "TESTD full {step} {pool}"),
-        Err(why) => writeln!(out, "TESTD full {step} {pool}\t{why}"),
+    let room = Room {
+        step,
+        pool: pool.to_owned(),
+        why: ended.clone().err(),
     };
+    let _ = writeln!(out, "{}", room.written());
     ended.is_ok()
 }
 
-/// Every place filled in turn, each said as `TESTD full <place> <bytes>`, or with
-/// why after a tab -- a pool's steps before it, each as it ends -- and
-/// `TESTD full done` after the last.
+/// Every place filled in turn, each said as the bytes it took or why not
+/// -- a pool's steps before it, each as it ends ([`Room`]) -- and that
+/// every place was after the last ([`Full`]).
 pub(crate) fn fill_each() {
     each_filled(
         MACHINE,
@@ -525,13 +517,20 @@ pub(crate) fn fill_each() {
 /// [`fill_each`], of `places`, by `programs`, said to `out`.
 fn each_filled(programs: Programs<'_>, places: &[Place], out: &mut impl std::io::Write) {
     for place in places {
-        let _ = match one_filled(programs, place, out) {
-            Ok(bytes) => writeln!(out, "TESTD full {} {bytes}", place.name),
-            Err(why) => writeln!(out, "TESTD full {}\t{why}", place.name),
-        };
+        let filled = one_filled(programs, place, out);
+        let _ = writeln!(out, "{}", told(place, filled).written());
     }
-    let _ = writeln!(out, "TESTD full done");
+    let _ = writeln!(out, "{}", Full::Done.written());
     let _ = out.flush();
+}
+
+/// What is said of `place`, filled: the bytes it took, or why not.
+fn told(place: &Place, filled: Result<u64, String>) -> Full {
+    let place = place.name.clone();
+    match filled {
+        Ok(bytes) => Full::Filled { place, bytes },
+        Err(why) => Full::Unfilled { place, why },
+    }
 }
 
 /// `place` filled through a dataset of the daemon's where it makes one --
@@ -554,10 +553,10 @@ fn one_filled(
 
 /// `fill` done at `place`, a place of the pool `pool` ([`through`]), and
 /// the pool's steps, each said to `out` as it ends ([`stepped`]): its room
-/// watch started once `fill` found it full ([`WATCHED`]); the pool settled
-/// once `fill` emptied it, whether it was full or not ([`EMPTIED`]); and the
+/// watch started once `fill` found it full ([`Step::Watched`]); the pool settled
+/// once `fill` emptied it, whether it was full or not ([`Step::Emptied`]); and the
 /// watch started again once it settled, where it was watched full
-/// ([`AGAIN`]). What `fill` answered, or why the place was not filled.
+/// ([`Step::Again`]). What `fill` answered, or why the place was not filled.
 fn watched_through(
     programs: Programs<'_>,
     (place, pool): (&Place, &str),
@@ -569,11 +568,16 @@ fn watched_through(
         tried = true;
         fill(&mut || {
             asked_full = true;
-            stepped(out, WATCHED, pool, &watched(programs, pool, PATIENCE));
+            stepped(out, Step::Watched, pool, &watched(programs, pool, PATIENCE));
         })
     });
-    if tried && stepped(out, EMPTIED, pool, &settled(programs, pool)) && asked_full {
-        stepped(out, AGAIN, pool, &passes_again(programs, pool, PATIENCE));
+    if tried && stepped(out, Step::Emptied, pool, &settled(programs, pool)) && asked_full {
+        stepped(
+            out,
+            Step::Again,
+            pool,
+            &passes_again(programs, pool, PATIENCE),
+        );
     }
     filling
 }
@@ -815,9 +819,9 @@ mod tests {
         assert_eq!(
             said,
             [
-                "TESTD full watched data",
-                "TESTD full emptied data",
-                "TESTD full again data"
+                "TESTD room watched data",
+                "TESTD room emptied data",
+                "TESTD room again data"
             ]
         );
         // The watch started while full; its run and how it ended asked;
@@ -953,9 +957,9 @@ mod tests {
         assert_eq!(
             said,
             [
-                format!("TESTD full watched data\tits room watch, {UNIT}, passed on the full pool"),
-                "TESTD full emptied data".to_owned(),
-                "TESTD full again data".to_owned()
+                format!("TESTD room watched data\tits room watch, {UNIT}, passed on the full pool"),
+                "TESTD room emptied data".to_owned(),
+                "TESTD room again data".to_owned()
             ]
         );
     }
@@ -985,7 +989,7 @@ mod tests {
         assert_eq!(filling, Ok(5));
         assert_eq!(
             lines.last().map(String::as_str),
-            Some(format!("TESTD full again data\t{again}").as_str())
+            Some(format!("TESTD room again data\t{again}").as_str())
         );
         let hanging = Standing::new(
             (0, 0),
@@ -1100,7 +1104,7 @@ mod tests {
             (false, Err("not full after 300 s, 5 bytes in".to_owned())),
         );
         assert_eq!(filling, Err("not full after 300 s, 5 bytes in".to_owned()));
-        assert_eq!(said, ["TESTD full emptied data"]);
+        assert_eq!(said, ["TESTD room emptied data"]);
         assert_eq!(
             standing.asked(),
             "zpool sync data\nzpool wait -t free data\n"
@@ -1125,8 +1129,8 @@ mod tests {
             assert_eq!(
                 said,
                 [
-                    "TESTD full watched data".to_owned(),
-                    format!("TESTD full emptied data\t{why}")
+                    "TESTD room watched data".to_owned(),
+                    format!("TESTD room emptied data\t{why}")
                 ]
             );
             assert!(
@@ -1264,7 +1268,7 @@ mod tests {
             "TESTD full pool tank through tank/atomos-full\ttank/atomos-full could not be made \
              to fill the pool through: permission denied"
         );
-        assert_eq!(lines[1], "TESTD full emptied data");
+        assert_eq!(lines[1], "TESTD room emptied data");
         assert!(
             lines[2].starts_with(&format!("TESTD full pool data at {}\t", at("data"))),
             "{said}"
