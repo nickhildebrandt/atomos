@@ -898,6 +898,30 @@ fn a_kiosk_s_page_holds_what_its_seat_session_may_and_meets_its_bound() {
 }
 
 #[test]
+fn a_kiosk_s_page_is_drawn_and_reaches_its_server_again_once_its_browser_lost_a_part() {
+    // kioskalive (QA on train K, 2026-12-27): Chromium starts its graphics
+    // process and its network service again when either ends. A page on the
+    // screen, each part ended by `SIGKILL` in turn -- the graphics process
+    // first, while the page shows its first state, so that its answer is a
+    // colour only a frame composited after the end shows -- answers a key
+    // within a minute of Chromium's word of the end, presented and fetched
+    // from its server. The kiosk in a world the test serves, on its intranet
+    // the test's own alone (`acceptance::kiosk_world`).
+    use acceptance::kiosk_browser::{
+        the_page_is_drawn_again_after_its_graphics_process_ended,
+        the_page_reaches_its_server_again_after_its_network_service_ended,
+    };
+    use acceptance::kiosk_memory::{
+        a_kiosk_of_a_heavy_page, it_sent_to_its_page_and_the_host_alone,
+    };
+    let workspace = workspace();
+    let page = a_kiosk_of_a_heavy_page(&workspace);
+    the_page_is_drawn_again_after_its_graphics_process_ended(&page);
+    the_page_reaches_its_server_again_after_its_network_service_ended(&page);
+    it_sent_to_its_page_and_the_host_alone(&page);
+}
+
+#[test]
 fn a_session_s_processes_live_in_logind_s_scope() {
     // DQ-3: a system service with `User=` and `PAMName=` -- the kiosk, whose
     // `pam_systemd` opens a logind session for it. Where its processes live
