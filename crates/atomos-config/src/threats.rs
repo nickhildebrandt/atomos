@@ -50,6 +50,7 @@
 //! [`fetched`]; where nothing is, nothing is fetched and no unit written.
 
 use std::net::IpAddr;
+use std::sync::OnceLock;
 
 use atomos_feeds::feed::Feed;
 use atomos_feeds::settings::Needed;
@@ -561,26 +562,76 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
             "where the project's desktops look their position up".to_owned(),
         ));
     }
-    for (host, what) in REACHED {
-        wanted.push(((*host).to_owned(), (*what).to_owned()));
-    }
-    // Every base the build's own code fetches below.
-    wanted.extend(atomos_oci::bases::ALL.iter().filter_map(|(base, what)| {
-        atomos_http_agent::Address::read(base)
-            .map(|address| (address.host().to_owned(), (*what).to_owned()))
-    }));
-    // Every host a program's own code asks over HTTPS, as the register of
-    // its policies names it.
-    for policy in atomos_http_agent::policy::ALL {
-        if let atomos_http_agent::policy::Reach::Named(hosts) = policy.reach() {
-            wanted.extend(hosts.iter().map(|host| {
-                (
-                    (*host).to_owned(),
-                    format!("{}, which {} asks for", policy.asks(), policy.program()),
-                )
-            }));
+    joined(narrowest(wanted), reached_by_atomos())
+        .into_iter()
+        .map(|(name, why)| Passed {
+            name: name.as_text().to_owned(),
+            why,
+        })
+        .collect()
+}
+
+/// The configuration's names `own`, then atomos's `atomos`, each already
+/// as [`narrowest`] makes it, joined as [`narrowest`] makes of all of them
+/// in that order, sorted: each of `atomos` held against the configuration's
+/// alone, which keep a name they share.
+fn joined(
+    mut own: Vec<(atomos_feeds::name::Name, String)>,
+    atomos: &[(atomos_feeds::name::Name, String)],
+) -> Vec<(atomos_feeds::name::Name, String)> {
+    let mut joined = Vec::with_capacity(own.len() + atomos.len());
+    for (name, why) in atomos {
+        if own.iter().any(|(kept, _)| name.is_within(kept)) {
+            continue;
         }
+        own.retain(|(kept, _)| !kept.is_within(name));
+        joined.push((name.clone(), why.clone()));
     }
+    joined.extend(own);
+    joined.sort();
+    joined
+}
+
+/// The names atomos's own code reaches on every machine, whatever its
+/// configuration says, each a name a feed could list, once, none below
+/// another, in the order its registers give them: the downloads a recipe
+/// pins and the certificates' checks ([`REACHED`]), every base the build's
+/// own code fetches below, and every host a program's own code asks over
+/// HTTPS, as the register of its policies names it. An index of constants,
+/// not a cache: narrowed from those registers, which are compiled into
+/// atomos, once per process, the first time it is asked, and never stale, as
+/// the registers cannot change while the process runs; a check of a
+/// configuration asks it of every machine it assembles (roadmap M15.144).
+fn reached_by_atomos() -> &'static [(atomos_feeds::name::Name, String)] {
+    static REACHED_BY_ATOMOS: OnceLock<Vec<(atomos_feeds::name::Name, String)>> = OnceLock::new();
+    REACHED_BY_ATOMOS.get_or_init(|| {
+        let mut wanted: Vec<(String, String)> = REACHED
+            .iter()
+            .map(|(host, what)| ((*host).to_owned(), (*what).to_owned()))
+            .collect();
+        wanted.extend(atomos_oci::bases::ALL.iter().filter_map(|(base, what)| {
+            atomos_http_agent::Address::read(base)
+                .map(|address| (address.host().to_owned(), (*what).to_owned()))
+        }));
+        for policy in atomos_http_agent::policy::ALL {
+            if let atomos_http_agent::policy::Reach::Named(hosts) = policy.reach() {
+                wanted.extend(hosts.iter().map(|host| {
+                    (
+                        (*host).to_owned(),
+                        format!("{}, which {} asks for", policy.asks(), policy.program()),
+                    )
+                }));
+            }
+        }
+        narrowest(wanted)
+    })
+}
+
+/// Each of `wanted` that is a name a feed could list, once, none below
+/// another, each with why it is wanted: a name below one kept is dropped,
+/// one above names kept takes their place, and a name wanted twice keeps
+/// its first why.
+fn narrowest(wanted: Vec<(String, String)>) -> Vec<(atomos_feeds::name::Name, String)> {
     let mut names: Vec<(atomos_feeds::name::Name, String)> = Vec::new();
     for (name, why) in wanted {
         // A name of one label, a test's address: no feed lists either.
@@ -593,14 +644,7 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
         names.retain(|(kept, _)| !kept.is_within(&name));
         names.push((name, why));
     }
-    names.sort();
     names
-        .into_iter()
-        .map(|(name, why)| Passed {
-            name: name.as_text().to_owned(),
-            why,
-        })
-        .collect()
 }
 
 /// The host of an endpoint, `<host>:<port>`: a name, an IPv4 address, or an
@@ -691,4 +735,101 @@ pub fn needed(config: &Config) -> Vec<Needed> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{REACHED, joined, narrowest, reached_by_atomos};
+
+    /// A name of one to four labels of a small alphabet, so that names
+    /// below others, the same name twice and names of one label all come.
+    fn a_name() -> impl Strategy<Value = String> {
+        prop::collection::vec(prop::sample::select(vec!["a", "b", "ex", "com"]), 1..=4)
+            .prop_map(|labels| labels.join("."))
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-NET-81. Technique: property.
+        /// Oracle: every name narrowed together, the configuration's first
+        /// and atomos's after, as one list, and sorted -- what the names
+        /// never refused were before atomos's own were narrowed once.
+        #[test]
+        fn joining_atomos_s_own_names_narrowed_once_is_narrowing_all_together(
+            own in prop::collection::vec((a_name(), "[a-z]{1,3}"), 0..8),
+            atomos in prop::collection::vec((a_name(), "[A-Z]{1,3}"), 0..8),
+        ) {
+            let mut together = own.clone();
+            together.extend(atomos.clone());
+            let mut expected = narrowest(together);
+            expected.sort();
+            prop_assert_eq!(joined(narrowest(own), &narrowest(atomos)), expected);
+        }
+    }
+
+    /// Verifies: REQ-NET-81. Technique: partition -- a name of atomos's
+    /// the configuration names too, one below a configuration's, one above
+    /// one, and one apart. Oracle: specification -- the configuration's
+    /// keeps a name both name, with its why; a name below one passed is
+    /// passed by it; one above names passed takes their place.
+    #[test]
+    fn atomos_s_names_join_the_configuration_s_as_one_narrowing() {
+        let named = |list: &[(&str, &str)]| {
+            narrowest(
+                list.iter()
+                    .map(|(name, why)| ((*name).to_owned(), (*why).to_owned()))
+                    .collect(),
+            )
+        };
+        let own = named(&[
+            ("github.com", "the configuration's"),
+            ("pki.goog", "the configuration's"),
+            ("ocsp.digicert.com", "the configuration's"),
+        ]);
+        let atomos = named(&[
+            ("github.com", "atomos's"),
+            ("ocsp.pki.goog", "atomos's"),
+            ("digicert.com", "atomos's"),
+            ("lencr.org", "atomos's"),
+        ]);
+        let joined: Vec<(String, String)> = joined(own, &atomos)
+            .into_iter()
+            .map(|(name, why)| (name.as_text().to_owned(), why))
+            .collect();
+        assert_eq!(
+            joined,
+            [
+                ("digicert.com".to_owned(), "atomos's".to_owned()),
+                ("github.com".to_owned(), "the configuration's".to_owned()),
+                ("lencr.org".to_owned(), "atomos's".to_owned()),
+                ("pki.goog".to_owned(), "the configuration's".to_owned()),
+            ]
+        );
+    }
+
+    /// Verifies: REQ-NET-81. Technique: partition. Oracle: the
+    /// registers it is read from -- every host `REACHED` names is passed,
+    /// by itself or by a name above it -- each name once, none below
+    /// another.
+    #[test]
+    fn atomos_s_own_names_are_each_once_and_none_below_another() {
+        let own = reached_by_atomos();
+        for (host, _) in REACHED {
+            let host = atomos_feeds::name::read(host).expect("a name");
+            assert!(
+                own.iter().any(|(name, _)| host.is_within(name)),
+                "{host}: {own:?}"
+            );
+        }
+        for (index, (name, _)) in own.iter().enumerate() {
+            for (other, _) in &own[index + 1..] {
+                assert!(
+                    !name.is_within(other) && !other.is_within(name),
+                    "{name} {other}"
+                );
+            }
+        }
+    }
 }

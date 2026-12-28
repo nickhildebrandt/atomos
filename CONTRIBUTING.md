@@ -6120,8 +6120,11 @@ again to write it (`atomos_syscall_process::file::openat2`,
     instrument, measurement record, rule and breaker. Its scope today: the
     commit tier's processor time, the bench's scenarios, the reference
     projects' warm rebuilds -- their steps, their fetches and their
-    cache's store --, the synthetic heavy user project's growth, and the
-    absolute budgets. An absolute budget's row is a cpu gate whose
+    cache's store --, the synthetic heavy user project's growth, the
+    instructions `atomos validate` executes over the schema's reference
+    project, counted by Valgrind's callgrind (`cargo xtask bench
+    --count-validate`, judged in the `bench` stage), and the absolute
+    budgets. An absolute budget's row is a cpu gate whose
     instrument is the judgement,
     `crates/atomos-testkit/src/budget/mod.rs::judged_where`, and whose
     scope is its test, `test:<crate>/<target>/<test>` -- the target as

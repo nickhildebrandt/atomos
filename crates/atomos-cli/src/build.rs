@@ -205,7 +205,10 @@ fn whole_pair(
 /// project's, whose passphrase is asked before anything takes minutes.
 fn own_vault(
     place: &Place,
-    config: &atomos_config::schema::Config,
+    (config, project): (
+        &atomos_config::schema::Config,
+        Option<&atomos_config::project::Project>,
+    ),
     kept_in: &Path,
     (route, asking): (&Route, &crate::vault::Asking),
 ) -> Result<
@@ -225,7 +228,7 @@ fn own_vault(
     // there, with the step that makes it.
     let theirs = crate::vault::beside(place.home());
     if !theirs.is_file() {
-        let makes = crate::vault::made_by(place)?;
+        let makes = crate::vault::made_by(place.home(), project);
         anyhow::bail!(
             "the machine's vault opens by its {} at boot, so the image carries a vault of its \
              own, made from the project's -- and there is no vault to make it from at {}: \
@@ -420,7 +423,7 @@ fn ready(
             Ok((wants, made, handed))
         })?;
     let config = &read.config;
-    let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
+    let (opens, own) = own_vault(place, (config, read.project()), &kept_in, (route, asking))?;
     if let Some(made) = own.as_ref().and_then(|own| own.pair_made(place.home())) {
         output.note(&made);
     }

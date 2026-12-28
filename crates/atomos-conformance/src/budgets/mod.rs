@@ -175,11 +175,14 @@ pub enum Unit {
     WallSeconds,
     /// The exponent of a power law fitted to a quantity over a scale.
     Exponent,
+    /// Instructions a program executes, as Valgrind's callgrind counts
+    /// them: the work itself, the same on every machine.
+    Instructions,
 }
 
 impl Unit {
     /// Every unit.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Steps,
         Self::Bytes,
         Self::Packages,
@@ -190,6 +193,7 @@ impl Unit {
         Self::ProcessorSeconds,
         Self::WallSeconds,
         Self::Exponent,
+        Self::Instructions,
     ];
 
     /// The word the table writes it with.
@@ -206,6 +210,7 @@ impl Unit {
             Self::ProcessorSeconds => "processor-seconds",
             Self::WallSeconds => "wall-seconds",
             Self::Exponent => "exponent",
+            Self::Instructions => "instructions",
         }
     }
 
@@ -1683,7 +1688,15 @@ mod tests {
         assert_eq!(
             admitted(Gate::Count),
             [
-                "steps", "bytes", "packages", "frames", "calls", "files", "entries", "exponent"
+                "steps",
+                "bytes",
+                "packages",
+                "frames",
+                "calls",
+                "files",
+                "entries",
+                "exponent",
+                "instructions"
             ]
         );
         assert_eq!(admitted(Gate::Processor), ["processor-seconds", "exponent"]);
