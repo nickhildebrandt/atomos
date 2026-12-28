@@ -33,7 +33,7 @@ mod dhcp;
 pub(crate) mod forged;
 mod layout;
 pub(crate) mod lookup;
-mod pages;
+pub(crate) mod pages;
 mod ports;
 pub(crate) mod ppp;
 mod provider;
@@ -953,6 +953,7 @@ impl Prober {
             &requested,
             (status, seconds, &held),
             should,
+            &output_within,
         ))
     }
 }
@@ -1681,6 +1682,87 @@ mod tests {
         assert_eq!(
             prober.approach("private", "private").map(|(_, at)| at),
             Ok(machine)
+        );
+    }
+
+    /// Requirement: decision 0405's differential, as the prober asks it: a
+    /// page is asked by curl inside the namespace of the network the claim
+    /// is asked from, at the machine's address there, and then by atomos's
+    /// client, this daemon again, in the same namespace at the same address
+    /// and port. Partitions: read alike, the claim is curl's; read apart,
+    /// it fails. The oracle: the commands as `ip netns exec` takes them.
+    #[test]
+    fn a_page_is_asked_by_curl_and_by_atomos_s_client_from_the_claim_s_network() {
+        let wire = Wire {
+            network: "private".to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+        let mut prober = standing(sides);
+        prober
+            .targets
+            .insert("private".to_owned(), Ipv4Addr::new(192, 168, 10, 1));
+        let namespace = prober.side("private").expect("a side").namespace.clone();
+        let page = "{\"state\":\"up\"}\napplication/json\n200";
+        let asked = |own: &str| {
+            let commands = std::cell::RefCell::new(Vec::new());
+            let run = |argv: &[&str], _: std::time::Duration| {
+                commands
+                    .borrow_mut()
+                    .push(argv.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>());
+                let printed = if argv.contains(&"ask-page") { own } else { page };
+                crate::answer::ran_once(
+                    &["printf", "%s", printed],
+                    atomos_testkit::timeout::Timeout::Start.duration(),
+                )
+            };
+            let answer = prober.browsed(
+                ("private", "private"),
+                "http://router.example:8080/state",
+                &super::pages::Requested {
+                    method: "GET",
+                    body: None,
+                },
+                ("200", "5", &super::pages::Held::Text("up")),
+                true,
+                &run,
+            );
+            (answer, commands.into_inner())
+        };
+        let (alike, commands) = asked(page);
+        assert!(matches!(alike, Answer::Ok(_)), "{alike:?}");
+        let program = super::itself().expect("this program");
+        assert_eq!(commands.len(), 2);
+        assert_eq!(
+            commands[0][..5],
+            ["ip", "netns", "exec", namespace.as_str(), "curl"]
+        );
+        assert_eq!(
+            commands[1],
+            [
+                "ip",
+                "netns",
+                "exec",
+                namespace.as_str(),
+                program.as_str(),
+                "ask-page",
+                "192.168.10.1",
+                "8080",
+                "http://router.example:8080/state",
+                "GET",
+                "5"
+            ]
+        );
+        let (apart, _) = asked("{\"state\":\"up\"}\napplication/json\n500");
+        assert_eq!(
+            apart,
+            Answer::Failed(
+                "GET http://router.example:8080/state at 192.168.10.1 from private is read \
+                 apart by curl and atomos's client: curl read the status 200, atomos's \
+                 client 500"
+                    .to_owned()
+            )
         );
     }
 

@@ -55,7 +55,8 @@ use std::fmt;
 use std::net::{IpAddr, Ipv6Addr};
 use std::sync::Arc;
 
-use atomos_http::{Limits, RequestLine, Response, StatusLine};
+use atomos_http::{Limits, RequestLine, Response};
+use atomos_http_agent::{Failure, Forward};
 use atomos_secret::SecretBox;
 
 /// A proxy: where it is, who it takes a request from, and what is not
@@ -107,16 +108,14 @@ impl Proxies {
     /// one: its scheme's, where that takes its host on its port -- the
     /// address's own, or its scheme's where it names none.
     #[must_use]
-    pub fn taking(&self, uri: &ureq::http::Uri) -> Option<&Proxy> {
-        let secure = uri.scheme() == Some(&ureq::http::uri::Scheme::HTTPS);
-        let (proxy, port) = if secure {
-            (&self.https, 443)
-        } else {
-            (&self.http, 80)
+    pub fn taking(&self, address: &atomos_http_agent::Address) -> Option<&Proxy> {
+        let proxy = match address.scheme() {
+            "https" => &self.https,
+            _ => &self.http,
         };
-        let host = uri.host().unwrap_or_default();
-        let port = uri.port_u16().unwrap_or(port);
-        proxy.as_ref().filter(|proxy| proxy.takes(host, port))
+        proxy
+            .as_ref()
+            .filter(|proxy| proxy.takes(address.host(), address.port()))
     }
 }
 
@@ -549,22 +548,14 @@ impl Proxy {
         joined(&parts)
     }
 
-    /// The request that opens a tunnel to `target`, a `host:port`.
-    pub(crate) fn connect(&self, target: &str) -> SecretBox<Vec<u8>> {
-        let target = target.as_bytes();
-        self.written(
-            &[
-                &b"CONNECT "[..],
-                target,
-                b" HTTP/1.1\r\nHost: ",
-                target,
-                LINE_END,
-            ],
-            LINE_END,
-        )
+    /// `head`, a request's head as the client's machine wrote it -- a
+    /// `CONNECT` -- with the proxy's credentials in their
+    /// `Proxy-Authorization` line before its end, where it has any.
+    pub(crate) fn credited(&self, head: &[u8]) -> SecretBox<Vec<u8>> {
+        self.written(&[head.strip_suffix(LINE_END).unwrap_or(head)], LINE_END)
     }
 
-    /// `request`, the start of one as `ureq` writes it -- its request line
+    /// `request`, the start of one as the client's machine writes it -- its request line
     /// whole, in origin form, `GET /path?query HTTP/1.1` -- as it is sent
     /// to the proxy for `origin`, `http://host[:port]`: the line in
     /// absolute form, `GET http://host[:port]/path?query HTTP/1.1` (RFC
@@ -610,15 +601,24 @@ impl Proxy {
     }
 
     /// What this proxy answered a `CONNECT` with, its head read whole:
-    /// whether the tunnel is open -- a `2xx` -- or why not.
+    /// whether the tunnel is open -- a `2xx` that frames no content -- or
+    /// why not.
     ///
     /// # Errors
     ///
-    /// [`Untunnelled`]: a status that is not `2xx`.
+    /// [`Untunnelled`]: a status that is not `2xx`, or a `2xx` that frames
+    /// content ([`Untunnelled::Framed`]).
     pub fn opened(&self, answer: &Response) -> Result<(), Untunnelled> {
         let proxy = self.to_string();
         let line = answer.line().to_string();
         match answer.status() {
+            200..=299
+                if ["Content-Length", "Transfer-Encoding"]
+                    .iter()
+                    .any(|name| answer.fields().get(name).is_some()) =>
+            {
+                Err(Untunnelled::Framed { proxy, line })
+            }
             200..=299 => Ok(()),
             407 => Err(Untunnelled::Unauthorised { proxy, line }),
             status => Err(Untunnelled::Refused {
@@ -628,30 +628,36 @@ impl Proxy {
             }),
         }
     }
+}
 
-    /// Whether an answer this forward proxy sent, which begins `answer` --
-    /// its status line whole -- is one to pass on: any but a `407`, which
-    /// is the proxy's own and no origin's (RFC 9110 section 15.5.8), and
-    /// one whose status line reads. A line the one reader of heads refuses
-    /// is refused here, never passed to a client whose reader might take
-    /// it: a `407` ended by a line feed alone is no origin's answer either.
-    ///
-    /// # Errors
-    ///
-    /// [`Unforwarded::Unauthorised`] for a `407`, and
-    /// [`Unforwarded::Statusless`] for a line that does not read.
-    pub(crate) fn admitted(&self, answer: &[u8]) -> Result<(), Unforwarded> {
-        match StatusLine::read(answer, &Self::ANSWER) {
-            Ok(Some(whole)) if whole.head.status() == 407 => Err(Unforwarded::Unauthorised {
-                proxy: self.to_string(),
-                line: whole.head.to_string(),
-            }),
-            Ok(_) => Ok(()),
-            Err(why) => Err(Unforwarded::Statusless {
+impl Forward for Proxy {
+    fn forwarded(&self, head: &[u8], origin: &str) -> Result<SecretBox<Vec<u8>>, Failure> {
+        Self::forwarded(self, head, origin).map_err(|refused| {
+            Failure::Connection(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                refused,
+            ))
+        })
+    }
+
+    fn unheard(&self, why: atomos_http::Error) -> Failure {
+        Failure::Connection(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            Unforwarded::Statusless {
                 proxy: self.to_string(),
                 why,
-            }),
-        }
+            },
+        ))
+    }
+
+    fn unauthorised(&self, line: String) -> Failure {
+        Failure::Connection(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            Unforwarded::Unauthorised {
+                proxy: self.to_string(),
+                line,
+            },
+        ))
     }
 }
 
@@ -703,7 +709,8 @@ pub enum Unforwarded {
     /// An answer whose status line is none of HTTP/1.1's.
     ///
     /// Said in the message rather than as a source: the answer reaches its
-    /// caller through ureq's `Io`, which says no source after its own.
+    /// caller as a connection's failure, whose error says no source after
+    /// its own.
     #[error("the proxy {proxy} answered no HTTP head: {why}")]
     Statusless {
         /// The proxy.
@@ -747,13 +754,35 @@ pub enum Untunnelled {
     /// An answer that is no head of HTTP/1.1's, or one past its limits.
     ///
     /// Said in the message rather than as a source: the answer reaches its
-    /// caller through ureq's `Io`, which says no source after its own.
+    /// caller as a connection's failure, whose error says no source after
+    /// its own.
     #[error("the proxy {proxy} answered no HTTP head: {why}")]
     Statusless {
         /// The proxy.
         proxy: String,
         /// Why what it sent does not read.
         why: atomos_http::Error,
+    },
+    /// A `2xx` that frames content -- `Content-Length` or
+    /// `Transfer-Encoding` -- which an answer that opens a tunnel has none
+    /// of (RFC 9110 section 9.3.6): the bytes after its head would be read
+    /// as the tunnel's, or the tunnel's as its content.
+    #[error("the proxy {proxy} answered its tunnel with content: {line}")]
+    Framed {
+        /// The proxy.
+        proxy: String,
+        /// Its status line.
+        line: String,
+    },
+    /// An answer whose head reads but which is no HTTP/1.1 answer the
+    /// client's machine takes: two framings, a switch, too many interim
+    /// answers.
+    #[error("the proxy {proxy} answered no HTTP/1.1: {why}")]
+    Unanswered {
+        /// The proxy.
+        proxy: String,
+        /// Why the machine refused it.
+        why: atomos_http::client::Failed,
     },
     /// The connection closed before the tunnel opened.
     #[error("the proxy {proxy} closed the connection before its tunnel")]
@@ -781,7 +810,11 @@ impl Untunnelled {
     #[must_use]
     pub fn lasting(&self) -> bool {
         match self {
-            Self::Unaddressed { .. } | Self::Unauthorised { .. } | Self::Statusless { .. } => true,
+            Self::Unaddressed { .. }
+            | Self::Unauthorised { .. }
+            | Self::Statusless { .. }
+            | Self::Unanswered { .. }
+            | Self::Framed { .. } => true,
             Self::Refused { status, .. } => (400..=499).contains(status),
             Self::Closed { .. } | Self::Unreached { .. } => false,
         }
@@ -803,9 +836,11 @@ mod tests {
             .head
     }
 
-    /// What `proxy` sends to open a tunnel to `target`, as text.
+    /// What `proxy` sends to open a tunnel to `target`, as text: the
+    /// client's machine's `CONNECT`, credited.
     fn connecting(proxy: &Proxy, target: &str) -> String {
-        String::from_utf8(proxy.connect(target).expose_secret().clone()).expect("text")
+        let head = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n");
+        String::from_utf8(proxy.credited(head.as_bytes()).expose_secret().clone()).expect("text")
     }
 
     #[test]
@@ -1084,7 +1119,7 @@ mod tests {
             http: Some(http.clone()),
             https: Some(https.clone()),
         };
-        let uri = |text: &str| text.parse::<ureq::http::Uri>().expect("a URI");
+        let uri = |text: &str| atomos_http_agent::Address::read(text).expect("an address");
         assert_eq!(both.taking(&uri("http://archive.test/")), Some(&http));
         assert_eq!(both.taking(&uri("https://archive.test/")), Some(&https));
         assert_eq!(both.taking(&uri("https://inside.example/")), None);
@@ -1218,6 +1253,20 @@ mod tests {
         ] {
             assert_eq!(proxy.opened(&answer(head)), Ok(()), "{head:?}");
         }
+        // The breaker of a proxy's answer with a body: a `2xx` that frames
+        // content opens no tunnel, whichever field frames it, and is the
+        // proxy's own refusal.
+        for head in [
+            &b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n"[..],
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n",
+        ] {
+            let framed = proxy.opened(&answer(head)).expect_err("framed");
+            assert!(matches!(framed, Untunnelled::Framed { .. }), "{head:?}");
+            assert!(framed.lasting());
+            let said = atomos_error::said(&framed);
+            assert!(!said.contains("secret"), "{said}");
+        }
         let refused = proxy
             .opened(&answer(b"HTTP/1.1 403 Forbidden\r\n\r\n"))
             .expect_err("refused");
@@ -1302,6 +1351,10 @@ mod tests {
                 proxy: proxy(),
                 why: atomos_http::Error::StatusLine,
             },
+            Untunnelled::Unanswered {
+                proxy: proxy(),
+                why: atomos_http::client::Failed::Unoffered,
+            },
             Untunnelled::Refused {
                 proxy: proxy(),
                 status: 403,
@@ -1329,48 +1382,6 @@ mod tests {
         ] {
             assert!(!passing.lasting(), "{passing:?}");
         }
-    }
-
-    #[test]
-    fn a_forward_proxy_s_407_is_its_own_and_any_other_answer_the_origin_s() {
-        let proxy = Proxy::read("http://user:secret@proxy:3128").expect("reads");
-        assert_eq!(proxy.admitted(b"HTTP/1.1 200 OK\r\n"), Ok(()));
-        assert_eq!(proxy.admitted(b"HTTP/1.1 403 Forbidden\r\n"), Ok(()));
-        // A line the one reader refuses is refused here, a `407` ended by
-        // a line feed alone among them: no client's reader is left to take
-        // it for the origin's.
-        for (answer, why) in [
-            (&b"garbage\r\n"[..], atomos_http::Error::StatusLine),
-            (
-                b"HTTP/1.1 407 Proxy Authentication Required\nProxy-Authenticate: Basic\n\n",
-                atomos_http::Error::BareLineFeed { line: 1 },
-            ),
-        ] {
-            assert_eq!(
-                proxy.admitted(answer),
-                Err(Unforwarded::Statusless {
-                    proxy: "http://proxy:3128".to_owned(),
-                    why,
-                })
-            );
-        }
-        let refused = proxy
-            .admitted(
-                b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic\r\n",
-            )
-            .expect_err("the proxy's own");
-        assert_eq!(
-            refused,
-            Unforwarded::Unauthorised {
-                proxy: "http://proxy:3128".to_owned(),
-                line: "HTTP/1.1 407 Proxy Authentication Required".to_owned(),
-            }
-        );
-        assert!(
-            !refused.to_string().contains("secret"),
-            "{}",
-            atomos_error::said(&refused)
-        );
     }
 
     proptest! {
@@ -1439,7 +1450,6 @@ mod tests {
             {
                 prop_assert!(head.starts_with(b"HTTP/1.1 2"));
             }
-            let _ = proxy.admitted(&head);
         }
 
         /// A GET or HEAD whose target is a path of a URI's characters is

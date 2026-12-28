@@ -2,7 +2,7 @@
 
 //! A feed's version fetched over HTTPS: the one client atomos has
 //! ([`atomos_https::Client`]) of the fetcher's policy
-//! ([`atomos_https::policy::FEEDS`]), OpenSSL with the machine's own trust
+//! ([`atomos_http_agent::policy::FEEDS`]), OpenSSL with the machine's own trust
 //! store, HTTPS alone, over IPv4 alone -- IPv6 is off as a stack on every
 //! atomos machine, and a publisher's IPv6 address is never tried --, every
 //! wait bounded, and no more than [`HEAVIEST`] bytes read -- and a version
@@ -37,7 +37,7 @@ use crate::kept::{self, Kept};
 
 /// How long a whole version may take -- the fetcher's policy's deadline:
 /// abuse.ch's largest arrives in seconds.
-pub const WHOLE: Duration = atomos_https::policy::FEEDS.deadline();
+pub const WHOLE: Duration = atomos_http_agent::policy::FEEDS.deadline();
 
 /// How long a publisher that asks to be left alone, and does not say until
 /// when, is left alone: an hour, in seconds.
@@ -126,7 +126,7 @@ pub fn fetched(
         reached: true,
     };
     // An error before any answer is the way's, never the publisher's.
-    let unreached = |error: atomos_https::Failure| Error {
+    let unreached = |error: atomos_http_agent::Failure| Error {
         reached: false,
         ..refused(atomos_error::said(&error))
     };
@@ -140,7 +140,7 @@ pub fn fetched(
         }
     }
     let answer = request
-        .call(atomos_https::Bound::new(HEAVIEST, WHOLE))
+        .call(atomos_http_agent::Bound::new(HEAVIEST, WHOLE))
         .map_err(unreached)?;
     let said = |header: &str| answer.header(header).map(str::to_owned);
     match answer.status() {
@@ -181,7 +181,7 @@ pub fn fetched(
 /// nothing it can be read by, a day at the most.
 fn until(retry_after: Option<String>, now: u64) -> u64 {
     now + retry_after
-        .and_then(|after| atomos_https::retry_after(&after, now))
+        .and_then(|after| atomos_http_agent::retry_after(&after, now))
         .unwrap_or(PATIENCE)
         .min(LONGEST_WAIT)
 }
@@ -238,7 +238,10 @@ pub fn page(
         .header("Accept", collection::MEDIA_TYPE)
         .header("Authorization", authorization)
         .within(within)
-        .call(atomos_https::Bound::new(collection::HEAVIEST_PAGE, within))
+        .call(atomos_http_agent::Bound::new(
+            collection::HEAVIEST_PAGE,
+            within,
+        ))
         .map_err(|error| Error {
             reached: false,
             ..refused(atomos_error::said(&error))
@@ -301,7 +304,7 @@ mod tests {
 
     /// The fetcher's client, trusting `published` alone.
     fn client(published: &Published) -> atomos_https::Client {
-        atomos_https::Client::trusting_only(atomos_https::policy::FEEDS, published.pem())
+        atomos_https::Client::trusting_only(atomos_http_agent::policy::FEEDS, published.pem())
             .expect("a client")
     }
 

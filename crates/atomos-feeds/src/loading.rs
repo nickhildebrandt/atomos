@@ -920,7 +920,7 @@ mod tests {
                         Err(std::io::Error::other("no tracker"))
                     }
                 }),
-                client: atomos_https::Client::new(atomos_https::policy::FEEDS),
+                client: atomos_https::Client::new(atomos_http_agent::policy::FEEDS),
                 now,
                 url: Box::new(Feed::urls),
                 resolving: Box::new(|_| Vec::new()),

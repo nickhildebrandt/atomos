@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-use atomos_https::policy::NODE;
+use atomos_http_agent::policy::NODE;
 use atomos_metrics::{Family, LabelSet, Number as Value, Subject, label_name, metric_name};
 use atomos_node::otlp::metrics::{self, Data, Number};
 use atomos_node::program::{Context, Https};

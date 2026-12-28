@@ -43,8 +43,10 @@ atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # eSCL: a scanner's capabilities, status and jobs (decision 0224).
 atomos-escl = { workspace = true }
-# The one HTTPS client, its client for a device taken by its key, and
-# for a device's links of IPP over USB.
+# The one client's driver, its client over a device's links of IPP over USB
+# (decision 0405).
+atomos-http-agent = { workspace = true }
+# The one HTTPS client, its client for a device taken by its key.
 atomos-https = { workspace = true }
 # Its journal lines' priorities, an error said whole, and systemd told it
 # is ready (§5d rules 27, 39).

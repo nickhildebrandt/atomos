@@ -7,7 +7,7 @@
 # workspace with its tests' dependencies, the release -- every program of
 # release-set.tsv beside this file, built in one cargo invocation -- and
 # each program whose build works out a cache epoch.
-inputs	8f229d52c622a4c0
+inputs	4a08dfee9a8bbe04
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -123,6 +123,7 @@ workspace	atomos-hardware 0.1.0	-
 workspace	atomos-hardware-harness 0.1.0	-
 workspace	atomos-hotplug 0.1.0	-
 workspace	atomos-http 0.1.0	-
+workspace	atomos-http-agent 0.1.0	-
 workspace	atomos-https 0.1.0	-
 workspace	atomos-identity 0.1.0	-
 workspace	atomos-image 0.1.0	-
@@ -284,6 +285,7 @@ workspace	atomos-tui 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
 workspace	atomos-update 0.1.0	-
 workspace	atomos-update-interface 0.1.0	-
+workspace	atomos-uri 0.1.0	-
 workspace	atomos-usb 0.1.0	-
 workspace	atomos-varlink 0.1.0	-
 workspace	atomos-vault 0.1.0	-
@@ -409,7 +411,6 @@ workspace	hex 0.4.3	alloc,default,std
 workspace	hostname-validator 1.1.1	-
 workspace	html5ever 0.39.0	-
 workspace	http 1.5.0	std
-workspace	httparse 1.10.1	-
 workspace	hybrid-array 0.4.15	-
 workspace	ident_case 1.0.1	-
 workspace	image-webp 0.2.5	-
@@ -472,7 +473,6 @@ workspace	parking_lot 0.12.5	default
 workspace	parking_lot_core 0.9.12	-
 workspace	pastey 0.2.3	-
 workspace	peniko 0.6.1	bytemuck,std
-workspace	percent-encoding 2.3.2	alloc,default,std
 workspace	pest 2.9.7	default,memchr,std
 workspace	pest_derive 2.9.7	default,std
 workspace	pest_generator 2.9.7	std
@@ -572,9 +572,6 @@ workspace	unarray 0.1.4	-
 workspace	unicase 2.10.0	-
 workspace	unicode-ident 1.0.26	-
 workspace	unicode-normalization 0.1.26	std
-workspace	ureq 3.4.2	-
-workspace	ureq-proto 0.6.4	client
-workspace	utf8-zero 0.8.1	default,std
 workspace	vcpkg 0.2.15	-
 workspace	vello_common 0.5.0	std
 workspace	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
@@ -721,6 +718,7 @@ workspace-tests	atomos-hardware 0.1.0	-
 workspace-tests	atomos-hardware-harness 0.1.0	-
 workspace-tests	atomos-hotplug 0.1.0	-
 workspace-tests	atomos-http 0.1.0	-
+workspace-tests	atomos-http-agent 0.1.0	-
 workspace-tests	atomos-https 0.1.0	-
 workspace-tests	atomos-identity 0.1.0	-
 workspace-tests	atomos-image 0.1.0	-
@@ -882,6 +880,7 @@ workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
 workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-update-interface 0.1.0	-
+workspace-tests	atomos-uri 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
 workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
@@ -1074,7 +1073,6 @@ workspace-tests	parking_lot 0.12.5	default
 workspace-tests	parking_lot_core 0.9.12	-
 workspace-tests	pastey 0.2.3	-
 workspace-tests	peniko 0.6.1	bytemuck,std
-workspace-tests	percent-encoding 2.3.2	alloc,default,std
 workspace-tests	pest 2.9.7	default,memchr,std
 workspace-tests	pest_derive 2.9.7	default,std
 workspace-tests	pest_generator 2.9.7	std
@@ -1175,9 +1173,6 @@ workspace-tests	unarray 0.1.4	-
 workspace-tests	unicase 2.10.0	-
 workspace-tests	unicode-ident 1.0.26	-
 workspace-tests	unicode-normalization 0.1.26	std
-workspace-tests	ureq 3.4.2	-
-workspace-tests	ureq-proto 0.6.4	client
-workspace-tests	utf8-zero 0.8.1	default,std
 workspace-tests	vcpkg 0.2.15	-
 workspace-tests	vello_common 0.5.0	std
 workspace-tests	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
@@ -1291,6 +1286,7 @@ release	atomos-greeter-model 0.1.0	-
 release	atomos-gstreamer 0.1.0	-
 release	atomos-hardware 0.1.0	-
 release	atomos-http 0.1.0	-
+release	atomos-http-agent 0.1.0	-
 release	atomos-https 0.1.0	-
 release	atomos-image 0.1.0	-
 release	atomos-image-names 0.1.0	-
@@ -1411,6 +1407,7 @@ release	atomos-tui 0.1.0	-
 release	atomos-unbound-control 0.1.0	-
 release	atomos-update 0.1.0	-
 release	atomos-update-interface 0.1.0	-
+release	atomos-uri 0.1.0	-
 release	atomos-usb 0.1.0	-
 release	atomos-varlink 0.1.0	-
 release	atomos-vault 0.1.0	-
@@ -1424,7 +1421,6 @@ release	atomos-xml 0.1.0	-
 release	atomos-yaml 0.1.0	-
 release	atomos-yaml-edit 0.1.0	-
 release	autocfg 1.5.1	-
-release	base64 0.23.1	alloc,std
 release	bitflags 2.13.2	std
 release	block-buffer 0.12.1	-
 release	brotli 9.1.6	alloc-stdlib,std
@@ -1432,7 +1428,6 @@ release	brotli-decompressor 6.4.2	alloc-stdlib,std
 release	bytemuck 1.25.2	bytemuck_derive,derive,min_const_generics
 release	bytemuck_derive 1.12.1	-
 release	byteorder-lite 0.1.0	default,std
-release	bytes 1.12.1	default,std
 release	bzip2 0.6.1	bzip2-sys
 release	bzip2-sys 0.1.13+1.0.8	-
 release	cairo-rs 0.22.11	default,glib,use_glib,v1_16
@@ -1518,8 +1513,6 @@ release	hashbrown 0.17.2	-
 release	heck 0.5.0	-
 release	hex 0.4.3	alloc,default,std
 release	html5ever 0.39.0	-
-release	http 1.5.0	std
-release	httparse 1.10.1	-
 release	hybrid-array 0.4.15	-
 release	ident_case 1.0.1	-
 release	image-webp 0.2.5	-
@@ -1573,7 +1566,6 @@ release	pango-sys 0.22.11	v1_42,v1_44,v1_46,v1_48,v1_50,v1_52
 release	parking_lot 0.12.5	default
 release	parking_lot_core 0.9.12	-
 release	pastey 0.2.3	-
-release	percent-encoding 2.3.2	alloc,default,std
 release	pest 2.9.7	default,memchr,std
 release	pest_derive 2.9.7	default,std
 release	pest_generator 2.9.7	std
@@ -1660,9 +1652,6 @@ release	ucd-trie 0.1.8	std
 release	unicase 2.10.0	-
 release	unicode-ident 1.0.26	-
 release	unicode-normalization 0.1.26	std
-release	ureq 3.4.2	-
-release	ureq-proto 0.6.4	client
-release	utf8-zero 0.8.1	default,std
 release	vcpkg 0.2.15	-
 release	version-compare 0.2.2	-
 release	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
@@ -1728,6 +1717,7 @@ atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
 atomos-cli	atomos-http 0.1.0	-
+atomos-cli	atomos-http-agent 0.1.0	-
 atomos-cli	atomos-https 0.1.0	-
 atomos-cli	atomos-image 0.1.0	-
 atomos-cli	atomos-image-names 0.1.0	-
@@ -1801,6 +1791,7 @@ atomos-cli	atomos-tui 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
 atomos-cli	atomos-update 0.1.0	-
 atomos-cli	atomos-update-interface 0.1.0	-
+atomos-cli	atomos-uri 0.1.0	-
 atomos-cli	atomos-usb 0.1.0	-
 atomos-cli	atomos-varlink 0.1.0	-
 atomos-cli	atomos-vault 0.1.0	-
@@ -1811,9 +1802,7 @@ atomos-cli	atomos-wayland-protocols 0.1.0	server
 atomos-cli	atomos-xml 0.1.0	-
 atomos-cli	atomos-yaml 0.1.0	-
 atomos-cli	atomos-yaml-edit 0.1.0	-
-atomos-cli	base64 0.23.1	alloc,std
 atomos-cli	bitflags 2.13.2	std
-atomos-cli	bytes 1.12.1	default,std
 atomos-cli	bzip2 0.6.1	bzip2-sys
 atomos-cli	bzip2-sys 0.1.13+1.0.8	-
 atomos-cli	cc 1.4.7	parallel
@@ -1830,8 +1819,6 @@ atomos-cli	find-msvc-tools 0.1.13	-
 atomos-cli	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,libz-sys,zlib
 atomos-cli	heck 0.5.0	-
 atomos-cli	hex 0.4.3	alloc,default,std
-atomos-cli	http 1.5.0	std
-atomos-cli	httparse 1.10.1	-
 atomos-cli	itoa 1.0.18	-
 atomos-cli	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 atomos-cli	jiff-core 1.1.1	alloc,std
@@ -1848,7 +1835,6 @@ atomos-cli	netlink-packet-core 0.9.0	-
 atomos-cli	netlink-packet-route 0.34.0	-
 atomos-cli	netlink-packet-sock-diag 0.5.0	-
 atomos-cli	once_cell 1.21.4	alloc,default,race,std
-atomos-cli	percent-encoding 2.3.2	alloc,default,std
 atomos-cli	pin-project-lite 0.2.19	-
 atomos-cli	pkg-config 0.3.34	-
 atomos-cli	proc-macro2 1.0.107	default,proc-macro
@@ -1874,9 +1860,6 @@ atomos-cli	tracing-core 0.1.36	once_cell,std
 atomos-cli	tracing-subscriber 0.3.23	alloc,registry,sharded-slab,std,thread_local
 atomos-cli	unicode-ident 1.0.26	-
 atomos-cli	unicode-normalization 0.1.26	std
-atomos-cli	ureq 3.4.2	-
-atomos-cli	ureq-proto 0.6.4	client
-atomos-cli	utf8-zero 0.8.1	default,std
 atomos-cli	vcpkg 0.2.15	-
 atomos-cli	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
 atomos-cli	wayland-scanner 0.31.11	-
@@ -1938,6 +1921,7 @@ atomos-manual-build	atomos-grafana 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
 atomos-manual-build	atomos-http 0.1.0	-
+atomos-manual-build	atomos-http-agent 0.1.0	-
 atomos-manual-build	atomos-https 0.1.0	-
 atomos-manual-build	atomos-image 0.1.0	-
 atomos-manual-build	atomos-image-names 0.1.0	-
@@ -2022,6 +2006,7 @@ atomos-manual-build	atomos-tui 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-
 atomos-manual-build	atomos-update 0.1.0	-
 atomos-manual-build	atomos-update-interface 0.1.0	-
+atomos-manual-build	atomos-uri 0.1.0	-
 atomos-manual-build	atomos-usb 0.1.0	-
 atomos-manual-build	atomos-varlink 0.1.0	-
 atomos-manual-build	atomos-vault 0.1.0	-
@@ -2034,13 +2019,11 @@ atomos-manual-build	atomos-xml 0.1.0	-
 atomos-manual-build	atomos-yaml 0.1.0	-
 atomos-manual-build	atomos-yaml-edit 0.1.0	-
 atomos-manual-build	autocfg 1.5.1	-
-atomos-manual-build	base64 0.23.1	alloc,std
 atomos-manual-build	bitflags 2.13.2	std
 atomos-manual-build	block-buffer 0.12.1	-
 atomos-manual-build	brotli 9.1.6	alloc-stdlib,std
 atomos-manual-build	brotli-decompressor 6.4.2	alloc-stdlib,std
 atomos-manual-build	byteorder-lite 0.1.0	default,std
-atomos-manual-build	bytes 1.12.1	default,std
 atomos-manual-build	bzip2 0.6.1	bzip2-sys
 atomos-manual-build	bzip2-sys 0.1.13+1.0.8	-
 atomos-manual-build	cc 1.4.7	parallel
@@ -2079,8 +2062,6 @@ atomos-manual-build	hashbrown 0.17.2	-
 atomos-manual-build	heck 0.5.0	-
 atomos-manual-build	hex 0.4.3	alloc,default,std
 atomos-manual-build	html5ever 0.39.0	-
-atomos-manual-build	http 1.5.0	std
-atomos-manual-build	httparse 1.10.1	-
 atomos-manual-build	hybrid-array 0.4.15	-
 atomos-manual-build	ident_case 1.0.1	-
 atomos-manual-build	image-webp 0.2.5	-
@@ -2120,7 +2101,6 @@ atomos-manual-build	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,x
 atomos-manual-build	once_cell 1.21.4	alloc,default,race,std
 atomos-manual-build	parking_lot 0.12.5	default
 atomos-manual-build	parking_lot_core 0.9.12	-
-atomos-manual-build	percent-encoding 2.3.2	alloc,default,std
 atomos-manual-build	pest 2.9.7	default,memchr,std
 atomos-manual-build	pest_derive 2.9.7	default,std
 atomos-manual-build	pest_generator 2.9.7	std
@@ -2188,9 +2168,6 @@ atomos-manual-build	ucd-trie 0.1.8	std
 atomos-manual-build	unicase 2.10.0	-
 atomos-manual-build	unicode-ident 1.0.26	-
 atomos-manual-build	unicode-normalization 0.1.26	std
-atomos-manual-build	ureq 3.4.2	-
-atomos-manual-build	ureq-proto 0.6.4	client
-atomos-manual-build	utf8-zero 0.8.1	default,std
 atomos-manual-build	vcpkg 0.2.15	-
 atomos-manual-build	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
 atomos-manual-build	wayland-scanner 0.31.11	-

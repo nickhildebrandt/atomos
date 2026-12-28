@@ -8,24 +8,35 @@
 //! status and headers, and its body read within that bound alone, once:
 //! whole ([`Answer::read`]) or as it arrives ([`Answer::reader`]), either
 //! taking the answer, so that no second read starts the count anew.
-//! `ureq`'s own reads of a body are no caller's: a limit of its own is a
-//! second place to get wrong, and it refuses a body exactly as long as its
-//! limit (`ureq` 3.4 asks for more once the limit is read, and fails),
-//! which the forecasts and the archive fetcher made up for by adding one
-//! and the other fetchers did not.
 //!
 //! - **Size:** a body of `most` bytes is read whole, and one byte more is
 //!   refused as [`Unread::Oversized`] -- whatever its `Content-Length` said,
 //!   since a server's word on its length is no bound.
-//! - **Time:** the request is sent with `within` as the time the whole body
-//!   is given to arrive (`ureq`'s `timeout_recv_body`, a budget that is not
-//!   restarted by each read): a body still arriving after it is
-//!   [`Unread::Late`], however it trickles. The agent's own deadlines hold
-//!   as well; the earlier ends the read.
+//! - **Time:** the whole body is given `within` to arrive, from the
+//!   answer's head -- a budget no read restarts: a body still arriving after
+//!   it is [`Unread::Late`], however it trickles. The request's own
+//!   deadline holds as well; the earlier ends the read.
+//!
+//! The body is read off its connection by atomos-http's client machine
+//! ([`atomos_http::client::Downloading`]), by the framing its head states:
+//! a length, chunks, or -- where it states neither -- the connection's end,
+//! over TLS its closure alone. Once it has ended, its connection is kept
+//! for the next request where the machine says it may be; a link of a
+//! device is given back ready, or with the rest of its answer to be read
+//! and thrown away where the body was left before its end.
 
 use std::fmt;
 use std::io::{self, Read};
+use std::sync::Arc;
 use std::time::Duration;
+
+use atomos_http::Malformed;
+use atomos_http::Response;
+use atomos_http::client::{Done, Downloading, Failed};
+
+use crate::agent::{Bounded, Connection, Pool, Servers, Wire};
+use crate::link::Left;
+use crate::{Failure, Incomplete, Step};
 
 /// How much of an answer's body its caller takes, and how long the body is
 /// given to arrive.
@@ -83,19 +94,6 @@ pub enum Unread {
     Broken(#[source] crate::Failure),
 }
 
-impl Unread {
-    /// What a failure `error` of `ureq`'s read of a body within `bound` was.
-    fn of(error: io::Error, bound: Bound) -> Self {
-        match ureq::Error::from(error) {
-            ureq::Error::Timeout(ureq::Timeout::RecvBody) => Self::Late {
-                within: bound.within,
-            },
-            error if crate::closure::cut_short(&error) => Self::CutShort,
-            error => Self::Broken(error.into()),
-        }
-    }
-}
-
 impl From<Unread> for crate::Failure {
     /// The failure of a request whose body was not read, in the words every
     /// failure of the one client is said in.
@@ -112,7 +110,9 @@ impl From<Unread> for crate::Failure {
 /// An answer to a request sent with its [`Bound`]: its status and headers,
 /// and its body, read within the bound alone.
 pub struct Answer {
-    response: ureq::http::Response<ureq::Body>,
+    response: Response,
+    body: Incoming,
+    redirects: Vec<String>,
     bound: Bound,
 }
 
@@ -127,36 +127,48 @@ impl fmt::Debug for Answer {
 }
 
 impl Answer {
-    /// The answer `response` is, its body to be read within `bound`.
-    pub(crate) const fn new(response: ureq::http::Response<ureq::Body>, bound: Bound) -> Self {
-        Self { response, bound }
+    /// The answer `response` is, its body `body` to be read within
+    /// `bound`, asked by way of `redirects`.
+    pub(crate) fn new(
+        response: Response,
+        body: Incoming,
+        redirects: Vec<String>,
+        bound: Bound,
+    ) -> Self {
+        Self {
+            response,
+            body,
+            redirects,
+            bound,
+        }
     }
 
     /// Its status code.
     #[must_use]
     pub fn status(&self) -> u16 {
-        self.response.status().as_u16()
+        self.response.status()
     }
 
-    /// The value of its header `name`, where it has one and it is visible
-    /// ASCII text.
+    /// The value of its first header `name`, in any case, where it has one
+    /// and it is visible ASCII text, spaces and tabs within it.
     #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
         self.response
-            .headers()
+            .fields()
             .get(name)
-            .and_then(|value| value.to_str().ok())
+            .filter(|value| {
+                value
+                    .iter()
+                    .all(|&byte| byte == b'\t' || (b' '..=b'~').contains(&byte))
+            })
+            .and_then(|value| std::str::from_utf8(value).ok())
     }
 
     /// The addresses asked on the way to it, in order, the first and its
     /// own among them: more than one where it was redirected.
     #[must_use]
     pub fn redirects(&self) -> Vec<String> {
-        ureq::ResponseExt::get_redirect_history(&self.response)
-            .unwrap_or_default()
-            .iter()
-            .map(ToString::to_string)
-            .collect()
+        self.redirects.clone()
     }
 
     /// Its bound lowered to `most` bytes, where that is less: for a caller
@@ -172,7 +184,17 @@ impl Answer {
     /// [`Unread`]: a body longer than the bound, late, cut short, or a
     /// connection that failed.
     pub fn read(self) -> Result<Vec<u8>, Unread> {
-        let mut bytes = Vec::new();
+        // As long as its framing says it is, where it says so, and no
+        // longer than its bound takes and one byte more, nor than a MiB
+        // before a byte of it came: one allocation for a body of known
+        // length that is not large, and none a server's word alone makes
+        // large.
+        let certain = self
+            .body
+            .certain()
+            .min(self.bound.most.saturating_add(1))
+            .min(PRESIZED);
+        let mut bytes = Vec::with_capacity(usize::try_from(certain).unwrap_or(0));
         self.reader().read_to_end(&mut bytes)?;
         Ok(bytes)
     }
@@ -180,32 +202,240 @@ impl Answer {
     /// Its body as it arrives, within its bound: a read past the bound
     /// fails with an [`io::Error`] that holds the [`Unread`], as does every
     /// other failure ([`Unread::from`] takes it back).
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the one bounded read: ureq's reader of the body, held to the bound by Reading (CONTRIBUTING.md §5d rule 38)"
-    )]
     #[must_use]
     pub fn reader(self) -> Reading<Incoming> {
-        Reading::new(
-            Incoming(self.response.into_body().into_reader()),
-            self.bound,
-        )
+        Reading::new(self.body, self.bound)
     }
 }
 
-/// An answer's body as the connection hands it on, beneath the
-/// [`Reading`] that bounds it ([`Answer::reader`]).
-pub struct Incoming(ureq::BodyReader<'static>);
+/// The most a body's buffer is made for at once by what its framing says
+/// of its length.
+const PRESIZED: u64 = 1 << 20;
+
+/// Where an answer's body stands.
+#[derive(Debug)]
+pub(crate) enum Body {
+    /// Still coming.
+    Coming(Downloading),
+    /// Ended: the exchange is done.
+    Done(Done),
+}
+
+/// An answer's body as its connection hands it on, beneath the
+/// [`Reading`] that bounds it ([`Answer::reader`]): read off the
+/// connection by atomos-http's client machine, within the time its bound
+/// gives it.
+pub struct Incoming {
+    connection: Option<Connection>,
+    body: Option<Body>,
+    reading: Bounded,
+    within: Duration,
+    pool: Arc<Pool>,
+    /// Content decoded that the last read had no room for, and how much of
+    /// it was handed on.
+    ready: Vec<u8>,
+    handed: usize,
+    /// Whether a read of it failed: a link is reset, never drained.
+    failed: bool,
+}
 
 impl fmt::Debug for Incoming {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("Incoming").finish_non_exhaustive()
+        formatter
+            .debug_struct("Incoming")
+            .field("ended", &matches!(self.body, Some(Body::Done(_)) | None))
+            .finish_non_exhaustive()
+    }
+}
+
+impl Incoming {
+    /// How many bytes of the body are certain to come: its length left,
+    /// where its framing gives one.
+    fn certain(&self) -> u64 {
+        match &self.body {
+            Some(Body::Coming(downloading)) => downloading.certain(),
+            Some(Body::Done(_)) | None => 0,
+        }
+    }
+
+    /// The body `body` of an answer over `connection`, read by `reading`'s
+    /// time, its connection kept in `pool` once it has ended.
+    pub(crate) fn new(
+        connection: Connection,
+        body: Body,
+        reading: Bounded,
+        within: Duration,
+        pool: Arc<Pool>,
+    ) -> Self {
+        let mut incoming = Self {
+            connection: Some(connection),
+            body: Some(body),
+            reading,
+            within,
+            pool,
+            ready: Vec::new(),
+            handed: 0,
+            failed: false,
+        };
+        // An answer without a body leaves its connection free at once.
+        incoming.release();
+        incoming
+    }
+
+    /// The connection given back where the body has ended: kept for the
+    /// next request where the machine says it may be, a link given back
+    /// ready, whatever it sent after the end passed over.
+    fn release(&mut self) {
+        let (connection, done) = match (self.connection.take(), self.body.take()) {
+            (Some(connection), Some(Body::Done(done))) => (connection, done),
+            (connection, body) => {
+                self.connection = connection;
+                self.body = body;
+                return;
+            }
+        };
+        if let Wire::Linked(linked) = connection.wire {
+            linked.release(Some(Left::Ready));
+            return;
+        }
+        if done.next(connection.input.len()).is_ok() {
+            self.pool.keep(connection);
+        }
+    }
+
+    /// The content that the input holds, decoded into `buffer` -- what it
+    /// has no room for kept for the next read: how many bytes were handed
+    /// on, and whether any of the input was taken.
+    fn decoded(
+        downloading: &mut Downloading,
+        connection: &mut Connection,
+        buffer: &mut [u8],
+        ready: &mut Vec<u8>,
+    ) -> Result<(usize, bool), Unread> {
+        let piece = downloading.read(&connection.input).map_err(unread)?;
+        let content = &connection.input[piece.content];
+        let handed = content.len().min(buffer.len());
+        buffer[..handed].copy_from_slice(&content[..handed]);
+        ready.clear();
+        ready.extend_from_slice(&content[handed..]);
+        connection.input.drain(..piece.taken);
+        Ok((handed, piece.taken > 0))
+    }
+
+    /// The next bytes of the body into `buffer`; none at its end.
+    fn next(&mut self, buffer: &mut [u8]) -> Result<usize, Unread> {
+        loop {
+            if self.handed < self.ready.len() {
+                let handed = (self.ready.len() - self.handed).min(buffer.len());
+                buffer[..handed].copy_from_slice(&self.ready[self.handed..self.handed + handed]);
+                self.handed += handed;
+                return Ok(handed);
+            }
+            self.ready.clear();
+            self.handed = 0;
+            let (Some(connection), Some(Body::Coming(mut downloading))) = (
+                self.connection.as_mut(),
+                self.body.take_if(|body| matches!(body, Body::Coming(_))),
+            ) else {
+                self.release();
+                return Ok(0);
+            };
+            if downloading.ended() {
+                self.body = downloading.finish().ok().map(Body::Done);
+                continue;
+            }
+            if !connection.input.is_empty() {
+                match Self::decoded(&mut downloading, connection, buffer, &mut self.ready) {
+                    Ok((0, false)) => {}
+                    Ok((handed, _)) => {
+                        self.body = Some(Body::Coming(downloading));
+                        if handed > 0 {
+                            return Ok(handed);
+                        }
+                        continue;
+                    }
+                    Err(why) => {
+                        self.body = Some(Body::Coming(downloading));
+                        return Err(why);
+                    }
+                }
+            }
+            let certain = downloading.certain();
+            match connection.fill(&self.reading, certain) {
+                Ok(0) => {
+                    // Read to its close: never kept.
+                    self.connection = None;
+                    downloading.close().map_err(unread)?;
+                    return Ok(0);
+                }
+                Ok(_) => self.body = Some(Body::Coming(downloading)),
+                Err(Failure::Connection(error))
+                    if error
+                        .get_ref()
+                        .is_some_and(<dyn std::error::Error + Send + Sync>::is::<Incomplete>) =>
+                {
+                    // RFC 9112 section 9.8: a world's server's answer whose
+                    // last chunk came is whole without the closure.
+                    if connection.servers == Servers::Others && downloading.trailing() {
+                        self.connection = None;
+                        return Ok(0);
+                    }
+                    self.body = Some(Body::Coming(downloading));
+                    return Err(Unread::CutShort);
+                }
+                Err(failure) => {
+                    self.body = Some(Body::Coming(downloading));
+                    return Err(match failure {
+                        Failure::Late(Step::Body) => Unread::Late {
+                            within: self.within,
+                        },
+                        failure => Unread::Broken(failure),
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// What a refusal of the machine's, reading a body, is.
+fn unread(failed: Failed) -> Unread {
+    match failed {
+        Failed::Content(Malformed::Truncated) => Unread::CutShort,
+        failed => Unread::Broken(Failure::Malformed(failed)),
     }
 }
 
 impl Read for Incoming {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        self.0.read(buffer)
+        if buffer.is_empty() {
+            return Ok(0);
+        }
+        self.next(buffer).map_err(|why| {
+            self.failed = true;
+            io::Error::other(why)
+        })
+    }
+}
+
+impl Drop for Incoming {
+    /// A body left before its end: a link given back with the rest of its
+    /// answer to be read and thrown away before it carries another, or
+    /// reset where a read of it failed -- nothing then says what of it
+    /// is still to come; any other connection closed, nothing saying where
+    /// its answer stands.
+    fn drop(&mut self) {
+        self.release();
+        if let (Some(connection), Some(Body::Coming(downloading))) =
+            (self.connection.take(), self.body.take())
+            && let Wire::Linked(linked) = connection.wire
+        {
+            let left = if self.failed {
+                Left::Failed
+            } else {
+                Left::Abandoned(Box::new(downloading), connection.input)
+            };
+            linked.release(Some(left));
+        }
     }
 }
 
@@ -220,9 +450,9 @@ impl From<io::Error> for Unread {
 }
 
 /// A body as it arrives, within its [`Bound`]: what [`Answer::reader`]
-/// reads an answer's body through, over `ureq`'s reader of it; over any
-/// other reader, the same bounded read a test or a fuzz target drives with
-/// bytes of its own.
+/// reads an answer's body through, over its [`Incoming`]; over any other
+/// reader, the same bounded read a test or a fuzz target drives with bytes
+/// of its own.
 pub struct Reading<R> {
     body: R,
     bound: Bound,
@@ -251,25 +481,40 @@ impl<R: Read> Reading<R> {
     }
 }
 
+/// `error` of the reader beneath a [`Reading`], holding an [`Unread`]:
+/// its own where it holds one, an end before the body's end as cut short,
+/// the connection's failure otherwise.
+fn held(error: io::Error) -> io::Error {
+    if error
+        .get_ref()
+        .is_some_and(<dyn std::error::Error + Send + Sync>::is::<Unread>)
+    {
+        error
+    } else if error.kind() == io::ErrorKind::UnexpectedEof {
+        io::Error::other(Unread::CutShort)
+    } else {
+        io::Error::other(Unread::Broken(crate::Failure::Connection(error)))
+    }
+}
+
 impl<R: Read> Read for Reading<R> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         if buffer.is_empty() {
             return Ok(0);
         }
         let bound = self.bound;
-        let failed = |error| io::Error::other(Unread::of(error, bound));
         let left = bound.most - self.read;
         if left == 0 {
             // As much as the bound allows is read: the body is whole only
             // where nothing follows.
             let mut probe = [0; 1];
-            return match self.body.read(&mut probe).map_err(failed)? {
+            return match self.body.read(&mut probe).map_err(held)? {
                 0 => Ok(0),
                 _ => Err(io::Error::other(Unread::Oversized { most: bound.most })),
             };
         }
         let most = usize::try_from(left).map_or(buffer.len(), |left| left.min(buffer.len()));
-        let read = self.body.read(&mut buffer[..most]).map_err(failed)?;
+        let read = self.body.read(&mut buffer[..most]).map_err(held)?;
         self.read += read as u64;
         Ok(read)
     }
@@ -282,7 +527,6 @@ mod tests {
     use std::thread::JoinHandle;
     use std::time::Duration;
 
-    use atomos_cryptography::tls::Uninterrupted;
     use atomos_testkit::timeout::Timeout;
     use proptest::prelude::*;
 
@@ -306,7 +550,7 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("a connection");
-            let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
+            let mut stream = crate::tests::served(stream);
             let mut asked = Vec::new();
             let mut byte = [0_u8];
             while !asked.ends_with(b"\r\n\r\n")
@@ -336,7 +580,7 @@ mod tests {
         reason = "a test's server on the loopback, asked over plain HTTP within the harness's bound (CONTRIBUTING.md §5d rule 38)"
     )]
     fn client(url: &str) -> crate::Client {
-        crate::Client::new(
+        crate::tests::client(
             crate::policy::LOCATION
                 .plain("a test's server on the loopback")
                 .within(Timeout::Answer.duration()),
@@ -485,10 +729,6 @@ mod tests {
 
     /// The reader of an answer's body says nothing of what it reads (§6).
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test of the reader the one bounded read reads through, made as it makes it (CONTRIBUTING.md §5d rule 38)"
-    )]
     fn an_answer_s_reader_says_nothing_of_its_body() {
         let (url, server) = serving(
             "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n".to_owned(),
@@ -500,8 +740,10 @@ mod tests {
             .get(&url)
             .call(Bound::new(8, Timeout::Answer.duration()))
             .expect("an answer");
-        let mut incoming = super::Incoming(answer.response.into_body().into_reader());
-        assert_eq!(format!("{incoming:?}"), "Incoming { .. }");
+        let mut incoming = answer.body;
+        assert_eq!(format!("{incoming:?}"), "Incoming { ended: false, .. }");
+        // A read into no room takes nothing, and the body is all still there.
+        assert_eq!(incoming.read(&mut []).expect("no room"), 0);
         let mut body = Vec::new();
         incoming.read_to_end(&mut body).expect("its body");
         assert_eq!(body, b"s3cr3t");

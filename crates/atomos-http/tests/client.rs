@@ -17,15 +17,15 @@ use std::error::Error as _;
 
 use atomos_error::said;
 use atomos_http::client::{
-    Awaited, Awaiting, Close, Done, Downloaded, Downloading, Failed, Heard, Idle, Receiving,
-    Requesting, Sent, Uploading,
+    Awaited, Awaiting, Close, Done, Downloaded, Downloading, Failed, Heard, Receiving, Requesting,
+    Sent, Uploading,
 };
 use atomos_http::{
     Error, Fields, Framing, Invalid, Malformed, Piece, Request, RequestLine, Response, Unframed,
     Unwritten,
 };
 
-use common::LIMITS;
+use common::{LIMITS, idle};
 
 /// The authority every request here asks.
 const HOST: (&str, &str) = ("Host", "a.test");
@@ -60,7 +60,7 @@ fn built(method: &str, target: &str, fields: &[(&str, &str)]) -> Request {
 /// `request`, its content framed as `framing`, to be sent on a new
 /// connection.
 fn framed(request: Request, framing: Framing) -> Requesting {
-    Idle::new(LIMITS)
+    idle()
         .request(request, framing)
         .unwrap_or_else(|invalid| panic!("{}", said(&invalid)))
 }
@@ -472,7 +472,7 @@ fn a_framing_field_from_the_caller_and_a_host_not_given_once_are_refused() {
         (&[HOST, HOST], Invalid::FieldValue),
     ] {
         assert_eq!(
-            Idle::new(LIMITS)
+            idle()
                 .request(built("POST", "/", fields), Framing::Empty)
                 .err(),
             Some(why),
@@ -583,7 +583,7 @@ fn a_connect_request_is_refused_content() {
     ] {
         let request = built("CONNECT", "a.test:443", &[("Host", "a.test:443")]);
         assert_eq!(
-            Idle::new(LIMITS).request(request, framing).map(|_| ()),
+            idle().request(request, framing).map(|_| ()),
             Err(Invalid::Framing { name }),
             "CONNECT with {framing:?} was taken"
         );
@@ -602,9 +602,7 @@ fn a_host_that_names_no_authority_is_refused_from_the_caller() {
             .with("Host", host)
             .expect("a value of the grammar");
         assert_eq!(
-            Idle::new(LIMITS)
-                .request(request, Framing::Empty)
-                .map(|_| ()),
+            idle().request(request, Framing::Empty).map(|_| ()),
             Err(Invalid::FieldValue),
             "Host {:?} was taken",
             String::from_utf8_lossy(host)
@@ -864,6 +862,8 @@ fn a_content_to_the_close_is_read_whole_and_ended_by_the_close_alone() {
     let answer_head = b"HTTP/1.1 200 OK\r\n\r\n";
     let (_, _, next) = final_answer(asked_get().read(answer_head).expect("an answer"));
     let mut downloading = its_content(next);
+    // Said at the head, before any of the content.
+    assert!(downloading.close_delimited());
     assert_eq!(
         downloading.read(b"hello").expect("content"),
         Piece {
@@ -881,6 +881,10 @@ fn a_content_to_the_close_is_read_whole_and_ended_by_the_close_alone() {
         its_content(next).finish().err(),
         Some(Failed::Content(Malformed::Truncated))
     );
+    // A content its length frames leaves the connection to the next.
+    let framed = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n";
+    let (_, _, next) = final_answer(asked_get().read(framed).expect("an answer"));
+    assert!(!its_content(next).close_delimited());
 }
 
 // Ports ureq-proto 0.7.2: client/test/state_recv_body.rs recv_body_chunked_partial, recv_body_chunked_full
@@ -1003,7 +1007,7 @@ fn the_client_s_close_is_written_by_the_machine_and_ends_the_connection() {
     // whatever the answer.
     for value in ["close", "Close", "keep-alive, Close"] {
         assert_eq!(
-            Idle::new(LIMITS)
+            idle()
                 .request(
                     built("GET", "/", &[HOST, ("connection", value)]),
                     Framing::Empty
@@ -1095,16 +1099,14 @@ fn every_field_the_machine_writes_is_refused_from_its_caller_in_any_case() {
         ] {
             let request = built("POST", "/", &[HOST, ("Accept", "*/*"), (&spelt, "x")]);
             assert_eq!(
-                Idle::new(LIMITS).request(request, Framing::Empty).err(),
+                idle().request(request, Framing::Empty).err(),
                 Some(Invalid::Framing { name }),
                 "{spelt}"
             );
         }
     }
     assert_eq!(
-        Idle::new(LIMITS)
-            .request(built("GET", "/", &[]), Framing::Empty)
-            .err(),
+        idle().request(built("GET", "/", &[]), Framing::Empty).err(),
         Some(Invalid::FieldValue)
     );
 }
@@ -1399,9 +1401,9 @@ fn a_done_exchange_hands_its_connection_back_only_with_nothing_left_over() {
     assert_eq!(taken, OK_EMPTY.len());
     let done = its_end(next);
     assert_eq!(done.close(), None);
-    let idle = done.next(0).expect("a connection fit for the next");
-    assert_eq!(idle, Idle::new(LIMITS));
-    let requesting = idle
+    let fit = done.next(0).expect("a connection fit for the next");
+    assert_eq!(fit, idle());
+    let requesting = fit
         .request(built("GET", "/again", &[HOST]), Framing::Empty)
         .expect("a request");
     let (out, next) = send(requesting);
@@ -1725,7 +1727,7 @@ enum Unsent {
 /// What `upload` writes on its connection.
 fn uploaded(upload: &Upload) -> Result<Vec<u8>, Unsent> {
     let request = built(upload.method, "/", upload.fields);
-    let requesting = Idle::new(LIMITS)
+    let requesting = idle()
         .request(request, upload.framing)
         .map_err(Unsent::Invalid)?;
     let requesting = if upload.closing {
@@ -1833,4 +1835,68 @@ fn a_trailer_that_frames_routes_or_rules_the_connection_is_refused_from_the_call
             assert_eq!(out, b"", "H-92: {spelt}");
         }
     }
+}
+
+/// `downloading` fed `input`, every byte of it taken, piece by piece.
+fn fed_whole(downloading: &mut Downloading, input: &[u8]) {
+    let mut at = 0;
+    while at < input.len() {
+        let piece = downloading
+            .read(&input[at..])
+            .unwrap_or_else(|failed| panic!("{}", said(&failed)));
+        assert!(piece.taken > 0, "{input:?} from {at}");
+        at += piece.taken;
+    }
+}
+
+// Requirement: item 2 of the brief httpsclient -- a reader over a link
+// that never closes asks for no byte past an answer's end: what is
+// certain to come of the content is known at every step, at least one
+// byte while it has not ended, and none once it has; and the trailer
+// section alone left is said, so that a close there is judged as RFC 9112
+// section 9.8 lets a client judge it. Technique: state transition through
+// each framing's states. Oracle: RFC 9112 sections 6.2, 7.1 and 6.3 rule
+// 8 -- the least a content's rest can be: its length left, a chunk's data
+// and its line end and a last chunk and empty trailer section (7 bytes),
+// one byte of a line or of a close-delimited content.
+#[test]
+fn what_is_certain_to_come_of_a_content_is_known_at_every_step() {
+    let (_, _, next) = final_answer(
+        asked_get()
+            .read(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n")
+            .unwrap_or_else(|failed| panic!("{}", said(&failed))),
+    );
+    let mut length = its_content(next);
+    assert_eq!((length.certain(), length.trailing()), (5, false));
+    fed_whole(&mut length, b"ab");
+    assert_eq!(length.certain(), 3);
+    fed_whole(&mut length, b"cde");
+    assert!(length.ended());
+    assert_eq!(length.certain(), 0);
+
+    let (_, _, next) = final_answer(
+        asked_get()
+            .read(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+            .unwrap_or_else(|failed| panic!("{}", said(&failed))),
+    );
+    let mut chunked = its_content(next);
+    assert_eq!((chunked.certain(), chunked.trailing()), (1, false));
+    fed_whole(&mut chunked, b"3\r\n");
+    assert_eq!(chunked.certain(), 3 + 7);
+    fed_whole(&mut chunked, b"abc\r\n");
+    assert_eq!((chunked.certain(), chunked.trailing()), (1, false));
+    fed_whole(&mut chunked, b"0\r\n");
+    assert_eq!((chunked.certain(), chunked.trailing()), (1, true));
+    fed_whole(&mut chunked, b"\r\n");
+    assert!(chunked.ended());
+    assert_eq!((chunked.certain(), chunked.trailing()), (0, false));
+
+    let (_, _, next) = final_answer(
+        asked_get()
+            .read(b"HTTP/1.1 200 OK\r\n\r\n")
+            .unwrap_or_else(|failed| panic!("{}", said(&failed))),
+    );
+    let mut closing = its_content(next);
+    fed_whole(&mut closing, b"anything");
+    assert_eq!((closing.certain(), closing.trailing()), (1, false));
 }

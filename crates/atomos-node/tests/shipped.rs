@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use atomos_cryptography::tls;
-use atomos_https::policy::NODE;
+use atomos_http_agent::policy::NODE;
 use atomos_node::journal::file::File;
 use atomos_node::otlp::{self, Value};
 use atomos_node::program::{CURSOR, Https, Round, Shipper};

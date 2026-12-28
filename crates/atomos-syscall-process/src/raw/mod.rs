@@ -423,6 +423,18 @@ mod tests {
         // a file's extents, by which a disk's file is seen to share its
         // system's blocks (roadmap M15.121).
         "ioctl_fiemap",
+        // the one lookup of a name beyond atomos's own resolvers,
+        // `getaddrinfo(3)` asked itself so that its failure keeps its code
+        // (decision 0405): its hints zeroed, the call, each entry of its
+        // list and the address it points at read, the list freed, and
+        // the C library's words for a code and their read.
+        "Zeroable for addrinfo",
+        "getaddrinfo",
+        "getaddrinfo's entry",
+        "getaddrinfo's entry's address",
+        "freeaddrinfo",
+        "gai_strerror",
+        "gai_strerror's words",
     ];
 
     #[test]

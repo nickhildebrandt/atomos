@@ -7,7 +7,7 @@
 //! protection reads (`atomos_config::threats`): a base the build moves to
 //! another host is passed by the same edit, never refused by a feed that
 //! lists it (decision 0089, roadmap M5.53). The archive fetcher asks each
-//! under the archive's policy (`atomos_https::policy::ARCHIVE`), which
+//! under the archive's policy (`atomos_http_agent::policy::ARCHIVE`), which
 //! reaches any host: the project's sources and recipes name the rest.
 
 /// snapshot.debian.org, which keeps every state of Debian's archives a
@@ -59,7 +59,7 @@ mod tests {
     #[test]
     fn every_base_is_an_address_with_a_host_each_once() {
         for (base, what) in ALL {
-            let address = atomos_https::Address::read(base);
+            let address = atomos_http_agent::Address::read(base);
             assert!(
                 address.is_some_and(|address| !address.host().is_empty()),
                 "{base}"

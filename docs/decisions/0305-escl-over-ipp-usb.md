@@ -1,7 +1,12 @@
 # 0305 -- eSCL over IPP-USB: `atomos-usb`, a link transport of `atomos-https`, a plug asked at its announcement
 
-**Date:** 2026-12-23 · **Status:** accepted (roadmap M22.95; decision
-0224's IPP-USB, the owner's narrowing of 2026-12-18) · **Paragraphs:** §3,
+**Date:** 2026-12-23 · **Status:** amended; accepted (roadmap M22.95;
+decision 0224's IPP-USB, the owner's narrowing of 2026-12-18) ·
+**Amended by:**
+[0405](0405-the-one-https-client-drives-atomos-http-s-client-machine.md)
+(2026-12-27): a response over a link is read by atomos-http's client
+machine, asked for no byte past what is certain to come of it; `ureq`,
+`ureq-proto` and `framing` are gone · **Paragraphs:** §3,
 §5, §7 · **Amends:** decision 0224's three crates by a fourth
 
 ## Context

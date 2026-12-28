@@ -22,8 +22,9 @@ const MEASURED: &str = "data/machines/measured/measured.atomos.yaml";
 #[test]
 fn a_coverage_run_measures_a_node_service_s_request_path_and_says_why_of_the_others() {
     // Decision 0277 §9 end to end, by a service whose request path is known
-    // by construction: the project's test asks greeter.js for `/hello`,
-    // which runs greet() and never never(), nor the branch for `/never`.
+    // by construction: the project's test asks greeter.js for `/hello` --
+    // read twice, by curl and by atomos's client -- which runs greet() and
+    // never never(), nor the branch for `/never`.
     // Beside it a Node.js service that does not exit on SIGTERM, and socat,
     // which atomos does not build. Oracle: greeter.js's own lines -- each
     // that the request ran counted, each it did not 0 -- and the sentences
@@ -134,21 +135,24 @@ fn the_project_s_file(
     let greeter = code.files["greeter.js"].clone();
     // Each line that holds text, by the innermost range of V8's around all
     // of it (atomos_code_coverage::v8): the script's top level once -- its
-    // comments among it -- greet() and the request's handler once for the
-    // one request the project's test makes, its stop's handler once as the
-    // run stopped it, never() and the branch for `/never`, up to the brace
-    // that closes it, not at all.
-    let ran: Vec<(u32, u64)> = [1, 2, 3, 4, 5, 7, 8, 9]
+    // comments among it -- greet() and the request's handler twice for the
+    // one request the project's test makes, a plain-HTTP `GET` the prober
+    // reads by curl and again by atomos's client (docs/boot/testd.md, "A
+    // page read twice"), its stop's handler once as the run stopped it,
+    // never() and the branch for `/never`, up to the brace that closes it,
+    // not at all.
+    let ran: Vec<(u32, u64)> = [1, 2, 3, 4, 5]
         .map(|line| (line, 1))
         .into_iter()
+        .chain([7, 8, 9].map(|line| (line, 2)))
         .chain([11, 12, 13].map(|line| (line, 0)))
         .chain([
             (15, 1),
-            (16, 1),
+            (16, 2),
             (17, 0),
             (18, 0),
             (19, 0),
-            (20, 1),
+            (20, 2),
             (21, 1),
         ])
         .chain([23, 24, 25, 26, 27, 28, 30].map(|line| (line, 1)))
@@ -171,9 +175,9 @@ fn the_project_s_file(
             .map(|(name, function)| (name.as_str(), function.line.get(), function.count))
             .collect::<Vec<_>>(),
         [
-            ("(anonymous)@15:34", 15, 1),
+            ("(anonymous)@15:34", 15, 2),
             ("(anonymous)@25:23", 25, 1),
-            ("greet", 7, 1),
+            ("greet", 7, 2),
             ("never", 11, 0),
         ],
         "{traced}"

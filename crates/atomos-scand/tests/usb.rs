@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use atomos_device_simulator::usb::{Bus, Interface, UsbFaults};
 use atomos_escl_simulator::{Device, Faults, Scanner};
-use atomos_https::Link;
+use atomos_http_agent::Link;
 use atomos_json::{Value, json};
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_scand::keys;

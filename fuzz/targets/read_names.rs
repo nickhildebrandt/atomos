@@ -2,8 +2,10 @@
 
 //! The short texts a pull reads: an image reference, a digest, and the
 //! challenge a registry answers with when it wants a token (§7: every parser
-//! boundary). One target for three, because each is a few lines of parsing and
-//! a target of its own each would cost a smoke run of its own.
+//! boundary) -- the last as atomos-http's one reader of challenges reads it,
+//! whose reading writes a field that reads back as itself. One target for
+//! three, because each is a few lines of parsing and a target of its own
+//! each would cost a smoke run of its own.
 //!
 //! The first byte says which; the rest is the text.
 //!
@@ -39,6 +41,18 @@ fn exercise(data: &[u8]) {
         _ => {
             if let Ok(challenge) = Challenge::read(text) {
                 let _ = challenge.token_url();
+            }
+            // Round trip: what reads writes a field that reads back the
+            // same challenges.
+            if let Ok(read) = atomos_http::challenges(text) {
+                let Some(written) = atomos_http::challenge_list(&read) else {
+                    panic!("challenges read and not written: {text:?}");
+                };
+                assert_eq!(
+                    atomos_http::challenges(&written).as_ref(),
+                    Ok(&read),
+                    "{text:?} written as {written:?}"
+                );
             }
         }
     }

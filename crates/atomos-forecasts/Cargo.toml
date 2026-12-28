@@ -31,6 +31,9 @@ atomos-error = { workspace = true }
 # written and read, the replies and the form of MET's symbols -- by the one
 # definition the Weather reads (§5d rule 4).
 atomos-forecasts-interface = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # MET's forecasts fetched over HTTPS, as every atomos program asks, on the
 # machine's own trust store (Q-237).
 atomos-https = { workspace = true }

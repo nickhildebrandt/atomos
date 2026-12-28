@@ -831,7 +831,7 @@ mod tests {
     /// forecasts' policy reaches.
     fn nowhere() -> Fetcher {
         Fetcher::new(
-            atomos_https::Client::new(atomos_https::policy::FORECASTS),
+            atomos_https::Client::new(atomos_http_agent::policy::FORECASTS),
             "https://localhost:1",
         )
     }
@@ -1108,9 +1108,12 @@ mod tests {
         let said = Said::default();
         let url = published.url(path);
         let fetcher = Fetcher::new(
-            atomos_https::Client::trusting_only(atomos_https::policy::FORECASTS, published.pem())
-                .expect("a client")
-                .reaching(&url),
+            atomos_https::Client::trusting_only(
+                atomos_http_agent::policy::FORECASTS,
+                published.pem(),
+            )
+            .expect("a client")
+            .reaching(&url),
             &url,
         );
         let service = Arc::new(service(directory.path(), fetcher, &said));

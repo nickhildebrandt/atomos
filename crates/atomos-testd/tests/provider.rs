@@ -331,7 +331,7 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
     let authority = atomos_engine::world::authority().expect("the world's authority");
     let server = format!("https://127.0.0.1:{port}/nic/update");
     let client = atomos_https::Client::trusting_only(
-        atomos_https::policy::DYNDNS.within(Timeout::Answer.duration()),
+        atomos_http_agent::policy::DYNDNS.within(Timeout::Answer.duration()),
         &authority,
     )
     .expect("the world's authority trusted")

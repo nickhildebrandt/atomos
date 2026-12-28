@@ -279,7 +279,7 @@ pub struct Settings {
 
 /// How long a host may send nothing before a transfer is given up as
 /// standing still: as long as a host is given to begin its answer by the
-/// archive's policy ([`atomos_https::policy::ARCHIVE`]), one figure for one
+/// archive's policy ([`atomos_http_agent::policy::ARCHIVE`]), one figure for one
 /// silence. Measured on a build machine, idle and beside twice its cores in
 /// load (2026-12-26, 60 bodies of db-ip, GitHub and deb.debian.org): the
 /// longest gap between two reads was 60.7 ms, none reached 100 ms; thirty
@@ -288,7 +288,7 @@ pub struct Settings {
 /// A body that comes steadily, however slowly, never stands still this
 /// long: at `client::SLOWEST` a TLS record of 16 KiB arrives every
 /// eighth of a second.
-pub const STILL: Duration = atomos_https::policy::ARCHIVE
+pub const STILL: Duration = atomos_http_agent::policy::ARCHIVE
     .step_times()
     .answer
     .expect("the archive's policy gives an answer a time of its own");
@@ -404,12 +404,12 @@ impl Settings {
 /// name looked up, a connection made and the request sent, the answer
 /// begun -- the archive's policy's steps together.
 fn one_hop() -> Duration {
-    atomos_https::policy::ARCHIVE.step_times().total()
+    atomos_http_agent::policy::ARCHIVE.step_times().total()
 }
 
 /// The longest one attempt whose body is given `body` may take: each hop
 /// of its redirects ([`one_hop`]), and its body. The whole each request is
-/// given ([`atomos_https::Request::within`]), so that a request ends by
+/// given ([`atomos_http_agent::Request::within`]), so that a request ends by
 /// the time the scheduler waits it out for.
 fn attempt(body: Duration) -> Duration {
     one_hop() * (1 + REDIRECTS) + body
@@ -461,7 +461,7 @@ impl Totals {
 
 /// How many redirects a request follows, at most: the archive's policy's
 /// number.
-pub const REDIRECTS: u32 = atomos_https::policy::ARCHIVE.redirects();
+pub const REDIRECTS: u32 = atomos_http_agent::policy::ARCHIVE.redirects();
 
 /// The longest pause a `Retry-After` is followed for: a host that asks for
 /// more is asked again after this, as a failed attempt is.
@@ -1964,7 +1964,7 @@ fn host_of(url: &str) -> String {
 
 /// How many transfers share the line as one begins: those in flight, every
 /// host's, and those queued that their hosts' connections start at once. A
-/// body is bounded once, as it is asked ([`atomos_https::Bound`]), so the
+/// body is bounded once, as it is asked ([`atomos_http_agent::Bound`]), so the
 /// first of a burst is bounded at the share the whole burst leaves it; one
 /// that more join later is cut by its bound and asked again at once where
 /// it kept pace (`Outcome::Lost`'s `gained`).
