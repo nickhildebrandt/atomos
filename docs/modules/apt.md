@@ -517,9 +517,16 @@ disabled, or gone with the tooling that shipped it (L3).
   without one of its recommends needs that one named as well; the
   [drivers](drivers.md) categories do exactly this for ALSA's routing
   configuration and for `wpasupplicant`.
-- **Program messages follow `locale`.** Every package's translations are in
-  the image; a machine whose locale is `C.UTF-8` speaks English, one set to
-  `de_DE.UTF-8` German, wherever a package has the words.
+- **Program messages follow the session's language.** Every package's
+  translations are in the image. A service speaks the machine's language
+  (`locale`): a machine whose locale is `C.UTF-8` English, one set to
+  `de_DE.UTF-8` German, wherever a package has the words. Once their blocks
+  are built ([decision 0413](../decisions/0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md), points 1, 2 and 6; 04-personlanguage,
+  04-commandlinelocale), a person's desktop session speaks the person's
+  language, and a command-line session -- an SSH login, `run0`'s, the
+  Console's shell -- has English messages (`LC_MESSAGES=C.UTF-8`) with the
+  person's dates, numbers and sorting; until then an SSH login takes the
+  machine's locale.
 - **Every image's packages are the archive's.** The root is laid from the
   same verified indexes as every other package, so a package's version in
   the image is the one the lock list's state names.

@@ -63,6 +63,15 @@ The reason is not preference. CLI output is part of the error-message contract
 badly: you end up with German identifiers wrapped in English APIs and nobody
 can grep for anything.
 
+**Confirmed 2026-12-27** ([decision 0413](docs/decisions/0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md) point 6; the owner,
+D-20261227-1936-3): the command line is English throughout, whatever the
+person's language -- commands, options, `--help`, prompts, messages and
+errors, of `atomos` and of every program in a terminal; the desktop is
+multilingual, and the documentation English. The means: no command of
+atomos carries a message catalogue, and a command-line session sets
+`LC_MESSAGES=C.UTF-8` and clears `LANGUAGE`, nothing else, the person's
+formats kept (the coordinator, R89-11; built by 04-commandlinelocale).
+
 Planning conversations with the owner are held in German. That is a property of
 the conversation, not of any file.
 
@@ -7927,6 +7936,13 @@ innermost cause once per layer above it — a failed package step once said "the
 sandbox could not be set up" four times. **Where an error is reported or
 made text, it is said whole** — `atomos_error::said`, its message and every
 cause under it (§5d rule 39) — since a message alone leaves its source out.
+**Confirmed 2026-12-27** ([decision 0413](docs/decisions/0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md) point 6;
+the owner, D-20261227-1936-3): an error's message is an English sentence,
+its `Display`, in the journal and at a command line alike, since the
+command line is English throughout. 0413 adds no identifier to errors for
+searching; the warnings' catalogue keeps its entries' (§6a), and CLI-091's
+code, once errors have codes, is its own rule.
+What a window of the desktop says is its catalogue's, as before.
 **No cause under an error a secret passes through may carry that secret** (C-ERROR-8). An
 error of a crate a secret passes through -- the vault, the keyring, every
 reader of a credential, all that hold an `atomos-secret` type -- holds as `#[source]`
