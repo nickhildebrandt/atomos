@@ -160,12 +160,16 @@ fn a_socket_s_owner_is_read_of_a_process_s_socket_alone() {
         // And in a tuple, beside an interface.
         ("meta skuid . iifname { \"u\" . \"a\" } drop", &[2][..]),
     ] {
+        // One class, or several where the tracker leaves some of it
+        // untracked: each of them read so.
         let (evaluation, classes) = dropped(rule);
         let space = evaluation.space();
-        assert_eq!(classes.len(), 1, "{rule}");
-        let dropped: Vec<usize> = classes[0].atoms(Dimension::SocketUser).iter().collect();
-        assert_eq!(dropped, owners, "{rule}");
-        assert!(!dropped.contains(&NO_SOCKET), "{rule}");
+        assert!(!classes.is_empty(), "{rule}");
+        for class in &classes {
+            let dropped: Vec<usize> = class.atoms(Dimension::SocketUser).iter().collect();
+            assert_eq!(dropped, owners, "{rule}");
+            assert!(!dropped.contains(&NO_SOCKET), "{rule}");
+        }
         assert_eq!(space.account("u"), 2, "{rule}");
     }
 }
