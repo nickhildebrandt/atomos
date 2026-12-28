@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_kit::label::{self, Label};
+use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::{self, Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
@@ -182,6 +183,14 @@ fn after_the_chooser() -> Vec<Test> {
         Test::new(
             "the_notification_server_s_fake_records_each_notification",
             notifications,
+        ),
+        Test::new(
+            "what_a_peer_or_the_bus_answered_is_taken_in_with_their_pings",
+            answered,
+        ),
+        Test::new(
+            "an_answer_a_peer_holds_past_its_pings_is_waited_for_by_its_own_event",
+            held,
         ),
         Test::new(
             "every_accent_s_bytes_are_the_colour_libadwaita_draws_it_in",
@@ -1904,6 +1913,176 @@ fn notifications() {
     );
     services.forget();
     assert_eq!(services.notified(), []);
+}
+
+/// The interface of the peer [`held`] asks, whose one method's answer the
+/// peer holds until the test lets it go.
+const HOLDING: &str = "org.atomos.DisplayTest.Holding";
+
+/// [`HOLDING`]'s description.
+const HOLDING_XML: &str = concat!(
+    "<node><interface name=\"org.atomos.DisplayTest.Holding\">",
+    "<method name=\"Hold\"/></interface></node>"
+);
+
+/// Boundary of [`wait::answered_through`]: a peer serving on the test's
+/// main context that holds a call's answer past its handler -- returned
+/// later, from elsewhere -- has sent nothing when its pings are answered,
+/// so the wait ends before that answer comes; a test that judges such an
+/// answer waits for it by its own event. Technique: state transition of
+/// the call -- asked, held, answered. Oracle: the D-Bus Specification's
+/// order of one connection's messages: the pings' answers, sent while the
+/// answer is held, come before it.
+/// Verifies: STD-TEST-12
+fn held() {
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let address = gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let peer = gio::DBusConnection::for_address_sync(
+        &address,
+        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+            | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+        None,
+        gio::Cancellable::NONE,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let node = gio::DBusNodeInfo::for_xml(HOLDING_XML)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let interface = node
+        .lookup_interface(HOLDING)
+        .unwrap_or_else(|| panic!("the description names {HOLDING}"));
+    let kept: Rc<RefCell<Option<gio::DBusMethodInvocation>>> = Rc::default();
+    let keeping = Rc::clone(&kept);
+    let _registration = peer
+        .register_object("/", &interface)
+        .method_call(move |_, _, _, _, _, _, invocation| {
+            keeping.replace(Some(invocation));
+        })
+        .build()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let name = peer
+        .unique_name()
+        .unwrap_or_else(|| panic!("the peer's connection has no name"));
+    let answers: Rc<RefCell<Vec<Result<(), glib::Error>>>> = Rc::default();
+    let kept_answer = Rc::clone(&answers);
+    bus.call(
+        Some(&name),
+        "/",
+        HOLDING,
+        "Hold",
+        None,
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+        gio::Cancellable::NONE,
+        move |answered| kept_answer.borrow_mut().push(answered.map(drop)),
+    );
+    // The call has reached the peer, whose handler ran on this context and
+    // holds the answer: the pings are answered, and nothing else was sent.
+    wait::answered_through(&bus, &name);
+    assert!(kept.borrow().is_some(), "the call reached the peer");
+    assert!(answers.borrow().is_empty(), "{:?}", answers.borrow());
+    // Let go, the answer comes as an event of its own, which the test
+    // waits for.
+    kept.take()
+        .unwrap_or_else(|| panic!("the call is held"))
+        .return_value(None);
+    wait::until("the held answer taken in", || !answers.borrow().is_empty());
+    assert!(
+        answers.borrow().iter().all(Result::is_ok),
+        "{:?}",
+        answers.borrow()
+    );
+}
+
+/// The fake app [`answered`] asks.
+const ANSWERING: &str = "org.atomos.DisplayTest.Answering";
+
+/// State transition of a call -- asked, answered, taken in -- for each of
+/// the two that answer, a peer whose handler runs on the test's main
+/// context and the bus in place of a peer gone from it, and of a peer --
+/// served, gone -- and a ping to a name nobody owns; oracle the D-Bus
+/// Specification's order of one connection's messages, and the refusals
+/// each gives: what a peer answered, and what the bus refused in place of
+/// a peer gone from it, is taken in once the pings after it are answered,
+/// the event a judgement waits on where an answer is to change nothing;
+/// a ping the bus refuses fails the test where it waited, saying why.
+/// Verifies: STD-TEST-12
+fn answered() {
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let app =
+        App::served(ANSWERING).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    app.refuse(true);
+    let answers: Rc<RefCell<Vec<Result<(), glib::Error>>>> = Rc::default();
+    let ask = |name: &str| {
+        let kept = Rc::clone(&answers);
+        bus.call(
+            Some(name),
+            &format!("/{}", name.replace('.', "/")),
+            "org.freedesktop.Application",
+            "Activate",
+            Some(&(HashMap::<String, glib::Variant>::new(),).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+            move |answered| kept.borrow_mut().push(answered.map(drop)),
+        );
+    };
+    // The app's refusal, made by its handler on this main context, which
+    // GIO runs after it has answered a ping: asked, refused and taken in
+    // by the time the app's pings are answered.
+    ask(ANSWERING);
+    let name = app
+        .connection()
+        .unique_name()
+        .unwrap_or_else(|| panic!("the app's connection has no name"));
+    wait::answered_through(&bus, &name);
+    assert_eq!(app.activated().len(), 1);
+    // GIO's text of a remote refusal: the error's name, then its message.
+    assert!(
+        answers.borrow()[..]
+            .iter()
+            .map(|answer| answer.as_ref().map_err(glib::Error::message))
+            .eq([Err(
+                "GDBus.Error:org.freedesktop.DBus.Error.Failed: Refused by the test."
+            )]),
+        "{:?}",
+        answers.borrow()
+    );
+    // The app let go and gone from the bus, as the bus says: the bus
+    // refuses a call to its name, and the refusal is taken in with the
+    // bus's own pings.
+    let leaving = wait::followed(&bus, ANSWERING);
+    drop(app);
+    leaving.until_gone();
+    ask(ANSWERING);
+    wait::answered_through(&bus, wait::BUS);
+    assert_eq!(answers.borrow().len(), 2);
+    assert!(
+        answers.borrow()[1]
+            .as_ref()
+            .is_err_and(|error| error.matches(gio::DBusError::ServiceUnknown)),
+        "{:?}",
+        answers.borrow()[1]
+    );
+    // A peer that cannot be pinged fails the test where it waited, saying
+    // the bus's refusal.
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wait::answered_through(&bus, ANSWERING);
+    }))
+    .expect_err("a ping to a name nobody owns is refused");
+    let said = failed
+        .downcast_ref::<String>()
+        .unwrap_or_else(|| panic!("a panic that says no text"));
+    assert!(
+        said.starts_with(&format!(
+            "{ANSWERING} refused its ping: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown"
+        )),
+        "{said}"
+    );
 }
 
 /// Verifies: decision 0267, R23.16. Technique: differential (on the harness's thread, where
