@@ -48,6 +48,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_composition::ResourceKind;
 use atomos_config::schema::Config;
 use atomos_graph::{Builder, Direction, Graph, Relation, Strength};
 
@@ -252,6 +253,17 @@ pub enum Error {
     /// Two framings frame as one base module.
     #[error("two framings frame as {0}: a base module frames by its one")]
     BasedTwice(ModuleId),
+
+    /// Two base modules own one kind of resource.
+    #[error("{first} and {second} both own the kind {kind}: one kind, one base module")]
+    OwnedTwice {
+        /// The kind, by its word.
+        kind: &'static str,
+        /// The base module that owned it first.
+        first: ModuleId,
+        /// The other.
+        second: ModuleId,
+    },
 }
 
 /// Each finding, or each unmet need, on a line of its own.
@@ -439,8 +451,9 @@ impl Registry {
     ///
     /// # Errors
     ///
-    /// [`Error::Unbased`] for a framing of a module not registered, and
-    /// [`Error::BasedTwice`] for a second framing of one module.
+    /// [`Error::Unbased`] for a framing of a module not registered,
+    /// [`Error::BasedTwice`] for a second framing of one module, and
+    /// [`Error::OwnedTwice`] for a kind two base modules own.
     pub fn with_bases(mut self, bases: impl IntoIterator<Item = Base>) -> Result<Self, Error> {
         for base in bases {
             let module = base.framing().module();
@@ -450,9 +463,28 @@ impl Registry {
             if self.bases.iter().any(|framing| framing.module() == module) {
                 return Err(Error::BasedTwice(module));
             }
+            for &kind in base.framing().kinds() {
+                if let Some(first) = self.owner(kind) {
+                    return Err(Error::OwnedTwice {
+                        kind: kind.word(),
+                        first,
+                        second: module,
+                    });
+                }
+            }
             self.bases.push(base.framing());
         }
         Ok(self)
+    }
+
+    /// The base module that alone declares resources of `kind`, if one
+    /// does ([`crate::declare::Framing::owning`]).
+    #[must_use]
+    pub fn owner(&self, kind: ResourceKind) -> Option<ModuleId> {
+        self.bases
+            .iter()
+            .find(|framing| framing.kinds().contains(&kind))
+            .map(|framing| framing.module())
     }
 
     /// Whether `framing` is a base module's registered framing: the very

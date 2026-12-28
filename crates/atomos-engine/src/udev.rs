@@ -242,7 +242,7 @@ fn plain_value(inside: &str) -> Option<(usize, String)> {
 /// The value of `e"..."` that begins `inside`, after its opening quote, as
 /// udev reads it: up to the first quote no backslash escapes, every escape
 /// a pair, then C's escapes decoded as systemd's `cunescape` decodes them
-/// ([`crate::units::reader::unescaped`]). Where its closing quote is in
+/// ([`atomos_composition::escaping::unescaped`]). Where its closing quote is in
 /// `inside`, and the value; none where the line ends first, or an escape
 /// is none of C's -- udev skips such a line.
 fn unescaped_value(inside: &str) -> Option<(usize, String)> {
@@ -260,7 +260,7 @@ fn unescaped_value(inside: &str) -> Option<(usize, String)> {
     let mut characters = inside.get(..end).unwrap_or_default().chars();
     while let Some(character) = characters.next() {
         if character == '\\' {
-            bytes.extend(crate::units::reader::unescaped(&mut characters).ok()?);
+            bytes.extend(atomos_composition::escaping::unescaped(&mut characters).ok()?);
         } else {
             let mut buffer = [0; 4];
             bytes.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());

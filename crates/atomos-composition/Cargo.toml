@@ -24,6 +24,12 @@ atomos-kernel-modules = { workspace = true }
 # which a booted machine's inventory says its sockets in too (decision 0275
 # point 5, as amended 2026-12-25; roadmap M3.170).
 atomos-objects = { workspace = true }
+# What the systemd every image ships reads in a unit's section (its own
+# `systemd --dump-configuration-items`, `facts::systemd_knows`): a unit or
+# a drop-in saying what it would ignore is refused as it is realised
+# (roadmap M3.142). A leaf but for the table of atomos's programs, both
+# pure.
+atomos-program-manifest = { workspace = true }
 hex = { workspace = true }
 thiserror = { workspace = true }
 

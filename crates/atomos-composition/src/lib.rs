@@ -55,7 +55,11 @@
 //!   one [`realise::View`], every read recorded and held to the resource's
 //!   footprint ([`realisers::Realisers::realise`], roadmap M3.137) -- and
 //!   [`realisers`], the registry, with each kind's realiser's epoch made of
-//!   the code its module reaches alone (REQ-BUILD-728).
+//!   the code its module reaches alone (REQ-BUILD-728); and the realisers
+//!   the crate holds, each in its module `realiser_<kind>`: a unit, a
+//!   drop-in and an enablement, units and their drop-ins written by one
+//!   writer of a unit's text ([`unit_text`]; [`realisers::Realisers::built`],
+//!   roadmap M3.142).
 //! - [`key`]: the content key of a resource's realisation (decision 0275
 //!   point 7, roadmap M15.78): its realiser's epoch, its canonical
 //!   parameters and the content of exactly what its footprint reads; and a
@@ -66,12 +70,16 @@
 mod accounts;
 mod declaration;
 mod effect;
+pub mod escaping;
 mod footprint;
 mod kernel;
 pub mod key;
 mod met;
 mod node;
 pub mod realise;
+mod realiser_drop_in;
+mod realiser_enablement;
+mod realiser_unit;
 pub mod realisers;
 mod reason;
 mod record;
@@ -80,6 +88,7 @@ mod resolution;
 pub mod resource;
 mod term;
 pub mod undeclared;
+mod units;
 
 pub use accounts::{Accounts, NoAccounts};
 pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resource};
@@ -93,3 +102,4 @@ pub use node::{
 pub use reason::{Derivation, Field, NoReason, Priority, Reason};
 pub use record::{Attributes, Builder, Composition, Error, FileKind, Malformed};
 pub use resolution::Resolution;
+pub use units::{Unsayable, unit_text};

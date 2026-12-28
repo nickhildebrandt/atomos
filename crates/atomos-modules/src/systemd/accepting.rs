@@ -269,7 +269,7 @@ impl Accepting {
     /// that unit is wanted by `sysinit.target` without being ordered before
     /// it, so following `sysinit.target` never promised it.
     pub(super) fn units(&self, name: &str, description: &str) -> Vec<super::SocketUnit> {
-        let described = description.replace('%', "%%");
+        let described = super::literal(description);
         match &self.at {
             Address::Port {
                 port,

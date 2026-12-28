@@ -123,7 +123,7 @@ fn socket_unit(service: &Service, listening: &Listening) -> String {
          \n\
          [Install]\n\
          WantedBy={}\n",
-        service.program.description.replace('%', "%%"),
+        super::literal(&service.program.description),
         listening.framing.directive(),
         listening.path,
         listening.mode,

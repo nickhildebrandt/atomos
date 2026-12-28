@@ -96,7 +96,66 @@ pub struct Realised {
     pub reads: BTreeSet<Read>,
 }
 
+/// A realiser of this crate, registered for its kind: one match from a
+/// resource of that kind to the function `realise` of its module
+/// `realiser_<kind>`, which reaches no other kind's (each its own epoch,
+/// decision 0275 point 7). It lives here, in the module no realiser
+/// reaches, for that reason.
+struct Built(ResourceKind);
+
+impl Built {
+    /// `resource`, where it is of this realiser's kind.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Unrealised`] for a resource of another kind, which this
+    /// realiser does not make.
+    fn of_its_kind<'a>(&self, resource: &'a Resource) -> Result<&'a Resource, Refusal> {
+        let kind = resource.kind();
+        if kind == self.0 {
+            Ok(resource)
+        } else {
+            Err(Refusal::Unrealised(kind))
+        }
+    }
+}
+
+impl Realiser for Built {
+    fn kind(&self) -> ResourceKind {
+        self.0
+    }
+
+    fn realise(&self, resource: &Resource, view: &mut dyn View) -> Result<Patch, Refusal> {
+        match self.of_its_kind(resource)? {
+            Resource::Unit(unit) => crate::realiser_unit::realise(unit, view),
+            Resource::DropIn(drop_in) => crate::realiser_drop_in::realise(drop_in, view),
+            Resource::Enablement(enablement) => {
+                crate::realiser_enablement::realise(enablement, view)
+            }
+            other => Err(Refusal::Unrealised(other.kind())),
+        }
+    }
+}
+
 impl Realisers {
+    /// The realisers this crate holds, one a kind: the unit, the drop-in
+    /// and the enablement (roadmap M3.142), each the kind of a module
+    /// `realiser_<kind>` whose epoch the build script worked out
+    /// ([`realised`]; a test holds the two lists to each other).
+    #[must_use]
+    pub fn built() -> Self {
+        Self {
+            by_kind: [
+                ResourceKind::Unit,
+                ResourceKind::DropIn,
+                ResourceKind::Enablement,
+            ]
+            .into_iter()
+            .map(|kind| (kind, Box::new(Built(kind)) as Box<dyn Realiser>))
+            .collect(),
+        }
+    }
+
     /// The realisers `realisers`, one a kind.
     ///
     /// # Errors
@@ -148,8 +207,95 @@ impl Realisers {
 
 #[cfg(test)]
 mod tests {
-    use super::epoch_in;
+    use std::collections::BTreeSet;
+
+    use atomos_objects::{Aggregate, Name, NormalPath, ProjectPath};
+
+    use super::{Built, Realiser, Realisers, epoch_in, realised};
+    use crate::declaration::Resource;
     use crate::node::ResourceKind;
+    use crate::realise::{Identifiers, Refusal, View};
+    use crate::resource::{Group, Identifier};
+
+    /// A composition of nothing: a realisation of another kind than its
+    /// realiser's reads none of it.
+    struct Nothing;
+
+    impl View for Nothing {
+        fn account(&mut self, _: &Name) -> Option<Identifiers> {
+            None
+        }
+
+        fn group(&mut self, _: &Name) -> Option<u32> {
+            None
+        }
+
+        fn path(&mut self, _: &NormalPath) -> Option<[u8; 32]> {
+            None
+        }
+
+        fn listing(&mut self, _: &NormalPath) -> Option<Vec<String>> {
+            None
+        }
+
+        fn absent(&mut self, _: &NormalPath) -> bool {
+            true
+        }
+
+        fn project(&mut self, _: &ProjectPath) -> Option<Vec<u8>> {
+            None
+        }
+
+        fn contributions(&mut self, _: &Aggregate) -> Vec<Resource> {
+            Vec::new()
+        }
+
+        fn pin(&mut self, _: &Name) -> Option<[u8; 32]> {
+            None
+        }
+
+        fn source_date(&mut self) -> u64 {
+            0
+        }
+    }
+
+    /// Verifies: REQ-BUILD-728, REQ-RESOURCE-53. Technique: exhaustive
+    /// over the crate's realisers. Oracle: decision 0275 point 7 (each
+    /// kind's realiser is its module `realiser_<kind>`, whose epoch the
+    /// build script works out): the kinds the crate registers are the
+    /// kinds whose modules have an epoch, neither list without the other.
+    #[test]
+    fn the_crate_s_realisers_are_the_kinds_whose_modules_have_an_epoch() {
+        let registered: BTreeSet<&str> =
+            Realisers::built().kinds().map(ResourceKind::word).collect();
+        let epochs: BTreeSet<&str> = realised().into_iter().collect();
+        assert_eq!(registered, epochs);
+    }
+
+    /// Verifies: REQ-RESOURCE-53. Technique: partition -- a resource of
+    /// another kind than the realiser's, and one of a kind the crate's
+    /// realisers do not make. Oracle: decision 0275 point 7 (one kind, one
+    /// realiser): a realiser makes its own kind alone.
+    #[test]
+    fn a_realiser_of_the_crate_makes_its_own_kind_alone() -> Result<(), atomos_objects::Invalid> {
+        let group = Resource::Group(Group {
+            name: Name::read("staff")?,
+            gid: Identifier::Fixed(50),
+        });
+        assert_eq!(
+            Built(ResourceKind::Unit).realise(&group, &mut Nothing),
+            Err(Refusal::Unrealised(ResourceKind::Group))
+        );
+        assert_eq!(
+            Built(ResourceKind::Group).realise(&group, &mut Nothing),
+            Err(Refusal::Unrealised(ResourceKind::Group))
+        );
+        assert_eq!(
+            Built(ResourceKind::Enablement).kind(),
+            ResourceKind::Enablement
+        );
+        Ok(())
+    }
 
     /// Verifies: REQ-BUILD-728. Technique: partition -- a kind the table
     /// holds and one it does not. Oracle: decision 0275 point 7 (a

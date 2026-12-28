@@ -25,10 +25,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_composition::escaping::BLANKS;
 use atomos_modulekit::preset::split_instance;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
-use super::reader::{BLANKS, UNKNOWN, Unit, file_name, unit_commands};
+use super::reader::{UNKNOWN, Unit, file_name, unit_commands};
 use super::{Loaded, SHIPPED, STARTS, WRITTEN, loaded, yes};
 
 /// The settings of a unit's `[Unit]` section that start the units they

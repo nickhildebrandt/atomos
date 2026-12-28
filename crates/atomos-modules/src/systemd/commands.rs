@@ -5,9 +5,8 @@
 //! ([`atomos_program_manifest::Command`]) -- each said as a line of its own,
 //! with how systemd runs it.
 
+use atomos_composition::escaping::command_line;
 use atomos_program_manifest::Command;
-
-use super::escaping::command_line;
 
 /// `command` as the unit says it after `directive`: its prefix before its
 /// words, where it may fail. None runs outside the unit's confinement: the
