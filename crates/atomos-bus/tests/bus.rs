@@ -264,6 +264,14 @@ fn a_client_whose_socket_refuses_what_the_bus_writes_is_let_go() {
         .argument(0, &unique)
         .expect("a rule");
     watching.add_match(&gone, PATIENCE).expect("watched");
+    // Its welcome read to its end first -- the bus's `NameAcquired`, which
+    // it writes after `Hello`'s reply by a write of its own --: shut
+    // before, the bus could let it go for the welcome's write, before it
+    // asked anything.
+    while next(&mut deaf)
+        .member()
+        .is_none_or(|member| **member != *"NameAcquired")
+    {}
     UnixStream::from(deaf.as_fd().try_clone_to_owned().expect("its socket"))
         .shutdown(std::net::Shutdown::Read)
         .expect("its reading shut down");
