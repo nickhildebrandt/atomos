@@ -23,10 +23,17 @@ kind = "own"
 # unpacked by the one bounded decoder (roadmap M4.80), by Debian's libzstd
 # and liblzma (decision 0039).
 atomos-archive-decoder = { workspace = true }
+# Each request coded by the one encoder, the method named by its type, so
+# that the shipper links zlib's and libzstd's encoders and no other
+# (decision 0039, roadmap M7.72).
+atomos-archive-encoder = { workspace = true }
 # The certificate the machine shows the receiver, issued by the internal CA
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# The coding each request is sent in, named by the one table of HTTP's
+# content codings, as the settings say it (roadmap M7.72).
+atomos-http = { workspace = true }
 # The records sent over HTTPS as every atomos program sends: OpenSSL, the
 # machine's own trust store, the hybrid key exchange (Q-237, decision 0066).
 atomos-https = { workspace = true }

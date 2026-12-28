@@ -9,8 +9,9 @@ rust-version.workspace = true
 description = "Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one"
 
 [package.metadata.atomos]
-# The Archive Manager's encoders, its model's alone.
-domain = "desktop/apps/archive-manager"
+# Every encoder of a compressed stream: the Archive Manager's model, HTTP's
+# content codings (atomos-http), the harness.
+domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"
@@ -21,11 +22,20 @@ kind = "own"
 # libzstd. Each crate holds a decoder beside its encoder; this crate hands
 # on an encoder of its own alone, so that a crate that writes compressed
 # streams and must decode none -- the Archive Manager's engine (decision
-# 0114 as amended 2026-12-20) -- depends on it and on none of them.
-bzip2 = { workspace = true }
+# 0114 as amended 2026-12-20) -- depends on it and on none of them. bzip2
+# is the feature `bzip2`, the Archive Manager's alone, as the decoders' is:
+# every other program builds without libbz2's headers.
+bzip2 = { optional = true, workspace = true }
 flate2 = { workspace = true }
 liblzma = { workspace = true }
 zstd = { workspace = true }
+
+[dev-dependencies]
+# The crate's own tests, bzip2 among the formats each stream is held to.
+atomos-archive-encoder = { features = ["bzip2"], workspace = true }
+
+[features]
+bzip2 = ["dep:bzip2"]
 
 [lints]
 workspace = true

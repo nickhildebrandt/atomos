@@ -45,6 +45,9 @@ atomos-debian = { workspace = true }
 atomos-engine = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The codings a feed is taken in, named by the one table of HTTP's
+# content codings: gzip, which the scan keeps packed.
+atomos-http = { workspace = true }
 # The one HTTPS client the feeds are fetched over.
 atomos-https = { workspace = true }
 # The one upstream watch's intake rule, which weighs a release by the

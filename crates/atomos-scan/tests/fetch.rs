@@ -993,6 +993,26 @@ fn a_publisher_that_fails_or_cannot_be_reached_is_said_by_its_feed_and_address()
         "{}",
         atomos_error::said(&refused)
     );
+    // A JSON feed packed as it was not asked for: refused by the one
+    // client's table, and nothing kept.
+    published.publish(
+        "/kev.json",
+        Document {
+            headers: vec![("Content-Encoding".to_owned(), "zstd".to_owned())],
+            ..tagged(fixture("kev.json"), "kev-1")
+        },
+    );
+    let refused = keeper
+        .take(&Feed::Kev, &Taking::Live)
+        .expect_err("packed as not asked for");
+    assert_eq!(
+        refused.to_string(),
+        format!(
+            "cisa-kev could not be fetched from {}: the answer is coded as it was not asked \
+             for: the body is coded in zstd, which was not accepted",
+            published.url("/kev.json")
+        )
+    );
     // A publisher that says unchanged where it was not asked whether.
     published.publish(
         "/kev.json",

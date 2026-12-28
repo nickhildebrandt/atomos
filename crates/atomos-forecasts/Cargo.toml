@@ -21,9 +21,9 @@ serves = ["Forecasts"]
 kind = "own"
 
 [dependencies]
-# MET's answer accepted packed with gzip, unpacked by the one bounded
-# decoder (roadmap M4.80), Debian's zlib (decision 0039), as atomos-feeds
-# unpacks DB-IP's.
+# MET's answer accepted packed with gzip, named by the one bounded
+# decoder's type of it, so that the fetcher links zlib's decoder alone
+# (roadmap M7.72).
 atomos-archive-decoder = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
@@ -31,8 +31,12 @@ atomos-error = { workspace = true }
 # written and read, the replies and the form of MET's symbols -- by the one
 # definition the Weather reads (§5d rule 4).
 atomos-forecasts-interface = { workspace = true }
+# The codings MET's answer is taken in, named by the one table of HTTP's
+# content codings: gzip, as MET's terms ask (decision 0206).
+atomos-http = { workspace = true }
 # MET's forecasts fetched over HTTPS, as every atomos program asks, on the
-# machine's own trust store (Q-237).
+# machine's own trust store (Q-237): its answer accepted packed with gzip,
+# and unpacked by the one client as it is read.
 atomos-https = { workspace = true }
 # A line for the journal, at its priority.
 atomos-journal = { workspace = true }

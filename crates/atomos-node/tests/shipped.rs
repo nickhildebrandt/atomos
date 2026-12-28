@@ -10,6 +10,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use atomos_cryptography::tls;
+use atomos_http::coding::Coding;
 use atomos_https::policy::NODE;
 use atomos_node::journal::file::File;
 use atomos_node::otlp::{self, Value};
@@ -83,7 +84,11 @@ impl Project {
         .expect("a client")
         .reaching(&url);
         Shipper::new(
-            Https { client, url },
+            Https {
+                client,
+                url,
+                coding: Coding::Zstd,
+            },
             Machine {
                 name: "desk".to_owned(),
                 id: "0123456789abcdef0123456789abcdef".to_owned(),
@@ -266,14 +271,34 @@ fn a_receiver_s_answer_is_read_to_its_bound_and_one_longer_is_judged_by_its_stat
     // Read whole: what the receiver said of the batch is kept, cut to its
     // first 512 bytes.
     assert_eq!(
-        shipping::sent(&client, &url, b"a batch", 0),
+        shipping::sent(&client, &url, b"a batch", Coding::Zstd, 0),
         shipping::Outcome::Malformed {
             why: "x".repeat(512)
         }
     );
     // Longer: refused as malformed all the same, with nothing said.
     assert_eq!(
-        shipping::sent(&client, &url, b"a batch", 0),
+        shipping::sent(&client, &url, b"a batch", Coding::Zstd, 0),
         shipping::Outcome::Malformed { why: String::new() }
+    );
+    // Each sent in the coding it is told: Zstandard, and gzip for a
+    // receiver outside the project's domain, taken decoded.
+    assert!(matches!(
+        shipping::sent(&client, &url, b"a batch", Coding::Gzip, 0),
+        shipping::Outcome::Taken { .. }
+    ));
+    // And as it is, where the settings say `identity`.
+    assert!(matches!(
+        shipping::sent(&client, &url, b"a batch", Coding::Identity, 0),
+        shipping::Outcome::Taken { .. }
+    ));
+    let codings = received.codings(atomos_node::settings::LOGS);
+    assert_eq!(
+        (codings.first(), &codings[codings.len().saturating_sub(2)..]),
+        (
+            Some(&Some(Coding::Zstd)),
+            &[Some(Coding::Gzip), Some(Coding::Identity)][..]
+        ),
+        "{codings:?}"
     );
 }

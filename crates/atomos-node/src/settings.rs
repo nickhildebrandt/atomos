@@ -4,8 +4,9 @@
 //! the project's telemetry is received, the file that holds the one
 //! authority the receiver is checked against -- the project's root, or the
 //! receiver's own authority, as the project names it, where it is outside the
-//! project's domain -- where the machine's journal is, and the providers of
-//! metrics it reads -- each by its interface, its socket in
+//! project's domain -- the coding its requests are sent in, where the
+//! machine's journal is, and the providers of metrics it reads -- each by
+//! its interface, its socket in
 //! `/run/systemd/report/` ([`atomos_metrics::socket`]), named by the
 //! configuration that installs it, never found by looking through the
 //! directory. Written by the build with [`Settings::written`] and read by
@@ -16,6 +17,7 @@
 //! # Written by atomos: ...
 //! to https://telemetry.example.org:4318
 //! root /usr/local/share/ca-certificates/atomos-instance.crt
+//! coding zstd
 //! journal /var/log/journal
 //! sources de.ts13.atomos.Brake de.ts13.atomos.FeedsSets
 //! ```
@@ -32,6 +34,8 @@
 //! ([`CREDENTIAL`]).
 
 use std::fmt::Write as _;
+
+use atomos_http::coding::Coding;
 
 /// Where the settings are.
 pub const FILE: &str = "/etc/atomos/telemetry";
@@ -76,6 +80,22 @@ pub struct Settings {
     /// outside the domain and the project names its authority. An absolute
     /// path.
     pub root: String,
+    /// The coding every request is sent in, at the level atomos-http's
+    /// table sends it: Zstandard, where the receiver is the project's own
+    /// service under its domain -- its stores, `VictoriaLogs` and
+    /// `VictoriaMetrics`, decode `zstd` in the releases the project runs
+    /// (`VictoriaLogs` v1.40.0 and `VictoriaMetrics` v1.158.0, whose OTLP
+    /// paths take `zstd`, `gzip`, `deflate` and `snappy` by
+    /// `protoparserutil.ReadUncompressedData`, and vmauth hands a body and
+    /// its `Content-Encoding` on as they came; the telemetry module's build
+    /// refuses where a store's release does not),
+    /// and it is 2 to 29 % smaller than gzip -6 in an eighth to two thirds
+    /// of its processor time (measurement 0455); gzip, the one coding the
+    /// OTLP specification asks every receiver to take, where the receiver
+    /// is outside the domain and may be any receiver of OTLP's; `identity`,
+    /// sent as it is, which the build never writes. As each is written; a
+    /// file that names none is refused, as the build always writes one.
+    pub coding: Coding,
     /// The directory journald keeps the journal in, [`PERSISTENT`] or
     /// [`VOLATILE`], the machine's ID's directory under it.
     pub journal: String,
@@ -142,6 +162,13 @@ pub enum Malformed {
         /// What was said.
         interface: String,
     },
+    /// A coding requests are not sent in: none of `zstd`, `gzip` and
+    /// `identity`, as they are written.
+    #[error("{coding:?} is none of zstd, gzip and identity")]
+    Uncoded {
+        /// What was said.
+        coding: String,
+    },
     /// A journal's directory that is neither of journald's.
     #[error("{journal:?} is neither {PERSISTENT} nor {VOLATILE}")]
     Elsewhere {
@@ -158,7 +185,8 @@ impl Settings {
     /// [`Malformed`], at the first line that is not one, or naming what is
     /// missing or not as it must be.
     pub fn read(text: &str) -> Result<Self, Malformed> {
-        let (mut to, mut root, mut journal, mut sources) = (None, None, None, None);
+        let (mut to, mut root, mut coding, mut journal, mut sources) =
+            (None, None, None, None, None);
         // Lines end at a line feed alone, as `written` ends them: `lines`
         // would take a carriage return before it for part of the end.
         for (number, line) in text.split_terminator('\n').enumerate() {
@@ -176,6 +204,7 @@ impl Settings {
             let place = match key {
                 "to" => &mut to,
                 "root" => &mut root,
+                "coding" => &mut coding,
                 "journal" => &mut journal,
                 "sources" => &mut sources,
                 other => {
@@ -207,6 +236,11 @@ impl Settings {
         if journal != PERSISTENT && journal != VOLATILE {
             return Err(Malformed::Elsewhere { journal });
         }
+        let said = coding.ok_or(Malformed::Missing { key: "coding" })?;
+        let coding = Coding::ALL
+            .into_iter()
+            .find(|coding| coding.word() == said)
+            .ok_or(Malformed::Uncoded { coding: said })?;
         let mut interfaces: Vec<String> = Vec::new();
         if let Some(sources) = sources {
             for interface in sources.split(' ') {
@@ -223,6 +257,7 @@ impl Settings {
         Ok(Self {
             to,
             root,
+            coding,
             journal,
             sources: interfaces,
         })
@@ -234,6 +269,7 @@ impl Settings {
         let mut text = String::new();
         let _ = writeln!(text, "to {}", self.to);
         let _ = writeln!(text, "root {}", self.root);
+        let _ = writeln!(text, "coding {}", self.coding);
         let _ = writeln!(text, "journal {}", self.journal);
         if !self.sources.is_empty() {
             let _ = writeln!(text, "sources {}", self.sources.join(" "));
@@ -258,7 +294,7 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
-    use super::{Malformed, PERSISTENT, Settings, VOLATILE};
+    use super::{Coding, Malformed, PERSISTENT, Settings, VOLATILE};
 
     /// Where a machine of a project keeps the project's root (the `trust`
     /// module), as the build names it.
@@ -266,10 +302,11 @@ mod tests {
 
     #[test]
     fn settings_written_are_read_back_as_they_were() {
-        for journal in [PERSISTENT, VOLATILE] {
+        for (journal, coding) in [(PERSISTENT, Coding::Zstd), (VOLATILE, Coding::Gzip)] {
             let settings = Settings {
                 to: "https://telemetry.example.org:4318/insert/opentelemetry/".to_owned(),
                 root: ROOT.to_owned(),
+                coding,
                 journal: journal.to_owned(),
                 sources: vec![
                     "de.ts13.atomos.Brake".to_owned(),
@@ -277,6 +314,13 @@ mod tests {
                 ],
             };
             assert_eq!(Settings::read(&settings.written()), Ok(settings.clone()));
+            assert!(
+                settings
+                    .written()
+                    .contains(&format!("\ncoding {}\n", coding.word())),
+                "{}",
+                settings.written()
+            );
             assert_eq!(
                 settings.logs(),
                 "https://telemetry.example.org:4318/insert/opentelemetry/v1/logs"
@@ -295,11 +339,11 @@ mod tests {
         }
         let read = Settings::read(
             "# Written by atomos: where atomos-node ships the journal to.\n\n\
-             journal /run/log/journal\nto https://receiver\nroot /etc/root.pem\n",
+             journal /run/log/journal\nto https://receiver\nroot /etc/root.pem\ncoding gzip\n",
         );
         assert_eq!(
-            read.map(|settings| settings.logs()),
-            Ok("https://receiver/v1/logs".to_owned())
+            read.map(|settings| (settings.logs(), settings.coding)),
+            Ok(("https://receiver/v1/logs".to_owned(), Coding::Gzip))
         );
     }
 
@@ -340,6 +384,7 @@ mod tests {
         let written = Settings {
             to: "https://t.example\r\r".to_owned(),
             root: ROOT.to_owned(),
+            coding: Coding::Zstd,
             journal: PERSISTENT.to_owned(),
             sources: Vec::new(),
         }
@@ -452,6 +497,19 @@ mod tests {
         }
     }
 
+    /// Verifies: a file that names no coding is refused, as every file the
+    /// build writes names one -- none is taken to mean Zstandard. Technique:
+    /// partition, the one line left out.
+    #[test]
+    fn a_file_that_names_no_coding_is_refused() {
+        let refused = Malformed::Missing { key: "coding" };
+        assert_eq!(
+            Settings::read("to https://a\nroot /r\njournal /var/log/journal"),
+            Err(refused.clone())
+        );
+        assert_eq!(atomos_error::said(&refused), "coding is not said");
+    }
+
     #[test]
     fn a_provider_that_is_no_interface_s_name_is_refused() {
         // Partition of an interface's name (Varlink): two dotted parts or
@@ -466,7 +524,9 @@ mod tests {
             "",
             "io.a ",
         ] {
-            let text = format!("to https://a\nroot /r\njournal /var/log/journal\nsources {source}");
+            let text = format!(
+                "to https://a\nroot /r\ncoding zstd\njournal /var/log/journal\nsources {source}"
+            );
             let refused = Settings::read(&text);
             let Err(Malformed::Unsourced { interface: named }) = &refused else {
                 panic!("{source:?}: {refused:?}");
@@ -476,6 +536,36 @@ mod tests {
                     interface: named.clone()
                 }),
                 format!("{named:?} is no interface's name, or is named twice")
+            );
+        }
+    }
+
+    /// Verifies: the coding requests are sent in is read as it is written,
+    /// `zstd`, `gzip` or `identity`, and any other refused. Technique:
+    /// partition, each coding, one atomos does not send, a name in another
+    /// case. Oracle: the settings' documented form.
+    #[test]
+    fn a_coding_is_read_as_it_is_written_and_any_other_is_refused() {
+        let read = |coding: &str| {
+            Settings::read(&format!(
+                "to https://a\nroot /r\ncoding {coding}\njournal /var/log/journal"
+            ))
+            .map(|settings| settings.coding)
+        };
+        assert_eq!(read("zstd"), Ok(Coding::Zstd));
+        assert_eq!(read("gzip"), Ok(Coding::Gzip));
+        assert_eq!(read("identity"), Ok(Coding::Identity));
+        for refused in ["br", "GZIP"] {
+            let malformed = read(refused).expect_err("refused");
+            assert_eq!(
+                malformed,
+                Malformed::Uncoded {
+                    coding: refused.to_owned()
+                }
+            );
+            assert_eq!(
+                malformed.to_string(),
+                format!("{refused:?} is none of zstd, gzip and identity")
             );
         }
     }

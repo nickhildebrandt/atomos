@@ -28,6 +28,7 @@ use std::time::SystemTime;
 
 use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
 use atomos_cryptography::tls::Server;
+use atomos_http::coding::{self, Coding};
 use atomos_secret::SecretString;
 
 use crate::http::{self, Answer, Asked, Cut, Greeting, Origin, Record, Settings};
@@ -630,10 +631,7 @@ fn request(head: &atomos_http::Request) -> Request {
     let (tag, modified) = (text("If-None-Match"), text("If-Modified-Since"));
     Request {
         path: head.target().to_owned(),
-        gzip: head
-            .fields()
-            .text("Accept-Encoding")
-            .is_some_and(|value| value.contains("gzip")),
+        gzip: takes_gzip(head.fields()),
         validators: (tag.is_some() || modified.is_some()).then_some((tag, modified)),
         authorization: head.fields().text("Authorization").map(SecretString::from),
         accept: text("Accept"),
@@ -650,6 +648,16 @@ fn request(head: &atomos_http::Request) -> Request {
             })
             .collect(),
     }
+}
+
+/// Whether a request with `fields` takes gzip, as a server that codes
+/// only where asked reads it: its `Accept-Encoding` stated, read by
+/// atomos-http's one table, and gzip's weight in it above 0 -- `gzip;q=0`
+/// and `identity` refuse it (RFC 9110 section 12.5.3).
+fn takes_gzip(fields: &atomos_http::Fields) -> bool {
+    fields.count(coding::ACCEPT_ENCODING) > 0
+        && coding::Acceptance::read(fields.all(coding::ACCEPT_ENCODING))
+            .is_ok_and(|acceptance| acceptance.quality(Coding::Gzip) > 0)
 }
 
 /// What `request` is answered with, of `published`: 404 where nothing is
@@ -937,6 +945,18 @@ mod tests {
             Some("Basic YTpi")
         );
         assert_eq!(credentialed.headers, named(&[("authorization", "")]));
+        // gzip refused by its weight, by `identity` alone, or by a field
+        // that does not read; taken by `*` and among others.
+        for (said, gzip) in [
+            ("gzip;q=0", false),
+            ("identity", false),
+            ("gzip;q=2", false),
+            ("*", true),
+            ("zstd, GZIP;q=0.5", true),
+        ] {
+            let asked = format!("GET / HTTP/1.1\r\nAccept-Encoding: {said}\r\n\r\n");
+            assert_eq!(request(&head(asked.as_bytes())).gzip, gzip, "{said}");
+        }
         let plain = request(&head(b"GET / HTTP/1.1\r\nIf-Modified-Since: d\r\n\r\n"));
         assert_eq!(plain.validators, Some((None, Some("d".to_owned()))));
         assert!(!plain.gzip);

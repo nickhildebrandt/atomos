@@ -164,6 +164,8 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# The bodies a test sends the receiver, coded by the one encoder's methods.
+atomos-archive-encoder = { workspace = true }
 # The firmware's event log of a machine's start read, replayed against the
 # PCRs it read and PCR 7 predicted across a Secure Boot certificate update
 # (archreview-r28, R28-3).

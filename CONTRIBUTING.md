@@ -1720,7 +1720,7 @@ can test.
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what every program of atomos asks over, each by its policy in the register of them all |
 | `atomos-etcd` | A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon |
-| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395) |
+| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); and a body's content codings -- gzip, Zstandard and identity -- read, weighed and coded by one table (RFC 9110 section 8.4) |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
@@ -2179,37 +2179,38 @@ inherited from the workspace, each by the crate it is:
   GTK crates is its, and it starts no program.
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
   Norway, on `atomos-forecasts-interface`, the interface it serves by the
-  one definition the Weather reads (§5d rule 4), on `atomos-varlink`, over
-  which it serves the forecasts, on
-  `atomos-peer`, by which it names who connected (decision 0216) and
-  reads the persons' lines of `/etc/passwd` by its one reader of the
-  machine's accounts, on
+  one definition the Weather reads (§5d rule 4), on `atomos-http`, whose
+  table of content codings names the gzip it takes the answer in, on
+  `atomos-varlink`, over which it serves the forecasts, on `atomos-peer`,
+  by which it names who connected (decision 0216) and reads the persons'
+  lines of `/etc/passwd` by its one reader of the machine's accounts, on
   `atomos-syscall`, whose descriptors systemd handed it it takes, and
   `atomos-syscall-process`, the error number they fail with, on
   `atomos-error`, which says an error whole, on `atomos-journal` and on
-  `atomos-version`, whose line it says to
-  `--version`; of the libraries, on `flate2` over Debian's zlib, which unpacks
-  MET's answer (decision 0206), and on `jiff`, the one calendar (decision
-  0107), whose days a forecast's moments are counted in. It runs where the
-  atomos Desktop's Weather app does, the one process with the network for
-  the weather; nothing depends on it, and the Weather reads its answers
-  through its interface alone.
+  `atomos-version`, whose line it says to `--version`; of the libraries,
+  on `jiff`, the one calendar (decision 0107), whose days a forecast's
+  moments are counted in. MET's answer comes gzip-packed (decision 0206)
+  and is decoded by `atomos-https`, which asks for it so (roadmap M7.72).
+  It runs where the atomos Desktop's Weather app does, the one process
+  with the network for the weather; nothing depends on it, and the
+  Weather reads its answers through its interface alone.
 - `atomos-exchange-rates` depends on `atomos-https`, over which its
-  fetcher asks the ECB, on `atomos-xml`, the one reader of the ECB's
-  document, and `atomos-yaml`, whose place a refusal names, on
-  `atomos-varlink`, over which its answerer answers the rates, on
-  `atomos-namespace`, whose names its interface and socket are, on
-  `atomos-syscall`, whose poll(2) an answerer waits on its connection
-  in, and `atomos-syscall-process`, the error number it fails with and
-  the replacement its document is kept by, on `atomos-error`, which says
-  an error whole, on `atomos-journal` and on `atomos-version`, whose
-  line it says to `--version`; of the libraries, on `jiff`, the days the
-  ECB publishes on (decision 0369). It runs where the atomos Desktop's
-  Calculator does, as two processes of one program: the fetcher, the one
-  process with the network for the rates and no caller, and an answerer
-  for each connection, without network; nothing depends on it, and the
-  Calculator and the central search read the rates through its interface
-  alone.
+  fetcher asks the ECB, on `atomos-http`, whose table of content codings
+  names the identity alone it takes the answer in (decision 0369), on
+  `atomos-xml`, the one reader of the ECB's document, and `atomos-yaml`,
+  whose place a refusal names, on `atomos-varlink`, over which its
+  answerer answers the rates, on `atomos-namespace`, whose names its
+  interface and socket are, on `atomos-syscall`, whose poll(2) an answerer
+  waits on its connection in, and `atomos-syscall-process`, the error
+  number it fails with and the replacement its document is kept by, on
+  `atomos-error`, which says an error whole, on `atomos-journal` and on
+  `atomos-version`, whose line it says to `--version`; of the libraries,
+  on `jiff`, the days the ECB publishes on (decision 0369). It runs where
+  the atomos Desktop's Calculator does, as two processes of one program:
+  the fetcher, the one process with the network for the rates and no
+  caller, and an answerer for each connection, without network; nothing
+  depends on it, and the Calculator and the central search read the rates
+  through its interface alone.
 - `atomos-graphics` depends on `atomos-syscall` alone, which asks each
   descriptor a client hands over as a DMA-BUF what it is and how long,
   without waiting on any other process, before EGL imports it (decision
@@ -2315,21 +2316,27 @@ inherited from the workspace, each by the crate it is:
   loads an instance of its own with, and what the assessment says of a
   network not there.
 - `atomos-node` depends on `atomos-https`, which it ships over with the
-  machine's certificate, on `atomos-cryptography`, whose TLS holds that
-  certificate and its key, on `atomos-journal`, whose reader of journald's
-  files it reads the journal with, on `atomos-version`, on `atomos-vault`,
-  whose reader of the project's vault reads the cluster's entry, and on
-  `atomos-init`'s library, whose arithmetic of the layers' bounds (decision
-  0152) the kubelet's reservation of a cluster member is worked out by. It
-  runs on the target, as the unit of the `telemetry` module asks it
-  (roadmap M7.5) and as k3s's units ask it on a member of a cluster
-  (`cluster-authorities`, `cluster-join`, `cluster-pods`; decision 0148).
-  `atomos-modules` reads its writer of the shipper's settings and the name
-  of its credential -- pure functions and data -- so that what the build
-  writes and what the shipper reads are one format. It depends on
-  `atomos-metrics` and `atomos-varlink`, by which it reads the providers of
-  the machine's metrics, and on `atomos-power`, whose reader of the power
-  supplies doubles its interval on the battery.
+  machine's certificate, each request's body coded by its one table of
+  content codings -- Zstandard to the project's own stores, gzip to a
+  receiver outside the project's domain, as its settings say (roadmap
+  M7.72) -- on `atomos-http`, that table, on `atomos-archive-encoder`,
+  whose types of the two methods, at the levels it sends, it names, so
+  that it links their encoders and no other, on `atomos-cryptography`, whose
+  TLS holds that certificate and its key, on `atomos-journal`, whose
+  reader of journald's files it reads the journal with, on
+  `atomos-version`, on `atomos-vault`, whose reader of the project's vault
+  reads the cluster's entry, and on `atomos-init`'s library, whose
+  arithmetic of the layers' bounds (decision 0152) the kubelet's
+  reservation of a cluster member is worked out by. It runs on the target,
+  as the unit of the `telemetry` module asks it (roadmap M7.5) and as
+  k3s's units ask it on a member of a cluster (`cluster-authorities`,
+  `cluster-join`, `cluster-pods`; decision 0148). `atomos-modules` reads
+  its writer of the shipper's settings and the name of its credential --
+  pure functions and data -- so that what the build writes and what the
+  shipper reads are one format. It depends on `atomos-metrics` and
+  `atomos-varlink`, by which it reads the providers of the machine's
+  metrics, and on `atomos-power`, whose reader of the power supplies
+  doubles its interval on the battery.
 - `atomos-metrics` depends on `atomos-varlink`, whose messages and client
   it speaks `io.systemd.Metrics` with; on `atomos-namespace`, from which
   `metric_name!` builds the interface of every family atomos names and by
@@ -2835,19 +2842,23 @@ inherited from the workspace, each by the crate it is:
   over, whose uninterrupted socket its TCP step connects with and whose
   base64 a proxy's credentials are sent in, on `atomos-secret`, whose box
   holds those credentials, on `atomos-http`, by which it reads a proxy's
-  answer and rewrites a request's line for a forward proxy, on `ureq`, on
-  `ureq-proto`, `ureq`'s own reader of a response's head, by which its
+  answer and rewrites a request's line for a forward proxy and whose table
+  of content codings a request's body is coded and an answer's decoded
+  by, on `atomos-archive-decoder`, the one bounded decoder an answer's
+  coded body is decoded by, within the bound its caller states, on
+  `atomos-archive-encoder`, whose method its caller names a request's body
+  coded by, on `ureq`,
+  on `ureq-proto`, `ureq`'s own reader of a response's head, by which its
   transport over a link that never closes -- IPP over USB's interface --
-  knows where each response ends (decision 0305), on `thiserror`
-  for a proxy's address that does not read, on `atomos-syscall`, whose
-  socket options watch a device's connection for its network gone
+  knows where each response ends (decision 0305), on `thiserror` for a
+  proxy's address that does not read, on `atomos-syscall`, whose socket
+  options watch a device's connection for its network gone
   (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on `jiff`, the one calendar
   (decision 0107), whose days an HTTP date is counted in, and on nothing
-  else. Both sides ask over it --
-  `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns`,
-  `atomos-node`, `atomos-forecasts`, `atomos-exchange-rates` and
-  `atomos-kubernetes` on the machine built -- so it carries nothing either
-  side could not.
+  else. Both sides ask over it -- `atomos-oci` and `atomos-scan` on the
+  build machine, `atomos-dyndns`, `atomos-node`, `atomos-forecasts`,
+  `atomos-exchange-rates` and `atomos-kubernetes` on the machine built --
+  so it carries nothing either side could not.
 - `atomos-etcd` depends on `atomos-https`, whose one client it asks its
   own member of etcd on the loopback with, under the register's policy
   for it (`QUORUM`), showing k3s's client certificate and taking the
@@ -2861,8 +2872,16 @@ inherited from the workspace, each by the crate it is:
   amended 2026-12-26). The updater, on the target, and the test daemon,
   in a test's guest, ask through it: one reader of etcd, which neither
   program's library holds (§5d rule 4).
-- `atomos-http` depends on nothing of this project; of the libraries, on
-  `thiserror` alone. It reads and writes HTTP/1.1's messages and does no
+- `atomos-http` depends on `atomos-archive-encoder` and
+  `atomos-archive-decoder`, leaves, whose streams its table of content
+  codings names (RFC 9110 section 8.4; roadmap M7.72) -- `gzip`, `zstd`
+  and `identity`, each read and written by one word, a request's
+  `Accept-Encoding` weighed by one reader, and each coding coded and
+  decoded by the method's type in those crates, which is the coding it
+  says, so that a program links the library of each coding it codes or
+  decodes and no other -- so that every client and server of atomos
+  codes a body alike; of the libraries, on `thiserror`
+  alone. It reads and writes HTTP/1.1's messages and does no
   input or output -- but for `receive`, which takes a head off any reader a
   byte at a time -- so that the HTTPS client's proxy, the test daemon's
   checker, page and provider and the harness's servers read a head alike,
@@ -3012,25 +3031,26 @@ inherited from the workspace, each by the crate it is:
   that the rule of who may take a file's names away is written once.
 - `atomos-scan` depends on `atomos-cache`, the store it keeps the feeds in,
   as long as the scan's root reaches them, on `atomos-https`, the one client it
-  fetches them over, on `atomos-config`, whose catalogue names the warnings
-  it says, on `atomos-debian`, whose order of Debian's versions -- dpkg's
-  own, held to `dpkg --compare-versions` -- it takes rather than a second
-  copy (decision 0273), on `atomos-engine`, whose moment as a record writes
-  it and whose name for the scan's entries in the store it takes, on
-  `atomos-cryptography`, whose SHA-256
-  pins each feed (decision 0074), on `atomos-error`, whose one form it
-  says a feed's errors in (§5d rule 39), on `atomos-archive-read`, whose
-  ZIP reader reads OSV's archive, on `atomos-output`, whose one envelope of
-  every `--json` answer its report is written in, and on
+  fetches them over, on `atomos-http`, whose table of content codings names
+  the gzip a feed is taken and kept in, on `atomos-config`, whose
+  catalogue names the warnings it says, on `atomos-debian`, whose order of
+  Debian's versions -- dpkg's own, held to `dpkg --compare-versions` -- it
+  takes rather than a second copy (decision 0273), on `atomos-engine`,
+  whose moment as a record writes it and whose name for the scan's entries
+  in the store it takes, on `atomos-cryptography`, whose SHA-256 pins each
+  feed (decision 0074), on `atomos-error`, whose one form it says a feed's
+  errors in (§5d rule 39), on `atomos-archive-read`, whose ZIP reader
+  reads OSV's archive, on `atomos-output`, whose one envelope of every
+  `--json` answer its report is written in, and on
   `atomos-security-documents`, whose readers read the image's bill and
   OSV's records, and on `atomos-intake`, the one upstream watch's intake
-  rule, which weighs a release by the vulnerabilities it fixes as the
-  scan rates them -- its `urgent` the rule's one predicate of a severe
-  fix (roadmap M24.9); its build script on
-  `atomos-epoch`, which works out the epoch of the form it keeps NVD's
-  assessments in (§13). It is the build side's: a scan runs where
-  images are built, never on a device (round 16), and nothing on the target
-  reaches it. `atomos-cli` runs it as `atomos scan`.
+  rule, which weighs a release by the vulnerabilities it fixes as the scan
+  rates them -- its `urgent` the rule's one predicate of a severe fix
+  (roadmap M24.9); its build script on `atomos-epoch`, which works out the
+  epoch of the form it keeps NVD's assessments in (§13). It is the build
+  side's: a scan runs where images are built, never on a device (round
+  16), and nothing on the target reaches it. `atomos-cli` runs it as
+  `atomos scan`.
 - `atomos-security-documents` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a document is held to, and
   `atomos-error`, whose one form its errors are said in. It is formats and
@@ -3142,7 +3162,14 @@ inherited from the workspace, each by the crate it is:
   Archive Manager's model, which writes compressed archives and decodes
   none (decision 0114 as amended 2026-12-20), depends on it and on no
   compression's crate, so that a compression's decoder is a name it
-  cannot reach.
+  cannot reach. Each method is named once, by its type with its level, as
+  a decoder names its format, so that a program that writes one links
+  that library alone whatever features the build unified -- atomos-node's
+  requests are coded so, through `atomos-http`'s content codings (roadmap
+  M7.72); `Encoding`, the choice among them at run time for a method
+  parsed, wraps those types and names none of its own. bzip2, which only
+  the Archive Manager writes, is its feature, so that no other program
+  builds with libbz2's headers.
 - `atomos-confinement` depends on `atomos-syscall` and
   `atomos-syscall-process`, the kernel's interface it starts a helper and
   lays each layer through, and on `atomos-journal` and `atomos-error`,

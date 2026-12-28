@@ -12,27 +12,238 @@
 //! depends on this crate and on none of them, so that it cannot name a
 //! decoder: [`Encoder`] is a type of this crate's own, and what it holds
 //! of theirs no caller reaches.
+//!
+//! Each method is named once, by its type, with its level ([`Method`]: a
+//! [`Gzip`], an [`Xz`], a [`Zstd`] ...), as a decoder names its format. A
+//! program that knows the method it writes names its type and links that
+//! method's library and no other, whatever features the build unified
+//! (decision 0039) -- atomos-node's requests are coded so ([`compressed`]).
+//! A program that writes a method it parsed -- the Archive Manager, the
+//! method a person chose -- chooses among the types at run time by
+//! [`Encoding`], whose every variant is one of them and adds no name or
+//! level of its own, and writes it through an [`Encoder`].
+//!
+//! bzip2 is a feature of the crate, `bzip2`, as it is of the decoders': the
+//! Archive Manager writes it, and every other program -- HTTP's content
+//! codings among them -- builds without libbz2's headers. Without it,
+//! `Encoding::Bzip2` is gone as the type `Bzip2` is, as the decoders' bzip2
+//! is: a refusal kept in its place would be code that only a build without
+//! the feature holds, which no test of such a build reaches.
 
 #![forbid(unsafe_code)]
 
 use std::fmt;
 use std::io::{self, Write};
 
-/// How a stream is compressed, and how hard.
+use library::Begin as _;
+
+/// How a stream is compressed, and how hard, chosen at run time among the
+/// methods: each variant is the method's type, which names it and its
+/// level ([`Method`]). Starting it names every method of the build, and
+/// so links every library of them; a program that knows its method names
+/// the type instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Encoding {
     /// Not compressed.
-    Plain,
-    /// gzip, at a level of 0 to 9.
-    Gzip(u32),
-    /// bzip2, at a level of 1 to 9.
-    Bzip2(u32),
-    /// xz, at a preset of 0 to 9.
-    Xz(u32),
-    /// The raw LZMA stream of `lzma`, at a preset of 0 to 9.
-    Lzma(u32),
-    /// Zstandard, at a level of 1 to 19.
-    Zstd(i32),
+    Plain(Plain),
+    /// gzip.
+    Gzip(Gzip),
+    /// bzip2, with the feature `bzip2`.
+    #[cfg(feature = "bzip2")]
+    Bzip2(Bzip2),
+    /// xz.
+    Xz(Xz),
+    /// The raw LZMA stream of `lzma`.
+    Lzma(Lzma),
+    /// Zstandard.
+    Zstd(Zstd),
+}
+
+/// A method an encoder writes, named by its type, at its level: [`Plain`],
+/// [`Gzip`], [`Xz`], [`Lzma`], [`Zstd`], and `Bzip2` with the feature
+/// `bzip2`. Each is its library's alone: a program that names one links
+/// that library, and no other. [`Encoding`] is one too, the choice among
+/// them at run time.
+pub trait Method: Copy + library::Begin {}
+
+/// Not compressed: the bytes as they are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Plain;
+
+/// gzip (RFC 1952), by zlib, at a level of 0 to 9.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Gzip(pub u32);
+
+/// bzip2, by libbz2, at a level of 1 to 9.
+#[cfg(feature = "bzip2")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bzip2(pub u32);
+
+/// xz, by liblzma, at a preset of 0 to 9, each block checked by CRC64.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Xz(pub u32);
+
+/// The raw LZMA stream of `lzma`, by liblzma, at a preset of 0 to 9.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lzma(pub u32);
+
+/// Zstandard (RFC 8878), by libzstd, at a level of 1 to 19.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Zstd(pub i32);
+
+impl Method for Plain {}
+impl Method for Gzip {}
+#[cfg(feature = "bzip2")]
+impl Method for Bzip2 {}
+impl Method for Xz {}
+impl Method for Lzma {}
+impl Method for Zstd {}
+impl Method for Encoding {}
+
+/// `bytes` compressed whole by `method`: one stream, begun, written and
+/// ended, into a buffer sized once to [`longest`] of them -- never grown,
+/// so that what a caller holds for it is what it counts: a buffer's pages
+/// the stream does not reach are never touched, and so never held.
+///
+/// # Errors
+///
+/// As [`Encoder::new`] and [`Encoder::finish`] say for the method.
+pub fn compressed<M: Method>(method: M, bytes: &[u8]) -> Result<Vec<u8>, io::Error> {
+    let mut stream = method.begin(Vec::with_capacity(longest(bytes.len())))?;
+    stream.write_all(bytes)?;
+    M::end(stream)
+}
+
+/// The most bytes any method's stream of `len` bytes takes: `len`, a 64th
+/// of it and a KiB more. What each library says its stream may take beyond
+/// the bytes it could not make smaller is less: libbz2's 1 % and 600 bytes,
+/// liblzma's three bytes in every 64 KiB with its headers, zlib's
+/// `deflateBound` with gzip's 18, and libzstd's `ZSTD_compressBound`, a
+/// 256th and 64 bytes.
+#[must_use]
+pub const fn longest(len: usize) -> usize {
+    len + len / 64 + 1024
+}
+
+/// What the methods are to the crate alone: how each begins over what it
+/// writes into, and how it ends.
+mod library {
+    use std::io::{self, Write};
+
+    use super::{Encoder, within};
+
+    /// How a method begins and ends.
+    pub trait Begin {
+        /// Its library's encoder over `W`.
+        type Stream<W: Write>: Write;
+
+        /// Its library's encoder into `writer`.
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error>;
+
+        /// `stream` ended, and what it was written into.
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error>;
+    }
+
+    impl Begin for super::Plain {
+        type Stream<W: Write> = W;
+
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            Ok(writer)
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            Ok(stream)
+        }
+    }
+
+    /// The method chosen at run time, begun as its type begins.
+    impl Begin for super::Encoding {
+        type Stream<W: Write> = Encoder<W>;
+
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            Encoder::new(self, writer)
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    impl Begin for super::Gzip {
+        type Stream<W: Write> = flate2::write::GzEncoder<W>;
+
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            Ok(flate2::write::GzEncoder::new(
+                writer,
+                flate2::Compression::new(within(self.0, 0..=9, "gzip")?),
+            ))
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    #[cfg(feature = "bzip2")]
+    impl Begin for super::Bzip2 {
+        type Stream<W: Write> = bzip2::write::BzEncoder<W>;
+
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            Ok(bzip2::write::BzEncoder::new(
+                writer,
+                bzip2::Compression::new(within(self.0, 1..=9, "bzip2")?),
+            ))
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    impl Begin for super::Xz {
+        type Stream<W: Write> = liblzma::write::XzEncoder<W>;
+
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            Ok(liblzma::write::XzEncoder::new_stream(
+                writer,
+                liblzma::stream::Stream::new_easy_encoder(self.0, liblzma::stream::Check::Crc64)
+                    .map_err(io::Error::from)?,
+            ))
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    impl Begin for super::Lzma {
+        type Stream<W: Write> = liblzma::write::XzEncoder<W>;
+
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            let options =
+                liblzma::stream::LzmaOptions::new_preset(self.0).map_err(io::Error::from)?;
+            Ok(liblzma::write::XzEncoder::new_stream(
+                writer,
+                liblzma::stream::Stream::new_lzma_encoder(&options).map_err(io::Error::from)?,
+            ))
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    impl Begin for super::Zstd {
+        type Stream<W: Write> = zstd::stream::write::Encoder<'static, W>;
+
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            zstd::stream::write::Encoder::new(writer, self.0)
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
 }
 
 /// A stream being compressed into `W`.
@@ -45,6 +256,7 @@ enum Inner<W: Write> {
     /// gzip.
     Gzip(flate2::write::GzEncoder<W>),
     /// bzip2.
+    #[cfg(feature = "bzip2")]
     Bzip2(bzip2::write::BzEncoder<W>),
     /// xz or lzma.
     Xz(liblzma::write::XzEncoder<W>),
@@ -63,25 +275,13 @@ impl<W: Write> Encoder<W> {
     /// liblzma does not have, or a level libzstd refuses.
     pub fn new(encoding: Encoding, writer: W) -> Result<Self, io::Error> {
         Ok(Self(match encoding {
-            Encoding::Plain => Inner::Plain(writer),
-            Encoding::Gzip(level) => Inner::Gzip(flate2::write::GzEncoder::new(
-                writer,
-                flate2::Compression::new(within(level, 0..=9, "gzip")?),
-            )),
-            Encoding::Bzip2(level) => Inner::Bzip2(bzip2::write::BzEncoder::new(
-                writer,
-                bzip2::Compression::new(within(level, 1..=9, "bzip2")?),
-            )),
-            Encoding::Xz(preset) => Inner::Xz(liblzma::write::XzEncoder::new_stream(
-                writer,
-                liblzma::stream::Stream::new_easy_encoder(preset, liblzma::stream::Check::Crc64)
-                    .map_err(io::Error::from)?,
-            )),
-            Encoding::Lzma(preset) => Inner::Xz(liblzma::write::XzEncoder::new_stream(
-                writer,
-                lzma_encoder(preset)?,
-            )),
-            Encoding::Zstd(level) => Inner::Zstd(zstd::stream::write::Encoder::new(writer, level)?),
+            Encoding::Plain(plain) => Inner::Plain(plain.begin(writer)?),
+            Encoding::Gzip(gzip) => Inner::Gzip(gzip.begin(writer)?),
+            #[cfg(feature = "bzip2")]
+            Encoding::Bzip2(bzip2) => Inner::Bzip2(bzip2.begin(writer)?),
+            Encoding::Xz(xz) => Inner::Xz(xz.begin(writer)?),
+            Encoding::Lzma(lzma) => Inner::Xz(lzma.begin(writer)?),
+            Encoding::Zstd(zstd) => Inner::Zstd(zstd.begin(writer)?),
         }))
     }
 
@@ -92,11 +292,12 @@ impl<W: Write> Encoder<W> {
     /// What the encoder says where the stream's end cannot be written.
     pub fn finish(self) -> Result<W, io::Error> {
         match self.0 {
-            Inner::Plain(writer) => Ok(writer),
-            Inner::Gzip(encoder) => encoder.finish(),
-            Inner::Bzip2(encoder) => encoder.finish(),
-            Inner::Xz(encoder) => encoder.finish(),
-            Inner::Zstd(encoder) => encoder.finish(),
+            Inner::Plain(writer) => Plain::end(writer),
+            Inner::Gzip(encoder) => Gzip::end(encoder),
+            #[cfg(feature = "bzip2")]
+            Inner::Bzip2(encoder) => Bzip2::end(encoder),
+            Inner::Xz(encoder) => Xz::end(encoder),
+            Inner::Zstd(encoder) => Zstd::end(encoder),
         }
     }
 }
@@ -108,6 +309,7 @@ impl<W: Write> fmt::Debug for Encoder<W> {
         let method = match &self.0 {
             Inner::Plain(_) => "plain",
             Inner::Gzip(_) => "gzip",
+            #[cfg(feature = "bzip2")]
             Inner::Bzip2(_) => "bzip2",
             Inner::Xz(_) => "xz",
             Inner::Zstd(_) => "zstd",
@@ -121,6 +323,7 @@ impl<W: Write> Write for Encoder<W> {
         match &mut self.0 {
             Inner::Plain(writer) => writer.write(bytes),
             Inner::Gzip(encoder) => encoder.write(bytes),
+            #[cfg(feature = "bzip2")]
             Inner::Bzip2(encoder) => encoder.write(bytes),
             Inner::Xz(encoder) => encoder.write(bytes),
             Inner::Zstd(encoder) => encoder.write(bytes),
@@ -133,7 +336,7 @@ impl<W: Write> Write for Encoder<W> {
     fn flush(&mut self) -> io::Result<()> {
         match &mut self.0 {
             Inner::Plain(writer) => writer.flush(),
-            Inner::Gzip(_) | Inner::Bzip2(_) | Inner::Xz(_) | Inner::Zstd(_) => Ok(()),
+            _ => Ok(()),
         }
     }
 }
@@ -154,18 +357,13 @@ fn within(
     }
 }
 
-/// The raw LZMA stream's encoder at `preset`.
-fn lzma_encoder(preset: u32) -> Result<liblzma::stream::Stream, io::Error> {
-    liblzma::stream::LzmaOptions::new_preset(preset)
-        .and_then(|options| liblzma::stream::Stream::new_lzma_encoder(&options))
-        .map_err(io::Error::from)
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::{Read, Write};
 
-    use super::{Encoder, Encoding};
+    use super::{
+        Bzip2, Encoder, Encoding, Gzip, Lzma, Method, Plain, Xz, Zstd, compressed, longest,
+    };
 
     /// What `encoding` makes of `bytes`, flushed halfway.
     fn encoded(encoding: Encoding, bytes: &[u8]) -> Vec<u8> {
@@ -199,40 +397,40 @@ mod tests {
             decode(&stream).read_to_end(&mut back).expect("decoded");
             (stream, back)
         };
-        let (plain, back) = decoded(Encoding::Plain, &|stream| Box::new(stream));
+        let (plain, back) = decoded(Encoding::Plain(Plain), &|stream| Box::new(stream));
         assert_eq!(
             (plain.as_slice(), back.as_slice()),
             (bytes.as_slice(), bytes.as_slice())
         );
-        let (gzip, back) = decoded(Encoding::Gzip(6), &|stream| {
+        let (gzip, back) = decoded(Encoding::Gzip(Gzip(6)), &|stream| {
             Box::new(flate2::read::GzDecoder::new(stream))
         });
         assert_eq!(
             (&gzip[..2], back.as_slice()),
             (&[0x1f, 0x8b][..], bytes.as_slice())
         );
-        let (bzip2, back) = decoded(Encoding::Bzip2(9), &|stream| {
+        let (bzip2, back) = decoded(Encoding::Bzip2(Bzip2(9)), &|stream| {
             Box::new(bzip2::read::BzDecoder::new(stream))
         });
         assert_eq!(
             (&bzip2[..3], back.as_slice()),
             (&b"BZh"[..], bytes.as_slice())
         );
-        let (xz, back) = decoded(Encoding::Xz(6), &|stream| {
+        let (xz, back) = decoded(Encoding::Xz(Xz(6)), &|stream| {
             Box::new(liblzma::read::XzDecoder::new(stream))
         });
         assert_eq!(
             (&xz[..6], back.as_slice()),
             (&b"\xfd7zXZ\0"[..], bytes.as_slice())
         );
-        let (lzma, back) = decoded(Encoding::Lzma(6), &|stream| {
+        let (lzma, back) = decoded(Encoding::Lzma(Lzma(6)), &|stream| {
             Box::new(liblzma::read::XzDecoder::new_stream(
                 stream,
                 liblzma::stream::Stream::new_lzma_decoder(u64::MAX).expect("a decoder"),
             ))
         });
         assert_eq!((lzma[0], back.as_slice()), (0x5d, bytes.as_slice()));
-        let (zstd, back) = decoded(Encoding::Zstd(9), &|stream| {
+        let (zstd, back) = decoded(Encoding::Zstd(Zstd(9)), &|stream| {
             Box::new(zstd::stream::read::Decoder::new(stream).expect("a decoder"))
         });
         assert_eq!(
@@ -241,14 +439,90 @@ mod tests {
         );
     }
 
+    /// What `method` makes of `bytes` whole, and what `encoding`, the
+    /// choice of it at run time, makes of them: whole, and through an
+    /// [`Encoder`].
+    fn both<M: Method>(method: M, encoding: Encoding, bytes: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        let whole = compressed(method, bytes).expect("compressed");
+        assert_eq!(
+            compressed(encoding, bytes).expect("compressed"),
+            whole,
+            "{encoding:?}"
+        );
+        let mut encoder = Encoder::new(encoding, Vec::new()).expect("an encoder");
+        encoder.write_all(bytes).expect("written");
+        (whole, encoder.finish().expect("finished"))
+    }
+
+    /// Verifies: a method named by its type writes the stream its choice at
+    /// run time does, into a buffer sized once that it never outgrows. Technique:
+    /// every method, at a level each, over text and over noise. Oracle: the
+    /// [`Encoder`]'s stream, which the test above decodes; each library's
+    /// own bound.
+    #[test]
+    fn a_method_named_by_its_type_writes_the_stream_its_choice_at_run_time_does() {
+        let bytes = b"a body, as a request carries it, ".repeat(128);
+        let (plain, streamed) = both(Plain, Encoding::Plain(Plain), &bytes);
+        assert_eq!(
+            (plain.as_slice(), streamed.as_slice()),
+            (&bytes[..], &bytes[..])
+        );
+        let pairs = [
+            both(Gzip(1), Encoding::Gzip(Gzip(1)), &bytes),
+            both(Bzip2(9), Encoding::Bzip2(Bzip2(9)), &bytes),
+            both(Xz(6), Encoding::Xz(Xz(6)), &bytes),
+            both(Lzma(6), Encoding::Lzma(Lzma(6)), &bytes),
+            both(Zstd(3), Encoding::Zstd(Zstd(3)), &bytes),
+        ];
+        for (whole, streamed) in pairs {
+            assert_eq!(whole, streamed);
+            assert!(whole.len() < bytes.len() / 4, "{}", whole.len());
+        }
+        // Bytes no method makes smaller: each stream within its buffer as
+        // it was sized, never grown.
+        // SplitMix64's output, whose every byte is as good as random.
+        let mut state = 0_u64;
+        let noise: Vec<u8> = (0..1 << 20)
+            .map(|_| {
+                state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                let mut mixed = (state ^ (state >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                (mixed ^ (mixed >> 31)).to_le_bytes()[7]
+            })
+            .collect();
+        for (method, coded) in [
+            ("gzip", compressed(Gzip(6), &noise)),
+            ("bzip2", compressed(Bzip2(9), &noise)),
+            ("xz", compressed(Xz(6), &noise)),
+            ("lzma", compressed(Lzma(6), &noise)),
+            ("zstd", compressed(Zstd(3), &noise)),
+        ] {
+            let coded = coded.expect("coded");
+            assert!(coded.len() > noise.len(), "{method}: {}", coded.len());
+            assert_eq!(coded.capacity(), longest(noise.len()), "{method}");
+        }
+        let refused = compressed(Gzip(10), &bytes).expect_err("no level 10");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(compressed(Lzma(99), &bytes).is_err());
+    }
+
     #[test]
     fn an_encoder_of_a_level_its_method_has_not_is_refused_not_aborted() {
         for (encoding, kind) in [
-            (Encoding::Gzip(10), Some(std::io::ErrorKind::InvalidInput)),
-            (Encoding::Bzip2(0), Some(std::io::ErrorKind::InvalidInput)),
-            (Encoding::Bzip2(10), Some(std::io::ErrorKind::InvalidInput)),
-            (Encoding::Xz(10), None),
-            (Encoding::Lzma(99), None),
+            (
+                Encoding::Gzip(Gzip(10)),
+                Some(std::io::ErrorKind::InvalidInput),
+            ),
+            (
+                Encoding::Bzip2(Bzip2(0)),
+                Some(std::io::ErrorKind::InvalidInput),
+            ),
+            (
+                Encoding::Bzip2(Bzip2(10)),
+                Some(std::io::ErrorKind::InvalidInput),
+            ),
+            (Encoding::Xz(Xz(10)), None),
+            (Encoding::Lzma(Lzma(99)), None),
         ] {
             let refused = Encoder::new(encoding, Vec::new()).expect_err("refused");
             if let Some(kind) = kind {
@@ -256,11 +530,11 @@ mod tests {
             }
         }
         for encoding in [
-            Encoding::Gzip(0),
-            Encoding::Gzip(9),
-            Encoding::Bzip2(1),
-            Encoding::Xz(0),
-            Encoding::Xz(9),
+            Encoding::Gzip(Gzip(0)),
+            Encoding::Gzip(Gzip(9)),
+            Encoding::Bzip2(Bzip2(1)),
+            Encoding::Xz(Xz(0)),
+            Encoding::Xz(Xz(9)),
         ] {
             assert!(Encoder::new(encoding, Vec::new()).is_ok(), "{encoding:?}");
         }

@@ -11,7 +11,10 @@ roadmap M7.5 · **Amended by:** the owner's voice of 2026-12-22: journald seals 
 verifier this record names is gone; the shipper is the format's one reader
 (see the amendment at the end);
 [0324](0324-io-systemd-metrics-the-one-way-metrics-are-read.md), 2026-12-23
-(the metrics over the same client, certificate and receiver) · **Amended
+(the metrics over the same client, certificate and receiver); the
+coordinator's ruling of 2026-12-27 on the review of the block otlpcompress
+(§5: a 400 in no encoding of OTLP's is a fault of the path, its batch
+passed over) · **Amended
 2026-12-23**: journald removes nothing by age; `atomos-time retain-journal`
 does ([decision 0295](0295-the-journal-kept-by-the-clock-as-set.md))
 
@@ -98,9 +101,13 @@ the journal is the buffer.**
    says it refused are said); 400 answered in the request's own encoding,
    `application/x-protobuf`, as an OTLP/HTTP receiver answers, moves it
    too, as asking again cannot change "malformed", said at error -- a 400
-   in anything else, such as a gateway's JSON or the page a TLS front
-   answers a certificate it does not take with, judges no record and
-   keeps it; 413 halves the
+   in anything else, such as a store's word that it cannot decode the
+   request's content coding or the page a TLS front answers a certificate
+   it does not take with, judges no record but is a fault of the path,
+   said at error as one, and moves the cursor too, as OTLP/HTTP says of
+   every 400, rather than the same bytes being sent for ever *(amended
+   2026-12-27, the coordinator's ruling on the review of otlpcompress; it
+   kept the cursor before)*; 413 halves the
    batch down to one entry, and one entry still too large is passed over,
    said; every other answer or none -- 401, 403 and 404 too, which a
    receiver set up wrongly answers -- keeps the cursor and asks again after

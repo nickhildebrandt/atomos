@@ -115,18 +115,15 @@ pub fn unpacked(name: &str, bytes: &[u8]) -> Result<String, Unhanded> {
 #[cfg(test)]
 mod tests {
     use std::fmt::Write as _;
-    use std::io::Write as _;
 
-    use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_encoder::{Zstd, compressed};
 
     use super::{MOST, Unhanded, unpacked};
 
     /// `bytes` packed as the host packs a handed file: Zstandard at 19, its
     /// size not said beforehand -- or at `level`.
     fn packed_at(level: i32, bytes: &[u8]) -> Vec<u8> {
-        let mut encoder = Encoder::new(Encoding::Zstd(level), Vec::new()).expect("an encoder");
-        encoder.write_all(bytes).expect("packed");
-        encoder.finish().expect("ended")
+        compressed(Zstd(level), bytes).expect("packed")
     }
 
     fn packed(bytes: &[u8]) -> Vec<u8> {

@@ -15,12 +15,19 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# An answer's coded body decoded within its bound by atomos's one bounded
+# decoder, which the request's coding names (atomos-http's `coding`).
+atomos-archive-decoder = { workspace = true }
+# A request's body coded by the encoder's method its caller names, the one
+# encoder's (atomos-http's `coding`).
+atomos-archive-encoder = { workspace = true }
 # TLS as atomos's clients speak it, with the machine's own trust store -- no
 # list of roots compiled in (Q-237): the one TLS client atomos has
 # (decision 0074).
 atomos-cryptography = { workspace = true }
 # A proxy's answer read, and the request line it is asked with read and
-# written, by the one reader and writer of HTTP/1.1's heads (decision 0336).
+# written, by the one reader and writer of HTTP/1.1's heads (decision 0336);
+# a body's content coding by its one table.
 atomos-http = { workspace = true }
 # A proxy's credentials are held as a secret: wiped when they go and never
 # printed (decision 0156).

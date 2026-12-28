@@ -1,0 +1,2 @@
+zstd;q=0.5, gzip;Q=1, *;q=0
+identity;q=0

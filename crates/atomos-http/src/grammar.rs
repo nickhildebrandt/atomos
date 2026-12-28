@@ -125,7 +125,7 @@ fn line_feed(bytes: &[u8]) -> Option<usize> {
 }
 
 /// `bytes` without the optional white space around it.
-fn trimmed(bytes: &[u8]) -> &[u8] {
+pub(crate) fn trimmed(bytes: &[u8]) -> &[u8] {
     let start = bytes
         .iter()
         .position(|&byte| !white(byte))
@@ -135,6 +135,20 @@ fn trimmed(bytes: &[u8]) -> &[u8] {
         .rposition(|&byte| !white(byte))
         .map_or(start, |last| last + 1);
     &bytes[start..end]
+}
+
+/// The elements of a list's field lines, `values` (RFC 9110 section
+/// 5.6.1): each value cut at its commas, the optional white space around
+/// each element left out, the empty ones a recipient passes over passed
+/// over.
+pub(crate) fn elements<'value>(
+    values: impl IntoIterator<Item = &'value [u8]>,
+) -> impl Iterator<Item = &'value [u8]> {
+    values
+        .into_iter()
+        .flat_map(|value| value.split(|&byte| byte == b','))
+        .map(trimmed)
+        .filter(|element| !element.is_empty())
 }
 
 /// How far a head that has not ended was read: what a reading of more of

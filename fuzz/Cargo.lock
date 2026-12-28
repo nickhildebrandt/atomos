@@ -855,6 +855,7 @@ name = "atomos-exchange-rates"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-http",
  "atomos-https",
  "atomos-journal",
  "atomos-namespace",
@@ -938,6 +939,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-error",
  "atomos-forecasts-interface",
+ "atomos-http",
  "atomos-https",
  "atomos-journal",
  "atomos-namespace",
@@ -1271,6 +1273,8 @@ dependencies = [
 name = "atomos-http"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "thiserror",
 ]
 
@@ -1278,6 +1282,8 @@ dependencies = [
 name = "atomos-https"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-cryptography",
  "atomos-http",
  "atomos-secret",
@@ -1698,8 +1704,10 @@ name = "atomos-node"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
  "atomos-https",
  "atomos-init",
  "atomos-journal",
@@ -2275,6 +2283,7 @@ dependencies = [
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
+ "atomos-http",
  "atomos-https",
  "atomos-intake",
  "atomos-output",

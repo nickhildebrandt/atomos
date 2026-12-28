@@ -61,6 +61,19 @@
 //! takes and the time the body is given ([`Bound`]), and a body past either
 //! is refused as an [`Unread`] that says which.
 //!
+//! A body's content coding (RFC 9110 section 8.4) is read and written by
+//! atomos-http's one table ([`atomos_http::coding`]) and coded by atomos's one encoder
+//! and decoder, never by a caller's own -- each codec named by its type,
+//! so that a program links the library of each coding it codes or decodes
+//! and no other: a request sends its body coded by a codec
+//! ([`Request::send_coded`]) -- a caller that bounds what it sends bounds
+//! the body before it is coded -- and asks for the codings it takes
+//! ([`Request::accepting`]), its
+//! answer then decoded as it is read, what it decodes to held to the same
+//! bound and the decoder to RFC 9659's window -- and one coded otherwise
+//! refused ([`Unread::Coding`]). An answer whose request accepted none is
+//! read as it came ([`Answer::undecoded`] for one kept coded).
+//!
 //! A server that answers 429 or 503 may ask, in its `Retry-After`, to be
 //! left alone for a while; [`retry_after`] reads it for the clients that
 //! honour one -- the threat feeds' fetcher and the build's fetch scheduler.
@@ -112,7 +125,7 @@ use closure::Closure;
 use link::agent_over;
 use tcp::{TcpConnector, Through, deadline};
 
-pub use body::{Answer, Bound, Incoming, Reading, Unread};
+pub use body::{Answer, Body, Bound, Incoming, Reading, Unread};
 pub use client::{Address, Bodied, Bodiless, Client, Request};
 pub use closure::Incomplete;
 pub use failure::{Failure, Step};

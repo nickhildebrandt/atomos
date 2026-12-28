@@ -191,6 +191,7 @@ dependencies = [
 name = "atomos-archive-encoder"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-encoder",
  "bzip2",
  "flate2",
  "liblzma",
@@ -1557,6 +1558,7 @@ name = "atomos-exchange-rates"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-http",
  "atomos-https",
  "atomos-journal",
  "atomos-namespace",
@@ -1931,6 +1933,8 @@ dependencies = [
 name = "atomos-http"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-error",
  "atomos-testkit",
  "httparse",
@@ -1942,6 +1946,8 @@ dependencies = [
 name = "atomos-https"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-cryptography",
  "atomos-device-simulator",
  "atomos-error",
@@ -2669,8 +2675,10 @@ name = "atomos-node"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
  "atomos-https",
  "atomos-init",
  "atomos-journal",
@@ -3521,6 +3529,7 @@ dependencies = [
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
+ "atomos-http",
  "atomos-https",
  "atomos-intake",
  "atomos-output",
@@ -4200,6 +4209,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-attestation",
  "atomos-bus",
  "atomos-config",

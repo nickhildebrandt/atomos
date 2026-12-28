@@ -29,8 +29,8 @@ atomos-archive = { workspace = true }
 # The compressions the engine writes, encoded by Debian's libraries
 # (decision 0039) through an encoder of the crate's own: the engine depends
 # on no compression's crate, so that it names no decoder (decision 0114 as
-# amended 2026-12-20).
-atomos-archive-encoder = { workspace = true }
+# amended 2026-12-20). bzip2 among them, the encoder's feature.
+atomos-archive-encoder = { features = ["bzip2"], workspace = true }
 # The launcher the archive reader is started by, a helper confined before
 # it reads a byte (decision 0139).
 atomos-confinement = { workspace = true }

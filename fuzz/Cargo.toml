@@ -472,7 +472,9 @@ atomos-https = { path = "../crates/atomos-https" }
 # messages its state machines read (decision 0395): a request as a server
 # reads it (`read_http_request`), a response as a client reads it
 # (`read_http_response`), a chunked content (`read_http_chunks`) and its
-# trailers (`read_http_trailers`).
+# trailers (`read_http_trailers`); and a body's content codings, its
+# `Content-Encoding` and a request's `Accept-Encoding`, as the one table of
+# them reads them (`read_http_codings`).
 atomos-http = { path = "../crates/atomos-http" }
 # A PO file, as the atomos Desktop's translations are read
 # (`read_po_catalogue`).
@@ -1051,6 +1053,10 @@ path = "targets/read_http_chunks.rs"
 [[bin]]
 name = "read_http_trailers"
 path = "targets/read_http_trailers.rs"
+
+[[bin]]
+name = "read_http_codings"
+path = "targets/read_http_codings.rs"
 
 [[bin]]
 name = "read_tcp_segment"

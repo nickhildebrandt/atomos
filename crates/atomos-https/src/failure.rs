@@ -62,6 +62,11 @@ pub enum Failure {
     /// program follows ([`crate::policy::Policy::redirects`]).
     #[error("a redirect could not be followed")]
     Redirected,
+    /// The body could not be coded as the request was to send it
+    /// ([`crate::Request::send_coded`]): the encoder's error; nothing was
+    /// sent.
+    #[error("the body could not be coded")]
+    Uncoded(#[source] io::Error),
     /// Any other failure, by its kind alone.
     #[error("{0}")]
     Other(&'static str),

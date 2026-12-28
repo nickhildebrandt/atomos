@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use atomos_cryptography::tls;
+use atomos_http::coding::{self, Accepted, Coding};
 use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::NextTimeout;
 
@@ -231,6 +232,7 @@ impl Client {
             headers: Vec::new(),
             steps: None,
             whole: None,
+            accepted: None,
         }
     }
 
@@ -348,6 +350,13 @@ impl<R: Resolver> Resolver for Confined<R> {
 #[derive(Debug, thiserror::Error)]
 #[error("{0} is no host its program reaches")]
 pub(crate) struct Outside(pub(crate) String);
+
+/// The body the encoder wrote, or [`Failure::Uncoded`] with the encoder's
+/// error where it could not code it -- which an encoder writing into memory
+/// meets only where its library fails, and which no request then sends.
+fn coded(written: Result<Vec<u8>, io::Error>) -> Result<Vec<u8>, Failure> {
+    written.map_err(Failure::Uncoded)
+}
 
 /// The host `address` names, in lower case and without an IPv6 literal's
 /// brackets: none where it is no address with a host.
@@ -491,6 +500,7 @@ pub struct Request<'a, M> {
     headers: Vec<(String, String)>,
     steps: Option<Steps>,
     whole: Option<Duration>,
+    accepted: Option<Accepted>,
 }
 
 impl<M: fmt::Debug> fmt::Debug for Request<'_, M> {
@@ -502,6 +512,7 @@ impl<M: fmt::Debug> fmt::Debug for Request<'_, M> {
             .field("method", &self.method)
             .field("steps", &self.steps)
             .field("whole", &self.whole)
+            .field("accepted", &self.accepted)
             .finish_non_exhaustive()
     }
 }
@@ -513,6 +524,24 @@ impl<M> Request<'_, M> {
     #[must_use]
     pub fn header(mut self, name: &str, value: &str) -> Self {
         self.headers.push((name.to_owned(), value.to_owned()));
+        self
+    }
+
+    /// This request taking its answer coded in any of the codings
+    /// `accepted` names, as it says in its `Accept-Encoding` (RFC 9110
+    /// section 12.5.3, [`Accepted::field`]): the answer's body is decoded as
+    /// it is read, by its `Content-Encoding` and the decoder `accepted`
+    /// holds for it, within the request's [`Bound`] -- what it arrives as
+    /// and what it decodes to alike -- and an answer in another coding, or
+    /// coded twice over, is refused ([`crate::Unread::Coding`]);
+    /// [`Accepted::identity`] refuses every coded answer. A request that
+    /// accepts none takes its answer's body as it came, whatever its
+    /// `Content-Encoding` says.
+    #[must_use]
+    pub fn accepting(mut self, accepted: Accepted) -> Self {
+        self.headers
+            .push((coding::ACCEPT_ENCODING.to_owned(), accepted.field()));
+        self.accepted = Some(accepted);
         self
     }
 
@@ -612,7 +641,7 @@ impl Request<'_, Bodiless> {
             Bodiless::Delete => self.made(agent.delete(&self.address), bound).call(),
         }
         .map_err(|error| self.failed(error))?;
-        Ok(Answer::new(response, bound))
+        Ok(Answer::new(response, bound, self.accepted))
     }
 }
 
@@ -629,7 +658,30 @@ impl Request<'_, Bodied> {
             .made(self.bodied(), bound)
             .send(body)
             .map_err(|error| self.failed(error))?;
-        Ok(Answer::new(response, bound))
+        Ok(Answer::new(response, bound, self.accepted))
+    }
+
+    /// The request made with `body` coded by `method` -- an encoder's
+    /// method HTTP carries, at the level the caller chose, by atomos's one
+    /// encoder ([`atomos_http::coding::encoded`]) -- its `Content-Encoding`
+    /// saying so. Its answer's body is read within `bound`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Request::call`]; and [`Failure::Uncoded`] where the encoder
+    /// could not code it.
+    pub fn send_coded<M>(mut self, body: &[u8], method: M, bound: Bound) -> Result<Answer, Failure>
+    where
+        M: atomos_archive_encoder::Method,
+        Coding: From<M>,
+    {
+        self.reached()?;
+        let sent = coded(coding::encoded(method, body))?;
+        self.headers.push((
+            coding::CONTENT_ENCODING.to_owned(),
+            Coding::from(method).word().to_owned(),
+        ));
+        self.send(&sent, bound)
     }
 
     /// The request made with the body `body` reads, sent as it is read --
@@ -645,7 +697,7 @@ impl Request<'_, Bodied> {
             .made(self.bodied(), bound)
             .send(ureq::SendBody::from_reader(body))
             .map_err(|error| self.failed(error))?;
-        Ok(Answer::new(response, bound))
+        Ok(Answer::new(response, bound, self.accepted))
     }
 
     /// The library's request of its method, to its address.
@@ -764,7 +816,7 @@ mod tests {
     use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
     use ureq::unversioned::transport::NextTimeout;
 
-    use super::{Client, Lookup, Remembering, configuration, host_of, keeping};
+    use super::{Client, Lookup, Remembering, coded, configuration, host_of, keeping};
     use crate::policy::{self, Family, Idle, Scheme, Steps};
     use crate::{Bound, Failure, Step};
 
@@ -866,6 +918,26 @@ mod tests {
         let any = Client::new(plain(policy::REGISTRY));
         assert_eq!(any.get(&url).call(bound()).expect("answered").status(), 200);
         server.join().expect("the server");
+    }
+
+    /// A body the encoder wrote is sent as it wrote it; one it could not
+    /// code -- its library failing, which no test can make it do -- is
+    /// refused before anything is sent, the encoder's error its cause.
+    /// Technique: fault-injection of the encoder's result.
+    #[test]
+    fn a_body_the_encoder_could_not_code_is_sent_by_no_request() {
+        assert_eq!(coded(Ok(vec![1, 2])).ok(), Some(vec![1, 2]));
+        let refused = coded(Err(std::io::Error::other("the library failed")));
+        assert!(matches!(refused, Err(Failure::Uncoded(_))));
+        assert_eq!(
+            refused
+                .as_ref()
+                .err()
+                .and_then(std::error::Error::source)
+                .map(ToString::to_string)
+                .as_deref(),
+            Some("the library failed")
+        );
     }
 
     /// A host is compared as DNS compares it, without regard to case, and
