@@ -1505,7 +1505,9 @@ dependencies = [
 name = "atomos-intake"
 version = "0.1.0"
 dependencies = [
+ "atomos-json",
  "jiff",
+ "serde",
  "thiserror",
 ]
 
@@ -3003,6 +3005,7 @@ dependencies = [
  "atomos-error",
  "atomos-http",
  "atomos-image",
+ "atomos-intake",
  "atomos-namespace",
  "atomos-netlink",
  "atomos-output",

@@ -84,7 +84,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; what kind a JSON parser's fault is, its feature of 2026-12-26, said by `atomos-json`'s own error since the amendment of 2026-12-27 (block jsonadopt) | nothing |
 | `atomos-example-operation` | how each example project that builds only with an administrator is operated to its first build, one data and the one loop, which the bench operates its copies by | `thiserror` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | `atomos-compositor-interface`, `atomos-output`, `atomos-statistics`; `thiserror` |
-| `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release | `jiff`, `thiserror` |
+| `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror`, `tracing`, `tracing-subscriber` |
 | `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table | `atomos-namespace` |
@@ -1000,3 +1000,16 @@ pool; the flakes job had stayed out of it. So:
   plan's need of 10 GiB, where it had taken affected's 16 unmeasured. Its
   size is under the sweep and the limit of the `target` root, as every
   build directory below it is, so that it never fills a machine.
+
+## Amendment of 2026-12-28: the listing of Chromium's releases read in the intake (M4.257, block browserlevel)
+
+The software-advisory step says how far an image's browser is behind
+(decision 0162 as amended 2026-12-28), by Google's listing of Chromium's
+releases. Its one reader is `atomos_intake::chromiumdash`, beside the
+intake rule the watch of every upstream judges a release by, so the
+driver's closure grows by what the reader needs: `atomos-json`, already a
+row of this table, and `serde` for the listing's entries read by their
+fields. Both are crates the driver linked already; nothing of the product
+comes with them. `atomos-testkit` names the reader for the address its
+publisher answers the listing at, a test's dependency the driver does not
+link.
