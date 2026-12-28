@@ -8,7 +8,8 @@
 //! rehearsed writing nothing, an act refused making nothing, a project with
 //! a plane refused, the administrator list's acts judged by the register
 //! -- its rule and its velocity brake -- before the project's file is
-//! written, a second person refused (D-20261225-0852), the recovery key
+//! written, a second person's grant judged by the register's rule and
+//! logged (D-20261227-1526-31, D-20261228-0305-4), the recovery key
 //! named by the register at its founding and at every replacement, an act
 //! kept pending finished or discarded by the next command, and the register
 //! following a renewed key in one act -- a renewal it missed finished by the
@@ -359,13 +360,14 @@ fn an_act_refused_makes_nothing_for_it_and_founds_nothing() {
         &[PHRASE],
     );
     assert!(
-        !ok && said.contains("is founded by the project's owner"),
+        !ok && said.contains("is founded by one of the project's owners"),
         "{said}"
     );
     assert!(!at.join("atomos.project.register").exists());
     assert_eq!(files(&at), before);
 }
 
+/// Verifies: REQ-IDENTITY-329. Technique: scenario. Oracle: specification.
 #[test]
 fn the_administrator_lists_acts_are_judged_by_the_register_before_the_file_is_written() {
     let at = administered_project("listing", "");
@@ -383,7 +385,7 @@ fn the_administrator_lists_acts_are_judged_by_the_register_before_the_file_is_wr
     common::asks(&at, &carl, "carl", PHRASE);
     let fingerprint = opened(&carl).public().expect("public").fingerprint();
 
-    // Ben's first act founds the register: he is its one administrator,
+    // Ben's first act founds the register: he is its first administrator,
     // and it names the recovery key the project's file names, signed by
     // him.
     let file = identity(&at, "laptop");
@@ -427,14 +429,19 @@ fn the_administrator_lists_acts_are_judged_by_the_register_before_the_file_is_wr
     assert!(!ok && said.contains("refuses the removal"), "{said}");
     assert_eq!(files(&at), before);
 
-    // Without a plane the register has one administrator: a second person
-    // is refused, by Ben and by the recovery key alike (D-20261225-0852),
-    // before anything is written.
+    // Without a plane, several administrators are as possible as with one
+    // (D-20261227-1526-31): Ben's grant of a second person is an act of the
+    // register, judged by its rule before anything is written. That rule
+    // still asks the recovery key for the step from one person to two
+    // (Q-480's, which D-20261227-1912 ends): one owner's signature alone
+    // waits for onepermregister's rule (roadmap M18.57's rest).
     let (ok, said) = common::run_as(&at, &ben, &add, &[PHRASE]);
-    assert!(
-        !ok && said.contains("refuses the grant") && said.contains("D-20261225-0852"),
-        "{said}"
-    );
+    assert!(!ok && said.contains("refuses the grant"), "{said}");
+    assert_eq!(files(&at), before);
+    assert_eq!(register(&at).entries.len(), entries);
+    // By the recovery key, the grant is logged: Carl is in force, the
+    // register's second person, admitted by one who may sign it
+    // (D-20261228-0305-4).
     let recovered = [
         "admin",
         "add",
@@ -447,15 +454,13 @@ fn the_administrator_lists_acts_are_judged_by_the_register_before_the_file_is_wr
         &fingerprint,
     ];
     let (ok, said) = common::run_as(&at, &ben, &recovered, &[PHRASE]);
-    assert!(
-        !ok && said.contains("refuses the grant") && said.contains("by the recovery key too"),
-        "{said}"
-    );
-    assert_eq!(files(&at), before);
+    assert!(ok && said.contains("logs the grant"), "{said}");
     let read = register(&at);
-    assert_eq!(read.entries.len(), entries);
-    assert_eq!(read.register.persons(), 1);
+    assert_eq!(read.entries.len(), entries + 1);
+    assert_eq!(read.register.persons(), 2);
     assert!(read.register.administrator(&ben_public).is_some());
+    let carl_public = opened(&carl).public().expect("public");
+    assert!(read.register.administrator(&carl_public).is_some());
 
     // Nothing refused was kept pending.
     assert!(!at.join("atomos.project.register/pending").exists());

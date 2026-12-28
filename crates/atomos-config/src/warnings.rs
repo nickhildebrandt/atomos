@@ -308,11 +308,30 @@ entries! {
     /// D-20261223-0828; Q-622 lets such a machine carry it, acknowledged).
     PLANE_ON_THE_PERIMETER = "plane-on-the-perimeter", Security, Held(High), Configuration, None,
         "The Management Plane runs on the perimeter, where another machine could carry it";
-    /// One owner of a large project -- 250 people or machines or more --
-    /// judged by proportion (decision 0097 as amended 2026-12-23): no second pair of
-    /// eyes for an approval of the velocity brake.
+    /// Fewer than two persons hold `full` in a large project -- 250 people
+    /// or machines or more (D-20261227-1912, its record drafted): nobody else
+    /// notices what the one owner does, and nobody else can act when that
+    /// owner is away or their key is lost.
     SOLE_OWNER_AT_ORGANISATION_SCALE = "sole-owner-at-organisation-scale", Security, Held(High), Configuration, None,
-        "One owner administers a large project, and no four eyes approve its brake's releases";
+        "Fewer than two owners administer a large project";
+    /// More than four persons hold `full` (D-20261225-0852; CIS Microsoft
+    /// 365 Foundations 1.1.3, Microsoft): each owner's key reads every
+    /// secret of the project alone (D-20261225-0846), so every one beyond
+    /// what continuity needs is one more key whose theft is the whole
+    /// administration.
+    TOO_MANY_OWNERS = "too-many-owners", Security, Held(Medium), Configuration, None,
+        "More than four owners administer the project";
+    /// Every administrator in force of a team of three or more holds `full`
+    /// (D-20261225-0852: "single rights are recommended"): a hint, never
+    /// acknowledged, that those whose work is narrower would do it with a
+    /// single right.
+    EVERY_ADMINISTRATOR_AN_OWNER = "every-administrator-an-owner", Security, Information, Configuration, None,
+        "Every administrator of the project holds `full`";
+    /// An entry of the administrator list that no administrator admitted
+    /// (D-20261228-0305-4): not in force, its key signing nothing, said so
+    /// until an administrator who holds `full` admits it.
+    ADMINISTRATOR_NOT_ADMITTED = "administrator-not-admitted", Security, Operational, Configuration, None,
+        "An administrator's entry is not admitted and is not in force";
     /// An administrator's key expires within a month (Q-389).
     ADMINISTRATOR_KEY_EXPIRING = "administrator-key-expiring", Security, Operational, Configuration, None,
         "An administrator's key expires within a month";
@@ -329,7 +348,7 @@ entries! {
     /// the use's own record -- with one administrator, said and blocking
     /// nothing.
     RECOVERY_KEY_USED = "recovery-key-used", Security, Operational, Configuration, None,
-        "The recovery key was used, and no other administrator has confirmed it";
+        "The recovery key was used, and no owner has confirmed it";
     /// A machine's SSH host certificate ends within
     /// `atomos_vault::ssh::RENEWED_DAYS`, or has ended -- or a build no
     /// owner's key opens the vault for ships none (Q-485, decision 0268):

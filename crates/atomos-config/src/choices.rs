@@ -902,9 +902,10 @@ fn written<T: Clone>(
 /// Whether `project` admits an administrator who signs and pushes a
 /// version: one admitted, who holds `full`.
 fn pushes(project: &Project) -> bool {
-    project.administrators.iter().any(|administrator| {
-        administrator.admitted.is_some() && crate::schema::administrators::holds_full(administrator)
-    })
+    project
+        .administrators
+        .iter()
+        .any(crate::schema::administrators::is_owner)
 }
 
 /// The spaces before an entry's keys: those before its `name`, whose value
@@ -957,7 +958,7 @@ fn plane(
     missing: &mut Vec<Missing>,
 ) -> Result<Option<String>, Error> {
     use crate::project::placement::{self, Placement};
-    use crate::project::plane::{self, Kind, Trigger};
+    use crate::project::plane::{self, Kind};
     if let Some(written) = &project.plane {
         return Ok(Some(written.value.clone()));
     }
@@ -965,17 +966,6 @@ fn plane(
         return Ok(None);
     };
     let why: Vec<String> = triggers.iter().map(ToString::to_string).collect();
-    // A team that is managed by its administrators alone may share one
-    // identity instead (Q-515, R-17).
-    let shared = matches!(&triggers[..], [Trigger::Administrators { .. }]);
-    let instead = if shared {
-        "; or, where the team is very small or builds one image or a handful, its \
-         administrators share one identity -- one key, handed over and revoked as the manual's \
-         chapter on the shared project key says -- and it is an image project, with no plane \
-         (Q-515)"
-    } else {
-        ""
-    };
     let Some(machine) = placement::best(project, read, Placement::Plane, None) else {
         return Err(refused(
             path,
@@ -986,11 +976,8 @@ fn plane(
                 "a single machine, `instances: one`, that runs the plane",
             ),
             why.join("; "),
-            &format!(
-                "a managed project has one atomos Management Plane, which runs on one machine \
-                 (Q-511, Q-621): add a single machine for it, and write it as `plane`\
-                 {instead}"
-            ),
+            "a managed project has one atomos Management Plane, which runs on one machine (Q-511, \
+             Q-621): add a single machine for it, and write it as `plane`",
         ));
     };
     let because = placement::recommended_because(project, read, Placement::Plane, &machine);
@@ -1004,7 +991,7 @@ fn plane(
         why: format!(
             "the project is managed -- {} -- and a managed project has one atomos Management \
              Plane, indivisible, on the one machine it writes (Q-511, Q-621); {machine} suits \
-             it best: {because}{instead}",
+             it best: {because}",
             why.join("; ")
         ),
         command: format!("atomos project set plane={machine}"),

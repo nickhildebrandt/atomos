@@ -20,9 +20,9 @@
 //! Where the project keeps an admission register, the register names its
 //! recovery key by an act of its own at every making and replacement --
 //! judged before the files are written, logged once the key is said
-//! ([`crate::register::recovering`]) -- and refuses the admission by the
-//! recovery key, as the register of a project without a plane has exactly
-//! one administrator (D-20261225-0852).
+//! ([`crate::register::recovering`]) -- and logs the admission by the
+//! recovery key as a grant the key signs ([`crate::register::Change`]),
+//! judged by the register's rule before the files are written.
 //!
 //! The block is changed by the configuration editor, as the
 //! administrators' list is ([`super`]): what is written around it stays as
@@ -633,10 +633,15 @@ pub(crate) fn admitted(
         key: recovery_key,
         corrected,
     } = typed(file, asking, (&recovery.scope.value, &theirs.key))?;
-    // Judged before anything is written: the register of a project without
-    // a plane refuses a grant to another person, by the recovery key too, as
-    // it has exactly one administrator (D-20261225-0852).
-    crate::register::admissible(project, &entry.key)?;
+    // The register's grant, signed by the recovery key, judged and kept
+    // pending before anything is written: one its rule refuses admits
+    // nobody.
+    let logging = crate::register::listing(
+        project,
+        recovery_key.key(),
+        &crate::register::Change::Grant(&entry.key, &appointment.rights, entry.expires),
+        output,
+    )?;
     let admission = entry.admitted_by(recovery_key.key(), &appointment)?;
     let used = RecoveryUse {
         on: Day::today(),
@@ -670,7 +675,9 @@ pub(crate) fn admitted(
         opened.admit(&entry.key)?;
     }
     opened.anchored(&vault::anchor_for(project, &changed)?)?;
+    crate::register::pended(logging.as_ref())?;
     together(project, (&original, changed), (&path, &opened), ADMITTING)?;
+    crate::register::listed(project, logging, output)?;
 
     let mut summary = Summary::new("Administrator admitted by the recovery key");
     if let Some(corrected) = &corrected {
@@ -691,13 +698,19 @@ pub(crate) fn admitted(
             format!("{}, not theirs: the owners' alone", path.display())
         },
     ]);
+    recorded_use(&mut summary, &used.on, &display, name);
+    output.summary(&summary);
+    Ok(())
+}
+
+/// The part of [`admitted`]'s summary that says where the use of the
+/// recovery key on `on` is recorded, in the project `display`, and how
+/// another administrator confirms that `name` was admitted.
+fn recorded_use(summary: &mut Summary, on: &impl std::fmt::Display, display: &str, name: &str) {
     summary.section("Recorded");
     summary.row([
         "Use".to_owned(),
-        format!(
-            "on {}, under recovery.used in {display}, signed by the recovery key",
-            used.on
-        ),
+        format!("on {on}, under recovery.used in {display}, signed by the recovery key"),
     ]);
     summary.row([
         "Said".to_owned(),
@@ -706,8 +719,6 @@ pub(crate) fn admitted(
              admin confirm {name} --because <why>`"
         ),
     ]);
-    output.summary(&summary);
-    Ok(())
 }
 
 /// The recovery key made under the scope `scope`, whose project's file

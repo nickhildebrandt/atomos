@@ -11,6 +11,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{Administrator, Appointment, Day, PrivateKey};
 
 /// The mail of the administrator [`admitting`] admits.
@@ -87,7 +88,7 @@ fn indented(text: &str, by: usize) -> String {
 
 /// The lines that admit two administrators: `tester`, who admitted
 /// themselves as the project's owner, and `second`, whom `tester` admitted
-/// as an owner too -- two identities, each its own key (Q-515). Made anew
+/// as an owner too -- two persons, each with a key of their own. Made anew
 /// for each call.
 pub(crate) fn admitting_two() -> String {
     let first = PrivateKey::generate().expect("a key of the test's own");
@@ -154,4 +155,61 @@ pub(crate) fn admitted_in_its_tests(project: &std::path::Path) -> bool {
         .lines()
         .filter(|line| !line.starts_with('#'))
         .any(|line| line.split('\t').next() == Some(fixture))
+}
+
+/// The project's administrators, `names`, each with a key of their own,
+/// holding `full` and admitted by the first.
+pub(crate) fn administrators(names: &[&str]) -> String {
+    appointed(
+        &names
+            .iter()
+            .map(|name| (*name, Right::Full))
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// The project's administrators, `appointed`, each with a key of their own,
+/// holding the right named project-wide and admitted by the first.
+pub(crate) fn appointed(appointed: &[(&str, Right)]) -> String {
+    let names: Vec<&str> = appointed.iter().map(|(name, _)| *name).collect();
+    let keys: Vec<PrivateKey> = names
+        .iter()
+        .map(|_| PrivateKey::generate().expect("a key"))
+        .collect();
+    let mut listed = String::from("administrators:\n");
+    for ((name, right), key) in appointed.iter().zip(&keys) {
+        let record = Administrator {
+            name: (*name).to_owned(),
+            key: key.public().expect("public"),
+            created: "2026-12-12".parse().expect("a day"),
+            expires: "2027-12-12".parse().expect("a day"),
+        };
+        let appointment = Appointment {
+            mail: format!("{name}@example.org"),
+            external: false,
+            rights: Grants::new(vec![Grant {
+                right: *right,
+                scope: Scope::Project,
+            }])
+            .expect("grants"),
+        };
+        let signature = record
+            .admitted_by(&keys[0], &appointment)
+            .expect("signed")
+            .to_string();
+        write!(
+            listed,
+            "  - name: {name}\n    mail: {name}@example.org\n    key: {}\n    created: \
+             2026-12-12\n    expires: 2027-12-12\n    rights:\n      - right: {right}\n    \
+             admitted:\n      by: {}\n      signature: |\n",
+            record.key, names[0]
+        )
+        .expect("a string takes every write");
+        for line in signature.lines() {
+            listed += "        ";
+            listed += line;
+            listed += "\n";
+        }
+    }
+    listed
 }

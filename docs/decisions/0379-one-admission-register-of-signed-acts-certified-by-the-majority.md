@@ -61,7 +61,10 @@ Four words of the owner came after the study and change it:
   everywhere" (D-20261225-0437, typed).
 - Several administrators exist only with the control plane and Identity;
   "without the control plane a project has exactly one administrator, who
-  may do everything" (D-20261225-0852).
+  may do everything" (D-20261225-0852). *Changed 2026-12-28* (adminidentity):
+  administrators follow groups, from Identity or without it from the
+  project's file, several either way (D-20261227-1526-31), and a new one
+  is in force once an existing one has signed (D-20261228-0305-4).
 
 The study's acts that took effect before any log held them (its "pending"
 acts, carried from device to device while the plane was unreachable) are
@@ -109,6 +112,16 @@ list's grants (Q-491); Identity shows it.
 > project without a plane has exactly one administrator (D-20261225-0852):
 > its register takes no grant of another person, the recovery key's path
 > included; the one administrator's second key is the same person's.
+> *Changed 2026-12-28* (adminidentity; D-20261227-1526-31,
+> D-20261228-0305-4): a project without a plane has as many administrators
+> as its owners admit; `atomos admin add`, by an owner or by the recovery
+> key, logs the grant of another person in its register, judged by the
+> register's rule of who signs -- which onepermregister makes one holder of
+> `full` (D-20261227-1912). Several owners writing the register from their
+> own computers keep one log only while they write it one after the other:
+> two appends made at once fork its hash chain, which the next read
+> refuses rather than merges, until the project's store keeps one register
+> for all of them (roadmap M9.38).
 
 **2. One identity id per subject**: SHA-256 over the project, the kind and
 the subject's public identity (an atomos device: its EK's public area; a
@@ -287,7 +300,9 @@ learns of a revocation at the latest when the certificate ends.
 store, and the command line of the administrator's own computer writes it
 and reads it before every push and every `ssh`; "majority" does not apply,
 and a project without the plane has exactly one administrator
-(D-20261225-0852), who acts alone. The devices' `sshd` table is compiled
+(D-20261225-0852), who acts alone -- *changed 2026-12-28* (adminidentity):
+as many as its owners admit, each acting alone on their own permission
+(D-20261227-1526-31, D-20261227-1912). The devices' `sshd` table is compiled
 from the image's administrator list; a change of that list reaches the
 devices with the next image, [0078](0078-the-tpm-anchored-minimum-version.md)'s
 minimum version holding older images.

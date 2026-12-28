@@ -600,12 +600,45 @@ fn administrators_line(text: &str) -> u64 {
     u64::try_from(index + 1).expect("a line")
 }
 
+/// Whether the administrator `name` of `read`, the reference's project,
+/// holds `right` on its machine `machine` (decision 0096), as the
+/// configuration answers it: the rights their entry appoints them to
+/// (`Project::appointment`), on that machine and at its site
+/// (`Grants::on`, `Held::holds`).
+fn reference_holds(
+    read: &Project,
+    name: &str,
+    right: atomos_vault::administrator::rights::Right,
+    machine: &str,
+) -> bool {
+    let entry = read
+        .administrators
+        .iter()
+        .find(|entry| entry.name.value == name)
+        .expect("listed");
+    let at = read
+        .machines
+        .iter()
+        .find(|entry| entry.name.value == machine)
+        .expect("a machine of the reference");
+    let appointment = read.appointment(project::FILE, entry).expect("appointed");
+    let site = read.site_of(project::FILE, at).expect("its site");
+    let known_as = at.known_as();
+    appointment
+        .rights
+        .on(atomos_vault::administrator::rights::Place {
+            machine: &known_as,
+            site: site.map(|site| site.name.value.as_str()),
+        })
+        .holds(right)
+}
+
 #[test]
-fn a_cosigner_is_competent_where_the_reference_grants_the_right_used_or_full() {
-    // The velocity brake's question of rights (decisions 0096, 0097), asked
-    // of the reference's administrators: ada and bert hold `full`, carl
-    // `rollout` on the gateway, dora `diagnostics` everywhere and `lock` at
-    // berlin -- where the gateway and the desk are, and the branch is not.
+fn the_reference_s_rights_are_held_where_it_grants_them_or_full() {
+    // Decision 0096, asked of the reference's administrators: ada and bert
+    // hold `full`, carl `rollout` on the gateway, dora `diagnostics`
+    // everywhere and `lock` at berlin -- where the gateway and the desk
+    // are, and the branch is not.
     use atomos_vault::administrator::rights::Right;
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(REFERENCE)
@@ -620,39 +653,34 @@ fn a_cosigner_is_competent_where_the_reference_grants_the_right_used_or_full() {
     )
     .expect("the reference reads")
     .project;
-    let cosigns =
-        |read: &Project, name, used, machine| read.cosigns(project::FILE, name, used, machine);
     for owner in ["ada", "bert"] {
         for right in Right::ALL {
-            assert!(cosigns(&read, owner, right, "branch"), "{owner} {right}");
+            assert!(
+                reference_holds(&read, owner, right, "branch"),
+                "{owner} {right}"
+            );
         }
     }
-    assert!(cosigns(&read, "carl", Right::Rollout, "gateway"));
-    assert!(!cosigns(&read, "carl", Right::Rollout, "branch"));
-    assert!(!cosigns(&read, "carl", Right::Full, "gateway"));
-    assert!(!cosigns(&read, "carl", Right::Lock, "gateway"));
-    assert!(cosigns(&read, "dora", Right::Diagnostics, "branch"));
-    assert!(cosigns(&read, "dora", Right::Lock, "desk"));
-    assert!(!cosigns(&read, "dora", Right::Lock, "branch"));
-    assert!(!cosigns(&read, "dora", Right::Rollout, "desk"));
-    // Nobody the list names, and no machine the project has, co-sign nothing.
-    assert!(!cosigns(&read, "erin", Right::Diagnostics, "gateway"));
-    assert!(!cosigns(&read, "ada", Right::Diagnostics, "printer"));
-    // Nor one asking to be admitted, whose rights no admission granted.
-    let carl = read
-        .administrators
-        .iter_mut()
-        .find(|entry| entry.name.value == "carl")
-        .expect("carl");
-    carl.admitted = None;
-    assert!(!cosigns(&read, "carl", Right::Rollout, "gateway"));
-    // Nor a list the project's check would refuse: a right the catalogue
-    // lacks is nobody's.
+    assert!(reference_holds(&read, "carl", Right::Rollout, "gateway"));
+    assert!(!reference_holds(&read, "carl", Right::Rollout, "branch"));
+    assert!(!reference_holds(&read, "carl", Right::Full, "gateway"));
+    assert!(!reference_holds(&read, "carl", Right::Lock, "gateway"));
+    assert!(reference_holds(&read, "dora", Right::Diagnostics, "branch"));
+    assert!(reference_holds(&read, "dora", Right::Lock, "desk"));
+    assert!(!reference_holds(&read, "dora", Right::Lock, "branch"));
+    assert!(!reference_holds(&read, "dora", Right::Rollout, "desk"));
+    // A list the project's check would refuse appoints nobody: a right the
+    // catalogue lacks.
     let dora = read
         .administrators
         .iter_mut()
         .find(|entry| entry.name.value == "dora")
         .expect("dora");
     dora.rights[0].right.value = "everything".to_owned();
-    assert!(!cosigns(&read, "dora", Right::Diagnostics, "branch"));
+    let dora = read
+        .administrators
+        .iter()
+        .find(|entry| entry.name.value == "dora")
+        .expect("dora");
+    assert!(read.appointment(project::FILE, dora).is_err());
 }

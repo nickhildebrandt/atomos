@@ -1,9 +1,9 @@
 # recovery-key-used
 
-**The recovery key was used, and no other administrator has confirmed it.**
+**The recovery key was used, and no owner has confirmed it.**
 · Category: security · Kind: [operational](README.md#four-kinds) -- recorded
 and shown, never acknowledged: each use is confirmed in its own record, by
-another administrator admitted independently of it.
+another owner admitted independently of it.
 
 ## What it says
 
