@@ -111,13 +111,39 @@ fn the_sound_server_of_a_person_at_no_screen_is_refused_and_said() {
         atomos_error::said(&refused),
         format!("user {uid} is at no seat's screen")
     );
-    // A record of the person that cannot be read is said, not taken for
-    // none.
+    // A record of the person that cannot be read names no display
+    // session: the sound server is at no seat's screen, as with none.
     let record = roots.users.join(uid.to_string());
     std::fs::remove_file(&record).expect("removed");
     std::fs::create_dir(&record).expect("a directory in its place");
     let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
-    assert!(matches!(refused, Refusal::Untold(_)), "{refused:?}");
+    assert!(matches!(refused, Refusal::Unseated { .. }), "{refused:?}");
+}
+
+/// Verifies: REQ-PERM-170. Technique: partition -- each state logind
+/// records of a person who is not logged in, and no record at all: what
+/// the judge of a person's session service refused before the person in
+/// front judged it (`NotLoggedIn`). Oracle: specification -- roadmap
+/// M22.238 as amended 2026-12-28: a sound server whose person has no
+/// display session is at no seat's screen.
+#[test]
+fn the_sound_server_of_a_person_not_logged_in_is_refused() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let uid = own_uid();
+    let pid = std::process::id();
+    for state in ["lingering", "closing", "offline"] {
+        let roots = rooted(
+            directory.path(),
+            &SOUND_SERVER.group(uid),
+            &format!("STATE={state}\n"),
+        );
+        let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
+        assert!(matches!(refused, Refusal::Unseated { .. }), "{state}: {refused:?}");
+    }
+    let roots = rooted(directory.path(), &SOUND_SERVER.group(uid), SEATED);
+    std::fs::remove_file(roots.users.join(uid.to_string())).expect("no record");
+    let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
+    assert!(matches!(refused, Refusal::Unseated { .. }), "{refused:?}");
 }
 
 #[test]

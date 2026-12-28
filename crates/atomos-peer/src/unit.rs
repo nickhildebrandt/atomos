@@ -415,6 +415,19 @@ fn instance_stem(stem: &str, uid: u32) -> String {
     format!("{stem}@{uid}")
 }
 
+/// Whether `unit` is user `uid`'s instance of a session service, as
+/// [`SessionService::instance`] and [`person_instance`] write one:
+/// `<stem>@<uid>.service`, its stem a session service's -- the one reader
+/// of an instance's name, beside its one writer ([`instance`]).
+#[must_use]
+pub fn is_person_instance(unit: &str, uid: u32) -> bool {
+    unit.strip_suffix(SERVICE)
+        .and_then(|name| name.strip_suffix(uid.to_string().as_str()))
+        .and_then(|name| name.strip_suffix('@'))
+        .is_some_and(|stem| session_stem(stem.as_bytes()) && instance(stem, uid) == unit)
+        && unit.len() <= UNIT_NAME
+}
+
 /// `part` escaped as systemd escapes a part of a unit's name
 /// (`unit_name_escape`): a leading `.` and every byte that is a `-`, a `\`
 /// or none of a unit's name's (ASCII letters, digits, `:`, `_`, `.`) as
@@ -809,6 +822,25 @@ impl<'a> Group<'a> {
         unit_below(&self.components)
     }
 
+    /// Whether the group is user `uid`'s instance of a session service
+    /// ([`is_person_instance`]) directly in their session slice of the
+    /// system's manager ([`session_slices`]), and nothing below it: what
+    /// was a unit of the person's own manager before the system's manager
+    /// ran a person's session services (roadmap M22.238). Neither the
+    /// session's other units there -- its programs' parts, the login
+    /// screen --, nor a group deeper, nor another user's instance, nor a
+    /// slice of that name in a person's own manager.
+    #[must_use]
+    pub fn session_service(&self, uid: u32) -> bool {
+        match self.components.as_slice() {
+            [slices @ .., unit] => {
+                slices == session_slices(uid).each_ref().map(String::as_str)
+                    && is_person_instance(unit, uid)
+            }
+            [] => false,
+        }
+    }
+
     /// The ID of the logind session of user `uid`'s whose scope the group
     /// is: `session-<id>.scope` in `user-<uid>.slice` of `user.slice`,
     /// as `sd_pid_get_session(3)` finds it. A session's scope delegates
@@ -965,10 +997,46 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        APP_SLICE, AppId, Error, Installed, Placement, SessionService, TERMINAL_PREFIX, app_named,
-        app_of, app_unit, app_unit_for, group, is_terminal, is_xdg_app_id, read,
+        APP_SLICE, AppId, Error, Installed, PIPEWIRE, Placement, SessionService, TERMINAL_PREFIX, at,
+        app_named, app_of, app_unit, app_unit_for, group, is_person_instance, is_terminal,
+        is_xdg_app_id, read, session_part, session_program, session_slice,
     };
     use crate::Refusal;
+
+    /// Verifies: REQ-PERM-170. Technique: partition -- a person's instance
+    /// of a session service in their session slice, and beside it the
+    /// session's own units, a group deeper, another user's instance, the
+    /// same path in the person's own manager, a template, a name of no
+    /// session service. Oracle: specification -- roadmap M22.238 as
+    /// amended 2026-12-28: what was a unit of the person's own manager, and
+    /// nothing else of the slice.
+    #[test]
+    fn only_a_person_s_own_session_service_in_their_session_slice_is_one() {
+        let slice = format!("/user.slice/user-1000.slice/{}", session_slice(1000));
+        let instance = PIPEWIRE.instance(1000);
+        let is = |path: &str| at(path).expect("a group").session_service(1000);
+        assert!(is(&format!("{slice}/{instance}")));
+        for (path, what) in [
+            (format!("{slice}/{}", session_part("atomos-shell", "panel")), "a part of the shell"),
+            (format!("{slice}/{}", session_program("atomos-greeter")), "the login screen"),
+            (format!("{slice}/{instance}/below"), "a group below the instance"),
+            (format!("{slice}/{}", PIPEWIRE.instance(1001)), "another user's instance"),
+            (format!("{slice}/pipewire@.service"), "the template"),
+            (format!("{slice}/pipewire.service"), "no instance"),
+            (
+                format!("/user.slice/user-1000.slice/user@1000.service/{}/{instance}", session_slice(1000)),
+                "a slice of that name in the person's own manager",
+            ),
+            (format!("/user.slice/user-1001.slice/{}/{instance}", session_slice(1001)), "another user's slice"),
+            (format!("/system.slice/{instance}"), "the system's slice"),
+        ] {
+            assert!(!is(&path), "{what}: {path}");
+        }
+        assert!(is_person_instance("pipewire-pulse@1000.service", 1000));
+        for unit in ["pipewire@01000.service", "pipewire@1000", "@1000.service", "pi/pe@1000.service"] {
+            assert!(!is_person_instance(unit, 1000), "{unit}");
+        }
+    }
 
     /// Verifies: R22.35. Technique: partition -- an app's own unit, the
     /// same process named another user's, a unit of the session's, outside

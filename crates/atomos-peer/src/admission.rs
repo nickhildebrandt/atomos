@@ -374,9 +374,13 @@ pub(crate) fn session_of(uid: u32, pid: u32, roots: &Roots) -> Result<Option<Str
 /// The logind session polkitd places a process of user `uid` in whose
 /// control group is `group` (decision 0244, point 6): the session whose
 /// scope `group` is (`sd_pid_get_session(3)`), or, for a unit of the
-/// person's own service manager, the person's display session as logind's
-/// record under `users` names it (`sd_uid_get_display(3)`) -- none where
-/// it names none or cannot be read. `None` for a group anywhere else. The
+/// person's own service manager -- and for their instance of a session
+/// service in their session slice of the system's manager, which was one
+/// ([`Group::session_service`], roadmap M22.238) -- the person's display
+/// session as logind's record under `users` names it
+/// (`sd_uid_get_display(3)`) -- none where it names none or cannot be
+/// read. `None` for a group anywhere else: the session's other units in
+/// that slice among them. The
 /// one placement both the polkit agent (which reads a subject's group from
 /// `/proc`, its person's own) and [`Rule::ActiveLocalSession`] (which
 /// finds it in the control groups' file system) make.
@@ -392,6 +396,11 @@ pub fn placed_session(
 ) -> Result<Option<String>, unit::Error> {
     if let Some(id) = group.session(uid) {
         return Ok(Some(id.to_owned()));
+    }
+    // A person's instance of a session service in their session slice,
+    // which was a unit of their own manager (roadmap M22.238).
+    if group.session_service(uid) {
+        return Ok(crate::logind::display_of(users, uid));
     }
     if group.manager(uid)?.is_none() {
         return Ok(None);
@@ -814,6 +823,54 @@ mod tests {
             said_of(&[Rule::PersonUnit(APP)]),
             why("user 1000 is not logged in: logind says lingering")
         );
+    }
+
+    /// Verifies: REQ-PERM-170. Technique: partition. Oracle: specification
+    /// -- roadmap M22.238 as amended 2026-12-28.
+    ///
+    /// A person's instance of a session service in their session slice is
+    /// placed in their display session and is in front where it is; the
+    /// session's own units there -- a part of the shell, the login screen
+    /// -- and a group below the instance are placed nowhere; with no
+    /// display session, or a record that does not read, it is in front of
+    /// nothing.
+    #[test]
+    fn a_person_s_session_service_is_placed_in_their_display_session_and_no_other_unit_there() {
+        let slice = format!(
+            "/user.slice/user-{PERSON}.slice/{}",
+            crate::unit::session_slice(PERSON)
+        );
+        let instance = crate::unit::PIPEWIRE.instance(PERSON);
+        let placed = |path: &str, display: Option<&str>| {
+            let at = tempfile::tempdir().expect("a directory");
+            let roots = roots(at.path());
+            person(&roots, PERSON, "active", display);
+            session(&roots, "c1", &IN_FRONT, &[7]);
+            group(&roots, path, &[PID]);
+            (
+                session_of(PERSON, PID, &roots).ok().flatten(),
+                verdict(PERSON, &roots, &[Rule::ActiveLocalSession]).is_ok(),
+            )
+        };
+        assert_eq!(
+            placed(&format!("{slice}/{instance}"), Some("c1")),
+            (Some("c1".to_owned()), true)
+        );
+        for unit in [
+            crate::unit::session_part("atomos-shell", "panel"),
+            crate::unit::session_program("atomos-greeter"),
+            format!("{instance}/below"),
+        ] {
+            assert_eq!(placed(&format!("{slice}/{unit}"), Some("c1")), (None, false), "{unit}");
+        }
+        assert_eq!(placed(&format!("{slice}/{instance}"), None), (None, false));
+        // A record of the person that does not read: no display session.
+        let at = tempfile::tempdir().expect("a directory");
+        let roots = roots(at.path());
+        session(&roots, "c1", &IN_FRONT, &[7]);
+        group(&roots, &format!("{slice}/{instance}"), &[PID]);
+        std::fs::create_dir(roots.users.join(PERSON.to_string())).expect("a directory in its place");
+        assert!(verdict(PERSON, &roots, &[Rule::ActiveLocalSession]).is_err());
     }
 
     /// Verifies: REQ-PERM-170. Technique: fault-injection. Oracle: specification.
