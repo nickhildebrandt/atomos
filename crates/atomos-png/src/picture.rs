@@ -43,6 +43,7 @@ use std::io::Write as _;
 use std::sync::Arc;
 
 use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Zlib, decode};
+use atomos_archive_encoder::{Encoder, Encoding};
 
 /// The widest and tallest a PNG may say it is: 2^31 - 1 pixels (section
 /// 11.2.1).
@@ -458,10 +459,11 @@ fn filtered(raw: &[u8], stride: usize, channels: usize) -> [Vec<u8>; FILTERS + 1
 fn smallest(ways: &[Vec<u8>]) -> Result<Vec<u8>, Error> {
     let mut shortest: Option<Vec<u8>> = None;
     for filtered in ways {
-        let mut compressor = flate2::write::ZlibEncoder::new(
-            Vec::with_capacity(filtered.len() / 2),
-            flate2::Compression::best(),
-        );
+        // zlib at its best, level 9, through the one encoder of a
+        // compressed stream (decision 0251 as amended 2026-12-28).
+        let mut compressor =
+            Encoder::new(Encoding::Zlib(9), Vec::with_capacity(filtered.len() / 2))
+                .map_err(|error| Error::Deflated(Arc::new(error)))?;
         compressor
             .write_all(filtered)
             .map_err(|error| Error::Deflated(Arc::new(error)))?;
@@ -499,10 +501,14 @@ mod tests {
         file
     }
 
-    /// `bytes` deflated by zlib, as an independent writer would.
+    /// `bytes` deflated by zlib at its default level, 6, not the level
+    /// `encoded` writes at, as another writer would.
     fn deflated(bytes: &[u8]) -> Vec<u8> {
-        let mut compressor =
-            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut compressor = atomos_archive_encoder::Encoder::new(
+            atomos_archive_encoder::Encoding::Zlib(6),
+            Vec::new(),
+        )
+        .expect("a level zlib has");
         compressor.write_all(bytes).expect("in memory");
         compressor.finish().expect("in memory")
     }
