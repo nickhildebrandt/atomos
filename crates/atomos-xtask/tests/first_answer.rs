@@ -555,7 +555,7 @@ fn a_compile_error_stops_before_any_test_and_the_first_red_ends_the_run_with_its
         .find_map(|line| line.strip_prefix("  repeat it: cargo xtask "))
         .expect("the repetition said");
     assert!(
-        repeat.ends_with(" tests::the_crate_is_tested --program lib/mid"),
+        repeat.ends_with(" tests::the_crate_is_tested --job first-answer --program lib/mid"),
         "{said:?}"
     );
     assert!(

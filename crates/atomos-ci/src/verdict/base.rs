@@ -479,7 +479,8 @@ impl Moved {
     /// `program` is started: its arguments, its directory and every value
     /// of its environment moved, its target the same. The base's binaries
     /// were built for the judging itself: none of them to have been
-    /// replaced since, none is recorded.
+    /// replaced since, none is recorded, nor which file the base's program
+    /// is.
     #[must_use]
     pub fn start(&self, start: &Recorded, program: &Path) -> Recorded {
         Recorded {
@@ -492,6 +493,7 @@ impl Moved {
                 .map(|(name, value)| (name.clone(), self.path(value)))
                 .collect(),
             built: BTreeMap::new(),
+            program_built: None,
             target: start.target.clone(),
         }
     }
@@ -1265,6 +1267,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
                 .map(|(name, value)| ((*name).to_owned(), value.clone()))
                 .collect(),
             built: BTreeMap::new(),
+            program_built: None,
             target: Target::of("lib/atomos_seeded"),
         }
     }
@@ -1318,6 +1321,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
             directory: root.join("crates/atomos-seeded").display().to_string(),
             environment,
             built: BTreeMap::new(),
+            program_built: None,
             target: recorded_target,
         };
         std::fs::write(run.join("programs/1-a-0.recorded"), start.line()).expect("written");
@@ -2078,6 +2082,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
                 "/w/target/profile/atomos-files".to_owned(),
                 "1:2".to_owned(),
             )]),
+            program_built: Some("1:3".to_owned()),
             target: Target::of("test/window"),
         };
         let on_base = moved.start(
