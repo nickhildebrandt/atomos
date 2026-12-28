@@ -77,7 +77,16 @@ fn a_sound_card_claims_the_sound_stack_starting_for_each_person_and_no_plugin() 
         ]
     );
     let claimed = claims(SOUNDING);
-    assert_eq!(media(&claimed), ["media:sound/starts_for_a_person/ada"]);
+    assert_eq!(
+        media(&claimed),
+        [
+            "media:sound/starts_for_a_person/ada",
+            "media:sound/clock/rate",
+            "media:sound/clock/allowed_rates",
+            "media:sound/clock/quantum",
+            "media:sound/suspended_after_silence",
+        ]
+    );
     let uid = ada(&claimed);
     // Pointed at the hardware's line, the one a sound card is named on.
     let starts = claim(&claimed, "media:sound/starts_for_a_person/ada");
