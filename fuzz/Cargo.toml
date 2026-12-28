@@ -154,7 +154,8 @@ atomos-conformance = { path = "../crates/atomos-conformance" }
 # An object sealed in segments, opened (`read_sealed_object`); and the
 # binder of the link's pre-shared key, written by its fuzz targets' way past
 # it (`read_quic_handshake`), a harness no build of the main workspace
-# turns on (`fuzzing-only`, C-CRYPTO-3).
+# turns on (`fuzzing-only`, C-CRYPTO-3); and the root Mozilla's content
+# signatures are verified to (`read_remote_settings_changeset`).
 atomos-cryptography = { path = "../crates/atomos-cryptography", features = ["harness"] }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
@@ -509,7 +510,8 @@ atomos-testd = { path = "../crates/atomos-testd" }
 # them (`read_leak_search`, `read_open_descriptors`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
-# `read_networks`, `read_country_table`, `read_threat_collection`).
+# `read_networks`, `read_country_table`, `read_threat_collection`), and
+# Mozilla's Remote Settings changesets (`read_remote_settings_changeset`).
 atomos-feeds = { path = "../crates/atomos-feeds" }
 # Unbound's answer over its control socket, as the threat feeds' loader
 # reads it (`read_unbound_control_reply`, decision 0313).
@@ -1543,6 +1545,10 @@ path = "targets/read_open_descriptors.rs"
 [[bin]]
 name = "read_threat_feeds"
 path = "targets/read_threat_feeds.rs"
+
+[[bin]]
+name = "read_remote_settings_changeset"
+path = "targets/read_remote_settings_changeset.rs"
 
 [[bin]]
 name = "read_threat_collection"

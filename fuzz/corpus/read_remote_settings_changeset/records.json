@@ -1,0 +1,1 @@
+{"timestamp":1798426622064,"metadata":{"bucket":"security-state","id":"onecrl","signatures":[{"mode":"p384ecdsa","x5u":"https://a.test/chain","signature":"AAAA"}]},"changes":[{"id":"b","last_modified":2,"enabled":true,"details":{"name":"Representaci\u00f3n"}},{"id":"a","last_modified":1,"enabled":false}]}
