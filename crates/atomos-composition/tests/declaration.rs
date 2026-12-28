@@ -38,11 +38,7 @@ use proptest::prelude::{
     BoxedStrategy, Just, Strategy, any, prop, prop_assert, prop_assert_eq, prop_oneof, proptest,
 };
 
-use common::{node, reason};
-
-fn valid_name(text: &str) -> Name {
-    Name::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
+use common::{node, path, reason, unit, valid_name};
 
 /// The structured value `form` is.
 fn structured_of(form: Form) -> Structured {
@@ -51,14 +47,6 @@ fn structured_of(form: Form) -> Structured {
 
 fn line(text: &str) -> Line {
     Line::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
-fn unit(text: &str) -> UnitName {
-    UnitName::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
-fn path(text: &str) -> NormalPath {
-    NormalPath::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 fn section(text: &str) -> SectionName {
@@ -134,6 +122,120 @@ fn written(footprint: &Footprint) -> (Vec<String>, Vec<String>, Vec<String>) {
     (claims, reads, needs)
 }
 
+/// The claims a unit makes on the directives of its executing section it
+/// does not say, whether it says them or not -- of every directive the
+/// shipped systemd knows there (its own `--dump-configuration-items`), those
+/// its program's compiled walls say, those that decide whom it runs as and
+/// the code it runs, and the widening lists, but what any resource adds to
+/// (roadmap M3.142; the coordinator's ruling of 2026-12-28 on the review's
+/// finding 2), written by hand from the ruling: the oracle.
+fn unsaid_claims(unit: &Unit) -> Vec<String> {
+    // What any resource adds to (the review's finding D4, as ruled on
+    // 2026-12-28): never claimed alone.
+    const CONTRIBUTED: [&str; 8] = [
+        "Environment",
+        "ReadOnlyPaths",
+        "ReadOnlyDirectories",
+        "InaccessiblePaths",
+        "InaccessibleDirectories",
+        "NoExecPaths",
+        "IPAddressDeny",
+        "SocketBindDeny",
+    ];
+    // Whom it runs as and the code it runs (systemd.exec(5)), and the
+    // service a socket starts (systemd.socket(5)).
+    const DECIDING: [&str; 15] = [
+        "ExecStart",
+        "User",
+        "Group",
+        "DynamicUser",
+        "RootDirectory",
+        "RootImage",
+        "RootImageOptions",
+        "RootHash",
+        "RootHashSignature",
+        "RootVerity",
+        "ExecSearchPath",
+        "Delegate",
+        "SecureBits",
+        "PAMName",
+        "Service",
+    ];
+    // The lists whose added entry widens what it may reach or run, with the
+    // older name systemd still reads for `ReadWritePaths=`.
+    const WIDENING: [&str; 49] = [
+        "SupplementaryGroups",
+        "AmbientCapabilities",
+        "CapabilityBoundingSet",
+        "SystemCallFilter",
+        "SystemCallArchitectures",
+        "RestrictAddressFamilies",
+        "RestrictNamespaces",
+        "RestrictFileSystems",
+        "DeviceAllow",
+        "IPAddressAllow",
+        "SocketBindAllow",
+        "RestrictNetworkInterfaces",
+        "ReadWritePaths",
+        "ReadWriteDirectories",
+        "ExecPaths",
+        "BindPaths",
+        "BindReadOnlyPaths",
+        "TemporaryFileSystem",
+        "MountImages",
+        "ExtensionImages",
+        "ExtensionDirectories",
+        "StateDirectory",
+        "RuntimeDirectory",
+        "CacheDirectory",
+        "LogsDirectory",
+        "ConfigurationDirectory",
+        "ExecStartPre",
+        "ExecStartPost",
+        "ExecCondition",
+        "ExecReload",
+        "ExecStop",
+        "ExecStopPre",
+        "ExecStopPost",
+        "EnvironmentFile",
+        "PassEnvironment",
+        "UnsetEnvironment",
+        "LoadCredential",
+        "LoadCredentialEncrypted",
+        "ImportCredential",
+        "SetCredential",
+        "SetCredentialEncrypted",
+        "ListenStream",
+        "ListenDatagram",
+        "ListenSequentialPacket",
+        "ListenFIFO",
+        "ListenSpecial",
+        "ListenNetlink",
+        "ListenMessageQueue",
+        "ListenUSBFunction",
+    ];
+    let kind = unit.name.kind();
+    let Some(section) = kind.section().filter(|_| kind.executes()) else {
+        return Vec::new();
+    };
+    let said: Vec<&str> = unit
+        .sections
+        .iter()
+        .filter(|(name, _)| name.text() == section)
+        .flat_map(|(_, directives)| directives.iter().map(|(directive, _)| directive.text()))
+        .collect();
+    atomos_program_manifest::facts::systemd_directives(section)
+        .filter(|directive| {
+            !CONTRIBUTED.contains(directive)
+                && !said.contains(directive)
+                && (atomos_program_manifest::Walls::directives().any(|walled| walled == *directive)
+                    || DECIDING.contains(directive)
+                    || WIDENING.contains(directive))
+        })
+        .map(|directive| format!("exclusive unit:{}#{section}.{directive}", unit.name))
+        .collect()
+}
+
 /// One resource of every kind, by its kind, with the footprint, place and
 /// grants decision 0275 gives it, written by hand from the decision and
 /// the module's documentation: the oracle.
@@ -203,6 +305,9 @@ fn example(kind: ResourceKind) -> (Resource, [&'static [&'static str]; 3], Place
                 &[
                     "exclusive path:/etc/systemd/system/x.service",
                     "exclusive unit:x.service",
+                    // Every other directive of its executing section, said
+                    // or not, is added from systemd's own list
+                    // (`unsaid_claims`).
                     "exclusive unit:x.service#Service.ExecStart",
                     "exclusive unit:x.service#Service.User",
                     "drop-ins:x.service unit:x.service#Unit.After",
@@ -228,7 +333,13 @@ fn example(kind: ResourceKind) -> (Resource, [&'static [&'static str]; 3], Place
                     "exclusive path:/etc/systemd/system/nftables.service.d/atomos.conf",
                     "exclusive unit:nftables.service#Service.NoNewPrivileges",
                 ],
-                &[],
+                // Whether a resource writes the unit, and what other
+                // drop-ins over it say (the loader's variables and a
+                // widening list's entries).
+                &[
+                    "absence /etc/systemd/system/nftables.service",
+                    "contributions drop-ins:nftables.service",
+                ],
                 &["interface:unit:nftables.service"],
             ],
             Place::Computed,
@@ -241,7 +352,7 @@ fn example(kind: ResourceKind) -> (Resource, [&'static [&'static str]; 3], Place
             }),
             [
                 &["exclusive path:/etc/systemd/system/multi-user.target.wants/x.service"],
-                &[],
+                &["absence /etc/systemd/system/x.service"],
                 &["interface:unit:x.service"],
             ],
             Place::Computed,
@@ -474,6 +585,9 @@ fn every_kind_derives_its_footprint_place_grants_and_text_from_its_parameters() 
             .iter()
             .map(|lines| lines.iter().map(|&line| line.to_owned()).collect())
             .collect();
+        if let (Resource::Unit(unit), Some(claims)) = (&resource, expected.first_mut()) {
+            claims.extend(unsaid_claims(unit));
+        }
         for lines in &mut expected {
             lines.sort();
         }
@@ -725,10 +839,10 @@ fn two_spellings_of_one_object_are_one_object_claimed_twice() {
 
 /// Verifies: REQ-RESOURCE-18. Technique: decision table: loading a module
 /// and giving it options, one port to two zones, a directive set by two
-/// drop-ins -- lists, conditions, assertions and filters systemd adds to,
-/// the empty value that resets a list, and scalars it replaces --, two
-/// members of one group. Oracle:
-/// specification (the review's finding D4; systemd.unit(5),
+/// drop-ins -- lists, conditions, assertions, narrowings and widening lists
+/// systemd adds to, the empty value that resets a list, and scalars it
+/// replaces, one writer's --, two members of one group. Oracle:
+/// specification (the review's finding D4 and B1; systemd.unit(5),
 /// systemd.exec(5), systemd.resource-control(5)).
 #[test]
 fn what_holds_together_claims_apart_or_contributes() {
@@ -752,8 +866,13 @@ fn what_holds_together_claims_apart_or_contributes() {
     );
     assert_eq!(written(&options).0, ["exclusive kmod:dummy#options"]);
     // Two drop-ins on one unit: systemd adds a list's entries, a
-    // condition's, a filter's; it replaces a scalar's, and an empty value
-    // resets a list, deciding it whole.
+    // condition's, a narrowing's; it replaces a scalar's, and an empty value
+    // resets a list, deciding it whole. Two drop-ins over a unit no
+    // resource writes add to every list -- a widening one too, each entry
+    // its writer's, a credential the manager reads for it among them --
+    // and set each scalar alone (the coordinator's ruling of 2026-12-28 on
+    // the review's finding 2; a unit writes its widening lists alone,
+    // `tests/units.rs`).
     for (section_of, directive, value, contributes) in [
         ("Unit", "After", "a.service", true),
         ("Unit", "ConditionPathExists", "/etc/x", true),
@@ -766,6 +885,13 @@ fn what_holds_together_claims_apart_or_contributes() {
             true,
         ),
         ("Service", "StateDirectory", "x", true),
+        ("Service", "LoadCredential", "x:/etc/shadow", true),
+        ("Service", "PassEnvironment", "X", true),
+        ("Service", "EnvironmentFile", "/etc/x", true),
+        ("Service", "UnsetEnvironment", "X", true),
+        ("Service", "Restart", "always", false),
+        ("Service", "Environment", "A=1", true),
+        ("Service", "InaccessiblePaths", "/home", true),
         ("Service", "IPAddressDeny", "any", true),
         ("Service", "SystemCallFilter", "", false),
         ("Service", "CapabilityBoundingSet", " ", false),

@@ -302,6 +302,26 @@ impl Loaded {
         self.path.rsplit('/').next().unwrap_or(&self.path)
     }
 
+    /// The program of each of its `ExecStart=` commands, in order, as
+    /// systemd reads them: an empty assignment drops every command before
+    /// it, and a command systemd does not read as written names none.
+    pub(crate) fn started_programs(&self) -> Vec<String> {
+        let unit = reader::unit_of(&self.path, &self.path);
+        let mut programs = Vec::new();
+        for value in self.service.assigned("ExecStart") {
+            if value.trim().is_empty() {
+                programs.clear();
+            } else if let Ok(commands) = atomos_unit_file::command::commands(value.trim(), &unit) {
+                programs.extend(
+                    commands
+                        .into_iter()
+                        .filter_map(|command| command.words.into_iter().next()),
+                );
+            }
+        }
+        programs
+    }
+
     /// Whether systemd starts it in a mount namespace of its own, as its
     /// `[Service]` settings say (measurement 0339): a list of paths
     /// laid out for it ([`NAMESPACED_BY_A_LIST`]), a switch that is on
