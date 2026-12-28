@@ -1901,7 +1901,13 @@ update's rollout across a project's machines -- the wave plan derived as
 data, its one text and its course halted at any deviation from it -- a
 pure crate of its own, `atomos-rollout`, so that `atomos publish` without a
 Management Server and the executor of `atomos-migrate` with one carry out
-one plan one way, and the updater on the machine links none of it.
+one plan one way, and the updater on the machine links none of it;
+and [decision 0433](docs/decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md),
+which made the wired 802.1X authenticator atomos's own and its codecs and
+machines a crate of their own, `atomos-port-access`, that decides and does
+nothing, so that whatever a stranger plugged into a port sends is read
+once, fuzzed, by a process that holds no capability, and the program that
+runs it (roadmap M5.72) carries no rule of the standard's itself.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -2132,6 +2138,7 @@ can test.
 | `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
 | `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to a printer of the device directory by the key confirmed for it, its outcome said on the journal |
 | `atomos-identity` | atomos Identity's engine, with no input or output (decision 0388): the directory's persons, groups, devices and assignments of roles, the role catalogue and the system accounts' names the published configuration gives it, and every act on them a decision that keeps the references whole or a refusal that names its rule |
+| `atomos-port-access` | Port-based network access control as a router's port authenticates (decision 0433): EAPOL's PDUs (IEEE 802.1X) and EAP's packets as an authenticator in pass-through reads them (RFC 3748), read and written once, and the authenticator of a port -- its port access control and RFC 4137's pass-through backend for each station -- as a state machine that decides and does nothing |
 | `atomos-device-simulator` | A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, its port kept refusing once it is gone, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped |
 | `atomos-escl-simulator` | An eSCL scanner simulated, as real devices answer and fail, on the one simulated device's server: the scan's tests' and the test daemon's scanners (decision 0224) -- test code, never shipped |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
@@ -3353,6 +3360,13 @@ inherited from the workspace, each by the crate it is:
   codecs and `atomos-jpeg`. Nothing below the PDF interpreter depends on
   it, so the syntax, the writer and the signature's verifier hold no
   image decoder.
+- `atomos-port-access` depends on nothing of this project (decision
+  0433). It reads EAPOL's PDUs and EAP's headers, and decides what a
+  port's authenticator does, with no input or output, no clock and no
+  cryptography: no key is derived and no EAP method is spoken, and the
+  server's side is RFC 4137's AAA interface, which the program that runs
+  it speaks to RADIUS -- so that every rule of the standard is tested
+  without a network and whoever runs it inherits nothing through it.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, `atomos-dns`, which
   reads and writes option 119's names, `atomos-publicsuffix`, whose

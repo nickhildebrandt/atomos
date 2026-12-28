@@ -10,12 +10,12 @@
 //! by the number the controller says then.
 //!
 //! What the reconciler's offloads and regulatory domain (roadmap M21.3),
-//! the ways out's `WireGuard` writer (M21.10) and the laptop's hotspot ask
-//! of ethtool, nl80211 and `wireguard` is to go through [`Generic`]: a
-//! `WireGuard` device read whole ([`Generic::wireguard`]) and set in as
-//! many requests as its setting takes ([`Generic::set_wireguard`]). Nothing
-//! in the service asks it yet: only the tests do, until the writer of the
-//! plan's tunnels lands (M21.10's `Left:`).
+//! and the ways out's `WireGuard` writer (M21.10) ask of ethtool, nl80211
+//! and `wireguard` is to go through [`Generic`]: a `WireGuard` device read
+//! whole ([`Generic::wireguard`]) and set in as many requests as its
+//! setting takes ([`Generic::set_wireguard`]). Nothing in the service asks
+//! it yet: only the tests do, until the writer of the plan's tunnels lands
+//! (M21.10's `Left:`).
 
 use atomos_netlink::generic::controller::{self, Controller, Families, NOTIFY, Resolved};
 use atomos_netlink::generic::{Command, Family, Generic as Message};

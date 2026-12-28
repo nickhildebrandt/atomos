@@ -3609,6 +3609,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-port-access"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-portal"
 version = "0.1.0"
 dependencies = [

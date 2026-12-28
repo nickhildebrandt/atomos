@@ -182,6 +182,10 @@ atomos-doc-model = { path = "../crates/atomos-doc-model" }
 # ARP's packets (`read_arp_packet`), and a client driven over its life
 # (`drive_dhcp4_client`).
 atomos-dhcp = { path = "../crates/atomos-dhcp" }
+# EAPOL's PDUs and EAP's packets as a port's authenticator reads them
+# (`read_eapol_pdu`), and the authenticator driven over its life
+# (`drive_port_authenticator`, decision 0433).
+atomos-port-access = { path = "../crates/atomos-port-access" }
 # D-Bus as atomos speaks it (decision 0150): a message, the values of a
 # body, names and signatures, a match rule, a bus's address and the
 # authentication (`read_dbus_message`, `read_dbus_values`,
@@ -3350,3 +3354,11 @@ path = "targets/read_capture_call.rs"
 [[bin]]
 name = "read_cryptographic_exceptions"
 path = "targets/read_cryptographic_exceptions.rs"
+
+[[bin]]
+name = "read_eapol_pdu"
+path = "targets/read_eapol_pdu.rs"
+
+[[bin]]
+name = "drive_port_authenticator"
+path = "targets/drive_port_authenticator.rs"

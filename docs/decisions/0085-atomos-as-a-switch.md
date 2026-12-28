@@ -11,7 +11,17 @@ Q-199 (`clients: isolated` becomes the kernel's port isolation), Q-342
 **Paragraphs:** §11b, §12, §12a · **Amended by:** Q-570 and Q-484 to Q-487
 (2026-12-20: IPv4 only on bridges, no MLD; F51 answered; BPDU guard mstpd's
 alone); [0284](0284-mdns-and-ssdp-reflected-one-way.md), proposed (SSDP
-reflected one way)
+reflected one way); [0433](0433-the-wired-802-1x-authenticator-is-atomos-s-own.md)
+(2026-12-28: the wired 802.1X authenticator atomos's own, hostapd out of
+1.0)
+
+> **Amended 2026-12-28** ([0433](0433-the-wired-802-1x-authenticator-is-atomos-s-own.md);
+> the owner, chat 2026-12-27 ~10:55, D-20261227-1045-2). "802.1X ... by
+> hostapd's wired driver" below reads: by atomos's own authenticator,
+> which passes EAP to RADIUS/1.1 and derives no key; hostapd is in no image
+> of 1.0, and Wi-Fi access points are not planned for 1.0. The rest of the
+> 802.1X paragraphs -- EAP-TLS with atomos CA's certificates, no MAC
+> bypass by default -- stands.
 
 > **Amended 2026-12-20** (reconciliation R-12, R-50, R-54; Q-570). The
 > text below stays for its reasons; three points of it are settled
