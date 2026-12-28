@@ -5,7 +5,7 @@
 
 use std::io::Read as _;
 
-use atomos_archive_decoder::{Brotli, Encoding, Error};
+use atomos_archive_decoder::{Encoding, Error, brotli_memory};
 use atomos_budget::{Budget, Exhausted, Limits, Resource};
 
 use super::{Fault, brotli_decoder, fault};
@@ -22,7 +22,7 @@ const UKKONOOA: &[u8] =
 /// the decoders alive, never more than it holds).
 #[test]
 fn two_brotli_decoders_under_one_account_draw_their_memory_from_it_each() {
-    let memory = Brotli::memory(UKKONOOA);
+    let memory = brotli_memory(UKKONOOA);
     let document = Budget::new(Limits {
         bytes: memory + memory / 2,
         work: u64::MAX,

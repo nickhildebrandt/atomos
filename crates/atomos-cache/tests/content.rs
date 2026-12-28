@@ -42,7 +42,7 @@ fn scratch(name: &str) -> tempfile::TempDir {
 /// encoder, as the store makes its own.
 fn frame_of(bytes: &[u8], level: i32) -> Vec<u8> {
     let mut encoder = atomos_archive_encoder::Encoder::new(
-        atomos_archive_encoder::Encoding::Zstd(level),
+        atomos_archive_encoder::Encoding::Zstd(atomos_archive_methods::Zstd(level)),
         Vec::new(),
     )
     .expect("an encoder");

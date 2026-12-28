@@ -137,6 +137,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Gzip;
 use atomos_output::StepOutcome;
 use atomos_output::timeline::{Timed, Timeline};
 use atomos_secret_patterns::withheld;
@@ -791,7 +792,7 @@ impl Room {
             return Ok(());
         };
         let kept = cut(&text, bounds);
-        let mut compressed = Encoder::new(Encoding::Gzip(9), Vec::new()).map_err(at(into))?;
+        let mut compressed = Encoder::new(Encoding::Gzip(Gzip(9)), Vec::new()).map_err(at(into))?;
         compressed.write_all(kept.as_bytes()).map_err(at(into))?;
         let compressed = compressed.finish().map_err(at(into))?;
         let size = u64::try_from(compressed.len()).unwrap_or(u64::MAX);
@@ -814,7 +815,7 @@ impl Room {
     /// module says where they are bounded).
     fn journal(&self, export: &[u8], into: &Path) -> Result<(), Unkept> {
         let kept = journal_masked(export, &self.typed);
-        let mut compressed = Encoder::new(Encoding::Gzip(1), Vec::new()).map_err(at(into))?;
+        let mut compressed = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).map_err(at(into))?;
         compressed.write_all(&kept).map_err(at(into))?;
         let compressed = compressed.finish().map_err(at(into))?;
         std::fs::write(into, compressed).map_err(at(into))
@@ -1597,7 +1598,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant, SystemTime};
 
-    use atomos_archive_decoder::{Decoder, Gzip, PRESET_MEMORY};
+    use atomos_archive_decoder::{Decoder, PRESET_MEMORY};
 
     use super::{
         Bounds, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
@@ -1642,7 +1643,8 @@ mod tests {
             memory_bytes: PRESET_MEMORY,
         };
         let mut bytes = Vec::new();
-        Decoder::new(Gzip, std::fs::File::open(path).expect("kept"), everything)
+        let kept = std::fs::File::open(path).expect("kept");
+        Decoder::new(atomos_archive_methods::Gzip::default(), kept, everything)
             .read_to_end(&mut bytes)
             .expect("gzip");
         bytes

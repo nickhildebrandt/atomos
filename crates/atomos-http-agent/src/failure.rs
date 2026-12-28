@@ -76,6 +76,11 @@ pub enum Failure {
     /// refused at its head, never waited on to its time ([`crate::Links`]).
     #[error("the device's answer says no end of its content, and a link never closes")]
     Unbounded,
+    /// The body could not be coded as the request was to send it
+    /// ([`crate::Request::send_coded`]): the encoder's error; nothing was
+    /// sent.
+    #[error("the body could not be coded")]
+    Uncoded(#[source] io::Error),
     /// Any other failure, by its kind alone.
     #[error("{0}")]
     Other(&'static str),

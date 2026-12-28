@@ -22,6 +22,9 @@ atomos-archive = { workspace = true }
 # (roadmap M4.80): Debian's zlib, which every tool on the machine trusts,
 # held to the layer's ceiling and refused past it.
 atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # A layer's tar, read one member at a time: atomos's own reader of ustar,
 # pax and GNU's tar (decision 0135), which every crate that meets a tar
 # reads with.

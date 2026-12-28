@@ -25,6 +25,9 @@ atomos-archive-decoder = { features = ["zstd"], workspace = true }
 # The same files compressed by Zstandard as they are read, by the workspace's
 # one encoder: the same libzstd, and nothing that decodes.
 atomos-archive-encoder = { features = ["zstd"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # The name of a root's file, FNV-1a of 128 bits, by the workspace's one
 # FNV-1a (roadmap M0.296): a leaf on nothing.
 atomos-crc = { workspace = true }

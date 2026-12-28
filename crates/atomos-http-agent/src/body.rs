@@ -6,8 +6,9 @@
 //! A caller states its [`Bound`] when it asks -- the most bytes it takes and
 //! how long the body is given to arrive -- and gets an [`Answer`]: its
 //! status and headers, and its body read within that bound alone, once:
-//! whole ([`Answer::read`]) or as it arrives ([`Answer::reader`]), either
-//! taking the answer, so that no second read starts the count anew.
+//! whole ([`Answer::read`]) or as it arrives ([`Answer::reader`], decoded
+//! where its request accepted codings; [`Answer::undecoded`], as it came),
+//! each taking the answer, so that no second read starts the count anew.
 //!
 //! - **Size:** a body of `most` bytes is read whole, and one byte more is
 //!   refused as [`Unread::Oversized`] -- whatever its `Content-Length` said,
@@ -25,14 +26,18 @@
 //! device is given back ready, or with the rest of its answer to be read
 //! and thrown away where the body was left before its end.
 
+use std::cell::Cell;
 use std::fmt;
 use std::io::{self, Read};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use atomos_archive_decoder::Decoder;
 use atomos_http::Malformed;
 use atomos_http::Response;
 use atomos_http::client::{Done, Downloading, Failed};
+use atomos_http::coding::{self, Accepted, Coding};
 
 use crate::agent::{Bounded, Connection, Pool, Servers, Wire};
 use crate::link::Left;
@@ -92,6 +97,15 @@ pub enum Unread {
     /// the request carried.
     #[error("the answer could not be read")]
     Broken(#[source] crate::Failure),
+    /// The body is coded as its request did not take it: in a coding atomos
+    /// does not decode, coded twice over, or said in a `Content-Encoding`
+    /// that is no list of codings.
+    #[error("the answer is coded as it was not asked for")]
+    Coding(#[source] coding::Error),
+    /// The body's coding does not decode: its stream is damaged, or names
+    /// more memory than RFC 9659 lets a decoder be asked for.
+    #[error("the answer's coded body does not decode")]
+    Undecodable(#[source] io::Error),
 }
 
 impl From<Unread> for crate::Failure {
@@ -103,6 +117,8 @@ impl From<Unread> for crate::Failure {
             Unread::Late { .. } => Self::Late(crate::Step::Body),
             Unread::CutShort => Self::Other("the answer was cut short"),
             Unread::Broken(failure) => failure,
+            Unread::Coding(_) => Self::Other("the answer is coded as it was not asked for"),
+            Unread::Undecodable(_) => Self::Other("the answer's coded body does not decode"),
         }
     }
 }
@@ -114,6 +130,7 @@ pub struct Answer {
     body: Incoming,
     redirects: Vec<String>,
     bound: Bound,
+    accepted: Option<Accepted>,
 }
 
 impl fmt::Debug for Answer {
@@ -122,13 +139,15 @@ impl fmt::Debug for Answer {
             .debug_struct("Answer")
             .field("status", &self.status())
             .field("bound", &self.bound)
+            .field("accepted", &self.accepted)
             .finish_non_exhaustive()
     }
 }
 
 impl Answer {
     /// The answer `response` is, its body `body` to be read within
-    /// `bound`, asked by way of `redirects`.
+    /// `bound`, asked by way of `redirects`; it decodes no coding until its
+    /// request's codings are given it ([`Answer::accepting`]).
     pub(crate) fn new(
         response: Response,
         body: Incoming,
@@ -140,7 +159,41 @@ impl Answer {
             body,
             redirects,
             bound,
+            accepted: None,
         }
+    }
+
+    /// The same, its body decoded by its coding, where its request
+    /// accepted `accepted` ([`crate::Request::accepting`]).
+    pub(crate) fn accepting(mut self, accepted: Option<Accepted>) -> Self {
+        self.accepted = accepted;
+        self
+    }
+
+    /// The coding its body comes in, as its `Content-Encoding` says it,
+    /// read by atomos-http's one table: [`Coding::Identity`] where it says
+    /// none, and otherwise one its request accepted
+    /// ([`crate::Request::accepting`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Unread::Coding`]: a coding its request did not accept or atomos
+    /// does not decode, codings stacked, or a field that is no list of
+    /// codings.
+    pub fn coding(&self) -> Result<Coding, Unread> {
+        self.decoding().map(|(coding, _)| coding)
+    }
+
+    /// Its coding and that coding's decoder, which its request accepted
+    /// ([`Accepted::decoding`]): none for `identity`, and every coding
+    /// refused where its request accepted none.
+    fn decoding(&self) -> Result<(Coding, Option<coding::Decoding>), Unread> {
+        let identity = Accepted::identity();
+        self.accepted
+            .as_ref()
+            .unwrap_or(&identity)
+            .decoding(self.response.fields().all(coding::CONTENT_ENCODING))
+            .map_err(Unread::Coding)
     }
 
     /// Its status code.
@@ -177,12 +230,14 @@ impl Answer {
         self.bound.most = self.bound.most.min(most);
     }
 
-    /// Its body, whole, within its bound.
+    /// Its body, whole, within its bound -- decoded, where its request
+    /// accepted codings ([`Answer::reader`]).
     ///
     /// # Errors
     ///
-    /// [`Unread`]: a body longer than the bound, late, cut short, or a
-    /// connection that failed.
+    /// [`Unread`]: a body longer than the bound, late, cut short, a
+    /// connection that failed, or a coding not taken or that does not
+    /// decode.
     pub fn read(self) -> Result<Vec<u8>, Unread> {
         // As long as its framing says it is, where it says so, and no
         // longer than its bound takes and one byte more, nor than a MiB
@@ -195,15 +250,53 @@ impl Answer {
             .min(self.bound.most.saturating_add(1))
             .min(PRESIZED);
         let mut bytes = Vec::with_capacity(usize::try_from(certain).unwrap_or(0));
-        self.reader().read_to_end(&mut bytes)?;
+        self.reader()?.read_to_end(&mut bytes)?;
         Ok(bytes)
     }
 
-    /// Its body as it arrives, within its bound: a read past the bound
-    /// fails with an [`io::Error`] that holds the [`Unread`], as does every
-    /// other failure ([`Unread::from`] takes it back).
+    /// Its body as it arrives, within its bound: decoded as it is read,
+    /// where its request accepted codings ([`crate::Request::accepting`])
+    /// and its `Content-Encoding` names one of them -- both what arrives
+    /// and what it decodes to held to the bound's bytes, and the decoder to
+    /// RFC 9659's window ([`coding::MEMORY`]) -- and as it came where its
+    /// request accepted none. A read past the bound fails with an
+    /// [`io::Error`] that holds the [`Unread`], as does every other failure
+    /// ([`Unread::from`] takes it back).
+    ///
+    /// # Errors
+    ///
+    /// [`Unread::Coding`], where its request accepted codings and its
+    /// `Content-Encoding` names another ([`Answer::coding`]).
+    pub fn reader(self) -> Result<Content, Unread> {
+        let decoding = if self.accepted.is_some() {
+            self.decoding()?.1
+        } else {
+            None
+        };
+        let most = self.bound.most;
+        let arriving = self.undecoded();
+        let Some(decoding) = decoding else {
+            return Ok(Content(Taking::Plain(Box::new(arriving))));
+        };
+        let failed = Rc::new(Cell::new(None));
+        let tapped = Tapped {
+            reading: arriving,
+            failed: Rc::clone(&failed),
+        };
+        Ok(Content(Taking::Decoded {
+            decoder: decoding(Box::new(tapped), most),
+            failed,
+        }))
+    }
+
+    /// Its body as it arrives, as the server coded it, within its bound:
+    /// for a caller whose request accepted no coding -- a registry's blob,
+    /// a device's page -- and for one that keeps the coded bytes themselves
+    /// after it has read their coding ([`Answer::coding`]), as the scan
+    /// keeps a feed gzip-packed. A read past the bound fails as
+    /// [`Answer::reader`]'s does.
     #[must_use]
-    pub fn reader(self) -> Reading<Incoming> {
+    pub fn undecoded(self) -> Reading<Incoming> {
         Reading::new(self.body, self.bound)
     }
 }
@@ -237,6 +330,77 @@ pub struct Incoming {
     handed: usize,
     /// Whether a read of it failed: a link is reset, never drained.
     failed: bool,
+}
+
+/// An answer's body as its reader takes it ([`Answer::reader`]): as it
+/// arrived, or decoded by its coding, within its bound.
+pub struct Content(Taking);
+
+impl fmt::Debug for Content {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let coded = match &self.0 {
+            Taking::Plain(_) => false,
+            Taking::Decoded { .. } => true,
+        };
+        formatter
+            .debug_struct("Content")
+            .field("decoded", &coded)
+            .finish_non_exhaustive()
+    }
+}
+
+/// How a [`Content`] is read.
+enum Taking {
+    /// As it arrives.
+    Plain(Box<Reading<Incoming>>),
+    /// Decoded as it arrives: the decoder over what arrives, and the
+    /// failure of what arrives, kept where it is said ([`Tapped`]).
+    Decoded {
+        decoder: Decoder<'static>,
+        failed: Rc<Cell<Option<Unread>>>,
+    },
+}
+
+/// What arrives of a coded body, beneath its decoder: a failure of it --
+/// the bound, the time, the connection -- kept whole for the [`Content`] to
+/// say, since a decoder says its input's failure as its own.
+struct Tapped {
+    reading: Reading<Incoming>,
+    failed: Rc<Cell<Option<Unread>>>,
+}
+
+impl Read for Tapped {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.reading.read(buffer).map_err(|error| {
+            let unread = Unread::from(error);
+            let said = io::Error::other(unread.to_string());
+            self.failed.set(Some(unread));
+            said
+        })
+    }
+}
+
+impl Read for Content {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        match &mut self.0 {
+            Taking::Plain(reading) => reading.read(buffer),
+            Taking::Decoded { decoder, failed } => decoder
+                .read(buffer)
+                .map_err(|error| io::Error::other(failed.take().unwrap_or_else(|| decoded(error)))),
+        }
+    }
+}
+
+/// What a decoder's refusal `error` is, as an answer's body is said: a
+/// body that decodes past its bound is longer than it may be, as a plain
+/// one is; any other refusal does not decode.
+fn decoded(error: io::Error) -> Unread {
+    match atomos_archive_decoder::Error::of(&error) {
+        Some(atomos_archive_decoder::Error::Expanded { limit, .. }) => {
+            Unread::Oversized { most: *limit }
+        }
+        _ => Unread::Undecodable(error),
+    }
 }
 
 impl fmt::Debug for Incoming {
@@ -455,7 +619,7 @@ impl From<io::Error> for Unread {
     }
 }
 
-/// A body as it arrives, within its [`Bound`]: what [`Answer::reader`]
+/// A body as it arrives, within its [`Bound`]: what [`Answer::undecoded`]
 /// reads an answer's body through, over its [`Incoming`]; over any other
 /// reader, the same bounded read a test or a fuzz target drives with bytes
 /// of its own.
@@ -533,6 +697,10 @@ mod tests {
     use std::thread::JoinHandle;
     use std::time::Duration;
 
+    use atomos_archive_decoder::Format;
+    use atomos_archive_encoder::Method;
+    use atomos_archive_methods::{Gzip, Zstd};
+    use atomos_http::coding::{self, Accepted, Coding};
     use atomos_testkit::timeout::Timeout;
     use proptest::prelude::*;
 
@@ -878,5 +1046,292 @@ mod tests {
             self.bytes = &self.bytes[length..];
             Ok(length)
         }
+    }
+
+    /// A server of plain HTTP on the loopback that answers every request
+    /// with `answer`: its address, and the server, which keeps what it
+    /// heard.
+    fn answering(
+        answer: atomos_testkit::http::Answer,
+    ) -> (
+        String,
+        atomos_testkit::http::Server<impl atomos_testkit::http::Origin>,
+    ) {
+        let server = atomos_testkit::http::Server::start(
+            move |_: &atomos_testkit::http::Asked<'_>| answer.clone(),
+            atomos_testkit::http::Settings::closing("a coded answer"),
+        );
+        (format!("http://{}/", server.address()), server)
+    }
+
+    /// An answer of 200 with `body`, said to be coded in `coding`.
+    fn coded_answer(coding: &str, body: Vec<u8>) -> atomos_testkit::http::Answer {
+        atomos_testkit::http::Answer::new(200)
+            .with("Content-Encoding", coding)
+            .with_body(body)
+    }
+
+    /// The one request `server` heard: its `Accept-Encoding` and
+    /// `Content-Encoding`, and its body.
+    fn heard(
+        server: &atomos_testkit::http::Server<impl atomos_testkit::http::Origin>,
+    ) -> (Option<String>, Option<String>, Vec<u8>) {
+        server.record(|record| {
+            assert_eq!(record.exchanges.len(), 1, "{record:?}");
+            let exchange = &record.exchanges[0];
+            let text = |name| exchange.request.fields().text(name).map(str::to_owned);
+            (
+                text("Accept-Encoding"),
+                text("Content-Encoding"),
+                exchange.body.clone(),
+            )
+        })
+    }
+
+    /// gzip at zlib's own default level.
+    const GZIP: Gzip = Gzip(6);
+
+    /// Zstandard at libzstd's own default level.
+    const ZSTD: Zstd = Zstd(3);
+
+    /// The body `server`'s one request carried, sent coded by `method`:
+    /// what it heard of the codings, and that body decoded as `format`.
+    fn sent_coded<M, F>(
+        method: M,
+        format: F,
+        body: &[u8],
+    ) -> (Option<String>, Option<String>, Vec<u8>)
+    where
+        M: Method,
+        F: Format,
+        Coding: From<M> + From<F>,
+    {
+        let (url, server) = answering(atomos_testkit::http::Answer::new(200));
+        let answer = client(&url)
+            .post(&url)
+            .send_coded(body, method, Bound::new(8, Timeout::Answer.duration()))
+            .expect("an answer");
+        assert_eq!(answer.status(), 200);
+        let (accepted, said, sent) = heard(&server);
+        assert!(sent.len() < body.len() / 4, "{}", sent.len());
+        let mut decoded = Vec::new();
+        coding::decoder(format, sent.as_slice(), body.len() as u64)
+            .read_to_end(&mut decoded)
+            .expect("decoded");
+        (accepted, said, decoded)
+    }
+
+    /// Verifies: a request's body is sent coded by a method, its
+    /// `Content-Encoding` saying so. Technique: every method HTTP carries,
+    /// and a host not reached. Oracle: the body the server heard, decoded by
+    /// the one decoder, is the body sent.
+    #[test]
+    fn a_body_is_sent_coded_and_said_so() {
+        let body = b"a request's body, as a shipper sends it, ".repeat(64);
+        assert_eq!(
+            sent_coded(GZIP, Gzip::default(), &body),
+            (None, Some("gzip".to_owned()), body.clone())
+        );
+        assert_eq!(
+            sent_coded(ZSTD, Zstd::default(), &body),
+            (None, Some("zstd".to_owned()), body.clone())
+        );
+        // A host its program does not reach: refused before it is coded.
+        let refused = crate::tests::client(crate::policy::LOCATION)
+            .post("https://elsewhere.test/")
+            .send_coded(&body, ZSTD, Bound::new(8, Timeout::Answer.duration()))
+            .expect_err("unreached");
+        assert!(matches!(refused, Failure::Unreached), "{refused:?}");
+    }
+
+    /// Verifies: an answer is decoded by its coding within its bound where
+    /// its request accepted it, refused where it did not, and taken as it
+    /// came where its request accepted none. Technique: partition over the
+    /// codings, the acceptance, a damaged stream and boundary values of the
+    /// bound. Oracle: the body before it was coded, and each refusal's
+    /// documented meaning.
+    #[test]
+    fn an_answer_is_decoded_within_its_bound_where_its_request_accepted_its_coding() {
+        let body = b"an answer's body, ".repeat(64);
+        let most = body.len() as u64;
+        let bound = Bound::new(most, Timeout::Answer.duration());
+        let asked = |answer, accepted: Option<Accepted>, bound| {
+            let (url, server) = answering(answer);
+            let asking = client(&url);
+            let mut request = asking.get(&url);
+            if let Some(accepted) = accepted {
+                request = request.accepting(accepted);
+            }
+            let answer = request.call(bound).expect("an answer");
+            let coding = answer.coding();
+            let read = answer.read();
+            (heard(&server).0, coding, read)
+        };
+        let all = || {
+            Some(
+                Accepted::identity()
+                    .and(Zstd::default())
+                    .and(Gzip::default()),
+            )
+        };
+        for (coding, coded) in [
+            (Coding::Identity, body.clone()),
+            (Coding::Gzip, coding::encoded(GZIP, &body).expect("coded")),
+            (Coding::Zstd, coding::encoded(ZSTD, &body).expect("coded")),
+        ] {
+            let (accepted, said, read) =
+                asked(coded_answer(coding.word(), coded.clone()), all(), bound);
+            assert_eq!(accepted.as_deref(), Some("zstd, gzip"));
+            assert_eq!(said.expect("its coding"), coding);
+            assert_eq!(read.expect("decoded"), body, "{coding}");
+            // As long as its bound decoded, and a byte longer refused.
+            let shorter = Bound::new(most - 1, Timeout::Answer.duration());
+            let (_, _, read) = asked(coded_answer(coding.word(), coded.clone()), all(), shorter);
+            let unread = read.expect_err("longer than its bound");
+            assert!(
+                matches!(unread, Unread::Oversized { most: said } if said == most - 1),
+                "{coding}: {unread:?}"
+            );
+            // Taken as it came where the request accepted none.
+            let (accepted, _, read) =
+                asked(coded_answer(coding.word(), coded.clone()), None, bound);
+            assert_eq!(accepted, None);
+            assert_eq!(read.expect("as it came"), coded, "{coding}");
+        }
+        // Accepting identity alone says so.
+        let (accepted, said, read) = asked(
+            atomos_testkit::http::Answer::new(200).with_body(body.clone()),
+            Some(Accepted::identity()),
+            bound,
+        );
+        assert_eq!(accepted.as_deref(), Some("identity"));
+        assert_eq!(said.expect("no coding"), Coding::Identity);
+        assert_eq!(read.expect("as it is"), body);
+        // A coding the request did not accept, one atomos does not decode,
+        // and codings stacked: refused, said in the client's words.
+        for (said, accepted, refusal) in [
+            (
+                "gzip",
+                Accepted::identity(),
+                "the body is coded in gzip, which was not accepted",
+            ),
+            (
+                "zstd",
+                Accepted::identity().and(Gzip::default()),
+                "the body is coded in zstd, which was not accepted",
+            ),
+            (
+                "br",
+                Accepted::identity().and(Gzip::default()),
+                "the body is coded in \"br\", which is no coding atomos decodes",
+            ),
+            (
+                "gzip, zstd",
+                Accepted::identity().and(Gzip::default()),
+                "the body is coded 2 times over, and is decoded only where it is coded once",
+            ),
+        ] {
+            let (_, coding, read) = asked(coded_answer(said, body.clone()), Some(accepted), bound);
+            let unread = read.expect_err("refused");
+            assert!(matches!(&unread, Unread::Coding(_)), "{said}: {unread:?}");
+            assert_eq!(
+                atomos_error::said(&unread),
+                format!("the answer is coded as it was not asked for: {refusal}")
+            );
+            assert!(matches!(coding, Err(Unread::Coding(_))), "{said}");
+            assert_eq!(
+                Failure::from(unread).to_string(),
+                "the answer is coded as it was not asked for"
+            );
+        }
+        // A stream that is not of its coding.
+        let (_, _, read) = asked(coded_answer("gzip", body.clone()), all(), bound);
+        let unread = read.expect_err("damaged");
+        assert!(matches!(&unread, Unread::Undecodable(_)), "{unread:?}");
+        assert!(
+            atomos_error::said(&unread)
+                .starts_with("the answer's coded body does not decode: the gzip stream "),
+            "{}",
+            atomos_error::said(&unread)
+        );
+        assert_eq!(
+            Failure::from(unread).to_string(),
+            "the answer's coded body does not decode"
+        );
+    }
+
+    /// Verifies: a coded body's own failures as it arrives -- its bound
+    /// as it came, its time, its end before its framing's -- are said as a
+    /// plain body's are, not as the decoder's. Technique: partition.
+    /// Oracle: each refusal's documented meaning.
+    #[test]
+    fn a_coded_body_that_fails_as_it_arrives_is_said_as_a_plain_one_is() {
+        // Incompressible bytes coded: longer as they come than decoded.
+        let mut state = 0x9e37_79b9_u32;
+        let body: Vec<u8> = (0..4096)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                state.to_le_bytes()[0]
+            })
+            .collect();
+        let coded = coding::encoded(GZIP, &body).expect("coded");
+        assert!(coded.len() > body.len());
+        let (url, _server) = answering(coded_answer("gzip", coded.clone()));
+        let read = client(&url)
+            .get(&url)
+            .accepting(Accepted::identity().and(Gzip::default()))
+            .call(Bound::new(body.len() as u64, Timeout::Answer.duration()))
+            .expect("an answer")
+            .read();
+        assert!(
+            matches!(read, Err(Unread::Oversized { most }) if most == body.len() as u64),
+            "{read:?}"
+        );
+        // Cut halfway: its framing says more than came.
+        let (url, _server) = answering(
+            coded_answer("gzip", coded.clone())
+                .cut_after(coded.len() / 2, atomos_testkit::http::Cut::Closed),
+        );
+        let read = client(&url)
+            .get(&url)
+            .accepting(Accepted::identity().and(Gzip::default()))
+            .call(Bound::new(1 << 20, Timeout::Answer.duration()))
+            .expect("an answer")
+            .read();
+        assert!(matches!(read, Err(Unread::CutShort)), "{read:?}");
+        // Its first byte comes, the rest never: late.
+        let within = Duration::from_millis(300);
+        let (url, server) = serving(
+            "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 10\r\n\r\n".to_owned(),
+            vec![0x1f],
+            1,
+            true,
+        );
+        let mut reader = client(&url)
+            .get(&url)
+            .accepting(Accepted::identity().and(Gzip::default()))
+            .call(Bound::new(1 << 20, within))
+            .expect("an answer")
+            .reader()
+            .expect("its reader");
+        assert_eq!(format!("{reader:?}"), "Content { decoded: true, .. }");
+        let late = Unread::from(reader.read_to_end(&mut Vec::new()).expect_err("late"));
+        assert!(
+            matches!(late, Unread::Late { within: said } if said == within),
+            "{late:?}"
+        );
+        drop(reader);
+        server.join().expect("the server");
+        let (url, _server) =
+            answering(atomos_testkit::http::Answer::new(200).with_body(b"as it came".to_vec()));
+        let reader = client(&url)
+            .get(&url)
+            .call(Bound::new(64, Timeout::Answer.duration()))
+            .expect("an answer")
+            .reader()
+            .expect("its reader");
+        assert_eq!(format!("{reader:?}"), "Content { decoded: false, .. }");
     }
 }

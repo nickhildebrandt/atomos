@@ -22,7 +22,7 @@
 //! A decoder's own memory is reserved before it begins, and the decoder
 //! held to what was reserved. LZW's table is of a size its parameters fix
 //! ([`Lzw::memory`]), reserved of the stream's budget. Brotli's is named by
-//! the stream's first byte ([`Brotli::memory`]): the ring buffer of the
+//! the stream's first byte ([`brotli_memory`]): the ring buffer of the
 //! window it names, the sliding window of RFC 7932 section 9.2 of up to
 //! 16 MiB less 16 bytes, and the most its prefix codes and context maps
 //! take -- reserved of the document's budget, which every stream of the
@@ -34,11 +34,12 @@
 //!
 //! [`Code::BudgetExhausted`]: crate::diagnostic::Code::BudgetExhausted
 //! [`Code::DecoderMemoryRefused`]: crate::diagnostic::Code::DecoderMemoryRefused
-//! [`Brotli::memory`]: atomos_archive_decoder::Brotli::memory
+//! [`brotli_memory`]: atomos_archive_decoder::brotli_memory
 
 use std::io::Read as _;
 
-use atomos_archive_decoder::{Bounds, Brotli, Decoder, Error, Lzw};
+use atomos_archive_decoder::{Bounds, Decoder, Error, Lzw, brotli_memory};
+use atomos_archive_methods::Brotli;
 use atomos_budget::{Budget, Exhausted, Reservation, Resource};
 
 use super::{Fault, Output};
@@ -84,13 +85,13 @@ fn brotli_decoder<'a>(
     data: &'a [u8],
     document: &Budget,
 ) -> Result<(Reservation, Decoder<'a>), Fault> {
-    let memory = Brotli::memory(data);
+    let memory = brotli_memory(data);
     let reserved = document.reserve(memory).map_err(Fault::MemoryRefused)?;
     let bounds = Bounds {
         expanded_bytes: u64::MAX,
         memory_bytes: memory,
     };
-    Ok((reserved, Decoder::new(Brotli, data, bounds)))
+    Ok((reserved, Decoder::new(Brotli::default(), data, bounds)))
 }
 
 /// Reads `decoder` to its end into `output`, each step into the room the

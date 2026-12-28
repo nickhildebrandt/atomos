@@ -20,6 +20,7 @@ use super::{directories, sandbox_in, with_a_shell};
 fn archived(top: &str, members: &[(&str, &[u8])]) -> Vec<u8> {
     use atomos_archive::tar::{Format, Header, Writer};
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
     let mut writer = Writer::new(Vec::new(), Format::Pax);
     let directory = format!("{top}/");
     writer
@@ -34,7 +35,7 @@ fn archived(top: &str, members: &[(&str, &[u8])]) -> Vec<u8> {
         writer.put(&header, &mut bytes).expect("a member");
     }
     let tar = writer.finish().expect("the tar");
-    let mut gzip = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
+    let mut gzip = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).expect("an encoder");
     std::io::Write::write_all(&mut gzip, &tar).expect("compressed");
     gzip.finish().expect("the gzip stream")
 }

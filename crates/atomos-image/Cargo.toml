@@ -22,6 +22,9 @@ atomos-archive-decoder = { features = ["zstd"], workspace = true }
 # encoder, which decodes nothing (C-FORMATS-1): the blocks the squashfs
 # writer compresses, each one frame that names its size.
 atomos-archive-encoder = { features = ["zstd"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # A GPT's CRC-32 and btrfs's CRC-32C, the one CRC of atomos (§5d rule
 # 28).
 atomos-crc = { workspace = true }

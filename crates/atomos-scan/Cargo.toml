@@ -25,6 +25,9 @@ atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # A feed's JSON packed with gzip before it is kept, by the one encoder,
 # which decodes nothing (C-FORMATS-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # OSV's archive of an ecosystem's records, `all.zip`: read by atomos's own
 # ZIP reader (decision 0135).
 atomos-archive-read = { workspace = true }
@@ -51,6 +54,9 @@ atomos-debian = { workspace = true }
 atomos-engine = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The codings a feed is taken in, named by the one table of HTTP's
+# content codings: gzip, which the scan keeps packed.
+atomos-http = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }

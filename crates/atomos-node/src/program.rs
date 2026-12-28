@@ -63,9 +63,22 @@ pub const LARGEST_REQUEST: usize = 8 << 20;
 /// read a round at a time, the cursor moved after each.
 pub const BUDGET: u64 = 2 * LARGEST_REQUEST as u64;
 
+/// What sending one request holds beside the round that made it, which
+/// holds its entries and records meanwhile: the request coded -- at most
+/// [`LARGEST_REQUEST`] and what a coding adds to bytes it cannot make
+/// smaller, in a buffer sized to that once
+/// (`atomos_archive_encoder::longest`) -- and the encoder's own state,
+/// Zstandard's at level 3 the larger, its window of 2 MiB and its tables.
+/// Twice what a request carries holds both: measured (2026-12-27, on
+/// atomos-build3, a request of noise at the bound coded through [`Https`]
+/// in a process of its own), 12.0 MiB beside it for Zstandard and 8.6 MiB
+/// for gzip.
+pub const CODED: u64 = 2 * LARGEST_REQUEST as u64;
+
 /// The most memory the shipper may hold, as its unit's `MemoryMax=` says it
-/// (the `telemetry` module): what one round holds at its largest, and the
-/// program's own. A round holds the fields of the entries it read -- fewer
+/// (the `telemetry` module): what one round holds at its largest, what
+/// sending its request holds beside it ([`CODED`]), and the program's own.
+/// A round holds the fields of the entries it read -- fewer
 /// than [`BUDGET`] bytes charged before its last entry, and at most
 /// [`ENTRY_LARGEST`] of that one, which the reader bounds whatever the
 /// files say -- twice: as the entries, and as the request's records made of
@@ -84,7 +97,7 @@ pub const BUDGET: u64 = 2 * LARGEST_REQUEST as u64;
 /// the entry array each open file keeps, of at most [`LARGEST`] each, and
 /// as many as there are files -- some kilobytes each of the files journald
 /// writes, and bounded per file only where the reader is (roadmap M7.59).
-pub const MEMORY: u64 = 4 * (BUDGET + ENTRY_LARGEST) + LARGEST;
+pub const MEMORY: u64 = 4 * (BUDGET + ENTRY_LARGEST) + LARGEST + CODED;
 
 // A whole number of mebibytes, as the unit's `MemoryMax=` writes it.
 const _: () = assert!(MEMORY.is_multiple_of(1 << 20));
@@ -205,11 +218,14 @@ pub struct Https {
     pub client: atomos_https::Client,
     /// Where the logs go.
     pub url: String,
+    /// What every request is coded in, as the settings say
+    /// ([`crate::settings::Settings::coding`]).
+    pub coding: atomos_http::coding::Coding,
 }
 
 impl Receiver for Https {
     fn sent(&mut self, body: &[u8], now: u64) -> Outcome {
-        shipping::sent(&self.client, &self.url, body, now)
+        shipping::sent(&self.client, &self.url, body, self.coding, now)
     }
 }
 
@@ -498,6 +514,19 @@ impl<R: Receiver> Shipper<R> {
                     format_args!(
                         "the receiver refused {} entries as malformed, and they are not \
                          shipped: {why}",
+                        batch.entries.len()
+                    ),
+                );
+                self.moved(out, batch.cursor);
+                Round::Again
+            }
+            Outcome::Faulted { why } => {
+                say(
+                    out,
+                    Priority::Error,
+                    format_args!(
+                        "the receiver did not read the request of {} entries, a fault of the \
+                         path and not of the entries, and they are not shipped: {why}",
                         batch.entries.len()
                     ),
                 );
@@ -883,7 +912,12 @@ pub fn shipper(
             ends.saturating_sub(i64::try_from(now()).unwrap_or(i64::MAX)) / DAY
         ),
     );
-    let mut shipper = Shipper::new(Https { client, url }, machine, &directory, kept, out);
+    let https = Https {
+        client,
+        url,
+        coding: settings.coding,
+    };
+    let mut shipper = Shipper::new(https, machine, &directory, kept, out);
     shipper.ends = Some(ends);
     Ok((shipper, directory))
 }
@@ -927,9 +961,9 @@ mod tests {
     use atomos_vault::authority::{Issued, Root};
 
     use super::{
-        BUDGET, CURSOR, Context, ENTRY_LARGEST, Https, LARGEST, MEMORY, MOST, Pace, Receiver,
-        Round, Shipper, Started, Woken, idle, serve, ship_journal, shipper, started, waited,
-        watched,
+        BUDGET, CODED, CURSOR, Context, ENTRY_LARGEST, Https, LARGEST, LARGEST_REQUEST, MEMORY,
+        MOST, Pace, Receiver, Round, Shipper, Started, Woken, idle, serve, ship_journal, shipper,
+        started, waited, watched,
     };
     use crate::journal::file::ZSTD;
     use crate::otlp;
@@ -1238,6 +1272,30 @@ mod tests {
             "<3>atomos-node: the receiver refused 8 entries as malformed, and they are not \
              shipped: no\n"
         );
+        assert_eq!(round(&mut shipper), (Round::Idle, String::new()));
+        assert_eq!(records(&shipper), [8]);
+    }
+
+    #[test]
+    fn a_batch_its_receiver_did_not_read_is_said_as_a_fault_and_passed_over() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(
+            journal.path(),
+            state.path(),
+            vec![Outcome::Faulted {
+                why: "the receiver answered 400 in text/plain: unsupported contentType: zstd"
+                    .to_owned(),
+            }],
+        );
+        let (came, said) = round(&mut shipper);
+        assert_eq!(came, Round::Again);
+        assert_eq!(
+            said,
+            "<3>atomos-node: the receiver did not read the request of 8 entries, a fault of the \
+             path and not of the entries, and they are not shipped: the receiver answered 400 \
+             in text/plain: unsupported contentType: zstd\n"
+        );
+        // Not sent again: the next round finds nothing after them.
         assert_eq!(round(&mut shipper), (Round::Idle, String::new()));
         assert_eq!(records(&shipper), [8]);
     }
@@ -1611,7 +1669,7 @@ mod tests {
         std::fs::write(
             at.join("telemetry"),
             format!(
-                "to {to}\n{key} {}\njournal /var/log/journal\n",
+                "to {to}\n{key} {}\ncoding zstd\njournal /var/log/journal\n",
                 at.join("root.pem").display()
             ),
         )
@@ -1855,7 +1913,7 @@ mod tests {
         std::fs::write(
             at.join("telemetry"),
             format!(
-                "to https://localhost:1\nroot {}\njournal /var/log/journal\nsources \
+                "to https://localhost:1\nroot {}\ncoding zstd\njournal /var/log/journal\nsources \
                  de.ts13.atomos.Brake\n",
                 at.join("root.pem").display()
             ),
@@ -1948,6 +2006,11 @@ mod tests {
                     received.bodies(crate::settings::LOGS),
                     [(200, body.clone())]
                 );
+                // Sent coded as the shipper codes every request.
+                assert_eq!(
+                    received.codings(crate::settings::LOGS),
+                    [Some(atomos_http::coding::Coding::Zstd)]
+                );
             } else {
                 let Outcome::Later { after: None, why } = outcome else {
                     panic!("taken by a receiver another authority certified: {outcome:?}");
@@ -2003,8 +2066,11 @@ mod tests {
             // unpacks to read to SMALL before the selection, and whole after
             // it.
             _ => {
-                let packed =
-                    atomos_archive_encoder::zstd_frame(0, &sized(LARGEST)).expect("compressed");
+                let packed = atomos_archive_encoder::zstd_frame(
+                    atomos_archive_methods::Zstd(0),
+                    &sized(LARGEST),
+                )
+                .expect("compressed");
                 let packed = data(bytes, ZSTD, &packed);
                 (SMALL + packed.len() as u64 + LARGEST, packed)
             }
@@ -2073,22 +2139,7 @@ mod tests {
         // program's.
         let name = "program::tests::a_round_at_its_largest_holds_less_than_the_unit_s_ceiling";
         let Some(kind) = std::env::var_os(MEASURED) else {
-            for kind in MEASURED_KINDS {
-                let ran = atomos_testkit::run::Run::new(std::env::current_exe().expect("a test"))
-                    .args(["--exact", name, "--test-threads=1", "--nocapture"])
-                    .env(MEASURED, kind)
-                    .timeout(atomos_testkit::timeout::Timeout::Start)
-                    .output()
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-                let said = String::from_utf8_lossy(&ran.stderr);
-                assert!(
-                    ran.status.success()
-                        && String::from_utf8_lossy(&ran.stdout).contains("1 passed"),
-                    "{kind}: {said}{}",
-                    String::from_utf8_lossy(&ran.stdout)
-                );
-                eprintln!("{}", said.trim_end());
-            }
+            apart(name, &MEASURED_KINDS);
             return;
         };
         let kind = kind.to_string_lossy();
@@ -2111,12 +2162,79 @@ mod tests {
         assert!(held < MEMORY, "{kind}: {held} bytes at the peak");
     }
 
+    /// The test `name` run again in a process of its own for each of
+    /// `kinds`, told which by [`MEASURED`], so that each one's peak is its
+    /// own: each passed, and what it said shown.
+    fn apart(name: &str, kinds: &[&str]) {
+        for kind in kinds {
+            let ran = atomos_testkit::run::Run::new(std::env::current_exe().expect("a test"))
+                .args(["--exact", name, "--test-threads=1", "--nocapture"])
+                .env(MEASURED, kind)
+                .timeout(atomos_testkit::timeout::Timeout::Start)
+                .output()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let said = String::from_utf8_lossy(&ran.stderr);
+            assert!(
+                ran.status.success() && String::from_utf8_lossy(&ran.stdout).contains("1 passed"),
+                "{kind}: {said}{}",
+                String::from_utf8_lossy(&ran.stdout)
+            );
+            eprintln!("{}", said.trim_end());
+        }
+    }
+
+    #[test]
+    fn a_request_at_its_largest_coded_holds_less_than_coded_counts() {
+        // Budget (class B), the oracle CODED: a request of LARGEST_REQUEST
+        // bytes of noise, which no coding makes smaller, sent through the
+        // receiver over HTTPS in each coding the shipper codes in -- coded
+        // whole before the connection, which nothing answers -- each in a
+        // process of its own, its peak before the sending and after it.
+        let name = "program::tests::a_request_at_its_largest_coded_holds_less_than_coded_counts";
+        let Some(word) = std::env::var_os(MEASURED) else {
+            apart(name, &["zstd", "gzip"]);
+            return;
+        };
+        let coding = atomos_http::coding::Coding::ALL
+            .into_iter()
+            .find(|coding| std::ffi::OsStr::new(coding.word()) == word)
+            .expect("a coding");
+        // SplitMix64's output, whose every byte is as good as random.
+        let mut state = 0_u64;
+        let noise: Vec<u8> = (0..LARGEST_REQUEST)
+            .map(|_| {
+                state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                let mut mixed = (state ^ (state >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                (mixed ^ (mixed >> 31)).to_le_bytes()[7]
+            })
+            .collect();
+        let url = "https://127.0.0.1:1/v1/logs";
+        let mut https = Https {
+            client: atomos_https::Client::new(atomos_http_agent::policy::NODE).reaching(url),
+            url: url.to_owned(),
+            coding,
+        };
+        let before = peak();
+        let outcome = https.sent(&noise, 0);
+        let held = peak() - before;
+        assert!(matches!(outcome, Outcome::Later { .. }), "{outcome:?}");
+        eprintln!(
+            "a request of {} MiB coded {coding}: {} KiB held beside it; CODED {} MiB",
+            LARGEST_REQUEST >> 20,
+            held >> 10,
+            CODED >> 20
+        );
+        assert!(held < CODED, "{coding}: {held} bytes held");
+    }
+
     #[test]
     fn the_https_receiver_sends_where_it_is_told() {
         let url = "https://127.0.0.1:1/v1/logs";
         let https = Https {
             client: atomos_https::Client::new(atomos_http_agent::policy::NODE).reaching(url),
             url: url.to_owned(),
+            coding: atomos_http::coding::Coding::Zstd,
         };
         let mut https = https;
         assert!(matches!(

@@ -21,7 +21,8 @@
 use std::io::Read;
 
 use atomos_archive::tar::Kind;
-use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY, Plain, Xz};
+use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
+use atomos_archive_methods::{Gzip, Plain, Xz};
 use atomos_archive_read::ar;
 use atomos_archive_read::tar::{self, Reader};
 use atomos_debian::deb::{self as layout, Compression};
@@ -84,8 +85,8 @@ pub fn contents(deb: &[u8]) -> Result<Reader<Box<dyn Read + '_>>, Error> {
         memory_bytes: PRESET_MEMORY,
     };
     let contents = match data.compression {
-        Compression::Xz => Decoder::new(Xz, data.contents, bounds),
-        Compression::Gzip => Decoder::new(Gzip, data.contents, bounds),
+        Compression::Xz => Decoder::new(Xz::default(), data.contents, bounds),
+        Compression::Gzip => Decoder::new(Gzip::default(), data.contents, bounds),
         Compression::None => Decoder::new(Plain, data.contents, bounds),
         compression @ (Compression::Zstd | Compression::Bzip2 | Compression::Lzma) => {
             return Err(Error::Compression { compression });
@@ -158,7 +159,8 @@ pub fn read(deb: &[u8]) -> Result<Vec<Shipped>, Error> {
 #[cfg(test)]
 pub(crate) mod tests {
     use atomos_archive::tar::Kind;
-    use atomos_archive_encoder::{Encoder, Encoding, Xz};
+    use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::{Gzip, Xz};
     use atomos_archive_read::ar;
     use atomos_debian::deb::{self as layout, Compression, Error as Layout};
 
@@ -312,7 +314,7 @@ pub(crate) mod tests {
     #[test]
     fn a_package_compressed_by_gzip_or_not_at_all_says_the_same() {
         use std::io::Write as _;
-        let mut gz = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
+        let mut gz = Encoder::new(Encoding::Gzip(Gzip(6)), Vec::new()).expect("an encoder");
         gz.write_all(&tar(INSTALLED)).expect("compressed");
         let gz = gz.finish().expect("compressed");
         assert_eq!(read(&deb("data.tar.gz", &gz)).ok(), Some(installed()));

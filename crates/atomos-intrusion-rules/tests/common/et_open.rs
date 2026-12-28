@@ -6,7 +6,8 @@
 use std::io::Cursor;
 use std::path::PathBuf;
 
-use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Gzip;
 
 /// The archive's directory, `tests/fixtures/et-open`.
 pub(crate) fn directory() -> PathBuf {
@@ -42,7 +43,7 @@ pub(crate) fn pinned(key: &str) -> String {
 /// and text, in the archive's order.
 pub(crate) fn members() -> Vec<(String, String)> {
     let unpacked = decode(
-        Gzip,
+        Gzip::default(),
         &archive(),
         Bounds {
             expanded_bytes: 256 << 20,

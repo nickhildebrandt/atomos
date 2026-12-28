@@ -24,6 +24,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Zlib;
 
 use crate::page::Page;
 use crate::pixels::{self, Colour, Pixels, Rotation, Undecodable};
@@ -320,7 +321,7 @@ fn image_of(
     let jpeg = encoder
         .encode(&composed, quality, scan.resolution())
         .map_err(encoding)?;
-    let mut zlib = Encoder::new(Encoding::Zlib(6), Vec::new()).map_err(encoding)?;
+    let mut zlib = Encoder::new(Encoding::Zlib(Zlib(6)), Vec::new()).map_err(encoding)?;
     zlib.write_all(&composed.samples).map_err(encoding)?;
     let deflated = zlib.finish().map_err(encoding)?;
     if deflated.len() <= jpeg.len() {

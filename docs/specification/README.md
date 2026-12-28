@@ -192,6 +192,7 @@ at the rates that measurement assumes.
 | crates/atomos-archive-decoder/src/lzw.rs | critical | REQ-SEC-12; REQ-SEC-13; REQ-SEC-14 | decodes hostile LZW streams, a PDF's LZWDecode; a code past its table or a table past its memory refused, never read |
 | crates/atomos-archive-decoder/src/tests.rs | minor | M4.80; M0.317 | the decoder's tests, each built with the families it reads, compiled for no program |
 | crates/atomos-archive-encoder/ | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | each compression a stream is written in; a fault fails a write, visibly |
+| crates/atomos-archive-methods/ | minor | M7.72 | the one name of each compression method and its settings, which the encoder and the decoder select by; no code of either |
 | crates/atomos-archive-manager-model/ | major | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md); [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M12.29 | the Archive Manager's engine; listing, naming and bounds fail visibly |
 | crates/atomos-archive-manager-model/src/codec.rs | major | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md) | the compression streams around an archive, by Debian's libraries; a failure is an error said |
 | crates/atomos-archive-manager-model/src/control.rs | major | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md); M4.80 | cancellation, progress and the limits a hostile archive cannot exceed; a miss exhausts memory, visibly |

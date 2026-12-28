@@ -416,7 +416,8 @@ fn unlaid(path: &Path) -> impl FnOnce(std::io::Error) -> Refused + use<> {
 #[cfg(test)]
 mod tests {
     use atomos_archive::tar::{Format, Header, Writer};
-    use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_encoder::compressed;
+    use atomos_archive_methods::Gzip;
     use atomos_archive_read::limits::Limits;
 
     use super::{LARGEST_UNPACKED, Refused, below, largest, unlaid, unpack_within};
@@ -438,9 +439,7 @@ mod tests {
                 .unwrap();
         }
         let tar = writer.finish().unwrap();
-        let mut gzip = Encoder::new(Encoding::Gzip(1), Vec::new()).unwrap();
-        std::io::Write::write_all(&mut gzip, &tar).unwrap();
-        gzip.finish().unwrap()
+        compressed(Gzip(1), &tar).unwrap()
     }
 
     #[test]

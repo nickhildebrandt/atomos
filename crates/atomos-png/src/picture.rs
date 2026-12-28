@@ -42,8 +42,9 @@ use std::borrow::Cow;
 use std::io::Write as _;
 use std::sync::Arc;
 
-use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Zlib, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Zlib;
 
 /// The widest and tallest a PNG may say it is: 2^31 - 1 pixels (section
 /// 11.2.1).
@@ -241,7 +242,7 @@ pub fn read(png: &[u8], largest: u32) -> Result<Pixels, Error> {
         expanded_bytes: expected,
         memory_bytes: PRESET_MEMORY,
     };
-    let filtered = decode(Zlib, &compressed, bounds).map_err(Error::Inflated)?;
+    let filtered = decode(Zlib::default(), &compressed, bounds).map_err(Error::Inflated)?;
     let found = filtered.len() as u64;
     if found != expected {
         return Err(Error::Rows { found, expected });
@@ -477,7 +478,10 @@ fn smallest(ways: &[Vec<u8>]) -> Result<Vec<u8>, Error> {
 ///
 /// What the encoder said where it could not deflate.
 fn deflated(filtered: &[u8]) -> Result<Vec<u8>, std::io::Error> {
-    let mut compressor = Encoder::new(Encoding::Zlib(9), Vec::with_capacity(filtered.len() / 2))?;
+    let mut compressor = Encoder::new(
+        Encoding::Zlib(Zlib(9)),
+        Vec::with_capacity(filtered.len() / 2),
+    )?;
     compressor.write_all(filtered)?;
     compressor.finish()
 }
@@ -486,7 +490,8 @@ fn deflated(filtered: &[u8]) -> Result<Vec<u8>, std::io::Error> {
 mod tests {
     use std::io::Write as _;
 
-    use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Zlib, decode};
+    use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+    use atomos_archive_methods::Zlib;
     use proptest::prelude::{Just, Strategy, any, prop_assert_eq, prop_oneof, proptest};
 
     use super::{
@@ -507,7 +512,7 @@ mod tests {
     /// `encoded` writes at, as another writer would.
     fn deflated(bytes: &[u8]) -> Vec<u8> {
         let mut compressor = atomos_archive_encoder::Encoder::new(
-            atomos_archive_encoder::Encoding::Zlib(6),
+            atomos_archive_encoder::Encoding::Zlib(Zlib(6)),
             Vec::new(),
         )
         .expect("a level zlib has");
@@ -857,7 +862,7 @@ mod tests {
             expanded_bytes: most,
             memory_bytes: PRESET_MEMORY,
         };
-        decode(Zlib, stream, bounds).expect("a zlib stream")
+        decode(Zlib::default(), stream, bounds).expect("a zlib stream")
     }
 
     /// A picture of 1 to 16 pixels each way, opaque throughout or not, its

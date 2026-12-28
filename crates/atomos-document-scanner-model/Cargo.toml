@@ -25,6 +25,9 @@ version = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
 # A PDF page's pixels compressed as its FlateDecode filter reads them, zlib
 # by the one encoder, which decodes nothing (C-FORMATS-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
