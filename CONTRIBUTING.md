@@ -2058,6 +2058,8 @@ can test.
 | `atomos-base-line` | The base line's definition: its recipes, its toolchain, its recipe list, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
+| `atomos-release-record` | What a release's one build attests and its signature covers (decision 0115 as amended 2026-12-24 and 2026-12-28, roadmap M2.14): the build's list of sums, its in-toto statement of SLSA provenance checked against the commit, CHECKS.txt written from the two, and the request and answer the owner carries between the publishing builder and the signing computer; a pure leaf the CI's driver and the release signer share; never shipped |
+| `atomos-release-signer` | The release signer (decision 0115 as amended 2026-12-28, roadmap M2.14): the one program that opens the release key, the owner's one file on his signing computer loaded as its unit's credential and refused where it is not root's; it takes the one typed request the owner carried in, checks the one build's statement against its commit and list itself, writes CHECKS.txt, and signs the list and CHECKS.txt with Q-410's composite in process, or says why not; and checks an answer as the lane does before the release is laid out; never shipped |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the serial line the harness reads, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
@@ -3082,6 +3084,23 @@ inherited from the workspace, each by the crate it is:
   build: whoever builds a line hands it each recipe's moment, key and
   digest, the release signer signs through its requests, and a reader
   holds what it fetched to the release key through it.
+- `atomos-release-record` depends on nothing of this project but
+  `atomos-dns`, by whose one reader of a host name's text a builder's host
+  is checked, and `atomos-json`, the one reader and writer of the
+  statement's JSON. It links no C library: the CI's driver, which links
+  none, and the release signer, which links OpenSSL, share its one
+  definition of a release's list, statement, `CHECKS.txt` and the request
+  and answer the owner carries (decision 0115).
+- `atomos-release-signer` depends on `atomos-cryptography`, whose
+  composite signs and whose SHA-256 names the statement, on
+  `atomos-release-record`, `atomos-secret`, `atomos-syscall-process`
+  (a name moved the one way), `atomos-journal`, through which it says each
+  line with its priority, `atomos-error` and `atomos-version`, and on
+  nothing else: the process that opens the release key holds as little
+  code as it can, its whole closure a golden list its tests hold. The lane
+  on the publishing builder runs the signer of its commit to verify an
+  answer, one check of a release's signature; nothing depends on it
+  (decision 0115).
 - `atomos-recipe` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 pins a release and keys a recipe,
   `atomos-hardware`, whose one baseline every recipe is compiled for
@@ -11695,13 +11714,20 @@ Q-516 and decision 0059's split. Until then they run where the table says.
   QEMU tests, named one at a time, before the block is handed over, and
   stage 3's acceptance tests in QEMU, with everything else of stage 3 that
   boots an image.
-- **The release VM**, `atomos-build4` -- a build VM of its own, reserved
-  for the release lane and addressed by its name alone -- makes the releases
-  and the nightly builds, where time does not matter.
-- **The test laptop** signs: the release key (today Ed25519 with ML-DSA-87,
-  made again as Q-410's composite in M2.12) stays sealed in its TPM and never goes to a rented machine, and the laptop
-  signs the release's checksums after checking them against the provenance.
-  Beside that it is the machine of the hardware tests -- suspend, battery,
+- **The publishing builder** -- today the release VM, `atomos-build4`, a
+  build VM of its own, reserved for the release lane and addressed by its
+  name alone -- makes the releases and the nightly builds, where time does
+  not matter, asks for each release's signature through its outbox and
+  lays the signed release out for the web space.
+- **The owner's signing computer** holds the release key, Q-410's
+  composite, his one file (D-20261223-0652-2, D-20261227-1526-9), for the
+  release signer alone: he carries each request to it and the answer back,
+  and no machine reaches it or fetches for it ([decision
+  0115](docs/decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+  as amended 2026-12-28).
+- **The test laptop** keeps the test key sealed in its TPM, for tests and
+  signing no release, until 2026-12-31 (D-20261222-2202), and is the
+  machine of the hardware tests -- suspend, battery,
   power, the GPU's reset, a dock, the display's fluidity -- asked by
   `cargo xtask hardware` from the development machine, which copies the
   harness's program, built on a build VM, into the laptop's `/run` for
@@ -14459,8 +14485,9 @@ builds on, and with it the digest of every artefact atomos delivers, beside
 the project's own inputs; it moves whenever a component's project
 publishes a fix: atomos's watch and advisory feed find it daily (M24.9,
 M24.10), the fix becomes a patch version of the base line, built by both
-builders, tested by every tier and **signed autonomously once every test
-and analysis is green**, and every Management Server raises its projects'
+builders, tested by every tier and **signed with the owner's one key once
+every test and analysis is green** (whether by itself or by his hand is
+open, rl-1), and every Management Server raises its projects'
 lists to it and rolls it out through the waves. The scoped machine key's
 raise is that patch version and its digests, never the configuration. A
 build from a list behind a published patch version says so loudly. Every

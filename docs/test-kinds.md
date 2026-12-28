@@ -185,6 +185,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-recipe | yes | yes | yes | yes |
 | atomos-recipe-runner | yes | yes | yes | no -- the tar it unpacks is read by atomos-archive's reader, fuzzed there; what it lays of any archive is held by a property test over archives of every escaping form |
 | atomos-release-index | yes | yes | yes | yes |
+| atomos-release-record | yes | no -- a library of records alone, held by its unit tests and, as its two users read and write them, by atomos-ci's tests/release.rs and the signer's tests/released.rs, which carry a request and its answer end to end | yes | yes |
+| atomos-release-signer | yes | yes | yes | no -- every byte it reads from a request is read by atomos-release-record's readers, which read_release_statements fuzzes; the key is a fixed-length file it reads whole |
 | atomos-register | yes | yes | yes | yes |
 | atomos-revocation | yes | yes | yes | yes |
 | atomos-clubcard | yes | no -- the query adopted from clubcard, held through atomos-revocation's integration tests of Mozilla's encoding read in place | no -- its answers are held by atomos-revocation's property tests over filters built for drawn sets and its differential against clubcard-crlite | no -- reads no bytes itself: the columns and blocks it queries are laid by atomos-revocation's reader, fuzzed by read_crlite_filter and read_revocation_list |
