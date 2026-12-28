@@ -44,6 +44,7 @@ pub mod control_group;
 mod errno;
 pub mod file;
 pub mod locked;
+pub mod mapping;
 pub mod memory;
 pub mod netdevice;
 pub mod proc_pid;
