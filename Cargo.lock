@@ -558,7 +558,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-crc",
  "atomos-error",
- "atomos-fnmatch",
  "atomos-hardware",
  "atomos-json",
  "atomos-testkit",
@@ -574,6 +573,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-json",
  "atomos-testkit",
  "proptest",

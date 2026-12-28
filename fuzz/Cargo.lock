@@ -327,7 +327,6 @@ name = "atomos-cargo"
 version = "0.1.0"
 dependencies = [
  "atomos-crc",
- "atomos-fnmatch",
  "atomos-json",
  "atomos-tsv",
  "thiserror",
@@ -338,6 +337,7 @@ name = "atomos-cargo-workspace"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo",
+ "atomos-fnmatch",
  "thiserror",
  "toml",
 ]
