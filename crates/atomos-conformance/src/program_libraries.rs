@@ -16,7 +16,10 @@
 //! by the package each is ([`workspace::Workspace::every_edge`]) -- onto a
 //! program to what its linker is: one of the tasks, or a row of [`LIST`],
 //! an edge older than the rule that M3.262 moves onto an interface crate
-//! or into the program's own tests, which only shrinks.
+//! or into the program's own tests, which only shrinks. A program's edge
+//! onto itself is its own targets linking its library -- a development
+//! dependency on itself, by which its tests turn on a feature of it --
+//! and so no finding.
 //!
 //! The rule is positive (decision 0279, class P): it states what each
 //! crate that links a program is, against the workspace's members as the
@@ -67,7 +70,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
         for (kind, linked) in workspace.every_edge(member) {
             let linked = linked.name.as_str();
-            if !is_program(tree, &workspace, linked) {
+            if linked == member.name || !is_program(tree, &workspace, linked) {
                 continue;
             }
             if list.admits(&[member.name.as_str(), linked]) {
@@ -283,6 +286,24 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a program whose own tests turn on a feature of its library",
+            files: &[
+                ROOT_OF_THREE,
+                (
+                    "crates/atomos-b/Cargo.toml",
+                    "[package]\nname = \"atomos-b\"\n\n[dev-dependencies]\natomos-b = { features = [\"counted\"], path = \".\" }\n\n[features]\ncounted = []\n",
+                ),
+                MAIN,
+                TASK,
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n",
+                ),
+                HEADER,
+            ],
+            links: &[],
+        },
+        Case {
             name: "a library without a program, which every crate may link",
             files: &[
                 ROOT_OF_THREE,
@@ -393,8 +414,8 @@ mod tests {
     /// Verifies: REQ-CI-782. Technique: partition, the crates the rule
     /// lets link a program. Oracle: specification, §5d rule 4's own set: the
     /// workspace's tasks and a debt of the list; a program's own tests,
-    /// which run it with its consumer's library; and a crate with no
-    /// program, which is no program's library.
+    /// which run it with its consumer's library or turn on a feature of its
+    /// own; and a crate with no program, which is no program's library.
     #[test]
     fn the_tasks_a_debt_and_a_program_s_own_tests_link_it_and_anyone_a_library() {
         for passer in RULE.passers {
