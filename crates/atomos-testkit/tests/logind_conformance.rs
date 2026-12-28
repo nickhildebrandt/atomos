@@ -578,6 +578,80 @@ fn a_session_s_devices_are_taken_by_its_one_controller_once_each() {
     }
 }
 
+/// Verifies: control is released by its controller alone, with the
+/// devices it took, and taken again after; the caller's session is reached
+/// by its aliases. Technique: state-transition (no controller, in control,
+/// released, in control again) and partition (the controller and another;
+/// `self`, `auto` and an alias of no session). Oracle:
+/// `method_release_control`, `session_drop_controller` and
+/// `session_object_find`'s aliases, systemd 257.13.
+#[test]
+fn control_is_released_by_its_controller_alone_and_taken_again() {
+    let bus = logind_bus();
+    let logind = Logind::start(&bus, machine());
+    let mut controller = bus.connect();
+    let mut other = bus.connect();
+    let not_in_control = refusal(
+        "org.freedesktop.login1.NotInControl",
+        "You are not in control of this session",
+    );
+    let auto = format!("{PATH}/session/auto");
+    let released =
+        |client: &mut Connection| outcome_of(client, &auto, SESSION, "ReleaseControl", Vec::new());
+    assert_eq!(released(&mut controller), not_in_control);
+    ask(
+        &mut controller,
+        &auto,
+        SESSION,
+        "TakeControl",
+        vec![false.into()],
+    )
+    .expect("in control");
+    ask(
+        &mut controller,
+        SESSION_31,
+        SESSION,
+        "TakeDevice",
+        device(NULL),
+    )
+    .expect("taken");
+    assert_eq!(released(&mut other), not_in_control);
+    released(&mut controller).expect("released");
+    let session = &logind.state().sessions[0];
+    assert_eq!((&session.controller, &session.taken), (&None, &Vec::new()));
+    // Nobody in control: another takes it, by the other alias.
+    ask(
+        &mut other,
+        &format!("{PATH}/session/self"),
+        SESSION,
+        "TakeControl",
+        vec![false.into()],
+    )
+    .expect("in control again");
+    assert_eq!(
+        logind.state().sessions[0].controller.as_deref(),
+        Some(other.unique_name().to_string().as_str())
+    );
+    // An alias of no session's, and the aliases where there is none.
+    for (state, alias) in [(machine(), "other"), (State::default(), "auto")] {
+        logind.change(|kept| *kept = state);
+        let path = format!("{PATH}/session/{alias}");
+        assert_eq!(
+            outcome_of(
+                &mut controller,
+                &path,
+                SESSION,
+                "ReleaseControl",
+                Vec::new()
+            ),
+            refusal(
+                "org.freedesktop.DBus.Error.UnknownObject",
+                &format!("Unknown object '{path}'.")
+            )
+        );
+    }
+}
+
 /// The arguments of a device's numbers.
 fn device(numbers: (u32, u32)) -> Vec<Value> {
     vec![numbers.0.into(), numbers.1.into()]
@@ -1440,7 +1514,7 @@ fn every_listed_method_answers_with_its_listed_signature() {
     let mut client = bus.connect();
     let seat0 = "/org/freedesktop/login1/seat/seat0";
     // In an order each holds in: control before a device, a device taken
-    // before it is paused and given back.
+    // before it is paused and given back, and control released after.
     let asked: Vec<(&str, ReverseDomainName, &str, Vec<Value>)> = vec![
         (PATH, MANAGER, "GetSession", vec!["31".into()]),
         (PATH, MANAGER, "GetSessionByPID", vec![0_u32.into()]),
@@ -1463,6 +1537,7 @@ fn every_listed_method_answers_with_its_listed_signature() {
             "SetBrightness",
             vec!["backlight".into(), "panel".into(), 1_u32.into()],
         ),
+        (SESSION_31, SESSION, "ReleaseControl", Vec::new()),
     ];
     for (path, interface, member, body) in asked.clone() {
         let output = INTERFACE

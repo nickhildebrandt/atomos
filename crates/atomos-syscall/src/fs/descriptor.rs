@@ -9,7 +9,7 @@
 //! its offset, its blocks, the cache of its pages, a copy and a
 //! clone of its contents, and a file in memory.
 
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
@@ -94,6 +94,62 @@ pub fn ioctl_fbioput_con2fbmap(
 /// with -1.
 pub fn ioctl_vt_openqry(console: impl AsFd) -> Result<u32, Errno> {
     raw::fs::ioctl_int(console.as_fd(), raw::fs::IntRequest::FreeConsole)
+}
+
+/// A descriptor of a terminal, borrowed: one the kernel read a terminal's
+/// settings of (`tcgetattr(3)`) as it was made. The two requests below
+/// are a terminal's alone and take nothing else, so that a call of
+/// either names the terminal it asks before the kernel is asked.
+#[derive(Debug, Clone, Copy)]
+pub struct TerminalFd<'fd>(BorrowedFd<'fd>);
+
+impl<'fd> TerminalFd<'fd> {
+    /// `file` as a terminal's descriptor, where the kernel says it is one.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered the settings' reading: [`Errno::NOTTY`]
+    /// for a file no terminal.
+    pub fn of(file: BorrowedFd<'fd>) -> Result<Self, Errno> {
+        atomos_syscall_process::termios::tcgetattr(file)?;
+        Ok(Self(file))
+    }
+}
+
+impl AsFd for TerminalFd<'_> {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0
+    }
+}
+
+/// `ioctl(VT_ACTIVATE)`: the virtual console `number`, numbered from 1,
+/// brought to the front, asked of a console. The kernel grants it to a
+/// process whose controlling terminal the console is, or one with
+/// `CAP_SYS_TTY_CONFIG`; atomos's consoles are switched by logind alone
+/// (decision 0293), and the call is the test kit's, which races for a
+/// console as a person's process would (`ci/owners.tsv`).
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a terminal no console;
+/// [`Errno::PERM`] for a caller the console is not the terminal of;
+/// [`Errno::NXIO`] for a console out of the kernel's range.
+pub fn ioctl_vt_activate(console: TerminalFd<'_>, number: u32) -> Result<(), Errno> {
+    raw::fs::ioctl_vt_activate(console.0, number.into())
+}
+
+/// `ioctl(TIOCNOTTY)`: the caller's controlling terminal given up, asked
+/// of that terminal. A session's leader that gives it up sends `SIGHUP`
+/// and `SIGCONT` to the terminal's foreground group, which its own group
+/// is where it reads the terminal. As [`ioctl_vt_activate`], the test
+/// kit's (`ci/owners.tsv`).
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a terminal that is not
+/// the caller's controlling terminal.
+pub fn ioctl_tiocnotty(terminal: TerminalFd<'_>) -> Result<(), Errno> {
+    raw::fs::ioctl_tiocnotty(terminal.0)
 }
 
 /// `lseek(2)`: the offset moved, and where it is now.
@@ -369,6 +425,7 @@ pub fn memfd_create(name: impl Argument, flags: MemfdFlags) -> Result<OwnedFd, E
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Seek as _, Write as _};
+    use std::os::fd::AsFd as _;
 
     use atomos_syscall_process::Errno;
 
@@ -414,6 +471,53 @@ mod tests {
         assert_eq!(super::ioctl_vt_openqry(&file), Err(Errno::NOTTY));
         let (reader, _writer) = std::io::pipe().expect("a pipe");
         assert_eq!(super::ioctl_vt_openqry(&reader), Err(Errno::NOTTY));
+    }
+
+    #[test]
+    fn only_a_console_is_asked_to_switch_the_consoles() {
+        // Technique: partition -- a file, a pipe and a pseudo-terminal,
+        // none a virtual console. Oracle: specification, a file and a pipe
+        // are no terminal, so no terminal's descriptor is made of them,
+        // and `vt_ioctl` is a console's alone: a terminal of another kind
+        // answers ENOTTY. The switch a console grants or refuses is the
+        // QEMU test's, on a machine's console (atomos-testkit's
+        // `console_race`).
+        let (_directory, file) = temporary();
+        assert_eq!(
+            super::TerminalFd::of(file.as_fd()).map(drop),
+            Err(Errno::NOTTY)
+        );
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(
+            super::TerminalFd::of(reader.as_fd()).map(drop),
+            Err(Errno::NOTTY)
+        );
+        let terminal = crate::pseudo_terminal::open().expect("a pseudo-terminal");
+        let side = super::super::open(
+            terminal.path(),
+            OFlags::RDWR | OFlags::NOCTTY,
+            Mode::empty(),
+        )
+        .expect("its terminal side");
+        let side = super::TerminalFd::of(side.as_fd()).expect("a terminal");
+        assert_eq!(super::ioctl_vt_activate(side, 1), Err(Errno::NOTTY));
+    }
+
+    #[test]
+    fn a_terminal_not_the_callers_own_is_not_given_up() {
+        // Technique: partition -- a pseudo-terminal opened without
+        // becoming the caller's. Oracle: specification, `TIOCNOTTY` gives
+        // up the caller's controlling terminal alone and answers ENOTTY of
+        // any other, which sends no signal.
+        let terminal = crate::pseudo_terminal::open().expect("a pseudo-terminal");
+        let side = super::super::open(
+            terminal.path(),
+            OFlags::RDWR | OFlags::NOCTTY,
+            Mode::empty(),
+        )
+        .expect("its terminal side");
+        let side = super::TerminalFd::of(side.as_fd()).expect("a terminal");
+        assert_eq!(super::ioctl_tiocnotty(side), Err(Errno::NOTTY));
     }
 
     #[test]
