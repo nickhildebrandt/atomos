@@ -88,8 +88,8 @@ msgstr "Kaydı Sil"
 msgid "Rename"
 msgstr "Yeniden Adlandır"
 
-msgid "Delete"
-msgstr "Sil"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "10sn Geri Sar"
@@ -103,8 +103,8 @@ msgstr "Duraklat"
 msgid "Seek 10s Forward"
 msgstr "10sn İleri Sar"
 
-msgid "Export"
-msgstr "Dışa Aktar"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -330,9 +330,9 @@ msgstr "Mikrofonla ses kaydet ve yeniden oynat"
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "\"%s\" silindi"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Geri Al"
@@ -347,11 +347,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Kaydı Dışa Aktar"
-
-msgid "_Export"
-msgstr "_Dışa Aktar"
+msgid "_Save"
+msgstr "Kaydet"
 
 msgid "The recording failed"
 msgstr ""
@@ -413,8 +410,8 @@ msgid "Rename"
 msgstr "Yeniden adlandır"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Dışa aktar"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

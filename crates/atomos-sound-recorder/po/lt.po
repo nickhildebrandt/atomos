@@ -88,8 +88,8 @@ msgstr "Ištrinti įrašą"
 msgid "Rename"
 msgstr "Pervadinti"
 
-msgid "Delete"
-msgstr "Ištrinti"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Grįžti 10s atgal"
@@ -103,8 +103,8 @@ msgstr "Pristabdyti"
 msgid "Seek 10s Forward"
 msgstr "Eiti 10s pirmyn"
 
-msgid "Export"
-msgstr "Eksportuoti"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -346,9 +346,9 @@ msgstr "Įrašykite garsą mikrofonu ir jį grokite"
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "„%s“ ištrintas"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Atšaukti"
@@ -363,11 +363,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Eksportuoti įrašą"
-
-msgid "_Export"
-msgstr "_Eksportuoti"
+msgid "_Save"
+msgstr "Įrašyti"
 
 msgid "The recording failed"
 msgstr ""
@@ -429,8 +426,8 @@ msgid "Rename"
 msgstr "Pervadinti"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Eksportuoti"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

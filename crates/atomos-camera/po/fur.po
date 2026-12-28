@@ -34,7 +34,7 @@ msgid "Pictures"
 msgstr ""
 
 msgid "_Picture Format"
-msgstr ""
+msgstr "Formât di imagjin"
 
 msgid "Picture _Quality"
 msgstr ""

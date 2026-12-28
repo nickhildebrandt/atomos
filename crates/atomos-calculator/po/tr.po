@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Kare (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Karekök [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Kare Kök"
 
@@ -126,9 +123,6 @@ msgstr "Faktöriyel [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -138,8 +132,8 @@ msgstr "Euler Sayıları"
 msgid "Imaginary Unit"
 msgstr "Sanal Birim"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Çarpanlara Ayır [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2230,24 +2224,24 @@ msgstr "Yerleşik Anahtar Sözcükler"
 msgid "Defined Variables"
 msgstr "Tanımlı Değişkenler"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Yeni Pencere Aç"
-
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2311,14 +2305,6 @@ msgid "Keyboard Entry"
 msgstr "Klavye Girişi"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Karekök (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Derece (°)"
 
@@ -2338,19 +2324,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Üst Simge Eksi İşaretini Gir"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopyala"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Yapıştır"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Geri Al"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Yinele"
 

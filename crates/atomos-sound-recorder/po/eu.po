@@ -88,8 +88,8 @@ msgstr "Ezabatu grabazioa"
 msgid "Rename"
 msgstr "Aldatu izena"
 
-msgid "Delete"
-msgstr "Ezabatu"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Bilatu 10 atzerantz"
@@ -103,8 +103,8 @@ msgstr "Pausarazi"
 msgid "Seek 10s Forward"
 msgstr "Bilatu 10 aurrerantz"
 
-msgid "Export"
-msgstr "Esportatu"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -336,9 +336,9 @@ msgstr "Grabatu soinua mikrofonoarekin eta erreproduzitu."
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "\"%s\" ezabatuta"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Desegin"
@@ -353,11 +353,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Esportatu grabazioa"
-
-msgid "_Export"
-msgstr "_Esportatu"
+msgid "_Save"
+msgstr "Gorde"
 
 msgid "The recording failed"
 msgstr ""
@@ -419,8 +416,8 @@ msgid "Rename"
 msgstr "Aldatu izena"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Esportatu"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

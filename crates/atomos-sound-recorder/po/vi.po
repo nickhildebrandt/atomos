@@ -88,8 +88,8 @@ msgstr "Xóa bản thu"
 msgid "Rename"
 msgstr "Đổi tên"
 
-msgid "Delete"
-msgstr "Xóa"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Tua lại 10 giây"
@@ -103,8 +103,8 @@ msgstr "Tạm dừng"
 msgid "Seek 10s Forward"
 msgstr "Tua đi 10 giây"
 
-msgid "Export"
-msgstr "Xuất ra"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -328,9 +328,9 @@ msgstr "Thu âm thông qua micrô rồi phát lại nó"
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "Đã xóa “%s”"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Hủy bước"
@@ -345,11 +345,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Xuất bản thu ra"
-
-msgid "_Export"
-msgstr "_Xuất ra"
+msgid "_Save"
+msgstr "Lưu"
 
 msgid "The recording failed"
 msgstr ""
@@ -411,8 +408,8 @@ msgid "Rename"
 msgstr "Đổi tên"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Xuất ra"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

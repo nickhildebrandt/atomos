@@ -656,11 +656,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Prosessar"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Søk"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Oppdater"
 
@@ -668,7 +668,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Avhengigheiter"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Eigenskapar"
 

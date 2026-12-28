@@ -658,11 +658,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Procezoj"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
-msgstr "Serĉi"
+msgstr "Serĉi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Aktualigi"
 
@@ -670,7 +670,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Dependecoj"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Trajtoj"
 

@@ -88,8 +88,8 @@ msgstr "מחיקת ההקלטה"
 msgid "Rename"
 msgstr "שינוי שם"
 
-msgid "Delete"
-msgstr "מחיקה"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "קפיצה 10 שניות לאחור"
@@ -103,8 +103,8 @@ msgstr "עצירה"
 msgid "Seek 10s Forward"
 msgstr "קפיצה 10 שניות קדימה"
 
-msgid "Export"
-msgstr "ייצוא"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -354,9 +354,9 @@ msgstr "להקליט קול באמצעות המיקרופון ולנגן שוב"
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "‏„%s” נמחק"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "ביטול"
@@ -371,11 +371,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "ייצור הקלטה"
-
-msgid "_Export"
-msgstr "_ייצוא"
+msgid "_Save"
+msgstr "שמירה"
 
 msgid "The recording failed"
 msgstr ""
@@ -437,8 +434,8 @@ msgid "Rename"
 msgstr "שינוי שם"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "ייצוא"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

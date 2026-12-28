@@ -88,8 +88,8 @@ msgstr "Opname verwijderen"
 msgid "Rename"
 msgstr "Hernoemen"
 
-msgid "Delete"
-msgstr "Verwijderen"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "10s terugspoelen"
@@ -103,8 +103,8 @@ msgstr "Pauzeren"
 msgid "Seek 10s Forward"
 msgstr "10s doorspoelen"
 
-msgid "Export"
-msgstr "Exporteren"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -341,9 +341,9 @@ msgstr "Geluid via de microfoon opnemen en het afspelen"
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "‘%s’ verwijderd"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Ongedaan maken"
@@ -358,11 +358,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Opname exporteren"
-
-msgid "_Export"
-msgstr "_Exporteren"
+msgid "_Save"
+msgstr "Opslaan"
 
 msgid "The recording failed"
 msgstr ""
@@ -424,8 +421,8 @@ msgid "Rename"
 msgstr "Hernoemen"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Exporteren"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

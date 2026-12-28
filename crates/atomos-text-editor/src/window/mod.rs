@@ -177,6 +177,18 @@ impl Window {
         atomos_desktop_kit::motion::content(&imp.stack);
         atomos_desktop_kit::motion::instant(&imp.open_button_stack);
         actions::main_menu_key(self);
+        imp.empty.set_description(Some(&filled(
+            messages::EMPTY_HINT,
+            &[
+                &crate::keys::key_label(messages::shortcuts::NEW_TAB),
+                &crate::keys::key_label(messages::shortcuts::OPEN),
+            ],
+        )));
+        atomos_desktop_kit::label::set_button(
+            &*imp.new_tab_button,
+            messages::NEW_TAB,
+            messages::translated,
+        );
         let popover = imp.open_popover();
         popover.connect_local(
             "recent-activated",

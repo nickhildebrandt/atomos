@@ -114,7 +114,7 @@ msgid "_Export Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "Törlés"
 
 msgid "Stopwatch Menu"
 msgstr ""
@@ -217,7 +217,7 @@ msgid "New Timer"
 msgstr "Új időzítő"
 
 msgid "_Start"
-msgstr ""
+msgstr "Indítás"
 
 msgid "Clocks"
 msgstr "Órák"
@@ -749,6 +749,12 @@ msgstr ""
 msgid "_Undo"
 msgstr ""
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
 msgid_plural "%s world clocks deleted"
@@ -861,32 +867,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Világórák"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Világóra hozzáadása"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Riasztás"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Riasztás hozzáadása"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Stopper"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Visszaállítás"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "Szünet"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -895,10 +881,6 @@ msgstr "Időzítő"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Összes szüneteltetése"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Új időzítő"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

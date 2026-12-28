@@ -88,8 +88,8 @@ msgstr "Dzēst ierakstu"
 msgid "Rename"
 msgstr "Pārdēvēt"
 
-msgid "Delete"
-msgstr "Dzēst"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Iet 10s atpakaļ"
@@ -103,8 +103,8 @@ msgstr "Pauzēt"
 msgid "Seek 10s Forward"
 msgstr "Iet 10s uz priekšu"
 
-msgid "Export"
-msgstr "Eksportēt"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -344,9 +344,9 @@ msgstr "Ierakstiet skaņu caur mikrofonu un to atskaņojiet"
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "“%s” izdzēsts"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Atsaukt"
@@ -361,11 +361,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Eksportēt ierakstu"
-
-msgid "_Export"
-msgstr "_Eksportēt"
+msgid "_Save"
+msgstr "Saglabāt"
 
 msgid "The recording failed"
 msgstr ""
@@ -427,8 +424,8 @@ msgid "Rename"
 msgstr "Pārdēvēt"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Eksportēt"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

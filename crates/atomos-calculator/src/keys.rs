@@ -25,215 +25,202 @@
 
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::acts;
+use atomos_desktop_vocabulary::key::Key;
 
 use crate::messages;
 
 /// The Calculator's own keys, in the order of the shortcuts dialog, after
 /// the kit's common rows.
-pub const TABLE: [Shortcut; 38] = [
+pub const TABLE: [Shortcut; 35] = [
     Shortcut::action(
         translation::SECTION_GENERAL,
         messages::SHORTCUT_NEW_WINDOW,
         "app.new-window",
-        &["<Control>n"],
+        acts::NEW_WINDOW.keys,
     ),
     Shortcut::action(
         translation::SECTION_GENERAL,
         messages::SHORTCUT_NEW_TAB,
         "win.new-tab",
-        &["<Control>t"],
+        acts::NEW_TAB.keys,
     ),
     Shortcut::action(
         translation::SECTION_GENERAL,
         messages::SHORTCUT_REOPEN_TAB,
         "win.reopen-tab",
-        &["<Shift><Control>t"],
+        acts::REOPEN_CLOSED_TAB.keys,
     ),
     Shortcut::focused(
         translation::SECTION_GENERAL,
         messages::SHORTCUT_NEXT_TAB,
-        &["<Control>Page_Down"],
+        acts::NEXT_TAB.keys,
     ),
     Shortcut::focused(
         translation::SECTION_GENERAL,
         messages::SHORTCUT_PREVIOUS_TAB,
-        &["<Control>Page_Up"],
+        acts::PREVIOUS_TAB.keys,
     ),
     Shortcut::action(
         translation::SECTION_GENERAL,
         messages::SHORTCUT_HISTORY,
         "win.show-history",
-        &["F9"],
+        &[Key::named("F9")],
     ),
     Shortcut::action(
         translation::SECTION_GENERAL,
         messages::SHORTCUT_CLEAR_HISTORY,
         "win.clear",
-        &["<Control>Escape"],
+        &[Key::named("Escape").control()],
     ),
     Shortcut::action(
         messages::SECTION_VIEWS,
         messages::SHORTCUT_BASIC,
         "win.view::basic",
-        &["<Control><Alt>b"],
+        &[Key::named("b").control().alt()],
     ),
     Shortcut::action(
         messages::SECTION_VIEWS,
         messages::SHORTCUT_SCIENTIFIC_VIEW,
         "win.view::scientific",
-        &["<Control><Alt>s"],
+        &[Key::named("s").control().alt()],
     ),
     Shortcut::action(
         messages::SECTION_VIEWS,
         messages::SHORTCUT_PROGRAMMING,
         "win.view::programming",
-        &["<Control><Alt>p"],
+        &[Key::named("p").control().alt()],
     ),
     Shortcut::action(
         messages::SECTION_VIEWS,
         messages::SHORTCUT_FINANCIAL,
         "win.view::financial",
-        &["<Control><Alt>f"],
+        &[Key::named("f").control().alt()],
     ),
     Shortcut::action(
         messages::SECTION_VIEWS,
         messages::SHORTCUT_CONVERSION,
         "win.view::conversion",
-        &["<Control><Alt>c"],
+        &[Key::named("c").control().alt()],
     ),
     Shortcut::action(
         messages::SECTION_VIEWS,
         messages::SHORTCUT_KEYPAD,
         "win.show-keypad",
-        &["<Control><Alt>k"],
+        &[Key::named("k").control().alt()],
     ),
     Shortcut::focused(
         messages::SECTION_PROGRAMMING,
         messages::SHORTCUT_BINARY,
-        &["<Control>b"],
+        &[Key::named("b").control()],
     ),
     Shortcut::focused(
         messages::SECTION_PROGRAMMING,
         messages::SHORTCUT_OCTAL,
-        &["<Control>o"],
+        &[Key::named("o").control()],
     ),
     Shortcut::focused(
         messages::SECTION_PROGRAMMING,
         messages::SHORTCUT_DECIMAL,
-        &["<Control>d"],
+        &[Key::named("d").control()],
     ),
     Shortcut::focused(
         messages::SECTION_PROGRAMMING,
         messages::SHORTCUT_HEXADECIMAL,
-        &["<Control>h"],
+        &[Key::named("h").control()],
     ),
     Shortcut::focused(
         messages::SECTION_ENTRY,
         messages::SHORTCUT_MULTIPLY,
-        &["asterisk"],
+        &[Key::named("asterisk")],
     ),
     Shortcut::focused(
         messages::SECTION_ENTRY,
         messages::SHORTCUT_DIVIDE,
-        &["slash"],
+        &[Key::named("slash")],
     ),
     Shortcut::focused(
         messages::SECTION_ENTRY,
         messages::SHORTCUT_SQUARE,
-        &["<Control>2"],
-    ),
-    Shortcut::focused(
-        messages::SECTION_ENTRY,
-        messages::SHORTCUT_SQUARE_ROOT,
-        &["<Control>r"],
+        &[Key::named("2").control()],
     ),
     Shortcut::focused(
         messages::SECTION_ENTRY,
         messages::SHORTCUT_INVERSE,
-        &["<Control>i"],
-    ),
-    Shortcut::focused(
-        messages::SECTION_ENTRY,
-        messages::SHORTCUT_PI,
-        &["<Control>p"],
+        &[Key::named("i").control()],
     ),
     Shortcut::focused(
         messages::SECTION_ENTRY,
         messages::SHORTCUT_DEGREE,
-        &["<Control>apostrophe"],
+        &[Key::named("apostrophe").control()],
     ),
     Shortcut::focused(
         messages::SECTION_ENTRY,
         messages::SHORTCUT_FLOOR,
-        &["<Alt>bracketleft"],
+        &[Key::named("bracketleft").alt()],
     ),
     Shortcut::focused(
         messages::SECTION_ENTRY,
         messages::SHORTCUT_CEILING,
-        &["<Control>bracketleft"],
+        &[Key::named("bracketleft").control()],
     ),
     Shortcut::focused(
         messages::SECTION_ENTRY,
         messages::SHORTCUT_SCIENTIFIC,
-        &["<Control>e"],
+        &[Key::named("e").control()],
     ),
     Shortcut::focused(
         messages::SECTION_ENTRY,
         messages::SHORTCUT_SUBSCRIPT,
-        &["<Alt>0"],
+        &[Key::named("0").alt()],
     ),
     Shortcut::focused(
         messages::SECTION_ENTRY,
         messages::SHORTCUT_SUPERSCRIPT,
-        &["<Control>0"],
+        &[Key::named("0").control()],
     ),
     Shortcut::focused(
         messages::SECTION_ENTRY,
         messages::SHORTCUT_SUPERSCRIPT_MINUS,
-        &["<Control>minus"],
+        &[Key::named("minus").control()],
     ),
     Shortcut::action(
         messages::SECTION_EQUATION,
         messages::SHORTCUT_COPY,
         "win.copy",
-        &["<Control>c", "Copy"],
+        &[Key::named("c").control(), Key::named("Copy")],
     ),
     Shortcut::action(
         messages::SECTION_EQUATION,
         messages::SHORTCUT_PASTE,
         "win.paste",
-        &["<Control>v", "Paste"],
+        &[Key::named("v").control(), Key::named("Paste")],
     ),
     Shortcut::action(
         messages::SECTION_EQUATION,
         messages::SHORTCUT_UNDO,
         "win.undo",
-        &["<Control>z", "Undo"],
+        &[Key::named("z").control(), Key::named("Undo")],
     ),
     Shortcut::action(
         messages::SECTION_EQUATION,
         messages::SHORTCUT_REDO,
         "win.redo",
-        &["<Shift><Control>z", "Redo"],
+        &[Key::named("z").control().shift(), Key::named("Redo")],
     ),
     Shortcut::focused(
         messages::SECTION_EQUATION,
         messages::SHORTCUT_PREVIOUS,
-        &["<Alt>Left"],
+        &[Key::named("Left").alt()],
     ),
     Shortcut::focused(
         messages::SECTION_EQUATION,
         messages::SHORTCUT_NEXT,
-        &["<Alt>Right"],
+        &[Key::named("Right").alt()],
     ),
     Shortcut::focused(
         messages::SECTION_EQUATION,
         messages::SHORTCUT_CLEAR,
-        &["Escape"],
-    ),
-    Shortcut::focused(
-        messages::SECTION_EQUATION,
-        messages::SHORTCUT_FACTORISE,
-        &["<Control>f"],
+        &[Key::named("Escape")],
     ),
 ];

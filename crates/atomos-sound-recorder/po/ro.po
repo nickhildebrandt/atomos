@@ -88,8 +88,8 @@ msgstr "Șterge înregistrarea"
 msgid "Rename"
 msgstr "Redenumește"
 
-msgid "Delete"
-msgstr "Șterge"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Derulează 10s înapoi"
@@ -103,8 +103,8 @@ msgstr "Pauză"
 msgid "Seek 10s Forward"
 msgstr "Derulează 10s înainte"
 
-msgid "Export"
-msgstr "Exportă"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -347,9 +347,9 @@ msgstr "Înregistrează sunet prin intermediul microfonului și îl redă"
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "„%s” șters"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Refă"
@@ -364,11 +364,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Exportă înregistrarea"
-
-msgid "_Export"
-msgstr "_Exportă"
+msgid "_Save"
+msgstr "Salvează"
 
 msgid "The recording failed"
 msgstr ""
@@ -430,8 +427,8 @@ msgid "Rename"
 msgstr "Redenumește"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Exportă"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

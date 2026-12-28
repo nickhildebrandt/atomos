@@ -4,6 +4,7 @@
 	Inverse Modifier	new in the port: the key's accessible name, upstream's tooltip without its key hint
 	Exponent	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
 	Factorial	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
+	Factorize	the Factorize button's tooltip, upstream's "Factorize [Ctrl+F]" without the key, which is Find across the desktop (the rulebook's R23.9)
 	Copy _Result	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the row menu item that copies the answer
 	Copy _Calculation	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the row menu item that copies the whole calculation, equation = answer
 	Search History	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: its search entry; upstream's history had no search
@@ -90,10 +91,11 @@ shortcut window	Quit	new in the port: the kit's one wording of a start-up or com
 	The windows could not be kept	new in the port: the session that keeps the windows and their tabs (roadmap M12.54)
 	The windows hold at most %s tabs: close one first	new in the port: the windows hold at most 256 tabs together, as many as the session's file keeps (roadmap M12.54)
 	The clipboard holds no text to paste	new in the port: the status where a paste finds no text on the clipboard, which upstream left unsaid (archreview R31-10)
-shortcuts dialog	Open a New Tab	new in the port: a key of the tabs (roadmap M12.54)
-shortcuts dialog	Reopen the Closed Tab	new in the port: a key of the tabs (roadmap M12.54)
-shortcuts dialog	Switch to the Next Tab	new in the port: a key of the tabs (roadmap M12.54)
-shortcuts dialog	Switch to the Previous Tab	new in the port: a key of the tabs (roadmap M12.54)
+shortcut window	New Window	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	New Tab	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Reopen Closed Tab	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Next Tab	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Previous Tab	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
 shortcuts dialog	Show History	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the title of its key, F9, in the shortcuts dialog
 shortcuts dialog	Switching Views	new in the port: a key of the views (roadmap M12.53); upstream switched modes
 shortcuts dialog	Switch to Basic View	new in the port: a key of the views (roadmap M12.53); upstream switched modes

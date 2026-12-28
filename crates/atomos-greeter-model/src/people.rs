@@ -41,7 +41,7 @@ pub struct Person {
 
 impl Person {
     /// The person of `account`, named by it: one asked for by name after
-    /// "Not listed?".
+    /// "Not Listed?".
     #[must_use]
     pub(crate) fn named(account: &str) -> Self {
         Self {

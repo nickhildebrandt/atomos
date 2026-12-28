@@ -755,8 +755,8 @@ impl Converter {
     /// The entries' keys, as upstream: Escape clears, the keypad's keys are
     /// digits, Enter does nothing, the radix keys insert the radix, digits
     /// and in the number bases A to F are typed, `-` is a minus, `'` and
-    /// `"` are minutes and seconds, Ctrl+P is pi and Ctrl+O or Ctrl+' a
-    /// degree.
+    /// `"` are minutes and seconds, and Ctrl+O or Ctrl+' a degree;
+    /// Ctrl+P, upstream's pi, is Print across the desktop (R23.9).
     #[template_callback]
     fn key_press_cb(
         &self,
@@ -817,15 +817,9 @@ impl Converter {
                 return glib::Propagation::Stop;
             }
         }
-        if state == ModifierType::CONTROL_MASK {
-            if keyval == Key::p {
-                self.insert_text("\u{3c0}", true);
-                return glib::Propagation::Stop;
-            }
-            if keyval == Key::o || keyval == Key::apostrophe {
-                self.insert_text("\u{b0}", false);
-                return glib::Propagation::Stop;
-            }
+        if state == ModifierType::CONTROL_MASK && (keyval == Key::o || keyval == Key::apostrophe) {
+            self.insert_text("\u{b0}", false);
+            return glib::Propagation::Stop;
         }
         glib::Propagation::Proceed
     }

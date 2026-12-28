@@ -46,9 +46,6 @@ msgstr ""
 msgid "No results"
 msgstr "Brak wyników"
 
-msgid "Dash"
-msgstr "Ulubione"
-
 msgid "Top Bar"
 msgstr "Górny pasek"
 
@@ -73,18 +70,6 @@ msgstr "Menu wyłączania komputera"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Wyłączenie komputera"
-
-msgid "Suspend"
-msgstr "Uśpij"
-
-msgid "Restart…"
-msgstr "Uruchom ponownie…"
-
-msgid "Power Off…"
-msgstr "Wyłącz komputer…"
-
-msgid "Log Out…"
-msgstr "Wyloguj się…"
 
 msgid "Volume"
 msgstr "Głośność"
@@ -289,6 +274,9 @@ msgstr "Uruchomienie „%s” się nie powiodło"
 msgid "%d%%"
 msgstr ""
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "Okno „%s” nie odpowiada"
@@ -299,7 +287,8 @@ msgstr "Wycisz"
 msgid "Unmute"
 msgstr "Włącz dźwięk"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -309,3 +298,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "Uśpij"
+
+msgid "_Restart"
+msgstr "Uruchom ponownie"
+
+msgid "_Power Off"
+msgstr "Wyłącz komputer"
+
+msgid "_Log Out"
+msgstr "Wyloguj się"

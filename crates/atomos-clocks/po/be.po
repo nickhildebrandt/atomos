@@ -114,7 +114,7 @@ msgid "_Export Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "Выдаліць"
 
 msgid "Stopwatch Menu"
 msgstr ""
@@ -217,7 +217,7 @@ msgid "New Timer"
 msgstr "Новы таймер"
 
 msgid "_Start"
-msgstr ""
+msgstr "Запусціць"
 
 msgid "Clocks"
 msgstr "Гадзіннік"
@@ -756,6 +756,12 @@ msgstr ""
 msgid "_Undo"
 msgstr ""
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
 msgid_plural "%s world clocks deleted"
@@ -873,32 +879,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Сусветныя гадзіннікі"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Дадаць сусветны гадзіннік"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Будзільнік"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Дадаць будзільнік"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Секундамер"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Скінуць"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "Прыпыніць"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -907,10 +893,6 @@ msgstr "Таймер"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Прыпыніць усе"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Новы таймер"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

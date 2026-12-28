@@ -88,8 +88,8 @@ msgstr "Exclui a gravação"
 msgid "Rename"
 msgstr "Renomeia"
 
-msgid "Delete"
-msgstr "Exclui"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Volta 10s"
@@ -103,8 +103,8 @@ msgstr "Pausa"
 msgid "Seek 10s Forward"
 msgstr "Avança 10s"
 
-msgid "Export"
-msgstr "Exporta"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -338,9 +338,9 @@ msgstr "Grave som por meio de microfone e reproduza-o"
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "“%s” excluído"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Desfaz"
@@ -355,11 +355,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Exportar gravação"
-
-msgid "_Export"
-msgstr "_Exportar"
+msgid "_Save"
+msgstr "Salva"
 
 msgid "The recording failed"
 msgstr ""
@@ -421,8 +418,8 @@ msgid "Rename"
 msgstr "Renomeia"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Exporta"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

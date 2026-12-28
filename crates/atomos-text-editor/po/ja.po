@@ -306,17 +306,11 @@ msgstr ""
 msgid "Open a Document"
 msgstr "文書を開く"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "新規文書を作成 (Ctrl+N) するか、既存の文書を開く (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "新しい空のファイル(_N)"
-
 msgid "_New Window"
 msgstr "新しいウィンドウ(_N)"
 
 msgid "New _Tab"
-msgstr ""
+msgstr "新しいタブ"
 
 msgid "_Discard Changes"
 msgstr "変更を破棄(_D)"
@@ -328,7 +322,7 @@ msgid "_Print"
 msgstr "印刷(_P)"
 
 msgid "F_ullscreen"
-msgstr ""
+msgstr "全画面"
 
 msgid "_Move to New Window"
 msgstr "新しいウィンドウへ移動(_M)"
@@ -519,6 +513,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "“%s”の変更を破棄しますか?"
@@ -539,9 +537,6 @@ msgstr "文書の保存に失敗しました"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "ファイル: %s"
-
-msgid "Fullscreen"
-msgstr "全画面"
 
 msgid "Highlight Anyway"
 msgstr ""
@@ -656,17 +651,14 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "保存されていない文書があります"
 
-msgid "This action cannot be undone"
-msgstr "この操作は元に戻せません"
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Today"
 msgstr ""
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "未保存の変更内容が完全に失われます。"
 
 msgid "View and edit text files"
 msgstr "テキストファイルの閲覧と編集"
@@ -717,15 +709,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "文書を開く"
-
-msgctxt "shortcut window"
-msgid "Browse to open folder"
+msgid "Copy"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "すべてクリップボードにコピー"
 
 msgctxt "shortcut window"
@@ -733,35 +721,31 @@ msgid "Copy and Paste"
 msgstr "コピー/貼り付け"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "選択文字列をクリップボードにコピー"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "選択文字列をクリップボードに切り取る"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "カーソル位置の数値をデクリメント (-1) "
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "カーソル位置から段落の末尾まで削除"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "カーソル位置から段落の先頭まで削除"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "カーソル位置から単語の最後の文字まで削除"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "カーソル位置から単語の最初の文字まで削除"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "現在行を削除"
 
 msgctxt "shortcut window"
@@ -773,7 +757,7 @@ msgid "Documents"
 msgstr "文書"
 
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -781,63 +765,59 @@ msgid "Editing"
 msgstr "編集"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "文書名を検索"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "検索/置換"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "全画面"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "指定行へ移動"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "カーソル位置の数値をインクリメント (+1)"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "文書に絵文字を挿入"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "現在行または選択行を下へ移動"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "現在行または選択行を上へ移動"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "文書を新しいウィンドウへ移動"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "文書の先頭へ移動"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "文書の末尾へ移動"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "次の段落の末尾へ移動"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "次のタブへ移動"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "前のタブへ移動"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "前の段落の先頭へ移動"
 
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -845,44 +825,60 @@ msgid "Movements"
 msgstr "移動"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "新しい文書"
+msgid "New Tab"
+msgstr "新しいタブ"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "新しいウィンドウ"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "文書のプロパティを開く"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "クリップボードから文字列を貼り付け"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "操作をやり直す"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "次のタブと位置を入れ替え"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "前のタブと位置を入れ替え"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "拡大率を元に戻す"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "以前に閉じたタブを復元"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -893,48 +889,44 @@ msgid "Save As"
 msgstr "名前を付けて保存"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "文書内を検索して置換"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "文書内を検索"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "すべて選択"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "現在行を選択"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "選択"
 
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "上書きモードを切り替え"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "テキストの折り返しを切り替え"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "挿入キャレットの表示/非表示を切り替え"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "元に戻す/やり直す"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "操作を元に戻す"
 
 msgctxt "shortcut window"
 msgid "Windows"

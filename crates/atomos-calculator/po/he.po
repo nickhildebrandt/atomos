@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "ריבוע (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "שורש ריבועי [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "שורש ריבועי"
 
@@ -126,9 +123,6 @@ msgstr "עצרת [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "פאי [Ctrl+P]"
-
 msgid "Pi"
 msgstr "פאי"
 
@@ -138,8 +132,8 @@ msgstr "קבוע אוילר"
 msgid "Imaginary Unit"
 msgstr "יחידת המספר המדומה"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "פירוק לגורמים [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2248,24 +2242,24 @@ msgstr "מילות מפתח מובנות"
 msgid "Defined Variables"
 msgstr "הקצאת משתנה"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "פתיחת חלון חדש"
-
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2329,14 +2323,6 @@ msgid "Keyboard Entry"
 msgstr "רשום הקלדה"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "שורש ריבועי (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "פאי (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "מעלות (°)"
 
@@ -2356,19 +2342,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "הזנת סימן מינוס בכתב עילי"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "העתקה"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "הדבקה"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "ביטול"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "ביצוע חוזר"
 

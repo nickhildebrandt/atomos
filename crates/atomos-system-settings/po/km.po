@@ -310,7 +310,7 @@ msgid "Fad_e"
 msgstr ""
 
 msgid "_Subwoofer"
-msgstr ""
+msgstr "Subwoofer"
 
 msgid "Balance"
 msgstr ""
@@ -614,14 +614,18 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
+msgstr "ស្វែងរក"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "ស្វែងរក"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Cancel search"
+msgid "Cancel Search"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

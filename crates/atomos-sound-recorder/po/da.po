@@ -88,8 +88,8 @@ msgstr "Slet optagelse"
 msgid "Rename"
 msgstr "Omdøb"
 
-msgid "Delete"
-msgstr "Slet"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Søg 10 sekunder baglæns"
@@ -103,8 +103,8 @@ msgstr "Paus"
 msgid "Seek 10s Forward"
 msgstr "Søg 10 sekunder fremad"
 
-msgid "Export"
-msgstr "Eksportér"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -342,9 +342,9 @@ msgstr "Optag lyd via mikrofonen og afspil den"
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "“%s” slettet"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Fortryd"
@@ -359,11 +359,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Eksportér optagelse"
-
-msgid "_Export"
-msgstr "_Eksportér"
+msgid "_Save"
+msgstr "Gem"
 
 msgid "The recording failed"
 msgstr ""
@@ -425,8 +422,8 @@ msgid "Rename"
 msgstr "Omdøb"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Eksportér"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

@@ -424,7 +424,7 @@ impl Window {
         };
         self.confirmed(
             &heading,
-            messages::CANNOT_BE_RESTORED,
+            &[messages::CANNOT_BE_UNDONE],
             messages::DELETE,
             then,
             || {},
@@ -459,25 +459,28 @@ impl Window {
         };
         self.confirmed(
             &heading,
-            messages::EMPTY_TRASH_BODY,
+            &[messages::EMPTY_TRASH_BODY, messages::CANNOT_BE_UNDONE],
             messages::EMPTY_TRASH_RESPONSE,
             then,
             || {},
         );
     }
 
-    /// Asks the person whether to do what `heading` asks, which `body`
-    /// says more of; `then` runs where they answer `response`, `otherwise`
-    /// where they decline -- by Cancel, Escape or closing the question.
+    /// Asks the person whether to do what `heading` asks, which the
+    /// sentences of `body` say more of -- what goes, where the heading does
+    /// not say it, then the sentence of a final act; `then` runs where
+    /// they answer `response`, `otherwise` where they decline -- by
+    /// Cancel, Escape or closing the question.
     fn confirmed(
         &self,
         heading: &str,
-        body: Message,
+        body: &[Message],
         response: Label,
         then: impl FnOnce(&Self) + 'static,
         otherwise: impl FnOnce() + 'static,
     ) {
-        let dialog = adw::AlertDialog::new(Some(heading), Some(&translated(body)));
+        let body: Vec<String> = body.iter().copied().map(translated).collect();
+        let dialog = adw::AlertDialog::new(Some(heading), Some(&body.join(" ")));
         label::add_responses(
             &dialog,
             &[(CANCEL, messages::CANCEL), (AGREED, response)],
@@ -660,7 +663,7 @@ impl Window {
         };
         self.confirmed(
             heading,
-            messages::CANNOT_BE_RESTORED,
+            &[messages::CANNOT_BE_UNDONE],
             messages::DELETE,
             move |window| window.undoing(record, true),
             move || history.undone(Err(declined)),

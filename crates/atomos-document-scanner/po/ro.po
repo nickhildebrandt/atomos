@@ -140,8 +140,8 @@ msgstr "_Scanează"
 msgid "Main Menu"
 msgstr "Opțiuni"
 
-msgid "Export"
-msgstr "Exportă"
+msgid "Save As"
+msgstr "Salvează ca"
 
 msgid "Scanner"
 msgstr ""
@@ -465,9 +465,6 @@ msgstr "Scanează o singură pagină"
 msgid "Scan Multiple Pages"
 msgstr "Scanează pagini multiple"
 
-msgid "Save As"
-msgstr "Salvează ca"
-
 msgid "_Save"
 msgstr "_Salvează"
 
@@ -489,8 +486,11 @@ msgstr "Document salvat"
 msgid "Save current document?"
 msgstr "Salvez documentul actual?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Dacă nu sunt salvate, modificările vor fi pierdute definitiv."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Salvez documentul înainte de închidere?"
@@ -505,7 +505,7 @@ msgstr "Un fișier numit „%s” există deja. Să-l înlocuiesc?"
 msgid "_Replace"
 msgstr "Înlo_cuiește"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "Î_nchide fără a salva"
 
 msgid "_Cancel"
@@ -543,16 +543,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Rearanjare pagini"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Unește fețele"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Unește fețele (invers)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Întoarce paginile impare cu susul în jos"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Întoarce paginile pare cu susul în jos"
 
 msgid "Reverse"
@@ -593,7 +593,7 @@ msgid "Scan a Single Page"
 msgstr "Scanează o singură pagină"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Scanează toate paginile din tava cu documente"
 
 msgctxt "shortcut window"
@@ -625,12 +625,8 @@ msgid "Delete Page"
 msgstr "Șterge pagina"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Un document nou"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Salvează documentul scanat"
+msgid "Save As"
+msgstr "Salvează ca"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

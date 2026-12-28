@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Raiç carrada (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Raiç carrada [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Raiç carrada"
 
@@ -126,9 +123,6 @@ msgstr "Factoriala [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "Nombre pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -138,8 +132,8 @@ msgstr "Nombre d'Euler"
 msgid "Imaginary Unit"
 msgstr "Unitat imaginària"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Factorizar[Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2233,24 +2227,24 @@ msgstr "Mots clau integrats"
 msgid "Defined Variables"
 msgstr "Variablas definidas"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Dobrir una fenèstra novèla"
-
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2314,14 +2308,6 @@ msgid "Keyboard Entry"
 msgstr "Entrada clavièr"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Raiç carrada (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Grau (°)"
 
@@ -2341,21 +2327,21 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Escriure lo signe mens en exponent"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Copiar"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Pegar"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Anullar"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
-msgstr "Restablir"
+msgstr "Refar"
 
 msgctxt "shortcuts dialog"
 msgid "Previous Equation"

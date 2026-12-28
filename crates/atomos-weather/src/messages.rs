@@ -16,6 +16,7 @@
 
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::acts;
 use atomos_forecasts_interface::reply::Cause;
 use atomos_gettext::Message;
 use atomos_places::Name;
@@ -45,10 +46,12 @@ pub const SOURCE_NOTICE: Message = Message::new(
     "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence.",
 );
 
-/// Refreshing's shortcut: upstream's Refresh button's tooltip.
-pub const REFRESH: Label = Label::new("Refresh");
-/// The places search's shortcut: upstream's search entry's placeholder.
-pub const SEARCH_CITY: Label = Label::new("Search for a city");
+/// Refreshing's shortcut: the desktop's act, upstream's Refresh button's
+/// words.
+pub const REFRESH: Label = Label::name_of(acts::REFRESH);
+/// The places search's shortcut: the desktop's act (upstream's search
+/// entry's placeholder, "Search for a City", named it).
+pub const SEARCH: Label = Label::name_of(acts::SEARCH);
 
 /// The banner where the forecast service cannot be reached.
 pub const NO_SERVICE: Message =
@@ -163,7 +166,7 @@ pub fn all() -> Vec<Message> {
         KEYWORDS,
         SOURCE_NOTICE,
         REFRESH.message(),
-        SEARCH_CITY.message(),
+        SEARCH.message(),
         NO_SERVICE,
         NO_ANSWER,
         NO_NETWORK,

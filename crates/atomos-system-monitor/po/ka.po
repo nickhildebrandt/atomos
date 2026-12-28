@@ -652,11 +652,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "პროცესები"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "ძებნა"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "განახლება"
 
@@ -664,7 +664,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "დამოკიდებულებები"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "თვისებები"
 

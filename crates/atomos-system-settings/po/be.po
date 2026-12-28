@@ -622,12 +622,16 @@ msgctxt "shortcuts dialog"
 msgid "Search"
 msgstr "Пошук"
 
-msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
-msgstr "Да папярэдняй панэлі"
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Пошук"
+
+msgctxt "shortcut window"
+msgid "Back"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Cancel search"
+msgid "Cancel Search"
 msgstr "Скасаваць пошук"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

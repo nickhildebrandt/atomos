@@ -34,7 +34,7 @@ msgid "Pictures"
 msgstr ""
 
 msgid "_Picture Format"
-msgstr ""
+msgstr "رەسىم پىچىمى"
 
 msgid "Picture _Quality"
 msgstr ""

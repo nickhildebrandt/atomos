@@ -88,8 +88,8 @@ msgstr "Вилучити запис"
 msgid "Rename"
 msgstr "Перейменувати"
 
-msgid "Delete"
-msgstr "Вилучити"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Перемотати на 10 с назад"
@@ -103,8 +103,8 @@ msgstr "Пауза"
 msgid "Seek 10s Forward"
 msgstr "Перемотати на 10 с вперед"
 
-msgid "Export"
-msgstr "Експортувати"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -344,9 +344,9 @@ msgstr "Записати звук через мікрофон і програт�
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "«%s» вилучено"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Скасувати"
@@ -361,11 +361,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Експортувати запис"
-
-msgid "_Export"
-msgstr "_Експортувати"
+msgid "_Save"
+msgstr "Зберегти"
 
 msgid "The recording failed"
 msgstr ""
@@ -427,8 +424,8 @@ msgid "Rename"
 msgstr "Перейменувати"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Експортувати"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

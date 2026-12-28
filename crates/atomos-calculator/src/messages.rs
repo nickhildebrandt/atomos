@@ -20,6 +20,7 @@
 use atomos_calculator_model::text::Text;
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::acts;
 use atomos_gettext::Message;
 
 /// The program's translation domain.
@@ -161,16 +162,16 @@ pub const IN: Message = Message::new("in");
 /// The conversion keyword `to`, as the language writes it.
 pub const TO: Message = Message::new("to");
 
-/// Opening a window.
-pub const SHORTCUT_NEW_WINDOW: Label = Label::in_context(SHORTCUTS, "Open a New Window");
+/// Opening a window: the desktop's act.
+pub const SHORTCUT_NEW_WINDOW: Label = Label::name_of(acts::NEW_WINDOW);
 /// Opening a tab (new in the port, as every key of the tabs).
-pub const SHORTCUT_NEW_TAB: Label = Label::in_context(SHORTCUTS, "Open a New Tab");
+pub const SHORTCUT_NEW_TAB: Label = Label::name_of(acts::NEW_TAB);
 /// Opening the tab closed last again.
-pub const SHORTCUT_REOPEN_TAB: Label = Label::in_context(SHORTCUTS, "Reopen the Closed Tab");
+pub const SHORTCUT_REOPEN_TAB: Label = Label::name_of(acts::REOPEN_CLOSED_TAB);
 /// Selecting the next tab.
-pub const SHORTCUT_NEXT_TAB: Label = Label::in_context(SHORTCUTS, "Switch to the Next Tab");
+pub const SHORTCUT_NEXT_TAB: Label = Label::name_of(acts::NEXT_TAB);
 /// Selecting the previous tab.
-pub const SHORTCUT_PREVIOUS_TAB: Label = Label::in_context(SHORTCUTS, "Switch to the Previous Tab");
+pub const SHORTCUT_PREVIOUS_TAB: Label = Label::name_of(acts::PREVIOUS_TAB);
 /// Showing or hiding the history pane (new in the port: upstream's
 /// history was the tape above the display, always shown).
 pub const SHORTCUT_HISTORY: Label = Label::in_context(SHORTCUTS, "Show History");
@@ -210,12 +211,8 @@ pub const SHORTCUT_MULTIPLY: Label = Label::in_context(SHORTCUTS, "Multiply (\u{
 pub const SHORTCUT_DIVIDE: Label = Label::in_context(SHORTCUTS, "Divide (\u{f7})");
 /// `\u{b2}`.
 pub const SHORTCUT_SQUARE: Label = Label::in_context(SHORTCUTS, "Square (\u{b2})");
-/// `\u{221a}`.
-pub const SHORTCUT_SQUARE_ROOT: Label = Label::in_context(SHORTCUTS, "Square Root (\u{221a})");
 /// `\u{207b}\u{b9}`.
 pub const SHORTCUT_INVERSE: Label = Label::in_context(SHORTCUTS, "Inverse (\u{207b}\u{b9})");
-/// `\u{3c0}`.
-pub const SHORTCUT_PI: Label = Label::in_context(SHORTCUTS, "Pi (\u{3c0})");
 /// `\u{b0}`.
 pub const SHORTCUT_DEGREE: Label = Label::in_context(SHORTCUTS, "Degree (\u{b0})");
 /// `\u{230a}\u{230b}`.
@@ -235,21 +232,19 @@ pub const SHORTCUT_SUPERSCRIPT_MINUS: Label =
 /// The section of the equation.
 pub const SECTION_EQUATION: Message = Message::in_context(SHORTCUTS, "Equation");
 /// Copying.
-pub const SHORTCUT_COPY: Label = Label::in_context(SHORTCUTS, "Copy");
+pub const SHORTCUT_COPY: Label = Label::name_of(acts::COPY);
 /// Pasting.
-pub const SHORTCUT_PASTE: Label = Label::in_context(SHORTCUTS, "Paste");
+pub const SHORTCUT_PASTE: Label = Label::name_of(acts::PASTE);
 /// Undoing.
-pub const SHORTCUT_UNDO: Label = Label::in_context(SHORTCUTS, "Undo");
+pub const SHORTCUT_UNDO: Label = Label::name_of(acts::UNDO);
 /// Redoing.
-pub const SHORTCUT_REDO: Label = Label::in_context(SHORTCUTS, "Redo");
+pub const SHORTCUT_REDO: Label = Label::name_of(acts::REDO);
 /// The history's previous equation.
 pub const SHORTCUT_PREVIOUS: Label = Label::in_context(SHORTCUTS, "Previous Equation");
 /// The history's next equation.
 pub const SHORTCUT_NEXT: Label = Label::in_context(SHORTCUTS, "Next Equation");
 /// Clearing the display.
 pub const SHORTCUT_CLEAR: Label = Label::in_context(SHORTCUTS, "Clear Display");
-/// Factorising.
-pub const SHORTCUT_FACTORISE: Label = Label::in_context(SHORTCUTS, "Factorize");
 
 /// Every label of the program's own -- a button's, a dialog's response,
 /// a menu's entry, a toast's or a banner's button -- marked so in its
@@ -333,9 +328,7 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_MULTIPLY.message(),
         SHORTCUT_DIVIDE.message(),
         SHORTCUT_SQUARE.message(),
-        SHORTCUT_SQUARE_ROOT.message(),
         SHORTCUT_INVERSE.message(),
-        SHORTCUT_PI.message(),
         SHORTCUT_DEGREE.message(),
         SHORTCUT_FLOOR.message(),
         SHORTCUT_CEILING.message(),
@@ -351,7 +344,6 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_PREVIOUS.message(),
         SHORTCUT_NEXT.message(),
         SHORTCUT_CLEAR.message(),
-        SHORTCUT_FACTORISE.message(),
     ]
 }
 
