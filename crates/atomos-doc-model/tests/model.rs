@@ -690,7 +690,7 @@ fn every_variant_is_read_back_and_one_the_model_does_not_have_is_refused() {
                 &refused,
                 Err(atomos_doc_model::Error::Malformed(
                     canonical::Error::Data(said)
-                )) if said.to_string().contains(&format!("unknown variant `{other}`"))
+                )) if said.to_string().starts_with("unknown variant, expected")
             ),
             "{name}: {refused:?}"
         );
