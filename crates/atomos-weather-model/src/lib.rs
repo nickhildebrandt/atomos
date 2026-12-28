@@ -47,6 +47,7 @@ pub mod days;
 pub mod forecast;
 pub mod hours;
 pub mod kept;
+pub mod origin;
 pub mod search;
 pub mod text;
 pub mod trends;

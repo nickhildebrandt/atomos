@@ -21,9 +21,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_attribution::Licence;
 use atomos_console_model::command_line::{self, Refusal};
 use atomos_console_model::zoom::Scale;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_journal::Priority;
 use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 
@@ -43,13 +44,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "GNOME Console",
-        version: "51.0",
-        copyright: "\u{a9} 2019-2026 Zander Brown",
-        authors: &["Zander Brown"],
-        licence: Licence::Gpl3OrLater,
-    },
+    origin: atomos_console_model::origin::ORIGIN,
     sources: &[],
     manual: "desktop/console",
     preferences: Some(preferences::present),
