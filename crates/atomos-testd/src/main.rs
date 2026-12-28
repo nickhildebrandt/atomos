@@ -406,7 +406,13 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
 )]
 fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     let rest = arguments.get(2..).unwrap_or_default();
-    Some(match arguments.get(1).map(String::as_str) {
+    let verb = arguments.get(1).map(String::as_str);
+    if let Some(ended) =
+        verb.and_then(|verb| kernel_refusal(verb, rest).or_else(|| manager_verb(verb, rest)))
+    {
+        return Some(ended);
+    }
+    Some(match verb {
         Some("serve-dhcp") => serving(rest),
         Some("listen") => listening(rest),
         Some("serve-dns") => answering(rest),
@@ -442,26 +448,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("journal-cursor") => journal::cursor_verb(rest),
         Some("journal-says") => journal::says_verb(rest),
         Some("read-journal") => journal::read_verb(rest),
-        // Whether the kernel lays a helper's layers for a process without
-        // privileges (decision 0139).
-        Some("confinement") => exited("confinement", confinement::asked(rest)),
-        // Whether the kernel's switch refuses io_uring to a process, root's
-        // or one without privileges (D-20261227-1555-9).
-        Some("io-uring") => exited("io-uring", io_uring::asked(rest)),
-        // systemd's manager asked through atomos's one client of it, its
-        // answers as `systemctl show` writes them (D-20261223-0653).
-        Some("service-manager") => exited(
-            "service-manager",
-            service_manager::asked(atomos_dbus::address::SYSTEM_BUS, rest),
-        ),
         // A device granted to a container as KubeVirt's virt-handler grants
         // a hotplugged volume (roadmap M11.22).
         Some("grant-device") => exited("grant-device", devices::grant(rest)),
-        // Whether every unit of root's that may open a local socket is kept
-        // from systemd's manager, asked from inside each (decision 0327);
-        // and what it reaches, asked there.
-        Some(manager::OUT_OF_REACH) => exited(manager::OUT_OF_REACH, manager::out_of_reach(rest)),
-        Some(manager::REACHED) => exited(manager::REACHED, manager::reached(rest)),
         // The world's time servers' requests, handed on to them once the
         // world's clock was set (decision 0132).
         Some("serve-time") => probe::clock::serve_time(rest),
@@ -569,6 +558,36 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             (probe::forged::raw_sender, probe::forged::packet_receiver),
             &probe::forged::FLOOD,
         ),
+        _ => return None,
+    })
+}
+
+/// What the kernel refuses a process, asked from inside one -- how it
+/// ended, or none where `verb` names neither: whether it lays a helper's
+/// layers for a process without privileges (decision 0139), and whether
+/// its switch refuses io_uring to a process, root's or one without
+/// privileges (D-20261227-1555-9).
+fn kernel_refusal(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    Some(match verb {
+        "confinement" => exited(verb, confinement::asked(rest)),
+        "io-uring" => exited(verb, io_uring::asked(rest)),
+        _ => return None,
+    })
+}
+
+/// systemd's manager, asked -- how it ended, or none where `verb` names
+/// none of the three: through atomos's one client of it, its answers as
+/// `systemctl show` writes them (D-20261223-0653); and whether every unit
+/// of root's that may open a local socket is kept from it, asked from
+/// inside each (decision 0327), and what it reaches, asked there.
+fn manager_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    Some(match verb {
+        "service-manager" => exited(
+            verb,
+            service_manager::asked(atomos_dbus::address::SYSTEM_BUS, rest),
+        ),
+        manager::OUT_OF_REACH => exited(verb, manager::out_of_reach(rest)),
+        manager::REACHED => exited(verb, manager::reached(rest)),
         _ => return None,
     })
 }

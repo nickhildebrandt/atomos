@@ -34,7 +34,8 @@ use atomos_serving::{
     Caps, Connection, Conversation, Ended, HighWater, Queued, Served, Service, Serving, Turn,
 };
 use atomos_syscall::net::RecvFlags;
-use atomos_syscall::process::{self, Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall::process;
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall_process::process::{Signal, kill_process};
 use atomos_test_harness::{Threads, Trial};
 use atomos_testkit::timeout::Timeout;
