@@ -14,6 +14,13 @@
 //! as the table's search reads it; a zone of the tz database written out
 //! (`Europe/Berlin`) is the city it stands for. A query of such words
 //! alone asks for no place, and finds none.
+//!
+//! As upstream's, a narrower query -- the shell's next keystroke --
+//! judges only the places the wider one found ([`narrowed`]), by the same
+//! rule, and keeps every one that still matches. The whole table is read
+//! again only where the wider query found no place (a new search, as
+//! upstream's) or the terms are a written-out zone (its city looked up
+//! among every place).
 
 use atomos_matching::folded;
 use atomos_places::{Name, Place, SEARCH_LIMIT, Table};
@@ -51,6 +58,34 @@ impl Asking {
     }
 }
 
+/// What `terms` ask for.
+enum Asked<'t> {
+    /// The city a written-out zone of the tz database stands for, where
+    /// `terms` are one such zone.
+    Zone(&'t Place),
+    /// The terms that are not words of the asking, joined by spaces: the
+    /// query the table's search reads.
+    Named(String),
+}
+
+impl<'t> Asked<'t> {
+    /// What `terms` ask for of `table`, the words of `asking` set aside.
+    fn of(table: &'t Table, terms: &[String], asking: &Asking) -> Self {
+        if let [term] = terms
+            && term.contains('/')
+            && let Some(city) = table.of_zone(term)
+        {
+            return Self::Zone(city);
+        }
+        let named: Vec<&str> = terms
+            .iter()
+            .map(String::as_str)
+            .filter(|term| !asking.says(term))
+            .collect();
+        Self::Named(named.join(" "))
+    }
+}
+
 /// The places whose time `terms` ask for, best first, [`SEARCH_LIMIT`] at
 /// most: the city a written-out zone of the tz database stands for, where
 /// `terms` are one such zone; otherwise the table's search over the terms
@@ -63,24 +98,26 @@ pub fn found<'a>(
     asking: &Asking,
     localised: &dyn Fn(&Name) -> String,
 ) -> Vec<&'a Place> {
-    if let [term] = terms
-        && term.contains('/')
-        && let Some(city) = table.of_zone(term)
-    {
-        return vec![city];
+    match Asked::of(table, terms, asking) {
+        Asked::Zone(city) => vec![city],
+        Asked::Named(named) => table.search(&named, localised, SEARCH_LIMIT),
     }
-    let named: Vec<&str> = terms
-        .iter()
-        .map(String::as_str)
-        .filter(|term| !asking.says(term))
-        .collect();
-    table.search(&named.join(" "), localised, SEARCH_LIMIT)
 }
 
 /// The places of a wider search's results, `previous` -- each by its
-/// identifier -- that the narrower `terms` still find, in their order
-/// (`GetSubsearchResultSet`): a narrower query finds nothing the wider did
-/// not.
+/// identifier, one the table does not hold left out -- that the narrower
+/// `terms` ask for by the rule of [`found`], in their order
+/// (`GetSubsearchResultSet`): only those places are judged by the names,
+/// and every one the narrower terms still ask for is kept, however far
+/// down the table's search would rank it. The whole table is read only
+/// where `previous` is empty, which is answered as [`found`] answers
+/// `terms` (a new search), or where `terms` are a written-out zone, whose
+/// city is looked up among every place and kept where `previous` holds
+/// it. So does GNOME
+/// Clocks 51.0's `get_subsearch_result_set`
+/// (`src/search-provider.vala:122-142`), by its own matching
+/// (`location_matches`, each word in the city's or the country's name),
+/// where here every word is in one name, as [`found`] matches.
 #[must_use]
 pub fn narrowed<'a>(
     table: &'a Table,
@@ -89,21 +126,22 @@ pub fn narrowed<'a>(
     asking: &Asking,
     localised: &dyn Fn(&Name) -> String,
 ) -> Vec<&'a Place> {
-    let found = found(table, terms, asking, localised);
-    previous
-        .iter()
-        .filter_map(|identifier| {
-            found
-                .iter()
-                .find(|place| place.identifier == identifier)
-                .copied()
-        })
-        .collect()
+    if previous.is_empty() {
+        return found(table, terms, asking, localised);
+    }
+    match Asked::of(table, terms, asking) {
+        Asked::Zone(city) => previous
+            .iter()
+            .filter(|identifier| *identifier == city.identifier)
+            .map(|_| city)
+            .collect(),
+        Asked::Named(named) => table.matching(previous, &named, localised),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use atomos_places::{Name, Table};
+    use atomos_places::{Name, Place, SEARCH_LIMIT, Table};
     use proptest::prelude::*;
 
     use super::{Asking, found, narrowed};
@@ -152,36 +190,88 @@ mod tests {
         assert_eq!(identifiers(&["Etc/Nowhere"]), Vec::<&str>::new());
     }
 
-    /// Verifies: R21.6. Technique: state transition (a wider search,
-    /// then a narrower one). Oracle: invariant (a subset of the wider's
-    /// results, in their order).
-    #[test]
-    fn a_narrower_search_keeps_what_it_still_finds_of_the_wider() {
-        let previous: Vec<String> = identifiers(&["ber"])
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
-        assert!(previous.contains(&"DE/Berlin/Berlin".to_owned()));
-        let narrower = narrowed(
+    /// The identifiers of `places`.
+    fn named(places: &[&'static Place]) -> Vec<&'static str> {
+        places.iter().map(|place| place.identifier).collect()
+    }
+
+    /// `terms` as the shell sends them.
+    fn owned(terms: &[&str]) -> Vec<String> {
+        terms.iter().map(|&term| term.to_owned()).collect()
+    }
+
+    /// The places of `previous` that `terms` narrow to.
+    fn kept(previous: &[&str], terms: &[&str]) -> Vec<&'static str> {
+        named(&narrowed(
             table(),
-            &previous,
-            &["berl".to_owned()],
+            &owned(previous),
+            &owned(terms),
             &asking(),
             &english,
-        );
-        let kept: Vec<&str> = narrower.iter().map(|place| place.identifier).collect();
-        assert_ne!(kept, Vec::<&str>::new());
+        ))
+    }
+
+    /// Verifies: R21.6. Technique: state transition (a wider search,
+    /// then a narrower one). Oracle: invariant (a subsequence of the
+    /// wider's results, in their order).
+    #[test]
+    fn a_narrower_search_keeps_what_it_still_finds_of_the_wider() {
+        let previous = identifiers(&["ber"]);
+        assert!(previous.contains(&"DE/Berlin/Berlin"));
+        let narrower = kept(&previous, &["berl"]);
+        assert!(narrower.contains(&"DE/Berlin/Berlin"));
         let order: Vec<&str> = previous
             .iter()
-            .map(String::as_str)
-            .filter(|identifier| kept.contains(identifier))
+            .copied()
+            .filter(|identifier| narrower.contains(identifier))
             .collect();
-        assert_eq!(kept, order);
-        assert!(kept.contains(&"DE/Berlin/Berlin"));
+        assert_eq!(narrower, order);
         assert_eq!(
-            narrowed(table(), &[], &["berl".to_owned()], &asking(), &english),
-            Vec::<&atomos_places::Place>::new()
+            kept(&previous, &["time", "in", "berl"]),
+            narrower,
+            "the asking words set aside"
         );
+        assert_eq!(kept(&previous, &["time"]), Vec::<&str>::new());
+    }
+
+    /// Verifies: R21.6. Technique: boundary (the twelve the wider search
+    /// showed, of which the narrower search ranks some below its twelfth).
+    /// Oracle: specification (GNOME Clocks 51.0's
+    /// `get_subsearch_result_set`: every previous result that still
+    /// matches is kept).
+    #[test]
+    fn a_narrower_search_keeps_a_place_ranked_below_its_twelfth() {
+        let previous = identifiers(&["Sao", "P"]);
+        assert_eq!(previous.len(), SEARCH_LIMIT);
+        let campos = "BR/S\u{e3}o Paulo/S\u{e3}o Jos\u{e9} dos Campos";
+        assert!(previous.contains(&campos), "{previous:?}");
+        assert!(
+            !identifiers(&["Sao", "Pa"]).contains(&campos),
+            "ranked below the twelfth by the narrower search"
+        );
+        let narrower = kept(&previous, &["Sao", "Pa"]);
+        assert!(narrower.contains(&campos), "{narrower:?}");
+    }
+
+    /// Verifies: R21.6. Technique: boundary (no previous results; a
+    /// previous identifier the table does not hold; a written-out zone).
+    /// Oracle: specification (GNOME Clocks 51.0's
+    /// `get_subsearch_result_set` searches anew for an empty list and
+    /// leaves out what it cannot read).
+    #[test]
+    fn a_narrowing_of_nothing_is_a_new_search_and_an_unknown_place_is_left_out() {
+        assert_eq!(kept(&[], &["berl"]), identifiers(&["berl"]));
+        assert!(kept(&[], &["berl"]).contains(&"DE/Berlin/Berlin"));
+        assert_eq!(kept(&[], &["time"]), Vec::<&str>::new());
+        assert_eq!(
+            kept(&["XX/Nowhere", "DE/Berlin/Berlin"], &["berl"]),
+            ["DE/Berlin/Berlin"]
+        );
+        assert_eq!(
+            kept(&["DE/Berlin/Berlin", "DE/Bonn"], &["Europe/Berlin"]),
+            ["DE/Berlin/Berlin"]
+        );
+        assert_eq!(kept(&["DE/Bonn"], &["Europe/Berlin"]), Vec::<&str>::new());
     }
 
     /// Verifies: R21.6. Technique: partition (a list, a word, folding).
@@ -212,6 +302,42 @@ mod tests {
                 vec![name.as_str(), "time"]
             };
             prop_assert_eq!(identifiers(&asked), identifiers(&[name.as_str()]));
+        }
+
+        /// Verifies: R21.6. Technique: property (any wider query, any
+        /// narrower one that extends it, by letters or by a word, an
+        /// asking word among them). Oracle: relation (a previous place is
+        /// kept exactly when the table's search without a limit finds it
+        /// for the narrower terms, the asking words set aside; nothing else
+        /// is kept, in the previous order), the meaning of the
+        /// `SearchProvider2` contract's subsearch and of GNOME Clocks
+        /// 51.0's `get_subsearch_result_set`. The matching rule itself is
+        /// held by `atomos-places`' own tests.
+        #[test]
+        fn a_narrowing_keeps_exactly_the_previous_places_the_narrower_terms_find(
+            wider in "[a-z]{1,3}",
+            more in "[a-z]{0,2}( ([a-z]{1,2}|in|time))?",
+        ) {
+            let previous = identifiers(&[wider.as_str()]);
+            let narrower = format!("{wider}{more}");
+            let terms: Vec<&str> = narrower.split_whitespace().collect();
+            let narrowed = kept(&previous, &terms);
+            let named_terms: Vec<&str> = terms
+                .iter()
+                .copied()
+                .filter(|term| !asking().says(term))
+                .collect();
+            let every = named(&table().search(&named_terms.join(" "), &english, usize::MAX));
+            let expected: Vec<&str> = if previous.is_empty() {
+                identifiers(&terms)
+            } else {
+                previous
+                    .iter()
+                    .copied()
+                    .filter(|identifier| every.contains(identifier))
+                    .collect()
+            };
+            prop_assert_eq!(narrowed, expected);
         }
     }
 }
