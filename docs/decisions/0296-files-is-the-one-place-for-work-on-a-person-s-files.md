@@ -1,12 +1,14 @@
 # 0296 -- Files is the one place for work on a person's files: archives, metadata, converting and disk usage; Disks is an administration app of its own
 
 **Date:** 2026-12-24 · **Status:** amended 2026-12-26 by 0399 (points 6
-and 11: converting in atomos Media's worker); accepted (the owner, voice, 2026-12-24
+and 11: converting in atomos Media's worker) and 2026-12-28 by 0409 (Files
+recommends its commands); accepted (the owner, voice, 2026-12-24
 ~01:45, D-20261224-0145-4; the converting design from the research block
 convertdesign, 2026-12-23, adapted by filesintake) · **Evidence:**
 [measurement 0211](../measurements/0211-sampled-size-estimates-and-two-pass-size-targets.md);
 the research blocks' reports `convertdesign-report.md` and
-`filesintake-report.md` · **Amended by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (points 6 and 11)
+`filesintake-report.md` · **Amended by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (points 6 and 11);
+[0409](0409-what-a-window-can-do-a-command-can-do.md) (Files recommends its commands)
 
 **Amends:**
 - roadmap M22.23: "the read-only parts of Disks folded in" no longer
@@ -38,6 +40,19 @@ the research blocks' reports `convertdesign-report.md` and
 
 **Rows:** M22.213 to M22.225 (converting); M22.321 (disk usage);
 M22.323 to M22.327 (Disks).
+
+> **Amended 2026-12-28** by
+> [decision 0409](0409-what-a-window-can-do-a-command-can-do.md)
+> (the owner, 2026-12-27 15:26, D-20261227-1526-25: what a window can do
+> and makes sense on a command line, a command does too). Each of Files'
+> functions that passes 0409's test has its command on the same library,
+> which Files recommends by 0264's `recommends`: `archive` for archives,
+> `transcode` for converting, `metadata`, `trash`, `search`, `xdg-open`
+> and `drive` for people's media; copying, moving, listing and disk usage
+> are the compatible commands' (`cp`, `mv`, `ls`, `du`, `df`). The
+> archive manager's command-line options leave with 05-archivesinfiles,
+> and `archive` (49-archivecommand) carries their functions; disk usage's
+> tree stays the window's (D-20261223-0301).
 
 > **Amended 2026-12-26** by
 > [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)

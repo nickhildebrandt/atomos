@@ -16,14 +16,26 @@ that "stating vouches for nothing" is reversed: the tooling vouches, by
 computing the statement itself and refusing another; **amended
 2026-12-25** (roadmap M2.7, Q-328): the tooling states the compiler too,
 `ATOMOS_TOOLCHAIN`, which every record names and `--from-record` holds the
-atomos that builds to · **Amends:**
+atomos that builds to; **amended 2026-12-28 by
+[0409](0409-what-a-window-can-do-a-command-can-do.md)**: a compatible
+command's `--version` says `NAME (atomos) VERSION` on its first line and
+this record's line on its second · **Amends:**
 [§5](../../CONTRIBUTING.md#5-workspace-and-dependency-direction) (two
 crates), the record of a build ([the manifest](../build/manifest.md)) and
 `--from-record` ([Q-328](../QUESTIONS.md)); Q-423 and Q-491 as amended
 2026-12-20 · **Paragraphs:** §3, §5, §13 · **Amended by:** the owner's
 decision of 2026-12-20 (research `build-identity-without-gix`, roadmap
 M2.15: the revision computed by Git and stated, gitoxide gone); the block
-of 2026-12-25 (roadmap M2.7, Q-328: the compiler stated and recorded)
+of 2026-12-25 (roadmap M2.7, Q-328: the compiler stated and recorded);
+[0409](0409-what-a-window-can-do-a-command-can-do.md) (a compatible command's first line)
+
+> **Amended 2026-12-28** by [decision 0409](0409-what-a-window-can-do-a-command-can-do.md)
+> (the standard's CLI-165): a program compatible with another's -- the
+> commands domain's GNU-compatible commands, `trash`, `xdg-open`, `lp` --
+> answers `--version` with a first line in its reference's form, `NAME
+> (atomos) VERSION`, the version after its last space, atomos named as its
+> package and never its reference's; this record's line, with the commit and its day, follows on the
+> second. Every other program says the one line below.
 
 ## Context
 

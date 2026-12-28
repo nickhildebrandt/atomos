@@ -1767,6 +1767,24 @@ mod tests {
             .collect()
     }
 
+    /// Where the column `name` stands in the book's table whose header
+    /// begins with `header`.
+    fn column(book: &str, header: &str, name: &str) -> usize {
+        let line = book
+            .lines()
+            .find(|line| line.starts_with(header))
+            .unwrap_or_default();
+        let at = line
+            .trim_matches('|')
+            .split(" | ")
+            .position(|cell| cell.trim() == name);
+        assert!(
+            at.is_some(),
+            "the book's table `{header}` has a column `{name}`"
+        );
+        at.unwrap_or_default()
+    }
+
     /// The book's text.
     fn book() -> String {
         std::fs::read_to_string(BOOK).expect("docs/cli/standard.md is readable")
@@ -1792,8 +1810,16 @@ mod tests {
             .map(|verb| (verb.word.to_owned(), verb.changes))
             .collect();
         assert_eq!(top, held, "the top-level verbs");
+        // The vocabulary is every suite's (CLI-171): `atomos`'s verbs are
+        // its rows whose suites name `atomos`.
+        let suites = column(&book, "| Verb |", "Suites");
         let verbs: Vec<(String, bool)> = table(&book, "| Verb |")
             .iter()
+            .filter(|row| {
+                row[suites]
+                    .split(", ")
+                    .any(|suite| suite.trim_matches('`') == "atomos")
+            })
             .map(|row| (row[0].clone(), changes(&row[1])))
             .collect();
         let held: Vec<(String, bool)> = VERBS
