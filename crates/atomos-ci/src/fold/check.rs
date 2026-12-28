@@ -34,6 +34,9 @@
 //!   text, where the merge driver could not run (decision 0252, amended
 //!   2026-12-28; the coordinator's ruling of that day: a silent loss of
 //!   rows is the one thing that may not happen).
+//! - **No translation is lost** ([`super::translations`]): every message
+//!   ours or theirs translated that the result's template holds is
+//!   translated in the result, catalogue by catalogue (roadmap M3.342).
 //! - **The repository's rules** over the index, conflict markers among
 //!   them (`atomos-conformance`): each finding the stack before the pick
 //!   did not have. A rule the stack already broke is the stack's, which
@@ -96,11 +99,11 @@ pub type Versions = [Option<String>; 4];
 /// The places of the four versions.
 const BASE: usize = 0;
 /// Ours's place.
-const OURS: usize = 1;
+pub(super) const OURS: usize = 1;
 /// Theirs's place.
-const THEIRS: usize = 2;
+pub(super) const THEIRS: usize = 2;
 /// The result's place.
-const RESULT: usize = 3;
+pub(super) const RESULT: usize = 3;
 
 /// The lines of `text` that count, in order, each by its text without
 /// the space around it and with its number: a line with no letter or
@@ -411,6 +414,25 @@ pub fn lost(files: &BTreeMap<String, Versions>, rows: &BTreeSet<String>) -> Vec<
     lost
 }
 
+/// The commit `revision` names, by its full name.
+///
+/// # Errors
+///
+/// A name that is no commit.
+pub fn commit(root: &Path, revision: &str) -> Result<String, Error> {
+    let said = repository::asked(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            &format!("{revision}^{{commit}}"),
+        ],
+        None,
+    )?;
+    Ok(String::from_utf8_lossy(&said).trim().to_owned())
+}
+
 /// The commits of a pick, as Git names them: `commit`'s one parent, `onto`
 /// and `commit`.
 ///
@@ -418,20 +440,7 @@ pub fn lost(files: &BTreeMap<String, Versions>, rows: &BTreeSet<String>) -> Vec<
 ///
 /// A name that is no commit, or a commit with no parent or more than one.
 pub fn revisions(root: &Path, onto: &str, commit: &str) -> Result<Revisions, Error> {
-    let named = |revision: &str| -> Result<String, Error> {
-        let said = repository::asked(
-            root,
-            &[
-                "rev-parse",
-                "--verify",
-                "--end-of-options",
-                &format!("{revision}^{{commit}}"),
-            ],
-            None,
-        )?;
-        Ok(String::from_utf8_lossy(&said).trim().to_owned())
-    };
-    let theirs = named(commit)?;
+    let theirs = self::commit(root, commit)?;
     let parents = repository::asked(root, &["rev-list", "--parents", "-n", "1", &theirs], None)?;
     let parents: Vec<String> = String::from_utf8_lossy(&parents)
         .split_whitespace()
@@ -446,7 +455,7 @@ pub fn revisions(root: &Path, onto: &str, commit: &str) -> Result<Revisions, Err
     };
     Ok(Revisions {
         base: base.clone(),
-        ours: named(onto)?,
+        ours: self::commit(root, onto)?,
         theirs,
     })
 }
@@ -499,6 +508,14 @@ pub struct Picked {
     /// How often each line of `deleted` stands in the files all four hold
     /// alike.
     pub elsewhere: BTreeMap<String, usize>,
+    /// The catalogues the four trees do not hold alike, each with its
+    /// objects: read whole, whatever their bytes, by
+    /// [`super::translations::picked`].
+    pub catalogues: BTreeMap<String, [Option<String>; 4]>,
+    /// The index's templates and its registry of generated files, each its
+    /// object and its path: what [`super::translations::picked`] judges a
+    /// catalogue against, so that the index is listed once.
+    pub sources: Vec<(String, String)>,
 }
 
 /// What the pick of `revisions` did.
@@ -520,9 +537,19 @@ pub fn read(root: &Path, revisions: &Revisions) -> Result<Picked, Error> {
             objects.entry(path).or_default()[at] = Some(object);
         }
     }
+    let sources = objects
+        .iter()
+        .filter(|(path, _)| super::translations::is_source(path))
+        .filter_map(|(path, versions)| Some((versions[RESULT].clone()?, path.clone())))
+        .collect();
     let (touched, alike): (Vec<_>, Vec<_>) = objects
         .into_iter()
         .partition(|(_, versions)| versions.iter().any(|object| *object != versions[RESULT]));
+    let catalogues = touched
+        .iter()
+        .filter(|(path, _)| super::translations::is_catalogue(path))
+        .cloned()
+        .collect();
     let read = touched
         .iter()
         .flat_map(|(_, versions)| versions.iter().flatten());
@@ -554,6 +581,8 @@ pub fn read(root: &Path, revisions: &Revisions) -> Result<Picked, Error> {
         files,
         deleted,
         elsewhere,
+        catalogues,
+        sources,
     })
 }
 
@@ -606,7 +635,6 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
         });
     }
     let revisions = revisions(root, onto, commit)?;
-    let short = |object: &str| object.chars().take(12).collect::<String>();
     output.note(&format!(
         "{} picked onto {}, its base {}; the result is the index",
         short(&revisions.theirs),
@@ -615,19 +643,7 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
     ));
     let mut failed = 0;
     let mut said = |what: &str, found: Vec<String>| {
-        if found.is_empty() {
-            output.outcome(Outcome::Held, what, "");
-        } else {
-            failed += 1;
-            output.outcome(
-                Outcome::Failed,
-                what,
-                &format!("{} finding(s)", found.len()),
-            );
-            for finding in found {
-                output.relayed(format!("        {finding}"));
-            }
-        }
+        failed += usize::from(!reported(output, what, found));
     };
     let picked = read(root, &revisions)?;
     said(
@@ -656,23 +672,19 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
             .map(ToString::to_string)
             .collect(),
     );
-    let rules = atomos_conformance::RULES;
-    let places = atomos_conformance::places(rules);
-    let found = |tree: &Tree| {
-        atomos_conformance::check(rules, tree, atomos_conformance::Scope::Whole)
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-    };
-    let held: BTreeSet<String> = found(&repository::committed(root, &revisions.ours, &places)?)
-        .into_iter()
-        .collect();
+    let (catalogues, untranslated) =
+        super::translations::picked(root, &picked.catalogues, &picked.sources)?;
+    said(
+        &format!(
+            "every message ours or {} translated is translated in the result, where its template \
+             holds it ({catalogues} catalogue(s) judged)",
+            short(&revisions.theirs)
+        ),
+        untranslated.iter().map(ToString::to_string).collect(),
+    );
     said(
         "the repository's rules hold over the index where the stack held them",
-        found(&repository::index(root, &places)?)
-            .into_iter()
-            .filter(|finding| !held.contains(finding))
-            .collect(),
+        broken(root, &revisions.ours)?,
     );
     if root.join("fuzz/Cargo.toml").is_file() {
         said(
@@ -697,6 +709,54 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
         ),
     );
     Ok(failed)
+}
+
+/// Each finding of the repository's rules over the index of the repository
+/// at `root` that they did not find over `stack`.
+///
+/// # Errors
+///
+/// A tree could not be read.
+fn broken(root: &Path, stack: &str) -> Result<Vec<String>, Error> {
+    let rules = atomos_conformance::RULES;
+    let places = atomos_conformance::places(rules);
+    let found = |tree: &Tree| {
+        atomos_conformance::check(rules, tree, atomos_conformance::Scope::Whole)
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    };
+    let held: BTreeSet<String> = found(&repository::committed(root, stack, &places)?)
+        .into_iter()
+        .collect();
+    Ok(found(&repository::index(root, &places)?)
+        .into_iter()
+        .filter(|finding| !held.contains(finding))
+        .collect())
+}
+
+/// The first twelve characters of `object`'s name, as the check says a
+/// commit.
+pub(super) fn short(object: &str) -> String {
+    object.chars().take(12).collect()
+}
+
+/// One part of a check said on `output`: held where nothing is `found`,
+/// and otherwise failed with each finding under it. Whether it held.
+pub(super) fn reported(output: &Output, what: &str, found: Vec<String>) -> bool {
+    if found.is_empty() {
+        output.outcome(Outcome::Held, what, "");
+        return true;
+    }
+    output.outcome(
+        Outcome::Failed,
+        what,
+        &format!("{} finding(s)", found.len()),
+    );
+    for finding in found {
+        output.relayed(format!("        {finding}"));
+    }
+    false
 }
 
 /// The files of `picked` that `.gitattributes` of the repository at `root`
