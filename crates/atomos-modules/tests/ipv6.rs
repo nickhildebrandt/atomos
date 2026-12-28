@@ -1104,6 +1104,10 @@ fn header_errors() -> u64 {
 impl Wire {
     /// `frame` sent from the neighbour's end, what the machine sent before
     /// it read and passed over: an answer is what comes after.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's raw Ethernet frame on a packet socket, sent by the system call itself (ci/raw-datagram-senders.tsv)"
+    )]
     fn send(&self, frame: &[u8]) {
         let mut buffer = [0_u8; 2048];
         while net::recv(&self.socket, &mut buffer, RecvFlags::DONTWAIT).is_ok() {}
@@ -1136,6 +1140,10 @@ impl Wire {
 
     /// The marker of [`Self::settled`] sent, what the machine sent before
     /// left to be read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's raw Ethernet frame on a packet socket, sent by the system call itself (ci/raw-datagram-senders.tsv)"
+    )]
     fn mark(&self) {
         net::sendto(
             &self.socket,
