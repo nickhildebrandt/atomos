@@ -37,8 +37,10 @@ What the build writes for it:
   baseline lets every unit read, the internet,
   its cursor in a state directory that shares the journal's fate (kept on the
   pool where the journal is, decision 0094), started once journald moved what
-  it kept in memory to the pool, once there is a way out and once the
-  keyring answers; its memory held to what one round holds at its largest
+  it kept in memory to the pool and once the keyring answers -- never after
+  `network-online.target`, which the boot would wait for with it: without a
+  way out the receiver takes no batch, asked again after the backoff, five
+  minutes at most; its memory held to what one round holds at its largest
   (`MemoryMax=`, below).
 - **The keyring's table** for it, `/etc/atomos/credentials.d/telemetry`: the
   credential `telemetry-client` is the machine's own entry of the project's
