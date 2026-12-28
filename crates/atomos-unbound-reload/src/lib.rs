@@ -52,7 +52,9 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_journal::entry::Entry;
+use atomos_journal::message::unbound_reload::{
+    UNBOUND_NOT_RELOADED, UNBOUND_RELOAD_NOT_ASKED, UNBOUND_RELOADED,
+};
 use atomos_journal::{Journal, Priority};
 use atomos_unbound_control::command::Command;
 use atomos_unbound_control::reply::Reply;
@@ -125,26 +127,32 @@ pub fn reloaded(socket: &Path, within: Duration) -> Result<String, Failure> {
 /// it takes none of.
 pub fn run(arguments: &[String], socket: &Path, within: Duration, journal: &mut dyn Journal) -> u8 {
     if !arguments.is_empty() {
-        journal.record(&Entry::new(
+        journal.say(
             Priority::Error,
+            &UNBOUND_RELOAD_NOT_ASKED,
             "usage: atomos-unbound-reload (it takes no arguments: the resolver's unit runs it as \
              its reload)",
-        ));
+        );
         return 2;
     }
     match reloaded(socket, within) {
         Ok(status) => {
-            journal.record(&Entry::new(
+            journal.say(
                 Priority::Info,
-                &format!(
+                &UNBOUND_RELOADED,
+                format_args!(
                     "the resolver read its configuration again and answers with it: {}",
                     one_line(&status)
                 ),
-            ));
+            );
             0
         }
         Err(failure) => {
-            journal.record(&Entry::new(Priority::Error, &atomos_error::said(&failure)));
+            journal.say(
+                Priority::Error,
+                &UNBOUND_NOT_RELOADED,
+                atomos_error::said(&failure),
+            );
             1
         }
     }
