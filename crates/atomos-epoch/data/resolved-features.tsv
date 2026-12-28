@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	52677b4d8cea5b58
+inputs	0f32e3442d784348
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -243,6 +243,8 @@ workspace	atomos-recovery 0.1.0	-
 workspace	atomos-reflect 0.1.0	-
 workspace	atomos-register 0.1.0	-
 workspace	atomos-release-index 0.1.0	-
+workspace	atomos-release-record 0.1.0	-
+workspace	atomos-release-signer 0.1.0	-
 workspace	atomos-removal 0.1.0	-
 workspace	atomos-replication 0.1.0	-
 workspace	atomos-report-oracles 0.1.0	-
@@ -880,6 +882,8 @@ workspace-tests	atomos-recovery 0.1.0	-
 workspace-tests	atomos-reflect 0.1.0	-
 workspace-tests	atomos-register 0.1.0	-
 workspace-tests	atomos-release-index 0.1.0	-
+workspace-tests	atomos-release-record 0.1.0	-
+workspace-tests	atomos-release-signer 0.1.0	-
 workspace-tests	atomos-removal 0.1.0	-
 workspace-tests	atomos-replication 0.1.0	-
 workspace-tests	atomos-report-oracles 0.1.0	-

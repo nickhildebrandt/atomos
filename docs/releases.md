@@ -1,27 +1,34 @@
 # Releases
 
-A release of atomos is made by stage 3 on the release VM, `atomos-build4`, a
-build VM reserved for the release lane, on a day on which every stage of the
-release tier passed there (no stage failed, and no known defect was met; a
-stage's own skips do not hold it). A release is built once: the release VM
-packages the programs stage 3 built and tested, compiling nothing, and
-no second build is a condition of the signature (the owner, 2026-12-24,
-D-20261224-0010). It is signed with the release key, a file whose
-security the owner looks after (Nick, 2026-12-23 06:52,
-D-20261223-0652-2): the signer signs a release's
-`SHA256SUMS` and `CHECKS.txt` only where the build's provenance names the
-commit and the stage-3 run that tested it, and names exactly the listed
-artefacts
-([decision 0115](decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md);
+A release of atomos is made by stage 3 on the publishing builder -- today
+the release VM, `atomos-build4`, a build VM reserved for the release lane --
+on a day on which every stage of the release tier passed there (no stage
+failed, and no known defect was met; a stage's own skips do not hold it). A
+release is built once: the release VM packages the programs stage 3 built
+and tested, compiling nothing, and no second build is a condition of the
+signature (the owner, 2026-12-24, D-20261224-0010). It is signed with the
+owner's one release key, a file whose security he looks after (Nick,
+2026-12-23 06:52, D-20261223-0652-2), on his signing computer, which no
+machine reaches and none fetches for: he carries each request there and
+its answer back, and puts the signed release on the ordinary web space at
+his provider, where the website and the documentation lie, with no server
+of atomos's behind it (Nick, 2026-12-27 15:26, D-20261227-1526-9). The
+signer signs a release's `SHA256SUMS` and `CHECKS.txt` only where the
+build's provenance names the commit and the stage-3 run that tested it,
+and names exactly the listed artefacts
+([decision 0115](decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+as amended 2026-12-28;
 [how](ci.md#a-release-built-once-and-signed-as-tested)).
 No release is signed until the release set is a root of the epoch
-generator (decision 0159's gap, the coordinator's of 2026-12-22). The
-owner moved the releases there on 2026-12-18 (~19:10,
-[Q-586](QUESTIONS.md#settled), amending Q-516); until then the laptop made
-them itself. [Q-332](QUESTIONS.md#settled) had them served by the laptop's
-release page on the home network, plain HTTP and nothing else: one release a
-day, kept for 30 days, and the newest seven always, however old. Where the
-release page stands since the move is not decided yet.
+generator (decision 0159's gap, the coordinator's of 2026-12-22), and
+none before the owner has made the key and its public half is in the
+repository (below). The owner moved the releases to the release VM on
+2026-12-18 (~19:10, [Q-586](QUESTIONS.md#settled), amending Q-516); until
+then the laptop made them itself. [Q-332](QUESTIONS.md#settled) had them
+served by the laptop's release page on the home network; that page is not
+built, and the web space takes its place (D-20261227-1526-9). How the web
+space holds every version is the block 06-releasepublish's (roadmap
+M2.14).
 
 ## What a release holds
 
@@ -33,8 +40,7 @@ release page stands since the move is not decided yet.
 | `SHA256SUMS` | The SHA-256 of every artefact of the release's one build, as the build wrote it |
 | `CHECKS.txt` | What the signature attests, written by the signer from the build's statement and `SHA256SUMS` alone, the same bytes from the same inputs: the commit and the version, the build -- the release VM, which packaged the programs a named stage-3 run tested -- and that run, its statement by its file's name and SHA-256, and the artefacts |
 | `provenance.<host>.json` | The build's statement of how it built: an in-toto statement with SLSA's provenance, v1 -- the commit, the version, the lock list's hash, the toolchain, the surroundings, the builder and the stage-3 run. Unsigned: `CHECKS.txt` names it by its SHA-256 |
-| `SHA256SUMS.ed25519.sig`, `CHECKS.txt.ed25519.sig` | `SHA256SUMS` and `CHECKS.txt`, each signed with the release key's Ed25519 half |
-| `SHA256SUMS.mldsa87.sig`, `CHECKS.txt.mldsa87.sig` | `SHA256SUMS` and `CHECKS.txt`, each signed with the release key's ML-DSA-87 half |
+| `SHA256SUMS.sig`, `CHECKS.txt.sig` | `SHA256SUMS` and `CHECKS.txt`, each signed with the release key: Q-410's composite of ML-DSA-87 and ECDSA P-384 ([decision 0353](decisions/0353-the-composite-signature-s-forms.md)), the list under the namespace `atomos/release-sums/v1` and `CHECKS.txt` under `atomos/release-checks/v1` |
 
 The version is the workspace's, a nightly pre-release of it named for the
 day its commit was made, in UTC: `0.1.0-nightly.20261213`. The commit's
@@ -48,8 +54,8 @@ the signer checks against the list and the commit. The signer writes
 `CHECKS.txt` from the statement and the list, and signs it with
 `SHA256SUMS`; the statement itself is published beside them unsigned,
 named in `CHECKS.txt` by its SHA-256, so the signature covers it too.
-Where anything in the statement is wrong or missing, nothing is written
-and nothing signed
+Where anything in the statement is wrong or missing, nothing is signed:
+the signer answers why, and the lane lays nothing out
 ([decision 0115, Built](decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md#built);
 the coordinator's ruling of 2026-12-22).
 
@@ -70,61 +76,260 @@ release's is. On any other system it is not supported.
 
 ## The release key
 
-A hybrid pair, as every signature atomos makes (F34): an Ed25519 key and an
-ML-DSA-87 key, each signing the same list of sums, and **both signatures
-must verify**. Ed25519 is the signature everybody's tools have checked for a
-decade; ML-DSA-87 (FIPS 204) is one a quantum computer is not known to
-break. A release is only as good as the weaker of what checks it, so a
-user takes it only where both hold.
+A composite key, as every signature atomos makes ([Q-410](QUESTIONS.md#settled);
+[decision 0353](decisions/0353-the-composite-signature-s-forms.md)):
+ML-DSA-87 (FIPS 204), which a quantum computer is not known to break, and
+ECDSA P-384, which every tool has checked for decades, made from one
+32-byte seed; **both halves of a signature must verify**.
 
-Both private halves are a file the owner keeps (Nick, 2026-12-23 06:52,
-D-20261223-0652-2), no hardware token and no security module: systemd
-opens them as encrypted credentials for one unit alone, the one that signs
-a release's list of sums. The public halves are
-[release-key-ed25519.pem](release-key-ed25519.pem) and
-[release-key-mldsa87.pem](release-key-mldsa87.pem), and the release page
-serves the same files. Their fingerprints, the SHA-256 of each key's DER
-form:
+The key is **the owner's one file** (D-20261223-0652-2,
+D-20261227-1526-9): no hardware token, no security module, and no second
+key that confirms a release. On his signing computer it lies at
+`/etc/atomos/release-key`, root's alone (mode `0600`); the signer's unit
+has the service manager load it into that unit's own credentials
+directory (`LoadCredential=`), for the signer alone, which refuses it
+where its file is a link, not root's or open to any other account, never
+copies, prints or logs it, and holds it only while it signs one request.
+The repository, the CI, the build VMs and their caches never see it, and
+no machine reaches the signing computer.
+
+What the owner keeps in mind:
+
+- **A backup copy, kept offline**, on a medium no networked machine
+  holds, in a place only the owner reaches. The seed is the whole key: a
+  copy of the 32 bytes is a copy of the key.
+- **Who can read it:** root on the signing computer, and the owner. No
+  other account there, no agent's, and no backup of that computer that
+  leaves the owner's hands.
+- **If it leaks:** the key's successor answers it. A successor to the
+  release key is made with it, kept offline in a safe, and never signs an
+  update; it alone may revoke the first key and put a new one in its place
+  (Nick, 2026-12-27 19:36, D-20261227-1936-5; built by the block
+  05-releasekeysuccessor). The new key's public half goes into the
+  repository (`docs/release-key.pem`) and its fingerprint on this page,
+  and every release signed since the leak could have been signed by
+  another.
+- **If it is lost** and no backup is left: the same change of key by its
+  successor, without a leak to answer for.
+
+The public half is `docs/release-key.pem`, one PEM block `PUBLIC KEY`
+(decision 0353), and the web space serves the same file. Until the owner
+has made the key, the repository holds none, and no release is signed.
+Its fingerprint, the SHA-512 of the key's DER form (decision 0353), is
+written here when it is made.
+
+The key sealed to the test laptop's TPM, of an Ed25519 and an ML-DSA-87
+half ([release-key-ed25519.pem](release-key-ed25519.pem),
+[release-key-mldsa87.pem](release-key-mldsa87.pem)), is a test key, for
+tests only and signing no release, until 2026-12-31 (D-20261222-2202).
+The download page and each release's `INSTALL.txt` still name it until
+the block 03-releasebom2 moves them to the composite key; its
+fingerprints, the SHA-256 of each half's DER form:
 
 | Half | Fingerprint |
 | --- | --- |
 | Ed25519 | `f4b9dbf34b0d34a37f02dc48d7118736b2aae8d56871426fa0b86bcbe4533554` |
 | ML-DSA-87 | `2b988f43ee51741700d7a07f0d6426c49349d44439430b4a1f2f2ee5edca7e9c` |
 
-Take the keys from this repository rather than from the page: the page is
-plain HTTP, and the keys are what make that harmless.
+Take a key from this repository rather than from a page that serves it:
+the key is what makes the page's transport harmless.
+
+## Setting up the signing computer
+
+The owner's steps, typed at its console; the computer and the key's file
+are his. No agent's account is made there, nothing is built there and
+nothing of the CI's driver runs there: its one program, the signer, is
+built elsewhere and carried, and what is installed is installed by
+`install` and systemd's own tools.
+
+**The signer is built twice, on two machines that share nothing** -- a
+build VM and the owner's own machine at home, each with its own clone of
+the repository, its own toolchain as `rust-toolchain.toml` names it and its
+own download of the crates `Cargo.lock` pins -- and installed only where
+both builds are the same bytes (the coordinator's ruling of 2026-12-28 on
+decision 0115 as amended that day). The signer is the one program that
+holds the key: a builder that is not what it should be could ship one
+that signs any request, or lets the seed out through its signatures. A
+sum noted on the machine that built the program proves only that its copy
+arrived whole; two machines that share nothing agree only on what the
+commit makes, as a release's own builds are repeatable
+([building atomos](building.md), Q-328). On each of the two, in a
+checkout of the commit to be trusted (`<checkout>`), built with the
+release's flags, which write every path of the machine as a neutral one:
+
+```sh
+cd <checkout>
+git rev-parse HEAD
+(
+    set -e
+    . ci/release-flags.sh
+    configured="$(release_build_config "$PWD")"
+    mapfile -t release_config <<<"$configured"
+    cargo build --locked --release "${release_config[@]}" \
+        --package atomos-release-signer
+)
+sha256sum target/release/atomos-release-signer
+```
+
+Both say the same commit, and the two sums are compared by the owner. Where
+they differ, nothing is installed: the build is not repeatable, which is a
+defect to be found and mended first. Where they agree, the program built
+on his own machine and the commit's jobs are copied onto the medium he
+carries (`<medium>`):
+
+```sh
+cp target/release/atomos-release-signer <medium>/
+cp -r ci/jobs <medium>/jobs
+```
+
+On the signing computer, once: OpenSSL's library, which the signer links;
+the program, its sum compared with the two that agreed; its two units, its
+group and its exchange directory; and the owner made a member of the
+group, so that he can move requests in and take answers out:
+
+```sh
+sudo apt install libssl3t64
+sha256sum <medium>/atomos-release-signer
+sudo install -D -m 0755 -o root -g root -t /usr/local/libexec/atomos \
+    <medium>/atomos-release-signer
+sudo install -m 0644 -o root -g root -t /etc/systemd/system \
+    <medium>/jobs/atomos-release-sign.path <medium>/jobs/atomos-release-sign.service
+sudo install -D -m 0644 -o root -g root <medium>/jobs/sysusers.d/atomos-release.conf \
+    /etc/sysusers.d/atomos-release.conf
+sudo install -D -m 0644 -o root -g root <medium>/jobs/tmpfiles.d/atomos-release-sign.conf \
+    /etc/tmpfiles.d/atomos-release-sign.conf
+sudo systemd-sysusers /etc/sysusers.d/atomos-release.conf
+sudo systemd-tmpfiles --create /etc/tmpfiles.d/atomos-release-sign.conf
+sudo systemctl daemon-reload
+sudo usermod -a -G atomos-release <owner>
+```
+
+The membership counts from the owner's next login.
+
+### Making the key
+
+Once, on the signing computer. The file is made root's alone before a
+byte is in it, then filled with 32 random bytes:
+
+```sh
+sudo install -d -m 0755 -o root -g root /etc/atomos
+sudo install -m 0600 -o root -g root /dev/null /etc/atomos/release-key
+sudo dd if=/dev/urandom of=/etc/atomos/release-key bs=32 count=1 \
+    iflag=fullblock status=none
+```
+
+-- and its copy, at once, onto the offline medium. Its public half, said
+by the signer as a dynamic user of its own, the key loaded for it as its
+unit loads it:
+
+```sh
+sudo systemd-run --pipe --wait --quiet -p DynamicUser=yes \
+    -p LoadCredential=atomos-release-key:/etc/atomos/release-key \
+    /usr/local/libexec/atomos/atomos-release-signer public /etc/atomos/release-key \
+    > release-key.pem
+grep -v -- '-----' release-key.pem | base64 -d | sha512sum
+```
+
+The file is committed as `docs/release-key.pem` and the fingerprint the
+last line prints is written on this page. Then the signer's path unit is
+started, which starts the signer whenever a request is moved in:
+
+```sh
+sudo systemctl enable --now atomos-release-sign.path
+```
+
+Moving the signing computer is these steps on the new one and the key's
+file moved by the owner; moving the publishing builder changes nothing
+here.
+
+## Signing a release
+
+Every step the owner's own, with whatever he carries the files on
+(`<medium>`); no machine moves them. A step that hands a directory over
+copies it whole under its name with `.part` and then moves it to its
+name (`mv -T`, which refuses to move it into a directory of that name
+still there), so that no reader ever sees half of it.
+
+1. **The request.** After a green stage 3 the release lane on the
+   publishing builder (`cargo xtask release request <commit> <build>
+   <outbox>`, the outbox `~/.local/state/atomos-release/outbox` of the
+   lane's account) checks the build against its commit and writes the
+   request into the outbox as `request/`: its kind, the commit, the
+   build's `SHA256SUMS` and `provenance.json`. Until its answer is laid
+   out, every run of the lane says that the request waits, and ends with
+   4. The owner copies it onto the medium:
+
+   ```sh
+   cp -r ~/.local/state/atomos-release/outbox/request <medium>/request
+   ```
+
+2. **The signature.** On the signing computer, as the owner, the request
+   moved into the signer's exchange directory, given its group's write
+   so that the signer can take it and remove it:
+
+   ```sh
+   cp -r <medium>/request /var/lib/atomos-release-sign/request.part &&
+       chmod -R g+rwX /var/lib/atomos-release-sign/request.part &&
+       mv -T /var/lib/atomos-release-sign/request.part \
+           /var/lib/atomos-release-sign/request
+   ```
+
+   The path unit starts the signer, which checks the build's statement
+   against the commit and the list itself, writes `CHECKS.txt`, signs the
+   list and `CHECKS.txt`, and moves its answer in as `answer/` -- or a
+   refusal, `answer/refused`, saying why -- in place of the answer of the
+   request before, which it removes as it takes the new one. A signer stopped half way takes
+   the request up again itself when it next starts; the journal says what
+   it did (`journalctl -u atomos-release-sign.service`).
+
+3. **The answer.** Carried back the same way, into the outbox:
+
+   ```sh
+   cp -r /var/lib/atomos-release-sign/answer <medium>/answer
+   ```
+
+   and on the publishing builder, as the lane's account:
+
+   ```sh
+   cp -r <medium>/answer ~/.local/state/atomos-release/outbox/answer.part &&
+       mv -T ~/.local/state/atomos-release/outbox/answer.part \
+           ~/.local/state/atomos-release/outbox/answer
+   ```
+
+   The next run of the lane has the signer of the commit check it against
+   `docs/release-key.pem` -- every file the one written from the same
+   build, each signature verified -- and lays the signed release out whole
+   in the outbox as `release/`, every artefact held to the signed list as
+   it is laid, every file readable by all, and ends with 0. An answer that
+   is no signature of the release stays the commit's answer, and every run
+   says so, until the owner removes the outbox's `answer/`. Where a newer
+   build came while he carried it, the lane run for the newer commit asks
+   nothing new while the answer stands, and says so: the lane run for the
+   answer's commit (`cargo xtask release request <its commit> <its build>
+   <outbox>`) lays it out, after which the newer request is made.
+
+4. **The web space.** The owner copies the outbox's `release/` as it is
+   to the web space, under the release's version -- the directory
+   `<version>/`, the version the first line of `CHECKS.txt` names
+   (`atomos 0.1.0-nightly.20261213, commit ...`) -- beside the earlier
+   releases, each under its own; the block 06-releasepublish lays the web
+   space's tree of every version.
+
+   ```sh
+   head -n 1 ~/.local/state/atomos-release/outbox/release/CHECKS.txt
+   ```
 
 ## Checking a release
 
-With OpenSSL 3.5 or newer (Debian 13 has it), in a directory holding the
-release's files and the two `.pem` files:
-
-1. Check that the public halves are the release key's:
-
-   ```sh
-   openssl pkey -pubin -in release-key-ed25519.pem -outform DER | sha256sum
-   openssl pkey -pubin -in release-key-mldsa87.pem -outform DER | sha256sum
-   ```
-
-   They must print the two fingerprints above, in that order.
-
-2. Check both signatures of the list of sums and of `CHECKS.txt`:
-
-   ```sh
-   for file in SHA256SUMS CHECKS.txt; do
-       openssl pkeyutl -verify -rawin -pubin -inkey release-key-ed25519.pem \
-           -in "$file" -sigfile "$file.ed25519.sig"
-       openssl pkeyutl -verify -rawin -pubin -inkey release-key-mldsa87.pem \
-           -in "$file" -sigfile "$file.mldsa87.sig"
-   done
-   ```
-
-   Each must say `Signature Verified Successfully`. If any does not, or any
-   signature is missing, it is not a release: do not use it.
-
-3. Check every file against the list: `sha256sum -c SHA256SUMS`, every line
-   `OK`; and each `provenance.<host>.json` against the SHA-256 that
-   `CHECKS.txt` names for it (`sha256sum provenance.*.json`).
+Each signature is the composite's, which OpenSSL's command does not
+check: the one check of a release's two signatures with the public half
+is atomos's own verifier's, the signer's, which the lane runs on every
+answer before it lays the release out. The user's own command for it,
+`release verify`, is the block 03-releasebom2's (roadmap M2.14). What a
+user checks, in a directory holding the release's files: every file
+against the list, `sha256sum -c SHA256SUMS`, every line `OK`; and the
+`provenance.<host>.json` against the SHA-256 that `CHECKS.txt` names for
+it (`sha256sum provenance.*.json`).
 
 Each release's `INSTALL.txt` shows these commands and the installation,
 every one marked with `$ `; the release step runs exactly those lines on a
@@ -172,15 +377,16 @@ the release itself, and it publishes nothing unless all of this holds:
 - **The bill of materials is valid CycloneDX 1.7**, by CycloneDX's own
   schema, and **the provenance names the commit** checked out.
 - **It checks out as a user checks it.** In an empty directory, with the
-  public keys alone: both fingerprints, both signatures, the sums, the
+  public key alone: the key's fingerprint, both signatures, the sums, the
   package holding exactly what it declares, and every program in it the
   same bytes as the tested one.
 - **It installs as a user installs it** (`ci/release-install.sh`): a new
   Debian 13 machine, booted from Debian's own cloud image, given the
-  download and the two keys, runs every command `INSTALL.txt` shows, as
+  download and the public key, runs every command `INSTALL.txt` shows, as
   written, and then `atomos --version` and `atomos validate` on an example.
 - **No fuzz crash is open** on the long fuzzing runs.
 
-Only then is it moved onto the page, in one step; the page is written again,
-with what was checked beside each release, and releases past their time are
-cleared.
+Only then does the owner copy it to the web space (above). These checks
+still take the test key's two halves, as the download page does, until
+the blocks 03-releasebom2 and 06-releasepublish move them to the
+composite key and the web space's tree of every version (roadmap M2.14).
