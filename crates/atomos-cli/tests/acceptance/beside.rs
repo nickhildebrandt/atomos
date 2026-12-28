@@ -8,6 +8,9 @@
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_image::sector::Size;
+
 use super::atomos_test::shared_with_every_test;
 use super::building::{every_machine_keyed, machine_keys};
 use super::vaulted::atomos_installed;

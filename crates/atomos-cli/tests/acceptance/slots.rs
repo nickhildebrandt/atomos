@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_config::schema::update::RECEIVE_PORT;
-use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_image::gpt::{self, Kind};
 use atomos_image::sector::Size;
 use atomos_qemu::machine::{self, Forward, Network};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
