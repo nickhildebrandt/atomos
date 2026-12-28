@@ -1,0 +1,1817 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The decoder's tests, each built with the families of formats it reads:
+//! a family's own tests in a build with its feature, which reads that
+//! family and refuses every format left off as [`Error::Unbuilt`]; the
+//! tests across every format, and the property set every reader of a
+//! compressed stream is held to (roadmap M4.80), with every family. A test
+//! build of the crate holds deflate whatever its features: atomos-testkit,
+//! whose configuration every property test runs by, reads gzip. That a
+//! program links the libraries of its families and no other is held where
+//! programs are linked: atomos-node's `linked` test finds the journal's
+//! shipper, which reads xz and Zstandard, linked against liblzma and
+//! libzstd, and no zlib or libbz2.
+//!
+//! Every stream is written by atomos-archive-encoder, a development
+//! dependency, so that no encoder of a library is named here (C-FORMATS-1,
+//! decision 0114); LZW's by the tests' own encoder of its specification;
+//! and the streams that encoder does not write -- blocks flushed whole and
+//! the stream not ended, a reference before deflate's start -- bit for
+//! bit, as the formats' specifications lay them out.
+
+use std::io;
+
+use proptest::prelude::any;
+use proptest::sample::select;
+use proptest::{collection, prop_assert_eq, proptest};
+
+use super::{Encoding, Error};
+
+/// Verifies: REQ-SEC-12. Technique: partition. Oracle: specification.
+#[test]
+fn each_refusal_says_its_format_and_its_bound() {
+    let said = [
+        Error::Expanded {
+            encoding: Encoding::Gzip,
+            limit: 7,
+        }
+        .to_string(),
+        Error::Memory {
+            encoding: Encoding::Zstd,
+            limit: 1024,
+        }
+        .to_string(),
+        Error::Trailing {
+            encoding: Encoding::Zlib,
+        }
+        .to_string(),
+        Error::Allocation {
+            encoding: Encoding::Lzma,
+        }
+        .to_string(),
+        Error::Unread {
+            encoding: Encoding::Xz,
+            why: io::Error::other("x").into(),
+        }
+        .to_string(),
+        Error::Damaged {
+            encoding: Encoding::Plain,
+            why: io::Error::other("x").into(),
+        }
+        .to_string(),
+        Error::Unbuilt {
+            encoding: Encoding::Brotli,
+            feature: "brotli",
+        }
+        .to_string(),
+    ];
+    assert_eq!(
+        said,
+        [
+            "the gzip stream decodes to more than the 7 bytes it may",
+            "the Zstandard stream needs more than the 1024 bytes of memory its decoder may take",
+            "the zlib stream is followed by bytes that are none of it",
+            "the lzma decoder could not take the memory it needs",
+            "the xz stream could not be read",
+            "the uncompressed stream does not decode",
+            "the Brotli stream is not decoded by this build: atomos-archive-decoder's feature `brotli` is off",
+        ]
+    );
+    let unbuilt: io::Error = Error::Unbuilt {
+        encoding: Encoding::Lzw,
+        feature: "lzw",
+    }
+    .into();
+    assert_eq!(unbuilt.kind(), io::ErrorKind::Unsupported);
+    let names = ALL.map(|encoding| encoding.to_string());
+    assert_eq!(
+        names,
+        [
+            "uncompressed",
+            "gzip",
+            "zlib",
+            "deflate",
+            "xz",
+            "lzma",
+            "Zstandard",
+            "bzip2",
+            "Brotli",
+            "LZW"
+        ]
+    );
+}
+
+/// Every encoding of the crate, built or not.
+const ALL: [Encoding; 10] = [
+    Encoding::Plain,
+    Encoding::Gzip,
+    Encoding::Zlib,
+    Encoding::Deflate,
+    Encoding::Xz,
+    Encoding::Lzma,
+    Encoding::Zstd,
+    Encoding::Bzip2,
+    Encoding::Brotli,
+    Encoding::Lzw,
+];
+
+/// Verifies: REQ-SEC-14. Technique: partition. Oracle: specification.
+#[test]
+fn each_format_is_built_by_its_family_s_feature() {
+    assert_eq!(
+        ALL.map(Encoding::feature),
+        [
+            None,
+            Some("deflate"),
+            Some("deflate"),
+            Some("deflate"),
+            Some("xz"),
+            Some("xz"),
+            Some("zstd"),
+            Some("bzip2"),
+            Some("brotli"),
+            Some("lzw"),
+        ]
+    );
+}
+
+/// The magic numbers of `file(1)`'s table (its source's `magic/Magdir/
+/// compress`, 5.46), transcribed for the four formats that say themselves:
+/// the oracle [`Encoding::of`] is held to.
+const FILE_MAGIC: [(&[u8], Encoding); 4] = [
+    (b"\x1f\x8b", Encoding::Gzip),
+    (b"BZh", Encoding::Bzip2),
+    (b"\xfd7zXZ\x00", Encoding::Xz),
+    (b"\x28\xb5\x2f\xfd", Encoding::Zstd),
+];
+
+/// What `file(1)`'s table says of `head`: bzip2's magic is followed by its
+/// block size, a digit of 1 to 9.
+fn file_says(head: &[u8]) -> Option<Encoding> {
+    FILE_MAGIC.iter().find_map(|(magic, encoding)| {
+        let digit = *encoding != Encoding::Bzip2
+            || head.get(magic.len()).is_some_and(u8::is_ascii_digit)
+                && head.get(magic.len()) != Some(&b'0');
+        (head.starts_with(magic) && digit).then_some(*encoding)
+    })
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-SEC-14. Technique: property. Oracle: reference.
+    #[test]
+    fn the_first_bytes_name_a_format_as_file_s_magic_table_does(
+        magic in select(vec![
+            &b""[..], b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd", b"\x1f", b"BZ",
+        ]),
+        rest in collection::vec(any::<u8>(), 0..8),
+    ) {
+        let head: Vec<u8> = magic.iter().chain(&rest).copied().collect();
+        prop_assert_eq!(Encoding::of(&head), file_says(&head));
+    }
+}
+
+/// The tests of a build that reads a family of formats or more.
+#[cfg(any(
+    feature = "brotli",
+    feature = "bzip2",
+    feature = "deflate",
+    feature = "lzw",
+    feature = "xz",
+    feature = "zstd"
+))]
+mod built {
+    use std::io::{self, Read, Write as _};
+
+    use atomos_archive_encoder::{Encoder, Encoding as Written, Xz as XzSettings};
+
+    use super::ALL;
+    use crate::{Bounds, Decoder, Encoding, Error, PRESET_MEMORY, decode};
+
+    /// Whether this build of the crate decodes `encoding`: its family's
+    /// feature is on.
+    fn is_built(encoding: Encoding) -> bool {
+        match encoding.feature() {
+            None => true,
+            Some("brotli") => cfg!(feature = "brotli"),
+            Some("bzip2") => cfg!(feature = "bzip2"),
+            Some("deflate") => cfg!(feature = "deflate"),
+            Some("lzw") => cfg!(feature = "lzw"),
+            Some("xz") => cfg!(feature = "xz"),
+            Some("zstd") => cfg!(feature = "zstd"),
+            Some(_) => false,
+        }
+    }
+
+    /// A decoder of `input` in the format `encoding` names, chosen as a
+    /// stream known only when it runs is.
+    fn decoder<'a>(encoding: Encoding, input: impl Read + 'a, bounds: Bounds) -> Decoder<'a> {
+        Decoder::new(encoding, input, bounds)
+    }
+
+    /// What `input` in the format `encoding` names decodes to, read whole.
+    fn decoded(encoding: Encoding, input: &[u8], bounds: Bounds) -> Result<Vec<u8>, Error> {
+        decode(encoding, input, bounds)
+    }
+
+    /// `bytes` written whole by atomos-archive-encoder in `encoding`.
+    fn written(encoding: Written, bytes: &[u8]) -> Vec<u8> {
+        let mut encoder = Encoder::new(encoding, Vec::new()).expect("an encoder");
+        encoder.write_all(bytes).expect("written");
+        encoder.finish().expect("finished")
+    }
+
+    /// `bytes` compressed as `encoding` says, at its library's usual level,
+    /// or at its fastest where `fast`.
+    fn compressed(encoding: Encoding, bytes: &[u8], fast: bool) -> Vec<u8> {
+        let (level, preset, zstd_level, brotli) = if fast {
+            (1, 1, 1, (1, 18))
+        } else {
+            (6, 6, 3, (5, 20))
+        };
+        let encoding = match encoding {
+            Encoding::Plain => Written::Plain,
+            Encoding::Gzip => Written::Gzip(level),
+            Encoding::Zlib => Written::Zlib(level),
+            Encoding::Deflate => Written::Deflate(level),
+            Encoding::Xz => Written::Xz(XzSettings::preset(preset)),
+            Encoding::Lzma => Written::Lzma(preset),
+            Encoding::Zstd => Written::Zstd(zstd_level),
+            Encoding::Bzip2 => Written::Bzip2(if fast { 1 } else { 9 }),
+            Encoding::Brotli => Written::Brotli {
+                quality: brotli.0,
+                window: brotli.1,
+            },
+            Encoding::Lzw => return lzw_encoded(bytes),
+        };
+        written(encoding, bytes)
+    }
+
+    /// `bytes` compressed as `encoding` says, at its library's usual level.
+    fn encoded(encoding: Encoding, bytes: &[u8]) -> Vec<u8> {
+        compressed(encoding, bytes, false)
+    }
+
+    /// How wide PDF's `LZWDecode` with `/EarlyChange 1` reads a code when
+    /// its table's next entry is `next`: 9 bits, and one more one code
+    /// before the table reaches 512, 1024 and 2048 entries (ISO 32000-2
+    /// section 7.4.4.2).
+    fn pdf_width(next: usize) -> usize {
+        match next {
+            0..511 => 9,
+            511..1023 => 10,
+            1023..2047 => 11,
+            _ => 12,
+        }
+    }
+
+    /// `bytes` as PDF's `LZWDecode` with `/EarlyChange 1` reads them, by
+    /// Welch's encoder: a clear code first, the table cleared again when it
+    /// is full, the end code last -- an encoder of the tests' own, since no
+    /// library of the lock writes LZW. Each code is written as wide as the
+    /// decoder reads it: the decoder learns an entry one code after the
+    /// encoder makes it.
+    fn lzw_encoded(bytes: &[u8]) -> Vec<u8> {
+        use std::collections::HashMap;
+        let mut bits: Vec<bool> = Vec::new();
+        let mut put = |code: usize, known: usize| {
+            for bit in (0..pdf_width(known)).rev() {
+                bits.push(code >> bit & 1 == 1);
+            }
+        };
+        let mut table: HashMap<Vec<u8>, usize> = HashMap::new();
+        // The encoder's next entry, and the decoder's.
+        let (mut made, mut known) = (258, 258);
+        let mut first_since_clear = true;
+        put(256, known);
+        let code_of = |table: &HashMap<Vec<u8>, usize>, string: &[u8]| match string {
+            [byte] => usize::from(*byte),
+            _ => table[string],
+        };
+        let mut current: Vec<u8> = Vec::new();
+        for &byte in bytes {
+            let mut longer = current.clone();
+            longer.push(byte);
+            if longer.len() == 1 || table.contains_key(&longer) {
+                current = longer;
+                continue;
+            }
+            put(code_of(&table, &current), known);
+            if !first_since_clear && known < 4096 {
+                known += 1;
+            }
+            first_since_clear = false;
+            if made < 4096 {
+                table.insert(longer, made);
+                made += 1;
+            } else {
+                put(256, known);
+                table.clear();
+                (made, known) = (258, 258);
+                first_since_clear = true;
+            }
+            current = vec![byte];
+        }
+        if !current.is_empty() {
+            put(code_of(&table, &current), known);
+            if !first_since_clear && known < 4096 {
+                known += 1;
+            }
+        }
+        put(257, known);
+        bits.chunks(8)
+            .map(|byte| {
+                byte.iter().enumerate().fold(0_u8, |packed, (at, bit)| {
+                    packed | u8::from(*bit) << (7 - at)
+                })
+            })
+            .collect()
+    }
+
+    /// Bounds of `expanded` bytes and the formats' own memory.
+    fn bounded(expanded: u64) -> Bounds {
+        Bounds {
+            expanded_bytes: expanded,
+            memory_bytes: PRESET_MEMORY,
+        }
+    }
+
+    /// A text a compressor shrinks, of `length` bytes.
+    fn text(length: usize) -> Vec<u8> {
+        b"the quick brown fox jumps over the lazy dog "
+            .iter()
+            .copied()
+            .cycle()
+            .take(length)
+            .collect()
+    }
+
+    /// `length` bytes a compressor shrinks little, spread by Fibonacci
+    /// hashing.
+    #[cfg(any(feature = "brotli", feature = "lzw"))]
+    fn scattered(length: u32) -> Vec<u8> {
+        (0..length)
+            .map(|at| u8::try_from(at.wrapping_mul(2_654_435_761) >> 24).unwrap_or(0))
+            .collect()
+    }
+
+    /// What a decoder of `stream` hands on in reads of `piece` bytes, and
+    /// how it ends.
+    fn pieces(
+        encoding: Encoding,
+        stream: &[u8],
+        bounds: Bounds,
+        piece: usize,
+    ) -> (Vec<u8>, Result<(), io::Error>) {
+        let mut decoder = decoder(encoding, stream, bounds);
+        let mut out = Vec::new();
+        let mut buffer = vec![0_u8; piece];
+        loop {
+            match decoder.read(&mut buffer) {
+                Ok(0) => return (out, Ok(())),
+                Ok(read) => out.extend_from_slice(&buffer[..read]),
+                Err(error) => return (out, Err(error)),
+            }
+        }
+    }
+
+    /// Bits as deflate (RFC 1951 section 3.1.1) and Brotli (RFC 7932
+    /// section 2) pack them: into each byte from its least significant bit
+    /// up.
+    #[cfg(feature = "deflate")]
+    #[derive(Default)]
+    struct Bits {
+        /// The bytes so far, the last one filled in part.
+        bytes: Vec<u8>,
+        /// The bits so far.
+        used: usize,
+    }
+
+    #[cfg(feature = "deflate")]
+    impl Bits {
+        /// `value`'s low `width` bits, an integer's, its least significant
+        /// bit first.
+        fn put(&mut self, value: u32, width: u32) -> &mut Self {
+            for bit in 0..width {
+                if self.used % 8 == 0 {
+                    self.bytes.push(0);
+                }
+                if let Some(last) = self.bytes.last_mut() {
+                    *last |= u8::from(value >> bit & 1 == 1) << (self.used % 8);
+                }
+                self.used += 1;
+            }
+            self
+        }
+
+        /// A prefix code of `width` bits, its most significant bit first
+        /// (RFC 1951 section 3.1.1).
+        fn code(&mut self, code: u32, width: u32) -> &mut Self {
+            for bit in (0..width).rev() {
+                self.put(code >> bit & 1, 1);
+            }
+            self
+        }
+    }
+
+    /// The checks every format is held to, run in the build of its family
+    /// and in every other: a stream as long as its bound is whole,
+    /// one a byte longer refused at the byte past it, what came before
+    /// handed on; and a stream cut short refused by its library's word, but
+    /// LZW's, whose data ends where it ends.
+    fn held(encoding: Encoding) {
+        let bytes = text(10_000);
+        let length = bytes.len() as u64;
+        let stream = encoded(encoding, &bytes);
+        assert_eq!(
+            decoded(encoding, &stream, bounded(length)).ok(),
+            Some(bytes.clone()),
+            "{encoding}"
+        );
+        let (out, ended) = pieces(encoding, &stream, bounded(length - 1), 4096);
+        assert_eq!(out, bytes[..bytes.len() - 1], "{encoding}");
+        assert!(
+            matches!(
+                ended.as_ref().map_err(Error::of),
+                Err(Some(Error::Expanded { encoding: said, limit })) if *said == encoding && *limit == length - 1
+            ),
+            "{encoding}: {ended:?}"
+        );
+        if ![Encoding::Plain, Encoding::Lzw].contains(&encoding) {
+            assert!(
+                matches!(
+                    decoded(encoding, &stream[..stream.len() / 2], bounded(length)),
+                    Err(Error::Damaged { encoding: said, .. }) if said == encoding
+                ),
+                "{encoding}"
+            );
+        }
+    }
+
+    /// Every format this build left off, refused at the first read as a
+    /// format it does not decode, naming the feature that would.
+    fn the_formats_left_off_are_unbuilt() {
+        for encoding in ALL.into_iter().filter(|encoding| !is_built(*encoding)) {
+            let stream = encoded(encoding, b"left off");
+            let refused = decoder(encoding, stream.as_slice(), bounded(8))
+                .read(&mut [0_u8; 8])
+                .expect_err("refused");
+            assert_eq!(refused.kind(), io::ErrorKind::Unsupported, "{encoding}");
+            assert!(
+                matches!(
+                    Error::of(&refused),
+                    Some(Error::Unbuilt { encoding: said, feature })
+                        if *said == encoding && encoding.feature() == Some(*feature)
+                ),
+                "{encoding}: {refused:?}"
+            );
+            assert!(
+                matches!(
+                    decoded(encoding, &stream, bounded(8)),
+                    Err(Error::Unbuilt { encoding: said, .. }) if said == encoding
+                ),
+                "{encoding}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SEC-12, REQ-SEC-14. Technique: boundary, partition. Oracle: specification.
+    #[cfg(feature = "deflate")]
+    #[test]
+    fn the_deflate_family_reads_gzip_zlib_and_raw_deflate_and_refuses_the_formats_left_off() {
+        for encoding in [
+            Encoding::Plain,
+            Encoding::Gzip,
+            Encoding::Zlib,
+            Encoding::Deflate,
+        ] {
+            held(encoding);
+        }
+        the_formats_left_off_are_unbuilt();
+    }
+
+    /// Verifies: REQ-SEC-12, REQ-SEC-14. Technique: boundary, partition. Oracle: specification.
+    #[cfg(feature = "xz")]
+    #[test]
+    fn the_xz_family_reads_xz_and_lzma_and_refuses_the_formats_left_off() {
+        for encoding in [Encoding::Xz, Encoding::Lzma] {
+            held(encoding);
+        }
+        the_formats_left_off_are_unbuilt();
+    }
+
+    /// Verifies: REQ-SEC-12, REQ-SEC-14. Technique: boundary, partition. Oracle: specification.
+    #[cfg(feature = "zstd")]
+    #[test]
+    fn the_zstd_family_reads_zstandard_and_refuses_the_formats_left_off() {
+        held(Encoding::Zstd);
+        the_formats_left_off_are_unbuilt();
+    }
+
+    /// Verifies: REQ-SEC-12, REQ-SEC-14. Technique: boundary, partition. Oracle: specification.
+    #[cfg(feature = "bzip2")]
+    #[test]
+    fn the_bzip2_family_reads_bzip2_and_refuses_the_formats_left_off() {
+        held(Encoding::Bzip2);
+        the_formats_left_off_are_unbuilt();
+    }
+
+    /// Verifies: REQ-SEC-12, REQ-SEC-14. Technique: boundary, partition. Oracle: specification.
+    #[cfg(feature = "brotli")]
+    #[test]
+    fn the_brotli_family_reads_brotli_and_refuses_the_formats_left_off() {
+        held(Encoding::Brotli);
+        the_formats_left_off_are_unbuilt();
+    }
+
+    /// Verifies: REQ-SEC-12, REQ-SEC-14. Technique: boundary, partition. Oracle: specification.
+    #[cfg(feature = "lzw")]
+    #[test]
+    fn the_lzw_family_reads_lzw_and_refuses_the_formats_left_off() {
+        held(Encoding::Lzw);
+        the_formats_left_off_are_unbuilt();
+    }
+
+    /// Verifies: REQ-SEC-12. Technique: boundary. Oracle: specification.
+    #[cfg(feature = "deflate")]
+    #[test]
+    fn an_empty_buffer_reads_nothing_and_takes_nothing() {
+        let stream = encoded(Encoding::Gzip, b"ab");
+        let mut decoder = decoder(Encoding::Gzip, stream.as_slice(), bounded(2));
+        assert_eq!(decoder.read(&mut []).ok(), Some(0));
+        let mut out = Vec::new();
+        decoder.read_to_end(&mut out).expect("read");
+        assert_eq!((out.as_slice(), decoder.expanded()), (&b"ab"[..], 2));
+    }
+
+    /// Verifies: REQ-SEC-14. Technique: partition. Oracle: specification.
+    #[cfg(feature = "deflate")]
+    #[test]
+    fn a_reference_before_a_deflate_stream_s_start_reads_zeros_only_where_asked() {
+        // One block of the fixed codes (RFC 1951 section 3.2.6), the last:
+        // 258 bytes copied from a distance of 1 -- before the stream's
+        // start -- then 42 more, and the block's end.
+        let mut bits = Bits::default();
+        bits.put(1, 1)
+            .put(1, 2)
+            // Length code 285, 258 bytes; distance code 0, a distance of 1.
+            .code(0b1100_0101, 8)
+            .code(0, 5)
+            // Length code 273, 35 and three extra bits: 42 bytes.
+            .code(0b001_0001, 7)
+            .put(7, 3)
+            .code(0, 5)
+            // The block's end, 256.
+            .code(0, 7);
+        let stream = bits.bytes;
+        let bounds = bounded(300);
+        assert!(
+            matches!(
+                decode(crate::Deflate, &stream, bounds),
+                Err(Error::Damaged {
+                    encoding: Encoding::Deflate,
+                    ..
+                })
+            ),
+            "a plain deflate reader refuses the reference"
+        );
+        assert_eq!(
+            decode(crate::DeflateZeroDictionary, &stream, bounds).ok(),
+            Some(vec![0; 300])
+        );
+        // A stream without such references reads the same either way.
+        let plain = encoded(Encoding::Deflate, &text(5000));
+        assert_eq!(
+            decode(crate::DeflateZeroDictionary, &plain, bounded(5000)).ok(),
+            Some(text(5000))
+        );
+    }
+
+    /// Verifies: REQ-SEC-13. Technique: boundary. Oracle: specification.
+    #[cfg(feature = "xz")]
+    #[test]
+    fn a_stream_that_names_a_dictionary_past_its_memory_is_refused_before_it_decodes() {
+        let bytes = text(10_000);
+        // xz's and lzma's preset 6 names a dictionary of 8 MiB, which
+        // liblzma decodes in a little over 8 MiB.
+        for encoding in [Encoding::Xz, Encoding::Lzma] {
+            let stream = encoded(encoding, &bytes);
+            let bounds = Bounds {
+                expanded_bytes: u64::MAX,
+                memory_bytes: 8 << 20,
+            };
+            assert!(
+                matches!(
+                    decoded(encoding, &stream, bounds),
+                    Err(Error::Memory { limit, encoding: said }) if limit == 8 << 20 && said == encoding
+                ),
+                "{encoding}"
+            );
+            let (out, ended) = pieces(encoding, &stream, bounds, 4096);
+            assert!(out.is_empty() && ended.is_err(), "{encoding}");
+            let bounds = Bounds {
+                memory_bytes: 9 << 20,
+                ..bounds
+            };
+            assert_eq!(
+                decoded(encoding, &stream, bounds).ok(),
+                Some(bytes.clone()),
+                "{encoding}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SEC-13. Technique: boundary. Oracle: specification.
+    #[cfg(feature = "zstd")]
+    #[test]
+    fn a_zstandard_frame_whose_window_is_past_its_memory_is_refused_before_it_decodes() {
+        let bytes = text(10_000);
+        // Level 19's window of 8 MiB, named in the frame's header: the
+        // encoder writes a stream, whose size it does not pledge, so that
+        // the frame keeps the window of its level.
+        let stream = written(Written::Zstd(19), &bytes);
+        let held = |memory_bytes| {
+            decoded(
+                Encoding::Zstd,
+                &stream,
+                Bounds {
+                    expanded_bytes: u64::MAX,
+                    memory_bytes,
+                },
+            )
+        };
+        assert!(
+            matches!(held((8 << 20) - 1), Err(Error::Memory { limit, .. }) if limit == (8 << 20) - 1)
+        );
+        assert_eq!(held(8 << 20).ok(), Some(bytes.clone()));
+        assert_eq!(held(u64::MAX).ok(), Some(bytes));
+    }
+
+    /// Verifies: REQ-SEC-13. Technique: boundary. Oracle: specification.
+    #[cfg(feature = "zstd")]
+    #[test]
+    fn a_zstandard_window_is_the_largest_power_of_two_within_the_memory_up_to_libzstd_s_own() {
+        assert_eq!(
+            [
+                1 << 10,
+                (1 << 11) - 1,
+                1 << 11,
+                PRESET_MEMORY,
+                1 << 31,
+                u64::MAX
+            ]
+            .map(crate::window_log),
+            [10, 10, 11, 27, 31, 31]
+        );
+    }
+
+    /// `codes`, each of `width` bits, packed as `order` says.
+    #[cfg(feature = "lzw")]
+    fn packed(codes: &[(usize, u8)], order: crate::BitOrder) -> Vec<u8> {
+        use crate::BitOrder;
+        let mut bits = Vec::new();
+        for &(code, width) in codes {
+            let mut code_bits: Vec<bool> = (0..width).map(|bit| code >> bit & 1 == 1).collect();
+            if order == BitOrder::MostSignificantFirst {
+                code_bits.reverse();
+            }
+            bits.extend(code_bits);
+        }
+        bits.chunks(8)
+            .map(|byte| {
+                byte.iter().enumerate().fold(0_u8, |packed, (at, bit)| {
+                    let place = if order == BitOrder::MostSignificantFirst {
+                        7 - at
+                    } else {
+                        at
+                    };
+                    packed | u8::from(*bit) << place
+                })
+            })
+            .collect()
+    }
+
+    /// Verifies: REQ-SEC-14. Technique: partition. Oracle: specification.
+    #[cfg(feature = "lzw")]
+    #[test]
+    fn an_lzw_stream_is_read_by_its_format_s_parameters() {
+        use crate::{BitOrder, EndOfData, Lzw};
+        let lzw = |parameters: Lzw, input: &[u8]| {
+            let mut out = Vec::new();
+            Decoder::new(parameters, input, bounded(u64::MAX))
+                .read_to_end(&mut out)
+                .map(|_| out)
+        };
+        // ISO 32000-2's example of section 7.4.4.2: 45 45 45 45 45 65 45 45
+        // 45 66 as 256 45 258 258 65 259 66 257, 9 bits each.
+        let example = packed(
+            &[256, 45, 258, 258, 65, 259, 66, 257].map(|code| (code, 9)),
+            BitOrder::MostSignificantFirst,
+        );
+        assert_eq!(
+            example,
+            [0x80, 0x0b, 0x60, 0x50, 0x22, 0x0c, 0x0c, 0x85, 0x01]
+        );
+        assert_eq!(
+            lzw(Lzw::PDF, &example).ok(),
+            Some(vec![45, 45, 45, 45, 45, 65, 45, 45, 45, 66])
+        );
+        // Without its end code, the data ends where it ends.
+        assert_eq!(
+            lzw(Lzw::PDF, &example[..7]).ok(),
+            Some(vec![45, 45, 45, 45, 45, 65, 45, 45, 45])
+        );
+        // A code past the table breaks the data, as does an entry's code
+        // before the table holds one; what came before is handed on.
+        let past = packed(&[(65, 9), (300, 9)], BitOrder::MostSignificantFirst);
+        let mut decoder = Decoder::new(Lzw::PDF, past.as_slice(), bounded(u64::MAX));
+        let mut out = [0_u8; 8];
+        assert_eq!(decoder.read(&mut out).ok(), Some(1));
+        let refused = decoder.read(&mut out).expect_err("refused");
+        assert!(
+            matches!(
+                Error::of(&refused),
+                Some(Error::Damaged {
+                    encoding: Encoding::Lzw,
+                    ..
+                })
+            ),
+            "{refused:?}"
+        );
+        let early = packed(&[(258, 9)], BitOrder::MostSignificantFirst);
+        assert!(lzw(Lzw::PDF, &early).is_err());
+        // Least significant bit first, with neither a clear nor an end code:
+        // the first entry is 256.
+        let plain = Lzw::new(
+            BitOrder::LeastSignificantFirst,
+            false,
+            false,
+            EndOfData::InputEnd,
+            16,
+        )
+        .expect("parameters");
+        let lsb = packed(
+            &[(97, 9), (98, 9), (256, 9), (258, 9)],
+            BitOrder::LeastSignificantFirst,
+        );
+        assert_eq!(lzw(plain, &lsb).ok(), Some(b"abababa".to_vec()));
+        // Without its early change the width grows one entry later.
+        assert_eq!(Lzw::pdf(false).width(511), 9);
+        assert_eq!(Lzw::pdf(true).width(511), 10);
+        assert_eq!(Lzw::pdf(true).width(4095), 12);
+        assert_eq!(plain.width(65_535), 16);
+        assert_eq!(
+            [8, 9, 16, 17].map(|widest| Lzw::new(
+                BitOrder::LeastSignificantFirst,
+                false,
+                true,
+                EndOfData::InputEnd,
+                widest
+            )
+            .is_some()),
+            [false, true, true, false]
+        );
+    }
+
+    /// Verifies: REQ-SEC-12. Technique: boundary. Oracle: specification.
+    #[cfg(feature = "lzw")]
+    #[test]
+    fn an_lzw_table_that_fills_grows_no_further_and_a_clear_empties_it() {
+        use crate::{BitOrder, EndOfData, Lzw};
+        // Every byte, then twice as many pairs, fills the 9-bit table of a
+        // narrowest LZW: codes past it stay unmade.
+        let bytes = scattered(20_000);
+        let stream = encoded(Encoding::Lzw, &bytes);
+        assert_eq!(
+            decoded(Encoding::Lzw, &stream, bounded(20_000)).ok(),
+            Some(bytes)
+        );
+        let narrow = Lzw::new(
+            BitOrder::MostSignificantFirst,
+            false,
+            true,
+            EndOfData::EndCode,
+            9,
+        )
+        .expect("parameters");
+        let mut codes: Vec<(usize, u8)> = (0..300).map(|byte| (byte % 256, 9)).collect();
+        codes.push((256, 9));
+        codes.push((65, 9));
+        codes.push((257, 9));
+        let stream = packed(&codes, BitOrder::MostSignificantFirst);
+        let mut out = Vec::new();
+        Decoder::new(narrow, stream.as_slice(), bounded(u64::MAX))
+            .read_to_end(&mut out)
+            .expect("decoded");
+        assert_eq!(out.len(), 301);
+        assert_eq!(out.last(), Some(&65));
+    }
+
+    /// Verifies: REQ-SEC-14. Technique: boundary. Oracle: specification.
+    #[cfg(feature = "lzw")]
+    #[test]
+    fn an_lzw_code_widens_where_iso_32000_2_says_and_data_cut_before_its_end_code_is_refused() {
+        use crate::{BitOrder, EndOfData, Lzw};
+        // ISO 32000-2 section 7.4.4.2: with EarlyChange 1 the code widens to
+        // 10, 11 and 12 bits one code before the table reaches 512, 1024
+        // and 2048 entries; with 0, at them.
+        let early = [510, 511, 1022, 1023, 2046, 2047, 4095].map(|next| Lzw::pdf(true).width(next));
+        assert_eq!(early, [9, 10, 10, 11, 11, 12, 12]);
+        assert_eq!(
+            [510, 511, 1022, 1023, 2046, 2047, 4095].map(pdf_width),
+            [9, 10, 10, 11, 11, 12, 12]
+        );
+        let late = [511, 512, 1023, 1024, 2047, 2048, 4095].map(|next| Lzw::pdf(false).width(next));
+        assert_eq!(late, [9, 10, 10, 11, 11, 12, 12]);
+        // A format whose data must end with its end code: data that stops
+        // before it is cut short, what came before handed on.
+        let terminated = Lzw::new(
+            BitOrder::MostSignificantFirst,
+            true,
+            true,
+            EndOfData::EndCode,
+            12,
+        )
+        .expect("parameters");
+        let cut = packed(
+            &[(256, 9), (65, 9), (66, 9)],
+            BitOrder::MostSignificantFirst,
+        );
+        let mut decoder = Decoder::new(terminated, cut.as_slice(), bounded(u64::MAX));
+        let mut out = Vec::new();
+        let refused = decoder.read_to_end(&mut out).expect_err("cut short");
+        assert_eq!(out, b"AB");
+        assert!(
+            matches!(
+                Error::of(&refused),
+                Some(Error::Damaged {
+                    encoding: Encoding::Lzw,
+                    ..
+                })
+            ),
+            "{refused:?}"
+        );
+        let whole = packed(
+            &[(256, 9), (65, 9), (66, 9), (257, 9)],
+            BitOrder::MostSignificantFirst,
+        );
+        let mut out = Vec::new();
+        Decoder::new(terminated, whole.as_slice(), bounded(u64::MAX))
+            .read_to_end(&mut out)
+            .expect("whole");
+        assert_eq!(out, b"AB");
+    }
+
+    /// An input that counts the reads it is asked.
+    #[cfg(feature = "lzw")]
+    struct Counting<'a> {
+        /// What is left to read.
+        bytes: &'a [u8],
+        /// The reads so far.
+        reads: usize,
+    }
+
+    #[cfg(feature = "lzw")]
+    impl Read for Counting<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            self.reads += 1;
+            self.bytes.read(buffer)
+        }
+    }
+
+    /// Verifies: REQ-SEC-14. Technique: boundary. Oracle: specification.
+    #[cfg(feature = "lzw")]
+    #[test]
+    fn an_lzw_stream_s_input_is_read_in_pieces_and_never_a_byte_a_read() {
+        // Over a file of its own, as `.Z` is read, each read of the input
+        // is a system call.
+        let bytes = scattered(100_000);
+        let stream = encoded(Encoding::Lzw, &bytes);
+        let mut input = Counting {
+            bytes: &stream,
+            reads: 0,
+        };
+        let mut out = Vec::new();
+        Decoder::new(Encoding::Lzw, &mut input, bounded(u64::MAX))
+            .read_to_end(&mut out)
+            .expect("decoded");
+        assert!(out == bytes);
+        // A read for each piece of 4 KiB, and one more that finds the end.
+        assert!(
+            input.reads <= stream.len().div_ceil(4096) + 1,
+            "{} reads of {} bytes",
+            input.reads,
+            stream.len()
+        );
+    }
+
+    /// Verifies: REQ-SEC-13. Technique: boundary. Oracle: specification.
+    #[cfg(feature = "brotli")]
+    #[test]
+    fn a_brotli_stream_whose_ring_buffer_grows_past_its_memory_is_refused_where_it_grows() {
+        let bytes = scattered(1 << 20);
+        let stream = written(
+            Written::Brotli {
+                quality: 1,
+                window: 22,
+            },
+            &bytes,
+        );
+        let held = |memory_bytes| {
+            decoded(
+                Encoding::Brotli,
+                &stream,
+                Bounds {
+                    expanded_bytes: u64::MAX,
+                    memory_bytes,
+                },
+            )
+        };
+        assert!(
+            matches!(held(256 << 10), Err(Error::Memory { encoding: Encoding::Brotli, limit }) if limit == 256 << 10)
+        );
+        let bounds = Bounds {
+            expanded_bytes: u64::MAX,
+            memory_bytes: 256 << 10,
+        };
+        let (out, ended) = pieces(Encoding::Brotli, &stream, bounds, 1 << 20);
+        // The ring buffer grows with what is decoded, up to the window: the
+        // stream is refused where it would grow past the bound, what came
+        // before handed on.
+        let refused = ended.expect_err("refused");
+        assert!(
+            matches!(
+                Error::of(&refused),
+                Some(Error::Memory {
+                    encoding: Encoding::Brotli,
+                    ..
+                })
+            ),
+            "{refused:?}"
+        );
+        assert!(out.len() < bytes.len() && bytes.starts_with(&out));
+        assert_eq!(held(PRESET_MEMORY).ok(), Some(bytes));
+    }
+
+    /// Verifies: REQ-SEC-13. Technique: state-transition. Oracle: specification.
+    #[cfg(feature = "brotli")]
+    #[test]
+    fn a_brotli_cell_is_counted_against_the_bound_and_given_back_when_it_goes() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        use brotli_decompressor::Allocator;
+        let left = Rc::new(Cell::new(1000_u64));
+        let mut counted = crate::brotli::Counted {
+            left: Rc::clone(&left),
+            refused: Rc::new(Cell::new(false)),
+        };
+        let cell = Allocator::<u32>::alloc_cell(&mut counted, 100);
+        assert_eq!(left.get(), 600);
+        let refused = Allocator::<u32>::alloc_cell(&mut counted, 151);
+        assert!(counted.refused.get());
+        assert_eq!(left.get(), 600, "a refused cell takes nothing");
+        drop(refused);
+        drop(cell);
+        assert_eq!(left.get(), 1000, "a cell that goes gives its memory back");
+        let again = Allocator::<u8>::alloc_cell(&mut counted, 1000);
+        assert_eq!(left.get(), 0);
+        drop(again);
+    }
+
+    /// Verifies: REQ-SEC-13. Technique: partition. Oracle: specification.
+    #[cfg(feature = "brotli")]
+    #[test]
+    fn a_brotli_window_is_read_from_the_first_byte_as_rfc_7932_lays_it_out() {
+        use crate::brotli::window_bits;
+        // RFC 7932 section 9.1: a first bit of 0 is a window of 2^16; else
+        // three bits n, 17 + n where n is not 0; else three bits m, 8 + m
+        // where m is above 1, 17 where it is 0, and 1 -- the large window,
+        // no Brotli of the RFC -- refused.
+        let read = [0x00, 0xfe, 0x01, 0x11, 0x21, 0x71, 0x03, 0x0f, 0x8d]
+            .map(|first| window_bits(Some(first)));
+        assert_eq!(
+            read,
+            [
+                Some(16),
+                Some(16),
+                Some(17),
+                None,
+                Some(10),
+                Some(15),
+                Some(18),
+                Some(24),
+                Some(23)
+            ]
+        );
+        assert_eq!(window_bits(None), None);
+        // A head that names no window is held to the least one's memory,
+        // and a larger window to more.
+        assert_eq!(crate::Brotli::memory(&[]), crate::Brotli::memory(&[0x21]));
+        assert!(crate::Brotli::memory(&[0x21]) < crate::Brotli::memory(&[0x00]));
+        assert!(crate::Brotli::memory(&[0x00]) < crate::Brotli::memory(&[0x0f]));
+    }
+
+    /// Verifies: REQ-SEC-13. Technique: boundary. Oracle: reference.
+    #[cfg(feature = "brotli")]
+    #[test]
+    fn a_brotli_stream_decodes_within_the_memory_its_first_byte_names_and_not_within_its_window() {
+        use crate::brotli::window_bits;
+        // One and a half windows of what compresses little, so that the
+        // ring buffer grows to its whole window; quality 2, as Brotli's
+        // qualities 0 and 1 name a window of 2^18 at least.
+        for window in [10, 16, 17, 18, 22, 24] {
+            let bytes = scattered((1 << window) + (1 << (window - 1)));
+            let stream = written(Written::Brotli { quality: 2, window }, &bytes);
+            assert_eq!(window_bits(stream.first().copied()), Some(window));
+            let within = |memory_bytes| {
+                decoded(
+                    Encoding::Brotli,
+                    &stream,
+                    Bounds {
+                        expanded_bytes: u64::MAX,
+                        memory_bytes,
+                    },
+                )
+            };
+            assert!(
+                within(crate::Brotli::memory(&stream)).is_ok_and(|out| out == bytes),
+                "{window}"
+            );
+            assert!(
+                matches!(within(1 << window), Err(Error::Memory { .. })),
+                "{window}"
+            );
+        }
+    }
+
+    /// The tests across every format, and the property set: a build with
+    /// every family.
+    #[cfg(all(
+        feature = "brotli",
+        feature = "bzip2",
+        feature = "deflate",
+        feature = "lzw",
+        feature = "xz",
+        feature = "zstd"
+    ))]
+    mod every {
+        use std::io::{self, Read};
+
+        use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_oneof, proptest};
+        use proptest::sample::select;
+        use proptest::strategy::{Just, Strategy};
+
+        use super::super::ALL;
+        use super::{Bits, bounded, compressed, decoded, decoder, encoded, pieces, text};
+        use crate::library::xz::{lzma, lzma_refusal};
+        use crate::library::zstd::zstd;
+        use crate::library::{Library, Tapped, Want};
+        use crate::{
+            BZIP2_MEMORY, Bounds, DEFLATE_MEMORY, Encoding, Error, Format, Lzw, PRESET_MEMORY,
+            decode, refusal,
+        };
+
+        /// Verifies: REQ-SEC-12. Technique: boundary. Oracle: specification.
+        #[test]
+        fn a_stream_as_long_as_its_bound_is_whole_and_one_byte_longer_is_refused() {
+            let bytes = text(100_000);
+            let length = bytes.len() as u64;
+            for encoding in ALL {
+                let stream = encoded(encoding, &bytes);
+                assert_eq!(
+                    decoded(encoding, &stream, bounded(length)).ok(),
+                    Some(bytes.clone()),
+                    "{encoding}"
+                );
+                assert_eq!(
+                    decoded(encoding, &stream, bounded(u64::MAX)).ok(),
+                    Some(bytes.clone()),
+                    "{encoding}"
+                );
+                for piece in [1, 4096, 1 << 20] {
+                    let (out, ended) = pieces(encoding, &stream, bounded(length), piece);
+                    assert!(
+                        ended.is_ok() && out == bytes,
+                        "{encoding} in pieces of {piece}"
+                    );
+                    let (out, ended) = pieces(encoding, &stream, bounded(length - 1), piece);
+                    let refused = ended.expect_err("refused");
+                    assert_eq!(
+                        out,
+                        bytes[..bytes.len() - 1],
+                        "{encoding} in pieces of {piece}"
+                    );
+                    assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+                    assert!(
+                        matches!(Error::of(&refused), Some(Error::Expanded { encoding: said, limit }) if *said == encoding && *limit == length - 1),
+                        "{encoding}: {refused:?}"
+                    );
+                }
+                assert!(matches!(
+                    decoded(encoding, &stream, bounded(0)),
+                    Err(Error::Expanded { limit: 0, .. })
+                ));
+                assert_eq!(
+                    decoded(encoding, &encoded(encoding, b""), bounded(0)).ok(),
+                    Some(Vec::new()),
+                    "{encoding}"
+                );
+            }
+        }
+
+        /// Verifies: REQ-SEC-12. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn a_refused_stream_is_refused_again_on_every_read_after() {
+            let bytes = text(1000);
+            for encoding in ALL {
+                let stream = encoded(encoding, &bytes);
+                let mut decoder = decoder(encoding, stream.as_slice(), bounded(999));
+                let mut out = vec![0_u8; 999];
+                decoder.read_exact(&mut out).expect("the bound's bytes");
+                assert_eq!(decoder.expanded(), 999);
+                // The byte past the bound is the last of the stream: a read
+                // after its refusal must not find the stream ended.
+                for buffer in [&mut [0_u8; 8][..], &mut [][..]] {
+                    let refused = decoder.read(buffer).expect_err("refused");
+                    assert!(
+                        matches!(
+                            Error::of(&refused),
+                            Some(Error::Expanded { limit: 999, .. })
+                        ),
+                        "{encoding}"
+                    );
+                }
+                assert!(format!("{decoder:?}").contains("Expanded"), "{decoder:?}");
+            }
+        }
+
+        /// Verifies: REQ-SEC-13. Technique: boundary. Oracle: specification.
+        #[test]
+        fn a_bound_of_memory_below_what_a_format_always_takes_is_refused_before_a_byte_is_read() {
+            let fixed = [
+                (Encoding::Gzip, DEFLATE_MEMORY),
+                (Encoding::Zlib, DEFLATE_MEMORY),
+                (Encoding::Deflate, DEFLATE_MEMORY),
+                (Encoding::Zstd, 1 << 10),
+                (Encoding::Bzip2, BZIP2_MEMORY),
+                (Encoding::Lzw, Lzw::PDF.memory()),
+            ];
+            for (encoding, least) in fixed {
+                // Zstandard's least window is held by a frame that names its
+                // size, whose window libzstd shrinks to it: one frame of a
+                // whole buffer.
+                let stream = if encoding == Encoding::Zstd {
+                    atomos_archive_encoder::zstd_frame(3, b"a little").expect("a frame")
+                } else {
+                    encoded(encoding, b"a little")
+                };
+                let bounds = |memory_bytes| Bounds {
+                    expanded_bytes: 8,
+                    memory_bytes,
+                };
+                let refused = decoder(encoding, stream.as_slice(), bounds(least - 1))
+                    .read(&mut [0_u8; 8])
+                    .expect_err("refused");
+                assert!(
+                    matches!(Error::of(&refused), Some(Error::Memory { limit, .. }) if *limit == least - 1),
+                    "{encoding}"
+                );
+                assert_eq!(
+                    decoded(encoding, &stream, bounds(least)).ok(),
+                    Some(b"a little".to_vec()),
+                    "{encoding}"
+                );
+            }
+            assert_eq!(
+                decoded(
+                    Encoding::Plain,
+                    b"plain",
+                    Bounds {
+                        expanded_bytes: 5,
+                        memory_bytes: 0
+                    }
+                )
+                .ok(),
+                Some(b"plain".to_vec())
+            );
+        }
+
+        /// Verifies: REQ-SEC-14. Technique: partition. Oracle: specification.
+        #[test]
+        fn bytes_after_a_stream_that_ends_by_itself_are_refused_when_it_is_read_whole() {
+            for encoding in [
+                Encoding::Zlib,
+                Encoding::Deflate,
+                Encoding::Lzma,
+                Encoding::Brotli,
+            ] {
+                let mut stream = encoded(encoding, b"whole");
+                stream.push(0);
+                assert!(
+                    matches!(
+                        decoded(encoding, &stream, bounded(5)),
+                        Err(Error::Trailing { encoding: said }) if said == encoding
+                    ),
+                    "{encoding}"
+                );
+                // As a stream within another, it ends where it ends.
+                let (out, ended) = pieces(encoding, &stream, bounded(5), 64);
+                assert!(ended.is_ok() && out == b"whole", "{encoding}");
+            }
+            // The formats of several members take what follows as a member,
+            // and refuse what is none.
+            let several = [
+                Encoding::Gzip,
+                Encoding::Xz,
+                Encoding::Zstd,
+                Encoding::Bzip2,
+            ];
+            for encoding in several {
+                let mut stream = encoded(encoding, b"one ");
+                stream.extend(encoded(encoding, b"two"));
+                assert_eq!(
+                    decoded(encoding, &stream, bounded(7)).ok(),
+                    Some(b"one two".to_vec()),
+                    "{encoding}"
+                );
+                stream.extend(b"none");
+                assert!(
+                    matches!(
+                        decoded(encoding, &stream, bounded(7)),
+                        Err(Error::Damaged { encoding: said, .. }) if said == encoding
+                    ),
+                    "{encoding}"
+                );
+            }
+        }
+
+        /// Verifies: REQ-SEC-14. Technique: partition. Oracle: specification.
+        #[test]
+        fn a_stream_cut_short_or_not_of_its_format_is_refused_by_its_library_s_word() {
+            // LZW's data ends where it ends, its end code or none.
+            for encoding in ALL
+                .into_iter()
+                .filter(|encoding| ![Encoding::Plain, Encoding::Lzw].contains(encoding))
+            {
+                let stream = encoded(encoding, &text(1000));
+                for damaged in [
+                    &stream[..stream.len() / 2],
+                    &b"\xff\xfe\xfd\xfc\xfb\xfa\xf9\xf8not a stream"[..],
+                ] {
+                    let refused =
+                        decoded(encoding, damaged, bounded(u64::MAX)).expect_err("refused");
+                    assert!(
+                        matches!(&refused, Error::Damaged { encoding: said, .. } if *said == encoding),
+                        "{encoding}: {refused:?}"
+                    );
+                    assert!(std::error::Error::source(&refused).is_some(), "{refused:?}");
+                }
+            }
+        }
+
+        /// An input that hands on one byte at each read.
+        struct Trickling<'a>(&'a [u8]);
+
+        impl Read for Trickling<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                let end = buffer.len().min(1);
+                self.0.read(&mut buffer[..end])
+            }
+        }
+
+        /// Verifies: REQ-SEC-14. Technique: boundary. Oracle: reference.
+        #[test]
+        fn a_stream_whose_input_comes_a_byte_at_a_time_decodes_to_the_same() {
+            let bytes = text(20_000);
+            for encoding in ALL {
+                let stream = encoded(encoding, &bytes);
+                let mut out = Vec::new();
+                decoder(encoding, Trickling(&stream), bounded(20_000))
+                    .read_to_end(&mut out)
+                    .unwrap_or_else(|refused| panic!("{encoding}: {refused:?}"));
+                assert!(out == bytes, "{encoding}");
+            }
+        }
+
+        /// An input that fails once with `kind`, then reads `bytes`.
+        struct Failing<'a> {
+            /// The failure still to come.
+            kind: Option<io::ErrorKind>,
+            /// What is read after it.
+            bytes: &'a [u8],
+        }
+
+        impl Read for Failing<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                match self.kind.take() {
+                    Some(kind) => Err(io::Error::new(kind, "the input's own")),
+                    None => self.bytes.read(buffer),
+                }
+            }
+        }
+
+        /// Verifies: REQ-SEC-14. Technique: fault-injection. Oracle: specification.
+        #[test]
+        fn an_input_s_failure_is_said_with_its_kind_and_ends_the_stream_for_good() {
+            let bytes = text(5000);
+            for encoding in ALL {
+                let stream = encoded(encoding, &bytes);
+                let input = Failing {
+                    kind: Some(io::ErrorKind::ConnectionReset),
+                    bytes: &stream,
+                };
+                let mut decoder = decoder(encoding, input, bounded(5000));
+                for _ in 0..2 {
+                    let failed = decoder.read(&mut [0_u8; 64]).expect_err("the input failed");
+                    assert_eq!(failed.kind(), io::ErrorKind::ConnectionReset, "{encoding}");
+                    let Some(Error::Unread {
+                        encoding: said,
+                        why,
+                    }) = Error::of(&failed)
+                    else {
+                        panic!("{encoding}: {failed:?}");
+                    };
+                    assert_eq!(
+                        (*said, why.to_string()),
+                        (encoding, "the input's own".to_owned())
+                    );
+                }
+            }
+        }
+
+        /// Verifies: REQ-SEC-14. Technique: fault-injection. Oracle: specification.
+        #[test]
+        fn a_read_the_input_says_was_interrupted_is_read_again() {
+            let bytes = text(5000);
+            for encoding in ALL {
+                let stream = encoded(encoding, &bytes);
+                let input = Failing {
+                    kind: Some(io::ErrorKind::Interrupted),
+                    bytes: &stream,
+                };
+                let mut decoder = decoder(encoding, input, bounded(5000));
+                let mut out = Vec::new();
+                decoder.read_to_end(&mut out).expect("read");
+                assert!(out == bytes, "{encoding}");
+            }
+        }
+
+        /// Verifies: REQ-SEC-13. Technique: fault-injection. Oracle: specification.
+        #[test]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "libzstd's own decoder, asked what it says of a window past its bound, in \
+                      the decoder's tests: the owner table grants this file"
+        )]
+        fn each_failure_a_library_says_is_the_refusal_of_its_kind() {
+            let bounds = bounded(1);
+            let lzma_said =
+                |error: liblzma::stream::Error| lzma_refusal(Encoding::Xz, bounds, error.into());
+            assert!(
+                matches!(lzma_said(liblzma::stream::Error::MemLimit), Error::Memory { limit, .. } if limit == PRESET_MEMORY)
+            );
+            assert!(matches!(
+                lzma_said(liblzma::stream::Error::Mem),
+                Error::Allocation { .. }
+            ));
+            assert!(matches!(
+                lzma_said(liblzma::stream::Error::Data),
+                Error::Damaged { .. }
+            ));
+            let of = |want, error: io::Error| refusal(Encoding::Zstd, bounds, want, error);
+            assert!(matches!(
+                of(Some(Want::Untaken), io::Error::other("none")),
+                Error::Allocation { .. }
+            ));
+            assert!(matches!(
+                of(None, io::ErrorKind::OutOfMemory.into()),
+                Error::Allocation { .. }
+            ));
+            // libzstd's word for a window past its bound is its own; no
+            // other error says it.
+            let zstd_decoder =
+                ::zstd::stream::read::Decoder::new(Tapped::new(&b""[..])).expect("a decoder");
+            assert_eq!(
+                zstd_decoder.want(&io::Error::other("a window too large")),
+                None
+            );
+            let allocation: io::Error = Error::Allocation {
+                encoding: Encoding::Zstd,
+            }
+            .into();
+            assert_eq!(allocation.kind(), io::ErrorKind::OutOfMemory);
+        }
+
+        /// Verifies: REQ-SEC-13. Technique: fault-injection. Oracle: specification.
+        #[test]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "libzstd's own decoder, begun below the least window it takes, in the \
+                      decoder's tests: the owner table grants this file"
+        )]
+        fn a_library_that_cannot_begin_refuses_the_stream_by_its_word() {
+            // liblzma with no memory to begin.
+            let begun = lzma(
+                Encoding::Xz,
+                Tapped::new(&b""[..]),
+                bounded(1),
+                Err(liblzma::stream::Error::Mem),
+            );
+            assert!(matches!(
+                begun,
+                Err(Error::Allocation {
+                    encoding: Encoding::Xz
+                })
+            ));
+            // libzstd with none, and held to a window below the least it
+            // takes.
+            let begun = zstd::<&[u8]>(bounded(1), Err(io::ErrorKind::OutOfMemory.into()));
+            assert!(matches!(
+                begun,
+                Err(Error::Allocation {
+                    encoding: Encoding::Zstd
+                })
+            ));
+            let small = Bounds {
+                expanded_bytes: 1,
+                memory_bytes: 32,
+            };
+            let begun = zstd(
+                small,
+                ::zstd::stream::read::Decoder::new(Tapped::new(&b""[..])),
+            );
+            assert!(matches!(
+                begun,
+                Err(Error::Memory {
+                    encoding: Encoding::Zstd,
+                    limit: 32
+                })
+            ));
+        }
+
+        /// What the format named by its type, `format`, makes of a stream
+        /// in `encoding`: what the encoding makes of it, its refusal naming
+        /// the encoding.
+        fn typed<F: Format>(format: F, encoding: Encoding) {
+            let bytes = text(1000);
+            let stream = encoded(encoding, &bytes);
+            assert_eq!(
+                decode(format, &stream, bounded(1000)).ok(),
+                Some(bytes),
+                "{encoding}"
+            );
+            assert!(
+                matches!(
+                    decode(format, &stream, bounded(999)),
+                    Err(Error::Expanded { encoding: said, limit: 999 }) if said == encoding
+                ),
+                "{encoding}"
+            );
+        }
+
+        /// Verifies: REQ-SEC-14. Technique: equivalence. Oracle: reference.
+        #[test]
+        fn each_format_named_by_its_type_decodes_as_its_encoding_does_and_is_said_by_it() {
+            typed(crate::Plain, Encoding::Plain);
+            typed(crate::Gzip, Encoding::Gzip);
+            typed(crate::Zlib, Encoding::Zlib);
+            typed(crate::Deflate, Encoding::Deflate);
+            typed(crate::Xz, Encoding::Xz);
+            typed(crate::Lzma, Encoding::Lzma);
+            typed(crate::Zstd, Encoding::Zstd);
+            typed(crate::Bzip2, Encoding::Bzip2);
+            typed(crate::Brotli, Encoding::Brotli);
+            typed(Lzw::PDF, Encoding::Lzw);
+        }
+
+        /// Verifies: REQ-SEC-14. Technique: partition. Oracle: specification.
+        #[test]
+        fn each_encoder_s_stream_is_told_by_its_first_bytes_and_the_others_by_none() {
+            for encoding in ALL {
+                let stream = encoded(encoding, &text(100));
+                let told = match encoding {
+                    Encoding::Gzip | Encoding::Bzip2 | Encoding::Xz | Encoding::Zstd => {
+                        Some(encoding)
+                    }
+                    _ => None,
+                };
+                assert_eq!(Encoding::of(&stream), told, "{encoding}");
+            }
+            assert_eq!(Encoding::of(b"BZh0"), None);
+            assert_eq!(Encoding::of(b""), None);
+        }
+
+        impl Bits {
+            /// `bytes` whole, from the next byte's start, the bits up to it
+            /// zero.
+            fn whole(&mut self, bytes: &[u8]) -> &mut Self {
+                self.used = self.bytes.len() * 8;
+                self.bytes.extend_from_slice(bytes);
+                self.used += bytes.len() * 8;
+                self
+            }
+        }
+
+        /// `bytes` as deflate's stored blocks (RFC 1951 section 3.2.4), none
+        /// of them the last: blocks flushed whole, the stream not ended.
+        fn deflate_stored(bytes: &[u8]) -> Vec<u8> {
+            let mut bits = Bits::default();
+            for block in bytes.chunks(usize::from(u16::MAX)) {
+                let length = u16::try_from(block.len()).unwrap_or(u16::MAX);
+                bits.put(0, 1)
+                    .put(0, 2)
+                    .whole(&length.to_le_bytes())
+                    .whole(&(!length).to_le_bytes())
+                    .whole(block);
+            }
+            bits.bytes
+        }
+
+        /// `bytes` as Brotli's uncompressed meta-blocks (RFC 7932 section
+        /// 9.2) in a window of 2^16, none of them the last: meta-blocks
+        /// flushed whole, the stream not ended.
+        fn brotli_stored(bytes: &[u8]) -> Vec<u8> {
+            let mut bits = Bits::default();
+            // WBITS: a window of 2^16.
+            bits.put(0, 1);
+            for block in bytes.chunks(1 << 16) {
+                let length = u32::try_from(block.len() - 1).unwrap_or(u32::MAX);
+                // ISLAST 0; MNIBBLES 4, written 0; MLEN - 1 in four
+                // nibbles; ISUNCOMPRESSED 1; the bytes from the next byte's
+                // start.
+                bits.put(0, 1)
+                    .put(0, 2)
+                    .put(length, 16)
+                    .put(1, 1)
+                    .whole(block);
+            }
+            bits.bytes
+        }
+
+        /// Verifies: REQ-SEC-14. Technique: fault-injection. Oracle: specification.
+        #[test]
+        fn what_a_stream_decodes_to_before_it_breaks_is_handed_on_and_the_break_said_after() {
+            let bytes = text(200_000);
+            // Deflate's blocks, then a block of the reserved type 3, which
+            // ends nothing: BFINAL 1, BTYPE 11.
+            let mut deflate = deflate_stored(&bytes);
+            deflate.push(0x07);
+            // Brotli's meta-blocks, then a metadata block whose reserved
+            // bit is set: ISLAST 0, MNIBBLES 0 (written 11), reserved 1.
+            let mut brotli = brotli_stored(&bytes);
+            brotli.push(0x0e);
+            // The break comes in a read of its own, so that each library has
+            // handed on what it decoded before it meets it.
+            for (encoding, stream) in [(Encoding::Deflate, &deflate), (Encoding::Brotli, &brotli)] {
+                assert!(
+                    matches!(
+                        decoded(encoding, stream, bounded(u64::MAX)),
+                        Err(Error::Damaged { .. })
+                    ),
+                    "{encoding}"
+                );
+                let (blocks, tail) = stream.split_at(stream.len() - 1);
+                for piece in [4096, 1 << 20] {
+                    let mut decoder = decoder(encoding, blocks.chain(tail), bounded(u64::MAX));
+                    let mut out = Vec::new();
+                    let mut buffer = vec![0_u8; piece];
+                    let refused = loop {
+                        match decoder.read(&mut buffer) {
+                            Ok(0) => panic!("{encoding}: the break is said"),
+                            Ok(read) => out.extend_from_slice(&buffer[..read]),
+                            Err(refused) => break refused,
+                        }
+                    };
+                    assert!(out == bytes, "{encoding} in pieces of {piece}");
+                    assert!(
+                        matches!(Error::of(&refused), Some(Error::Damaged { encoding: said, .. }) if *said == encoding),
+                        "{encoding}: {refused:?}"
+                    );
+                }
+            }
+        }
+
+        /// Every encoding the properties are held to: each with a library
+        /// of the lock to hold it to, LZW having none.
+        fn encodings() -> impl Strategy<Value = Encoding> {
+            select(
+                ALL.into_iter()
+                    .filter(|encoding| *encoding != Encoding::Lzw)
+                    .collect::<Vec<_>>(),
+            )
+        }
+
+        /// Bytes a compressor shrinks a little or a lot: runs of a byte, and
+        /// bytes as they come.
+        fn contents() -> impl Strategy<Value = Vec<u8>> {
+            prop_oneof![
+                proptest::collection::vec(any::<u8>(), 0..2048),
+                (any::<u8>(), 0_usize..200_000).prop_map(|(byte, length)| vec![byte; length]),
+            ]
+        }
+
+        /// What the format's own library, set up as the decoder sets it up
+        /// and held to the same memory, makes of `stream` read to its end
+        /// with no bound of what it decodes to; nothing where it refuses
+        /// it: the reference.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the libraries' own decoders, the reference the decoder is held to in its \
+                      tests: the owner table grants this file"
+        )]
+        fn referenced(encoding: Encoding, stream: &[u8]) -> Option<Vec<u8>> {
+            let mut reader: Box<dyn Read + '_> = match encoding {
+                Encoding::Plain => Box::new(stream),
+                Encoding::Gzip => Box::new(flate2::read::MultiGzDecoder::new(stream)),
+                Encoding::Zlib => Box::new(flate2::read::ZlibDecoder::new(stream)),
+                Encoding::Deflate => Box::new(flate2::read::DeflateDecoder::new(stream)),
+                Encoding::Xz => Box::new(liblzma::read::XzDecoder::new_stream(
+                    stream,
+                    liblzma::stream::Stream::new_stream_decoder(
+                        PRESET_MEMORY,
+                        liblzma::stream::CONCATENATED | liblzma::stream::TELL_UNSUPPORTED_CHECK,
+                    )
+                    .ok()?,
+                )),
+                Encoding::Lzma => Box::new(liblzma::read::XzDecoder::new_stream(
+                    stream,
+                    liblzma::stream::Stream::new_lzma_decoder(PRESET_MEMORY).ok()?,
+                )),
+                Encoding::Zstd => {
+                    let mut decoder = ::zstd::stream::read::Decoder::new(stream).ok()?;
+                    // libzstd's own largest window unless told otherwise,
+                    // 2^27: the preset memory's.
+                    decoder.window_log_max(27).ok()?;
+                    Box::new(decoder)
+                }
+                Encoding::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(stream)),
+                Encoding::Brotli => return brotli_referenced(stream),
+                Encoding::Lzw => return None,
+            };
+            let mut out = Vec::new();
+            reader.read_to_end(&mut out).ok()?;
+            Some(out)
+        }
+
+        /// What brotli-decompressor's strict decoder of RFC 7932, the one
+        /// the decoder sets up, makes of `stream`; nothing where it refuses
+        /// it.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "brotli-decompressor's own decoder, the reference the decoder is held to in \
+                      its tests: the owner table grants this file"
+        )]
+        fn brotli_referenced(stream: &[u8]) -> Option<Vec<u8>> {
+            use brotli_decompressor::{
+                BrotliDecompressStream, BrotliResult, BrotliState, StandardAlloc,
+            };
+            let mut state = BrotliState::new_strict(
+                StandardAlloc::default(),
+                StandardAlloc::default(),
+                StandardAlloc::default(),
+            );
+            let (mut available_in, mut offset, mut total) = (stream.len(), 0, 0);
+            let mut out = Vec::new();
+            let mut buffer = vec![0_u8; 1 << 16];
+            loop {
+                let (mut available_out, mut written) = (buffer.len(), 0);
+                let result = BrotliDecompressStream(
+                    &mut available_in,
+                    &mut offset,
+                    stream,
+                    &mut available_out,
+                    &mut written,
+                    &mut buffer,
+                    &mut total,
+                    &mut state,
+                );
+                out.extend_from_slice(&buffer[..written]);
+                match result {
+                    BrotliResult::ResultSuccess => return Some(out),
+                    BrotliResult::NeedsMoreOutput => {}
+                    BrotliResult::NeedsMoreInput | BrotliResult::ResultFailure => return None,
+                }
+            }
+        }
+
+        /// What a decoder hands on of `stream` read in pieces of `piece`
+        /// bytes, and whether it ended without a refusal.
+        fn in_pieces(
+            encoding: Encoding,
+            stream: &[u8],
+            bounds: Bounds,
+            piece: usize,
+        ) -> (Vec<u8>, Result<(), Error>) {
+            let (out, ended) = pieces(encoding, stream, bounds, piece);
+            (
+                out,
+                ended.map_err(|error| Error::of(&error).cloned().expect("a refusal")),
+            )
+        }
+
+        proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+
+            /// Verifies: REQ-SEC-12, REQ-SEC-14. Technique: property. Oracle: relation.
+            #[test]
+            fn a_stream_decodes_to_all_it_holds_within_its_bound_and_is_refused_at_the_byte_past_it(
+                encoding in encodings(),
+                bytes in contents(),
+                slack in 0_u64..3,
+                under in any::<bool>(),
+                piece in prop_oneof![Just(1_usize), 2_usize..70_000],
+            ) {
+                let stream = compressed(encoding, &bytes, true);
+                let length = bytes.len() as u64;
+                let limit = if under { length.saturating_sub(slack + 1) } else { length + slack };
+                let bounds = Bounds { expanded_bytes: limit, memory_bytes: PRESET_MEMORY };
+                let whole = decoded(encoding, &stream, bounds);
+                let (handed, ended) = in_pieces(encoding, &stream, bounds, piece);
+                if length <= limit {
+                    prop_assert_eq!(whole.ok(), Some(bytes.clone()));
+                    prop_assert!(ended.is_ok() && handed == bytes);
+                } else {
+                    let refused = matches!(whole, Err(Error::Expanded { limit: said, .. }) if said == limit);
+                    prop_assert!(refused, "the whole stream is refused at its bound");
+                    let refused = matches!(ended, Err(Error::Expanded { limit: said, .. }) if said == limit);
+                    prop_assert!(refused, "the stream in pieces is refused at its bound");
+                    // Never more than the bound, and what was handed on is
+                    // the stream's own beginning.
+                    prop_assert!(handed.len() as u64 <= limit && bytes.starts_with(&handed));
+                }
+            }
+
+            /// Verifies: REQ-SEC-12, REQ-SEC-14. Technique: property, differential. Oracle: reference.
+            #[test]
+            fn any_bytes_decode_within_their_bound_to_what_the_library_makes_of_them_or_are_refused(
+                encoding in encodings(),
+                bytes in contents(),
+                damage in proptest::collection::vec((any::<proptest::sample::Index>(), any::<u8>()), 0..4),
+                cut in any::<proptest::sample::Index>(),
+                cutting in any::<bool>(),
+                limit in prop_oneof![0_u64..64, 64_u64..300_000, Just(u64::MAX)],
+            ) {
+                let mut stream = compressed(encoding, &bytes, true);
+                for (at, byte) in damage {
+                    if !stream.is_empty() {
+                        let at = at.index(stream.len());
+                        stream[at] = byte;
+                    }
+                }
+                if cutting && !stream.is_empty() {
+                    stream.truncate(cut.index(stream.len()));
+                }
+                let bounds = Bounds { expanded_bytes: limit, memory_bytes: PRESET_MEMORY };
+                let reference = referenced(encoding, &stream);
+                match decoded(encoding, &stream, bounds) {
+                    // All of the stream, as its library makes it -- never a
+                    // part. libzstd decodes a frame that names its size and
+                    // fits the room it is read into at once, taking no
+                    // window: read in other rooms, the reference may meet
+                    // the frame's window first, and refuse it.
+                    Ok(out) => {
+                        prop_assert!(out.len() as u64 <= limit);
+                        if encoding != Encoding::Zstd || reference.is_some() {
+                            prop_assert_eq!(Some(out), reference);
+                        }
+                    }
+                    Err(Error::Expanded { limit: said, .. }) => {
+                        prop_assert_eq!(said, limit);
+                        // Its library makes more than the bound of it, or
+                        // refuses it after the bound.
+                        prop_assert!(reference.is_none_or(|out| out.len() as u64 > limit));
+                    }
+                    // Its library, read past its end, finds no more: only a
+                    // stream that ends by itself is followed by bytes, and
+                    // its library stops before them.
+                    Err(Error::Trailing { .. }) => prop_assert!(
+                        matches!(
+                            encoding,
+                            Encoding::Zlib | Encoding::Deflate | Encoding::Lzma | Encoding::Brotli
+                        )
+                            && reference.is_some()
+                    ),
+                    // Only a format that names its memory asks for more than
+                    // it may have, and liblzma, held to the same, refuses it
+                    // too; libzstd refuses it where the room it is read in is
+                    // smaller than the frame, which the reference's need not
+                    // be.
+                    Err(Error::Memory { .. }) => {
+                        let named = match encoding {
+                            Encoding::Xz | Encoding::Lzma => reference.is_none(),
+                            Encoding::Zstd => true,
+                            _ => false,
+                        };
+                        prop_assert!(named, "only a format that names its memory");
+                    }
+                    Err(Error::Damaged { .. }) => {
+                        prop_assert!(reference.is_none_or(|out| out.len() as u64 > limit));
+                    }
+                    Err(refused) => prop_assert!(false, "{refused:?}"),
+                }
+            }
+        }
+    }
+}

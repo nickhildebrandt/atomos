@@ -232,6 +232,8 @@ pub fn credits(feeds: &[Feed], carried: Option<&str>) -> String {
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_archive_encoder::{Encoder, Encoding};
+
     use super::{Unusable, credits, month, read, sets};
     use crate::countries::{Country, Located};
     use crate::feed::{DAY, Feed};
@@ -240,7 +242,7 @@ mod tests {
     /// `text` packed as DB-IP packs its months.
     fn packed(text: &str) -> Vec<u8> {
         use std::io::Write;
-        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut encoder = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
         encoder.write_all(text.as_bytes()).expect("written");
         encoder.finish().expect("packed")
     }

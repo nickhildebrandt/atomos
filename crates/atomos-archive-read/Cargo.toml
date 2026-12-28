@@ -29,7 +29,7 @@ version = "0.1.0"
 atomos-archive = { workspace = true }
 # Deflate, ZIP's method 8, read by the one bounded decoder (roadmap M4.80),
 # held to the size the directory names.
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # The one CRC-32 (decision 0234), which every ZIP and RAR entry and every
 # RAR header is held to.
 atomos-crc = { workspace = true }

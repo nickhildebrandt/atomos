@@ -20,6 +20,7 @@ use std::fs;
 use std::io::Write as _;
 use std::process::ExitCode;
 
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_manager_model::control::Control;
 use atomos_archive_manager_model::destination::Destination;
 use atomos_archive_manager_model::error::Error;
@@ -127,7 +128,7 @@ fn a_compressed_file_decoding_past_the_destination_s_room_is_refused_before_it_f
 /// A file of [`DECODED`] zero bytes, compressed by Zstandard to a few
 /// kilobytes: a bomb of the kind any archive of an empty disk is.
 fn bomb() -> Vec<u8> {
-    let mut encoder = zstd::stream::write::Encoder::new(Vec::new(), 3)
+    let mut encoder = Encoder::new(Encoding::Zstd(3), Vec::new())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let zeros = vec![0_u8; 1 << 20];
     for _ in 0..DECODED / zeros.len() {

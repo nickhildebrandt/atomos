@@ -8,9 +8,9 @@
 //! introspection, set in roff.
 
 use std::collections::BTreeSet;
-use std::io::Read as _;
 use std::path::Path;
 
+use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
 use atomos_testkit::logind::{INTERFACE, Member};
 
 /// A member as the manual lists it: its interface, its kind, its name and
@@ -238,10 +238,12 @@ fn the_stand_in_s_interface_is_systemd_s() {
     let page = Path::new(&laid).join("usr/share/man/man5/org.freedesktop.login1.5.gz");
     let compressed = std::fs::read(&page)
         .unwrap_or_else(|error| panic!("{}: {}", page.display(), atomos_error::said(&error)));
-    let mut manual = String::new();
-    flate2::read::GzDecoder::new(compressed.as_slice())
-        .read_to_string(&mut manual)
-        .expect("the manual, decompressed");
+    let everything = Bounds {
+        expanded_bytes: u64::MAX,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let manual = decode(Gzip, &compressed, everything).expect("the manual, decompressed");
+    let manual = String::from_utf8(manual).expect("the manual, UTF-8");
     let systemd_s = members_listed(&manual);
     assert!(
         systemd_s.len() > 100,

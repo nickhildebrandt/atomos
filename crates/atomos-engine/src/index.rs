@@ -914,6 +914,7 @@ impl Catalogue {
 mod tests {
     use std::collections::BTreeSet;
 
+    use atomos_archive_encoder::{Encoder, Encoding, Xz};
     use atomos_debian::relation::Relation;
 
     use super::{Catalogue, Component, Index, LARGEST, Malformed, Unknown, Weight, derived, read};
@@ -1366,7 +1367,7 @@ mod tests {
         // xz that holds more than the release file names, the named part
         // first: refused, rather than read to the named size and stopped.
         let named_part = b"Package: a\nVersion: 1\n";
-        let mut longer = liblzma::write::XzEncoder::new(Vec::new(), 6);
+        let mut longer = Encoder::new(Encoding::Xz(Xz::preset(6)), Vec::new()).expect("an encoder");
         std::io::Write::write_all(&mut longer, named_part).expect("compressed");
         std::io::Write::write_all(&mut longer, b"Package: b\n").expect("compressed");
         let longer = longer.finish().expect("compressed");
@@ -1383,7 +1384,7 @@ mod tests {
         // xz, and what it unpacks to the release file names, and still no
         // index: said with the index it is.
         let unpacked = b"Package: a\nVersion: 1\n";
-        let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 6);
+        let mut xz = Encoder::new(Encoding::Xz(Xz::preset(6)), Vec::new()).expect("an encoder");
         std::io::Write::write_all(&mut xz, unpacked).expect("compressed");
         let xz = xz.finish().expect("compressed");
         let index = Index {

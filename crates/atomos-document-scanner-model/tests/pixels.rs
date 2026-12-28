@@ -14,6 +14,7 @@ mod common {
     pub(crate) mod pages;
 }
 
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_document_scanner_model::pixels::{
     self, Colour, Format, Header, MAXIMUM_PIXELS, Pixels, Rectangle, Rotation, Undecodable,
 };
@@ -282,7 +283,7 @@ fn indexed_with(palette: &[u8]) -> Vec<u8> {
     let mut header = 4_u32.to_be_bytes().to_vec();
     header.extend_from_slice(&4_u32.to_be_bytes());
     header.extend_from_slice(&[8, 3, 0, 0, 0]);
-    let mut stream = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut stream = Encoder::new(Encoding::Zlib(6), Vec::new()).expect("an encoder");
     // Four rows, each unfiltered and four indices of nought.
     std::io::Write::write_all(&mut stream, &[0; 20]).expect("a stream in memory");
     let stream = stream.finish().expect("a stream in memory");

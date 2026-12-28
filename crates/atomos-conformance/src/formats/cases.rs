@@ -5,7 +5,9 @@
 //! crate, a crate that owns PNG's framing in its own code and takes `png`
 //! as its tests' reference, and a scanner that still decodes PNG itself, a
 //! debt -- with the lock, the owner table and the fuzz project they are
-//! read against, and each breaker that tree with one thing wrong.
+//! read against, and each breaker that tree with one thing wrong; and a
+//! tree of the compressions' two owners, the decoder and the encoder of
+//! deflate through `flate2`, whose fence a crate outside them breaks.
 
 use crate::Case;
 
@@ -177,8 +179,101 @@ const DECODE_WRITTEN_BY_PNG: (&str, &str) = (
      atomos_loader::decode(&input);\n}\n",
 );
 
+/// A workspace of the compressions' owners: deflate read by the one
+/// decoder and written by the one encoder, both through `flate2`.
+const DEFLATE_ROOT: (&str, &str) = (
+    "Cargo.toml",
+    "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.dependencies]\nflate2 = \"1.1.10\"\n\
+     atomos-archive-decoder = { path = \"crates/atomos-archive-decoder\" }\n",
+);
+
+/// Its lock: `flate2`.
+const DEFLATE_LOCK: (&str, &str) = (
+    "Cargo.lock",
+    "version = 4\n\n[[package]]\nname = \"flate2\"\nversion = \"1.1.10\"\n",
+);
+
+/// The decoder, through `flate2`.
+const DECODER: (&str, &str) = (
+    "crates/atomos-archive-decoder/Cargo.toml",
+    "[package]\nname = \"atomos-archive-decoder\"\n\n[dependencies]\nflate2 = { workspace = \
+     true }\n",
+);
+
+/// The encoder, through `flate2`.
+const ENCODER: (&str, &str) = (
+    "crates/atomos-archive-encoder/Cargo.toml",
+    "[package]\nname = \"atomos-archive-encoder\"\n\n[dependencies]\nflate2 = { workspace = \
+     true }\n",
+);
+
+/// The deflate rows: read by the decoder, written by the encoder.
+const DEFLATE_TABLE: (&str, &str) = (
+    "ci/formats.tsv",
+    concat!(
+        "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t\
+         [standard:]\t[versions:]\twhy\n",
+        "deflate\tatomos-archive-decoder\treads\tflate2\tdecode_deflate\tstandard: RFC 1951\t\
+         decision 0135\n",
+        "deflate written\tatomos-archive-encoder\twrites\tflate2\t-\tstandard: RFC 1951\t\
+         decision 0135\n",
+    ),
+);
+
+/// A crate that reads gzip through the decoder.
+const FEEDS: (&str, &str) = (
+    "crates/atomos-feeds/Cargo.toml",
+    "[package]\nname = \"atomos-feeds\"\n\n[dependencies]\natomos-archive-decoder = { \
+     workspace = true }\n",
+);
+
+/// The same crate taking `flate2` itself to name its `GzDecoder`: outside
+/// the two owners, no debt owed.
+const FEEDS_TAKING_FLATE2: (&str, &str) = (
+    "crates/atomos-feeds/Cargo.toml",
+    "[package]\nname = \"atomos-feeds\"\n\n[dependencies]\nflate2 = { workspace = true }\n",
+);
+
+/// Its code, naming the decoder `flate2` holds.
+const FEEDS_GZ_DECODER: (&str, &str) = (
+    "crates/atomos-feeds/src/lib.rs",
+    "pub fn read(bytes: &[u8]) -> impl std::io::Read + '_ {\n    \
+     flate2::read::GzDecoder::new(bytes)\n}\n",
+);
+
 /// The breakers of C-FORMATS-1.
 pub(super) const OWNERS_BREAKERS: &[Case] = &[
+    Case {
+        name: "a crate outside the two owners of deflate naming flate2's GzDecoder",
+        files: &[
+            DEFLATE_ROOT,
+            DEFLATE_LOCK,
+            DECODER,
+            ENCODER,
+            FEEDS_TAKING_FLATE2,
+            FEEDS_GZ_DECODER,
+            OWNER_TABLE,
+            DEFLATE_TABLE,
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a crate outside the owners depending on the library with no debt",
+        files: &[
+            ROOT,
+            LOCK,
+            LOADER,
+            FRAMES,
+            SCANNER,
+            OWNER_TABLE,
+            (
+                "ci/format-dependents.tsv",
+                "# kind: exceptions\n# columns:\tlibrary\tdependent\twhy\n",
+            ),
+            TABLE,
+        ],
+        links: &[],
+    },
     Case {
         name: "the table missing",
         files: &[ROOT, LOCK, LOADER, FRAMES, SCANNER, OWNER_TABLE, DEBTS],
@@ -761,6 +856,20 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
 
 /// The passers of C-FORMATS-1.
 pub(super) const OWNERS_PASSERS: &[Case] = &[
+    Case {
+        name: "deflate read by its decoder and written by its encoder, a crate reading it \
+               through the decoder",
+        files: &[
+            DEFLATE_ROOT,
+            DEFLATE_LOCK,
+            DECODER,
+            ENCODER,
+            FEEDS,
+            OWNER_TABLE,
+            DEFLATE_TABLE,
+        ],
+        links: &[],
+    },
     Case {
         name: "each library its owner's, a foreign crate building on it, a reference of tests \
                and a debt owed",

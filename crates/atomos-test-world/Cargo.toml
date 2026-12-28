@@ -20,14 +20,14 @@ kind = "own"
 # Debian's libzstd (decision 0039), as the prober reads a page of it at a
 # cost that grows with every page before it (`handed`); its bzip2 not
 # asked for.
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["zstd"], workspace = true }
 hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # What a handed file is packed with on the host, the workspace's one
 # encoder: the tests' round trips.
-atomos-archive-encoder = { workspace = true }
+atomos-archive-encoder = { features = ["zstd"], workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

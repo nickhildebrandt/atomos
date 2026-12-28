@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Xz, decode};
 use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_kernel_modules::builtin::Builtin;
 use atomos_kernel_modules::modinfo::{self, Modinfo};
@@ -175,9 +176,11 @@ pub(super) fn drivers_of(parts: &Parts, relatives: &[&str]) -> Vec<(String, Vec<
 /// The `.modinfo` of a module compressed as Debian ships it -- xz, around a
 /// relocatable ELF -- read by the one reader of it.
 pub(super) fn module_info(compressed: &[u8]) -> Modinfo {
-    let mut module = Vec::new();
-    std::io::Read::read_to_end(&mut liblzma::read::XzDecoder::new(compressed), &mut module)
-        .expect("a module xz unpacks");
+    let everything = Bounds {
+        expanded_bytes: u64::MAX,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let module = decode(Xz, compressed, everything).expect("a module xz unpacks");
     modinfo::read(&module).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 

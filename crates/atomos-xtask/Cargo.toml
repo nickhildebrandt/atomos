@@ -29,7 +29,7 @@ atomos-ci = { workspace = true }
 # A QEMU test's record's console, kept gzip-compressed as the test kit
 # keeps it, which `cargo xtask claims` reads back (roadmap M0.268), packed
 # by the workspace's one encoder.
-atomos-archive-encoder = { workspace = true }
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The recipe list the build hosts' development packages are held to
 # (roadmap M24.8): the base line's, the hosts' list the driver's.
 atomos-base-line = { workspace = true }
