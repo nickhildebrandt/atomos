@@ -39,11 +39,12 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_dhcp::Randomness;
-use atomos_dhcp::message::{self, HardwareAddress, Kind, Message, Op};
+use atomos_dhcp::message::{self, Kind, Message, Op};
 use atomos_dhcp::option;
 use atomos_dhcp::server::kept::{self, Record};
 use atomos_dhcp::server::network::{Declared, Network, Told};
 use atomos_dhcp::server::{Input, Keeping, Now, Output, Server};
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::arp;
 
 /// The server's card.

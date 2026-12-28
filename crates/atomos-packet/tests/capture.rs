@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::checksum::{Sum, ipv4_pseudo_header, ipv6_pseudo_header};
 use atomos_packet::frame::{self, Network, Transport};
 use atomos_packet::{arp, capture, ethernet, icmp, ipv4, ipv6, protocol, tcp, udp};
@@ -199,11 +200,11 @@ type Seen = BTreeMap<&'static str, usize>;
 fn ethernet_of(row: &Row<'_>, walked: &frame::Frame<'_>, seen: &mut Seen) {
     assert_eq!(
         row.get("eth.dst"),
-        Some(ethernet::colons(walked.destination).as_str())
+        Some(HardwareAddress(walked.destination).to_string().as_str())
     );
     assert_eq!(
         row.get("eth.src"),
-        Some(ethernet::colons(walked.source).as_str())
+        Some(HardwareAddress(walked.source).to_string().as_str())
     );
     let Some(tag) = walked.tag else {
         assert_eq!(row.number("eth.type"), Some(u64::from(walked.ethertype)));
@@ -225,7 +226,7 @@ fn arp_of(row: &Row<'_>, packet: &arp::Packet) {
     assert_eq!(row.number("arp.opcode"), Some(operation));
     assert_eq!(
         row.get("arp.src.hw_mac"),
-        Some(ethernet::colons(packet.sender_hardware).as_str())
+        Some(HardwareAddress(packet.sender_hardware).to_string().as_str())
     );
     assert_eq!(
         row.get("arp.src.proto_ipv4"),

@@ -33,6 +33,7 @@ use atomos_ip_address::{Family, LOCAL_NETWORK, Prefix};
 use atomos_mdns::admission;
 use atomos_mdns::browse::Instance;
 use atomos_program_manifest::Group;
+use atomos_uuid::Uuid;
 
 /// The DNS-SD service of eSCL over TLS.
 pub const SECURE: &str = "_uscans._tcp.local";
@@ -178,20 +179,15 @@ fn is_segment(segment: &str) -> bool {
 }
 
 /// The id of a device whose TXT record names `uuid`, where it reads as a
-/// UUID -- 32 hexadecimal digits in its five groups, an `urn:uuid:` before
-/// them allowed -- in lower case.
+/// UUID -- its URN, `urn:uuid:` and the UUID, or the UUID alone, each in
+/// either case, read by the one UUID's readers -- as scand names a device:
+/// `uuid:` and the UUID in lower case.
 fn uuid_of(uuid: &str) -> Option<String> {
     let uuid = uuid.trim();
-    let uuid = uuid
-        .get(..9)
-        .filter(|prefix| prefix.eq_ignore_ascii_case("urn:uuid:"))
-        .map_or(uuid, |_| &uuid[9..]);
-    let groups: Vec<&str> = uuid.split('-').collect();
-    let lengths: Vec<usize> = groups.iter().map(|group| group.len()).collect();
-    let digits = groups
-        .iter()
-        .all(|group| group.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    (lengths == [8, 4, 4, 4, 12] && digits).then(|| format!("uuid:{}", uuid.to_ascii_lowercase()))
+    Uuid::read_urn(uuid)
+        .or_else(|_| Uuid::read(uuid))
+        .ok()
+        .map(|uuid| format!("uuid:{uuid}"))
 }
 
 /// The id of a device that names no UUID: its instance's whole name,

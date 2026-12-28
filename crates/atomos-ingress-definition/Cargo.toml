@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The one hardware address of the workspace: a client Kea's leases hold, by
+# which the program keys it.
+atomos-hardware-address = { workspace = true }
 # A socket's name in an attachment, held to the one form of a socket's
 # name the configuration's and the settings' checks share (§5d rule 28).
 atomos-network-plan = { workspace = true }
@@ -25,9 +28,6 @@ atomos-programs = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# A hardware address written as the machine's binding writes it, for the
-# round trip of an attachment (§7).
-atomos-hexadecimal = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

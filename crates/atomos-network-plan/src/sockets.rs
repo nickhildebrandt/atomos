@@ -6,17 +6,11 @@
 //! bonds and networks and the settings file's are held to these one rules,
 //! so that a socket one of them takes the other takes too.
 
+use atomos_hardware_address::HardwareAddress;
+
 /// What a socket is written as, for a refusal that names the form.
 pub const A_SOCKET: &str = "a hardware address as six lowercase hex pairs, a4:bb:6d:00:1f:01, \
                             or the PCI slot as udev writes it, pci-0000:03:00.0";
-
-/// Whether `value` is a hardware address as every tool on a Linux machine
-/// writes one: six pairs of lowercase hex digits, a colon between each.
-#[must_use]
-pub fn is_hardware_address(value: &str) -> bool {
-    let pairs: Vec<&str> = value.split(':').collect();
-    pairs.len() == 6 && pairs.iter().all(|pair| lower_hex(pair, 2))
-}
 
 /// Whether `value` is a socket by the PCI slot it is in, as udev writes its
 /// `ID_PATH`: `pci-0000:03:00.0` -- domain, bus, device and function. The
@@ -43,10 +37,12 @@ pub fn is_pci_path(value: &str) -> bool {
 }
 
 /// Whether `value` names a socket by either of the two things that name
-/// one, rather than a bond.
+/// one, rather than a bond: its card's hardware address as the kernel
+/// writes it, six pairs of lower-case hex digits read by the one reader of
+/// them (roadmap M3.339), or the PCI slot it is in.
 #[must_use]
 pub fn is_socket(value: &str) -> bool {
-    is_hardware_address(value) || is_pci_path(value)
+    HardwareAddress::read_lower_case(value).is_ok() || is_pci_path(value)
 }
 
 /// Exactly `digits` hex digits, in lower case, as the kernel writes them.
@@ -59,9 +55,9 @@ fn lower_hex(text: &str, digits: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_hardware_address, is_pci_path, is_socket};
+    use super::{is_pci_path, is_socket};
 
-    /// Verifies: Q-119. Technique: partition, boundary. Oracle:
+    /// Verifies: Q-119, REQ-NET-826. Technique: partition, boundary. Oracle:
     /// specification -- the kernel's `%pM` (six pairs, lower case) and
     /// udev's `ID_PATH` of a PCI card (`pci-%04x:%02x:%02x.%x`, a device
     /// below 32 and a function below 8, the PCI Local Bus Specification's
@@ -73,7 +69,6 @@ mod tests {
             "00:00:00:00:00:00",
             "ff:ff:ff:ff:ff:ff",
         ] {
-            assert!(is_hardware_address(socket), "{socket}");
             assert!(is_socket(socket), "{socket}");
         }
         for socket in ["pci-0000:03:00.0", "pci-0001:1f:1f.7", "pci-ffff:ff:00.0"] {
@@ -89,7 +84,7 @@ mod tests {
             "a4:bb:6d:00:1f:001",
             "",
         ] {
-            assert!(!is_hardware_address(wrong), "{wrong}");
+            assert!(!is_socket(wrong), "{wrong}");
         }
         for wrong in [
             "pci-0000:03:20.0",

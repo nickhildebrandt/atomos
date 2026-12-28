@@ -54,8 +54,10 @@
 //! its **first three groups little-endian** and the last two as written. A table
 //! whose type GUIDs are byte-reversed looks perfectly well-formed and identifies
 //! every partition as something else, so the conversion happens in exactly one
-//! place (`Guid::from_written`) and the tests check it against the bytes a real
-//! ESP has on disk.
+//! place, the one UUID's (`atomos_uuid::Uuid::gpt_bytes`), and the tests check
+//! it against the bytes a real ESP has on disk.
+
+use atomos_uuid::Uuid;
 
 use crate::sector;
 
@@ -111,8 +113,21 @@ pub struct Guid([u8; 16]);
 impl Guid {
     /// The sixteen bytes as they are stored.
     #[must_use]
-    pub fn bytes(self) -> [u8; 16] {
+    pub const fn bytes(self) -> [u8; 16] {
         self.0
+    }
+
+    /// The GUID that stores `uuid`: its first three groups little-endian,
+    /// the last two as written, by the one conversion (`atomos_uuid`).
+    #[must_use]
+    pub const fn of(uuid: Uuid) -> Self {
+        Self(uuid.gpt_bytes())
+    }
+
+    /// The UUID it stores.
+    #[must_use]
+    pub const fn uuid(self) -> Uuid {
+        Uuid::from_gpt_bytes(self.0)
     }
 
     /// From sixteen bytes that are already in storage order.
@@ -120,14 +135,11 @@ impl Guid {
     /// For a caller that derived them: a digest is bytes, and a GUID derived from
     /// one is that digest's first sixteen with the variant bits set.
     #[must_use]
-    pub fn from_bytes(mut bytes: [u8; 16]) -> Self {
-        // Version 4 and variant 1, so that what is written is a well-formed
-        // GUID rather than sixteen bytes that look like one. The version is
-        // the high four bits of the third group, which is stored little-endian
-        // -- so it is in the second of its two bytes, not the first.
-        bytes[7] = (bytes[7] & 0x0F) | 0x40;
-        bytes[8] = (bytes[8] & 0x3F) | 0x80;
-        Self(bytes)
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self {
+        // Version 4 and the variant, set by the one UUID, so that what is
+        // written is a well-formed GUID rather than sixteen bytes that look
+        // like one.
+        Self::of(Uuid::new_v4(Uuid::from_gpt_bytes(bytes).bytes()))
     }
 
     /// From sixteen bytes as another's table, a boot entry or a firmware's
@@ -139,25 +151,11 @@ impl Guid {
     }
 
     /// The usual written form, in lower case as the kernel and `blkid` say a
-    /// partition's -- `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`: the first three
-    /// groups stored little-endian, the last two as written.
+    /// partition's -- `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`: the UUID it
+    /// stores, written as the one UUID is.
     #[must_use]
     pub fn written(self) -> String {
-        let group = |range: std::ops::Range<usize>, reversed: bool| {
-            let mut bytes = self.0[range].to_vec();
-            if reversed {
-                bytes.reverse();
-            }
-            atomos_hexadecimal::encode(bytes)
-        };
-        format!(
-            "{}-{}-{}-{}-{}",
-            group(0..4, true),
-            group(4..6, true),
-            group(6..8, true),
-            group(8..10, false),
-            group(10..16, false)
-        )
+        self.uuid().to_string()
     }
 
     /// From a UUID's sixteen bytes in the order it is written, as they are and
@@ -166,54 +164,8 @@ impl Guid {
     /// Partitions Specification derives from a root hash carries, so that
     /// `blkid` says the UUID the hash names.
     #[must_use]
-    pub fn from_uuid(written: [u8; 16]) -> Self {
-        let mut bytes = written;
-        bytes[..4].reverse();
-        bytes[4..6].reverse();
-        bytes[6..8].reverse();
-        Self(bytes)
-    }
-
-    /// From the usual written form, `C12A7328-F81F-11D2-BA4B-00A0C93EC93B`.
-    ///
-    /// The three little-endian groups are reversed here, in one place, because a
-    /// table with byte-reversed type GUIDs is well-formed and wrong.
-    ///
-    /// # Panics
-    ///
-    /// Never for the constants in this module, which are the only callers a build
-    /// has; a malformed literal is a mistake in this file and the panic names it.
-    #[must_use]
-    pub(crate) fn from_written(text: &str) -> Self {
-        let groups: Vec<&str> = text.split('-').collect();
-        assert_eq!(groups.len(), 5, "a GUID has five groups: {text:?}");
-        let mut bytes = [0u8; 16];
-        let mut at = 0;
-
-        for (index, group) in groups.iter().enumerate() {
-            let mut raw = Vec::with_capacity(group.len() / 2);
-            let digits: Vec<char> = group.chars().collect();
-            assert!(
-                digits.len().is_multiple_of(2),
-                "a GUID group has an even number of digits: {group:?}"
-            );
-            for pair in digits.chunks(2) {
-                let text: String = pair.iter().collect();
-                raw.push(
-                    u8::from_str_radix(&text, 16)
-                        .unwrap_or_else(|_| panic!("{text:?} is not hexadecimal")),
-                );
-            }
-            // The first three groups are stored little-endian; the last two as
-            // written.
-            if index < 3 {
-                raw.reverse();
-            }
-            bytes[at..at + raw.len()].copy_from_slice(&raw);
-            at += raw.len();
-        }
-        assert_eq!(at, 16, "a GUID is sixteen bytes: {text:?}");
-        Self(bytes)
+    pub const fn from_uuid(written: [u8; 16]) -> Self {
+        Self::of(Uuid::from_bytes(written))
     }
 }
 
@@ -246,16 +198,39 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The type GUID, as the specification writes it.
+    /// The type GUID, as the specification writes it: UEFI 2.10 §5.3.3's
+    /// ESP, atomos's own pool member, and the Discoverable Partitions
+    /// Specification's x86-64 root, its verity and Linux's data, each held
+    /// to its written form by a test.
     #[must_use]
-    pub fn guid(self) -> Guid {
-        match self {
-            Self::EfiSystem => Guid::from_written("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
-            Self::PoolMember => Guid::from_written("A9BFC33B-A71F-4296-B2BF-445DBABB14DC"),
-            Self::Root => Guid::from_written("4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"),
-            Self::RootVerity => Guid::from_written("2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5"),
-            Self::LinuxData => Guid::from_written("0FC63DAF-8483-4772-8E79-3D69D8477DE4"),
-        }
+    pub const fn guid(self) -> Guid {
+        Guid::of(Uuid::from_bytes(match self {
+            // C12A7328-F81F-11D2-BA4B-00A0C93EC93B
+            Self::EfiSystem => [
+                0xC1, 0x2A, 0x73, 0x28, 0xF8, 0x1F, 0x11, 0xD2, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E,
+                0xC9, 0x3B,
+            ],
+            // A9BFC33B-A71F-4296-B2BF-445DBABB14DC
+            Self::PoolMember => [
+                0xA9, 0xBF, 0xC3, 0x3B, 0xA7, 0x1F, 0x42, 0x96, 0xB2, 0xBF, 0x44, 0x5D, 0xBA, 0xBB,
+                0x14, 0xDC,
+            ],
+            // 4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709
+            Self::Root => [
+                0x4F, 0x68, 0xBC, 0xE3, 0xE8, 0xCD, 0x4D, 0xB1, 0x96, 0xE7, 0xFB, 0xCA, 0xF9, 0x84,
+                0xB7, 0x09,
+            ],
+            // 2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5
+            Self::RootVerity => [
+                0x2C, 0x73, 0x57, 0xED, 0xEB, 0xD2, 0x46, 0xD9, 0xAE, 0xC1, 0x23, 0xD4, 0x37, 0xEC,
+                0x2B, 0xF5,
+            ],
+            // 0FC63DAF-8483-4772-8E79-3D69D8477DE4
+            Self::LinuxData => [
+                0x0F, 0xC6, 0x3D, 0xAF, 0x84, 0x83, 0x47, 0x72, 0x8E, 0x79, 0x3D, 0x69, 0xD8, 0x47,
+                0x7D, 0xE4,
+            ],
+        }))
     }
 }
 
@@ -1085,6 +1060,8 @@ fn sealed(mut sector: Vec<u8>, entries: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_uuid::Uuid;
+
     use super::{Guid, Kind, crc32};
 
     #[test]
@@ -1111,11 +1088,25 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-232. Technique: known answer. Oracle: specification
+    /// (UEFI 2.10 §5.3.3; the Discoverable Partitions Specification).
+    /// Each type GUID is the one its specification writes, read by the one
+    /// UUID's reader, and stores as that UUID.
     #[test]
-    #[should_panic(expected = "\"G1\" is not hexadecimal")]
-    fn a_guid_literal_with_a_digit_that_is_not_one_names_it() {
-        // A mistake in this file's constants, said where it is.
-        let _ = Guid::from_written("G12A7328-F81F-11D2-BA4B-00A0C93EC93B");
+    fn each_type_guid_is_the_one_its_specification_writes() {
+        for (kind, written) in [
+            (Kind::EfiSystem, "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
+            (Kind::PoolMember, "A9BFC33B-A71F-4296-B2BF-445DBABB14DC"),
+            (Kind::Root, "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"),
+            (Kind::RootVerity, "2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5"),
+            (Kind::LinuxData, "0FC63DAF-8483-4772-8E79-3D69D8477DE4"),
+        ] {
+            let uuid = Uuid::read(written).expect("a UUID");
+            assert_eq!(kind.guid(), Guid::of(uuid), "{kind:?}");
+            assert_eq!(kind.guid().uuid(), uuid);
+            assert_eq!(kind.guid().written(), written.to_ascii_lowercase());
+            assert_eq!(Guid::from_uuid(uuid.bytes()), kind.guid());
+        }
     }
 
     #[test]
@@ -1129,7 +1120,7 @@ mod tests {
 
         // And the reading agrees with a GUID written down by somebody else:
         // the ESP's type is version one.
-        let esp = Guid::from_written("C12A7328-F81F-11D2-BA4B-00A0C93EC93B");
+        let esp = Kind::EfiSystem.guid();
         assert_eq!(
             u16::from_le_bytes([esp.bytes()[6], esp.bytes()[7]]) >> 12,
             1

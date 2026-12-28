@@ -179,7 +179,7 @@ fn identified(catalogue: &Catalogue) -> Result<Vec<(String, String)>, Refused> {
                 id: control.id.clone(),
             });
         };
-        if !is_label(label) || !is_uuid(uuid) {
+        if !is_label(label) || atomos_uuid::Uuid::read_lower_case(uuid).is_err() {
             return Err(Refused::Unlabelled {
                 id: control.id.clone(),
             });
@@ -217,28 +217,6 @@ const fn is_label(label: &str) -> bool {
         if index == number {
             return false;
         }
-    }
-    true
-}
-
-/// Whether `uuid` is a UUID as RFC 9562 writes one, in lower case.
-const fn is_uuid(uuid: &str) -> bool {
-    let bytes = uuid.as_bytes();
-    if bytes.len() != 36 {
-        return false;
-    }
-    let mut index = 0;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        let fits = if matches!(index, 8 | 13 | 18 | 23) {
-            byte == b'-'
-        } else {
-            matches!(byte, b'0'..=b'9' | b'a'..=b'f')
-        };
-        if !fits {
-            return false;
-        }
-        index += 1;
     }
     true
 }
@@ -318,7 +296,10 @@ pub const fn requirement(label: &'static str, uuid: &'static str) -> Requirement
         is_label(label),
         "a label is a practice's capitals, then numbers, each after a full stop"
     );
-    assert!(is_uuid(uuid), "a UUID is RFC 9562's, in lower case");
+    assert!(
+        atomos_uuid::Uuid::is_lower_case_text(uuid),
+        "a UUID is RFC 9562's, in lower case"
+    );
     Requirement { label, uuid }
 }
 

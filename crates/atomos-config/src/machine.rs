@@ -12,6 +12,8 @@
 //! the settings -- this crate depends on nothing (§5) -- and carried here, so
 //! that the modules that write them see one configuration.
 
+use atomos_hardware_address::HardwareAddress;
+
 use crate::schema::Config;
 
 /// What a configuration knows once it is built for one machine.
@@ -174,7 +176,7 @@ impl Machine {
         let mut cards: Vec<(&str, Vec<&str>)> = Vec::new();
         for (network, _) in &self.sockets {
             for socket in self.arrives_on(network) {
-                if !atomos_network_plan::is_hardware_address(socket) {
+                if HardwareAddress::read_lower_case(socket).is_err() {
                     continue;
                 }
                 match cards.iter_mut().find(|(address, _)| *address == socket) {
