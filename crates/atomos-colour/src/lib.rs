@@ -4,7 +4,9 @@
 //! the format (ci/formats.tsv, "ICC profiles"), by `moxcms`, for every
 //! program that manages colours -- the decode helper, which converts a
 //! picture's pixels (decision 0247 §7), and the PDF engine's display list,
-//! which converts an `ICCBased` colour into sRGB (decision 0254 §3). No
+//! which converts an `ICCBased` colour into sRGB (decision 0254 §3) -- and
+//! its one writer ([`Profile::encoded`]), by which the PDF writer embeds
+//! sRGB as a PDF/A file's output intent (decision 0254 §6). No
 //! type of the engine is in the interface: a program names profiles,
 //! layouts and transforms of this crate's, and the engine can be changed
 //! behind them.
@@ -91,6 +93,9 @@ pub enum Unusable {
     /// The samples given are no whole pixels of the transform's layouts.
     #[error("the samples are no whole pixels of the transform")]
     Samples(#[source] Engine),
+    /// The profile cannot be written as ICC bytes.
+    #[error("the ICC profile cannot be written")]
+    Unwritten(#[source] Engine),
 }
 
 /// The engine's refusal, its own reason the cause beneath it.
@@ -269,6 +274,22 @@ impl Profile {
             matrix_coefficients: EngineMatrix::Identity,
             full_range: true,
         }))
+    }
+
+    /// The profile as the bytes of an ICC profile (ISO 15076-1), as the
+    /// engine writes it: a header of its class, its space, the profile
+    /// connection space and the version the engine gives it -- 4.3 for a
+    /// profile with code points (ITU-T H.273, as [`Profile::srgb`] has),
+    /// 4.4 or the version it was read with otherwise, never below 4.0 --
+    /// and the tags of what it holds. A PDF/A file's output intent embeds
+    /// [`Profile::srgb`]'s: a display (`mntr`) profile of RGB on XYZ.
+    ///
+    /// # Errors
+    ///
+    /// [`Unusable::Unwritten`] where the engine cannot write a tag of it.
+    pub fn encoded(&self) -> Result<Vec<u8>, Unusable> {
+        let encoded = self.0.encode();
+        encoded.map_err(|error| Unusable::Unwritten(Engine(error)))
     }
 
     /// The space of its colours; none for one of no grey, RGB or CMYK

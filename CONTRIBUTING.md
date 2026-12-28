@@ -2323,6 +2323,7 @@ can test.
 | `atomos-jpeg` | The one JPEG decoder (decisions 0247 and 0254, C-FORMATS-1): a JPEG's header read and its samples decoded by `zune-jpeg` for a screen or as its components, transformed or as stored, whole or at the smallest scale of the inverse DCT that holds a size, its damage refused or concealed, every byte reserved from a budget before the decode allocates it and its work spent once a row of blocks |
 | `atomos-pdf-image` | The image filters of PDF on atomos's codecs (decision 0254): `DCTDecode`, `JPXDecode`, `JBIG2Decode` and `CCITTFaxDecode` read with their parameters, the syntax's one codec of an image, made for one image and the size it is drawn at, each decode budgeted and fuelled |
 | `atomos-pdf-interpret` | The PDF engine's interpreter (decision 0254), adopted from hayro-interpret: a page's content streams, forms, Type 3 glyphs, patterns and annotation appearances interpreted once into atomos-paint's display list, each item with the bytes of the operator that made it and its marked content, colours in their source spaces, Type 4 functions run with a bounded stack and fuel, every cache an entry of the document's store, and every construct not drawn as written said as a finding with its page and its bytes |
+| `atomos-pdf-write` | The one PDF writer (decision 0254): a revision overlay over an opened document, incremental updates that keep every byte of the original and never reuse an object number, every save proven by a fresh read, the clean copy, page operations, new documents of image pages, every object written checked against the Arlington PDF Model |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
 | `atomos-intrusion-detection` | The own intrusion detection engine's packet path (roadmap M5.256): a copy of each served network's frames read by AF_PACKET many to a call from sockets the reconciler hands it, decoded from Ethernet to TCP, UDP and ICMP with every anomaly a typed event, followed in one flow table for every network within a memory bound, and IPv4 and IPv6 fragments joined by the target's policy |
 | `atomos-wake-interface` | What the broker that wakes a suspended machine and a person's alarm service speak (decision 0138): where the broker listens, the one unit it answers, and the eight bytes of a request and the byte of its answer, written and read |
@@ -2470,7 +2471,7 @@ can test.
 | `atomos-metadata` | A file's metadata, the one reader and writer of it (decision 0315): a lossless container layer that reads a JPEG, a PNG or a TIFF into regions and writes a plan of them with its inverse delta, the EXIF, XMP and IPTC models, the semantic view of properties and their classes, and the three operations that alone change metadata -- edit, transform and strip; and the allow-list of before 0315 until the image editor's save leaves it |
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
-| `atomos-colour` | ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; Y'CbCr converted by ITU-T H.273's code points; no type of the engine in its interface |
+| `atomos-colour` | ICC profiles read, encoded, and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; Y'CbCr converted by ITU-T H.273's code points; no type of the engine in its interface |
 | `atomos-archive` | The archive formats atomos writes itself, tar as ustar with pax where it must and ZIP with ZIP64, byte for byte the same from the same entries; and what a reader and a writer of either share |
 | `atomos-archive-read` | The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input; and the common `ar` format a Debian package is, read alone |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
@@ -3880,6 +3881,19 @@ inherited from the workspace, each by the crate it is:
   0254 section 3), so that rendering, text extraction, search,
   selection, accessibility and redaction read one list of a page and
   inherit nothing through it.
+- `atomos-pdf-write` depends on nothing of this project but
+  `atomos-pdf-syntax`, the one reader of PDF, by which every object it
+  takes from a document is read and every save is proven by a fresh read,
+  `atomos-budget`, which that read is held to, `atomos-archive-encoder`,
+  whose zlib compresses every Flate stream it writes, `atomos-colour`,
+  which encodes the sRGB profile of a PDF/A file's output intent,
+  `atomos-cryptography`, whose SHA-256 makes a revision's `/ID`,
+  `atomos-syscall-process`, whose replacement puts a saved file on the
+  disk, synced before it is named, and `atomos-xml`, whose one escaping
+  writes the text of a PDF/A file's XMP metadata. It is the one PDF writer (decision
+  0254 §6): everything atomos writes as PDF -- the Document Viewer's
+  saves, the Document Scanner's documents, Files' conversions -- is
+  written by it, and nothing else writes a PDF.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, `atomos-dns`, which
   reads and writes option 119's names, `atomos-publicsuffix`, whose
