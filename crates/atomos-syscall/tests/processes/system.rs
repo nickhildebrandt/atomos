@@ -400,7 +400,7 @@ fn sealed_holes_unregistered() -> Result<(), String> {
         .map_err(|error| format!("a private mapping: {}", said(&error)))?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "the userfaultfd that holds SC-20 to the build machine's kernel (ci/owners.tsv)"
+        reason = "the userfaultfd that holds SC-20 to the build host's kernel (ci/owners.tsv)"
     )]
     let faults = Userfaultfd::open().map_err(|error| format!("a userfaultfd: {}", said(&error)))?;
     let refused = faults.register_missing(mapped.address(), length);

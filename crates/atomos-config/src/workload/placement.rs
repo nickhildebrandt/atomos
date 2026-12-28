@@ -410,7 +410,7 @@ fn each_a_holder(
                     "a single machine of the project",
                 ),
                 format!("{:?}; those that may are {}", machine.value, holders()),
-                "name a single machine of the project's `machines`: a class's devices have no \
+                "name a single machine of the project's `machines`: a class's machines have no \
                  identity to place data on, and a router pair runs no workload",
             ));
         }
@@ -430,7 +430,7 @@ fn no_holder(file: &str, location: Location, field: &str, found: String) -> Erro
             "a single machine of the project",
         ),
         found,
-        "a workload's data is held on a single machine's pool: a class's devices have no \
+        "a workload's data is held on a single machine's pool: a class's machines have no \
          identity to place it on, and a router pair runs no workload",
     )
 }

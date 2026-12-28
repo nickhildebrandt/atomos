@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! How much of the build machine's cache what the project's own builds
+//! How much of the build host's cache what the project's own builds
 //! alone use may take (the owner, 2026-12-15; decision 0091).
 //!
 //! ```yaml
@@ -20,7 +20,7 @@
 //!
 //! The one field of a configuration that is about where a machine is built
 //! rather than what it is: the owner's, who wanted a project to be able to
-//! say how much of a disk its builds may take. A build machine's operator
+//! say how much of a disk its builds may take. A build host's operator
 //! bounds the whole cache with `--cache-size` or `ATOMOS_CACHE_SIZE`
 //! (Q-213), beside it: each cap is met by taking what it bounds.
 
@@ -37,7 +37,7 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 /// what the very next build asks for, every build.
 pub const SMALLEST: u64 = 1 << 30;
 
-/// How much of the build machine's cache what the project's own builds alone
+/// How much of the build host's cache what the project's own builds alone
 /// use may take (decision 0091).
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -55,7 +55,7 @@ impl Described for Cache {
         };
         &Block {
             name: "Cache",
-            help: "How much of the build machine's cache what the project's own builds alone use \
+            help: "How much of the build host's cache what the project's own builds alone use \
                    may take (decision 0091).",
             closed: true,
             fields: &[Field::of(
@@ -63,7 +63,7 @@ impl Described for Cache {
                 "size",
                 Kind::Narrowing,
                 Absence::Nothing(
-                    "none: reachability alone decides what the build machine's cache keeps -- what \
+                    "none: reachability alone decides what the build host's cache keeps -- what \
                         an image, a project or a record still uses, and nothing else. A size \
                         bounds what this project's roots alone reach, never what another project \
                         uses as well",

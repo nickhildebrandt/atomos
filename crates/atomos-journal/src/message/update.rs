@@ -97,7 +97,7 @@ messages! {
                       as off or in setup mode at this start, and its unit fails. Updates \
                       are written all the same, as refusing them would leave the machine \
                       unpatched.",
-        remedy: "Turn Secure Boot on in the firmware's setup, with the platform key \
+        remedy: "Turn Secure Boot on in the firmware settings, with the platform key \
                  enrolled.",
         finding: Some("secure-boot-not-enforced"),
     };

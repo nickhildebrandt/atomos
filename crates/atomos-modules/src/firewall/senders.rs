@@ -195,7 +195,7 @@ const ANSWERED: &str = ".answered";
 /// named after its ceiling's set ([`answered`]).
 const ANSWERS: &str = ".answers";
 
-/// What the constant set of a link's other end's fixed address is named
+/// What the constant set of a link's other end's static address is named
 /// after its ceiling's set ([`answered`]).
 const FIXED_PEER: &str = ".fixed";
 
@@ -203,7 +203,7 @@ const FIXED_PEER: &str = ".fixed";
 /// ([`answered`]): the addresses it answered, and the count of its answers
 /// to each, over each family -- the plain one beside the counted one, as a
 /// lookup in a set whose elements carry a limit matches nothing -- and a
-/// link's other end's fixed address, from the ruleset's load.
+/// link's other end's static address, from the ruleset's load.
 fn answered_sets(of: &str, answered: Answered, ipv6: bool) -> String {
     let size = answered.size();
     let mut out = String::new();

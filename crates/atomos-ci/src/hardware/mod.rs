@@ -7,7 +7,7 @@
 //!
 //! `machine verify` asks the machine under test one claim. It copies the
 //! harness's program -- `atomos-hardware-harness`, which links the product
-//! the driver does not, built on a build machine and named with
+//! the driver does not, built on a build host and named with
 //! `--harness`: the driver builds nothing, as nothing is built where it
 //! runs -- over SSH into the machine's `/run/atomos-hardware-harness/`,
 //! where it stays until the machine's next boot empties that memory file
@@ -410,7 +410,7 @@ impl Numbers {
 pub struct Run {
     /// The machine.
     pub remote: Remote,
-    /// The harness's program, built on a build machine.
+    /// The harness's program, built on a build host.
     pub program: PathBuf,
     /// The trend file, where not the machine's default.
     pub trend: Option<PathBuf>,

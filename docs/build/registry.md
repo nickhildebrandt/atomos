@@ -47,7 +47,7 @@ arrive and every anonymous pull ends as "authentication atomos cannot provide".
 
 The first half says only where tokens come from, which a registry says the same
 way every time — and Docker Hub's registry is a hundred milliseconds away from
-a build machine in Europe, three round trips for a refusal. So where the tokens
+a build host in Europe, three round trips for a refusal. So where the tokens
 came from is kept in the cache, per registry and repository, and the next build
 starts at step 3. An address that no longer gives a token the registry takes is
 a refused request, and the conversation goes on from step 2 as it would have.
@@ -103,7 +103,7 @@ digest of unverified bytes invites somebody to trust it.
 
 ## What is kept between builds
 
-Everything addressed by a digest is kept in the build machine's store of blobs,
+Everything addressed by a digest is kept in the build host's store of blobs,
 because a digest names content and content does not move: **the layers, and the
 manifest an index names for this machine**. Each is checked against its digest
 on the way out of the store as well as on the way in from the registry, so a

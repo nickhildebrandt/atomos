@@ -122,7 +122,7 @@ can only end a build that still gains.
 
 ## Amended 2026-12-27: what a limit counts, and why a stage overran
 
-Six desktop builds at once on one build machine ended "Remove package
+Six desktop builds at once on one build host ended "Remove package
 tooling", a stage that works in memory and waits for nothing, at its 30
 seconds on the clock; nothing said why (02-stagewait, [measurement
 0459](../measurements/0459-a-stage-under-six-builds-at-once.md)). A limit

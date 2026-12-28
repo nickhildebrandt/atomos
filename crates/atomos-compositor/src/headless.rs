@@ -314,7 +314,7 @@ mod tests {
     /// Verifies: R20.1. Technique: decision-table. Oracle: specification.
     ///
     /// The table: a node told, with its card named and without; none told
-    /// with a software rasteriser drawing (every build machine), and with
+    /// with a software rasteriser drawing (every build host), and with
     /// a software rasteriser on a render node; none told with a GPU's
     /// driver drawing, which is a warning, since its clients should draw on
     /// it.
