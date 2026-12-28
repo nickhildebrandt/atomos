@@ -15,6 +15,8 @@
 
 use std::collections::BTreeMap;
 
+use atomos_secret::Zeroize;
+
 /// `NLA_F_NESTED`: the attribute holds attributes.
 pub const NESTED: u16 = 0x8000;
 
@@ -190,10 +192,33 @@ pub fn string_of(value: &[u8]) -> Result<String, Malformed> {
 pub struct Overlong;
 
 /// Attributes written one after another, each padded to four bytes.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+///
+/// **Wiped as it grows and when it goes**: a request may carry a secret --
+/// a WireGuard device's private key, a peer's preshared key --, so the
+/// writer never leaves a copy behind: where its buffer has no room it
+/// moves to a larger one and wipes the one it leaves, and its buffer is
+/// wiped when it is dropped. Its `Debug` says how much it holds, never
+/// what.
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct Writer {
     bytes: Vec<u8>,
     overlong: bool,
+}
+
+impl Drop for Writer {
+    fn drop(&mut self) {
+        self.bytes.zeroize();
+    }
+}
+
+impl std::fmt::Debug for Writer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Writer")
+            .field("length", &self.bytes.len())
+            .field("overlong", &self.overlong)
+            .finish()
+    }
 }
 
 impl Writer {
@@ -210,11 +235,25 @@ impl Writer {
     /// [`Overlong`] where a value was longer than an attribute's length can
     /// say: what was written is no request, as a length cut short would
     /// frame the rest of the value as further attributes.
-    pub fn bytes(self) -> Result<Vec<u8>, Overlong> {
+    pub fn bytes(mut self) -> Result<Vec<u8>, Overlong> {
         if self.overlong {
             return Err(Overlong);
         }
-        Ok(self.bytes)
+        Ok(std::mem::take(&mut self.bytes))
+    }
+
+    /// Room for `more` bytes: where the buffer has none, a buffer of twice
+    /// the size or more, the bytes written moved into it and the one left
+    /// wiped, as growing in place would free it unwiped.
+    fn room(&mut self, more: usize) {
+        let needed = self.bytes.len() + more;
+        if needed <= self.bytes.capacity() {
+            return;
+        }
+        let mut grown = Vec::with_capacity(needed.max(self.bytes.capacity() * 2).max(64));
+        grown.extend_from_slice(&self.bytes);
+        self.bytes.zeroize();
+        self.bytes = grown;
     }
 
     /// An attribute of `kind` -- its flags among its bits -- holding `value`.
@@ -223,6 +262,7 @@ impl Writer {
             self.overlong = true;
             return self;
         };
+        self.room(usize::from(length).next_multiple_of(4));
         self.bytes.extend_from_slice(&length.to_ne_bytes());
         self.bytes.extend_from_slice(&kind.to_ne_bytes());
         self.bytes.extend_from_slice(value);
