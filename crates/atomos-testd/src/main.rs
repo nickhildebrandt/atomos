@@ -68,6 +68,7 @@ mod devices;
 mod dhcp;
 mod disc;
 mod dns;
+mod draft_writes;
 mod early;
 mod evidence;
 mod fill;
@@ -600,6 +601,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // What reading the system from its slot costs, for a measurement
         // (measurement 0196).
         Some("read-cost") => read_cost::read_cost(rest),
+        // How long an app's draft takes to be kept, for a measurement
+        // (measurement 0494).
+        Some("draft-writes") => draft_writes::draft_writes(rest),
         // The kernel's PPP driven as a PPPoE client drives it, every
         // refusal on the way, in a QEMU test's guest (roadmap M21.7).
         Some("attach-ppp") => probe::ppp::attach_ppp(rest),
@@ -1689,6 +1693,7 @@ mod tests {
             "xdp-stopped",
             "horizon",
             "read-cost",
+            "draft-writes",
             "serve-scanners",
             "ask-scanner",
             "weighed",

@@ -91,22 +91,13 @@ msgstr ""
 msgid "_Discard Changes and Reload"
 msgstr ""
 
-msgid "Document Restored"
-msgstr ""
-
-msgid "Unsaved document has been restored."
+msgid "Draft Restored"
 msgstr ""
 
 msgid "Save _As"
 msgstr ""
 
 msgid "Close"
-msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr ""
-
-msgid "Unsaved changes to the document have been restored."
 msgstr ""
 
 msgid "_Discard"
@@ -198,7 +189,7 @@ msgstr ""
 msgid "_Restore Session"
 msgstr ""
 
-msgid "Return to your previous session when Text Editor is started"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
 msgstr ""
 
 msgid "_Clear History"
@@ -239,9 +230,6 @@ msgstr ""
 
 msgid "All Characters"
 msgstr ""
-
-msgid "Remove"
-msgstr "Tango"
 
 msgid "Replace"
 msgstr ""
@@ -513,6 +501,10 @@ msgstr ""
 msgid "An hour ago"
 msgstr ""
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr ""
 
@@ -521,6 +513,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -556,8 +555,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Inakuanei"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -570,6 +576,9 @@ msgid "New Document"
 msgstr ""
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -600,6 +609,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -657,9 +672,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr ""
 
-msgid "This action cannot be undone"
-msgstr ""
-
 msgid "Today"
 msgstr ""
 
@@ -701,6 +713,9 @@ msgstr "_Whakakore"
 
 msgid "_Clear All"
 msgstr "Ūkuia te _katoa"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr ""

@@ -744,6 +744,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-drafts"
+version = "0.1.0"
+dependencies = [
+ "atomos-cbor",
+ "atomos-directories",
+ "atomos-removal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
@@ -1108,6 +1120,7 @@ dependencies = [
  "atomos-dns",
  "atomos-doc-model",
  "atomos-document-scanner-model",
+ "atomos-drafts",
  "atomos-dyndns",
  "atomos-ecosystem",
  "atomos-elf",
@@ -2984,6 +2997,7 @@ dependencies = [
  "atomos-dhcp",
  "atomos-directories",
  "atomos-dns",
+ "atomos-drafts",
  "atomos-error",
  "atomos-escl-simulator",
  "atomos-etcd",

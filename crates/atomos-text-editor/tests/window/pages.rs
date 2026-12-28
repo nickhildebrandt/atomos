@@ -26,6 +26,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::wait::{completed, ran_for};
+use atomos_drafts::{Confirmation, Ending};
 use atomos_journal::Priority;
 use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_SAVED;
 use atomos_text_editor::document::Document;
@@ -43,8 +44,8 @@ use atomos_text_editor_model::settings::{Settings, Source};
 use sourceview5::prelude::*;
 
 use super::{
-    activate, at, descendants, drained, fresh_settings, half_read, of_type, opened, page, respond,
-    said, scratch, session, text_of, until, window, windows,
+    activate, at, descendants, draft_at, draft_held, drained, fresh_settings, half_read, of_type,
+    opened, page, respond, said, scratch, session, text_of, until, window, windows,
 };
 
 /// The tests of this part.
@@ -850,9 +851,8 @@ fn reload_cursor() {
 
 /// A draft written by an earlier run, with the file it belongs to or not.
 pub(super) fn draft_of(drafts: &Path, text: &str) -> String {
-    std::fs::create_dir_all(drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
     let id = glib::uuid_string_random().to_string();
-    std::fs::write(drafts.join(&id), text).unwrap_or_else(|error| panic!("{}", said(&error)));
+    super::seeded(drafts, &id, text.as_bytes());
     id
 }
 
@@ -926,7 +926,7 @@ fn restored_discarded() {
     until("the file read again", || {
         text_of(&document) == "on disk" && !document.is_modified() && !document.busy()
     });
-    until("the draft deleted", || !drafts.join(&id).exists());
+    until("the draft deleted", || !draft_held(&drafts, &id));
     assert_eq!(info_shown(&page), None);
     completed("the discard without changes", {
         let page = page.clone();
@@ -955,7 +955,7 @@ fn restored_saved() {
             && !document.busy()
             && std::fs::read_to_string(&path).is_ok_and(|text| text == "draft text\n")
     });
-    until("the draft deleted", || !drafts.join(&id).exists());
+    until("the draft deleted", || !draft_held(&drafts, &id));
     assert!(!document.needs_draft());
     assert_eq!(info_shown(&page), None);
     window.destroy();
@@ -1752,17 +1752,17 @@ fn drafted(document: &Document) -> Result<(), glib::Error> {
 }
 
 /// The draft is written with the document's line ends, into a directory
-/// made its owner's alone where it was open to others; one asked for while
-/// one is written waits for it, which writes the text changed meanwhile
-/// before either answers; an empty draft is none; one that cannot be
-/// deleted is left, and none is written over what is in its place.
+/// of its owner's alone, in a store open to others too; one asked for
+/// while one is written waits for it, which writes the text changed
+/// meanwhile before either answers; an empty draft is none; one that
+/// cannot be ended is left, and none is written over what is in its place.
 fn drafts_written() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
     std::fs::create_dir(&drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
     set_mode(&drafts, 0o755);
     let document = Document::new(&drafts);
-    let draft = drafts.join(document.draft_id());
+    let draft = draft_at(&drafts, &document.draft_id());
     let discarded = Rc::new(Cell::new(0));
     let counted = discarded.clone();
     document.connect_local("draft-discarded", false, move |_| {
@@ -1777,18 +1777,15 @@ fn drafts_written() {
     document.set_newline_type(sourceview5::NewlineType::CrLf);
     drafted(&document).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(!document.needs_draft());
-    assert_eq!(
-        std::fs::read(&draft).unwrap_or_else(|error| panic!("{}", said(&error))),
-        b"one\r\ntwo\r\n"
-    );
-    let mode = std::fs::metadata(&drafts)
+    assert_eq!(draft.text().as_deref(), Some(b"one\r\ntwo\r\n".as_slice()));
+    let mode = std::fs::metadata(drafts.join(document.draft_id()))
         .unwrap_or_else(|error| panic!("{}", said(&error)))
         .permissions()
         .mode();
     assert_eq!(
         mode & 0o777,
         0o700,
-        "the drafts directory is open: {mode:o}"
+        "the draft's directory is open: {mode:o}"
     );
     document.set_newline_type(sourceview5::NewlineType::Cr);
     let first = started({
@@ -1809,8 +1806,8 @@ fn drafts_written() {
     });
     ended_slot("the second draft", &second).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
-        std::fs::read(&draft).unwrap_or_else(|error| panic!("{}", said(&error))),
-        b"one\rtwo\rthree\r",
+        draft.text().as_deref(),
+        Some(b"one\rtwo\rthree\r".as_slice()),
         "the waiting write answered before the text was written"
     );
     ended_slot("the typing", &typed);
@@ -1819,17 +1816,18 @@ fn drafts_written() {
     document.set_newline_type(sourceview5::NewlineType::Lf);
     document.set_text("a\n\nb");
     drafted(&document).unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(
-        std::fs::read(&draft).unwrap_or_else(|error| panic!("{}", said(&error))),
-        b"a\n\nb"
-    );
-    std::fs::remove_file(&draft).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::create_dir_all(draft.join("in the way"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    document.discard_draft();
+    assert_eq!(draft.text().as_deref(), Some(b"a\n\nb".as_slice()));
+    // A store that cannot take the draft away: the draft is left.
+    let shut = Withheld::new(&drafts, 0o500);
+    document.discard_draft(Ending::Superseded(document.newer()));
     until("the discard", || discarded.get() == 2);
     ran_for(PAUSE);
-    assert!(draft.is_dir(), "a draft not deleted is gone");
+    drop(shut);
+    assert!(draft.exists(), "a draft not ended is gone");
+    // A folder in its index's place: no version is written over it.
+    let index = drafts.join(document.draft_id()).join(atomos_drafts::INDEX);
+    std::fs::remove_file(&index).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::create_dir(&index).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
         drafted(&document).is_err(),
         "a draft was written over a directory in its place"
@@ -1875,7 +1873,7 @@ fn discarded_while_written() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
     let document = Document::new(&drafts);
-    let draft = drafts.join(document.draft_id());
+    let draft = draft_at(&drafts, &document.draft_id());
     let written = Rc::new(Cell::new(0));
     let told = written.clone();
     document.connect_local("draft-written", false, move |_| {
@@ -1889,7 +1887,7 @@ fn discarded_while_written() {
     });
     let discarding = started({
         let document = document.clone();
-        async move { document.discard_draft() }
+        async move { document.discard_draft(Ending::Superseded(document.newer())) }
     });
     ended_slot("the discard", &discarding);
     ended_slot("the write", &writing).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1900,6 +1898,23 @@ fn discarded_while_written() {
     drafted(&document).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(draft.exists());
     assert_eq!(written.get(), 1);
+    // The person agreeing to lose its changes while it is written: the
+    // draft is ended so as well once written, and gone.
+    document.set_text("lost");
+    let writing = started({
+        let document = document.clone();
+        async move { document.write_draft().await }
+    });
+    let discarding = started({
+        let document = document.clone();
+        async move { document.discard_draft(Ending::Confirmed(Confirmation::given())) }
+    });
+    ended_slot("the confirmed discard", &discarding);
+    ended_slot("the write", &writing).unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the draft deleted", || !draft.exists());
+    ran_for(PAUSE);
+    assert!(!draft.exists(), "a draft lost while written came back");
+    assert_eq!(written.get(), 1, "a lost draft was told written");
     document.set_modified(false);
 }
 

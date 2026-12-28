@@ -580,6 +580,10 @@ msgstr "عكس"
 msgid "This scanner sends compressed pages only: fine detail may be lost"
 msgstr ""
 
+#. Translators: %s is why the scanned pages cannot be kept, such as that there is no state directory to keep drafts in.
+msgid "Scanned pages are not kept until they are saved: %s"
+msgstr ""
+
 msgid "Confirm the Scanner"
 msgstr ""
 

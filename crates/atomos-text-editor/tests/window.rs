@@ -54,6 +54,8 @@ mod kept;
 mod languages;
 #[path = "window/large_files.rs"]
 mod large_files;
+#[path = "window/launched.rs"]
+mod launched;
 #[path = "window/pages.rs"]
 mod pages;
 #[path = "window/panels.rs"]
@@ -172,8 +174,13 @@ fn start() -> Running {
     glib::set_prgname(Some(env!("CARGO_PKG_NAME")));
     let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", said(&error)));
     let settings = fresh_settings();
-    let (application, windows) =
-        application::prepared(&settings, directory.path(), true, &fixture("file-actions"));
+    let (application, windows) = application::prepared(
+        &settings,
+        directory.path(),
+        &drafts_of(directory.path()),
+        true,
+        &fixture("file-actions"),
+    );
     application
         .register(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -209,6 +216,110 @@ fn session() -> Session {
 /// Where the session is kept.
 fn session_directory() -> PathBuf {
     RUNNING.with(|running| running.directory.path().to_owned())
+}
+
+/// The directory of the store of unsaved work of a session kept under
+/// `directory`, as the tests keep it.
+fn drafts_of(directory: &Path) -> PathBuf {
+    directory.join("drafts")
+}
+
+/// A session of `settings` kept under `directory`, its drafts in the store
+/// beside it ([`drafts_of`]).
+fn session_under(settings: &gio::Settings, directory: &Path) -> Session {
+    Session::new(settings, directory, &drafts_of(directory))
+}
+
+/// The store's name of the draft `id`.
+fn draft_name(id: &str) -> atomos_drafts::DraftName {
+    id.parse()
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// `text` written as the draft `id` in the store in `drafts`, as the
+/// program writes a document's.
+fn seeded(drafts: &Path, id: &str, text: &[u8]) {
+    let label = atomos_text_editor::drafts::TEXT
+        .parse()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_drafts::Store::in_directory(drafts.to_owned())
+        .write(
+            &draft_name(id),
+            &atomos_drafts::Version::new().with(label, atomos_drafts::Content::New(text)),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// The text of the draft `id` in the store in `drafts`; none where the
+/// store holds no such draft or cannot read it.
+fn draft_text(drafts: &Path, id: &str) -> Option<Vec<u8>> {
+    let label = atomos_text_editor::drafts::TEXT
+        .parse()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let kept = atomos_drafts::Store::in_directory(drafts.to_owned())
+        .read(&draft_name(id), u64::MAX)
+        .ok()??;
+    kept.first(&label).map(<[u8]>::to_vec)
+}
+
+/// [`draft_text`] as UTF-8.
+fn draft_string(drafts: &Path, id: &str) -> Option<String> {
+    draft_text(drafts, id).and_then(|text| String::from_utf8(text).ok())
+}
+
+/// Whether the store in `drafts` holds the draft `id`.
+fn draft_held(drafts: &Path, id: &str) -> bool {
+    atomos_drafts::Store::in_directory(drafts.to_owned())
+        .holds(&draft_name(id))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// A draft of a store of the tests': where it is asked about.
+struct DraftAt {
+    /// The directory of its store.
+    drafts: PathBuf,
+    /// Its name.
+    id: String,
+}
+
+impl DraftAt {
+    /// Whether its store holds it.
+    fn exists(&self) -> bool {
+        draft_held(&self.drafts, &self.id)
+    }
+
+    /// Its text, where its store holds it.
+    fn text(&self) -> Option<Vec<u8>> {
+        draft_text(&self.drafts, &self.id)
+    }
+
+    /// Its text as UTF-8, where its store holds it.
+    fn string(&self) -> Option<String> {
+        draft_string(&self.drafts, &self.id)
+    }
+
+    /// Writes `text` as its version.
+    fn write(&self, text: &[u8]) {
+        seeded(&self.drafts, &self.id, text);
+    }
+}
+
+/// The draft `id` of the store in `drafts`.
+fn draft_at(drafts: &Path, id: &str) -> DraftAt {
+    DraftAt {
+        drafts: drafts.to_owned(),
+        id: id.to_owned(),
+    }
+}
+
+/// The store in `drafts` held by the test alone, so that every read and
+/// write of the program waits until the lock is dropped.
+fn store_held(drafts: &Path) -> atomos_syscall_process::locked::Locked {
+    std::fs::create_dir_all(drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let file = atomos_syscall_process::locked::opened(&drafts.join(".lock"), true)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_syscall_process::locked::Locked::exclusive(file)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// The settings, reset to their defaults.

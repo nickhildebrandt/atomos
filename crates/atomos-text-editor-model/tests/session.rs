@@ -10,10 +10,10 @@
 
 use atomos_json::{Value, json};
 use atomos_text_editor_model::session::{
-    DRAFTS_DIRECTORY, Draft, DraftId, Drafts, Encoding, Error, FILE_NAME, Full, History, Item,
-    LARGEST_FILE, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI, Language,
-    LanguageId, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, Malformed, Page, Position,
-    Recent, Selection, SpellingLanguage, State, Title, Uri, Window, frequent_languages, read,
+    Draft, DraftId, Drafts, Encoding, Error, FILE_NAME, Full, History, Item, LARGEST_FILE,
+    LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI, Language, LanguageId,
+    MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, Malformed, Page, Position, Recent,
+    Selection, SpellingLanguage, State, Title, Uri, Window, frequent_languages, read,
 };
 use proptest::prelude::*;
 
@@ -160,11 +160,10 @@ mod words {
     };
 
     #[test]
-    fn a_canonical_draft_identifier_is_its_own_file_name() {
+    fn a_canonical_draft_identifier_is_written_as_itself() {
         let text = "4f9ae3c2-8d1b-4e63-a0f5-0c2b7d1e9a44";
         let id: DraftId = word(text);
         assert_eq!(id.as_str(), text);
-        assert_eq!(id.file_name(), text);
         assert_eq!(id.to_string(), text);
         assert_eq!(String::from(id), text);
         assert_eq!(draft_id(7).as_str(), "00000000-0000-4000-8000-000000000007");
@@ -357,8 +356,8 @@ mod words {
 
 mod reading_and_writing {
     use super::{
-        DRAFTS_DIRECTORY, Error, FILE_NAME, LARGEST_FILE, State, Value, full_session, json, read,
-        read_value, refusal, written, written_value,
+        Error, FILE_NAME, LARGEST_FILE, State, Value, full_session, json, read, read_value,
+        refusal, written, written_value,
     };
 
     #[test]
@@ -420,7 +419,6 @@ mod reading_and_writing {
         assert_eq!(value["history"][0]["language"], json!("plain"));
         assert_eq!(value["history"][1]["language"], json!({ "id": "rust" }));
         assert_eq!(FILE_NAME, "session.json");
-        assert_eq!(DRAFTS_DIRECTORY, "drafts");
     }
 
     #[test]
@@ -953,63 +951,46 @@ mod restoring {
 }
 
 mod drafts_directory {
-    use atomos_text_editor_model::session::DRAFT_STAGING;
-
     use super::{State, Window, full_session};
 
     #[test]
-    fn every_file_no_draft_needs_is_unused() {
+    fn every_draft_the_session_does_not_name_is_unnamed() {
         let state = full_session();
-        let staged = format!("{DRAFT_STAGING}0123456789abcdef");
         let names = [
             "00000000-0000-4000-8000-000000000001",
             "00000000-0000-4000-8000-000000000009",
             "00000000-0000-4000-8000-00000000000a",
             "00000000-0000-4000-8000-000000000003",
             "00000000-0000-4000-8000-000000000004",
-            staged.as_str(),
         ];
         assert_eq!(
-            state.unused_drafts(names),
-            vec!["00000000-0000-4000-8000-000000000004", staged.as_str()]
+            state.unnamed_drafts(names),
+            vec!["00000000-0000-4000-8000-000000000004"]
         );
     }
 
     #[test]
-    fn a_page_not_restored_keeps_its_draft() {
+    fn a_page_not_restored_names_its_draft() {
         let state = full_session();
         assert_eq!(state.restoration(false).windows, Vec::<&Window>::new());
         assert_eq!(
-            state.unused_drafts(["00000000-0000-4000-8000-000000000002"]),
+            state.unnamed_drafts(["00000000-0000-4000-8000-000000000002"]),
             Vec::<&str>::new()
         );
-        assert_eq!(State::default().unused_drafts(["x"]), Vec::<&str>::new());
+        assert_eq!(State::default().unnamed_drafts(["x"]), Vec::<&str>::new());
     }
 
     #[test]
-    fn a_file_of_another_name_is_no_draft_and_is_kept() {
-        let staged = format!("{DRAFT_STAGING}fedcba9876543210");
-        // Not a staged draft's: another writer's prefix, digits too few or
-        // too many, upper case, and a letter past f.
-        let others = [
-            ".replacing-fedcba9876543210".to_owned(),
-            format!("{DRAFT_STAGING}fedcba987654321"),
-            format!("{DRAFT_STAGING}fedcba98765432100"),
-            format!("{DRAFT_STAGING}FEDCBA9876543210"),
-            format!("{DRAFT_STAGING}gedcba9876543210"),
-        ];
+    fn a_name_of_another_form_is_no_draft_of_the_session() {
         let names = [
             "notes.txt",
             "00000000-0000-4000-8000-00000000000A",
-            ".goutputstream-XYZ",
-            staged.as_str(),
+            ".atomos-draft-fedcba9876543210",
             "00000000-0000-4000-8000-000000000005",
-        ]
-        .into_iter()
-        .chain(others.iter().map(String::as_str));
+        ];
         assert_eq!(
-            State::default().unused_drafts(names),
-            vec![staged.as_str(), "00000000-0000-4000-8000-000000000005"]
+            State::default().unnamed_drafts(names),
+            vec!["00000000-0000-4000-8000-000000000005"]
         );
     }
 }

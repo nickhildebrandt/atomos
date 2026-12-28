@@ -19,7 +19,6 @@ use atomos_document_scanner_model::page::Page;
 use atomos_document_scanner_model::scanner::{Capabilities, Scanner};
 use atomos_scanner_interface::service::Stopper;
 
-use crate::drafting::Drafted;
 use crate::page_item::PageItem;
 use crate::page_view::PageView;
 use crate::scanning::Scanning;
@@ -92,10 +91,9 @@ pub struct Window {
     pub(super) close_after_save: Cell<bool>,
     /// Whether the browse runs now.
     pub(super) browsing: Cell<bool>,
-    /// The pages last kept in the draft, each with its file's name.
-    pub(super) drafted: RefCell<Vec<Drafted>>,
-    /// The number the next page file of the draft is tried with.
-    pub(super) draft_number: Cell<u64>,
+    /// The file the document was last saved to, until it is emptied: what
+    /// holds its work where its draft is ended unchanged.
+    pub(super) saved_to: RefCell<Option<std::path::PathBuf>>,
     /// The draft's keeping, waiting for the edits to settle.
     pub(super) draft_timer: RefCell<Option<glib::SourceId>>,
     /// Whether the draft is being read back now.
@@ -134,8 +132,7 @@ impl Default for Window {
             inhibitor: RefCell::default(),
             close_after_save: Cell::default(),
             browsing: Cell::default(),
-            drafted: RefCell::default(),
-            draft_number: Cell::default(),
+            saved_to: RefCell::default(),
             draft_timer: RefCell::default(),
             restoring: Cell::default(),
             listing: Cell::default(),

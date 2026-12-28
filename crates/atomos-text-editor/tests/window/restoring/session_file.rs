@@ -2,11 +2,12 @@
 
 //! The session file a test of restoring lays and reads back: the drafts it
 //! names, its pages and windows, written and read as the session keeps
-//! them.
+//! them; and a draft no session names, as the session offers it.
 
 use std::path::Path;
 use std::str::FromStr as _;
 
+use atomos_text_editor::recent::Recent;
 use atomos_text_editor_model::session::{self as model, DraftId, Position, Selection, State, Uri};
 use gio::prelude::FileExt as _;
 
@@ -103,4 +104,23 @@ pub(super) fn read_state(directory: &Path) -> Option<State> {
     std::fs::read(directory.join(model::FILE_NAME))
         .ok()
         .and_then(|bytes| model::read(&bytes).ok())
+}
+
+/// Whether `offered` lists the draft `id` of `drafts`, which no session
+/// names, unsaved and at when it was last changed: its index's
+/// modification time, as its row says.
+pub(super) fn offered_at_its_last_change(drafts: &Path, offered: &[Recent], id: &str) -> bool {
+    let changed = std::fs::metadata(drafts.join(id).join(atomos_drafts::INDEX))
+        .and_then(|found| found.modified())
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .as_secs();
+    offered.iter().any(|recent| {
+        recent.draft_id().as_deref() == Some(id)
+            && recent.is_modified()
+            && recent
+                .used()
+                .is_some_and(|used| u64::try_from(used.to_unix()).ok() == Some(changed))
+    })
 }

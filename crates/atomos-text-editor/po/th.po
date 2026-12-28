@@ -100,11 +100,8 @@ msgstr "ไฟล์นี้มีการเปลี่ยนแปลงโ
 msgid "_Discard Changes and Reload"
 msgstr "_ทิ้งการเปลี่ยนแปลงและโหลดอีกครั้ง"
 
-msgid "Document Restored"
-msgstr "เรียกคืนเอกสารแล้ว"
-
-msgid "Unsaved document has been restored."
-msgstr "เอกสารที่ไม่ได้บันทึกได้ถูกเรียกคืนแล้ว"
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "บันทึกเป็_น"
@@ -112,12 +109,6 @@ msgstr "บันทึกเป็_น"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "ปิด"
-
-msgid "Draft Changes Restored"
-msgstr "เรียกคืนการเปลี่ยนแปลงฉบับร่างแล้ว"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "การเปลี่ยนแปลงที่ไม่ได้บันทึกของเอกสารได้ถูกเรียกคืนแล้ว"
 
 msgid "_Discard"
 msgstr "_ทิ้ง"
@@ -213,8 +204,8 @@ msgstr "บันทึกเอกสารที่มีไฟล์อยู
 msgid "_Restore Session"
 msgstr "_เรียกคืนเซสชัน"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "กลับไปยังเซสชันก่อนหน้าของคุณเมื่อโปรแกรมแก้ไขข้อความเริ่มทำงาน"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_ล้างประวัติ"
@@ -254,9 +245,6 @@ msgstr "อักขระ ไม่รวมช่องว่าง"
 
 msgid "All Characters"
 msgstr "อักขระทั้งหมด"
-
-msgid "Remove"
-msgstr "ลบ"
 
 msgid "Replace"
 msgstr "แทนที่"
@@ -553,6 +541,10 @@ msgstr "ประมาณหนึ่งปีที่แล้ว"
 msgid "An hour ago"
 msgstr "หนึ่งชั่วโมงที่แล้ว"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "ต้องการล้างประวัติไฟล์ไหม?"
 
@@ -563,6 +555,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "ไม่สามารถเรียกใช้ “%s” ได้"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -600,8 +599,15 @@ msgstr "ปิดการเน้นสีไว้สำหรับบรร
 msgid "Highlighting is off for this large document"
 msgstr "ปิดการเน้นสีไว้สำหรับเอกสารขนาดใหญ่นี้"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "เมื่อสักครู่"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -616,6 +622,9 @@ msgstr "เอกสารใหม่"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "หน้าถัดไป"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "เอกสารที่เปิดมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก การเปลี่ยนแปลงที่ไม่ได้บันทึกไว้จะสูญหายไปถาวร"
@@ -650,6 +659,12 @@ msgstr "แสดงตัวอย่างก่อนพิมพ์"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "ไม่ได้เก็บการตั้งค่าการพิมพ์ไว้"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "ล้างค่าการซูม"
@@ -714,9 +729,6 @@ msgstr "ไม่สามารถเก็บการเปลี่ยนแ
 msgid "There are unsaved documents"
 msgstr "มีเอกสารที่ยังไม่ได้บันทึก"
 
-msgid "This action cannot be undone"
-msgstr "การกระทำนี้ไม่สามารถเรียกกลับคืนได้"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "วันนี้"
@@ -760,6 +772,9 @@ msgstr "_ยกเลิก"
 
 msgid "_Clear All"
 msgstr "_ล้างทั้งหมด"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_ทิ้งทั้งหมด"

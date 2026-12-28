@@ -10,18 +10,18 @@
 //! is kept for the save (upstream read it through a fresh one and saved a
 //! compressed file uncompressed, #21). A draft is written by the document
 //! itself, not by GtkSourceView's saver, whose end marks the text unchanged
-//! (upstream's drafts did not, #45); drafts are written one after another,
-//! readable by their owner alone (#44), into a directory made without
-//! blocking (#94).
+//! (upstream's drafts did not, #45): one after another, into the app's
+//! store of unsaved work ([`crate::drafts`]), whole or not at all, readable
+//! by their owner alone (#44), off the main thread (#94).
 
 mod imp;
 
 use std::cell::Cell;
 use std::os::unix::ffi::OsStrExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 
-use atomos_journal::message::text_editor::TEXT_EDITOR_DRAFT_NOT_DELETED;
+use atomos_drafts::{Confirmation, Ending, Newer};
 use atomos_text_editor_model::position::Position;
 use atomos_text_editor_model::session::{
     Language as SessionLanguage, Position as SessionPosition, Selection,
@@ -177,7 +177,7 @@ pub struct Loaded {
 
 impl Document {
     /// A new, empty document without a file, whose draft is written into
-    /// `drafts`.
+    /// the store of unsaved work in the directory `drafts`.
     #[must_use]
     pub fn new(drafts: &Path) -> Self {
         let document: Self = glib::Object::new();
@@ -222,18 +222,10 @@ impl Document {
             .is_some_and(|file| file.has_uri_scheme(ADMINISTRATOR))
     }
 
-    /// The file the document's draft is written to.
+    /// The store of unsaved work the document's draft is written to.
     #[must_use]
-    pub fn draft_file(&self) -> gio::File {
-        gio::File::for_path(self.draft_path())
-    }
-
-    /// The path of the document's draft.
-    fn draft_path(&self) -> PathBuf {
-        self.imp()
-            .drafts
-            .borrow()
-            .join(self.imp().draft_id.borrow().as_str())
+    pub fn drafts(&self) -> atomos_drafts::Store {
+        atomos_drafts::Store::in_directory(self.imp().drafts.borrow().clone())
     }
 
     /// The document's title: its file's name, else its first words, else
@@ -298,6 +290,13 @@ impl Document {
     /// ([`Self::holds_edits`]): the document stops it.
     fn is_locked(&self) -> bool {
         self.imp().user_action.get() && self.holds_edits()
+    }
+
+    /// When the draft the text was last read from was last changed, where
+    /// it was read from one: what the restored bar names.
+    #[must_use]
+    pub fn draft_changed(&self) -> Option<std::time::SystemTime> {
+        self.imp().draft_changed.get()
     }
 
     /// Why the last write of the draft failed, until one succeeds or the
@@ -765,7 +764,7 @@ impl Document {
                 self.set_was_restored(false);
                 self.set_remnant(false);
                 self.restore_cursor(line, offset);
-                self.discard_draft();
+                self.discard_draft(Ending::Superseded(Newer::File(file.uri().into())));
                 self.weigh();
             }
             Err(error) => self.track(error),
@@ -783,17 +782,10 @@ impl Document {
         syntax: Option<&SessionLanguage>,
         charset: Option<&str>,
     ) -> Result<(Loaded, Origin), glib::Error> {
-        let draft = self.draft_file();
-        let draft_exists = draft
-            .query_info_future(
-                "standard::type",
-                gio::FileQueryInfoFlags::NONE,
-                glib::Priority::DEFAULT,
-            )
-            .await
-            .is_ok();
-        let (loaded, origin) = if draft_exists {
-            let loaded = self.read_draft(&draft).await?;
+        let draft = crate::drafts::read(self.drafts(), self.draft_id()).await?;
+        let (loaded, origin) = if let Some((text, changed)) = draft {
+            let loaded = self.read_draft(text).await?;
+            self.imp().draft_changed.set(Some(changed));
             self.set_was_restored(true);
             self.set_modified(true);
             (loaded, Origin::Draft)
@@ -947,13 +939,24 @@ impl Document {
         Ok(())
     }
 
-    /// Reads the document's draft through a `GtkSourceFile` of its own, which
-    /// leaves the document's file as it is.
-    async fn read_draft(&self, draft: &gio::File) -> Result<Loaded, glib::Error> {
+    /// Reads `text`, the document's draft, through a `GtkSourceFile` of its
+    /// own, which leaves the document's file as it is. The loader reads the
+    /// text from memory and is told the draft's place in the store as its
+    /// location, which it reads nothing from: GtkSourceView 5 asks a
+    /// loader's location for its path as the load finishes
+    /// (`gtk_source_file_loader_load_finish`), and a loader of a stream alone
+    /// has none -- two GLib criticals at every draft read.
+    async fn read_draft(&self, text: Vec<u8>) -> Result<Loaded, glib::Error> {
         let source = sourceview5::File::new();
-        source.set_location(Some(draft));
+        let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(text));
         let scratch = self.scratch();
-        let loader = sourceview5::FileLoader::new(&scratch, &source);
+        let place = gio::File::for_path(self.drafts().directory().join(self.draft_id()));
+        let loader = sourceview5::FileLoader::builder()
+            .buffer(&scratch)
+            .file(&source)
+            .input_stream(&stream)
+            .location(&place)
+            .build();
         self.loaded_by(&loader, &scratch).await?;
         self.set_newline_type(loader.newline_type());
         if let Some(file) = self.file() {
@@ -1198,7 +1201,7 @@ impl Document {
             if self.imp().changes.get() == changes {
                 self.imp().needs_draft.set(false);
                 if !failed {
-                    self.discard_draft();
+                    self.discard_draft(Ending::Superseded(Newer::File(file.uri().into())));
                 }
             } else {
                 // Some of the text typed meanwhile may not be in the file:
@@ -1319,7 +1322,7 @@ impl Document {
             if self.draft_due() {
                 result = self.write_draft_once().await;
             } else if !self.is_draft() || self.char_count() == 0 {
-                self.discard_draft();
+                self.discard_draft(Ending::Superseded(self.newer()));
             }
             if result.is_err() || !imp.draft_again.get() {
                 break;
@@ -1349,20 +1352,21 @@ impl Document {
         // draft due then (`Session::reading_changed`).
         let reads = self.imp().reads.get();
         self.emit_by_name::<()>("save", &[]);
-        let contents = self.saved_text();
-        let directory = self.imp().drafts.borrow().clone();
-        private_directory(&directory).await?;
         if self.imp().reads.get() != reads {
             return Ok(());
         }
-        let path = self.draft_path();
-        crate::worker::replaced_privately(path.clone(), contents.into_bytes())
-            .await
-            .map_err(crate::worker::gio_error)?;
+        let contents = self.saved_text();
+        crate::drafts::written(self.drafts(), self.draft_id(), contents.into_bytes()).await?;
         if self.imp().discards.get() == discards {
             self.emit_by_name::<()>("draft-written", &[]);
         } else {
-            deleted(&gio::File::for_path(path)).await;
+            let ending = match self.imp().discarded_for.borrow().clone() {
+                Some(newer) => Ending::Superseded(newer),
+                // The person's answer that ended the draft, said again for
+                // what the write brought back.
+                None => Ending::Confirmed(Confirmation::given()),
+            };
+            crate::drafts::ended(self.drafts(), self.draft_id(), ending).await;
         }
         Ok(())
     }
@@ -1401,15 +1405,27 @@ impl Document {
         text
     }
 
-    /// Deletes the document's draft, without waiting; a draft being written
-    /// meanwhile is deleted once written.
-    pub fn discard_draft(&self) {
+    /// Ends the document's draft as `ending` says, without waiting; a
+    /// draft being written meanwhile is ended once written.
+    pub fn discard_draft(&self, ending: Ending) {
         let imp = self.imp();
         imp.discards.set(imp.discards.get().wrapping_add(1));
+        imp.discarded_for.replace(match &ending {
+            Ending::Superseded(newer) => Some(newer.clone()),
+            Ending::Confirmed(_) => None,
+        });
         self.set_draft_failure(None);
         self.emit_by_name::<()>("draft-discarded", &[]);
-        let draft = self.draft_file();
-        glib::spawn_future_local(async move { deleted(&draft).await });
+        let (drafts, id) = (self.drafts(), self.draft_id());
+        glib::spawn_future_local(crate::drafts::ended(drafts, id, ending));
+    }
+
+    /// What holds the document's work where its draft is no longer due:
+    /// its file, or nothing where it has none and is empty.
+    #[must_use]
+    pub fn newer(&self) -> Newer {
+        self.file()
+            .map_or(Newer::Emptied, |file| Newer::File(file.uri().into()))
     }
 
     /// Whether the buffer keeps a last line end that is not shown.
@@ -1804,24 +1820,6 @@ pub fn display_name(file: &gio::File) -> String {
         || file.uri().to_string(),
         |name| glib::filename_display_name(name).to_string(),
     )
-}
-
-/// Deletes `draft`, a draft's file, where it is there; a failure is said to
-/// the journal.
-async fn deleted(draft: &gio::File) {
-    if let Err(error) = draft.delete_future(glib::Priority::DEFAULT).await
-        && !error.matches(gio::IOErrorEnum::NotFound)
-    {
-        atomos_journal::say(
-            atomos_journal::Priority::Warning,
-            &TEXT_EDITOR_DRAFT_NOT_DELETED,
-            format_args!(
-                "the draft {} could not be deleted: {}",
-                draft.uri(),
-                atomos_error::said(&error)
-            ),
-        );
-    }
 }
 
 /// The watch of [`Document::until_idle`] on its document's busy state,

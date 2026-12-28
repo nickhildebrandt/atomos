@@ -636,6 +636,10 @@ msgstr "Obrátit"
 msgid "This scanner sends compressed pages only: fine detail may be lost"
 msgstr "Tento skener posílá jen komprimované stránky: jemné detaily se mohou ztratit"
 
+#. Translators: %s is why the scanned pages cannot be kept, such as that there is no state directory to keep drafts in.
+msgid "Scanned pages are not kept until they are saved: %s"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
 msgstr "Potvrzení skeneru"

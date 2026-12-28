@@ -217,9 +217,17 @@ fn panel_edits() {
     statistics.reload();
     until("the new count", || statistics.n_words() == 5);
 
-    assert_eq!(properties.name(), properties::NO_NAME);
+    // A draft says it is not saved yet, and shows no location row nor the
+    // folder to open beside it.
+    assert_eq!(properties.name(), translated(messages::NOT_SAVED_YET));
     assert_eq!(properties.directory(), translated(messages::DRAFT));
     assert!(!properties.can_open());
+    let location = descendants(panel.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<adw::ActionRow>().ok())
+        .find(|row| row.title() == "Location")
+        .unwrap_or_else(|| panic!("the panel has no location row"));
+    assert!(!location.is_visible(), "a draft's location row is shown");
 
     let latin = properties::encodings()
         .iter()
@@ -482,7 +490,7 @@ fn closed_files(window: &Window, scratch: &Path, names: &[&str]) -> Vec<gio::Fil
         .filter_map(|recent| recent.draft_id())
         .collect();
     for draft in drafts {
-        session().forget(&draft);
+        session().delete_draft(&draft, atomos_drafts::Confirmation::given());
     }
     for key in recent_keys() {
         session().forget(&key);

@@ -99,11 +99,8 @@ msgstr "Fitxategia beste programa batek aldatu du."
 msgid "_Discard Changes and Reload"
 msgstr "_Baztertu aldaketak eta birkargatu"
 
-msgid "Document Restored"
-msgstr "Dokumentua berrezarri da"
-
-msgid "Unsaved document has been restored."
-msgstr "Gorde gabeko dokumentua leheneratu da."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "G_orde honela"
@@ -111,12 +108,6 @@ msgstr "G_orde honela"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "Itxi"
-
-msgid "Draft Changes Restored"
-msgstr "Zirriborro-aldaketak leheneratu dira"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Dokumentuan gode gabe zeuden aldaketak berrezarri egin dira."
 
 msgid "_Discard"
 msgstr "_Baztertu"
@@ -212,8 +203,8 @@ msgstr "Gorde fitxategia duten dokumentuak aldaketa bakoitzetik bi segundora eta
 msgid "_Restore Session"
 msgstr "_Leheneratu saioa"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Itzuli aurreko saiora testu-editorea abiarazten denean"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Garbitu historia"
@@ -253,9 +244,6 @@ msgstr "Karaktereak, zuriunerik ez"
 
 msgid "All Characters"
 msgstr "Karaktere guztiak"
-
-msgid "Remove"
-msgstr "Kendu"
 
 msgid "Replace"
 msgstr "Ordeztu"
@@ -558,6 +546,10 @@ msgstr "Duela urtebete"
 msgid "An hour ago"
 msgstr "Duela ordubete"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Garbitu fitxategi-historia?"
 
@@ -568,6 +560,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "Ezin izan da “%s” exekutatu"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -605,8 +604,15 @@ msgstr "Nabarmentzea desaktibatuta dago dokumentu honen lerro oso luzeengatik"
 msgid "Highlighting is off for this large document"
 msgstr "Nabarmentzea desaktibatuta dago dokumentu handi honetan"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Orain"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -621,6 +627,9 @@ msgstr "Dokumentu berria"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Hurrengo orrialdea"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Dokumentu irekiek gorde gabeko aldaketak dituzte. Gorde ez diren aldaketak betiko galduko dira."
@@ -655,6 +664,12 @@ msgstr "Inprimatzeko aurrebista"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "Ez dira inprimatze-ezarpenak gorde"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "Berrezarri zooma"
@@ -719,9 +734,6 @@ msgstr "Ezin izan dira “%s” dokumentuaren gorde gabeko aldaketak gorde: %s"
 msgid "There are unsaved documents"
 msgstr "Gorde gabeko dokumentuak daude"
 
-msgid "This action cannot be undone"
-msgstr "Ekintza hau ezin da desegin"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Gaur"
@@ -765,6 +777,9 @@ msgstr "_Utzi"
 
 msgid "_Clear All"
 msgstr "Garbitu _denak"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "Baztertu _dena"

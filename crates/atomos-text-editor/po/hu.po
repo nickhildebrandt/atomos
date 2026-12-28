@@ -99,11 +99,8 @@ msgstr "A fájlt egy másik program megváltoztatta."
 msgid "_Discard Changes and Reload"
 msgstr "Változtatások _elvetése és újratöltés"
 
-msgid "Document Restored"
-msgstr "Dokumentum helyreállítva"
-
-msgid "Unsaved document has been restored."
-msgstr "A mentetlen dokumentum helyre lett állítva."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Ment_és másként"
@@ -111,12 +108,6 @@ msgstr "Ment_és másként"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "Bezárás"
-
-msgid "Draft Changes Restored"
-msgstr "Piszkozat változtatásai helyreállítva"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "A dokumentum mentetlen változtatásai helyre lettek állítva."
 
 msgid "_Discard"
 msgstr "_Elvetés"
@@ -212,8 +203,8 @@ msgstr "A fájllal rendelkező dokumentumok mentése két másodperccel minden v
 msgid "_Restore Session"
 msgstr "Munkamenet _helyreállítása"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Visszatérés az előző munkamenethez a Szövegszerkesztő indításakor"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Előzmények törlése"
@@ -253,9 +244,6 @@ msgstr "Karakterek szóközök nélkül"
 
 msgid "All Characters"
 msgstr "Összes karakter"
-
-msgid "Remove"
-msgstr "Eltávolítás"
 
 msgid "Replace"
 msgstr "Csere"
@@ -560,6 +548,10 @@ msgstr "Körülbelül egy évvel ezelőtt"
 msgid "An hour ago"
 msgstr "Egy órával ezelőtt"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Törli a fájlelőzményeket?"
 
@@ -570,6 +562,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "Nem sikerült végrehajtani: „%s”"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -607,8 +606,15 @@ msgstr "A kiemelés ki van kapcsolva a dokumentum nagyon hosszú sorai miatt"
 msgid "Highlighting is off for this large document"
 msgstr "A kiemelés ki van kapcsolva ennél a nagy dokumentumnál"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Épp most"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -623,6 +629,9 @@ msgstr "Új dokumentum"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Következő oldal"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "A megnyitott dokumentumok mentetlen változtatásokat tartalmaznak. Az el nem mentett változtatások véglegesen el fognak veszni."
@@ -657,6 +666,12 @@ msgstr "Nyomtatási kép"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "A nyomtatási beállítások nem lettek megőrizve"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "Nagyítás visszaállítása"
@@ -721,9 +736,6 @@ msgstr "A(z) „%s” mentetlen változtatásait nem sikerült megőrizni: %s"
 msgid "There are unsaved documents"
 msgstr "Mentetlen dokumentumok vannak"
 
-msgid "This action cannot be undone"
-msgstr "Ezt a műveletet nem lehet visszavonni"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Ma"
@@ -767,6 +779,9 @@ msgstr "_Mégse"
 
 msgid "_Clear All"
 msgstr "Összes _törlése"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "Összes _elvetése"

@@ -99,11 +99,8 @@ msgstr "پرونده به دست برنامه‌ای دیگر تغییر کرد�
 msgid "_Discard Changes and Reload"
 msgstr "_دور انداختن تغییرات و بازآوری"
 
-msgid "Document Restored"
-msgstr "سند بازیابی شد"
-
-msgid "Unsaved document has been restored."
-msgstr "سند ذخیره نشده بازیابی شد."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "ذخیره به _شکل"
@@ -111,12 +108,6 @@ msgstr "ذخیره به _شکل"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "بستن"
-
-msgid "Draft Changes Restored"
-msgstr "تغییرات پیش‌نویس بازیابی شد"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "تغییرات ذخیره نشده روی سند بازیابی شد."
 
 msgid "_Discard"
 msgstr "_دور انداختن"
@@ -212,8 +203,8 @@ msgstr "ذخیرهٔ سندهایی که پرونده دارند، دو ثانی
 msgid "_Restore Session"
 msgstr "_بازگردانی نشست"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "بازگشت به نشست پیشینتان هنگام آغاز ویرایشگر متن"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_پاک‌سازی تاریخچه"
@@ -253,9 +244,6 @@ msgstr "نویسه، بدون فاصله"
 
 msgid "All Characters"
 msgstr "کل نویسه‌ها"
-
-msgid "Remove"
-msgstr "برداشتن"
 
 msgid "Replace"
 msgstr "جایگزینی"
@@ -559,6 +547,10 @@ msgstr "حدود یک سال پیش"
 msgid "An hour ago"
 msgstr "ساعتی پیش"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "پاک‌سازی تاریخچهٔ پرونده؟"
 
@@ -569,6 +561,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "نمی‌توان «%s» را اجرا کرد"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -606,8 +605,15 @@ msgstr "برجسته‌سازی برای خط‌های بسیار بلند ای�
 msgid "Highlighting is off for this large document"
 msgstr "برجسته‌سازی برای این سند بزرگ خاموش است"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "هم‌اکنون"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -622,6 +628,9 @@ msgstr "سند جدید"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "صفحهٔ بعد"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "سندهای گشوده، تغییراتی ذخیره نشده دارند. تغییراتی که ذخیره نشده‌اند از دست خواهند رفت."
@@ -656,6 +665,12 @@ msgstr "پیش‌نمایش چاپ"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "تنظیمات چاپ نگه داشته نشد"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "بازنشانی بزرگ‌نمایی"
@@ -720,9 +735,6 @@ msgstr "نمی‌توان تغییرات ذخیره نشدهٔ «%s» را نگ�
 msgid "There are unsaved documents"
 msgstr "سندهای ذخیره نشده‌ای وجود دارند"
 
-msgid "This action cannot be undone"
-msgstr "این کنش بازگشت‌پذیر نیست"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "امروز"
@@ -766,6 +778,9 @@ msgstr "_لغو"
 
 msgid "_Clear All"
 msgstr "_‌پاک کردن همه"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_دور انداختن همه"

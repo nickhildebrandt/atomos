@@ -99,11 +99,8 @@ msgstr "Ову датотеку је променио други програм.
 msgid "_Discard Changes and Reload"
 msgstr "О_дбаци измене и поново учитај"
 
-msgid "Document Restored"
-msgstr "Документ је обновљен"
-
-msgid "Unsaved document has been restored."
-msgstr "Несачувани документ је обновљен."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Сачувај _као"
@@ -111,12 +108,6 @@ msgstr "Сачувај _као"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "Затвори"
-
-msgid "Draft Changes Restored"
-msgstr "Измене нацрта су обновљене"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Несачуване измене у документу су обновљене."
 
 msgid "_Discard"
 msgstr "О_дбаци"
@@ -213,8 +204,8 @@ msgstr "Чува документе који имају датотеку две 
 msgid "_Restore Session"
 msgstr "О_бнови сесију"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Обнови претходну сесију када се уређивач текста покрене"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "Очис_ти историјат"
@@ -254,9 +245,6 @@ msgstr "Знакова (без размака)"
 
 msgid "All Characters"
 msgstr "Сви знакови"
-
-msgid "Remove"
-msgstr "Уклони"
 
 msgid "Replace"
 msgstr "Замени"
@@ -572,6 +560,10 @@ msgstr "Пре једне године"
 msgid "An hour ago"
 msgstr "Пре једног сата"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Да очистим датотеку са историјатом?"
 
@@ -582,6 +574,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "Не могу да покренем „%s“"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -619,8 +618,15 @@ msgstr "Истицање је искључено због веома дугих 
 msgid "Highlighting is off for this large document"
 msgstr "Истицање је искључено за овај велики документ"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Управо сада"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -635,6 +641,9 @@ msgstr "Нови документ"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Следећа страница"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Отворена документа садрже несачуване измене. Несачуване измене биће трајно изгубљене."
@@ -669,6 +678,12 @@ msgstr "Претпреглед штампе"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "Подешавања штампања нису сачувана"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "Врати увећање"
@@ -733,9 +748,6 @@ msgstr "Несачуване измене документа „%s“ се не 
 msgid "There are unsaved documents"
 msgstr "Имате несачуваних докумената"
 
-msgid "This action cannot be undone"
-msgstr "Нећете моћи да опозовете ову радњу"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Данас"
@@ -779,6 +791,9 @@ msgstr "_Откажи"
 
 msgid "_Clear All"
 msgstr "О_чисти све"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "О_дбаци све"

@@ -805,9 +805,11 @@ atomos-scand = { path = "../crates/atomos-scand" }
 # interfaces of IPP over USB chosen of them (`read_usb_descriptors`,
 # decision 0305).
 atomos-usb = { path = "../crates/atomos-usb" }
-# The Document Scanner's draft index (`read_document_scanner_draft`) and a
+# The Document Scanner's draft record (`read_document_scanner_draft`) and a
 # page a scanner sent, decoded (`decode_scanned_page`).
 atomos-document-scanner-model = { path = "../crates/atomos-document-scanner-model" }
+# A draft's index in the one store of unsaved work (`read_draft_index`).
+atomos-drafts = { path = "../crates/atomos-drafts" }
 # The scan service's replies as the Document Scanner reads them
 # (`read_scanner_reply`).
 atomos-scanner-interface = { path = "../crates/atomos-scanner-interface" }
@@ -2283,6 +2285,10 @@ path = "targets/read_scanner_reply.rs"
 [[bin]]
 name = "read_document_scanner_draft"
 path = "targets/read_document_scanner_draft.rs"
+
+[[bin]]
+name = "read_draft_index"
+path = "targets/read_draft_index.rs"
 
 [[bin]]
 name = "decode_scanned_page"

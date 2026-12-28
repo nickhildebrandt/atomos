@@ -99,11 +99,8 @@ msgstr "הקובץ שונה על ידי תכנה אחרת."
 msgid "_Discard Changes and Reload"
 msgstr "_ביטול שינויים וטעינה מחדש"
 
-msgid "Document Restored"
-msgstr "שוחזר מסמך"
-
-msgid "Unsaved document has been restored."
-msgstr "שוחזר מסמך שטרם נשמר."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "שמירה _בשם"
@@ -111,12 +108,6 @@ msgstr "שמירה _בשם"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Close"
 msgstr "סגירה"
-
-msgid "Draft Changes Restored"
-msgstr "שוחזרו שינויים בטיוטה"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "שוחזרו שינויים שטרם נשמרו במסמך."
 
 msgid "_Discard"
 msgstr "השל_כה"
@@ -212,8 +203,8 @@ msgstr "שמירת מסמכים שיש להם קובץ שתי שניות לאח�
 msgid "_Restore Session"
 msgstr "_שחזור הפעלה"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "חזרה להפעלה הקודמת שלך ברגע הפעלת עורך הטקסט"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_ניקוי היסטוריה"
@@ -253,9 +244,6 @@ msgstr "תווים, ללא רווחים"
 
 msgid "All Characters"
 msgstr "כל התווים"
-
-msgid "Remove"
-msgstr "הסרה"
 
 msgid "Replace"
 msgstr "החלפה"
@@ -572,6 +560,10 @@ msgstr "לפני כשנה"
 msgid "An hour ago"
 msgstr "לפני שעה"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "לנקות את היסטוריית הקבצים?"
 
@@ -582,6 +574,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "לא ניתן להריץ את „%s”"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -619,8 +618,15 @@ msgstr "ההדגשה כבויה עבור השורות הארוכות מאוד ש
 msgid "Highlighting is off for this large document"
 msgstr "ההדגשה כבויה עבור מסמך גדול זה"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "רק עכשיו"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -635,6 +641,9 @@ msgstr "מסמך חדש"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "העמוד הבא"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "קיימים שינויים שטרם נשמרו. שינויים שלא ישמרו יאבדו לצמיתות."
@@ -669,6 +678,12 @@ msgstr "תצוגה מקדימה"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "הגדרות ההדפסה לא נשמרו"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "איפוס התקריב"
@@ -733,9 +748,6 @@ msgstr "לא ניתן לשמור את השינויים שטרם נשמרו ב־�
 msgid "There are unsaved documents"
 msgstr "ישנם מסמכים שלא נשמרו"
 
-msgid "This action cannot be undone"
-msgstr "פעולת זו לא ניתנת לביטול"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "היום"
@@ -779,6 +791,9 @@ msgstr "_ביטול"
 
 msgid "_Clear All"
 msgstr "_ניקוי הכל"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "השלכה של ה_כול"

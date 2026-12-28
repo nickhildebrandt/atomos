@@ -166,12 +166,16 @@ remembers the folder and the format for the next time, and says
 
 Document Scanner keeps your document while you work. Half a second after
 each change, it writes the pages and what you did to them to a draft in
-`~/.local/state/atomos-document-scanner/draft`, a folder only you can read.
+`~/.local/state/atomos/document-scanner/drafts`, a folder only you can
+read.
 If Document Scanner or the computer stops before you have saved, the next
 time Document Scanner opens it shows the document as it was, without
 asking.
 The draft holds each page as the scanner sent it, so it takes no more
 space than the scans themselves.
+If you have no place to keep a draft in -- no home folder, say --
+Document Scanner still starts, and a bar at the top says that the scanned
+pages are not kept until they are saved, and why.
 
 The draft is removed once you save the document, discard its changes or
 start a new one. **New Document** (Ctrl+N) and closing the window ask
