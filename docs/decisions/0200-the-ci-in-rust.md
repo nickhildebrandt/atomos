@@ -1311,6 +1311,19 @@ protects; one reader is right. It joins the table with its row, and
 `atomos-ci`'s links name it.
 
 ## Amendment of 2026-12-28: the compositor's observation in its interface's leaf (M22.709, block sessionroad)
+## Amendment of 2026-12-28: a test that starts a process runs in a process of its own (M0.558, block raceclasses1)
+
+"Why not"'s nextest says a process per test is no model for a desktop test
+binary of one compositor nor for a `harness = false` target, and that
+stands. For a test that starts a process the runner now gives it one:
+[decision 0144](0144-test-programs-side-by-side.md), amended the same day,
+runs each test `ci/forking-tests.tsv` lists alone, `<test> --exact
+--test-threads 1`, the class of descriptors inherited across another
+test's fork ended where it arises (CONTRIBUTING §5d rule 59). The runner
+is still cargo's, its programs still recorded as cargo starts them: a
+listed test's run is one more run of its program, as the verdict's run of
+a failed test again is, never a second runner.
+
 
 `atomos-compositor-interface` holds the compositor's observation's events
 beside its frame records (the session road, D-20261227-1526-4): one

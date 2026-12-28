@@ -71,6 +71,7 @@ use crate::history;
 use crate::model::{Stage, Tier};
 use crate::process::Program;
 use crate::programs::bound::{MachineBound, Network};
+use crate::programs::forking::{self, Forking};
 use crate::programs::pool::{self, Admission};
 use crate::programs::recorded::{self, Recorded};
 use crate::programs::schedule::{self, StepLine};
@@ -230,7 +231,8 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// The list of the tests that need the machine could not be read.
+    /// The list of the tests that need the machine, or of those that start
+    /// a process, could not be read.
     #[error(transparent)]
     Bound(#[from] crate::programs::bound::Error),
     /// The run's jobserver could not be drawn on.
@@ -999,6 +1001,7 @@ fn run_steps(
         bound: MachineBound::read(&root.join(crate::flakes::bound::LIST))?,
         order: schedule::Order::Slowest,
         ends_at_red: false,
+        forking: Forking::read(&root.join(forking::LIST))?,
     };
     let ended = schedule::run(
         &setting,

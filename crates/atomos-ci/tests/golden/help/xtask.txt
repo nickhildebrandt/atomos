@@ -3937,7 +3937,9 @@ Run every program of the steps on standard input, side by side
 Every program of the steps standard input names -- a line each: its number, its
 deadline, its recording and its network -- run side by side, the slowest first,
 each admitted from the jobserver --jobserver says and run in its network, its
-time kept in --timings and its step's files written in --results.
+time kept in --timings and its step's files written in --results. Each test
+--forking lists, one that starts a process, runs alone, in a process of its
+own.
 
       --jobs=COUNT            run COUNT programs at once at the most
       --floor=SECONDS         the least deadline given, in whole seconds
@@ -3966,6 +3968,8 @@ time kept in --timings and its step's files written in --results.
                               environment names (environment), or from none
                               (none), where it is started outside a run, by a
                               test; JOBSERVER is 'environment' or 'none'
+      --forking=FILE          run each test the list in FILE names alone, in a
+                              process of its own
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit

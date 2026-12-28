@@ -67,6 +67,7 @@
 //!   script's stages, cargo and the CI's machines ask of the driver.
 
 mod claims;
+mod documented;
 mod error;
 mod readiness;
 mod suites;
