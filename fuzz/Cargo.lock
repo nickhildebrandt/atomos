@@ -1305,6 +1305,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-http",
+ "atomos-monotonic",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2435,6 +2436,7 @@ name = "atomos-rollout"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-update-interface",
  "hex",
  "thiserror",
