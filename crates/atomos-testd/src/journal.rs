@@ -1751,32 +1751,23 @@ pub(crate) mod tests {
             answered(
                 asking(&journalctl),
                 &Logged::of(fields).expect("a claim's fields"),
-                true,
+                (true, super::Since::Boot),
             )
         };
+        let holds =
+            |entries: &str, fields: &[&str]| matches!(answer(entries, fields), Answer::Ok(_));
         let unit = "atomos-keyring.service";
         for entries in [by_text, by_field.as_str()] {
-            assert_eq!(
-                answer(entries, &[unit, "info", id]),
-                Answer::Ok,
-                "{entries}"
-            );
-            assert_eq!(
-                answer(entries, &[unit, "-", id, "the long run's short periods"]),
-                Answer::Ok,
+            assert!(holds(entries, &[unit, "info", id]), "{entries}");
+            assert!(
+                holds(entries, &[unit, "-", id, "the long run's short periods"]),
                 "{entries}"
             );
         }
         // The name is the identity, not the text.
-        assert_ne!(
-            answer(by_text, &[unit, "-", id, "[keyring-periods]"]),
-            Answer::Ok
-        );
+        assert!(!holds(by_text, &[unit, "-", id, "[keyring-periods]"]));
         // Another message of the catalogue is not this one.
-        assert_ne!(
-            answer(by_text, &[unit, "-", KEYRING_STOPPED.id().as_str()]),
-            Answer::Ok
-        );
+        assert!(!holds(by_text, &[unit, "-", KEYRING_STOPPED.id().as_str()]));
         // A foreign program's bracketed text is its own words.
         let Answer::Failed(why) = answer(foreign, &[unit, "-", id]) else {
             panic!("a foreign program's text taken for the keyring's message");

@@ -162,8 +162,6 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 /// power-off again, which the claim says
 /// ([`held_without_the_mend_of_measurement_0358`]).
 fn runs_on_without_its_secrets(at: &Path, configuration: &Path) {
-    // The keyring's entry of its stopping, as its stream names it.
-    let stopped = format!("[{}] ", KEYRING_STOPPED.name);
     let wrong = at.join("wrong");
     let (machine, said) = ran_on_without_its_secrets(at, configuration, &wrong, &[]);
     // Without a time server: the check of the minimum gave its verdict --
@@ -425,6 +423,8 @@ fn ran_on_without_its_secrets(
     wrong: &Path,
     also: &[Laid],
 ) -> (Machine, String) {
+    // The keyring's entry of its stopping, as its stream names it.
+    let stopped = format!("[{}] ", KEYRING_STOPPED.name);
     let laid: Vec<Laid> = CLOCK_KEEPERS
         .iter()
         .map(|unit| {

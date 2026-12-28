@@ -482,7 +482,7 @@ mod walled {
             &ruleset,
             &[
                 (
-                    filtering::HANDSHAKE_LIMITS,
+                    atomos_connection_table::HANDSHAKES,
                     Included::Declarations(&handshakes),
                 ),
                 (atomos_feeds::floor::SETS, Included::Elements(Vec::new())),
