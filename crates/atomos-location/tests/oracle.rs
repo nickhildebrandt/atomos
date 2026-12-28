@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 use atomos_location::coarsening::Offset;
 use atomos_location::program::{Running, hour_of, serve};
 use atomos_location::service::Service;
-use atomos_location::settings::{Caller, Method, Settings};
+use atomos_location::settings::{Caller, Method};
 use atomos_peer::{Roots, UserUnit, group_of};
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::run::Run;
@@ -95,29 +95,20 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
     let directory = tempfile::tempdir().expect("a directory");
     let socket = directory.path().join("socket");
     let listener = UnixListener::bind(&socket).expect("the socket");
-    let settings = Settings {
-        lookup: None,
-        callers: vec![Caller {
-            unit: "varlinkctl.service".to_owned(),
-            methods: vec![Method::Watch, Method::Uses],
-        }],
-    };
     let running = Running {
         offset: directory.path().join("offset"),
         look: None,
         // Long enough for systemd's client to connect between its calls.
         idle: Duration::from_secs(5),
-        callers: settings.callers.clone(),
+        callers: vec![Caller {
+            unit: "varlinkctl.service".to_owned(),
+            methods: vec![Method::Watch, Method::Uses],
+        }],
         peers: callers_of(directory.path()),
     };
     let offset = Offset::drawn(hour_of(SystemTime::now()), [1; 16]);
     let serving = std::thread::spawn(move || {
-        serve(
-            &listener,
-            Service::new(settings, offset),
-            &running,
-            &mut Vec::new(),
-        )
+        serve(&listener, Service::new(offset), &running, &mut Vec::new())
     });
     let address = format!("unix:{}", socket.display());
     let (answered, info) = varlinkctl(&["info", &address]);
