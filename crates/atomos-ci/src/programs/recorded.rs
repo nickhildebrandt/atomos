@@ -56,6 +56,11 @@ pub struct Recorded {
     /// ([`super::targets`]), which a step's recording waits for.
     #[serde(default, deserialize_with = "target_of")]
     pub target: Option<Target>,
+    /// The features of its crate cargo built it with, as the same artifact
+    /// message said them: none until it has, or where it built it with
+    /// none.
+    #[serde(default)]
+    pub features: Vec<String>,
 }
 
 /// The target a recording's `target` field writes, `<lib|bin|test>/<name>`:
@@ -138,6 +143,7 @@ impl Recorded {
             environment,
             built,
             target: None,
+            features: Vec::new(),
         }
     }
 
@@ -167,10 +173,17 @@ impl Recorded {
             .target
             .as_ref()
             .map(|target| ("target", Value::String(target.to_string())));
+        let features = (!self.features.is_empty()).then(|| {
+            (
+                "features",
+                Value::Array(self.features.iter().map(text).collect()),
+            )
+        });
         let mut line = Value::Object(
             fields
                 .into_iter()
                 .chain(target)
+                .chain(features)
                 .map(|(name, value)| (name.to_owned(), value))
                 .collect(),
         )
