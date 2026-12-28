@@ -490,7 +490,7 @@ fn ran_on_without_its_secrets(
 /// systemd built the boot's transaction over the image's own units -- the
 /// keyring after the system bus and before `network-pre.target` among them
 /// -- without deleting a job to break one, which it says on the console
-/// (`systemd.journald.forward_to_console=1`) as "Found ordering cycle". That
+/// (`ForwardToConsole=yes`, a test image's drop-in) as "Found ordering cycle". That
 /// the directive is in force on the machine is the claim
 /// `vault:ordered_after_the_bus`, read back from its systemd; that it is
 /// written is the keyring module's goldens'. The order the units then started
