@@ -80,6 +80,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=forking
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/bin/ssh-agent -P "" -a /run/atomos-ssh-host-key-agent/socket
@@ -151,6 +152,7 @@ After=atomos-ssh-host-key-agent.service
 # run as the package wrote it, placed as every unit of atomos's is.
 [Service]
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 == /etc/systemd/system/ssh.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
 == /etc/systemd/system/ssh.socket.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
 == /etc/systemd/system/sshd-keygen.service.d/10-atomos.conf  file, 0644, 0:0
@@ -199,6 +201,7 @@ UnsetEnvironment=JOURNAL_STREAM
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
