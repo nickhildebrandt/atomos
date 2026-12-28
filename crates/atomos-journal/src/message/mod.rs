@@ -78,6 +78,7 @@ pub mod preferences;
 pub mod printd;
 pub mod realtime;
 pub mod reflect;
+pub mod resolver_tls;
 pub mod search;
 pub mod search_feed;
 pub mod secret_service;
@@ -376,6 +377,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-reflect",
         messages: reflect::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-resolver-tls",
+        messages: resolver_tls::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

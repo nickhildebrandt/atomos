@@ -90,12 +90,14 @@ use journal::{
     JournalEntry, Removal, a_run_without_its_verdict_keeps_nothing, entries_read_by_root,
     kept_on_the_stream, said_its_verdict,
 };
-use said::{Fed, each_held, fed, the_feed_asked, the_feed_s_instances, the_time_service_s};
+use said::{Fed, each_held, fed, the_feed_asked, the_feed_s_instances};
 use trial::{
     A_DESKTOP, MARKED_GOOD, NOT_COMPLETE, THE_CHECK_S_VERDICT, assessed, built_on_trial,
     kept_and_raised, marked_good_without_waiting_for_the_clock, started_offline,
     waits_of_the_check,
 };
+
+pub(crate) use said::the_time_service_s;
 
 /// The words of the steerer's entry of each step it makes, as a console
 /// shows them -- the step follows, in nanoseconds: what a machine with no
@@ -1374,7 +1376,7 @@ fn a_saved_time_s_world_is_dated_so_that_it_lies_after_the_image_s_date_and_neve
 
 /// The image's date of the build in `at`, as its record says it: the date
 /// of the archive's state it was built from (Q-277).
-fn the_image_s_date(at: &Path) -> SystemTime {
+pub(crate) fn the_image_s_date(at: &Path) -> SystemTime {
     let epoch = record_of(at)["archive"]["epoch"]
         .as_u64()
         .unwrap_or_else(|| panic!("the build in {} names no archive's date", at.display()));
