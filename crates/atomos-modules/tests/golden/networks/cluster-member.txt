@@ -62,6 +62,7 @@ options bonding max_bonds=0
 # run as the package wrote it, placed as every unit of atomos's is.
 [Service]
 Slice=base-network.slice
+OOMScoreAdjust=-999
 == /etc/systemd/system/NetworkManager.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: NetworkManager.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -81,6 +82,7 @@ Before=boot-complete.target
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 Slice=base-network.slice
+OOMScoreAdjust=-999
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
