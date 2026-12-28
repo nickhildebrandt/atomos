@@ -10,3 +10,4 @@ error[value-refused]: kiosk.allow: a query or a fragment, which no entry can say
    = found:    https://example.com/, with a query (not shown)
    = help: an entry says which addresses, by their host and the start of their path, and nothing else
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html

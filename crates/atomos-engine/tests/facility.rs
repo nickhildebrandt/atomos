@@ -635,15 +635,14 @@ static BUILDING: atomos_catalogue::Entry = atomos_catalogue::Entry {
     subject: None,
     title: "A facility test's build ran",
     impact: None,
-    check: None,
-    message_id: Some(atomos_catalogue::journal::MessageId::new(
-        0xd3b7_2c08_5e1f_4a69_9b40_e6c5_17a8_f2d3,
-    )),
-    logged: Some(&atomos_catalogue::journal::Logged {
+    explanation: atomos_catalogue::Explanation::Logged(&atomos_catalogue::journal::Logged {
         explanation: "The build a test of the recipe facility hands it says it ran.",
         remedy: "Nothing.",
         finding: None,
     }),
+    message_id: Some(atomos_catalogue::journal::MessageId::new(
+        0xd3b7_2c08_5e1f_4a69_9b40_e6c5_17a8_f2d3,
+    )),
 };
 
 /// What a recipe was heard doing, in order: the `recipe` span begun and

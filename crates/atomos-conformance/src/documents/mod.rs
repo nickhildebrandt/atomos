@@ -370,7 +370,7 @@ mod tests {
                 "docs/database/access.md",
                 "docs/warnings/README.md",
                 "crates/atomos-modules/src/ssh.rs",
-                "crates/atomos-config/src/warnings.rs",
+                "crates/atomos-config/src/warnings/security.rs",
             ];
             for path in paths {
                 tree.insert(path, text.as_bytes());
