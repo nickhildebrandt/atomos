@@ -29,7 +29,8 @@
 //! for the access point, as `air`: a simulated radio of its own, bridged to
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
 //! from there as `audit-tls` ([`tls`]), its SSH server as `audit-ssh`
-//! ([`ssh`]), and holds a certificate to its
+//! ([`ssh`]), reads a page it asks by curl again through atomos's one
+//! client as `ask-page` ([`probe::pages`]), and holds a certificate to its
 //! horizon as `horizon` -- from there, and on a machine that asks another
 //! ([`horizon`]); and a handshake from a forged
 //! source, and a flood of them, it sends and watches for there as
@@ -349,6 +350,12 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("audit-tls") => tls::audit(rest),
         // What the machine's SSH server offers a client there.
         Some("audit-ssh") => ssh::audit(rest),
+        // A page read by atomos's one client beside curl, as the prober
+        // asks it from a network (decision 0405's differential).
+        Some("ask-page") => exited(
+            "ask-page",
+            probe::pages::ask(rest, &mut std::io::stdout().lock()),
+        ),
         // Whether a certificate lasts its horizon (`tls` with `valid_for`),
         // asked from a network and on a machine that asks another.
         Some("horizon") => horizon::verb(rest),

@@ -38,8 +38,8 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use atomos_https::policy::Steps;
-use atomos_https::{Bound, Failure, Step, Unread};
+use atomos_http_agent::policy::Steps;
+use atomos_http_agent::{Bound, Failure, Step, Unread};
 
 use crate::Unusable;
 use crate::job::{self, Job};
@@ -90,7 +90,7 @@ pub enum Error {
     /// No answer: the printer could not be connected to, the connection
     /// failed, or the client refused the printer's key.
     #[error("the printer could not be reached")]
-    Unreachable(#[source] atomos_https::Failure),
+    Unreachable(#[source] atomos_http_agent::Failure),
     /// The document could not be read from the caller.
     #[error("the document could not be read")]
     Document(#[source] std::io::Error),
@@ -453,7 +453,7 @@ fn received(unread: Unread) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use atomos_https::{Failure, Step, Unread};
+    use atomos_http_agent::{Failure, Step, Unread};
 
     use super::{Error, address, numbered, received};
 

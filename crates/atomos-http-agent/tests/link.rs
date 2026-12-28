@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use atomos_device_simulator::usb::{Bus, Interface, PACKET, UsbFaults};
 use atomos_escl_simulator::{Device, Faults, Scanner};
-use atomos_https::policy::{self, Steps};
-use atomos_https::{
+use atomos_http_agent::policy::{self, Steps};
+use atomos_http_agent::{
     Bound, Client, DRAINED_WITHIN, Failure, Incoming, Link, Links, MADE_READY_WITHIN, Reading,
     Step, Unread,
 };

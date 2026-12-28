@@ -49,8 +49,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use atomos_https::policy::Steps;
-use atomos_https::{Answer, Bound, Failure, Request, Step, Unread};
+use atomos_http_agent::policy::Steps;
+use atomos_http_agent::{Answer, Bound, Failure, Request, Step, Unread};
 
 use crate::Malformed;
 use crate::capabilities::{self, Capabilities, Input};
@@ -103,7 +103,7 @@ pub trait Patience {
 /// clone shares.
 #[derive(Debug, Clone)]
 pub struct Scanner {
-    client: atomos_https::Client,
+    client: atomos_http_agent::Client,
     base: String,
     quirks: Quirks,
     host: Option<String>,
@@ -197,9 +197,9 @@ impl Scanner {
     /// `rs` from its DNS-SD record (`eSCL` by default) -- asked through
     /// `client`.
     #[must_use]
-    pub fn new(client: atomos_https::Client, base: &str) -> Self {
+    pub fn new(client: impl Into<atomos_http_agent::Client>, base: &str) -> Self {
         Self {
-            client,
+            client: client.into(),
             base: base.trim_end_matches('/').to_owned(),
             quirks: Quirks::default(),
             host: None,
@@ -455,7 +455,7 @@ fn named_host(base: &str, quirks: Quirks) -> Option<String> {
     if !quirks.port_in_host {
         return None;
     }
-    atomos_https::Address::read(base).map(|address| address.authority())
+    atomos_http_agent::Address::read(base).map(|address| address.authority())
 }
 
 /// `request`, naming `host` as its `Host` where one is given -- in place of
@@ -531,7 +531,7 @@ fn received(unread: Unread) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use atomos_https::{Failure, Step, Unread};
+    use atomos_http_agent::{Failure, Step, Unread};
 
     use super::{Error, Job, named_host, received};
     use crate::quirks::Quirks;
@@ -624,12 +624,9 @@ mod tests {
                 port,
                 Some("[2001:db8::7]:8443"),
             ),
-            // User information is no part of the host.
-            (
-                "http://user@scanner.local:8080/eSCL",
-                port,
-                Some("scanner.local:8080"),
-            ),
+            // User information is an error in an http address (RFC 9110
+            // section 4.2.4): no address the client reads.
+            ("http://user@scanner.local:8080/eSCL", port, None),
             // Where both say so, localhost wins, as sane-airscan's choice.
             ("https://192.0.2.7/eSCL", both, Some("localhost")),
             // No address the client reads, which it refuses as it is.

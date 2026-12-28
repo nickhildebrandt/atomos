@@ -29,6 +29,9 @@ atomos-cryptography = { workspace = true }
 # resolver is asked and its answer.
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # The feeds fetched over HTTPS: OpenSSL with the machine's own trust store
 # (Q-237).
 atomos-https = { workspace = true }

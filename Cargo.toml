@@ -38,6 +38,8 @@ members = [
     "crates/atomos-provider-simulator",
     "crates/atomos-https",
     "crates/atomos-http",
+    "crates/atomos-http-agent",
+    "crates/atomos-uri",
     "crates/atomos-qemu",
     "crates/atomos-journal",
     "crates/atomos-mounts",
@@ -473,12 +475,6 @@ vte4 = { version = "0.10.0", features = ["v0_80"] }
 # Unicode's decompositions and marks, which the one folding of every
 # search and list of the desktop is made of (decisions 0108 and 0205).
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
-ureq = { version = "3.4.2", default-features = false }
-# ureq's own reader of an HTTP response's head, which the one client's
-# transport over a link that never closes -- IPP over USB -- follows a
-# response by to its end (decision 0305, roadmap M22.95): the same reader
-# as ureq's, at the version ureq takes.
-ureq-proto = { version = "0.6.4", default-features = false, features = ["client"] }
 # The PDF engine's and the drawing kit's rasteriser (decision 0254): exact
 # area anti-aliasing on sparse strips in safe Rust over fearless_simd,
 # hayro's at the adopted pin. Its eight-bit and float pipelines alone:
@@ -598,8 +594,10 @@ atomos-access = { path = "crates/atomos-access", version = "0.1.0" }
 atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }
 atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
 atomos-http = { path = "crates/atomos-http", version = "0.1.0" }
+atomos-http-agent = { path = "crates/atomos-http-agent", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-ipp = { path = "crates/atomos-ipp", version = "0.1.0" }
+atomos-uri = { path = "crates/atomos-uri", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
 atomos-image-names = { path = "crates/atomos-image-names", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }

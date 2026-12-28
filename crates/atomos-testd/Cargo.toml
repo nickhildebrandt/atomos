@@ -50,6 +50,10 @@ atomos-dbus = { workspace = true }
 # entry's Exec read as atomos's launcher reads it, by the one reader of
 # the format (decision 0342): what a page opens in.
 atomos-desktop-entry = { workspace = true }
+# The one reader of a whole request for the servers of tests, by
+# atomos-http's server machine: the world's page and the provider's
+# answers, a request socat hands each (`atomos_device_simulator::Connection`).
+atomos-device-simulator = { workspace = true }
 # DHCP's messages, read and written by the one codec the machine's client
 # speaks (decision 0137): the server a breaker and the prober run, and the
 # flood's discoveries and the offers they are answered with.
@@ -77,6 +81,14 @@ atomos-hardware = { workspace = true }
 # answer of a server the TLS checker asks, which may send anything, and the
 # requests the world's page and provider answer.
 atomos-http = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
+# The one HTTPS client (Q-237): a page the prober asks by curl read again
+# by it, the two held to read it alike (`ask-page`, decision 0405). Its
+# tests ask with it too: the provider's, under atomos-dyndns' policy, as
+# the program that keeps a domain asks.
+atomos-https = { workspace = true }
 # The breaking run's parameter, written once for the test fitting that
 # puts it on the line and the daemon that reads it there: a leaf.
 atomos-image-names = { workspace = true }
@@ -184,9 +196,6 @@ atomos-dyndns = { workspace = true }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { workspace = true }
-# The one HTTPS client (Q-237): the provider's tests ask with it under
-# atomos-dyndns' policy, as the program that keeps a domain asks.
-atomos-https = { workspace = true }
 # The configuration the unbound module writes, which the validator the world
 # is asked through runs on (src/dns.rs).
 atomos-modules = { workspace = true }

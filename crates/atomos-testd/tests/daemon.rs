@@ -5,7 +5,9 @@
 //! nothing -- with no prober's world handed to it, no breaking run asked
 //! for and no line to whoever runs the machine, it ends there. And its
 //! verb that marks the clock unsynchronised refuses an argument before it
-//! asks the kernel anything: no test marks the clock it runs on.
+//! asks the kernel anything: no test marks the clock it runs on. Run as the
+//! prober runs it to read a page beside curl, `ask-page`, it says why a
+//! request it was handed is none.
 
 use atomos_testkit::run::Run;
 
@@ -76,5 +78,19 @@ fn the_mark_of_the_clock_takes_no_argument_and_asks_the_kernel_nothing_with_one(
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
         "mark-unsynchronised: usage: mark-unsynchronised\n"
+    );
+}
+
+#[test]
+fn a_page_it_is_handed_no_request_for_is_said_and_the_run_fails() {
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
+        .args(["ask-page", "10.0.0.1"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!out.status.success(), "{out:?}");
+    assert!(out.stdout.is_empty(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "ask-page: [\"10.0.0.1\"] are no address, port, page, method and seconds\n"
     );
 }

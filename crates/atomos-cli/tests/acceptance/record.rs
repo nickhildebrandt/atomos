@@ -167,9 +167,10 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
     assert!(!crates.is_empty(), "the crates of atomos's programs");
     let published =
         Published::feeds(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-scan/data/feeds"));
-    let client = atomos_https::Client::trusting_only(atomos_https::policy::SCAN, published.pem())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-        .reaching(&published.url("/"));
+    let client =
+        atomos_https::Client::trusting_only(atomos_http_agent::policy::SCAN, published.pem())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .reaching(&published.url("/"));
     let cache = at.join("scan-cache");
     let keeper = Keeper::open(
         &cache.join("scan"),

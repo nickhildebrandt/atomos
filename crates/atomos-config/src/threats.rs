@@ -22,7 +22,7 @@
 //!   that keeps its domain), the name its resolvers prove over TLS, each
 //!   feed's own host, the service the project's desktops look their
 //!   position up with, every host a program of atomos's own code asks over
-//!   HTTPS -- the register of its policies, `atomos_https::policy::ALL`:
+//!   HTTPS -- the register of its policies, `atomos_http_agent::policy::ALL`:
 //!   the scanner's sources, MET's forecasts, the central bank's rates;
 //!   every base the build's own code fetches below,
 //!   `atomos_oci::bases::ALL`: Debian's archive and its history, the Rust
@@ -106,7 +106,7 @@ pub struct Fetched {
 /// downloads a recipe pins, a client's certificate checks -- each with
 /// what it is: never refused, whatever a feed lists. A host a program's
 /// own code asks is its policy's, in the register
-/// `atomos_https::policy::ALL`, and a base the build's own code fetches
+/// `atomos_http_agent::policy::ALL`, and a base the build's own code fetches
 /// below is `atomos_oci::bases::ALL`'s: both are never refused by that.
 pub const REACHED: &[(&str, &str)] = &[
     (
@@ -569,13 +569,13 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
     }
     // Every base the build's own code fetches below.
     wanted.extend(atomos_oci::bases::ALL.iter().filter_map(|(base, what)| {
-        atomos_https::Address::read(base)
+        atomos_http_agent::Address::read(base)
             .map(|address| (address.host().to_owned(), (*what).to_owned()))
     }));
     // Every host a program's own code asks over HTTPS, as the register of
     // its policies names it.
-    for policy in atomos_https::policy::ALL {
-        if let atomos_https::policy::Reach::Named(hosts) = policy.reach() {
+    for policy in atomos_http_agent::policy::ALL {
+        if let atomos_http_agent::policy::Reach::Named(hosts) = policy.reach() {
             wanted.extend(hosts.iter().map(|host| {
                 (
                     (*host).to_owned(),

@@ -1,13 +1,16 @@
 # 0395 -- HTTP/1.1's messages and state machines, adopted from ureq-proto into `atomos-http`
 
-**Date:** 2026-12-26 · **Status:** accepted 2026-12-26, the record of the
+**Date:** 2026-12-26 · **Status:** amended; accepted 2026-12-26, the record of the
 owner's decision D-20261226-1648 (Nick, in writing: "ureq-proto is adopted
 for HTTP/1.1 and made ours, as h2 is for HTTP/2. Everything adopted, HTTP
 above all, is of one piece: one style, one spelling, one way of building,
 modern, working together cleanly. Old legacy is supported no longer, in
 general. Security, performance and stability are optimised to the
 extreme."), its details decided by the block httpmessages within §4, §5a
-and §5d · **Amends:** [0336](0336-one-reader-of-http-heads.md) (the crate
+and §5d · **Amended by:**
+[0405](0405-the-one-https-client-drives-atomos-http-s-client-machine.md)
+(2026-12-27): the HTTPS client drives the client machine, `ureq` gone ·
+**Amends:** [0336](0336-one-reader-of-http-heads.md) (the crate
 holds messages now, not heads alone) · follows
 [decision 0149](0149-the-event-loop-adopted-from-calloop.md) (adoption the
 one way to take in another's code) and the owner's D-20261225-0902 (one

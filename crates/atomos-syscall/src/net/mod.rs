@@ -6,7 +6,8 @@
 //! Sockets: made, bound, connected, listened and accepted on, sent and
 //! received on -- with descriptors beside the bytes, over a Unix socket
 //! (`message`), and the moment the kernel received a datagram --; their
-//! addresses, options and protocols.
+//! addresses, options and protocols; and a host's addresses, as the C
+//! library's resolver gives them (`netdb`).
 //!
 //! Every socket made here is closed when the process executes a program
 //! (`SOCK_CLOEXEC`), as the standard library's are: rustix's `socket` left
@@ -18,6 +19,7 @@ pub mod alg;
 pub mod datagrams;
 pub mod filter;
 pub(crate) mod message;
+pub mod netdb;
 pub mod netdevice;
 pub mod netlink;
 pub mod sockopt;

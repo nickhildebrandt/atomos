@@ -535,6 +535,27 @@ impl Downloading {
         self.decoder.trailers()
     }
 
+    /// The fewest bytes still certain to belong to the answer
+    /// ([`Decoder::certain`]).
+    #[must_use]
+    pub fn certain(&self) -> u64 {
+        self.decoder.certain()
+    }
+
+    /// Whether only the trailer section is left of the content
+    /// ([`Decoder::trailing`]).
+    #[must_use]
+    pub fn trailing(&self) -> bool {
+        self.decoder.trailing()
+    }
+
+    /// Whether the content ends with its connection's close alone
+    /// ([`Decoder::close_delimited`]): known at the head, before any of it.
+    #[must_use]
+    pub fn close_delimited(&self) -> bool {
+        self.decoder.close_delimited()
+    }
+
     /// The connection closed: the end of a content read to the close, and
     /// of no other.
     ///

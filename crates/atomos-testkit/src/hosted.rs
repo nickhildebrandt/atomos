@@ -568,6 +568,23 @@ mod tests {
         answer
     }
 
+    /// What `hosted` answers a `GET` of `path`, as text.
+    fn got(hosted: &Hosted, path: &str) -> String {
+        asked_of(
+            hosted,
+            &format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+        )
+    }
+
+    /// What `hosted` answers a `GET` of `path` with the field `range`, as
+    /// text.
+    fn ranged(hosted: &Hosted, path: &str, range: &str) -> String {
+        asked_of(
+            hosted,
+            &format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n{range}\r\n\r\n"),
+        )
+    }
+
     #[test]
     fn a_file_is_served_whole_or_by_its_ranges_and_each_fault_spoils_its_answers() {
         let hosted = Hosted::start();
@@ -577,21 +594,21 @@ mod tests {
             whole.starts_with("HTTP/1.1 200 OK\r\n") && whole.ends_with("0123456789"),
             "{whole}"
         );
-        let part = asked_of(&hosted, "GET /a HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        let part = ranged(&hosted, "/a", "Range: bytes=2-4");
         assert!(
             part.contains("Content-Range: bytes 2-4/10\r\n") && part.ends_with("\r\n\r\n234"),
             "{part}"
         );
-        let rest = asked_of(&hosted, "GET /a HTTP/1.1\r\nrange: bytes=7-\r\n\r\n");
+        let rest = ranged(&hosted, "/a", "range: bytes=7-");
         assert!(rest.ends_with("789"), "{rest}");
         hosted.give_ranges(false);
-        let ignored = asked_of(&hosted, "GET /a HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        let ignored = ranged(&hosted, "/a", "Range: bytes=2-4");
         assert!(
             ignored.starts_with("HTTP/1.1 200") && ignored.ends_with("0123456789"),
             "{ignored}"
         );
         hosted.give_ranges(true);
-        let missing = asked_of(&hosted, "GET /b HTTP/1.1\r\n\r\n");
+        let missing = got(&hosted, "/b");
         assert!(missing.starts_with("HTTP/1.1 404 Not Found"), "{missing}");
 
         // Changed once, then served as it is.
@@ -604,8 +621,14 @@ mod tests {
                 ..Fault::default()
             },
         );
-        assert!(answered(&hosted, "GET /c HTTP/1.1\r\n\r\n").ends_with(&[b'a', b'b' ^ 0xff, b'c']));
-        assert!(asked_of(&hosted, "GET /c HTTP/1.1\r\n\r\n").ends_with("abc"));
+        assert!(
+            answered(&hosted, "GET /c HTTP/1.1\r\nHost: localhost\r\n\r\n").ends_with(&[
+                b'a',
+                b'b' ^ 0xff,
+                b'c'
+            ])
+        );
+        assert!(got(&hosted, "/c").ends_with("abc"));
         // Refused twice, then served.
         hosted.host(
             "/d",
@@ -617,9 +640,9 @@ mod tests {
             },
         );
         for _ in 0..2 {
-            assert!(asked_of(&hosted, "GET /d HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 503"));
+            assert!(got(&hosted, "/d").starts_with("HTTP/1.1 503"));
         }
-        assert!(asked_of(&hosted, "GET /d HTTP/1.1\r\n\r\n").ends_with("\r\n\r\nd"));
+        assert!(got(&hosted, "/d").ends_with("\r\n\r\nd"));
         // Cut short, every time.
         hosted.host(
             "/e",
@@ -629,7 +652,7 @@ mod tests {
                 ..Fault::default()
             },
         );
-        let cut = asked_of(&hosted, "GET /e HTTP/1.1\r\n\r\n");
+        let cut = got(&hosted, "/e");
         assert!(
             cut.contains("Content-Length: 10\r\n") && cut.ends_with("\r\n\r\n0123"),
             "{cut}"
@@ -643,7 +666,7 @@ mod tests {
                 ..Fault::default()
             },
         );
-        assert!(asked_of(&hosted, "GET /f HTTP/1.1\r\n\r\n").ends_with(&"f".repeat(400)));
+        assert!(got(&hosted, "/f").ends_with(&"f".repeat(400)));
         let heard = hosted.heard();
         assert_eq!(
             heard[1],
@@ -669,12 +692,18 @@ mod tests {
                 ..Fault::default()
             },
         );
-        let given = asked_of(&hosted, "GET /g HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        let given = asked_of(
+            &hosted,
+            "GET /g HTTP/1.1\r\nHost: localhost\r\nRange: bytes=2-4\r\n\r\n",
+        );
         assert!(
             given.starts_with("HTTP/1.1 206") && given.ends_with("234"),
             "{given}"
         );
-        let whole = asked_of(&hosted, "GET /g HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        let whole = asked_of(
+            &hosted,
+            "GET /g HTTP/1.1\r\nHost: localhost\r\nRange: bytes=2-4\r\n\r\n",
+        );
         assert!(
             whole.starts_with("HTTP/1.1 200") && whole.ends_with("0123456789"),
             "{whole}"
@@ -688,8 +717,13 @@ mod tests {
                 ..Fault::default()
             },
         );
-        assert!(asked_of(&hosted, "GET /h HTTP/1.1\r\n\r\n").ends_with("\r\n\r\nh"));
-        assert!(asked_of(&hosted, "GET /h HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 404"));
+        assert!(
+            asked_of(&hosted, "GET /h HTTP/1.1\r\nHost: localhost\r\n\r\n").ends_with("\r\n\r\nh")
+        );
+        assert!(
+            asked_of(&hosted, "GET /h HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .starts_with("HTTP/1.1 404")
+        );
     }
 
     #[test]
@@ -703,7 +737,7 @@ mod tests {
                 ..Fault::default()
             },
         );
-        let moved = asked_of(&hosted, "GET /moved HTTP/1.1\r\n\r\n");
+        let moved = asked_of(&hosted, "GET /moved HTTP/1.1\r\nHost: localhost\r\n\r\n");
         assert!(
             moved.starts_with("HTTP/1.1 301 Moved Permanently\r\n")
                 && moved.contains("Location: http://elsewhere.test/m\r\n"),
@@ -718,13 +752,19 @@ mod tests {
                 ..Fault::default()
             },
         );
-        let lying = asked_of(&hosted, "GET /lying HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        let lying = asked_of(
+            &hosted,
+            "GET /lying HTTP/1.1\r\nHost: localhost\r\nRange: bytes=2-4\r\n\r\n",
+        );
         assert!(
             lying.contains("Content-Range: bytes 0-18446744073709551615/*\r\n")
                 && lying.ends_with("234"),
             "{lying}"
         );
-        let honest = asked_of(&hosted, "GET /lying HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        let honest = asked_of(
+            &hosted,
+            "GET /lying HTTP/1.1\r\nHost: localhost\r\nRange: bytes=2-4\r\n\r\n",
+        );
         assert!(
             honest.contains("Content-Range: bytes 2-4/10\r\n"),
             "{honest}"
@@ -739,7 +779,7 @@ mod tests {
                 ..Fault::default()
             },
         );
-        let busy = asked_of(&hosted, "GET /busy HTTP/1.1\r\n\r\n");
+        let busy = asked_of(&hosted, "GET /busy HTTP/1.1\r\nHost: localhost\r\n\r\n");
         assert!(
             busy.starts_with("HTTP/1.1 429 Too Many Requests\r\n")
                 && busy.contains("Retry-After: 1\r\n"),
@@ -758,7 +798,8 @@ mod tests {
         );
         let before = hosted.heard().len();
         std::thread::scope(|scope| {
-            let first = scope.spawn(|| asked_of(&hosted, "GET /burst HTTP/1.1\r\n\r\n"));
+            let first =
+                scope.spawn(|| asked_of(&hosted, "GET /burst HTTP/1.1\r\nHost: localhost\r\n\r\n"));
             while *hosted
                 .server
                 .origin()
@@ -775,7 +816,7 @@ mod tests {
                 before,
                 "answered before the burst was asked"
             );
-            let second = asked_of(&hosted, "GET /burst HTTP/1.1\r\n\r\n");
+            let second = asked_of(&hosted, "GET /burst HTTP/1.1\r\nHost: localhost\r\n\r\n");
             assert!(second.starts_with("HTTP/1.1 429"), "{second}");
             let first = first.join().expect("the first asker");
             assert!(first.starts_with("HTTP/1.1 429"), "{first}");
@@ -799,7 +840,7 @@ mod tests {
         )
         .expect("the host is there");
         connection
-            .write_all(b"GET /reset HTTP/1.1\r\n\r\n")
+            .write_all(b"GET /reset HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .expect("asked");
         let mut answer = Vec::new();
         let ended = connection.read_to_end(&mut answer);
@@ -829,7 +870,7 @@ mod tests {
                     ..Fault::default()
                 },
             );
-            let answer = asked_of(&hosted, "GET /refused HTTP/1.1\r\n\r\n");
+            let answer = asked_of(&hosted, "GET /refused HTTP/1.1\r\nHost: localhost\r\n\r\n");
             assert!(
                 answer.starts_with(line) && answer.ends_with("Content-Length: 0\r\n\r\n"),
                 "{answer}"
@@ -844,7 +885,7 @@ mod tests {
         let mut connection =
             TcpStream::connect(hosted.server.address()).expect("the host is there");
         connection
-            .write_all(format!("GET {path} HTTP/1.1\r\n\r\n").as_bytes())
+            .write_all(format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
             .expect("asked");
         // Its head taken by the one reader of heads, which leaves the body
         // where it is.
@@ -872,7 +913,8 @@ mod tests {
         // Closed by the host after eight bytes, its client's end still held:
         // the host's own end is closed, and it is not open beside the next.
         let mut cut = TcpStream::connect(hosted.server.address()).expect("the host is there");
-        cut.write_all(b"GET /cut HTTP/1.1\r\n\r\n").expect("asked");
+        cut.write_all(b"GET /cut HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .expect("asked");
         let mut answer = Vec::new();
         cut.read_to_end(&mut answer).expect("answered, then closed");
         assert!(answer.ends_with(&[2; 8]), "{answer:?}");
@@ -906,12 +948,12 @@ mod tests {
         );
         let mut first = TcpStream::connect(hosted.server.address()).expect("the host is there");
         first
-            .write_all(b"GET /held HTTP/1.1\r\n\r\n")
+            .write_all(b"GET /held HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .expect("asked");
         drop(first);
         let mut second = TcpStream::connect(hosted.server.address()).expect("the host is there");
         second
-            .write_all(b"GET /held HTTP/1.1\r\n\r\n")
+            .write_all(b"GET /held HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .expect("asked");
         second
             .shutdown(std::net::Shutdown::Write)

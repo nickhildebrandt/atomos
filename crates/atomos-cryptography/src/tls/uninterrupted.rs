@@ -15,11 +15,11 @@
 //! `io::copy` and `write_all` make such a read again. OpenSSL does not: its
 //! BIO over a Rust stream takes an interrupted read for a failed one and
 //! ends the handshake or the connection, and takes a timeout's `WouldBlock`
-//! for "ask again", which ends a blocking handshake half-way. Neither does
-//! `ureq`'s transport, nor a loop of bare `read`s or `recv`s that ends on
-//! any error. Measured here: with the process stopped and continued by
-//! another, 180 of 200 parallel reads on sockets with a timeout failed as
-//! interrupted; a test HTTPS server lost 57 of 180 handshakes under
+//! for "ask again", which ends a blocking handshake half-way. Nor does a
+//! loop of bare `read`s or `recv`s that ends on any error. Measured here:
+//! with the process stopped and continued by another, 180 of 200 parallel
+//! reads on sockets with a timeout failed as interrupted; a test HTTPS
+//! server lost 57 of 180 handshakes under
 //! parallel load (2026-12-14). On a machine that is a pull, a fetch or a
 //! claim failed by `Ctrl-Z` and `fg`, a debugger, or a cgroup's freezer.
 //!
@@ -31,8 +31,8 @@
 //! bound -- so that no number of signals stretches one wait past it. A
 //! `WouldBlock`, which is how the kernel says its timeout passed, is asked
 //! again while time is left (the kernel counts in its own ticks); once none
-//! is, the read or write fails as `TimedOut`, which OpenSSL, `ureq` and the
-//! standard library all take as final. A `TimedOut` from the kernel is
+//! is, the read or write fails as `TimedOut`, which OpenSSL and the
+//! standard library both take as final. A `TimedOut` from the kernel is
 //! `ETIMEDOUT`, a connection that died -- keepalive or retransmission gave
 //! up -- and is handed on, never asked again: asked again, it would read as
 //! a clean end. Everything else is handed on as it came. A datagram

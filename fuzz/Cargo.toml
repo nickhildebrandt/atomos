@@ -473,19 +473,25 @@ atomos-compositor-interface = { path = "../crates/atomos-compositor-interface" }
 # to its privacy check (`check_capture`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
-# (`read_proxy`), the heads atomos exchanges with a proxy
-# (`judge_proxy_heads`), a `Retry-After` (`reckon_retry_after`), where a
+# (`read_proxy`), and the heads atomos exchanges with a proxy
+# (`judge_proxy_heads`).
+atomos-https = { path = "../crates/atomos-https" }
+# The one client's driver: a `Retry-After` (`reckon_retry_after`), where a
 # response over IPP over USB ends (`frame_link_response`, decision 0305),
 # and an answer's body read by the one bounded read (`check_bounded_body`).
-atomos-https = { path = "../crates/atomos-https" }
+atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # A head of HTTP/1.1's, a request's and a response's, as the one reader of
 # them reads it (`read_http_head`, decision 0336), a proxy's answer as the
 # HTTPS client reads it before it judges it (`judge_proxy_heads`), and the
 # messages its state machines read (decision 0395): a request as a server
 # reads it (`read_http_request`), a response as a client reads it
 # (`read_http_response`), a chunked content (`read_http_chunks`) and its
-# trailers (`read_http_trailers`).
+# trailers (`read_http_trailers`); and a registry's challenges, read and
+# written back (`read_names`).
 atomos-http = { path = "../crates/atomos-http" }
+# A URI reference as the one reader of them reads it, written back and
+# resolved against a base (`read_uri_reference`, RFC 3986).
+atomos-uri = { path = "../crates/atomos-uri" }
 # A PO file, as the atomos Desktop's translations are read
 # (`read_po_catalogue`).
 atomos-gettext = { path = "../crates/atomos-gettext" }
@@ -896,6 +902,10 @@ path = "targets/resolve.rs"
 [[bin]]
 name = "read_names"
 path = "targets/read_names.rs"
+
+[[bin]]
+name = "read_uri_reference"
+path = "targets/read_uri_reference.rs"
 
 [[bin]]
 name = "read_registry_answer"

@@ -544,7 +544,7 @@ mod tests {
                 Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
             ),
             Fetcher::new(
-                atomos_https::Client::new(atomos_https::policy::FORECASTS),
+                atomos_https::Client::new(atomos_http_agent::policy::FORECASTS),
                 "https://localhost:1",
             ),
             Arc::new(move || {

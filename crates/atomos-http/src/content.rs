@@ -365,6 +365,43 @@ impl Decoder {
         self.reading == Reading::Ended
     }
 
+    /// The fewest bytes still certain to belong to the content and its
+    /// framing: the rest of a length; the rest of a chunk's data, its
+    /// line's end and the last chunk's line and the empty line after it;
+    /// one where no more is known -- a chunk's line, a trailer section, a
+    /// content to the close; none after its end, or once refused.
+    ///
+    /// A transport that asks its peer for no more than this -- a link that
+    /// never closes, whose transfers end only when full (IPP over USB) --
+    /// cannot ask past the message's end.
+    #[must_use]
+    pub fn certain(&self) -> u64 {
+        // A chunk's line end, then `0\r\n\r\n`.
+        const LAST_CHUNK: u64 = 7;
+        match self.reading {
+            Reading::Length(left) => left,
+            Reading::Data(left) => left.saturating_add(LAST_CHUNK),
+            Reading::Size | Reading::DataEnd | Reading::Trailers | Reading::Close => 1,
+            Reading::Ended | Reading::Refused(_) => 0,
+        }
+    }
+
+    /// Whether the last chunk has come and only the trailer section is
+    /// left: a content complete by its framing (RFC 9112 section 9.8), for
+    /// a reader that may take an end of its connection there.
+    #[must_use]
+    pub fn trailing(&self) -> bool {
+        self.reading == Reading::Trailers
+    }
+
+    /// Whether the content ends with its connection's close alone (RFC 9112
+    /// section 6.3, rule 8): a content no transport that never closes can
+    /// carry.
+    #[must_use]
+    pub fn close_delimited(&self) -> bool {
+        self.reading == Reading::Close
+    }
+
     /// The content's connection closed: the end of a content read to the
     /// close, and of no other.
     ///
@@ -442,33 +479,12 @@ fn extended(mut bytes: &[u8]) -> bool {
         bytes = value;
         skip_white(&mut bytes);
         if let Some(quoted) = bytes.strip_prefix(b"\"") {
-            match quoted_end(quoted) {
+            match crate::parameter::quoted_end(quoted) {
                 Some(rest) => bytes = rest,
                 None => return false,
             }
         } else if !token(&mut bytes) {
             return false;
-        }
-    }
-}
-
-/// What follows the quoted string whose opening quote `bytes` follow
-/// (RFC 9110 section 5.6.4): none where it does not close, or holds a
-/// byte it may not.
-fn quoted_end(bytes: &[u8]) -> Option<&[u8]> {
-    let mut at = 0;
-    loop {
-        match *bytes.get(at)? {
-            b'"' => return Some(&bytes[at + 1..]),
-            b'\\' => {
-                let escaped = *bytes.get(at + 1)?;
-                if !grammar::text(escaped) {
-                    return None;
-                }
-                at += 2;
-            }
-            byte if grammar::text(byte) => at += 1,
-            _ => return None,
         }
     }
 }

@@ -32,7 +32,7 @@ fn fixtures() -> PathBuf {
 
 /// The scan's client, trusting `published` alone and reaching its host.
 fn client(published: &Published) -> atomos_https::Client {
-    atomos_https::Client::trusting_only(atomos_https::policy::SCAN, published.pem())
+    atomos_https::Client::trusting_only(atomos_http_agent::policy::SCAN, published.pem())
         .expect("a client")
         .reaching(&published.url("/"))
 }
