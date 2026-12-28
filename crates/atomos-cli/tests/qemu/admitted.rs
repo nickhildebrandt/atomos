@@ -17,6 +17,8 @@
 //!   it was locked still waits -- the person's answer to it is not built --
 //!   and one plugged in now is admitted and read; the stick at power-on
 //!   waits as one that came while locked;
+//! - its stop: asked by systemd as a stick comes, the service ends by its
+//!   own answer to `SIGTERM`, not killed;
 //! - its confinement, broken from inside a copy of its unit: a third
 //!   address family, the machine's disk, a forged device announcement,
 //!   systemd's private socket and a PCI device's attribute refused;
@@ -408,6 +410,40 @@ fn plugged_unlocked(
     stands(desktop, while_locked, "0 -");
 }
 
+/// Stopped by systemd as a stick comes: the stick plugged in and the stop
+/// asked at once, while the kernel enumerates it and the service admits it.
+/// The service is the first process of a PID namespace of its own and reads
+/// systemd's `SIGTERM` from a signal descriptor of its own
+/// (`Root::answers_its_stop`), so it ends at it with status 0: systemd says
+/// the unit was deactivated successfully, and no line of a process killed --
+/// which it says of one that ended by the signal, and of one it had to end
+/// by `SIGKILL` once its patience ran out. Started again, it stands as
+/// before.
+fn stopped_as_a_stick_comes(desktop: &Desktop, at: &Path) {
+    let coming = medium(at, "while-stopped");
+    let since = journal_cursor(|script| desktop.as_root(script));
+    desktop
+        .machine
+        .plug_usb("while-stopped", UsbDevice::Storage { medium: &coming })
+        .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+    desktop.as_root(&format!("systemctl stop {SERVICE}"));
+    let selected = format!("--after-cursor='{since}' -o cat -u {SERVICE}");
+    line_after(desktop, &since, &format!("-o cat -u {SERVICE}"), |line| {
+        line == format!("{SERVICE}: Deactivated successfully.")
+    });
+    let said = desktop.journal(&selected);
+    println!("{said}");
+    assert!(
+        !said.lines().any(|line| line.contains("killed")),
+        "{SERVICE} did not end by its own answer to the stop:\n{said}"
+    );
+    let since = journal_cursor(|script| desktop.as_root(script));
+    desktop.as_root(&format!("systemctl start {SERVICE}"));
+    line_after(desktop, &since, &format!("-o cat -u {SERVICE}"), |line| {
+        line == "atomos-hotplug: the machine is unlocked"
+    });
+}
+
 /// Its confinement, from inside a copy of its unit: what a service taken
 /// over by a device would try first, refused. The machine's disk is its
 /// virtio or `NVMe` one: an `sd` one would be the stick admitted before.
@@ -514,12 +550,13 @@ fn its_end(desktop: &Desktop, interface: &str, while_locked: &str) {
 #[test]
 fn at_a_locked_desktop_a_new_usb_device_gets_no_driver_and_its_confined_service_fails_closed() {
     // Verifies: REQ-PERIPHERAL-20, decision 0310 (the decisions, "The unit",
-    // "The service dies"), archreview-r46 R46-6, the coordinator's ruling of
-    // 2026-12-24 03:21. Technique: an end-to-end scenario -- devices plugged in
-    // before power-on, while locked and once unlocked -- with breakers from
-    // inside the unit and of its end. Oracle: the decision's table of what each
+    // "The service dies"), archreview-r46 R46-6, the coordinator's rulings of
+    // 2026-12-24 03:21 and 2026-12-28 (the stop). Technique: an end-to-end
+    // scenario -- devices plugged in before power-on, while locked, once
+    // unlocked and as systemd stops the service -- with breakers from inside
+    // the unit and of its end. Oracle: the decision's table of what each
     // device gets in each state, read from the kernel's own switches and bound
-    // drivers, and what the service and the kernel say.
+    // drivers, and what the service, systemd and the kernel say.
     let at = workspace();
     let at = at.as_ref();
     let at_power_on = medium(at, "at-power-on");
@@ -562,6 +599,7 @@ fn at_a_locked_desktop_a_new_usb_device_gets_no_driver_and_its_confined_service_
         &stick_at_power_on,
         (&keyboard, &while_locked),
     );
+    stopped_as_a_stick_comes(&desktop, at);
     broken_from_inside(&desktop);
     its_end(&desktop, &interface, &while_locked);
 }
