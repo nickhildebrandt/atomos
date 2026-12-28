@@ -20,9 +20,12 @@ use std::ops::{BitAnd, BitOr, BitOrAssign};
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, ObjectId, Parsed, Permit, Resource,
+    ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
 use crate::xdg_shell::interfaces::XDG_POSITIONER_INTERFACE;
 
@@ -507,7 +510,7 @@ pub const REQUEST_SET_PARENT_CONFIGURE_SINCE: u32 = 3;
 /// This request's opcode on the wire.
 pub const REQUEST_SET_PARENT_CONFIGURE_OPCODE: u16 = 9;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// destroy the `xdg_positioner` object
@@ -695,6 +698,18 @@ impl Request {
     }
 }
 
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match *self {}
+    }
+}
+
 /// What the server tells a client of the object.
 #[derive(Debug)]
 pub enum Event {}
@@ -773,6 +788,8 @@ impl std::hash::Hash for XdgPositioner {
 impl Resource for XdgPositioner {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -795,7 +812,7 @@ impl Resource for XdgPositioner {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -812,8 +829,8 @@ impl Resource for XdgPositioner {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -829,8 +846,9 @@ impl Resource for XdgPositioner {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        _permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -838,16 +856,16 @@ impl Resource for XdgPositioner {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_set_size(arguments),
-            2 => read_set_anchor_rect(arguments),
-            3 => read_set_anchor(arguments),
-            4 => read_set_gravity(arguments),
-            5 => read_set_constraint_adjustment(arguments),
-            6 => read_set_offset(arguments),
-            7 => Some(Request::SetReactive),
-            8 => read_set_parent_size(arguments),
-            9 => read_set_parent_configure(arguments),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_set_size(arguments).map(Parsed::Request),
+            2 => read_set_anchor_rect(arguments).map(Parsed::Request),
+            3 => read_set_anchor(arguments).map(Parsed::Request),
+            4 => read_set_gravity(arguments).map(Parsed::Request),
+            5 => read_set_constraint_adjustment(arguments).map(Parsed::Request),
+            6 => read_set_offset(arguments).map(Parsed::Request),
+            7 => Some(Parsed::Request(Request::SetReactive)),
+            8 => read_set_parent_size(arguments).map(Parsed::Request),
+            9 => read_set_parent_configure(arguments).map(Parsed::Request),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -871,7 +889,7 @@ impl Resource for XdgPositioner {
 
 /// `set_size`, read from its arguments; none where they are not what its table says.
 fn read_set_size(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Int(width)), Some(Argument::Int(height))) = (
         arguments.next(),
@@ -884,7 +902,7 @@ fn read_set_size(
 
 /// `set_anchor_rect`, read from its arguments; none where they are not what its table says.
 fn read_set_anchor_rect(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Int(x)),
@@ -904,7 +922,7 @@ fn read_set_anchor_rect(
 
 /// `set_anchor`, read from its arguments; none where they are not what its table says.
 fn read_set_anchor(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(anchor)) = arguments.next() else {
         return None;
@@ -915,7 +933,7 @@ fn read_set_anchor(
 
 /// `set_gravity`, read from its arguments; none where they are not what its table says.
 fn read_set_gravity(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(gravity)) = arguments.next() else {
         return None;
@@ -926,7 +944,7 @@ fn read_set_gravity(
 
 /// `set_constraint_adjustment`, read from its arguments; none where they are not what its table says.
 fn read_set_constraint_adjustment(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(constraint_adjustment)) = arguments.next() else {
         return None;
@@ -939,7 +957,7 @@ fn read_set_constraint_adjustment(
 
 /// `set_offset`, read from its arguments; none where they are not what its table says.
 fn read_set_offset(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Int(x)), Some(Argument::Int(y))) = (
         arguments.next(),
@@ -952,7 +970,7 @@ fn read_set_offset(
 
 /// `set_parent_size`, read from its arguments; none where they are not what its table says.
 fn read_set_parent_size(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Int(parent_width)), Some(Argument::Int(parent_height))) = (
         arguments.next(),
@@ -968,7 +986,7 @@ fn read_set_parent_size(
 
 /// `set_parent_configure`, read from its arguments; none where they are not what its table says.
 fn read_set_parent_configure(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(serial)) = arguments.next() else {
         return None;
@@ -978,11 +996,25 @@ fn read_set_parent_configure(
     })
 }
 
+impl<U, D> Served<U, D> for XdgPositioner {
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _resource: &Self,
+        making: Making,
+        _data: &U,
+        _display: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {}
+    }
+}
+
 impl XdgPositioner {}
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: XDG_POSITIONER_INTERFACE.name,
         opcode,
