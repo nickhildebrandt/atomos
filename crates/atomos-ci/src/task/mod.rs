@@ -1222,7 +1222,7 @@ fn tree_of(root: &Path, directories: &atomos_directories::Directories, output: &
                  later run shares (decision 0358): {}",
                 atomos_error::said(&error)
             ));
-            crate::judge::UNKNOWN_TREE.to_owned()
+            crate::history::UNSAID.to_owned()
         }
     }
 }
@@ -1778,8 +1778,9 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         Work::Obsolete => crate::obsolete::run(root, log, base),
         // The flakes stage's rounds, in the scope the run started it in.
         Work::Flakes => crate::flakes::run(root, log, within),
-        // The absolute budgets, on the machine the stage waits to be quiet.
-        Work::Budgets => crate::budgets::run(root, log),
+        // The absolute budgets, on the machine the stage waits to be quiet,
+        // their record kept in the run's history.
+        Work::Budgets => crate::budgets::run(root, log, within),
         // The candidate the snapshot found as the run finds it records, and
         // the tier run under it by this program.
         Work::Candidate => crate::candidate::run(

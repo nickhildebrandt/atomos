@@ -669,8 +669,13 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
         )
     );
     // The budgets' job is the stage's own: in a directory of no table it
-    // fails at once, naming the table, and counts no work.
+    // fails at once, naming the table, counts no work, and keeps its run in
+    // the run's history.
     let log = std::fs::File::create(directory.path().join("budgets")).expect("made");
+    let within = super::Within {
+        history: directory.path().join("history"),
+        ..within
+    };
     let (budgets, counted) = super::ran(&plan::Work::Budgets, directory.path(), log, &within);
     assert!(
         matches!(&budgets, Outcome::Failed(why) if why.starts_with("budgets: ci/budgets.tsv could not be read")),
@@ -701,6 +706,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
         "{outcome:?}"
     );
     assert_eq!(counted, None);
+    assert!(within.history.join(crate::budgets::record::FILE).is_file());
 }
 
 // Requirement: a job of the driver's own whose stage counts its work says

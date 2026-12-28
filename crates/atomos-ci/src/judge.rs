@@ -80,7 +80,7 @@ use std::fmt::Write as _;
 
 use atomos_statistics::Sample;
 
-use crate::history::Row;
+use crate::history::{Row, UNSAID};
 use crate::model::{Stage, Unit};
 
 /// Which of a run's times the judge holds to its level.
@@ -164,10 +164,6 @@ pub const SLOW: &str = "slow";
 /// The verdict on a run more than [`TWICE`] its level where a run of the
 /// same tree was so before: it fails (decision 0358).
 pub const SLOW_AGAIN: &str = "slow-again";
-
-/// The tree a run names where none was known, which is no tree's: two runs
-/// of it are never one tree's.
-pub const UNKNOWN_TREE: &str = "-";
 
 /// Whether `result` is a passing one.
 fn passing(result: &str) -> bool {
@@ -366,7 +362,7 @@ fn judged_for(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str, held_for: 
     } else {
         String::new()
     };
-    let known = tree != UNKNOWN_TREE && !tree.is_empty();
+    let known = tree != UNSAID && !tree.is_empty();
     if twice && known && runs.iter().any(|run| run.tree == tree && slow(run.result)) {
         return Verdict::of(
             SLOW_AGAIN,
@@ -946,8 +942,8 @@ mod tests {
 
     use super::{
         FEWEST, Levels, MARGIN_MOST, NEW, Phases, REACH, Recorded, Run, SLOW, SLOW_AGAIN, Time,
-        UNKNOWN_TREE, UNRECORDED, Unjudged, at_least, counted, grown, judge, judged, judged_work,
-        level_of, phase_named, phases_of, pooled, replay, runs_of,
+        UNRECORDED, Unjudged, at_least, counted, grown, judge, judged, judged_work, level_of,
+        phase_named, phases_of, pooled, replay, runs_of,
     };
     use crate::history::{Row, UNSAID};
     use crate::model::{Stage, Unit};
@@ -1095,11 +1091,14 @@ mod tests {
         unknown.push(Run {
             seconds: 300.0,
             result: SLOW,
-            tree: UNKNOWN_TREE,
+            tree: UNSAID,
             work: None,
         });
-        assert_eq!(judged(&unknown, 300.0, 0.1, UNKNOWN_TREE).verdict, SLOW);
+        assert_eq!(judged(&unknown, 300.0, 0.1, UNSAID).verdict, SLOW);
         assert_eq!(judged(&unknown, 300.0, 0.1, "").verdict, SLOW);
+        // Nor is the tree a job is handed where the driver named none.
+        let handed = crate::inputs::handed(None);
+        assert_eq!(judged(&unknown, 300.0, 0.1, &handed).verdict, SLOW);
         // A slow run before, of the same tree, that was failed by its tests
         // judges no time and counts for nothing.
         let mut failed = passed(&[100.0; 6]);

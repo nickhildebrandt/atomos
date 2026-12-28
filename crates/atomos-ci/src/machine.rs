@@ -203,6 +203,26 @@ pub fn key(name: &str) -> Option<String> {
         .then(|| name.to_ascii_lowercase())
 }
 
+/// The key of the machine whose host name `kernel`'s files say ([`key`]):
+/// what its times are kept under, read alone where nothing else of the
+/// machine is asked -- the daily check of the absolute budgets' record
+/// (`crate::budgets::record`).
+///
+/// # Errors
+///
+/// A host name that cannot be read, or is none a directory may be named.
+pub fn key_of(kernel: &Kernel) -> Result<String, Error> {
+    let path = kernel.hostname.display().to_string();
+    let name = std::fs::read_to_string(&kernel.hostname).map_err(|source| Error::Hostname {
+        path: path.clone(),
+        source,
+    })?;
+    key(&name).ok_or_else(|| Error::NoHostname {
+        path,
+        name: name.trim_end_matches('\n').to_owned(),
+    })
+}
+
 /// Where the kernel says what a machine has: its files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kernel {
@@ -252,15 +272,7 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
     let total = total_memory(&kernel.meminfo)?;
     let cgroup = std::fs::read_to_string(&kernel.cgroup).unwrap_or_default();
     let memory = group_limit(&kernel.groups, &cgroup).map_or(total, |limit| limit.min(total));
-    let path = kernel.hostname.display().to_string();
-    let name = std::fs::read_to_string(&kernel.hostname).map_err(|source| Error::Hostname {
-        path: path.clone(),
-        source,
-    })?;
-    let key = key(&name).ok_or_else(|| Error::NoHostname {
-        path,
-        name: name.trim_end_matches('\n').to_owned(),
-    })?;
+    let key = key_of(kernel)?;
     Ok(Machine {
         cores: cores(told, available)?,
         memory,
