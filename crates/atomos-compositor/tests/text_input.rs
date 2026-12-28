@@ -10,8 +10,6 @@
 
 mod common;
 
-use atomos_compositor::input::keyboard::Keyboard;
-use atomos_compositor::session::Session;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
@@ -19,7 +17,7 @@ use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
 };
 
 use common::keyboard;
-use common::world::{HEIGHT, Told, WIDTH, World, stepped_headless};
+use common::world::{Told, World, on_keyboard, seated_resolving};
 
 /// The kernel's numbers of the keys the tests press: A, E, and the Menu
 /// key, the tests' keyboards' compose key.
@@ -33,24 +31,6 @@ const REMOVED: [&str; 2] = [
     "zwp_virtual_keyboard_manager_v1",
 ];
 
-/// A world on `keyboard`.
-fn on(keyboard: Keyboard) -> World {
-    let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
-    World::serving_stepped(
-        Session::new(screen, keyboard, None).expect("a session"),
-        clock,
-    )
-}
-
-/// `world`'s client seated, its keys resolved, with a window shown and
-/// focused; what it heard so far taken.
-fn resolving(world: &mut World) {
-    let (_seat, keyboard, _pointer) = world.seat();
-    let _resolving = world.resolving(&keyboard);
-    let _window = world.shown(40, 30, 0xff00_ff00);
-    let _ = world.told.take_heard();
-}
-
 /// The lines `world`'s client heard since the last call, taken.
 fn heard(world: &mut World) -> Vec<String> {
     world.pump();
@@ -59,7 +39,7 @@ fn heard(world: &mut World) -> Vec<String> {
 
 /// What the presses among `lines` typed, in order: the text of each
 /// resolved key told before a press.
-fn typed(lines: &[String]) -> String {
+fn composed_by_presses(lines: &[String]) -> String {
     lines
         .iter()
         .zip(lines.iter().skip(1))
@@ -92,7 +72,7 @@ fn removed_offered(told: &Told) -> Vec<String> {
 #[test]
 fn a_password_field_s_keys_are_composed_by_the_compositor_alone() {
     for version in [1, 2] {
-        let mut world = on(keyboard::de());
+        let mut world = on_keyboard(keyboard::de());
         let (seat, keyboard, _pointer) = world.seat();
         let _resolving = world.resolving(&keyboard);
         let _window = world.shown(40, 30, 0xff00_ff00);
@@ -114,7 +94,11 @@ fn a_password_field_s_keys_are_composed_by_the_compositor_alone() {
             world.tap(key);
         }
         let lines = heard(&mut world);
-        assert_eq!(typed(&lines), "\u{e6}", "version {version}: {lines:?}");
+        assert_eq!(
+            composed_by_presses(&lines),
+            "\u{e6}",
+            "version {version}: {lines:?}"
+        );
         assert!(
             lines.contains(&String::from(
                 "resolved 18 0x65 0x65 0x0 0x0 composer \"\u{e6}\""
@@ -140,11 +124,11 @@ fn a_password_field_s_keys_are_composed_by_the_compositor_alone() {
 #[test]
 fn the_greek_ukrainian_and_bulgarian_layouts_type_their_letters() {
     for (layout, letter) in [("gr", "\u{3b1}"), ("ua", "\u{444}"), ("bg", "\u{44c}")] {
-        let mut world = on(keyboard::of_layout(layout));
-        resolving(&mut world);
+        let mut world = on_keyboard(keyboard::of_layout(layout));
+        seated_resolving(&mut world);
         world.tap(KEY_A);
         let lines = heard(&mut world);
-        assert_eq!(typed(&lines), letter, "{layout}: {lines:?}");
+        assert_eq!(composed_by_presses(&lines), letter, "{layout}: {lines:?}");
     }
 }
 

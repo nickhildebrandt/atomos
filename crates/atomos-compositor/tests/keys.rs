@@ -9,13 +9,10 @@
 
 mod common;
 
-use atomos_compositor::input::keyboard::Keyboard;
-use atomos_compositor::session::Session;
-
 use common::devices::FakeDevices;
 use common::keyboard::{de, de_and_us};
 use common::logind::{Keeping, LogindStandIn, Say, said_by_logind, seat_with, system_bus};
-use common::world::{HEIGHT, WIDTH, World, stepped_headless};
+use common::world::{World, on_keyboard, seated_resolving};
 
 /// The kernel's numbers of the keys the tests press.
 const KEY_1: u32 = 2;
@@ -32,25 +29,6 @@ const KEY_LEFTCTRL: u32 = 29;
 const KEY_LEFTALT: u32 = 56;
 const KEY_SPACE: u32 = 57;
 const KEY_COMPOSE: u32 = 127;
-
-/// A world on `keyboard` -- `de()`, whose key left of 1 is the dead
-/// circumflex and whose Menu key composes, or `de_and_us()`.
-fn on(keyboard: Keyboard) -> World {
-    let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
-    World::serving_stepped(
-        Session::new(screen, keyboard, None).expect("a session"),
-        clock,
-    )
-}
-
-/// `world`'s client seated, its keys resolved, with a window shown and
-/// focused; what it heard so far taken.
-fn resolving(world: &mut World) {
-    let (_seat, keyboard, _pointer) = world.seat();
-    let _resolving = world.resolving(&keyboard);
-    let _window = world.shown(40, 30, 0xff00_ff00);
-    let _ = world.told.take_heard();
-}
 
 /// The lines of the keys `world`'s client heard since the last call: each
 /// resolved key, composition and `wl_keyboard.key`.
@@ -87,8 +65,8 @@ fn typed_by_presses(lines: &[String]) -> String {
 
 #[test]
 fn a_dead_key_and_the_next_are_told_composed_before_each_key() {
-    let mut world = on(de());
-    resolving(&mut world);
+    let mut world = on_keyboard(de());
+    seated_resolving(&mut world);
     world.tap(KEY_GRAVE);
     world.tap(KEY_E);
     assert_eq!(
@@ -110,8 +88,8 @@ fn a_dead_key_and_the_next_are_told_composed_before_each_key() {
 
 #[test]
 fn a_dead_key_and_a_key_it_does_not_compose_with_type_both() {
-    let mut world = on(de());
-    resolving(&mut world);
+    let mut world = on_keyboard(de());
+    seated_resolving(&mut world);
     world.tap(KEY_GRAVE);
     world.tap(KEY_Q);
     let lines = heard_keys(&mut world);
@@ -124,8 +102,8 @@ fn a_dead_key_and_a_key_it_does_not_compose_with_type_both() {
 
 #[test]
 fn the_compose_key_composes_and_shows_its_middle_dot_meanwhile() {
-    let mut world = on(de());
-    resolving(&mut world);
+    let mut world = on_keyboard(de());
+    seated_resolving(&mut world);
     for key in [KEY_COMPOSE, KEY_A, KEY_E] {
         world.tap(key);
     }
@@ -144,7 +122,7 @@ fn the_compose_key_composes_and_shows_its_middle_dot_meanwhile() {
 #[test]
 fn ctrl_shift_u_and_digits_type_the_code_point_s_character() {
     let mut world = World::new(60_000);
-    resolving(&mut world);
+    seated_resolving(&mut world);
     world.key(KEY_LEFTCTRL, true);
     world.key(KEY_LEFTSHIFT, true);
     world.tap(KEY_U);
@@ -188,7 +166,7 @@ fn ctrl_shift_u_and_digits_type_the_code_point_s_character() {
 
 #[test]
 fn the_composer_starts_anew_for_the_window_the_focus_moves_to() {
-    let mut world = on(de());
+    let mut world = on_keyboard(de());
     let (_seat, keyboard, _pointer) = world.seat();
     let _resolving = world.resolving(&keyboard);
     let _first = world.shown(40, 30, 0xff00_ff00);
@@ -207,8 +185,8 @@ fn the_composer_starts_anew_for_the_window_the_focus_moves_to() {
 
 #[test]
 fn a_composition_pending_ends_where_the_layout_changes() {
-    let mut world = on(de_and_us());
-    resolving(&mut world);
+    let mut world = on_keyboard(de_and_us());
+    seated_resolving(&mut world);
     world.tap(KEY_GRAVE);
     let lines = heard_keys(&mut world);
     assert!(
@@ -243,7 +221,7 @@ fn a_composition_pending_ends_where_the_session_leaves_the_front() {
     let bus = system_bus();
     let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut world = World::on_seat(seat_with(&bus, FakeDevices::none()));
-    resolving(&mut world);
+    seated_resolving(&mut world);
     world.tap(KEY_COMPOSE);
     assert!(
         heard_keys(&mut world).contains(&String::from("composing \"\u{b7}\"")),

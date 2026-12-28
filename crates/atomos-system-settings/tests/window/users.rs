@@ -762,8 +762,7 @@ fn accounts_refusing() {
     );
     // The bus's refusal by its D-Bus name, its text withheld (CONTRIBUTING
     // §12d).
-    let refused = journal::awaited(Sought::Field(
-        "MESSAGE",
+    let refused = journal::awaited(Sought::Text(
         "a setting's service could not be followed: the service on the bus could not be asked: \
          org.freedesktop.DBus.Error.AccessDenied (its text withheld)",
     ));

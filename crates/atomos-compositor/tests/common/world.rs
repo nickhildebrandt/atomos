@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
+use atomos_compositor::input::keyboard::Keyboard;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::lock_record::Record;
 use atomos_compositor::paint::{self, View};
@@ -90,6 +91,25 @@ pub(crate) fn stepped_headless(
     refresh_millihertz: u32,
 ) -> (Headless, Stepped) {
     stepped_headless_at(width, height, Scale::ONE, refresh_millihertz)
+}
+
+/// A world whose session, on a stepped headless screen, reads keys by
+/// `keyboard`.
+pub(crate) fn on_keyboard(keyboard: Keyboard) -> World {
+    let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
+    World::serving_stepped(
+        Session::new(screen, keyboard, None).expect("a session"),
+        clock,
+    )
+}
+
+/// `world`'s client seated, its keys resolved, with a window shown and
+/// focused; what it heard so far taken.
+pub(crate) fn seated_resolving(world: &mut World) {
+    let (_seat, keyboard, _pointer) = world.seat();
+    let _resolving = world.resolving(&keyboard);
+    let _window = world.shown(40, 30, 0xff00_ff00);
+    let _ = world.told.take_heard();
 }
 
 /// [`stepped_headless`] of an output shown at `scale`.
