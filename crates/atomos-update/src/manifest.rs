@@ -71,14 +71,26 @@
 //! 0097) -- and the writer holds what it declares to the digest the UKI it
 //! brings carries in its signed `.osrel` ([`crate::release`]), so that a
 //! manifest that declares one thing over an image of another is refused
-//! before the version starts. Each signature is over the lines, as
-//! they are read: the reader takes only the one way of writing each, so
-//! what is checked is what is believed.
+//! before the version starts. Each signature is over the lines' raw bytes:
+//! the reader takes only the one way of writing each, so what is checked is
+//! what is believed.
 //!
 //! A list, each of its scheme, rather than one signature: which schemes a
 //! machine requires, and of whom, is [`crate::verifier`]'s to say, and a
 //! scheme added -- a second signature beside the first -- is a block more
 //! of [`Schemed`], read as the others are.
+//!
+//! **Verified, then read** (REQ-SIGN-215). The signatures are held apart
+//! from the lines by their mark alone, the first line that begins
+//! `signature ` ([`separated`]), and bounded by [`LARGEST_SIGNATURES`]; the
+//! verifier checks them over the lines' raw bytes; and [`read`] takes only
+//! what a verifier vouched for ([`Vouched`]), so that no line a machine is
+//! handed is parsed before a signature of its administrators held over it.
+//! What [`read`] gives is a [`Signed`] manifest, which holds the
+//! administrator who signed it and is the only one the writer judges
+//! ([`crate::judged::judged`]). [`read`] is the one reader of a manifest:
+//! the project reads the manifests it keeps of its own publications the
+//! same way, each held to the project's owners first.
 
 use std::fmt::Write as _;
 
@@ -88,10 +100,11 @@ use atomos_brake::limits::Limits;
 use atomos_image::disk;
 use atomos_update_interface::{is_version, sha256, well_named};
 use atomos_vault::administrator::{
-    self, Administrator, Day, Malformed, PrivateKey, PublicKey, Schemed,
+    self, Administrator, Day, Malformed, PrivateKey, PublicKey, Schemed, Separated,
 };
 
 use crate::administrators;
+use crate::verifier::Vouched;
 
 /// What the `requires` line says where any version may take it.
 pub const NO_REQUIREMENT: &str = "none";
@@ -103,6 +116,13 @@ pub const NAMESPACE: &str = "atomos-update";
 /// The most of a manifest the writer reads: its lines and a signature are
 /// well under a kibibyte.
 pub const LARGEST: u64 = 64 << 10;
+
+/// The most the signatures after a manifest's lines may be: one Ed25519
+/// signature, its line and its armour, is about 350 bytes, and a verifier
+/// requires one ([`crate::verifier::Ed25519`]). Signatures longer are
+/// refused before any of them is read, and the bound leaves room for a
+/// scheme's second signature, which comes with its own verifier.
+pub const LARGEST_SIGNATURES: usize = 4 << 10;
 
 /// The largest UKI an update brings: a kernel, a small initramfs and a
 /// command line are about forty megabytes, a hundred and fifty at the
@@ -301,27 +321,29 @@ impl Manifest {
     }
 }
 
-/// A manifest and the signatures after it, as read: not yet checked --
-/// [`crate::verifier`] does, as [`crate::judged`] asks it.
+/// A manifest read from lines a signature of an administrator held over,
+/// and that administrator: made by [`read`] alone, from what a verifier
+/// vouched for, so that whatever takes one -- the writer's judgement,
+/// [`crate::judged::judged`] -- is given nothing nobody signed.
 #[derive(Debug, Clone)]
-pub struct Signed {
+pub struct Signed<'a> {
     /// What it says.
-    pub manifest: Manifest,
-    /// The signatures over [`Manifest::statement`], in the order written.
-    pub signatures: Vec<Schemed>,
+    manifest: Manifest,
+    /// Who signed it.
+    signer: &'a Administrator,
 }
 
-impl Signed {
-    /// It written out again, its lines and its signatures in their one way
-    /// of being written: what the writer keeps beside the version's UKI on
-    /// the ESP, which [`read`] reads back as it was (decision 0078).
+impl<'a> Signed<'a> {
+    /// What it says.
     #[must_use]
-    pub fn text(&self) -> String {
-        let mut text = self.manifest.statement();
-        for signature in &self.signatures {
-            let _ = write!(text, "{signature}");
-        }
-        text
+    pub fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    /// The administrator whose signature held over it.
+    #[must_use]
+    pub fn signer(&self) -> &'a Administrator {
+        self.signer
     }
 }
 
@@ -363,6 +385,17 @@ pub enum Error {
         /// Its number, from one.
         line: usize,
     },
+    /// Signatures longer than [`LARGEST_SIGNATURES`]: none of them is read.
+    #[error(
+        "the manifest's signatures are {bytes} bytes, and at most {largest} are read: none of \
+         them is"
+    )]
+    Long {
+        /// How long they are.
+        bytes: usize,
+        /// Their bound.
+        largest: usize,
+    },
 }
 
 /// What the version needs of a machine's hardware, as `lines` say it at
@@ -397,8 +430,13 @@ impl From<Malformed> for Error {
                 line,
                 expected: "a signature, `signature <scheme>` and its armour".to_owned(),
             },
+            Malformed::Text { line } => Self::Line {
+                line,
+                expected: "a signature, `signature <scheme>` and its armour, as text".to_owned(),
+            },
             Malformed::Signature(source) => Self::Signature(source),
             Malformed::Scheme { line } => Self::Scheme { line },
+            Malformed::Long { bytes, largest } => Self::Long { bytes, largest },
         }
     }
 }
@@ -529,14 +567,50 @@ fn listed(lines: &[&str], first: usize) -> Result<(Vec<Administrator>, usize), E
     Ok((listed, number))
 }
 
-/// The manifest `bytes` hold, and its signatures.
+/// The lines of a manifest `bytes` hold apart from the signatures after
+/// them -- split at the first line that begins one, and bounded by
+/// [`LARGEST_SIGNATURES`] -- with no line of them read: what a verifier
+/// checks the signatures over, before anything parses the lines.
+///
+/// # Errors
+///
+/// [`Error::Unsigned`] where no signature follows the lines,
+/// [`Error::Long`] for signatures past their bound, and [`Error`] for
+/// signatures that do not read, each of a scheme atomos knows.
+pub fn separated(bytes: &[u8]) -> Result<Separated<'_>, Error> {
+    let separated = Schemed::separated(bytes, LARGEST_SIGNATURES)?;
+    if separated.signatures.is_empty() {
+        return Err(Error::Unsigned);
+    }
+    Ok(separated)
+}
+
+/// The manifest whose lines `vouched` holds, and who signed it: read only
+/// once a verifier held its signatures over them
+/// ([`crate::verifier::Verifier`]). Its input is the verifier's vouched
+/// bytes rather than bare bytes (§5d rule 17, as amended for a reader
+/// behind a signature), so that nothing reads a line nobody signed.
 ///
 /// # Errors
 ///
 /// [`Error`] for anything that is not every line in its one way of being
 /// written, in order -- one administrator at least, none named twice --
-/// followed by one signature or more, each of a scheme atomos knows.
-pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
+/// and nothing after them.
+pub fn read<'a>(vouched: &Vouched<'a>) -> Result<Signed<'a>, Error> {
+    Ok(Signed {
+        manifest: parsed(vouched.statement())?,
+        signer: vouched.signer(),
+    })
+}
+
+/// The manifest `bytes`, its lines and nothing after them, hold.
+///
+/// # Errors
+///
+/// [`Error`] for anything that is not every line in its one way of being
+/// written, in order -- one administrator at least, none named twice --
+/// and nothing after them.
+fn parsed(bytes: &[u8]) -> Result<Manifest, Error> {
     let text = std::str::from_utf8(bytes).map_err(|_| Error::Text)?;
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let line = |number: usize, key: &str, expected: &str| keyed(&lines, number, key, expected);
@@ -609,26 +683,26 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
         .filter(|day| day.to_string() == expires)
         .ok_or(refused)?;
     let (declared, after) = declared(&lines, number + 1)?;
-    let statement: usize = lines[..after - 1].iter().map(|line| line.len()).sum();
-    let signatures = Schemed::read(&text[statement..], after)?;
-    if signatures.is_empty() {
-        return Err(Error::Unsigned);
+    if after <= lines.len() {
+        return Err(Error::Line {
+            line: after,
+            expected: "an entry the version keeps, `entry <kind> <name>`, or the manifest's end, \
+                       where its signatures follow"
+                .to_owned(),
+        });
     }
-    Ok(Signed {
-        manifest: Manifest {
-            project,
-            machine,
-            version: version.to_owned(),
-            requires,
-            root_hash,
-            system: held[0],
-            verity: held[1],
-            uki: held[2],
-            requirements,
-            expires,
-            declared,
-        },
-        signatures,
+    Ok(Manifest {
+        project,
+        machine,
+        version: version.to_owned(),
+        requires,
+        root_hash,
+        system: held[0],
+        verity: held[1],
+        uki: held[2],
+        requirements,
+        expires,
+        declared,
     })
 }
 
@@ -656,7 +730,8 @@ mod tests {
     use atomos_brake::class::Class;
     use atomos_vault::administrator::{Administrator, PrivateKey, PublicKey, Schemed};
 
-    use super::{Declared, Error, Held, LARGEST_UKI, Manifest, NAMESPACE, Part, read};
+    use super::{Declared, Error, Held, LARGEST_UKI, Manifest, NAMESPACE, Part, read, separated};
+    use crate::verifier::{Ed25519, Verifier as _};
 
     /// A public key of the test's, as OpenSSH writes one.
     const KEY: &str =
@@ -673,6 +748,13 @@ mod tests {
             created: "2026-12-01".parse().expect("a day"),
             expires: "2027-12-01".parse().expect("a day"),
         }
+    }
+
+    /// The lines `written` holds, as [`read`] reads them once a signature
+    /// held over them: held apart from the signatures, then parsed. Whose
+    /// signature holds is the verifier's to say, and its tests'.
+    fn lines_of(written: &[u8]) -> Result<Manifest, Error> {
+        super::parsed(separated(written)?.statement)
     }
 
     fn manifest() -> Manifest {
@@ -726,12 +808,11 @@ mod tests {
         let key = PrivateKey::generate().expect("a key");
         let written = manifest().signed(&key).expect("signed");
         assert!(written.starts_with("atomos-update\nproject office\nmachine gw\n"));
-        let signed = read(written.as_bytes()).expect("read");
-        assert_eq!(signed.manifest, manifest());
-        let [Schemed::Ed25519(signature)] = signed.signatures.as_slice() else {
-            panic!("one signature: {:?}", signed.signatures);
+        let apart = separated(written.as_bytes()).expect("held apart");
+        let [Schemed::Ed25519(signature)] = apart.signatures.as_slice() else {
+            panic!("one signature: {:?}", apart.signatures);
         };
-        assert_eq!(signed.signatures[0].scheme(), "ed25519");
+        assert_eq!(apart.signatures[0].scheme(), "ed25519");
         assert_eq!(signature.signer(), &key.public().expect("public"));
         // What it is over is the lines as written, for the update's
         // namespace.
@@ -740,19 +821,26 @@ mod tests {
                 .verify(NAMESPACE, manifest().statement().as_bytes())
                 .is_ok()
         );
-        assert_eq!(
-            written.split("signature ed25519\n").next(),
-            Some(manifest().statement().as_str())
-        );
+        assert_eq!(apart.statement, manifest().statement().as_bytes());
+        // Read once the signature held: what was written, and its signer.
+        let administrators = [administrator(
+            "nick",
+            &key.public().expect("public").to_string(),
+        )];
+        let verifier = Ed25519 {
+            administrators: &administrators,
+        };
+        let vouched = verifier.authenticated(&apart).expect("nick's");
+        let signed = read(&vouched).expect("read");
+        assert_eq!(signed.manifest(), &manifest());
+        assert_eq!(signed.signer().name, "nick");
+        assert_eq!(lines_of(written.as_bytes()).expect("read"), manifest());
         // Two, each read in turn: the list a second scheme is a block more
         // of.
         let twice = format!("{written}{}", &written[manifest().statement().len()..]);
-        let read_twice = read(twice.as_bytes()).expect("read");
+        let read_twice = separated(twice.as_bytes()).expect("held apart");
         assert_eq!(read_twice.signatures.len(), 2);
-        // Written out again as read: what the writer keeps on the ESP,
-        // byte for byte what was signed, each signature in its order.
-        assert_eq!(signed.text(), written);
-        assert_eq!(read_twice.text(), twice);
+        assert_eq!(read_twice.statement, apart.statement);
     }
 
     #[test]
@@ -767,10 +855,10 @@ mod tests {
             written.contains("\nversion 20261213T1200Z\nrequires 20261201T0800Z\nroot-hash "),
             "{written}"
         );
-        let signed = read(written.as_bytes()).expect("read");
-        assert_eq!(signed.manifest, barred);
+        assert_eq!(lines_of(written.as_bytes()).expect("read"), barred);
         // The requirement lifted after signing is a statement nobody signed.
-        let [Schemed::Ed25519(signature)] = signed.signatures.as_slice() else {
+        let apart = separated(written.as_bytes()).expect("held apart");
+        let [Schemed::Ed25519(signature)] = apart.signatures.as_slice() else {
             panic!("one signature");
         };
         assert!(
@@ -786,7 +874,7 @@ mod tests {
         let key = PrivateKey::generate().expect("a key");
         let written = manifest().signed(&key).expect("signed");
         let unknown = written.replacen("signature ed25519", "signature rsa", 1);
-        let said = read(unknown.as_bytes()).expect_err("unknown");
+        let said = lines_of(unknown.as_bytes()).expect_err("unknown");
         assert!(matches!(said, Error::Scheme { line: 28 }), "{said:?}");
         assert!(
             said.to_string().contains("line 28"),
@@ -798,18 +886,18 @@ mod tests {
         let second = format!("{written}{}", signature.replacen("ed25519", "rsa", 1));
         let lines = written.lines().count();
         assert!(
-            matches!(read(second.as_bytes()), Err(Error::Scheme { line }) if line == lines + 1)
+            matches!(lines_of(second.as_bytes()), Err(Error::Scheme { line }) if line == lines + 1)
         );
         // A signature whose armour does not end.
         let open = written.replacen("-----END SSH SIGNATURE-----\n", "", 1);
         assert!(matches!(
-            read(open.as_bytes()),
+            lines_of(open.as_bytes()),
             Err(Error::Line { line: 28, .. })
         ));
         // A last line with no end.
         let cut = format!("{written}signature ed25519");
         assert!(matches!(
-            read(cut.as_bytes()),
+            lines_of(cut.as_bytes()),
             Err(Error::Line { line, .. }) if line == lines + 1
         ));
     }
@@ -835,8 +923,11 @@ mod tests {
     #[test]
     fn a_manifest_with_no_signature_is_refused_as_unsigned() {
         let statement = manifest().statement();
-        assert!(matches!(read(statement.as_bytes()), Err(Error::Unsigned)));
-        let said = read(statement.as_bytes())
+        assert!(matches!(
+            lines_of(statement.as_bytes()),
+            Err(Error::Unsigned)
+        ));
+        let said = lines_of(statement.as_bytes())
             .expect_err("unsigned")
             .to_string();
         assert!(said.contains("carries no signature"), "{said}");
@@ -844,12 +935,69 @@ mod tests {
             "{statement}signature ed25519\n-----BEGIN SSH SIGNATURE-----\nnonsense\n\
              -----END SSH SIGNATURE-----\n"
         );
-        let said = read(armour.as_bytes()).expect_err("no signature");
+        let said = lines_of(armour.as_bytes()).expect_err("no signature");
         assert!(
             matches!(said, Error::Signature(_)),
             "{}",
             atomos_error::said(&said)
         );
+    }
+
+    /// Verifies: REQ-SIGN-215. Technique: partition, boundary. Oracle: specification.
+    /// A manifest's lines are held apart from its signatures as raw bytes,
+    /// whatever they hold, and signatures past their bound are refused before
+    /// any of them is read.
+    #[test]
+    fn the_lines_are_held_apart_from_the_signatures_unread() {
+        let key = PrivateKey::generate().expect("a key");
+        let written = manifest().signed(&key).expect("signed");
+        let statement = manifest().statement();
+        let separated = super::separated(written.as_bytes()).expect("held apart");
+        assert_eq!(separated.statement, statement.as_bytes());
+        assert_eq!(separated.signatures.len(), 1);
+        // Lines no reader would take, held apart all the same.
+        let signatures = &written.as_bytes()[statement.len()..];
+        let nonsense = [b"\xffnot a manifest\n".as_slice(), signatures].concat();
+        let separated = super::separated(&nonsense).expect("held apart");
+        assert_eq!(separated.statement, b"\xffnot a manifest\n");
+        // Signatures past their bound: none of them read.
+        let many = signatures.repeat(super::LARGEST_SIGNATURES / signatures.len() + 1);
+        let long = [statement.as_bytes(), &many].concat();
+        let error = super::separated(&long).expect_err("too long");
+        assert!(
+            matches!(error, Error::Long { bytes, largest: super::LARGEST_SIGNATURES } if bytes == many.len()),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(
+            error.to_string().contains("at most 4096 are read"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // At the bound they are read -- these refused as no signature -- and
+        // a byte past it none is.
+        let filled = |length: usize| {
+            let filler = "x".repeat(length - "signature ed25519\n".len());
+            [
+                statement.as_bytes(),
+                format!("signature ed25519\n{filler}").as_bytes(),
+            ]
+            .concat()
+        };
+        assert!(matches!(
+            super::separated(&filled(super::LARGEST_SIGNATURES)),
+            Err(Error::Line { line: 28, .. })
+        ));
+        assert!(matches!(
+            super::separated(&filled(super::LARGEST_SIGNATURES + 1)),
+            Err(Error::Long { bytes, .. }) if bytes == super::LARGEST_SIGNATURES + 1
+        ));
+        // Signatures that are not text, refused at the line they begin on.
+        let broken = [written.as_bytes(), b"\xff"].concat();
+        assert!(matches!(
+            super::separated(&broken),
+            Err(Error::Line { line: 28, .. })
+        ));
     }
 
     #[test]
@@ -859,7 +1007,7 @@ mod tests {
         let refused = |from: &str, to: &str| {
             let changed = written.replacen(from, to, 1);
             assert_ne!(changed, written, "{from:?} is in the manifest");
-            match read(changed.as_bytes()) {
+            match lines_of(changed.as_bytes()) {
                 Err(Error::Line { line, .. }) => line,
                 other => panic!("{from:?} to {to:?}: {other:?}"),
             }
@@ -869,7 +1017,7 @@ mod tests {
         assert_eq!(refused("atomos-update\n", "atomos-update 1\n"), 1);
         assert_eq!(refused("atomos-update\n", "atomos-update\r\n"), 1);
         let former = written.replacen("atomos-update\n", "atomos-update 1\n", 1);
-        let said = atomos_error::said(&read(former.as_bytes()).expect_err("refused"));
+        let said = atomos_error::said(&lines_of(former.as_bytes()).expect_err("refused"));
         assert!(said.contains("\"atomos-update\""), "{said}");
         assert_eq!(refused("project office", "project Office"), 2);
         assert_eq!(refused("project office", "projects office"), 2);
@@ -927,18 +1075,29 @@ mod tests {
         );
         // A line more, or one cut short, before the signature.
         assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 28);
-        assert_eq!(refused("signature ed25519", "signatures ed25519"), 28);
+        // A signature's line misspelt begins none: lines nobody signed,
+        // none of them read.
+        let misspelt = written.replacen("signature ed25519", "signatures ed25519", 1);
+        assert!(matches!(
+            lines_of(misspelt.as_bytes()),
+            Err(Error::Unsigned)
+        ));
         let cut = written.replacen("0303\n", "0303", 1);
         assert!(matches!(
-            read(cut.as_bytes()),
+            lines_of(cut.as_bytes()),
             Err(Error::Line { line: 9, .. })
         ));
-        // A manifest that ends before its lines do.
+        // Lines that end before a manifest's do.
         let short = "atomos-update\nproject office\n";
-        let said = read(short.as_bytes()).expect_err("short").to_string();
+        let said = super::parsed(short.as_bytes())
+            .expect_err("short")
+            .to_string();
         assert!(said.contains("the machine's name"), "{said}");
-        assert!(matches!(read(&[0xff, 0xfe]), Err(Error::Text)));
-        assert!(matches!(read(b""), Err(Error::Line { line: 1, .. })));
+        assert!(matches!(super::parsed(&[0xff, 0xfe]), Err(Error::Text)));
+        assert!(matches!(
+            super::parsed(b""),
+            Err(Error::Line { line: 1, .. })
+        ));
     }
 
     #[test]
@@ -950,7 +1109,7 @@ mod tests {
         let hardware = |from: &str, to: &str| {
             let changed = written.replacen(from, to, 1);
             assert_ne!(changed, written, "{from:?} is in the manifest");
-            match read(changed.as_bytes()) {
+            match lines_of(changed.as_bytes()) {
                 Err(Error::Requirements { line, .. }) => line,
                 other => panic!("{from:?} to {to:?}: {other:?}"),
             }
@@ -977,7 +1136,7 @@ mod tests {
             ),
             11
         );
-        let said = read(
+        let said = lines_of(
             written
                 .replacen("hardware-minimum boot", "hardware-minimum boots", 1)
                 .as_bytes(),
@@ -1055,13 +1214,11 @@ mod tests {
             ),
             "{written}"
         );
-        let signed = read(written.as_bytes()).expect("read");
-        assert_eq!(signed.manifest, two);
-        assert_eq!(signed.text(), written);
+        assert_eq!(lines_of(written.as_bytes()).expect("read"), two);
         // A name twice is refused at its second line.
         let twice = written.replacen("administrator anna", "administrator nick", 1);
         assert!(matches!(
-            read(twice.as_bytes()),
+            lines_of(twice.as_bytes()),
             Err(Error::Line { line: 14, .. })
         ));
         // A recovery key or a limit in another form, or a class left out,
@@ -1089,7 +1246,7 @@ mod tests {
         ] {
             let changed = written.replacen(from, to, 1);
             assert_ne!(changed, written, "{from}");
-            let error = read(changed.as_bytes()).expect_err("refused");
+            let error = lines_of(changed.as_bytes()).expect_err("refused");
             assert!(
                 matches!(error, Error::Line { line: at, .. } if at == line),
                 "{to}: {}",
@@ -1103,7 +1260,7 @@ mod tests {
         }
         .signed(&key)
         .expect("signed");
-        let error = read(none.as_bytes()).expect_err("no administrator");
+        let error = lines_of(none.as_bytes()).expect_err("no administrator");
         assert!(
             matches!(error, Error::Line { line: 13, .. }),
             "{}",
@@ -1120,8 +1277,11 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_read_as_a_manifest_or_are_refused(bytes: Vec<u8>) {
-            // §7: a reader of what the network hands it panics on nothing.
-            let _ = read(&bytes);
+            // §7: a reader of what the network hands it panics on nothing --
+            // the split from the signatures, and the lines' reader behind
+            // it.
+            let _ = lines_of(&bytes);
+            let _ = super::parsed(&bytes);
         }
 
         /// A first line that is not the format's name exactly -- `\r` and
@@ -1129,11 +1289,14 @@ mod tests {
         #[test]
         fn a_first_line_but_the_format_s_name_is_refused(first in "[a-z0-9 \r-]{0,16}") {
             proptest::prop_assume!(first != super::FIRST_LINE);
+            // A first line that begins a signature is a manifest of no
+            // lines, refused as its signatures are.
+            proptest::prop_assume!(!first.starts_with(atomos_vault::administrator::MARK));
             let key = PrivateKey::generate().expect("a key");
             let written = manifest().signed(&key).expect("signed");
             let changed = written.replacen(super::FIRST_LINE, &first, 1);
             proptest::prop_assert!(
-                matches!(read(changed.as_bytes()), Err(Error::Line { line: 1, .. })),
+                matches!(lines_of(changed.as_bytes()), Err(Error::Line { line: 1, .. })),
                 "{first:?}"
             );
         }
@@ -1150,31 +1313,23 @@ mod tests {
             manifest.version = version;
             manifest.verity.bytes = bytes;
             let written = manifest.signed(&key).expect("signed");
-            let signed = read(written.as_bytes()).expect("read");
-            proptest::prop_assert_eq!(signed.manifest, manifest);
+            proptest::prop_assert_eq!(lines_of(written.as_bytes()).expect("read"), manifest);
         }
     }
 
-    /// The fuzz target's seeds reach their signatures: a statement read
-    /// whole and no signature after it, and one up to a signature that does
-    /// not read -- so that its runs start past the statement,
-    /// the requirements' lines among it, not at a refusal of it.
+    /// The fuzz target's seed reaches the reader's last line: the target
+    /// signs what it is given under its own administrator's key, so its seed
+    /// is a manifest's lines alone, and they read whole -- so that its runs
+    /// start past the statement, the requirements' lines among it, not at a
+    /// refusal of it.
     #[test]
-    fn the_fuzzers_seeds_reach_their_signatures() {
-        let seed = |name: &str| {
-            std::fs::read(format!(
-                "{}/../../fuzz/corpus/read_update_manifest/{name}",
-                env!("CARGO_MANIFEST_DIR")
-            ))
-            .expect("a seed")
-        };
-        let statement = read(&seed("statement.txt")).expect_err("no signature after it");
-        assert!(
-            matches!(statement, Error::Unsigned),
-            "{}",
-            atomos_error::said(&statement)
-        );
-        let update = read(&seed("unsigned.txt")).expect_err("its signature is no signature");
-        assert_eq!(update.to_string(), "the manifest's signature does not read");
+    fn the_fuzzers_seed_is_a_manifest_s_lines_that_read_whole() {
+        let seed = std::fs::read(format!(
+            "{}/../../fuzz/corpus/read_update_manifest/statement.txt",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("a seed");
+        let read = super::parsed(&seed).expect("its lines read");
+        assert_eq!(read.statement().as_bytes(), seed);
     }
 }

@@ -847,6 +847,25 @@ pub fn owners(path: &str, list: &[Administrator]) -> Vec<administrator::Administ
         .collect()
 }
 
+/// The owners of `list` by every key it names for them, as atomos's records
+/// of them: each owner's keys before, oldest first ([`renewed`]), then the
+/// one it names now. Whose signature a publication the project keeps is
+/// held to before a line of it is read (REQ-SIGN-219): one an owner signed
+/// before renewing their key is theirs after, and one signed by an
+/// administrator who is no owner now -- removed, or holding less than
+/// `full` -- is nobody's the project vouches for. Read from a list
+/// [`validate`] passed.
+#[must_use]
+pub fn signers(path: &str, list: &[Administrator]) -> Vec<administrator::Administrator> {
+    list.iter()
+        .filter(|entry| entry.admitted.is_some() && holds_full(entry))
+        .flat_map(|entry| {
+            let before = renewed(path, entry).unwrap_or_default();
+            before.into_iter().chain(read(path, entry).ok())
+        })
+        .collect()
+}
+
 /// Whether `entry` is granted `full`: what [`validate`] holds to be the
 /// whole of its rights where it is.
 #[must_use]
@@ -1813,6 +1832,32 @@ mod tests {
             .expect("grants"),
         };
         (written, appointment)
+    }
+
+    /// Verifies: REQ-SIGN-219. Technique: partition. Oracle: specification.
+    /// The signers of what the project keeps are its owners by every key its
+    /// file names for them: an owner's renewed key and the key before it, never
+    /// an administrator who holds less than `full`, nor one who only asks.
+    #[test]
+    fn the_signers_are_the_owners_by_every_key_their_entries_name() {
+        let nick = Person::new("nick");
+        let renewed_nick = Person::new("nick");
+        let anna = Person::new("anna");
+        let carl = Person::new("carl");
+        let (written, appointment) = helpdesk("anna", false);
+        let read = project(&[
+            nick.renewed_to(&renewed_nick, &nick, (YEAR, NEXT)),
+            anna.appointed(Some(&renewed_nick), YEAR, (&written, &appointment)),
+            carl.entry(None, YEAR),
+        ])
+        .expect("it reads");
+        assert_eq!(
+            super::signers("atomos.project.yaml", &read.administrators),
+            [
+                nick.record(YEAR.0, YEAR.1),
+                renewed_nick.record(NEXT.0, NEXT.1)
+            ]
+        );
     }
 
     #[test]
