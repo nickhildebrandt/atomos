@@ -18,6 +18,7 @@ pub(crate) mod building;
 pub(crate) mod caches;
 pub(crate) mod compositor;
 pub(crate) mod concordance;
+pub(crate) mod connection;
 pub(crate) mod console;
 pub(crate) mod desktop;
 pub(crate) mod desktop_apps;
