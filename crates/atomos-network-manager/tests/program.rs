@@ -276,6 +276,8 @@ impl Kernel for CardArriving {
     fn apply(&mut self, action: &Write) -> Result<(), Error> {
         self.fake.apply(action)
     }
+}
+
 #[test]
 fn a_card_the_hardware_enumerated_is_coming_not_absent_and_said_once_at_notice() {
     // Requirement: decision 0338 item 4 -- once udev's coldplug is over, a
