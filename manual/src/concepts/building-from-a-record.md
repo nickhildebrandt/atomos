@@ -72,7 +72,7 @@ explains the lock list.
 - **The same state of the archive.** It is taken as a lock list's state
   is ([The lock list](debian-underneath.md#the-lock-list)). Where the
   archive is still in the state the record names, it comes from the build
-  machine's mirrors, its release files said as the record names them; a
+  host's mirrors, its release files said as the record names them; a
   mirror behind that state is passed over and named. Where the archive
   has moved on, each release file the record names is taken from
   `snapshot.debian.org`, from the first import of its archive after the

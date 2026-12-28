@@ -80,7 +80,7 @@ SHALLOW = "ATOMOS_TEST_SHALLOW"
 SHARED_MEMORY = "/dev/shm"
 
 # How long the browser has to answer one message, and the search to show
-# its results: a build machine under nice 19 is slow, never this slow.
+# its results: a build host under nice 19 is slow, never this slow.
 ANSWER_WITHIN = 120
 SEARCH_WITHIN = 15
 
@@ -118,7 +118,7 @@ class Browser:
             "--proxy-server=127.0.0.1:9",
         ]
         # Chromium keeps its sandbox; as root it refuses to start with it,
-        # and a build machine's CI may run as root.
+        # and a build host's CI may run as root.
         if os.geteuid() == 0:
             arguments.append("--no-sandbox")
         arguments.append("about:blank")

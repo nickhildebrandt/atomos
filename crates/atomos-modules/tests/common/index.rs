@@ -9,7 +9,7 @@ pub(crate) const ARCHIVE: &str = "http://deb.debian.org/debian";
 
 /// Debian's package index of one release, fetched by apt into a directory of
 /// the test's own and asked there: apt's answer, with none of the build
-/// machine's state in it.
+/// host's state in it.
 pub(crate) struct Index {
     root: tempfile::TempDir,
 }
@@ -117,7 +117,7 @@ impl Index {
         let options = [
             format!("Dir::State={}", at("state")),
             // Its own empty record of what is installed, never the build
-            // machine's: dpkg's path is absolute, outside `Dir::State`.
+            // host's: dpkg's path is absolute, outside `Dir::State`.
             format!("Dir::State::status={}", at("state/status")),
             format!("Dir::Cache={}", at("cache")),
             format!("Dir::Etc::SourceList={}", at("sources.list")),

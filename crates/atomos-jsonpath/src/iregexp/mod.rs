@@ -39,7 +39,7 @@ use crate::work::{Exceeded, Work};
 /// leaves out.
 /// A step of the automaton follows at most this many states for each
 /// character of the text, so a match of n characters takes at most n + 1
-/// times this many steps; measured on a build machine, a program of about
+/// times this many steps; measured on a build host, a program of about
 /// two hundred instructions searches a mebibyte of text in well under a
 /// second. The regexps of configurations and of the compliance
 /// test suite take a few dozen; a counted repetition is what makes a

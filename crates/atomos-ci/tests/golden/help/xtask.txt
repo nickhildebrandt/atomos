@@ -2318,7 +2318,7 @@ trial machine restart --rollback left on the machine and takes it away.
 
       --host=DESTINATION      the machine under test, as SSH names it:
                               USER@HOST
-      --harness=FILE          the harness's program, built on a build machine,
+      --harness=FILE          the harness's program, built on a build host,
                               copied to the machine
       --known-hosts=FILE      the known hosts file SSH holds the machine's host
                               key to
@@ -2395,7 +2395,7 @@ runtime file read, and every step said, none done.
                               restart, the unit a drop-in belongs to restarted
       --rollback              put a version that cannot start on trial first,
                               and judge the machine back on the version it ran
-      --harness=FILE          the harness's program, built on a build machine,
+      --harness=FILE          the harness's program, built on a build host,
                               copied to the machine
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
@@ -2423,7 +2423,7 @@ machine without the mark /var/lib/atomos-hardware-harness/test-machine.
 
       --host=DESTINATION      the machine under test, as SSH names it:
                               USER@HOST
-      --harness=FILE          the harness's program, built on a build machine,
+      --harness=FILE          the harness's program, built on a build host,
                               copied to the machine
       --known-hosts=FILE      the known hosts file SSH holds the machine's host
                               key to

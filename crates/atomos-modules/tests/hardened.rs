@@ -1137,7 +1137,7 @@ fn reload_laid(at: &std::path::Path, reload: &str) {
 /// directive known, every value read, its programs there (§7). Technique:
 /// the one shape it has -- the same unit over TLS and in the clear, since
 /// the TLS its OpenSSL speaks is the machine's file's and no unit's -- of a
-/// resolver over TLS. Oracle: `systemd-analyze verify`, the programs the build machine's
+/// resolver over TLS. Oracle: `systemd-analyze verify`, the programs the build host's
 /// `env`, as Unbound is not on it and verify asks that they are there.
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
@@ -1185,7 +1185,7 @@ fn systemd_verifies_the_resolver_s_unit() {
 /// the resolver wait for the keyring (decision 0152 §7). Technique: the
 /// gateway that serves its network over TLS, one representative. Oracle:
 /// the pinned `systemd-analyze` -- `verify`, its program a program of the
-/// build machine's, which it asks to be there, and `security --offline`.
+/// build host's, which it asks to be there, and `security --offline`.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_and_scores_the_resolver_s_service_of_dns_over_tls() {

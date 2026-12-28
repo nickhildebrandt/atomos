@@ -96,7 +96,7 @@ pub(super) fn context(directory: &Path) -> Context {
 }
 
 /// The Public Suffix List where every image carries it, Debian's on
-/// the build machine.
+/// the build host.
 pub(super) fn debian_suffixes() -> SuffixList {
     program::suffixes(Path::new(atomos_publicsuffix::LIST))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))

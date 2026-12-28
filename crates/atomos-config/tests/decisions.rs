@@ -208,7 +208,13 @@ fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
     let stateless = decided("");
     let said = about(&stateless, "persistence");
     assert_eq!(said.decided, "none: a stateless image");
-    assert!(said.because.contains("installer"), "{said:?}");
+    assert!(
+        said.because.ends_with(
+            "nothing written while it runs outlives a boot, and atomos Setup creates none when it \
+             installs the machine (Q-370 as amended)"
+        ),
+        "{said:?}"
+    );
     assert!(
         said.because
             .contains("declares no pool, so nothing written while it runs outlives a boot"),
@@ -237,8 +243,8 @@ fn a_stateless_desktop_names_its_people_s_homes_among_what_no_boot_outlives() {
     assert_eq!(
         said.because,
         "`target: installation` declares no pool, so nothing written while it runs outlives a \
-         boot -- not even what is saved in the home of ada --, no installer is needed, and the \
-         checks an installer makes of the hardware do not run"
+         boot -- not even what is saved in the home of ada --, and atomos Setup creates none \
+         when it installs the machine (Q-370 as amended)"
     );
     // Without a desktop, no home is named.
     assert!(
@@ -585,7 +591,7 @@ fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
 #[test]
 fn a_machine_s_host_name_is_its_name_in_the_project_and_a_class_s_device_s_is_derived() {
     // No file writes a host name: a single machine's is its entry's name,
-    // said with the line it is at; a class's device's is the class's name
+    // said with the line it is at; a class's machine's is the class's name
     // and digits of its machine ID (Q-273).
     let single = about(&decided(""), "host name").clone();
     assert_eq!(single.decided, "gw");
@@ -603,7 +609,7 @@ fn a_machine_s_host_name_is_its_name_in_the_project_and_a_class_s_device_s_is_de
     );
     assert_eq!(
         said.because,
-        "kiosk is a class, `instances: many`: each device is named at its first boot, apart \
+        "kiosk is a class, `instances: many`: each machine is named at its first boot, apart \
          from the others"
     );
 }

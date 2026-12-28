@@ -165,7 +165,7 @@ pub fn check(
     Ok(())
 }
 
-/// A source the build reads on the build machine, as the configuration
+/// A source the build reads on the build host, as the configuration
 /// names it: what [`check`] looks at, and what a version of the project
 /// holds where it is inside the project (decision 0375) -- one list, so
 /// that the two cannot disagree.
@@ -272,7 +272,7 @@ impl Input<'_> {
     }
 }
 
-/// Every source of `config` the build reads on the build machine, read
+/// Every source of `config` the build reads on the build host, read
 /// from `config_path` -- the machine's own file -- and `project_path`, its
 /// project's, where it is a machine of one: every copy's with its security
 /// documents, each service's dashboards, then each test's files' and the
@@ -559,8 +559,8 @@ fn within_the_project(
 /// Why a path is not inside the directory it is named from ([`inside`]).
 #[derive(Debug, thiserror::Error)]
 pub enum Outside {
-    /// The path itself is absolute: it names the build machine's file.
-    #[error("{} is an absolute path, a file of the build machine", path.display())]
+    /// The path itself is absolute: it names the build host's file.
+    #[error("{} is an absolute path, a file of the build host", path.display())]
     Rooted {
         /// The path.
         path: PathBuf,

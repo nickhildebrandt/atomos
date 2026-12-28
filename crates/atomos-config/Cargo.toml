@@ -250,6 +250,9 @@ atomos-settings = { workspace = true }
 # its one parser (§5d rule 28): the machine a test of the claims' memory runs
 # on.
 atomos-syscall-process = { workspace = true }
+# The one terminology's words (manual/terminology.yaml), which its messages
+# name atomos Setup by: a leaf that depends on nothing.
+atomos-terms = { workspace = true }
 # The world file and the line every file a test image is handed is written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).

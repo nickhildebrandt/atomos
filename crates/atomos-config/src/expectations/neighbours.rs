@@ -29,7 +29,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// A class's device and another of its class, on each network a machine of
+/// A class's machine and another of its class, on each network a machine of
 /// its project runs, answered there as two (round 15, a class as a sample of
 /// two): asked from the network, as the test boots two of them -- where a
 /// machine of the project runs every network the device is on, as the
@@ -142,7 +142,7 @@ fn named(config: &Config) -> Vec<Expectation> {
             Some((network, runs, runs.resolver.as_deref()?))
         })
         .filter_map(|(network, runs, resolver)| {
-            // A class's device by the name it made itself at boot, which its
+            // A class's machine by the name it made itself at boot, which its
             // lease asks for and the router answers qualified with the
             // network's own domain alone (decision 0076, Q-273) -- none
             // where the network has none; a single machine by its whole

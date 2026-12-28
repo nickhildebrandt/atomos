@@ -23,7 +23,7 @@ for its own and opens it with its own key.
 
 A pool with `holds: [backups]` makes its machine the backup hub of its site.
 The hub pulls every single machine of the site that has a pool and reaches
-it on a network both share at a fixed address. It never pulls itself, and a
+it on a network both share at a static address. It never pulls itself, and a
 site has one hub. The project says how often and how long, once for all:
 `backup.every`, a whole number of days, one recommended, and the backups'
 period in its `retention`, `backups`, ninety days recommended -- beside the
@@ -232,7 +232,7 @@ project's recovery key, for as long as its backups are needed.
   pull makes one, so only pulls started by hand in quick succession meet the
   limit: that pull fails, `atomos-backup-pull-<machine>.service` stands
   failed until the next one, and what the hub holds stays.
-- **Classes are not pulled.** A machine of a class has no fixed address
+- **Classes are not pulled.** A machine of a class has no static address
   for the hub to reach.
 - **The datasets of the early key** that are backed up -- the journal and,
   on a member of a cluster, k3s's data -- are never put back: a pool made

@@ -707,7 +707,7 @@ fn mount(work: &Path, order: &Ordered) -> Result<std::path::PathBuf, Error> {
     let merged = place.join(MERGED);
     let flags = MountFlags::NOSUID | MountFlags::NODEV;
     // Every layer is named relative to the sandbox's directory, where the
-    // standing trees are: no path of the build machine's -- a home
+    // standing trees are: no path of the build host's -- a home
     // directory with a comma or a colon in it -- is read as overlayfs's
     // own punctuation.
     std::env::set_current_dir(work).map_err(io_at(work))?;

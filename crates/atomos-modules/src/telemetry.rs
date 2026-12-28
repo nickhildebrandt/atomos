@@ -560,7 +560,7 @@ impl Legacy for Telemetry {
         }
         // A project that names a receiver, a machine whose vault opens at
         // boot -- nothing else would give the program its certificate --
-        // and no class's device: elsewhere nothing of the shipper is
+        // and no class's machine: elsewhere nothing of the shipper is
         // written, and the warning `unbuilt-telemetry` says so.
         let Some(telemetry) = config
             .telemetry

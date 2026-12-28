@@ -500,7 +500,7 @@ name; TimeNL's two were checked so on 2026-12-20, and all nine again on
 2026-12-31 (measurement 0394, its second section). And the time service's
 own client answered for each ([measurement
 0394](../measurements/0394-the-recommended-time-servers-answer-atomos-s-own-client.md),
-from two build machines for the seven, and its second section for the
+from two build hosts for the seven, and its second section for the
 nine on 2026-12-31): every key exchange agreed, a time was proven by its
 keys from each, and the selection took all nine as agreeing; the
 `measurements` stage asks it again with every release. Agreement is counted per operator (above): at least two must

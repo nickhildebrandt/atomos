@@ -250,7 +250,7 @@ impl Boot<'_> {
 
     /// The networks the image joins that a neighbour runs, as the prober is
     /// handed them ([`provided_beside`]): the image found by its name there,
-    /// or a class's device by its card. `all` is every machine's wires, the
+    /// or a class's machine by its card. `all` is every machine's wires, the
     /// image's first and the neighbours' in their order.
     fn provided(&self, all: &[(&str, Vec<plan::Wire>)]) -> Result<String, Error> {
         let found_by = (!self.found.class).then(|| self.found.named.unwrap_or(self.display));

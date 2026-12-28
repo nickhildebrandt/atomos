@@ -76,7 +76,7 @@ pub(super) fn the_files_of_a_project_nothing_reads_are_said_once_as_a_note() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{said}");
     assert!(
-        said.contains("a source on the build machine, outside the project"),
+        said.contains("a source on the build host, outside the project"),
         "{said}"
     );
     std::fs::write(at.join("files.atomos.yaml"), &files).expect("written back");

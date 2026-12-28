@@ -21,7 +21,7 @@
 //!    address space would exhaust) --, a file's size, the processes and
 //!    threads of each of its users, the descriptors it may hold, its
 //!    stack, and no dump of its memory, which would be a file in the tree.
-//!    Each a bound, soft and hard alike, the same on every build machine
+//!    Each a bound, soft and hard alike, the same on every build host
 //!    but where the machine's own hard limit is lower; the descriptors and
 //!    the stack a pair each, soft and hard, held exactly where the
 //!    machine's hard limit is at least the pair's (decision 0139 as amended
@@ -36,7 +36,7 @@
 //!    file of ABI 3 and grants reading, listing and running beneath the
 //!    root, and making, writing and removing beneath the places the action
 //!    may write; a device it makes nowhere. ABI 3 is Linux 6.2's, below
-//!    the build machine's floor (Linux 6.6, Q-308): what the later ABIs
+//!    the build host's floor (Linux 6.6, Q-308): what the later ABIs
 //!    add -- a device's `ioctl`, abstract sockets and signals scoped -- the
 //!    sandbox's own namespaces already hold for a program action, which
 //!    has no device to reach, a network and processes of its own.
@@ -50,7 +50,7 @@
 //!    the floor kernel has no call of -- Linux 6.6, Q-308's,
 //!    [`seccomp::FLOOR`] -- it answers the same way, before anything else
 //!    ([`past_the_floor`]), so that a program finds the same calls on every
-//!    build machine (roadmap M24.72). The calls a profile names as
+//!    build host (roadmap M24.72). The calls a profile names as
 //!    answered it hands to a listener, which answers them in the kernel's
 //!    place (SC-12 as amended 2026-12-26): a recipe's build is given the
 //!    machine its sandbox describes. A call of another architecture or of
@@ -196,7 +196,7 @@ pub struct Profile<'a> {
     /// The calls its filter hands to a listener rather than to the kernel,
     /// which [`confine`] gives back: what a listener answers in the action's
     /// place -- the build sandbox's `uname`, the description's machine
-    /// rather than the build machine's. None for an action whose every call
+    /// rather than the build host's. None for an action whose every call
     /// is the kernel's.
     pub answered: &'a [SystemCall],
 }
@@ -360,7 +360,7 @@ pub fn deny_system_calls(answered: &[SystemCall]) -> Result<Option<OwnedFd>, Err
 /// `uretprobe`, and every number past its last call, 453. A call a later
 /// kernel added answers in a program action as it does on the floor:
 /// unmade, `ENOSYS`, so that a configuration's probe of it finds the same
-/// on every build machine (roadmap M24.72).
+/// on every build host (roadmap M24.72).
 #[must_use]
 pub fn past_the_floor() -> Vec<(u32, u32)> {
     let mut ranges = Vec::new();
