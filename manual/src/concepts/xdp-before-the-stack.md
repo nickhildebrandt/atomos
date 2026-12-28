@@ -108,6 +108,19 @@ flood for the newcomers' share while the flood lasts. Ending a starvation
 takes a switch that limits the addresses each of its ports may use (port
 security, IEEE 802.1X).
 
+A sender on the same network can also borrow one neighbour's hardware
+address, and nothing at layer 2 tells the two apart. It then spends the
+budget the neighbour is held to: a newcomer's, where the neighbour holds
+no lease yet, or the neighbour's own, where the sender copies the address
+into its messages too. The neighbour gets no address while that lasts. Once
+it ends, the neighbour is let through again within one of its budget's
+intervals and for a whole exchange within two -- 2 and 4 seconds for a
+newcomer, 1 and 2 for a client with a lease -- which a client's own
+retransmissions, about 4 seconds apart and then longer (RFC 2131), meet at
+its second try, its third at the latest. A neighbour that holds a lease
+loses nothing when only its address is borrowed. Refusing such a sender
+also takes the switch's port security or IEEE 802.1X.
+
 The claims of a router say this of the running machine: the prober leases
 a client, waits until the program knows it, then floods the network's wire
 with tens of thousands of made-up addresses, each asking twice and taking
