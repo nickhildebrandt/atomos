@@ -89,6 +89,12 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     let weighing = machine
         .as_ref()
         .map_or(Weighing::UNKNOWN, |(_, config)| Weighing::of(config));
+    // What the severity column weighs on: the machine named, or the most
+    // exposed of the largest project where none is (Q-479).
+    let on = machine.as_ref().map_or_else(
+        || "the most exposed".to_owned(),
+        |(_, config)| config.name.value.to_string(),
+    );
     let raised: Vec<Warning> = report
         .images
         .iter()
@@ -126,7 +132,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
         atomos_output::answer(&report.json(&said).context("writing the report as JSON")?);
     } else {
         for image in &report.images {
-            output.summary(&table(image, weighing));
+            output.summary(&table(image, weighing, &on));
         }
         output.summary(&fed(&report));
     }
@@ -217,7 +223,7 @@ fn withheld(
             .err()
             .map_or_default(|error| error.diagnostics());
         for stop in stops {
-            output.finding(stop.entry, &stop.message);
+            output.diagnostic(stop.entry, &stop.rendered(&|_: &str| None));
         }
     } else {
         for one in stepped.iter().filter(|one| warnings::stops(one)) {
@@ -282,48 +288,50 @@ fn scanned(
     taking: &Taking,
     output: &Output,
 ) -> Result<(Vec<Scanned>, Report, Vec<Taken>), Error> {
-    let route = output.route("Scan");
-    let scanned = route.step(
-        if bills.len() == 1 {
-            "Read the bill of materials".to_owned()
-        } else {
-            format!("Read {} bills of materials", bills.len())
-        },
-        || -> Result<Vec<Scanned>, Error> {
-            bills
-                .iter()
-                .map(|path| {
-                    let text = std::fs::read(path)
-                        .with_context(|| format!("reading {}", path.display()))?;
-                    Ok(Scanned::read(&path.display().to_string(), &text)?)
-                })
-                .collect()
-        },
-    )?;
     let verb = verb(taking);
-    let feeds = route.step(
-        format!("{verb} Debian's tracker, OSV, CISA's KEV and FIRST's EPSS"),
-        || {
-            keeper.feeds(
-                &scanning::ecosystem(&scanned),
-                &scanning::packages(&scanned),
-                &scanning::crates(&scanned),
-                taking,
-            )
-        },
-    )?;
-    let found = route.step("Match the packages", || -> Result<_, Error> {
+    // Every step before the first, as every route is said: its title, how
+    // many steps, and each in its place.
+    let route = output.route(match bills {
+        [bill] => format!("Scan {}", bill.display()),
+        _ => format!("Scan {} bills of materials", bills.len()),
+    });
+    let reading = route.add(if bills.len() == 1 {
+        "Read the bill of materials".to_owned()
+    } else {
+        format!("Read {} bills of materials", bills.len())
+    });
+    let fetching = route.add(format!(
+        "{verb} Debian's tracker, OSV, CISA's KEV and FIRST's EPSS"
+    ));
+    let matching = route.add("Match the packages");
+    let assessing = route.add(format!(
+        "{verb} NVD's assessments of the years the findings are of"
+    ));
+    route.plan();
+    let scanned = route.run(reading, || -> Result<Vec<Scanned>, Error> {
+        bills
+            .iter()
+            .map(|path| {
+                let text =
+                    std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+                Ok(Scanned::read(&path.display().to_string(), &text)?)
+            })
+            .collect()
+    })?;
+    let feeds = route.run(fetching, || {
+        keeper.feeds(
+            &scanning::ecosystem(&scanned),
+            &scanning::packages(&scanned),
+            &scanning::crates(&scanned),
+            taking,
+        )
+    })?;
+    let found = route.run(matching, || -> Result<_, Error> {
         Ok(scanning::matched(&scanned, &feeds))
     })?;
     let (wanted, years) = scanning::wanted(&found);
-    let (assessments, assessing) = route.step(
-        format!(
-            "{verb} NVD's assessments, {} {}",
-            years.len(),
-            plural(years.len(), "year")
-        ),
-        || keeper.assessments(&wanted, &years, taking),
-    )?;
+    let (assessments, assessing) =
+        route.run(assessing, || keeper.assessments(&wanted, &years, taking))?;
     let report = scanning::reported(&scanned, found, (&assessments, &assessing), &feeds);
     let taken = feeds.taken.into_iter().chain(assessing).collect();
     Ok((scanned, report, taken))
@@ -353,7 +361,7 @@ fn plural(count: usize, word: &str) -> String {
 /// the packages they are of, the advisories of its crates that are no
 /// vulnerability, and what could not be assessed. The version that fixes a
 /// finding is last, where a long one has the room the rest leave.
-fn table(image: &Image, weighing: Weighing) -> Summary {
+fn table(image: &Image, weighing: Weighing, on: &str) -> Summary {
     let name = image
         .image
         .as_ref()
@@ -378,7 +386,7 @@ fn table(image: &Image, weighing: Weighing) -> Summary {
     ]);
     let counts = image.counts;
     summary.row([
-        "Found".to_owned(),
+        "Found, by rating".to_owned(),
         format!(
             "{} critical, {} high, {} medium, {} low, {} negligible, {} unknown",
             counts.critical,
@@ -391,20 +399,22 @@ fn table(image: &Image, weighing: Weighing) -> Summary {
     ]);
     if !image.vulnerabilities.is_empty() {
         summary.section("Vulnerabilities");
-        summary.row([
-            "LEVEL",
-            "SEVERITY",
-            "RATING",
-            "VULNERABILITY",
-            "PACKAGE",
-            "EXPLOITED",
+        let severity = format!("Severity on {on}");
+        let mut table = summary.table([
+            "Level",
+            severity.as_str(),
+            "Rating",
+            "Vulnerability",
+            "Package",
+            "Exploited",
             "EPSS",
-            "FIXED IN",
+            "Fixed in",
         ]);
         for vulnerability in &image.vulnerabilities {
-            summary.row(row(vulnerability, weighing));
+            table.row(row(vulnerability, weighing));
         }
         summary.section("Packages");
+        let mut table = summary.table(["Package", "Version", "Findings"]);
         for (package, found) in packages(&image.vulnerabilities) {
             // An upstream release atomos built, and a crate, are said as
             // what they are.
@@ -415,7 +425,7 @@ fn table(image: &Image, weighing: Weighing) -> Summary {
                 }
                 None => package.version.clone(),
             };
-            summary.row([
+            table.row([
                 package.name.clone(),
                 version,
                 format!("{found} {}{}", plural(found, "finding"), held_by(package)),
@@ -431,9 +441,10 @@ fn table(image: &Image, weighing: Weighing) -> Summary {
     }
     if !image.maintenance.is_empty() {
         summary.section("Maintenance: advisories of no vulnerability");
-        summary.row(["KIND", "ADVISORY", "PACKAGE", "GITHUB'S RATING", "FIXED IN"]);
+        let mut table =
+            summary.table(["Kind", "Advisory", "Package", "GitHub's rating", "Fixed in"]);
         for advised in &image.maintenance {
-            summary.row(maintained(advised));
+            table.row(maintained(advised));
         }
     }
     if !image.unassessed.is_empty() {
@@ -537,9 +548,10 @@ fn maintained(advised: &Maintenance) -> [String; 5] {
 /// fetched, the moment its content is of and its digest -- what `--feeds`
 /// takes again.
 fn fed(report: &Report) -> Summary {
-    let mut summary = Summary::new("Feeds: fetched, of, and their SHA-256");
+    let mut summary = Summary::new("Feeds");
+    let mut table = summary.table(["Feed", "Fetched", "Of", "SHA-256"]);
     for kept in &report.feeds {
-        summary.row([
+        table.row([
             kept.feed.as_str(),
             kept.fetched.as_str(),
             kept.dated.as_deref().unwrap_or("-"),

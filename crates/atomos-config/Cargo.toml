@@ -148,6 +148,11 @@ atomos-objects = { workspace = true }
 # declares it. And the bases the build's own code fetches below, which the
 # threat protection never refuses (roadmap M5.53).
 atomos-oci = { workspace = true }
+# A refusal, a finding held until it is acknowledged and a choice not
+# written rendered as the one writer's typed diagnostic, what to copy in it
+# a block that is never wrapped or re-indented (the clarity review's round
+# 6, item 1; coretech-r7): their layout is that crate's alone.
+atomos-output = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }

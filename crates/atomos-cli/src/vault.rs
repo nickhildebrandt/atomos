@@ -1267,7 +1267,7 @@ pub(crate) fn list(config: &Path, output: &Output) -> Result<(), Error> {
     if !names.is_empty() {
         summary.section("Names");
         for name in names {
-            summary.row([name]);
+            summary.line(name);
         }
     }
     output.summary(&summary);

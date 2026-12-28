@@ -24,7 +24,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_output::{Output, Summary};
+use atomos_output::{Output, Summary, Verbatim};
 use atomos_yaml_edit::{self as edit, Replacement};
 
 /// Make a project in `directory`.
@@ -162,11 +162,10 @@ fn next(summary: &mut Summary, facts: &Facts) {
             "how many work from the site: write it in the project's file",
         ]);
     }
-    summary.row(["atomos validate", "what it describes"]);
-    summary.row([
-        "atomos vault set <entry>".to_owned(),
-        "a secret a block names as vault:<entry>".to_owned(),
-    ]);
+    summary.line("Check what the project describes:");
+    summary.block(&Verbatim::new("atomos validate"));
+    summary.line("Keep a secret a block names as vault:<entry>:");
+    summary.block(&Verbatim::new("atomos vault set <entry>"));
 }
 
 /// What `atomos init` says of the project's one consent for everything

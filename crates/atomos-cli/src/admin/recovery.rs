@@ -857,17 +857,19 @@ fn shown(summary: &mut Summary, presentation: &Presentation) {
     summary.row(["Key", presentation.title()]);
     summary.row(["", &presentation.language()]);
     summary.section(format!("The {} words", ROWS * ROW));
+    let mut table = summary.table(["Place", "Word", "Place", "Word", "Place", "Word"]);
     for row in presentation.rows() {
-        summary.row(row.iter().flat_map(|(position, cell)| {
+        let [first, second, third] = row.map(|(position, cell)| {
             let word = match cell {
                 Cell::Word(word) => word,
                 Cell::Hidden | Cell::Blank => "",
             };
-            [position.to_string(), word.to_owned()]
-        }));
+            (position.to_string(), word.to_owned())
+        });
+        table.row([first.0, first.1, second.0, second.1, third.0, third.1]);
     }
     summary.section("Notice");
-    summary.row([presentation.notice()]);
+    summary.line(presentation.notice());
 }
 
 /// What to do with the key, said in `summary` -- `in_file` where its words
@@ -1180,9 +1182,10 @@ mod tests {
         expected.row(["Key", sheet.title()]);
         expected.row(["", &sheet.language()]);
         expected.section("The 27 words");
+        let mut table = expected.table(["Place", "Word", "Place", "Word", "Place", "Word"]);
         for row in 0..9 {
             let first = row * 3 + 1;
-            expected.row([
+            table.row([
                 first.to_string(),
                 String::new(),
                 (first + 1).to_string(),
@@ -1192,7 +1195,7 @@ mod tests {
             ]);
         }
         expected.section("Notice");
-        expected.row([sheet.notice()]);
+        expected.line(sheet.notice());
         assert_eq!(summary, expected);
     }
 

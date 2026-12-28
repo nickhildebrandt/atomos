@@ -8,40 +8,40 @@ exit: 0
 │ Expectations  248                                                                                │
 │ Build steps   23                                                                                 │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    box                             because its name in the project, line 12            │
-│ timezone     UTC                             because its site's `timezone`, line 4 of the        │
-│                                              project file                                        │
-│ resolver     none: it asks nothing beyond    because it is on no network of its own making       │
+│ Decision     Decided                          Why                                                │
+│ host name    box                              its name in the project, line 12                   │
+│ timezone     UTC                              its site's `timezone`, line 4 of the project file  │
+│ resolver     none: it asks nothing beyond     it is on no network of its own making              │
 │              itself                                                                              │
-│ forwarding   off                             because it is on no network of its own making       │
-│ persistence  on the pool tank                because `target: installation` has a pool, so what  │
-│                                              it keeps there -- its journal, its device vault,    │
-│                                              the datasets it mounts -- outlives a boot           │
-│ state        kept on the pool tank: the      because the machine has a pool, so each place its   │
-│              last time the clock was known   services keep state in is a dataset of its own on   │
-│              synchronised, the timers'       it, which outlives a boot: tank/atomos-timesync at  │
-│              records                         /var/lib/systemd/timesync, tank/atomos-timers at    │
-│                                              /var/lib/systemd/timers                             │
-│ filesystem   ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build    │
-│              image's kernel                  compiles the OpenZFS release this atomos pins, once │
-│                                              per kernel, and signs its module with the machine's │
-│                                              Secure Boot db key                                  │
-│ redundancy   the pool tank survives 2 of     because `survives` is atomos's standard where it is │
-│              its 4 disk(s): RAIDZ2 of 4      not written (Q-509, decision 0100): the table says  │
-│                                              2 on rotational disks (RAIDZ2), 1 on solid-state    │
-│                                              disks (two mirrors)                                 │
-│ journal      kept on the pool tank, a tenth  because it is the pool that holds the machine's     │
-│              of it at most, 90 days          state, and the journal has a dataset of its own     │
-│                                              there, which atomos's standard bounds; the journal  │
-│                                              is security evidence, and the project's             │
-│                                              `retention.security_evidence` says 90 days, line 19 │
-│                                              of its file                                         │
-│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 17  │
-│              microcode, loaded early; the    of its file                                         │
+│ forwarding   off                              it is on no network of its own making              │
+│ persistence  on the pool tank                 `target: installation` has a pool, so what it      │
+│                                               keeps there -- its journal, its device vault, the  │
+│                                               datasets it mounts -- outlives a boot              │
+│ state        kept on the pool tank: the last  the machine has a pool, so each place its services │
+│              time the clock was known         keep state in is a dataset of its own on it, which │
+│              synchronised, the timers'        outlives a boot: tank/atomos-timesync at           │
+│              records                          /var/lib/systemd/timesync, tank/atomos-timers at   │
+│                                               /var/lib/systemd/timers                            │
+│ filesystem   ZFS, OpenZFS built for this      a pool is ZFS (decision 0054): the build compiles  │
+│              image's kernel                   the OpenZFS release this atomos pins, once per     │
+│                                               kernel, and signs its module with the machine's    │
+│                                               Secure Boot db key                                 │
+│ redundancy   the pool tank survives 2 of its  `survives` is atomos's standard where it is not    │
+│              4 disk(s): RAIDZ2 of 4           written (Q-509, decision 0100): the table says 2   │
+│                                               on rotational disks (RAIDZ2), 1 on solid-state     │
+│                                               disks (two mirrors)                                │
+│ journal      kept on the pool tank, a tenth   it is the pool that holds the machine's state, and │
+│              of it at most, 90 days           the journal has a dataset of its own there, which  │
+│                                               atomos's standard bounds; the journal is security  │
+│                                               evidence, and the project's                        │
+│                                               `retention.security_evidence` says 90 days, line   │
+│                                               19 of its file                                     │
+│ proprietary  both vendors' processor          the project's `proprietary: true`, line 17 of its  │
+│              microcode, loaded early; the     file                                               │
 │              general firmware                                                                    │
-│ built        uki                             because `target: installation`, line 13: an         │
-│                                              installation boots its UKI, which the installer     │
-│                                              lays onto the machine's disks                       │
+│ built        uki                              `target: installation`, line 13: an installation   │
+│                                               boots its UKI, which the installer lays onto the   │
+│                                               machine's disks                                    │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level    medium                                                                                  │
 │ reach    no network the internet reaches into                                                    │

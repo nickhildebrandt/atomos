@@ -13,7 +13,7 @@ use std::path::Path;
 use atomos_catalogue::Entry;
 use atomos_catalogue::runtime::entries::ENTRIES;
 use atomos_catalogue::runtime::rows::THRESHOLDS;
-use atomos_catalogue::runtime::{Check, Measure, Observed, Rule, Threshold, Worse};
+use atomos_catalogue::runtime::{Action, Check, Measure, Observed, Rule, Threshold, Worse};
 use atomos_catalogue::status::Verdict;
 
 /// The directory of the pages.
@@ -117,6 +117,16 @@ fn judged(page: &mut String, rule: &Rule) {
     }
 }
 
+/// What to do, as a page's list item says it after its label: the text,
+/// and the command it names as lines to copy under it, a block of its own
+/// in the item -- never a code span inside the sentence.
+fn action(action: &Action) -> String {
+    match action.run {
+        Some(command) => format!("{}\n\n  ```text\n  {command}\n  ```", action.text),
+        None => action.text.to_owned(),
+    }
+}
+
 /// The page of one runtime entry.
 fn page(entry: &Entry) -> String {
     let check = entry.check.expect("a runtime entry has its check");
@@ -154,18 +164,27 @@ fn page(entry: &Entry) -> String {
                     page,
                     "- **{}**, `{state}`: {}",
                     remedy.verdict.word(),
-                    remedy.text
+                    action(&remedy.action)
                 );
             }
             None => {
-                let _ = writeln!(page, "- **{}:** {}", remedy.verdict.word(), remedy.text);
+                let _ = writeln!(
+                    page,
+                    "- **{}:** {}",
+                    remedy.verdict.word(),
+                    action(&remedy.action)
+                );
             }
         }
     }
     if let Rule::States(states) = check.rule {
-        let _ = writeln!(page, "- **unknown**, any other word: {}", states.unlisted);
+        let _ = writeln!(
+            page,
+            "- **unknown**, any other word: {}",
+            action(&states.unlisted)
+        );
     }
-    let _ = writeln!(page, "- **unknown:** {}", check.unreadable);
+    let _ = writeln!(page, "- **unknown:** {}", action(&check.unreadable));
     let _ = writeln!(
         page,
         "\n## Test vectors\n\nEvery evaluator of the check is held to them.\n\n| Reading | \
@@ -311,9 +330,13 @@ fn a_page_says_each_problem_verdict_s_remedy_and_every_vector() {
         let page = page(entry);
         assert!(page.starts_with(MARK));
         for remedy in check.rule.remedies() {
-            assert!(page.contains(remedy.text), "{}: {remedy:?}", entry.id);
+            assert!(
+                page.contains(&action(&remedy.action)),
+                "{}: {remedy:?}",
+                entry.id
+            );
         }
-        assert!(page.contains(check.unreadable), "{}", entry.id);
+        assert!(page.contains(&action(&check.unreadable)), "{}", entry.id);
         let rows = page
             .lines()
             .filter(|line| line.starts_with("| ") && line.ends_with(" |"))

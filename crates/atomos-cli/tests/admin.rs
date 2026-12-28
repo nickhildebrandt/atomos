@@ -31,7 +31,7 @@ use atomos_vault::administrator::{
 use atomos_vault::project::Vault;
 
 use common::founding::{admits, beside, files_of, founded, project_with, public_of};
-use common::{PHRASE, Workspace, opened, run, run_as, says_whole, stored};
+use common::{PHRASE, Workspace, commanded, opened, run, run_as, says_whole, stored};
 
 /// Today, as the administrators' days are counted.
 fn today() -> Day {
@@ -678,10 +678,9 @@ fn a_renewal_is_carried_to_another_project_signed_by_the_key_before() {
     let old = opened(&ada);
     let (ok, said) = run(&first, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(
-        ok && says_whole(
-            &said,
-            "atomos key rotate administrator` in each other project"
-        ),
+        ok && says_whole(&said, "Rotate the key in each other project you administer")
+            && commanded(&said, "atomos key rotate administrator")
+            && commanded(&said, "atomos key retire administrator"),
         "{said}"
     );
     let new = opened(&ada);
@@ -1119,11 +1118,22 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
         "shown once: {said}"
     );
     // The rows in columns, each word in a cell beside its position: never
-    // a row's words run together.
+    // a row's words run together; above them, the columns' names.
+    assert!(
+        said.lines()
+            .skip_while(|line| !line.contains("The 27 words"))
+            .nth(1)
+            .is_some_and(|line| {
+                line.split_whitespace()
+                    .filter(|word| *word != "\u{2502}")
+                    .eq(["Place", "Word", "Place", "Word", "Place", "Word"])
+            }),
+        "{said}"
+    );
     let rows: Vec<Vec<&str>> = said
         .lines()
         .skip_while(|line| !line.contains("The 27 words"))
-        .skip(1)
+        .skip(2)
         .take_while(|line| !line.contains("Notice"))
         .map(|line| {
             line.trim_matches(|character: char| character == '\u{2502}' || character == ' ')

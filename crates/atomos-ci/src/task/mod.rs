@@ -1653,6 +1653,7 @@ fn summary_of(
     } else {
         "The stages named".to_owned()
     });
+    let mut table = summary.table(["Job", "Outcome", "Time", "Processor"]);
     for (job, done) in plan.jobs.iter().zip(done) {
         let time = done
             .ran
@@ -1660,7 +1661,7 @@ fn summary_of(
         let processor = done.processor.map_or_else(String::new, |spent| {
             format!("{} of the processor", atomos_output::duration(spent))
         });
-        summary.row([job.id(), how(&done.outcome), time, processor]);
+        table.row([job.id(), how(&done.outcome), time, processor]);
     }
     let skipped = said_of(plan, done, |outcome| match outcome {
         Outcome::Skipped(reasons) => Some(reasons),
@@ -1827,7 +1828,7 @@ fn listed(summary: &mut Summary, heading: String, lines: &[String]) {
     if !lines.is_empty() {
         summary.section(heading);
         for line in lines {
-            summary.row([line.as_str()]);
+            summary.line(line.as_str());
         }
     }
 }

@@ -34,15 +34,16 @@ the same passphrase again:
 │ Key  PROJECT RECOVERY KEY: opens office's machines and backups                                   │
 │      Words: English (Englisch)                                                                   │
 ├─ The 27 words ───────────────────────────────────────────────────────────────────────────────────┤
-│ 1   balance  2   child    3   anger                                                              │
-│ 4   govern   5   ability  6   planet                                                             │
-│ 7   online   8   hub      9   nose                                                               │
-│ 10  wrong    11  mind     12  toward                                                             │
-│ 13  clarify  14  remain   15  potato                                                             │
-│ 16  pipe     17  check    18  swap                                                               │
-│ 19  mirror   20  equal    21  replace                                                            │
-│ 22  polar    23  gold     24  orphan                                                             │
-│ 25  guard    26  forum    27  blanket                                                            │
+│ Place  Word     Place  Word     Place  Word                                                      │
+│ 1      balance  2      child    3      anger                                                     │
+│ 4      govern   5      ability  6      planet                                                    │
+│ 7      online   8      hub      9      nose                                                      │
+│ 10     wrong    11     mind     12     toward                                                    │
+│ 13     clarify  14     remain   15     potato                                                    │
+│ 16     pipe     17     check    18     swap                                                      │
+│ 19     mirror   20     equal    21     replace                                                   │
+│ 22     polar    23     gold     24     orphan                                                    │
+│ 25     guard    26     forum    27     blanket                                                   │
 ├─ Notice ─────────────────────────────────────────────────────────────────────────────────────────┤
 │ Nobody and no window will ask you for these words; to recover, an administrator types them into  │
 │ `atomos admin add --recovery` on their own computer.                                             │
@@ -76,9 +77,11 @@ the recovery key's 27 words, typed back from your paper:
 │ .gitignore   /atomos.project.keys/                                                               │
 │ AGENTS.md    written: the loop and the limits for agents                                         │
 ├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
-│ organisation, title       whose the project is, and what: write them in the project's file       │
-│ atomos validate           what it describes                                                      │
-│ atomos vault set <entry>  a secret a block names as vault:<entry>                                │
+│ organisation, title  whose the project is, and what: write them in the project's file            │
+│ Check what the project describes:                                                                │
+│   atomos validate                                                                                │
+│ Keep a secret a block names as vault:<entry>:                                                    │
+│   atomos vault set <entry>                                                                       │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -105,21 +108,21 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
 │               Setup at installation                                                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name     gw01                            because its name in the project, line 47           │
-│ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
-│                                               project file                                       │
-│ plane         the project's Management Plane  because the project's `plane`, the one place a     │
-│               runs on files                   managed project writes (Q-511, Q-621)              │
-│ resolver      this machine, on the loopback   because it serves private, admin                   │
-│ forwarding    on                              because it serves private, admin                   │
-│ dnssec        every answer checked against    because it serves private, admin, and its clients  │
-│               the root's keys                 ask it                                             │
-│ upstream      asked over TLS on port 853, as  because every resolver `dns.upstream` names, from  │
-│               dns.quad9.net                   line 58, is one atomos knows, and all prove that   │
-│                                               name                                               │
-│ threats       refused as the feeds list       because this machine resolves upstream, and the    │
-│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 55 of its      │
-│               (CC0 1.0, for any use)          file)                                              │
+│ Decision      Decided                          Why                                               │
+│ host name     gw01                             its name in the project, line 47                  │
+│ timezone      Europe/Berlin                    its site's `timezone`, line 14 of the project     │
+│                                                file                                              │
+│ plane         the project's Management Plane   the project's `plane`, the one place a managed    │
+│               runs on files                    project writes (Q-511, Q-621)                     │
+│ resolver      this machine, on the loopback    it serves private, admin                          │
+│ forwarding    on                               it serves private, admin                          │
+│ dnssec        every answer checked against     it serves private, admin, and its clients ask it  │
+│               the root's keys                                                                    │
+│ upstream      asked over TLS on port 853, as   every resolver `dns.upstream` names, from line    │
+│               dns.quad9.net                    58, is one atomos knows, and all prove that name  │
+│ threats       refused as the feeds list them:  this machine resolves upstream, and the project   │
+│               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 55 of its file)       │
+│               1.0, for any use)                                                                  │
 │ exempt                                                                                           │
 │ api.met.no, deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com,             │
 │ feodotracker.abuse.ch, github.com, globalsign.com, lencr.org, letsencrypt.org, ntppool3.time.nl, │
@@ -128,84 +131,84 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ release-assets.githubusercontent.com, sectigo.com, security-tracker.debian.org,                  │
 │ snapshot.debian.org, static.crates.io, sth1.nts.netnod.se, sth2.nts.netnod.se, usertrust.com,    │
 │ www.cisa.gov, www.ecb.europa.eu, www.spamhaus.org                                                │
-│                                               because what the machine and atomos need           │
-│                                               themselves -- its domain, the names it serves and  │
-│                                               reaches, where it takes its updates and its feeds  │
-│                                               from, the hosts atomos's own tools reach --        │
-│                                               whatever a feed lists                              │
-│ blocked       dropped and logged as the       because this machine forwards for others           │
-│               feeds list them, to and from    (firewall.routes): a client calling a botnet's     │
-│               every network it forwards for:  controller or a hijacked netblock at a literal     │
-│               abuse.ch Feodo Tracker (CC0     address, which no resolver sees, is stopped here   │
+│                                                what the machine and atomos need themselves --    │
+│                                                its domain, the names it serves and reaches,      │
+│                                                where it takes its updates and its feeds from,    │
+│                                                the hosts atomos's own tools reach -- whatever a  │
+│                                                feed lists                                        │
+│ blocked       dropped and logged as the feeds  this machine forwards for others                  │
+│               list them, to and from every     (firewall.routes): a client calling a botnet's    │
+│               network it forwards for:         controller or a hijacked netblock at a literal    │
+│               abuse.ch Feodo Tracker (CC0      address, which no resolver sees, is stopped here  │
 │               1.0, for any use), Spamhaus                                                        │
 │               DROP (Spamhaus's DROP Fair Use                                                     │
 │               Policy, free of charge and                                                         │
 │               revocable, credit to The                                                           │
 │               Spamhaus Project)                                                                  │
-│ persistence   on the pool system              because `target: installation` has a pool, so what │
-│                                               it keeps there -- its journal, its device vault,   │
-│                                               the datasets it mounts -- outlives a boot          │
-│ state         kept on the pool system: Kea's  because the machine has a pool, so each place its  │
-│               leases, the threat feeds'       services keep state in is a dataset of its own on  │
-│               zones and lists and what the    it, which outlives a boot: system/atomos-kea at    │
-│               fetcher knows of each, the      /var/lib/kea, system/atomos-feeds at               │
-│               last time the clock was known   /var/lib/atomos-feeds, system/atomos-timesync at   │
-│               synchronised, the timers'       /var/lib/systemd/timesync, system/atomos-timers at │
-│               records                         /var/lib/systemd/timers                            │
-│ filesystem    ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build   │
-│               image's kernel                  compiles the OpenZFS release this atomos pins,     │
-│                                               once per kernel, and signs its module with the     │
-│                                               machine's Secure Boot db key                       │
-│ redundancy    the pool system survives 1 of   because `survives` is atomos's standard where it   │
-│               its 2 disk(s): a 2-way mirror   is not written (Q-509, decision 0100): the table   │
-│                                               says 1 (a mirror)                                  │
-│ journal       kept on the pool system, a      because it is the pool that holds the machine's    │
-│               tenth of it at most, 90 days    state, and the journal has a dataset of its own    │
-│                                               there, which atomos's standard bounds; the journal │
-│                                               is security evidence, and the project's            │
-│                                               `retention.security_evidence` says 90 days, line   │
-│                                               41 of its file                                     │
-│ proprietary   both vendors' processor         because the project's `proprietary: true`, line 39 │
-│               microcode, loaded early; the    of its file                                        │
+│ persistence   on the pool system               `target: installation` has a pool, so what it     │
+│                                                keeps there -- its journal, its device vault, the │
+│                                                datasets it mounts -- outlives a boot             │
+│ state         kept on the pool system: Kea's   the machine has a pool, so each place its         │
+│               leases, the threat feeds' zones  services keep state in is a dataset of its own on │
+│               and lists and what the fetcher   it, which outlives a boot: system/atomos-kea at   │
+│               knows of each, the last time     /var/lib/kea, system/atomos-feeds at              │
+│               the clock was known              /var/lib/atomos-feeds, system/atomos-timesync at  │
+│               synchronised, the timers'        /var/lib/systemd/timesync, system/atomos-timers   │
+│               records                          at /var/lib/systemd/timers                        │
+│ filesystem    ZFS, OpenZFS built for this      a pool is ZFS (decision 0054): the build compiles │
+│               image's kernel                   the OpenZFS release this atomos pins, once per    │
+│                                                kernel, and signs its module with the machine's   │
+│                                                Secure Boot db key                                │
+│ redundancy    the pool system survives 1 of    `survives` is atomos's standard where it is not   │
+│               its 2 disk(s): a 2-way mirror    written (Q-509, decision 0100): the table says 1  │
+│                                                (a mirror)                                        │
+│ journal       kept on the pool system, a       it is the pool that holds the machine's state,    │
+│               tenth of it at most, 90 days     and the journal has a dataset of its own there,   │
+│                                                which atomos's standard bounds; the journal is    │
+│                                                security evidence, and the project's              │
+│                                                `retention.security_evidence` says 90 days, line  │
+│                                                41 of its file                                    │
+│ proprietary   both vendors' processor          the project's `proprietary: true`, line 39 of its │
+│               microcode, loaded early; the     file                                              │
 │               general firmware                                                                   │
-│ address       192.168.10.1/24 on private      because this machine provides private: its range's │
-│                                               first host                                         │
-│ address       192.168.11.1/28 on admin        because this machine provides admin: its range's   │
-│                                               first host                                         │
-│ address       the PPPoE session's on          because its `pppoe` block dials the session, which │
-│               external                        is given the address                               │
-│ names         on private: files as            because this machine runs private, and the         │
-│               192.168.10.5                    project's other machines on it are asked for       │
-│                                               there, by their names                              │
-│ trust         nothing of the instance's yet:  because the clock of gw01 is served with a         │
-│               its root is not made            certificate of the internal CA, and every machine  │
-│                                               of the project may ask it                          │
-│ exposure      nothing                         because the internet reaches into external, and    │
-│                                               reaches what is named for it there                 │
-│ idle timeout  7440 s for a connection out of  because a translator forgets an idle connection    │
-│               external, the kernel's 432000   after two hours and four minutes at the least (RFC │
-│               s for every other               5382), longer than TCP's keepalive; one routed or  │
-│                                               to this machine is not taken up again where the    │
-│                                               SYN proxy answers, and is kept                     │
-│ bogons        refused on external             because no sender on the internet has an address   │
-│                                               of the special-purpose blocks (RFC 6890) -- where  │
-│                                               this machine's own address there is one the        │
-│                                               internet routes to                                 │
-│ fragments     to this machine, dropped on     because nothing this machine runs or translates    │
-│               private and admin               there takes one: no service over UDP of the        │
-│                                               operator's, no WireGuard, no link, no TCP port the │
-│                                               internet reaches, nothing translated out of it     │
-│ connections   6 % of the memory, 131072       because this machine carries other machines'       │
-│               entries at least                connections: it serves a network, or the internet  │
-│                                               reaches something of its (measurement 0097)        │
-│ ingress       XDP on private (early, dhcp,    because what the ruleset drops anyway is dropped   │
-│               storm), admin (early, storm)    before the stack, DHCP is limited per client where │
-│                                               Kea's packet socket sees a frame before the        │
-│                                               ruleset, and broadcast and multicast where this    │
-│                                               machine provides the network (decision 0086)       │
-│ built         uki                             because `target: installation`, line 94: an        │
-│                                               installation boots its UKI, which the installer    │
-│                                               lays onto the machine's disks                      │
+│ address       192.168.10.1/24 on private       this machine provides private: its range's first  │
+│                                                host                                              │
+│ address       192.168.11.1/28 on admin         this machine provides admin: its range's first    │
+│                                                host                                              │
+│ address       the PPPoE session's on external  its `pppoe` block dials the session, which is     │
+│                                                given the address                                 │
+│ names         on private: files as             this machine runs private, and the project's      │
+│               192.168.10.5                     other machines on it are asked for there, by      │
+│                                                their names                                       │
+│ trust         nothing of the instance's yet:   the clock of gw01 is served with a certificate of │
+│               its root is not made             the internal CA, and every machine of the project │
+│                                                may ask it                                        │
+│ exposure      nothing                          the internet reaches into external, and reaches   │
+│                                                what is named for it there                        │
+│ idle timeout  7440 s for a connection out of   a translator forgets an idle connection after two │
+│               external, the kernel's 432000 s  hours and four minutes at the least (RFC 5382),   │
+│               for every other                  longer than TCP's keepalive; one routed or to     │
+│                                                this machine is not taken up again where the SYN  │
+│                                                proxy answers, and is kept                        │
+│ bogons        refused on external              no sender on the internet has an address of the   │
+│                                                special-purpose blocks (RFC 6890) -- where this   │
+│                                                machine's own address there is one the internet   │
+│                                                routes to                                         │
+│ fragments     to this machine, dropped on      nothing this machine runs or translates there     │
+│               private and admin                takes one: no service over UDP of the operator's, │
+│                                                no WireGuard, no link, no TCP port the internet   │
+│                                                reaches, nothing translated out of it             │
+│ connections   6 % of the memory, 131072        this machine carries other machines' connections: │
+│               entries at least                 it serves a network, or the internet reaches      │
+│                                                something of its (measurement 0097)               │
+│ ingress       XDP on private (early, dhcp,     what the ruleset drops anyway is dropped before   │
+│               storm), admin (early, storm)     the stack, DHCP is limited per client where Kea's │
+│                                                packet socket sees a frame before the ruleset,    │
+│                                                and broadcast and multicast where this machine    │
+│                                                provides the network (decision 0086)              │
+│ built         uki                              `target: installation`, line 94: an installation  │
+│                                                boots its UKI, which the installer lays onto the  │
+│                                                machine's disks                                   │
 ├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
 │ Admission            22 not built (M5.72)                                                        │
 │ Isolation            6 at run time (M5.74), 2 not built (M5.71)                                  │
@@ -304,17 +307,16 @@ note: gw runs 20261216T0900Z, marked good
 $ atomos validate examples/studio
 Validate examples/studio/router.atomos.yaml · 6 steps
 ...
-│ names         on servers: files as            because this machine runs servers, and the         │
-│               192.168.20.14; intranet as      project's other machines on it are asked for       │
-│               192.168.20.150                  there, by their names                              │
+│ names         on servers: files as             this machine runs servers, and the project's      │
+│               192.168.20.14; intranet as       other machines on it are asked for there, by      │
+│               192.168.20.150                   their names                                       │
 ...
 Validate examples/studio/files.atomos.yaml · 6 steps
 ...
-│ address      192.168.20.14 on servers, from  because files writes no address on servers, which   │
-│              its name                        router provides: one is derived from its name,      │
-│                                              among the range's hosts outside the run handed out, │
-│                                              and its provider's resolver answers the name with   │
-│                                              it                                                  │
+│ address      192.168.20.14 on servers, from   files writes no address on servers, which router   │
+│              its name                         provides: one is derived from its name, among the  │
+│                                               range's hosts outside the run handed out, and its  │
+│                                               provider's resolver answers the name with it       │
 ...
 Validate examples/studio/desk.atomos.yaml · 6 steps
 ...
@@ -322,6 +324,7 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ router  WireGuard into remote on udp/51820, and nothing else                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
+│ Subject                   Aspect                 What follows                                    │
 │ workload wiki             runs                   2 to 6 copies, as their processor and memory    │
 │                                                  use ask, never more than the machines carry     │
 │                                                  beside what each keeps for itself (decision     │
