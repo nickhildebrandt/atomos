@@ -26,6 +26,10 @@ atomos-error = { workspace = true }
 # Kea's directory watched by the one watch of the file system, the loop's
 # FileWatch (decision 0149, roadmap M22.622).
 atomos-event-loop = { workspace = true }
+# A client's hardware address, as a lease, the names' file and the file of
+# what was told hold it, by the one hardware address of the workspace
+# (roadmap M3.339): a leaf.
+atomos-hardware-address = { workspace = true }
 # Kea's lease files read by the one reader of them, the ingress program's
 # definition's (decision 0086).
 atomos-ingress-definition = { workspace = true }

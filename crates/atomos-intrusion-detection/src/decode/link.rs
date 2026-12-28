@@ -240,8 +240,9 @@ fn dhcp_server(
 pub(crate) mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-    use atomos_dhcp::message::{HardwareAddress, Kind, Message};
+    use atomos_dhcp::message::{Kind, Message};
     use atomos_dhcp::option;
+    use atomos_hardware_address::HardwareAddress;
     use atomos_packet::checksum::{ipv4_pseudo_header, ipv6_pseudo_header};
     use atomos_packet::discovery::{self, Discovered, RouterAdvertisement};
     use atomos_packet::{ethernet, ipv4, ipv6, protocol, udp};

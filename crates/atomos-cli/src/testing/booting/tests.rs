@@ -522,6 +522,8 @@ fn every_wire_of_the_image_s_is_on_a_switch_whose_links_its_disturbances_degrade
     assert_eq!(refused.to_string(), "starting the switch on its wire 0");
 }
 
+/// Verifies: REQ-NET-826. Technique: example, with one refusal. Oracle:
+/// the plan's own addresses, written by hand, and where the reader stops.
 #[test]
 fn the_prober_has_a_card_on_each_of_the_image_s_wires_and_beyond_them() {
     // On each wire, the prober's card at the address the wire names,
@@ -575,15 +577,16 @@ fn the_prober_has_a_card_on_each_of_the_image_s_wires_and_beyond_them() {
             .iter()
             .all(|card| card.slot.is_none() && card.capture.is_none())
     );
-    // A plan of another rule than the description's: said.
+    // A plan of another rule than the settings': said, and where.
     let refused = atomos_error::said(
         super::address("52:54:00:00:00:0G")
             .expect_err("no address")
             .as_ref(),
     );
-    assert!(
-        refused.starts_with("\"52:54:00:00:00:0G\" is no hardware address"),
-        "{refused}"
+    assert_eq!(
+        refused,
+        "the plan's card \"52:54:00:00:00:0G\": character 17 of the hardware address is \
+         'G', where it has a lower-case hexadecimal digit"
     );
 }
 

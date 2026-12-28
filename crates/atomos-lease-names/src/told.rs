@@ -18,7 +18,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_ingress_definition::leases::{self, Hardware};
+use atomos_hardware_address::HardwareAddress;
 
 use crate::policy::{Holder, Named, Reason, Refusal};
 
@@ -54,15 +54,15 @@ pub fn written(named: &Named) -> String {
 }
 
 /// A card as the file writes it: `-` for none.
-fn card(hardware: Option<&Hardware>) -> String {
-    hardware.map_or_else(|| "-".to_owned(), leases::written)
+fn card(hardware: Option<&HardwareAddress>) -> String {
+    hardware.map_or_else(|| "-".to_owned(), HardwareAddress::to_string)
 }
 
 /// A card the file wrote, `-` none.
-fn card_read(word: &str, malformed: Malformed) -> Result<Option<Hardware>, Malformed> {
+fn card_read(word: &str, malformed: Malformed) -> Result<Option<HardwareAddress>, Malformed> {
     match word {
         "-" => Ok(None),
-        card => leases::hardware(card).map(Some).ok_or(malformed),
+        card => HardwareAddress::read(card).map(Some).map_err(|_| malformed),
     }
 }
 
@@ -122,6 +122,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_dns::name::Name;
+    use atomos_hardware_address::HardwareAddress;
     use proptest::prelude::*;
 
     use super::{Malformed, read, written};
@@ -140,7 +141,7 @@ mod tests {
                     name("laptop.lan.example.com"),
                     Holder {
                         address: Ipv4Addr::new(192, 168, 10, 100),
-                        hardware: Some([2, 0, 0, 0, 0, 1]),
+                        hardware: Some(HardwareAddress([2, 0, 0, 0, 0, 1])),
                     },
                 ),
                 (
@@ -155,7 +156,7 @@ mod tests {
             refusals: BTreeSet::from([
                 Refusal {
                     name: name("wpad.lan.example.com"),
-                    hardware: Some([2, 0, 0, 0, 0, 0x4e]),
+                    hardware: Some(HardwareAddress([2, 0, 0, 0, 0, 0x4e])),
                     address: Ipv4Addr::new(192, 168, 10, 102),
                     reason: Reason::Never,
                 },
@@ -223,7 +224,7 @@ mod tests {
                     .map(|(label, (address, hardware))| {
                         (
                             name(&format!("{label}.lan.example.com")),
-                            Holder { address: Ipv4Addr::from(*address), hardware: *hardware },
+                            Holder { address: Ipv4Addr::from(*address), hardware: hardware.map(HardwareAddress) },
                         )
                     })
                     .collect(),
@@ -235,7 +236,7 @@ mod tests {
                     .iter()
                     .map(|(label, hardware, address, reason)| Refusal {
                         name: name(&format!("{label}.lan.example.com")),
-                        hardware: *hardware,
+                        hardware: hardware.map(HardwareAddress),
                         address: Ipv4Addr::from(*address),
                         reason: reasons[*reason],
                     })
