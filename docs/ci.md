@@ -2760,8 +2760,15 @@ written as it was read. A time that comes finer, cargo-mutants' end of a
 run to the nanosecond or the clock's when a campaign is recorded, becomes
 the second it falls in where it enters (`atomos_ci::continuous::tables::Second`).
 The one exception to the spelling is a year before 0000, which no table
-holds and RFC 3339 has no form for: it is written and read with its sign,
-as jiff writes it -- a time `-001-06-01T00:00:00Z`, a day `-000001-06-01`.
+holds and RFC 3339 has no form for: it is written and read with its sign
+and six digits, as jiff writes it -- a time `-000001-06-01T00:00:00Z`, a
+day `-000001-06-01`. A time is written by jiff as an instant to the
+second and read by jiff's reader of an instant, held to the very text it
+writes again, as a day is: the CI's one whole second, which a hardware
+run's end in its machine's trend and a release build's start and end in
+its provenance are written as too. Read from the clock, it is
+`Second::now`, held within what RFC 3339 writes -- from
+0000-01-01T00:00:00Z to jiff's last instant -- whatever the clock says.
 
 | Table | Columns |
 | --- | --- |
