@@ -1265,6 +1265,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-NET-826. Technique: differential. Oracle: the settings
+    /// crate's own rule of a socket (`Settings::is_a_socket`).
     #[test]
     fn the_sockets_a_configuration_takes_are_the_settings_sockets() {
         // Written twice, because the settings crate depends on nothing (§5):
@@ -1281,9 +1283,11 @@ mod tests {
             "0000:03:00.0",
             "enp3s0",
         ] {
-            let configured = atomos_config::schema::bonds::is_hardware_address(port)
-                || atomos_config::schema::bonds::is_pci_path(port);
-            assert_eq!(configured, Settings::is_a_socket(port), "{port}");
+            assert_eq!(
+                atomos_config::schema::bonds::is_socket(port),
+                Settings::is_a_socket(port),
+                "{port}"
+            );
         }
     }
 

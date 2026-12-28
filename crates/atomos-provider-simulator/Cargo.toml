@@ -18,6 +18,9 @@ kind = "own"
 # Randomness, the box a password is held in, and CHAP's MD5 (RFC 1994),
 # which the provider dictates (A-7, EX-5): the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# The world's card said as people write a hardware address, by the one
+# writer of them.
+atomos-hardware-address = { workspace = true }
 # The protocol its concentrator speaks: the one codec the client reads too.
 atomos-pppoe = { workspace = true }
 # What a card is plugged into to reach it, as the machine's description

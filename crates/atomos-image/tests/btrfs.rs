@@ -117,12 +117,7 @@ fn run(mut command: std::process::Command, args: &[&str]) -> String {
 
 /// A UUID as `btrfs inspect-internal` prints it, as bytes.
 fn uuid(text: &str) -> [u8; 16] {
-    let hex: String = text.chars().filter(|c| *c != '-').collect();
-    let mut out = [0u8; 16];
-    for (i, byte) in out.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("hex");
-    }
-    out
+    atomos_uuid::Uuid::read(text).expect("a UUID").bytes()
 }
 
 /// The value after `label` on the first line that has it.

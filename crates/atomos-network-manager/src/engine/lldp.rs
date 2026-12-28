@@ -56,6 +56,8 @@ use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::num::NonZeroU16;
 
+use atomos_hardware_address::HardwareAddress;
+
 /// The ethertype of LLDP (clause 7.3).
 pub const ETHERTYPE: u16 = 0x88cc;
 
@@ -966,14 +968,13 @@ fn write_identifier(
     formatter.write_str(&hex::encode(value))
 }
 
-/// A MAC address of six octets as `aa:bb:cc:dd:ee:ff`; any other length
-/// in hexadecimal.
+/// A MAC address of six octets as the one hardware address writes it,
+/// `aa:bb:cc:dd:ee:ff`; any other length in hexadecimal, as no hardware
+/// address.
 fn colons(address: &[u8]) -> String {
-    match address {
-        [first, second, third, fourth, fifth, sixth] => {
-            format!("{first:02x}:{second:02x}:{third:02x}:{fourth:02x}:{fifth:02x}:{sixth:02x}")
-        }
-        other => hex::encode(other),
+    match <[u8; 6]>::try_from(address) {
+        Ok(octets) => HardwareAddress(octets).to_string(),
+        Err(_) => hex::encode(address),
     }
 }
 

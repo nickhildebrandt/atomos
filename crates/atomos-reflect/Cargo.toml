@@ -25,6 +25,9 @@ atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # One loop over the sockets, the timers and the signals (decision 0149).
 atomos-event-loop = { workspace = true }
+# The one rule of an interface's name, which the table's cards are read
+# by (roadmap M3.339).
+atomos-interface-name = { workspace = true }
 # What a program of the image says to the journal and to systemd: its
 # priorities, READY=1 and the watchdog.
 atomos-journal = { workspace = true }

@@ -281,10 +281,11 @@ fn hostname(name: &str) -> Result<(), Error> {
     })
 }
 
-/// A hardware address, written the way every tool on a Linux machine writes one.
+/// A hardware address, written the way every tool on a Linux machine writes
+/// one: six pairs of lower-case hexadecimal digits joined by colons, read by
+/// the one reader of that form (`atomos_hardware_address`).
 pub(crate) fn hardware(address: &str) -> bool {
-    let pairs: Vec<&str> = address.split(':').collect();
-    pairs.len() == 6 && pairs.iter().all(|pair| lower_hex(pair, 2))
+    atomos_hardware_address::HardwareAddress::read_lower_case(address).is_ok()
 }
 
 /// A socket by the PCI slot it is in, as udev writes its `ID_PATH`:

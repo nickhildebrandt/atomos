@@ -150,6 +150,9 @@ atomos-ingress-definition = { workspace = true }
 # What an image declares its installation lays out, which the setup module
 # writes into every image for atomos Setup (roadmap M8.29).
 atomos-installer = { workspace = true }
+# The one rule of a network interface's name, which a network Kea serves is
+# held to before Kea's narrower characters (roadmap M3.339).
+atomos-interface-name = { workspace = true }
 # The catalogue of atomos's journal messages, which the journal module
 # writes where journalctl -x reads it (decision 0256): one catalogue, of the
 # crate every program says its entries through.

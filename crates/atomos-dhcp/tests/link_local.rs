@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use atomos_dhcp::arp::Packet;
 use atomos_dhcp::link_local::{Input, LinkLocal, Output};
-use atomos_dhcp::message::HardwareAddress;
+use atomos_hardware_address::HardwareAddress;
 use proptest::prelude::{prop_assert, proptest};
 
 use common::{CARD, Constant, milliseconds, seconds};

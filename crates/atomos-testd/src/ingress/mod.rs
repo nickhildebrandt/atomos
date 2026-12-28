@@ -44,6 +44,7 @@ use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_ingress::xdp::loader::source;
 use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
 use atomos_ingress_definition::layout::{COMPILER, OBJECT};
@@ -588,13 +589,13 @@ fn judged(
     }
     let records = |class: Class| ran.records.get(class.number() as usize);
     for (class, hardware) in kept {
-        if !records(*class)
-            .is_some_and(|records| records.contains(&source(PORT_NETWORK, *hardware)))
-        {
+        if !records(*class).is_some_and(|records| {
+            records.contains(&source(PORT_NETWORK, HardwareAddress(*hardware)))
+        }) {
             return Some(format!(
                 "{name}: the record of the {} source {} is gone",
                 class.word(),
-                hex(*hardware)
+                HardwareAddress(*hardware)
             ));
         }
     }
@@ -611,12 +612,6 @@ fn judged(
         }
     }
     None
-}
-
-/// A hardware address as people write one.
-pub(crate) fn hex(hardware: [u8; 6]) -> String {
-    let bytes: Vec<String> = hardware.iter().map(|byte| hex::encode([*byte])).collect();
-    bytes.join(":")
 }
 
 /// `xdp-verdicts`: every scenario's verdicts and records the program's,
@@ -776,13 +771,14 @@ mod tests {
     use std::collections::BTreeSet;
     use std::time::Duration;
 
+    use atomos_hardware_address::HardwareAddress;
     use atomos_ingress::xdp::loader::source;
     use atomos_ingress_definition::budgets::Class;
     use atomos_ingress_definition::layout::COMPILER;
 
     use super::{
-        CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
-        hex, most_records, passing, program_shown, scenarios,
+        DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
+        most_records, passing, program_shown, scenarios,
     };
     use crate::answer::Answer;
     use crate::ingress::stopped::{STOPPED, Stopped};
@@ -879,7 +875,7 @@ mod tests {
             .map(|class| {
                 kept.iter()
                     .filter(|(each, _)| *each == class)
-                    .map(|(_, hardware)| source(PORT_NETWORK, *hardware))
+                    .map(|(_, hardware)| source(PORT_NETWORK, HardwareAddress(*hardware)))
                     .collect()
             })
             .collect()
@@ -1070,13 +1066,18 @@ mod tests {
             about_with("xdp-verdicts", &[], &mut stand(runs)),
             Some(Answer::Failed(format!(
                 "a flood of made-up sources: the record of the broadcast source {} is gone",
-                hex(HOST)
+                HardwareAddress(HOST)
             )))
         );
         let mut runs = right();
         if let Ok(ran) = &mut runs[FLOOD_RUN] {
             ran.records[Class::Newcomer.number() as usize] = (0..100_u32)
-                .map(|index| source(PORT_NETWORK, super::made_up_by(0xd0, index)))
+                .map(|index| {
+                    source(
+                        PORT_NETWORK,
+                        HardwareAddress(super::made_up_by(0xd0, index)),
+                    )
+                })
                 .collect();
         }
         assert_eq!(
@@ -1087,7 +1088,6 @@ mod tests {
                     .to_owned()
             ))
         );
-        assert_eq!(hex(CLIENT), "02:00:00:00:00:2a");
         assert_eq!(
             most_records(Class::Broadcast, Duration::from_millis(500)),
             1_280

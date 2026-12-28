@@ -11,11 +11,12 @@
 use std::net::Ipv4Addr;
 
 use atomos_dhcp::datagram::{self, Checksum};
-use atomos_dhcp::message::{CLIENT_PORT, HardwareAddress, Kind, Message, Op, SERVER_PORT};
+use atomos_dhcp::message::{CLIENT_PORT, Kind, Message, Op, SERVER_PORT};
 use atomos_dhcp::{message, option};
+use atomos_hardware_address::HardwareAddress;
 
 /// The broadcast hardware address.
-pub(crate) const BROADCAST: [u8; 6] = [0xff; 6];
+pub(crate) const BROADCAST: [u8; 6] = HardwareAddress::BROADCAST.0;
 
 /// The hardware address frames are sent to that are for the machine itself.
 pub(crate) const MACHINE: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x00, 0x01];

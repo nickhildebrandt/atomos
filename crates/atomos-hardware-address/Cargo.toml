@@ -1,0 +1,31 @@
+[package]
+name = "atomos-hardware-address"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one hardware address of atomos (IEEE 802, EUI-48): six bytes read from and written as the text Linux and every tool on it writes, six pairs of hexadecimal digits joined by colons"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Bytes written as hexadecimal: the `hex` crate (decision 0053).
+hex = { workspace = true }
+# Its refusal's type (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any six bytes written and read back, any text read (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

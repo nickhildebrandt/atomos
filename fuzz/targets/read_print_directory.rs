@@ -33,12 +33,12 @@ fn exercise(data: &[u8]) {
     let entries = printers.entries();
     assert!(entries.len() <= MOST_PRINTERS);
     let names: BTreeSet<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
-    let uuids: BTreeSet<&str> = entries.iter().map(|entry| entry.uuid.as_str()).collect();
+    let uuids: BTreeSet<atomos_uuid::Uuid> = entries.iter().map(|entry| entry.uuid).collect();
     assert_eq!(names.len(), entries.len(), "no name twice");
     assert_eq!(uuids.len(), entries.len(), "no UUID twice");
     assert!(entries.iter().filter(|entry| entry.default).count() <= 1);
     for entry in entries {
-        assert!(directory::is_name(&entry.name) && directory::is_uuid(&entry.uuid));
+        assert!(directory::is_name(&entry.name));
     }
 }
 

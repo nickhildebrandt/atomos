@@ -21,6 +21,7 @@
 
 use std::io::Read as _;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_ingress::xdp::loader::source;
 
 use super::Kernel;
@@ -82,7 +83,7 @@ fn judged(
         let hardware = made_up([0x02, 0x4a, a, b, c, d]);
         let frame = tagged(&discovery(hardware, at), vlan);
         let records = kernel.tried(&frame, at).map_err(unasked)?;
-        let own = source(number, hardware);
+        let own = source(number, HardwareAddress(hardware));
         if !records.iter().any(|class| class.contains(&own)) {
             return Err(format!(
                 "a DHCP discovery tagged {vlan} arriving on {card} is judged as none of \
@@ -102,6 +103,7 @@ fn judged(
 mod tests {
     use std::collections::BTreeSet;
 
+    use atomos_hardware_address::HardwareAddress;
     use atomos_ingress::xdp::loader::source;
 
     use super::about;
@@ -142,7 +144,7 @@ mod tests {
             self.tried.push((frame.len(), at));
             let number = self.number.clone()?;
             let hardware: [u8; 6] = frame[6..12].try_into().expect("a source");
-            self.kept.insert(source(number, hardware));
+            self.kept.insert(source(number, HardwareAddress(hardware)));
             Ok(vec![BTreeSet::new(), self.kept.clone()])
         }
 

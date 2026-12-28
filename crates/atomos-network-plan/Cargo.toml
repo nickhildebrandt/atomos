@@ -18,6 +18,9 @@ kind = "own"
 # How the links stand on each other: their cycles and the order they are
 # made in, on the one dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
+# The one rule a network interface's name is held to, systemd's, which a
+# link's name in the plan is read by: a pure leaf (roadmap M3.339).
+atomos-interface-name = { workspace = true }
 atomos-json = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }

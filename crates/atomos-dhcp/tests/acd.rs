@@ -11,7 +11,7 @@ use std::time::Duration;
 use atomos_dhcp::Randomness;
 use atomos_dhcp::acd::{self, Authority, Detector, Input, Output};
 use atomos_dhcp::arp::{Operation, Packet};
-use atomos_dhcp::message::HardwareAddress;
+use atomos_hardware_address::HardwareAddress;
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
 use common::{CARD, Constant, OFFERED, milliseconds, seconds};

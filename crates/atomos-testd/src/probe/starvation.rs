@@ -31,6 +31,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_dhcp::message::Kind;
+use atomos_hardware_address::HardwareAddress;
 use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrAny, SocketType, eth};
 
@@ -309,7 +310,8 @@ fn new_client(randomness: &std::path::Path) -> Result<String, String> {
     std::fs::File::open(randomness)
         .and_then(|mut source| source.read_exact(&mut drawn))
         .map_err(|error| atomos_error::said(&error))?;
-    Ok(format!("02:00:00:a7:{:02x}:{:02x}", drawn[0], drawn[1]))
+    let [high, low] = drawn;
+    Ok(HardwareAddress([0x02, 0x00, 0x00, 0xa7, high, low]).to_string())
 }
 
 impl Prober {
@@ -644,6 +646,7 @@ mod tests {
 
     use atomos_dhcp::message::{self, Kind, Message};
     use atomos_dhcp::option;
+    use atomos_hardware_address::HardwareAddress;
     use atomos_syscall::net::AddressFamily;
     use atomos_testd::segment::SYN_LENGTH;
 
@@ -1220,7 +1223,7 @@ mod tests {
         }
         assert_eq!(Flood::read("made up"), None);
         // The borrowed source is the client's that holds a lease.
-        assert_eq!(crate::ingress::hex(CLIENT_HARDWARE), CLIENT);
+        assert_eq!(HardwareAddress(CLIENT_HARDWARE).to_string(), CLIENT);
     }
 
     /// A flood short enough for a test: a tenth of a second at 1,000 a

@@ -18,9 +18,6 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 
-/// The characters of a boot's identity: a UUID in its text form.
-pub(crate) const BOOT_LENGTH: usize = 36;
-
 /// A moment on both clocks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Moment {
@@ -98,14 +95,7 @@ impl Moment {
 /// joined by hyphens.
 #[must_use]
 pub fn is_boot(text: &str) -> bool {
-    text.len() == BOOT_LENGTH
-        && text.bytes().enumerate().all(|(place, byte)| {
-            if matches!(place, 8 | 13 | 18 | 23) {
-                byte == b'-'
-            } else {
-                byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
-            }
-        })
+    atomos_uuid::Uuid::read_lower_case(text).is_ok()
 }
 
 /// A signed span as a duration, none where it is negative.

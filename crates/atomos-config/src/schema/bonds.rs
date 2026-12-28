@@ -14,6 +14,7 @@
 //! What is checked here is each declaration on its own terms: a name a
 //! device can have, a mode that exists, and sockets written as sockets.
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -54,15 +55,15 @@ pub enum Mode {
     BalanceAlb,
 }
 
-/// A hardware address, as every tool on a Linux machine writes one: six pairs
-/// of lowercase hex digits.
+/// A socket as the configuration names one: its card's hardware address as
+/// the kernel writes it, six pairs of lower-case hex digits read by the one
+/// reader of them, or the PCI slot it is in ([`is_pci_path`]).
 ///
 /// The settings file holds its ports to the same form, and a test in the
 /// command line, which reads both, keeps the two one rule.
 #[must_use]
-pub fn is_hardware_address(value: &str) -> bool {
-    let pairs: Vec<&str> = value.split(':').collect();
-    pairs.len() == 6 && pairs.iter().all(|pair| lower_hex(pair, 2))
+pub fn is_socket(value: &str) -> bool {
+    HardwareAddress::read_lower_case(value).is_ok() || is_pci_path(value)
 }
 
 /// A socket by the PCI slot it is in, as udev writes its `ID_PATH`:
@@ -110,11 +111,10 @@ pub(super) fn validate(path: &str, bonds: &[Bond]) -> Result<(), Error> {
     let mut seen: Vec<&str> = Vec::new();
     for bond in bonds {
         let name = &bond.name.value;
-        super::units::named(
+        super::units::interface_named(
             path,
             "bonds.name",
             &bond.name,
-            super::units::NETWORK_NAME,
             "becomes an interface's name, and a network's `socket` names the bond by it",
         )?;
         super::units::not_a_pod_s(path, "bonds.name", &bond.name)?;
@@ -130,7 +130,7 @@ pub(super) fn validate(path: &str, bonds: &[Bond]) -> Result<(), Error> {
         }
         seen.push(name);
         for port in &bond.sockets {
-            if !is_hardware_address(&port.value) && !is_pci_path(&port.value) {
+            if !is_socket(&port.value) {
                 return Err(invalid(
                     path,
                     port,
@@ -169,12 +169,18 @@ fn invalid(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_hardware_address, is_pci_path};
+    use super::{is_pci_path, is_socket};
 
+    /// Verifies: REQ-NET-826. Technique: partition. Oracle: specification
+    /// (the kernel's sysfs `address`, lower case; udev's `ID_PATH`).
+    /// A socket is its card's address in lower case or its slot; an address
+    /// in upper case and an interface's name are neither.
     #[test]
     fn a_socket_is_its_address_or_its_slot_as_the_kernel_writes_them() {
-        assert!(is_hardware_address("a4:bb:6d:00:1f:01"));
-        assert!(!is_hardware_address("A4:BB:6D:00:1F:01"));
+        assert!(is_socket("a4:bb:6d:00:1f:01"));
+        assert!(!is_socket("A4:BB:6D:00:1F:01"));
+        assert!(!is_socket("enp3s0"));
+        assert!(is_socket("pci-0000:03:00.0"));
         assert!(is_pci_path("pci-0000:03:00.0"));
         assert!(is_pci_path("pci-0001:1f:1f.7"));
         for slot in [

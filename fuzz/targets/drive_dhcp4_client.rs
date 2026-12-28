@@ -55,9 +55,10 @@ use atomos_dhcp::arp;
 use atomos_dhcp::client::{Client, Configuration, Input, Output, Probe};
 use atomos_dhcp::lease::Link;
 use atomos_dhcp::link_local::{self, LinkLocal};
-use atomos_dhcp::message::{self, HardwareAddress, Kind, Op};
+use atomos_dhcp::message::{self, Kind, Op};
 use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
+use atomos_hardware_address::HardwareAddress;
 
 /// The card the client speaks through.
 const CARD: HardwareAddress = HardwareAddress([0x02, 0x00, 0x5e, 0x10, 0x20, 0x30]);

@@ -6,10 +6,11 @@
 //! enrolled, which a store atomos enrols holds to variable by variable.
 
 use atomos_qemu::variables::{
-    AUTHENTICATED_KEYS, BOOT, CERTIFICATE_X509, CUSTOM_MODE_ENABLE, Error, GLOBAL_VARIABLE, Guid,
+    AUTHENTICATED_KEYS, BOOT, CERTIFICATE_X509, CUSTOM_MODE_ENABLE, Error, GLOBAL_VARIABLE,
     IMAGE_SECURITY_DATABASE, OWNER, SECURE_BOOT_ENABLE_DISABLE, SETTING, SecureBoot, State,
     enrolled, read,
 };
+use atomos_uuid::Uuid;
 use proptest::prelude::*;
 
 /// Where a store laid out here starts its variables: a volume header of 56
@@ -62,10 +63,10 @@ fn utf16(name: &str) -> Vec<u16> {
 }
 
 /// A variable called `name` of `vendor`, in `state`, holding `data`.
-fn laid<'a>(name: &'a [u16], vendor: Guid, state: u8, data: &'a [u8]) -> Laid<'a> {
+fn laid<'a>(name: &'a [u16], vendor: Uuid, state: u8, data: &'a [u8]) -> Laid<'a> {
     Laid {
         name,
-        vendor: vendor.bytes(),
+        vendor: vendor.gpt_bytes(),
         attributes: 0x07,
         state,
         count: 0,
@@ -75,22 +76,19 @@ fn laid<'a>(name: &'a [u16], vendor: Guid, state: u8, data: &'a [u8]) -> Laid<'a
     }
 }
 
+/// The GUID `written` as the firmware stores it (UEFI 2.10, Appendix A).
+fn stored(written: &str) -> [u8; 16] {
+    Uuid::read(written).expect("a GUID").gpt_bytes()
+}
+
 /// A volume as edk2 lays one out, its store `size` bytes with its header,
 /// holding `variables` laid end to end, erased flash after them, and
 /// [`REST`] after the store.
 fn volume(size: usize, variables: &[u8]) -> Vec<u8> {
     let total = 72 + size + REST.len();
     let mut volume = vec![0; 16];
-    // EFI_SYSTEM_NV_DATA_FV_GUID, fff12b8d-7696-4c8b-a985-2747075b4f50.
-    volume.extend(
-        Guid::new(
-            0xfff1_2b8d,
-            0x7696,
-            0x4c8b,
-            [0xa9, 0x85, 0x27, 0x47, 0x07, 0x5b, 0x4f, 0x50],
-        )
-        .bytes(),
-    );
+    // EFI_SYSTEM_NV_DATA_FV_GUID.
+    volume.extend(stored("fff12b8d-7696-4c8b-a985-2747075b4f50"));
     volume.extend((total as u64).to_le_bytes());
     volume.extend(b"_FVH");
     volume.extend(0x0004_feff_u32.to_le_bytes());
@@ -100,16 +98,8 @@ fn volume(size: usize, variables: &[u8]) -> Vec<u8> {
     volume.extend(u32::try_from(total).expect("small").to_le_bytes());
     volume.extend([0; 8]);
     checksummed(&mut volume);
-    // gEfiAuthenticatedVariableGuid, aaf32c78-947b-439a-a180-2e144ec37792.
-    volume.extend(
-        Guid::new(
-            0xaaf3_2c78,
-            0x947b,
-            0x439a,
-            [0xa1, 0x80, 0x2e, 0x14, 0x4e, 0xc3, 0x77, 0x92],
-        )
-        .bytes(),
-    );
+    // gEfiAuthenticatedVariableGuid.
+    volume.extend(stored("aaf32c78-947b-439a-a180-2e144ec37792"));
     volume.extend(u32::try_from(size).expect("small").to_le_bytes());
     volume.extend([0x5a, 0xfe, 0, 0, 0, 0, 0, 0]);
     volume.extend(variables);
@@ -131,8 +121,8 @@ fn checksummed(volume: &mut [u8]) {
 const CERTIFICATE: &[u8] = b"0\x82\x01\x0aa certificate in DER, as far as the store is concerned";
 
 /// The signature list edk2 holds `certificate` in, owned by `owner`.
-fn listed(certificate: &[u8], owner: Guid) -> Vec<u8> {
-    let mut list = CERTIFICATE_X509.bytes().to_vec();
+fn listed(certificate: &[u8], owner: Uuid) -> Vec<u8> {
+    let mut list = CERTIFICATE_X509.gpt_bytes().to_vec();
     list.extend(
         u32::try_from(44 + certificate.len())
             .expect("small")
@@ -144,15 +134,22 @@ fn listed(certificate: &[u8], owner: Guid) -> Vec<u8> {
             .expect("small")
             .to_le_bytes(),
     );
-    list.extend(owner.bytes());
+    list.extend(owner.gpt_bytes());
     list.extend(certificate);
     list
 }
 
+/// Verifies: REQ-BOOT-232. Technique: known answer. Oracle: specification
+/// (UEFI 2.10 section 3.3, `EFI_GLOBAL_VARIABLE` as written, and Appendix
+/// A, its first three groups stored little-endian).
 #[test]
 fn a_guid_is_laid_down_with_its_first_three_groups_little_endian() {
     assert_eq!(
-        GLOBAL_VARIABLE.bytes(),
+        GLOBAL_VARIABLE.to_string(),
+        "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    );
+    assert_eq!(
+        GLOBAL_VARIABLE.gpt_bytes(),
         [
             0x61, 0xdf, 0xe4, 0x8b, 0xca, 0x93, 0xd2, 0x11, 0xaa, 0x0d, 0x00, 0xe0, 0x98, 0x03,
             0x2b, 0x8c
@@ -311,7 +308,7 @@ fn enrolling_again_replaces_what_was_enrolled_and_keeps_everything_else() {
     let input = volume(4096, &variables);
     let mut store = read(&input).expect("a store");
     store.enrol(CERTIFICATE, &[]).expect("room");
-    let names: Vec<(&str, Guid)> = store
+    let names: Vec<(&str, Uuid)> = store
         .variables()
         .iter()
         .map(|variable| (variable.name.as_str(), variable.vendor))
@@ -695,7 +692,7 @@ fn a_store_enrolled_here_holds_what_edk2_enrolled_for_the_same_key() {
     // enabled the same way.
     let theirs = read(&debian_s("OVMF_VARS_4M.snakeoil.fd")).expect("the snakeoil store");
     let their_pk = &theirs.find("PK", GLOBAL_VARIABLE).expect("a PK").data;
-    assert_eq!(&their_pk[..16], CERTIFICATE_X509.bytes().as_slice());
+    assert_eq!(&their_pk[..16], CERTIFICATE_X509.gpt_bytes().as_slice());
     let certificate = &their_pk[44..];
     let blank = debian_s("OVMF_VARS_4M.fd");
     let ours = enrolled(&blank, certificate, &[]).expect("room");
@@ -710,7 +707,7 @@ fn a_store_enrolled_here_holds_what_edk2_enrolled_for_the_same_key() {
             theirs.find(name, vendor).expect(name),
         );
         let mut owned = edk2.data.clone();
-        owned[28..44].copy_from_slice(&OWNER.bytes());
+        owned[28..44].copy_from_slice(&OWNER.gpt_bytes());
         assert_eq!(mine.data, owned, "{name}");
         assert_eq!(mine.attributes, edk2.attributes, "{name}");
     }
@@ -752,7 +749,7 @@ proptest! {
         for (variable, name) in variables.iter().zip(&names) {
             laid_out.extend(Laid {
                 name,
-                vendor: IMAGE_SECURITY_DATABASE.bytes(),
+                vendor: IMAGE_SECURITY_DATABASE.gpt_bytes(),
                 attributes: variable.2,
                 state: variable.1,
                 count: variable.3,

@@ -33,19 +33,6 @@ pub struct Link {
 )]
 pub struct Malformed(pub String);
 
-/// Whether `text` is a UUID as the schema's pattern writes one:
-/// lowercase hexadecimal in groups of 8, 4, 4, 4 and 12.
-fn uuid(text: &str) -> bool {
-    let groups: Vec<&str> = text.split('-').collect();
-    groups.len() == 5
-        && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, length)| {
-            group.len() == length
-                && group
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        })
-}
-
 /// A BOM-Link as the schema's `bomLinkElementType` writes one.
 impl std::str::FromStr for Link {
     type Err = Malformed;
@@ -61,7 +48,9 @@ impl std::str::FromStr for Link {
             .ok()
             .filter(|_| matches!(leading, Some(b'1'..=b'9')))
             .ok_or_else(malformed)?;
-        if !uuid(serial) || reference.is_empty() {
+        // A UUID as the schema's pattern writes one, lowercase hexadecimal
+        // in groups of 8, 4, 4, 4 and 12: the one UUID's reader of that form.
+        if atomos_uuid::Uuid::read_lower_case(serial).is_err() || reference.is_empty() {
             return Err(malformed());
         }
         Ok(Self {

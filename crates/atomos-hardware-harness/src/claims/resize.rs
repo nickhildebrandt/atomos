@@ -1439,6 +1439,7 @@ mod tests {
     };
     use atomos_testkit::bus::Bus;
     use atomos_testkit::timeout::Timeout;
+    use atomos_uuid::Uuid;
 
     use super::{
         BORDER, FILES, FOLDER, FOLDER_KEYS, Fault, Front, LEAD_NS, LOGIND_PATH, MANAGER, Person,
@@ -2606,16 +2607,8 @@ mod tests {
         )
         .expect("written");
         std::fs::write(process.join("environ"), "HOME=/home/ada\0").expect("written");
-        // The boot id as the kernel writes it, in groups.
-        let hex = hex::encode(boot);
-        let grouped = format!(
-            "{}-{}-{}-{}-{}\n",
-            &hex[..8],
-            &hex[8..12],
-            &hex[12..16],
-            &hex[16..20],
-            &hex[20..]
-        );
+        // The boot id as the kernel writes it: a UUID's text.
+        let grouped = format!("{}\n", Uuid::from_bytes(boot));
         let random = machine.path(BOOT_ID);
         std::fs::create_dir_all(random.parent().expect("a directory")).expect("laid out");
         std::fs::write(random, grouped).expect("written");

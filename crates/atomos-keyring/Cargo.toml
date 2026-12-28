@@ -51,6 +51,9 @@ atomos-syscall-process = { workspace = true }
 # systemd asked to restart a unit given a new intermediate, through the one
 # client of its manager.
 atomos-systemd-client = { workspace = true }
+# A profile's uuid in the secrets' table read in the lower-case form the
+# profiles' maker writes, by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

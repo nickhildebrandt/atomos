@@ -47,6 +47,9 @@ atomos-dbus = { workspace = true }
 # text reads it (decision 0271).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
+# The one hardware address of the workspace: a served client's, read from
+# Kea's leases and the model, and an LLDP neighbour's, as written.
+atomos-hardware-address = { workspace = true }
 atomos-journal = { workspace = true }
 atomos-json = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's

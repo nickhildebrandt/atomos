@@ -32,6 +32,8 @@
 use std::fmt;
 use std::net::Ipv4Addr;
 
+use atomos_hardware_address::HardwareAddress;
+
 use crate::option;
 
 /// The port a server is asked on.
@@ -146,26 +148,6 @@ impl fmt::Display for Kind {
             Self::Inform => "DHCPINFORM",
             Self::ForceRenew => "DHCPFORCERENEW",
         })
-    }
-}
-
-/// An Ethernet card's address, the only hardware a message of atomos's
-/// speaks of (`htype` 1, `hlen` 6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct HardwareAddress(pub [u8; 6]);
-
-impl HardwareAddress {
-    /// Every card's: the broadcast address.
-    pub const BROADCAST: Self = Self([0xff; 6]);
-}
-
-impl fmt::Display for HardwareAddress {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let [first, second, third, fourth, fifth, sixth] = self.0;
-        write!(
-            formatter,
-            "{first:02x}:{second:02x}:{third:02x}:{fourth:02x}:{fifth:02x}:{sixth:02x}"
-        )
     }
 }
 

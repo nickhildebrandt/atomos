@@ -18,6 +18,10 @@ kind = "own"
 # A file of the hardware's throttling that does not read, said with every
 # cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A GUID the kernel writes read in its lower-case form, and a signature
+# list's type GUIDs in the order the firmware stores them, by the one UUID
+# (coretech-r5).
+atomos-uuid = { workspace = true }
 # The hardware's parts as their record writes identifiers and digests, in
 # lowercase hexadecimal (decision 0053: the one place).
 hex = { workspace = true }

@@ -290,16 +290,11 @@ fn indicator(object: &atomos_json::Value, now: u64) -> Result<Indicator, Why> {
     })
 }
 
-/// Whether `id` is an indicator's identifier: `indicator--` and an RFC
-/// 4122 UUID in lower case, as STIX 2.1 section 2.9 writes one.
+/// Whether `id` is an indicator's identifier: `indicator--` and a UUID in
+/// lower case, as STIX 2.1 section 2.9 writes one, read by the one reader.
 fn identifier(id: &str) -> bool {
-    id.strip_prefix("indicator--").is_some_and(|uuid| {
-        uuid.len() == 36
-            && uuid.bytes().enumerate().all(|(index, byte)| match index {
-                8 | 13 | 18 | 23 => byte == b'-',
-                _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte),
-            })
-    })
+    id.strip_prefix("indicator--")
+        .is_some_and(|uuid| atomos_uuid::Uuid::read_lower_case(uuid).is_ok())
 }
 
 /// The objects whose `value` a pattern may compare.

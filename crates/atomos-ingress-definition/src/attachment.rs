@@ -29,6 +29,9 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::net::Ipv4Addr;
 
+use atomos_hardware_address::HardwareAddress;
+use atomos_interface_name::InterfaceName;
+
 /// What the program does on an interface, each a bit of what the loader
 /// sets it to (`PROTECT_*` in `ingress.c`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -129,10 +132,6 @@ impl fmt::Display for Attachment {
     }
 }
 
-/// The most bytes an interface's name has: `IFNAMSIZ` less its terminating
-/// nought (netdevice(7)).
-pub const NAME_MOST: usize = 15;
-
 /// An attachment that is not one.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -143,10 +142,12 @@ pub enum Error {
     /// A network's number that is none: one from 1.
     #[error("`{0}` is no network's number: one from 1 to 4294967295")]
     Number(String),
-    /// A name the kernel would not give an interface.
+    /// A name no interface has: one the one rule of an interface's name
+    /// refuses, or one of other characters than a network's name has.
     #[error(
-        "`{0}` is no interface's name: one to {NAME_MOST} letters, digits, `-`, `_` or `.`, \
-         never `.` or `..`"
+        "`{0}` is no interface's name: one to {longest} letters, digits, `-`, `_` or `.`, \
+         never `.`, `..`, `all`, `default` or a number",
+        longest = InterfaceName::LONGEST
     )]
     Interface(String),
     /// A protection the program does not have.
@@ -291,18 +292,16 @@ pub fn socket_named(socket: &str) -> bool {
             && u8::from_str_radix(device, 16).is_ok_and(|device| device < 32)
             && matches!(function, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7");
     }
-    let pairs: Vec<&str> = socket.split(':').collect();
-    pairs.len() == 6 && pairs.iter().all(|pair| hex(pair, 2))
+    // The binding writes a hardware address in lower case alone.
+    HardwareAddress::read_lower_case(socket).is_ok()
 }
 
 /// Whether `name` is one an interface can have, and one a path under
-/// `/sys/class/net` can only mean that interface by: the kernel's own rule
-/// (`dev_valid_name`), narrowed to the letters a network's name has.
+/// `/sys/class/net` can only mean that interface by: the one rule of an
+/// interface's name ([`InterfaceName::read`], systemd's), narrowed to the
+/// letters a network's name has.
 fn named(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= NAME_MOST
-        && name != "."
-        && name != ".."
+    InterfaceName::read(name).is_ok()
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
@@ -312,6 +311,7 @@ fn named(name: &str) -> bool {
 mod tests {
     use std::collections::BTreeSet;
 
+    use atomos_hardware_address::HardwareAddress;
     use proptest::prelude::*;
 
     use super::{Attachment, Error, Protection, read, socket_named};
@@ -419,6 +419,15 @@ mod tests {
             read("1:sixteen-letters1=early"),
             Err(Error::Interface("sixteen-letters1".to_owned()))
         );
+        // The one rule's refusals beyond the kernel's: the sysctl
+        // directories, an index and digits alone.
+        for interface in ["all", "default", "7", "0x7", "00"] {
+            assert_eq!(
+                read(&format!("1:{interface}=early")),
+                Err(Error::Interface(interface.to_owned())),
+                "{interface}"
+            );
+        }
         assert_eq!(read("1:lan="), Err(Error::Unprotected("lan".to_owned())));
         for vlan in ["0", "4095", "thirty", "", "-1"] {
             assert_eq!(
@@ -484,7 +493,7 @@ mod tests {
         assert_eq!(
             Error::Interface("a/b".to_owned()).to_string(),
             "`a/b` is no interface's name: one to 15 letters, digits, `-`, `_` or `.`, never \
-             `.` or `..`"
+             `.`, `..`, `all`, `default` or a number"
         );
         assert_eq!(
             Error::Protection("flood".to_owned()).to_string(),
@@ -553,7 +562,7 @@ mod tests {
             cards in proptest::collection::btree_set(any::<[u8; 6]>(), 0..3),
             slot in proptest::option::of((any::<u16>(), any::<u8>(), 0..32_u8, 0..8_u8)),
         ) {
-            prop_assume!(interface != "." && interface != "..");
+            prop_assume!(interface != "all" && interface != "default");
             let protections: BTreeSet<Protection> =
                 chosen.into_iter().map(|index| Protection::ALL[index]).collect();
             let subnet = protections
@@ -561,9 +570,7 @@ mod tests {
                 .then_some(std::net::Ipv4Addr::from(first));
             let mut sockets: Vec<String> = cards
                 .iter()
-                .map(|card| {
-                    card.iter().map(|byte| hex::encode([*byte])).collect::<Vec<_>>().join(":")
-                })
+                .map(|card| HardwareAddress(*card).to_string())
                 .collect();
             sockets.extend(slot.map(|(domain, bus, device, function)| {
                 format!("pci-{domain:04x}:{bus:02x}:{device:02x}.{function}")

@@ -30,6 +30,9 @@ atomos-https = { workspace = true }
 # resource path, formats and UUID (decision 0224's browse), and the address
 # each is reached at, decided once for every service (roadmap M12.75).
 atomos-mdns = { workspace = true }
+# A printer's advertised UUID read in either case and written in lower case,
+# by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

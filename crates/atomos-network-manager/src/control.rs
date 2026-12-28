@@ -25,13 +25,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_json::{Map, Value};
 use atomos_network_plan::{InterfaceName, Prefix};
 use atomos_varlink::message::{self, Call, Message};
 use atomos_varlink::service::{self, Failure, Interface};
 
 use crate::hosting::reply::{Neighbour, NeighbourKey};
-use crate::intended::{Hardware, Lease, LeaseRoute, Served};
+use crate::intended::{Lease, LeaseRoute, Served};
 use crate::model::{Key, Kind};
 
 /// The interface: its name, atomos's own (decision 0319), and its
@@ -416,7 +417,7 @@ fn fact(value: &Value) -> Result<Fact, Failure> {
             let hardware = served
                 .get("hardware")
                 .and_then(|value| value.as_str())
-                .and_then(|word| word.parse::<Hardware>().ok())
+                .and_then(|word| HardwareAddress::read(word).ok())
                 .ok_or_else(|| invalid(name))?;
             let hostname = match served.get("hostname") {
                 Some(value) => {
