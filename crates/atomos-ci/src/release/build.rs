@@ -62,6 +62,7 @@ use std::time::{Duration, SystemTime};
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
+use crate::continuous::tables::Second;
 use crate::machine::{self, Told};
 use crate::process::{self, Program, Waited};
 use crate::release::provenance::{Made, Source, Statement};
@@ -846,11 +847,10 @@ fn host(hostname: &Path) -> String {
         .unwrap_or_else(|| "unnamed".to_owned())
 }
 
-/// Now, in seconds since the epoch.
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
+/// Now, the second it is in, held within what RFC 3339 writes
+/// ([`Second::now`]).
+fn now() -> Second {
+    Second::now()
 }
 
 /// The error of `path`, which could not be made.
