@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
+use atomos_gettext::Message;
 use atomos_installer::install::{Destination, SETTINGS_ON_THE_ESP, Target};
 use atomos_installer::installation::{Disks, FrontEnd, Here, Image, Settings};
 use atomos_output::Output;
@@ -247,15 +248,16 @@ pub(crate) fn install(
     // for or waited for: a run that would stop to ask, with nobody there to
     // answer, is refused now (§6b).
     if !yes && !atomos_tui::attended() && onto_a_device(&settings, &named) {
-        return Err(atomos_tui::Error::Unattended(format!(
-            "installing {machine} onto {} disk(s)",
+        let onto = DISKS.english_counted(
             settings
                 .pools
                 .iter()
                 .map(|pool| pool.disks.len())
-                .sum::<usize>()
-        ))
-        .into());
+                .sum::<usize>() as u64,
+        );
+        return Err(
+            atomos_tui::Error::Unattended(format!("installing {machine} onto {onto}")).into(),
+        );
     }
     // What the image declares, derived as the build derives what it writes
     // into the image for atomos Setup.
@@ -680,6 +682,9 @@ fn typed_by(
     Ok(())
 }
 
+/// A count of disks.
+const DISKS: Message = Message::counted("%s disk", "%s disks");
+
 #[cfg(test)]
 mod tests {
     use super::named_disks;
@@ -939,7 +944,7 @@ mod tests {
             sector: atomos_image::sector::Size::Bytes512,
             device: true,
             numbers: (254, 16 * member),
-            said: format!("vd{member}: 1.0 GiB"),
+            said: format!("vd{member}: 1.0\u{a0}GB"),
             holds: atomos_installer::contents::Holds::Nothing,
         };
         let targets = [

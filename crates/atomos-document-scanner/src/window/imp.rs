@@ -75,6 +75,10 @@ pub struct Window {
     /// The crop submenu of a page's context menu, given the crop's choices.
     #[template_child]
     pub(super) page_crop_menu: TemplateChild<gio::Menu>,
+    /// The crop menu's choices: None, then the catalogue's papers, put in
+    /// as the window is built, then Custom.
+    #[template_child]
+    pub(super) crop_papers: TemplateChild<gio::Menu>,
     /// The window's settings.
     #[property(get, set, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,
@@ -136,6 +140,7 @@ impl Default for Window {
             crop_menu: TemplateChild::default(),
             page_menu: TemplateChild::default(),
             page_crop_menu: TemplateChild::default(),
+            crop_papers: TemplateChild::default(),
             settings: OnceCell::default(),
             scanning: Cell::default(),
             service: RefCell::default(),

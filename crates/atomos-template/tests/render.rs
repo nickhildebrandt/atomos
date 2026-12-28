@@ -336,7 +336,7 @@ fn what_a_template_renders_to_is_bounded() {
         panic!("twenty megabytes");
     };
     assert!(
-        error.to_string().contains("16 MiB"),
+        error.to_string().contains("16\u{a0}MiB"),
         "{}",
         atomos_error::said(&error)
     );
@@ -397,7 +397,7 @@ fn a_long_sequence_stops_where_the_output_does() {
         "{% set a = [[1, 2] * 50000] * 100000 %}{{ a|join }}",
     ] {
         let why = within_half_a_minute(template).expect_err("past the bound");
-        assert!(why.contains("16 MiB"), "{template}: {why}");
+        assert!(why.contains("16\u{a0}MiB"), "{template}: {why}");
     }
 }
 

@@ -297,7 +297,7 @@ fn each_disturbance_is_a_step_of_its_own_said_as_done_and_left_out_by_its_own_wo
     );
     assert_eq!(
         Disturbance::Degraded(Impairment::LOSS).done(),
-        "every wired segment's frames lost at 1.00 % (3GPP TS 23.203 QCI 1)"
+        "every wired segment's frames lost at 1.0% (3GPP TS 23.203 QCI 1)"
     );
     let degrading: Vec<Disturbance> = Disturbance::ALL
         .into_iter()
@@ -861,14 +861,14 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
                 lost: vec![("dns:resolves/lan".to_owned(), "networks.role:7".to_owned())],
                 beyond: Vec::new(),
             }),
-            took: Some("9 of 900 frames lost, 1.00 %".to_owned()),
+            took: Some("9 of 900 frames lost, 1.0%".to_owned()),
             said: String::new(),
         },
     ];
     assert!(came[0].recovered(), "what cannot hold fails nothing");
     assert!(!came[1].recovered());
     let delayed = "every wired segment's frames held 75 to 125 ms (ITU-T Y.1541 class 0)";
-    let lossy = "every wired segment's frames lost at 1.00 % (3GPP TS 23.203 QCI 1)";
+    let lossy = "every wired segment's frames lost at 1.0% (3GPP TS 23.203 QCI 1)";
     let delay_came = "812 frames held 75 to 124 ms, 100 ms on average; every claim held \
                           meanwhile; 1 cannot on such a link; every claim held again";
     let mut expected = Summary::new("Disturbing FAILED");
@@ -877,7 +877,7 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
         .row([delayed, delay_came])
         .row([
             lossy,
-            "9 of 900 frames lost, 1.00 %; 1 did not hold meanwhile; 1 did not hold again",
+            "9 of 900 frames lost, 1.0%; 1 did not hold meanwhile; 1 did not hold again",
         ])
         .section("Not held meanwhile");
     expected

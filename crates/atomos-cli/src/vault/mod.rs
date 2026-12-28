@@ -31,6 +31,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_cryptography::password::Cost;
+use atomos_gettext::Message;
 use atomos_output::{Output, Summary};
 use atomos_secret::{Buffer, SecretBox};
 use atomos_vault::administrator::PrivateKey;
@@ -38,6 +39,35 @@ use atomos_vault::compartment::{Body, Compartment, Kept as Keeps, Signing};
 use atomos_vault::{Vault, project};
 use atomos_yaml_edit::Replacement;
 
+/// The refusal of `--yes` where standard input is the terminal: the
+/// answers it would read from it.
+const UNASKED: Message = Message::counted(
+    "--yes says nobody is there to ask, so %s comes from standard input, on a line -- and \
+     standard input is this terminal. Pipe it in",
+    "--yes says nobody is there to ask, so %s come from standard input, a line each, in that \
+     order -- and standard input is this terminal. Pipe them in",
+);
+
+/// The refusal of `--yes` at the terminal, for the `answers` it would read.
+fn unasked(answers: &[&str]) -> String {
+    atomos_gettext::filled(
+        UNASKED.english(Some(answers.len() as u64)),
+        &[answers.join(", then ")],
+    )
+}
+
+/// A count of the administrators a vault is encrypted to.
+const ADMINISTRATORS: Message = Message::counted("%s administrator", "%s administrators");
+
+/// A count of the administrators' keys a vault is encrypted to.
+const KEYS: Message = Message::counted("%s administrator key", "%s administrator keys");
+
+/// The lines of a file that name a vault's entry renamed, which has to
+/// name the new one.
+const REFERENCED: Message = Message::counted(
+    "vault:%s on line %s of %s, which has to say vault:%s",
+    "vault:%s on lines %s of %s, which has to say vault:%s",
+);
 /// How a vault command has the answers it needs: asked on the terminal, or
 /// read from standard input when nobody is there.
 pub(crate) struct Asking {
@@ -112,11 +142,7 @@ impl Asking {
     /// which, when it is the terminal, is a person after all.
     pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
         if self.yes && std::io::stdin().is_terminal() {
-            anyhow::bail!(
-                "--yes says nobody is there to ask, so {} come(s) from standard input, a line \
-                 each, in that order -- and standard input is this terminal. Pipe them in",
-                answers.join(", then ")
-            );
+            anyhow::bail!("{}", unasked(answers));
         }
         Ok(())
     }
@@ -1478,12 +1504,13 @@ pub(crate) fn create(
         output,
     )?;
     let route = output.route(format!("Create vault {}", path.display()));
+    let encrypted_to = administrators
+        .iter()
+        .filter(|each| each.name != crate::admin::RECOVERY)
+        .count();
     let writing = route.add(format!(
-        "Encrypt it to {} administrator(s) and write it",
-        administrators
-            .iter()
-            .filter(|each| each.name != crate::admin::RECOVERY)
-            .count()
+        "Encrypt it to {} and write it",
+        ADMINISTRATORS.english_counted(encrypted_to as u64)
     ));
     route.plan();
     let anchor = anchor_of(&display, &read);
@@ -1798,10 +1825,14 @@ pub(crate) fn rename(
         if !referenced.is_empty() {
             summary.row([
                 "To change",
-                &format!(
-                    "vault:{from} on line(s) {} of {}, which has to say vault:{to}",
-                    referenced.join(", "),
-                    file.display()
+                &atomos_gettext::filled(
+                    REFERENCED.english(Some(referenced.len() as u64)),
+                    &[
+                        from.to_string(),
+                        referenced.join(", "),
+                        file.display().to_string(),
+                        to.to_string(),
+                    ],
                 ),
             ]);
         }
@@ -1898,7 +1929,7 @@ pub(crate) fn verify(config: &Path, asking: &Asking, output: &Output) -> Result<
     ]);
     summary.row([
         "Encrypted to",
-        &format!("{} administrator key(s)", vault.recipients().count()),
+        &KEYS.english_counted(vault.recipients().count() as u64),
     ]);
     output.summary(&summary);
     Ok(())

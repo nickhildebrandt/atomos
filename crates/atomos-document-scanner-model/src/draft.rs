@@ -14,7 +14,7 @@
 //! ```text
 //! atomos-document-scanner draft
 //! page image/png 300 0
-//! page image/jpeg 150 90 crop A4 12 20 1240 1754
+//! page image/jpeg 150 90 crop iso_a4_210x297mm 12 20 1240 1754
 //! page image/jpeg 150 0 crop custom 0 0 600 800
 //! ```
 //!
@@ -29,7 +29,9 @@
 
 use std::fmt::Write as _;
 
-use crate::page::{Crop, Page, PaperSize};
+use atomos_quantity_notation::paper::Paper;
+
+use crate::page::{Crop, Page};
 use crate::pixels::{Format, Rectangle, Rotation};
 
 /// The first line of every draft's record.
@@ -109,7 +111,7 @@ pub fn write(entries: &[Entry]) -> String {
             let _ = write!(
                 record,
                 " crop {} {} {} {} {}",
-                crop.paper.map_or("custom", PaperSize::word),
+                crop.paper.map_or("custom", |paper| paper.name),
                 rectangle.x,
                 rectangle.y,
                 rectangle.width,
@@ -187,7 +189,7 @@ fn entry(line: &str) -> Option<Entry> {
         ["crop", paper, x, y, width, height] => Some(Crop {
             paper: match *paper {
                 "custom" => None,
-                word => Some(PaperSize::of(word)?),
+                name => Some(Paper::named(name)?),
             },
             rectangle: Rectangle {
                 x: number(x)?,

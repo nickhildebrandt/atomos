@@ -113,6 +113,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use atomos_gettext::Message;
 use serde::{Deserialize, Serialize};
 
 /// The Secure Boot db key the machines of one project are signed under
@@ -749,14 +750,19 @@ impl fmt::Display for Divergence {
     }
 }
 
+/// A count of the things the images carry as more than one build.
+const DIVERGED: Message = Message::counted(
+    "the images carry %s thing as more than one build",
+    "the images carry %s things as more than one build",
+);
+
 /// Why images are no [`Concordance`]: they carry more than one build of a
 /// thing.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "the images carry {} thing(s) as more than one build, where each is built once (decision \
-     0318):\n{}\nthe images of a project are built by one atomos, from its one lock list, with its \
-     keys",
-    .divergences.len(),
+    "{}, where each is built once (decision 0318):\n{}\nthe images of a project are built by \
+     one atomos, from its one lock list, with its keys",
+    DIVERGED.english_counted(.divergences.len() as u64),
     each_said(.divergences)
 )]
 pub struct Diverged {
@@ -1055,7 +1061,7 @@ mod tests {
         assert_eq!(
             atomos_error::said(&refused),
             format!(
-                "the images carry 1 thing(s) as more than one build, where each is built once \
+                "the images carry 1 thing as more than one build, where each is built once \
                  (decision 0318):\nthe program atomos-pools of atomos {} ({COMMIT}) is 2 \
                  builds:\n  01, in gw\n  02, in files\nthe images of a \
                  project are built by one atomos, from its one lock list, with its keys",

@@ -77,6 +77,9 @@ atomos-microphones = { workspace = true }
 atomos-namespace = { workspace = true }
 # The QR codes the viewfinder shows, read in the code mode (decision 0265).
 atomos-qr = { workspace = true }
+# A capture's expected size, written by the one writer of what is stored
+# (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # Whether the compositor takes DMA-BUFs (`zwp_linux_dmabuf_v1`, `wl_drm`):
 # where it does not, Mesa draws the window with the processor, and the
 # journal's line says so.

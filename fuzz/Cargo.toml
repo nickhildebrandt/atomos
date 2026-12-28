@@ -1030,6 +1030,10 @@ atomos-scanner-interface = { path = "../crates/atomos-scanner-interface" }
 # (`read_ipp_message`, `read_ipp_answer`, `read_ipp_advertisement`,
 # decision 0249).
 atomos-ipp = { path = "../crates/atomos-ipp" }
+# A medium's self-describing name read to its size, by the one reader of
+# PWG 5101.1's names (`read_paper_size`, §5d rule 55); the locale's numbers
+# and measurement system a forecast is written in (`read_weather_forecast`).
+atomos-quantity-notation = { path = "../crates/atomos-quantity-notation" }
 # What a caller sends the print service, and the device directory's
 # printers and the print rights it is handed (`read_print_request`,
 # `read_print_directory`, decision 0249).
@@ -3474,6 +3478,10 @@ path = "targets/read_print_request.rs"
 [[bin]]
 name = "read_print_directory"
 path = "targets/read_print_directory.rs"
+
+[[bin]]
+name = "read_paper_size"
+path = "targets/read_paper_size.rs"
 
 [[bin]]
 name = "read_catalogue"

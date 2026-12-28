@@ -91,7 +91,6 @@ de.ts13.atomos.SystemMonitor	current-tab	state	org.gnome.gnome-system-monitor cu
 de.ts13.atomos.SystemMonitor	show-whose-processes	state	org.gnome.gnome-system-monitor show-whose-processes
 de.ts13.atomos.SystemMonitor	show-dependencies	state	org.gnome.gnome-system-monitor show-dependencies
 de.ts13.atomos.SystemMonitor	solaris-mode	work	org.gnome.gnome-system-monitor solaris-mode
-de.ts13.atomos.SystemMonitor	process-memory-in-iec	work	org.gnome.gnome-system-monitor process-memory-in-iec
 de.ts13.atomos.SystemMonitor	smooth-refresh	work	org.gnome.gnome-system-monitor smooth-refresh
 de.ts13.atomos.SystemMonitor	kill-dialog	work	org.gnome.gnome-system-monitor kill-dialog
 de.ts13.atomos.SystemMonitor	update-interval	hardware	org.gnome.gnome-system-monitor update-interval
@@ -101,10 +100,7 @@ de.ts13.atomos.SystemMonitor	graph-data-points	work	org.gnome.gnome-system-monit
 de.ts13.atomos.SystemMonitor	show-all-fs	work	org.gnome.gnome-system-monitor show-all-fs
 de.ts13.atomos.SystemMonitor	cpu-smooth-graph	work	org.gnome.gnome-system-monitor cpu-smooth-graph
 de.ts13.atomos.SystemMonitor	cpu-stacked-area-chart	work	org.gnome.gnome-system-monitor cpu-stacked-area-chart
-de.ts13.atomos.SystemMonitor	resources-memory-in-iec	work	org.gnome.gnome-system-monitor resources-memory-in-iec
 de.ts13.atomos.SystemMonitor	logarithmic-scale	work	org.gnome.gnome-system-monitor logarithmic-scale
-de.ts13.atomos.SystemMonitor	network-in-bits	work	org.gnome.gnome-system-monitor network-in-bits
-de.ts13.atomos.SystemMonitor	network-total-in-bits	work	org.gnome.gnome-system-monitor network-total-in-bits
 de.ts13.atomos.SystemMonitor	cpu-colours	work	org.gnome.gnome-system-monitor cpu-colors
 de.ts13.atomos.SystemMonitor	memory-colour	work	org.gnome.gnome-system-monitor mem-color
 de.ts13.atomos.SystemMonitor	swap-colour	work	org.gnome.gnome-system-monitor swap-color

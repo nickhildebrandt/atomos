@@ -37,6 +37,7 @@ use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::{Brotli, Gzip};
 use atomos_jinja::Value;
 use atomos_output::{Output, Summary};
+use atomos_quantity_notation::{Count, Notation, Numbers, Stored};
 use atomos_uri::Reference;
 
 use crate::pictures;
@@ -46,6 +47,16 @@ pub(crate) use claims::{Roadmap, roadmap};
 
 /// The site's sources, beneath the workspace.
 pub(crate) const SOURCE: &str = "site";
+
+/// How the site, which is English, writes a quantity (§5d rule 55): its
+/// thousands set apart by commas, as British English does.
+const ENGLISH: Notation<'static> = Notation {
+    numbers: Numbers {
+        radix: '.',
+        group_separator: Some(','),
+    },
+    ..Notation::ENGLISH
+};
 
 /// The partial every terminal of the start page is drawn with, beneath the
 /// templates.
@@ -856,7 +867,7 @@ fn written(
         terminals.insert(terminal.id.clone(), drawn);
     }
 
-    let grouped = |number| Value::from(facts::grouped(number));
+    let grouped = |number: usize| Value::from(Count(number as u64).written(&ENGLISH));
     let common = |root: &str| {
         let halves: Vec<Value> = inputs
             .halves
@@ -913,7 +924,7 @@ fn written(
                     object([
                         ("kind", Value::from(file.kind)),
                         ("name", Value::from(file.name.as_str())),
-                        ("size", Value::from(release::sized(file.size))),
+                        ("size", Value::from(Stored(file.size).written(&ENGLISH))),
                         ("digest", Value::from(file.digest.clone())),
                         (
                             "href",
@@ -1171,8 +1182,8 @@ fn written(
         faults.push(format!(
             "the pictures the start page loads as a reader scrolls to them are {}, and reading \
              it whole is to cost at most {} besides",
-            release::sized(later as u64),
-            release::sized(LATER as u64)
+            Stored(later as u64).written(&ENGLISH),
+            Stored(LATER as u64).written(&ENGLISH)
         ));
     }
     if !settings.draft {
@@ -1186,8 +1197,8 @@ fn written(
     if start.len() > BUDGET {
         faults.push(format!(
             "the start page and what it loads are {}, and a first visit is to cost at most {}",
-            release::sized(start.len() as u64),
-            release::sized(BUDGET as u64)
+            Stored(start.len() as u64).written(&ENGLISH),
+            Stored(BUDGET as u64).written(&ENGLISH)
         ));
     }
 
@@ -1432,8 +1443,8 @@ pub(crate) fn build(
         "Start page",
         &format!(
             "{} with what it loads, {} as a server sends it compressed",
-            release::sized(written.start.0 as u64),
-            release::sized(written.start.1 as u64)
+            Stored(written.start.0 as u64).written(&ENGLISH),
+            Stored(written.start.1 as u64).written(&ENGLISH)
         ),
     ]);
     summary.row([
@@ -1441,7 +1452,7 @@ pub(crate) fn build(
         &format!(
             "{}, {} loaded as a reader scrolls to them",
             written.pictures.0,
-            release::sized(written.pictures.1 as u64)
+            Stored(written.pictures.1 as u64).written(&ENGLISH)
         ),
     ]);
     summary.row([
@@ -1508,11 +1519,12 @@ pub(crate) mod tests {
     use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
     use atomos_archive_methods::{Brotli, Gzip};
     use atomos_png::picture::{self, Pixels};
+    use atomos_quantity_notation::{Count, Stored};
     use atomos_syscall_process::random::Seeded;
 
     use super::{
-        Error, MARK, PLACEHOLDER, Settings, Written, address, built, copied, destination, digested,
-        files, inputs, paragraphs, renamed, resolved, walked, write, written,
+        ENGLISH, Error, MARK, PLACEHOLDER, Settings, Written, address, built, copied, destination,
+        digested, files, inputs, paragraphs, renamed, resolved, walked, write, written,
     };
     use crate::site::release;
 
@@ -1853,6 +1865,17 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_site_writes_a_count_with_its_thousands_apart_and_a_size_in_decimal_units() {
+        assert_eq!(Count(0).written(&ENGLISH), "0");
+        assert_eq!(Count(999).written(&ENGLISH), "999");
+        assert_eq!(Count(761_898).written(&ENGLISH), "761,898");
+        assert_eq!(Count(1_234_567).written(&ENGLISH), "1,234,567");
+        assert_eq!(Stored(999).written(&ENGLISH), "999\u{a0}B");
+        assert_eq!(Stored(52_400_000).written(&ENGLISH), "52.4\u{a0}MB");
+        assert_eq!(Stored(250_000).written(&ENGLISH), "250\u{a0}kB");
+    }
+
+    #[test]
     fn a_site_is_written_with_its_release_its_keys_and_what_the_server_is_told() {
         let workspace = workspace();
         let release = released();
@@ -1912,7 +1935,7 @@ pub(crate) mod tests {
         assert!(page("about/index.html").starts_with("<!--t|../|-->"));
         assert!(
             page("about/index.html")
-                .contains("install INSTALL.txt 18 bytes ../releases/0.1.0-nightly.1/INSTALL.txt;")
+                .contains("install INSTALL.txt 18\u{a0}B ../releases/0.1.0-nightly.1/INSTALL.txt;")
         );
         // The Impressum, its paragraphs and their lines as they were given.
         assert!(
@@ -2488,7 +2511,8 @@ pub(crate) mod tests {
         assert_eq!(faults.len(), 1, "{faults:?}");
         assert!(
             faults[0].starts_with("the start page and what it loads are 25")
-                && faults[0].ends_with("kB, and a first visit is to cost at most 250 kB"),
+                && faults[0]
+                    .ends_with("\u{a0}kB, and a first visit is to cost at most 250\u{a0}kB"),
             "{faults:?}"
         );
     }
@@ -2674,7 +2698,7 @@ pub(crate) mod tests {
             faults[0].starts_with(
                 "the pictures the start page loads as a reader scrolls to them \
                  are "
-            ) && faults[0].ends_with("and reading it whole is to cost at most 600 kB besides"),
+            ) && faults[0].ends_with("and reading it whole is to cost at most 600\u{a0}kB besides"),
             "{faults:?}"
         );
     }

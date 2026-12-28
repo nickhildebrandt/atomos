@@ -56,8 +56,8 @@ impl DayItem {
         imp.date.replace(date.clone());
         imp.icon.replace(small(day.symbol));
         let (low, high) = (
-            messages::text(&units.degrees(Some(day.low))),
-            messages::text(&units.degrees(Some(day.high))),
+            messages::text(&units.temperature(Some(day.low))),
+            messages::text(&units.temperature(Some(day.high))),
         );
         imp.description
             .replace(description(&date, day.symbol, &low, &high));
@@ -106,7 +106,7 @@ impl DayItem {
             if let Some(part) = part {
                 icon.replace(small(part.symbol));
                 condition.replace(part.symbol.map(|symbol| messages::text(&symbol.text())));
-                temperature.replace(messages::text(&units.degrees(Some(part.temperature))));
+                temperature.replace(messages::text(&units.temperature(Some(part.temperature))));
                 humidity.replace(messages::text(&units.percentage(part.humidity)));
                 speed.replace(messages::text(&units.wind_speed(part.wind_speed)));
             } else {

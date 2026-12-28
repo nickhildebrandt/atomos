@@ -42,6 +42,7 @@ use atomos_journal::message::document_scanner::{
     DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED, DOCUMENT_SCANNER_DRAFT_NOT_RESTORED,
     DOCUMENT_SCANNER_SCAN_REFUSED,
 };
+use atomos_quantity_notation::paper;
 use atomos_scanner_interface::service::{self, Scan};
 
 use crate::drafting::Drafts;
@@ -189,6 +190,15 @@ impl Window {
             }
         ));
         self.add_action(&scan_type);
+        self.add_crop();
+        self.set_scan_type(ScanType::Single);
+        self.update_actions();
+    }
+
+    /// The crop action, its state the crop of the page selected, and the
+    /// crop menu's papers between None and Custom: the one catalogue's, in
+    /// its order, each by its name in the person's language (§5d rule 55).
+    fn add_crop(&self) {
         let crop = gio::SimpleAction::new_stateful(
             "crop",
             Some(glib::VariantTy::STRING),
@@ -205,8 +215,16 @@ impl Window {
             }
         ));
         self.add_action(&crop);
-        self.set_scan_type(ScanType::Single);
-        self.update_actions();
+        let notation = atomos_desktop_kit::numbers::notation();
+        for (position, paper) in (1..).zip(paper::PAPERS) {
+            label::insert_entry(
+                &self.imp().crop_papers,
+                position,
+                label::Label::of(paper.title),
+                &format!("win.crop({})", paper.name.to_variant().print(true)),
+                |_| paper.titled(&notation),
+            );
+        }
     }
 
     /// The pages' list: its factory -- each page's view, its crop dragged,

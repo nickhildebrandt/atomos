@@ -131,6 +131,10 @@ atomos-peer = { workspace = true }
 # The kit's apps, their programs and identifiers, from atomos's one table
 # of programs, for `app-memory`.
 atomos-programs = { workspace = true }
+# A claim's sizes and rates said by the one writer of a quantity for a
+# person: memory in binary units, a file system and a disk's rate in
+# decimal ones (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The passphrase `capture kdf` derives, held as every secret is.
 atomos-secret = { workspace = true }
 # The statistics every measure is said in, defined once (decision 0343):

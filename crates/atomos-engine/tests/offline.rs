@@ -740,16 +740,13 @@ fn the_log_said(log: &Heard, built: &Built) {
     let line =
         |message: &Message, start: &str| log.of(message).iter().any(|line| line.starts_with(start));
     assert!(
-        line(
-            &STEP_WEIGHED,
-            &format!("step 1: {} package(s), ", ROOT.len())
-        ),
+        line(&STEP_WEIGHED, &format!("step 1: {} packages, ", ROOT.len())),
         "{logged:#?}"
     );
     assert!(
         line(
             &STEP_WEIGHED,
-            "step 2: 1 package(s), 1 KiB unpacked at most"
+            "step 2: 1 package, 1.0\u{a0}kB unpacked at most"
         ),
         "{logged:#?}"
     );

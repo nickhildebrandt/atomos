@@ -97,6 +97,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_output::{Output, Summary, Table};
+use atomos_quantity_notation::{Memory, Notation, Stored};
 use atomos_statistics::{Level, Sample, Verdict, compared};
 
 use crate::process::{self, Program};
@@ -2051,8 +2052,10 @@ fn unjudged(
 enum Unit {
     /// Seconds: of the wall clock, or of the processors.
     Seconds,
-    /// Bytes: an image's, or the memory a machine's services hold.
+    /// Bytes stored: an image's.
     Bytes,
+    /// Bytes of memory: what a machine's services hold.
+    Memory,
 }
 
 impl Unit {
@@ -2060,7 +2063,7 @@ impl Unit {
     fn word(self) -> &'static str {
         match self {
             Self::Seconds => "s",
-            Self::Bytes => "bytes",
+            Self::Bytes | Self::Memory => "bytes",
         }
     }
 
@@ -2068,7 +2071,10 @@ impl Unit {
     fn said(self, value: f64) -> String {
         match self {
             Self::Seconds => format!("{value:.2} s"),
-            Self::Bytes => format!("{:.1} MiB", value / MEBIBYTE),
+            // By the one writer of a quantity (CONTRIBUTING §5d rule 55):
+            // what is stored in decimal units, memory in binary ones.
+            Self::Bytes => Stored(whole_bytes(value)).written(&Notation::ENGLISH),
+            Self::Memory => Memory(whole_bytes(value)).written(&Notation::ENGLISH),
         }
     }
 
@@ -2076,15 +2082,24 @@ impl Unit {
     /// slower or faster.
     fn verdict(self, verdict: Verdict) -> &'static str {
         match (self, verdict) {
-            (Self::Bytes, Verdict::Slower) => "larger",
-            (Self::Bytes, Verdict::Faster) => "smaller",
+            (Self::Bytes | Self::Memory, Verdict::Slower) => "larger",
+            (Self::Bytes | Self::Memory, Verdict::Faster) => "smaller",
             _ => verdict.word(),
         }
     }
 }
 
-/// A mebibyte, in bytes, as a summary says memory and images in.
-const MEBIBYTE: f64 = 1_048_576.0;
+/// A statistic of bytes back in whole bytes, as the one writer of a
+/// quantity takes them: rounded, nought below nought.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a statistic of counts of bytes, rounded and at least nought: a cast from f64 to \
+              u64 saturates, and an image's and a machine's memory are gigabytes"
+)]
+fn whole_bytes(value: f64) -> u64 {
+    value.round().max(0.0) as u64
+}
 
 /// A count of bytes, as the statistic takes it.
 #[expect(
@@ -2225,7 +2240,7 @@ fn measures(
                 let ready = run.machine.as_ref()?.ready.as_ref().ok()?;
                 Some(of_nanoseconds(ready.clock))
             }),
-            of("machine-memory", Unit::Bytes, said, &|run| {
+            of("machine-memory", Unit::Memory, said, &|run| {
                 Some(of_bytes(run.machine.as_ref()?.memory_total()?))
             }),
         ]);

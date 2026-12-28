@@ -812,6 +812,7 @@ crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(125)	the claim
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_micros(75_020)	how long a link held its frames, which its summary says
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_micros(124_990)	how long a link held its frames, which its summary says
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(4_763 * 100)	how long a link held its frames, which its summary says
+crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(80)	how long a link held its one frame, which its summary says
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(400)	a delay handed to the switch, which no frame is to arrive before
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(30)	a delay's spread handed to the switch
 crates/atomos-cli/src/testing/switch.rs	Duration::from_secs(2)	until: 2027-01-31	row: M0.162	a window: a measurement's stream of frames has ended when none arrives within it

@@ -25,7 +25,7 @@ Dialog AtomosFilesVersionsDialog
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Kept at 03:00" [named]
-                                        Label GtkLabel "21 bytes \u{b7} Changed 1 Mar 2024" [named]
+                                        Label GtkLabel "21\u{a0}B \u{b7} Changed 1 Mar 2024" [named]
                                       Generic GtkBox
                                         Button GtkButton "Save a Copy" [named]
                                           Label GtkLabel "Save a Copy" [named]
@@ -42,7 +42,7 @@ Dialog AtomosFilesVersionsDialog
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Kept at 03:00" [named]
-                                        Label GtkLabel "12 bytes \u{b7} Changed 1 Mar 2024" [named]
+                                        Label GtkLabel "12\u{a0}B \u{b7} Changed 1 Mar 2024" [named]
                                       Generic GtkBox
                                         Button GtkButton "Save a Copy" [named]
                                           Label GtkLabel "Save a Copy" [named]

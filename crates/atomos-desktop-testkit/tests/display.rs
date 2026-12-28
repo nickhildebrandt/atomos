@@ -1510,6 +1510,36 @@ fn compiled() {
     let read =
         translations::read(&po).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(written, read.mo());
+    // German has a catalogue of the one writer of quantities, compiled
+    // beside the program's; a language it has none of, only the program's.
+    assert_eq!(
+        catalogues_laid(&locale),
+        ["atomos-quantity-notation.mo", "atomos-testkit-test.mo"]
+    );
+    let unknown = directory.path().join("x-unknown.po");
+    std::fs::read(&po)
+        .and_then(|bytes| std::fs::write(&unknown, bytes))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let alone = translations::compiled(&unknown, "atomos-testkit-test", directory.path())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(catalogues_laid(&alone), ["atomos-testkit-test.mo"]);
+}
+
+/// The catalogues a compiled language holds, by name.
+fn catalogues_laid(locale: &tempfile::TempDir) -> Vec<String> {
+    let mut names: Vec<String> =
+        std::fs::read_dir(locale.path().join(display::LOCALE).join("LC_MESSAGES"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .map(|entry| {
+                entry
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+    names.sort();
+    names
 }
 
 fn uncompiled() {

@@ -3,6 +3,7 @@
 //! The properties panel's subclass.
 
 use adw::subclass::prelude::*;
+use atomos_quantity_notation::Count;
 use gtk::prelude::*;
 
 use crate::page::Page;
@@ -48,6 +49,7 @@ impl ObjectSubclass for Panel {
         Properties::ensure_type();
         Statistics::ensure_type();
         class.bind_template();
+        class.bind_template_callbacks();
         class.install_action_async("panel.open-folder", None, |panel, _, _| async move {
             panel.open_folder().await;
         });
@@ -69,6 +71,16 @@ impl ObjectImpl for Panel {
 impl WidgetImpl for Panel {}
 
 impl BinImpl for Panel {}
+
+#[gtk::template_callbacks]
+impl Panel {
+    /// A count of the statistics as a row writes it, in the locale's digit
+    /// groups (CONTRIBUTING §5d rule 55): "12,345", German "12.345".
+    #[template_callback(function)]
+    fn counted(count: u64) -> String {
+        Count(count).written(&atomos_desktop_kit::numbers::notation())
+    }
+}
 
 impl Panel {
     /// Shows the properties of `page`.

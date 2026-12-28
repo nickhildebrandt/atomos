@@ -181,6 +181,9 @@ atomos-fat = { workspace = true }
 # fetches them, read by its readers, and a name as they read one (decision
 # 0089).
 atomos-feeds = { workspace = true }
+# A count with its noun in its plural, by the one message type (§5d rule
+# 54, the coordinator's R9-2).
+atomos-gettext = { workspace = true }
 # What an image needs of a machine's hardware and what this machine has:
 # the summary's profile, the installer's check before it writes, and
 # `atomos doctor` (Q-318).
@@ -277,6 +280,10 @@ atomos-project-ledger = { workspace = true }
 # (Q-157).
 atomos-provider-simulator = { workspace = true }
 atomos-qemu = { workspace = true }
+# Every size, rate and share the command line writes, by the one writer of
+# a quantity for a person, in English and the C locale's numbers (§5d rule
+# 54).
+atomos-quantity-notation = { workspace = true }
 # The project's recovery key's words: its ceremony, presentation and
 # reader, the one engine of every recovery code (decision 0060, amended
 # 2026-12-24).

@@ -31,10 +31,6 @@ msgstr "Begge sider"
 msgid "_Page Size"
 msgstr "_Arkstørrelse"
 
-#. Combo box value for automatic paper size
-msgid "Automatic"
-msgstr "Automatisk"
-
 #. Label beside page delay scale
 msgid "_Delay in Seconds"
 msgstr "_Pause i sekunder"
@@ -62,34 +58,6 @@ msgstr "Komprimering"
 #. Radio button for no crop
 msgid "_None"
 msgstr "_Ingen"
-
-#. Radio button for cropping page to A4 size
-msgid "A_4"
-msgstr "A_4"
-
-#. Radio button for cropping page to A5 size
-msgid "A_5"
-msgstr "A_5"
-
-#. Radio button for cropping page to A6 size
-msgid "A_6"
-msgstr "A_6"
-
-#. Radio button for cropping page to US letter size
-msgid "_Letter"
-msgstr "_Brev (USA)"
-
-#. Radio button for cropping to page to US legal size
-msgid "Le_gal"
-msgstr "_Juridisk (USA)"
-
-#. Radio button for cropping page to 4x6 inch
-msgid "4×6"
-msgstr "4×6 tommer"
-
-#. Radio button for cropping page to A3
-msgid "A_3"
-msgstr "A_3"
 
 #. Radio button for cropping to custom page size
 msgid "_Custom"
@@ -615,9 +583,9 @@ msgstr "%d dpi (utkast)"
 msgid "%d dpi (high resolution)"
 msgstr "%d dpi (høyoppløselig)"
 
-#. Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)
-msgid "%d dpi"
-msgstr "%d dpi"
+#. Combo box value for automatic paper size
+msgid "Automatic"
+msgstr "Automatisk"
 
 msgid "Minimum size"
 msgstr "Lav"

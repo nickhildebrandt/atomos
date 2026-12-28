@@ -1774,9 +1774,9 @@ pub struct TestArguments {
     /// where none is named.
     pub file: Option<PathBuf>,
 
-    /// The image's memory, in mebibytes; its help, with the default it
-    /// takes without it, is `memory_help`'s.
-    #[arg(long, help = memory_help())]
+    /// The image's memory, a size, `4GiB`, in whole mebibytes; its help,
+    /// with the default it takes without it, is `memory_help`'s.
+    #[arg(long, help = memory_help(), value_parser = a_memory_size)]
     pub memory: Option<NonZeroU64>,
 
     /// For a project: at most this many of its machines tested at once.
@@ -1948,7 +1948,8 @@ pub struct ScanArguments {
 fn memory_help() -> String {
     use atomos_hardware::asked::{BOOT_COPIES, MEMORY_STEP};
     format!(
-        "The image's memory, in mebibytes. Defaults to what its system boots and runs in: \
+        "The image's memory, a size with its unit as a configuration writes one, in whole \
+         mebibytes. Defaults to what its system boots and runs in: \
          {BOOT_COPIES} times its UKI's size beside the rest of the machine as measured, \
          which grows with the memory, rounded up to a multiple of {} MiB, or the memory its \
          version holds the machine to, where that is more",
@@ -1968,6 +1969,28 @@ pub fn a_cache_size(text: &str) -> Result<u64, String> {
     text.parse::<Size>()
         .map(|size| size.bytes())
         .map_err(|error| atomos_error::said(&error))
+}
+
+/// The memory `--memory` gives a machine under test, in mebibytes, as a
+/// configuration writes a size: `4GiB` is 4096, and a bare number or a size
+/// of no whole mebibytes is refused.
+///
+/// # Errors
+///
+/// What the configuration's reader of a size says of one it refuses, or
+/// that the size is no whole number of mebibytes, which clap shows beside
+/// the option.
+pub fn a_memory_size(text: &str) -> Result<NonZeroU64, String> {
+    const MEBIBYTE: u64 = 1 << 20;
+    let bytes = a_cache_size(text)?;
+    if !bytes.is_multiple_of(MEBIBYTE) {
+        return Err(format!(
+            "{text} is no whole number of mebibytes, which a machine's memory is given in"
+        ));
+    }
+    // A size is never nought, so a whole number of mebibytes is one at the
+    // least: said so by the type rather than by a branch no size takes.
+    Ok(NonZeroU64::MIN.saturating_add((bytes / MEBIBYTE).saturating_sub(1)))
 }
 
 /// A logical sector size, in bytes, as `--sector-size` takes it: 512 or

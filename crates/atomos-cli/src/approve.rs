@@ -665,7 +665,11 @@ fn proposed(
         for act in &statement.acts {
             summary.row([
                 "Act".to_owned(),
-                format!("{} {}: {}", act.weight, act.class, act.objects.join(", ")),
+                format!(
+                    "{}: {}",
+                    act.class.counted(act.weight),
+                    act.objects.join(", ")
+                ),
             ]);
         }
     }

@@ -32,8 +32,9 @@ pub(crate) fn too_long() -> Error {
     Error::new(
         ErrorKind::InvalidOperation,
         format!(
-            "the text is longer than {} MiB, which no template comes near",
-            MAX_TEXT >> 20
+            "the text is longer than {}, which no template comes near",
+            atomos_quantity_notation::Memory(u64::try_from(MAX_TEXT).unwrap_or(u64::MAX))
+                .written(&atomos_quantity_notation::Notation::ENGLISH)
         ),
     )
 }

@@ -52,6 +52,10 @@ pub(super) fn panel_tests() -> Vec<Test> {
             "the_properties_and_the_folder_fit_the_pane_s_narrowest_width",
             panes_fit,
         ),
+        Test::new(
+            "the_counts_are_written_whole_in_the_harness_s_numbers",
+            counts_written,
+        ),
         Test::new("a_remote_document_s_folder_failing_is_said", remote_folder),
         Test::new("a_draft_has_no_folder_to_open", draft_folder),
         Test::new(
@@ -274,6 +278,50 @@ fn panel_edits() {
         "a part of a column changes no width"
     );
 
+    activate(&window, "win.toggle-properties");
+    until("the counts resting", || !statistics.active());
+    document.set_modified(false);
+    window.destroy();
+}
+
+/// The subtitle of the panel's row `id`.
+fn row_subtitle(panel: &Panel, id: &str) -> String {
+    descendants(panel.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.buildable_id().as_deref() == Some(id))
+        .and_downcast::<adw::ActionRow>()
+        .and_then(|row| row.subtitle())
+        .map_or_else(
+            || panic!("the panel has no row {id} with a subtitle"),
+            |subtitle| subtitle.to_string(),
+        )
+}
+
+/// Requirement: each of the panel's four rows says its count whole, in
+/// the numbers of the harness's locale, the C locale's, which groups no
+/// digits. Technique: equivalence classes -- a count of five digits in
+/// each of the four rows. Oracle: the count the document was filled with.
+/// Under C a raw number and the one writer of a count (CONTRIBUTING §5d
+/// rule 55) write the same, so this test does not tell them apart: the
+/// counts in a grouping locale, German "12.345", wait for a window test
+/// under a compiled `de_DE` (roadmap M22.628, open; 04-picturefidelity).
+fn counts_written() {
+    let window = window();
+    let page = page(&window);
+    let document = page.document();
+    document.set_text(&"w\n".repeat(12_345));
+    activate(&window, "win.toggle-properties");
+    let panel = panel_of(&window);
+    let statistics = panel.properties().statistics();
+    until("the panel counting", || {
+        statistics.active() && statistics.n_words() == 12_345
+    });
+    drained();
+    assert_eq!(atomos_desktop_kit::numbers::group_separator(), None);
+    assert_eq!(row_subtitle(&panel, "words"), "12345");
+    assert_eq!(row_subtitle(&panel, "chars"), "12345");
+    assert_eq!(row_subtitle(&panel, "all_chars"), "24690");
+    assert_eq!(row_subtitle(&panel, "lines"), "12345");
     activate(&window, "win.toggle-properties");
     until("the counts resting", || !statistics.active());
     document.set_modified(false);

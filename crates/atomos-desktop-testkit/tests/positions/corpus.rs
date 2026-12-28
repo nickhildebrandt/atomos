@@ -78,6 +78,14 @@ const APPS: [&str; 15] = [
     "../atomos-weather",
 ];
 
+/// The crates of the workspace with a `po/` directory that are no app: the
+/// one writer of quantities (CONTRIBUTING §5d rule 55), whose catalogue
+/// every app binds beside its own. Its messages came after the corpus was
+/// written, and the goldens hold Pango's layout, not the text of the day,
+/// so the corpus has none of them; the live catalogues' comparison with
+/// the library's own layout reads its catalogue as it reads the apps'.
+const SHARED: [&str; 1] = ["../atomos-quantity-notation"];
+
 /// The workspace's manifest, which lists its crates.
 const WORKSPACE: &str = "../../Cargo.toml";
 
@@ -91,7 +99,7 @@ fn from_this_crate(path: &str) -> PathBuf {
 
 /// The crates of a workspace's manifest, by their directories under
 /// `crates/`, with a catalogue -- `has_catalogue` says which -- that
-/// [`APPS`] does not list.
+/// neither [`APPS`] nor [`SHARED`] lists.
 pub(crate) fn unlisted_in(manifest: &str, has_catalogue: impl Fn(&str) -> bool) -> Vec<String> {
     manifest
         .lines()
@@ -105,13 +113,17 @@ pub(crate) fn unlisted_in(manifest: &str, has_catalogue: impl Fn(&str) -> bool) 
                 .strip_prefix("crates/")
         })
         .filter(|directory| has_catalogue(directory))
-        .filter(|directory| !APPS.contains(&format!("../{directory}").as_str()))
+        .filter(|directory| {
+            let listed = format!("../{directory}");
+            !APPS.contains(&listed.as_str()) && !SHARED.contains(&listed.as_str())
+        })
         .map(str::to_owned)
         .collect()
 }
 
-/// The crates of the workspace with a catalogue that [`APPS`] does not
-/// list: an app the corpus has no strings of. A crate added is a change to
+/// The crates of the workspace with a catalogue that neither [`APPS`] nor
+/// [`SHARED`] lists: an app the corpus has no strings of, or a catalogue
+/// of the desktop nobody decided about. A crate added is a change to
 /// the workspace's manifest, which runs every crate's tests, this target's
 /// too.
 pub(crate) fn unlisted() -> Vec<String> {

@@ -87,6 +87,9 @@ atomos-output = { workspace = true }
 # runs in by its pidfd -- the one reader of an app's name (decisions 0216,
 # 0227 and 0274; the owner's Q-629 b).
 atomos-peer = { workspace = true }
+# The battery's charge, written by the one writer of a share (§5d rule 55),
+# as Settings writes it.
+atomos-quantity-notation = { workspace = true }
 # The providers' interfaces, their items read from GVariants (decision
 # 0262).
 atomos-shell-interface = { workspace = true }

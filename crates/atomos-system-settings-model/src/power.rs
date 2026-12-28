@@ -45,8 +45,6 @@ pub mod messages {
     pub(crate) const BATTERY_LEVEL: Message = Message::new("Battery Level");
     /// The battery's row: `kind_to_description`'s battery.
     pub(crate) const BATTERY: Message = Message::new("Battery");
-    /// A percentage.
-    pub const PERCENTAGE: Message = Message::new("%d %%");
     /// Being charged.
     pub(crate) const CHARGING: Message = Message::new("Charging");
     /// Discharging, on battery.
@@ -217,10 +215,7 @@ fn battery_row(battery: Battery, mains: bool) -> Row {
     } else {
         messages::NOT_CHARGING
     };
-    let kind = percent.map_or(Kind::Value(None), |level| Kind::Level {
-        level,
-        text: Text::with(messages::PERCENTAGE, &[&level.to_string()]),
-    });
+    let kind = percent.map_or(Kind::Value(None), |level| Kind::Level { level });
     Row::new("battery", Text::of(messages::BATTERY), kind)
         .under(Text::of(state))
         .with_icon(battery_icon(percent.unwrap_or(0), battery.charging))
@@ -342,7 +337,6 @@ pub(crate) fn all() -> Vec<Message> {
     vec![
         messages::BATTERY_LEVEL,
         messages::BATTERY,
-        messages::PERCENTAGE,
         messages::CHARGING,
         messages::DISCHARGING,
         messages::FULLY_CHARGED,
@@ -390,13 +384,7 @@ mod tests {
             .unwrap_or_else(|| panic!("no battery"));
         assert_eq!(battery.subtitle, Some(Text::of(messages::DISCHARGING)));
         assert_eq!(battery.icon, Some("battery-level-60-symbolic"));
-        assert_eq!(
-            battery.kind,
-            Kind::Level {
-                level: 57,
-                text: Text::with(messages::PERCENTAGE, &["57"])
-            }
-        );
+        assert_eq!(battery.kind, Kind::Level { level: 57 });
         let modes: Vec<String> = shown.groups[1]
             .rows
             .iter()
@@ -583,13 +571,13 @@ mod tests {
     fn every_message_the_page_shows_is_listed() {
         let listed = all();
         for message in [
-            messages::PERCENTAGE,
+            messages::BATTERY,
             messages::HELD_PERFORMANCE,
             messages::POWER_SAVER,
         ] {
             assert!(listed.contains(&message));
         }
-        assert_eq!(listed.len(), 20);
+        assert_eq!(listed.len(), 19);
     }
 
     proptest! {
@@ -607,7 +595,7 @@ mod tests {
             let shown = view(&machine);
             let row = shown.row("battery", "battery");
             let level = match row.map(|row| &row.kind) {
-                Some(Kind::Level { level, .. }) => Some(*level),
+                Some(Kind::Level { level }) => Some(*level),
                 _ => None,
             };
             prop_assert!(level.is_some_and(|level| level <= 100), "{:?}", level);

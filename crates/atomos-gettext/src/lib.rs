@@ -4,11 +4,14 @@
 //! its template and written, and the MO file the C library looks a
 //! translation up in, written and read; the directories the C library looks
 //! a locale's catalogue up in ([`lookup_order`]); a catalogue's plural rule
-//! read and evaluated as the C library does ([`plural`]); the apps' lists of
-//! messages not translated yet read ([`pending`]); the desktop's one list of
+//! read and evaluated as the C library does ([`plural`]), and the form it
+//! gives a count ([`Catalogue::plural_form`]); the apps' lists of messages
+//! not translated yet read ([`pending`]); the desktop's one list of
 //! languages, which every program's `po/LINGUAS` names, and the reader of
-//! such a list ([`languages`]); and the one [`Message`] type the desktop's
-//! code names its messages by, the template's source.
+//! such a list ([`languages`]); the one [`Message`] type the desktop's code
+//! names its messages by, the template's source; and the one lookup of a
+//! message, [`Translation`], a shared library -- the writer of times, the
+//! writer of quantities -- is handed (coretech-r9, R9-1).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -62,6 +65,7 @@ pub mod mo;
 pub mod pending;
 pub mod plural;
 mod reading;
+mod translation;
 mod writing;
 
 pub use ellipsis::{ends_in_ellipsis, without_ellipsis};
@@ -69,6 +73,7 @@ pub use filling::filled;
 pub use locale::lookup_order;
 pub use message::Message;
 pub use reading::{Error, read};
+pub use translation::{English, Translation};
 
 /// The separator GNU gettext puts between a message's context and its
 /// identifier in an MO file's key (`EOT`).
@@ -171,6 +176,28 @@ impl Catalogue {
     #[must_use]
     pub fn plural_forms(&self) -> Option<usize> {
         plural::forms(self.header("Plural-Forms")?).ok()
+    }
+
+    /// The form of a plural message the language uses for `count`, as the
+    /// header's plural rule ([`Catalogue::plural_rule`]) gives it and the C
+    /// library takes it: an index at or past the number of forms is the
+    /// first form. None where the header has no rule, or where its rule
+    /// gives `count` no form -- it divides by nought there -- and a
+    /// translation then says the message's English.
+    ///
+    /// # Errors
+    ///
+    /// [`plural::Error`], where the header's `Plural-Forms` does not read:
+    /// the C library would take the Germanic rule in its place, which is
+    /// not the language's, so no form is taken from it.
+    pub fn plural_form(&self, count: u64) -> Result<Option<usize>, plural::Error> {
+        let Some(rule) = self.plural_rule() else {
+            return Ok(None);
+        };
+        let rule = rule?;
+        Ok(rule
+            .form(count)
+            .map(|form| if form < rule.forms() { form } else { 0 }))
     }
 
     /// The messages of `template` -- the catalogue every translation is made
@@ -292,6 +319,32 @@ mod tests {
             entries: vec![message("", &[])],
         };
         assert_eq!(headerless.header("Language"), None);
+    }
+
+    /// Verifies: R9.5. Technique: equivalence partitioning -- a header
+    /// without a rule, with one that reads, one whose index runs past its
+    /// forms, one that divides by nought, and one that does not read.
+    /// Oracle: glibc's dcigettext.c, which takes the first form for an
+    /// index of the number of forms or more.
+    #[test]
+    fn a_count_takes_the_form_the_rule_gives_and_the_first_past_the_last() {
+        let with = |rule: &str| Catalogue {
+            entries: vec![header(&format!("Plural-Forms: {rule}\n"))],
+        };
+        assert_eq!(Catalogue::default().plural_form(3), Ok(None));
+        let germanic = with("nplurals=2; plural=(n != 1);");
+        assert_eq!(germanic.plural_form(1), Ok(Some(0)));
+        assert_eq!(germanic.plural_form(3), Ok(Some(1)));
+        let past = with("nplurals=2; plural=n;");
+        assert_eq!(past.plural_form(1), Ok(Some(1)));
+        assert_eq!(past.plural_form(2), Ok(Some(0)));
+        assert_eq!(past.plural_form(u64::MAX), Ok(Some(0)));
+        let divides = with("nplurals=2; plural=1 / (n - 1);");
+        assert_eq!(divides.plural_form(1), Ok(None));
+        assert_eq!(
+            with("nplurals=2; plural=n x;").plural_form(1),
+            Err(plural::Error::Syntax { at: 2 })
+        );
     }
 
     #[test]

@@ -1620,7 +1620,7 @@ fn an_entry_renamed_keeps_its_secret_and_its_references_are_named() {
     assert!(ok, "{said}");
     // The machine's file still says the old name, on its fifth line.
     assert!(
-        said.contains("vault:pppoe-isp on line(s) 5 of ./gw.atomos.yaml"),
+        said.contains("vault:pppoe-isp on line 5 of ./gw.atomos.yaml"),
         "{said}"
     );
     assert_eq!(revealed(&at, "isp", PHRASE), (true, "hunter2".to_owned()));

@@ -8,7 +8,6 @@ use std::cell::{Cell, OnceCell, RefCell};
 use adw::subclass::prelude::*;
 use atomos_system_monitor_model::processes::Process as Value;
 
-use crate::messages::Units;
 use crate::sampler::Sampler;
 
 /// The process properties dialog's subclass.
@@ -70,8 +69,6 @@ pub struct ProcessProperties {
     pub(super) sampler: OnceCell<Sampler>,
     /// The process, as the last table had it.
     pub(super) value: RefCell<Option<Value>>,
-    /// How its sizes are written.
-    pub(super) units: Cell<Units>,
     /// Whether its details are being read.
     pub(super) reading: Cell<bool>,
     /// Whether a table no longer had it: a process that ended stays ended,

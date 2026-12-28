@@ -24,6 +24,8 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_console_model::status::{Indicator, Status};
 use atomos_desktop_kit::label;
+use atomos_desktop_kit::numbers;
+use atomos_quantity_notation::Share;
 
 use crate::messages::{self, counted, translated};
 use crate::tab::Tab;
@@ -307,14 +309,14 @@ impl Window {
         let scale = atomos_console_model::zoom::Scale::of(
             self.settings().double(crate::settings::keys::FONT_SCALE),
         );
+        // The one writer of a share (§5d rule 55), in the person's language.
         #[expect(
             clippy::disallowed_methods,
             reason = "the zoom level's button shows the scale, a value and no command (ci/owners.tsv)"
         )]
-        self.imp().zoom_level.set_label(&translated(
-            messages::PERCENT,
-            &[scale.percent().to_string()],
-        ));
+        self.imp()
+            .zoom_level
+            .set_label(&Share::whole(f64::from(scale.percent())).written(&numbers::notation()));
     }
 
     /// Follows the selected tab: its title and directory in the header, its

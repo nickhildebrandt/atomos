@@ -613,7 +613,7 @@
 {"t": "{{ (-8) ** 0.5 }}", "err": "invalid operation: unable to calculate **: a negative number to a fractional power is not a real number (in case:1)", "j2": "(1.7319121124709868e-16+2.8284271247461903j)", "why": "no-complex-numbers"}
 {"t": "{{ 4 ** 0.5 }}", "out": "2.0"}
 {"t": "{{ 2 ** 0.5 }}", "out": "1.4142135623730951"}
-{"t": "{{ 'a' * 10**18 }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)"}
+{"t": "{{ 'a' * 10**18 }}", "err": "invalid operation: the text is longer than 16\u00a0MiB, which no template comes near (in case:1)"}
 {"t": "{{ [1] * 10**18 }}", "err": "invalid operation: a list of more than 100000 items, which no template comes near (in case:1)"}
 {"t": "{{ 'ab' * 3 }}", "out": "ababab"}
 {"t": "{{ 3 * 'ab' }}", "out": "ababab"}
@@ -817,7 +817,7 @@
 {"t": "{% set a = 2 %}{{ 1 < a < 'z' }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
 {"t": "{% if false %}{{ 1|f0 }}{{ 1|f1 }}{{ 1|f2 }}{{ 1|f3 }}{{ 1|f4 }}{{ 1|f5 }}{{ 1|f6 }}{{ 1|f7 }}{{ 1|f8 }}{{ 1|f9 }}{{ 1|f10 }}{{ 1|f11 }}{{ 1|f12 }}{{ 1|f13 }}{{ 1|f14 }}{{ 1|f15 }}{{ 1|f16 }}{{ 1|f17 }}{{ 1|f18 }}{{ 1|f19 }}{{ 1|f20 }}{{ 1|f21 }}{{ 1|f22 }}{{ 1|f23 }}{{ 1|f24 }}{{ 1|f25 }}{{ 1|f26 }}{{ 1|f27 }}{{ 1|f28 }}{{ 1|f29 }}{{ 1|f30 }}{{ 1|f31 }}{{ 1|f32 }}{{ 1|f33 }}{{ 1|f34 }}{{ 1|f35 }}{{ 1|f36 }}{{ 1|f37 }}{{ 1|f38 }}{{ 1|f39 }}{{ 1|f40 }}{{ 1|f41 }}{{ 1|f42 }}{{ 1|f43 }}{{ 1|f44 }}{{ 1|f45 }}{{ 1|f46 }}{{ 1|f47 }}{{ 1|f48 }}{{ 1|f49 }}{{ 1|f50 }}{{ 1|f51 }}{{ 1|f52 }}{{ 1|f53 }}{{ 1|f54 }}{{ 1|f55 }}{{ 1|f56 }}{{ 1|f57 }}{{ 1|f58 }}{{ 1|f59 }}{% endif %}{{ 'a'|upper }}", "out": "A"}
 {"t": "{% if false %}{{ 1 is t0 }}{{ 1 is t1 }}{{ 1 is t2 }}{{ 1 is t3 }}{{ 1 is t4 }}{{ 1 is t5 }}{{ 1 is t6 }}{{ 1 is t7 }}{{ 1 is t8 }}{{ 1 is t9 }}{{ 1 is t10 }}{{ 1 is t11 }}{{ 1 is t12 }}{{ 1 is t13 }}{{ 1 is t14 }}{{ 1 is t15 }}{{ 1 is t16 }}{{ 1 is t17 }}{{ 1 is t18 }}{{ 1 is t19 }}{{ 1 is t20 }}{{ 1 is t21 }}{{ 1 is t22 }}{{ 1 is t23 }}{{ 1 is t24 }}{{ 1 is t25 }}{{ 1 is t26 }}{{ 1 is t27 }}{{ 1 is t28 }}{{ 1 is t29 }}{{ 1 is t30 }}{{ 1 is t31 }}{{ 1 is t32 }}{{ 1 is t33 }}{{ 1 is t34 }}{{ 1 is t35 }}{{ 1 is t36 }}{{ 1 is t37 }}{{ 1 is t38 }}{{ 1 is t39 }}{{ 1 is t40 }}{{ 1 is t41 }}{{ 1 is t42 }}{{ 1 is t43 }}{{ 1 is t44 }}{{ 1 is t45 }}{{ 1 is t46 }}{{ 1 is t47 }}{{ 1 is t48 }}{{ 1 is t49 }}{{ 1 is t50 }}{{ 1 is t51 }}{{ 1 is t52 }}{{ 1 is t53 }}{{ 1 is t54 }}{{ 1 is t55 }}{{ 1 is t56 }}{{ 1 is t57 }}{{ 1 is t58 }}{{ 1 is t59 }}{% endif %}{{ 1 is odd }}", "out": "True"}
-{"t": "{{ (('x' * 9000000) ~ ('x' * 9000000))|length }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)", "j2": "18000000", "why": "bounded"}
+{"t": "{{ (('x' * 9000000) ~ ('x' * 9000000))|length }}", "err": "invalid operation: the text is longer than 16\u00a0MiB, which no template comes near (in case:1)", "j2": "18000000", "why": "bounded"}
 {"t": "{{ (range(60000)|list + range(60000)|list)|length }}", "err": "invalid operation: a list of more than 100000 items, which no template comes near (in case:1)", "j2": "120000", "why": "bounded"}
 {"t": "{{ 'a' * 2**100 }}", "err": "invalid operation: strings repeated that often are too large (in case:1)"}
 {"t": "{{ [1] * 2**100 }}", "err": "invalid operation: sequences and iterables repeated that often are too large (in case:1)"}
@@ -825,9 +825,9 @@
 {"t": "{{ (range(2) + range(2))[0] }}", "out": "0", "j2err": "TypeError", "why": "range-is-list"}
 {"t": "{{ ('a' * 30) + ('b' * 30) }}", "out": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
 {"t": "{{ ('x' * 100001)|list|length }}", "err": "invalid operation: a list of more than 100000 items, which no template comes near (in case:1)", "j2": "100001", "why": "bounded"}
-{"t": "{{ ((['x' * 9000000] * 2)|join)|length }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)", "j2": "18000000", "why": "bounded"}
-{"t": "{{ (('%60000s' * 300)|format(*(['x'] * 300)))|length }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)", "j2": "18000000", "why": "bounded"}
-{"t": "{{ (('x\\n' * 5000)|indent(5000))|length }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)", "j2": "25005000", "why": "bounded"}
+{"t": "{{ ((['x' * 9000000] * 2)|join)|length }}", "err": "invalid operation: the text is longer than 16\u00a0MiB, which no template comes near (in case:1)", "j2": "18000000", "why": "bounded"}
+{"t": "{{ (('%60000s' * 300)|format(*(['x'] * 300)))|length }}", "err": "invalid operation: the text is longer than 16\u00a0MiB, which no template comes near (in case:1)", "j2": "18000000", "why": "bounded"}
+{"t": "{{ (('x\\n' * 5000)|indent(5000))|length }}", "err": "invalid operation: the text is longer than 16\u00a0MiB, which no template comes near (in case:1)", "j2": "25005000", "why": "bounded"}
 {"t": "{% set e = 10**20 %}{{ 0 ** e }}{{ 1 ** e }}{{ (-1) ** e }}{{ (-1) ** (e + 1) }}", "out": "011-1", "j2": "01-1-1", "why": "jinja2-mistake"}
 {"t": "{{ ('inf'|float)|int }}", "err": "invalid operation: cannot convert an infinite float to an integer (in case:1)"}
 {"t": "{{ ('-inf'|float)|int }}", "err": "invalid operation: cannot convert an infinite float to an integer (in case:1)"}

@@ -150,6 +150,7 @@ members = [
     "crates/atomos-ip-address",
     "crates/atomos-intrusion-rules",
     "crates/atomos-packet",
+    "crates/atomos-quantity-notation",
     "crates/atomos-network-plan",
     "crates/atomos-ruleset",
     "crates/atomos-network-manager",
@@ -898,6 +899,7 @@ atomos-test-image = { path = "crates/atomos-test-image", version = "0.1.0" }
 atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
 atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
+atomos-quantity-notation = { path = "crates/atomos-quantity-notation", version = "0.1.0" }
 atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version = "0.1.0" }
 atomos-text-location = { path = "crates/atomos-text-location", version = "0.1.0" }
 atomos-time = { path = "crates/atomos-time", version = "0.1.0" }

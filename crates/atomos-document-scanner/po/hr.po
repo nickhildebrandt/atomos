@@ -30,10 +30,6 @@ msgstr "Obje"
 msgid "_Page Size"
 msgstr "_Veličina stranice"
 
-#. Combo box value for automatic paper size
-msgid "Automatic"
-msgstr "Automatska"
-
 #. Label beside page delay scale
 msgid "_Delay in Seconds"
 msgstr "_Odgoda u sekundama"
@@ -62,35 +58,6 @@ msgstr "Sažimanje"
 #. Radio button for no crop
 msgid "_None"
 msgstr "_Ništa"
-
-#. Radio button for cropping page to A4 size
-msgid "A_4"
-msgstr "A_4"
-
-#. Radio button for cropping page to A5 size
-msgid "A_5"
-msgstr "A_5"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Radio button for cropping page to A6 size
-msgid "A_6"
-msgstr "A_6"
-
-#. Radio button for cropping page to US letter size
-msgid "_Letter"
-msgstr "_Pismo"
-
-#. Radio button for cropping to page to US legal size
-msgid "Le_gal"
-msgstr "Pr_avno"
-
-#. Radio button for cropping page to 4x6 inch
-msgid "4×6"
-msgstr "4×6"
-
-#. Radio button for cropping page to A3
-msgid "A_3"
-msgstr "A_3"
 
 #. Radio button for cropping to custom page size
 msgid "_Custom"
@@ -629,9 +596,9 @@ msgstr "%d dpi (skica)"
 msgid "%d dpi (high resolution)"
 msgstr "%d dpi (visoka razlučivost)"
 
-#. Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)
-msgid "%d dpi"
-msgstr "%d dpi"
+#. Combo box value for automatic paper size
+msgid "Automatic"
+msgstr "Automatska"
 
 msgid "Minimum size"
 msgstr "Najmanja veličina"

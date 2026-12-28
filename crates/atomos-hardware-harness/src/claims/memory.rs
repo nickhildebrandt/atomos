@@ -39,6 +39,8 @@
 
 use std::time::Duration;
 
+use atomos_quantity_notation::{Memory, Notation};
+
 use crate::command::Settings;
 use crate::machine::Machine;
 use crate::pace::{Pace, Wall};
@@ -308,10 +310,11 @@ pub fn part(process: &Process, measuring: impl Fn(&Process) -> bool) -> Part {
     }
 }
 
-/// `kib` in MiB, to a tenth.
+/// `kib` as a person reads memory, by the one writer of a quantity
+/// (CONTRIBUTING §5d rule 55): in binary units, rounded to the nearest.
 #[must_use]
-pub fn mebibytes(kib: u64) -> String {
-    format!("{}.{}", kib / 1024, kib % 1024 * 10 / 1024)
+pub fn held(kib: u64) -> String {
+    Memory(kib.saturating_mul(1024)).written(&Notation::ENGLISH)
 }
 
 /// The line the record says of `process`.
@@ -319,14 +322,14 @@ pub fn mebibytes(kib: u64) -> String {
 pub fn said(process: &Process) -> String {
     let rollup = process.rollup;
     format!(
-        "{} {}: {} MiB ({} anonymous, {} of files, {} shared; {} resident in huge pages) in {}",
+        "{} {}: {} ({} anonymous, {} of files, {} shared; {} resident in huge pages) in {}",
         process.pid,
         process.name,
-        mebibytes(rollup.proportional),
-        mebibytes(rollup.anonymous),
-        mebibytes(rollup.file),
-        mebibytes(rollup.shared),
-        mebibytes(rollup.huge),
+        held(rollup.proportional),
+        held(rollup.anonymous),
+        held(rollup.file),
+        held(rollup.shared),
+        held(rollup.huge),
         process.cgroup
     )
 }
@@ -500,19 +503,18 @@ pub fn measured(machine: &Machine, settings: &Settings, pace: &mut impl Pace) ->
         ),
     }
     record.evidence.push(format!(
-        "{} processes hold {} MiB of proportional set size: the logins {} MiB, the system {} \
-         MiB; {} MiB of their anonymous memory in transparent huge pages ({}); the measuring's \
-         own {} MiB apart",
+        "{} processes hold {} of proportional set size: the logins {}, the system {}; {} of \
+         their anonymous memory in transparent huge pages ({}); the measuring's own {} apart",
         account.processes,
-        mebibytes(account.held),
-        mebibytes(account.session),
-        mebibytes(account.system),
-        mebibytes(account.huge),
+        held(account.held),
+        held(account.session),
+        held(account.system),
+        held(account.huge),
         machine.text(HUGE_PAGES).map_or_else(
             |_| "their setting unread".to_owned(),
             |setting| setting.trim().to_owned()
         ),
-        mebibytes(account.measuring)
+        held(account.measuring)
     ));
     record.evidence.push(apps_said(&account.apps));
     record.evidence.extend(
@@ -674,8 +676,8 @@ mod tests {
                     huge: 4_096,
                 },
             }),
-            "7 gnome-shell: 200.0 MiB (150.0 anonymous, 50.0 of files, 1.5 shared; 4.0 resident in \
-             huge pages) in \
+            "7 gnome-shell: 200\u{a0}MiB (150\u{a0}MiB anonymous, 50\u{a0}MiB of files, \
+             1.5\u{a0}MiB shared; 4\u{a0}MiB resident in huge pages) in \
              /user.slice/user-1000.slice/session-2.scope"
         );
     }
@@ -832,7 +834,7 @@ mod tests {
         );
         assert_eq!(measure("apps"), 0);
         assert!(
-            record.evidence[3].starts_with("largest: 900 atomos-compositor: 185.5 MiB"),
+            record.evidence[3].starts_with("largest: 900 atomos-compositor: 186\u{a0}MiB"),
             "{:?}",
             record.evidence
         );

@@ -82,6 +82,9 @@ atomos-peer = { workspace = true }
 # The sound server's protocol (decision 0241): the volumes the shell's quick
 # settings move, spoken to PipeWire's PulseAudio server.
 atomos-pulseaudio = { workspace = true }
+# The low battery's charge, written by the one writer of a share (§5d rule
+# 54).
+atomos-quantity-notation = { workspace = true }
 # The kernel's wait, timer and the person the daemon runs as (decision
 # 0125).
 atomos-syscall = { workspace = true }

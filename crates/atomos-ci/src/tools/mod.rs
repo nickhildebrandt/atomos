@@ -930,12 +930,12 @@ fn short_of_memory(host: &Host) -> Option<String> {
             "this machine's memory, {}, is less than the {} the biggest single guest needs \
              beside what the host keeps: the guest, {}, {} of data waiting to be written, {} the \
              kernel holds and keeps free now, and {} the build's working set (measurement 0501)",
-            room::gibibytes(kept.total),
-            room::gibibytes_above(kept.least()),
-            room::gibibytes(BIGGEST_GUEST),
-            room::gibibytes(kept.dirty),
-            room::gibibytes(kept.kernel),
-            room::gibibytes(kept.working),
+            room::had(kept.total),
+            room::needed(kept.least()),
+            room::had(BIGGEST_GUEST),
+            room::had(kept.dirty),
+            room::had(kept.kernel),
+            room::had(kept.working),
         )
     })
 }
