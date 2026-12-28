@@ -17,7 +17,7 @@ use serde::de::IgnoredAny;
 
 use super::{
     Error, commands, configuration, diagrams, pages, pictures, read, structure, terminology, terms,
-    write,
+    transcripts, write,
 };
 
 /// The chapter the command reference is put under, one page a command.
@@ -52,7 +52,8 @@ struct Found {
 
 /// atomos's preprocessor: every page's diagrams and pictures drawn in, its
 /// front matter read, held to its type's shape and taken out; the generated
-/// reference put in.
+/// reference put in; and every page's transcripts, the generated pages'
+/// too, shown as the terminal showed them.
 struct Atomos {
     /// The manual's root, where `listings/`, `diagrams/`, the pictures'
     /// list and the terminology are.
@@ -136,6 +137,11 @@ impl Preprocessor for Atomos {
             let (items, faults) = structure::nested(&generated, chapter);
             chapter.sub_items.extend(items);
             found.faults.extend(faults);
+        });
+        // Every page's transcripts, the generated pages' among them, shown
+        // as the terminal showed them, in this one place.
+        book.for_each_chapter_mut(|chapter| {
+            chapter.content = transcripts::rendered(&chapter.content);
         });
         found.faults.extend(structure::faults(&book));
         found.faults.extend(
@@ -380,7 +386,7 @@ mod tests {
     use std::path::Path;
     use std::rc::Rc;
 
-    use mdbook_driver::book::{Book, BookItem, Chapter};
+    use mdbook_driver::book::{Book, BookItem, Chapter, SectionNumber};
     use mdbook_driver::config::Config;
     use mdbook_preprocessor::{Preprocessor as _, PreprocessorContext};
 
@@ -833,6 +839,59 @@ mod tests {
         };
         assert_eq!(chapter.content, "# Made\n\nmade elsewhere");
         assert_eq!(found.borrow().written, 0);
+    }
+
+    /// Verifies: REQ-DOCS-271. Technique: partition (a page of a file of
+    /// `src/`, and one another step generated, nested under it). Oracle:
+    /// specification (the rendering's rules, CONTRIBUTING §8).
+    #[test]
+    fn every_page_s_transcripts_are_rendered_the_generated_pages_too() {
+        let directory = book(TOML, &[]);
+        let atomos = Atomos {
+            root: directory.path().to_owned(),
+            workspace: directory.path().to_owned(),
+            rendered: directory.path().join("rendered"),
+            found: Rc::new(RefCell::new(Found::default())),
+        };
+        let mut generated = Chapter::new(
+            "Made",
+            "# Made\n\n```console\n$ atomos validate\n? 2\n```\n".into(),
+            "made.md",
+            vec!["Parent".to_owned()],
+        );
+        generated.source_path = None;
+        generated.number = Some(SectionNumber::new(vec![1, 1]));
+        let mut parent = Chapter::new(
+            "Parent",
+            "# Parent\n\n```console\n$ atomos x\n...\n```\n".into(),
+            "parent.md",
+            Vec::new(),
+        );
+        parent.source_path = None;
+        parent.number = Some(SectionNumber::new(vec![1]));
+        parent.sub_items.push(BookItem::Chapter(generated));
+        let context = PreprocessorContext::new(
+            directory.path().to_owned(),
+            Config::default(),
+            "html".into(),
+        );
+        let book = atomos
+            .run(
+                &context,
+                Book::new_with_items(vec![BookItem::Chapter(parent)]),
+            )
+            .expect("run");
+        let Some(BookItem::Chapter(parent)) = book.items.first() else {
+            panic!("the chapter, kept: {book:?}");
+        };
+        assert_eq!(parent.content, "# Parent\n\n```console\n$ atomos x\n```\n");
+        let Some(BookItem::Chapter(generated)) = parent.sub_items.first() else {
+            panic!("the generated page, kept: {parent:?}");
+        };
+        assert_eq!(
+            generated.content,
+            "# Made\n\n```console\n$ atomos validate\n(exit status 2)\n```\n"
+        );
     }
 
     #[test]
