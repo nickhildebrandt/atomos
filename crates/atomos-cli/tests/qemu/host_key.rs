@@ -342,6 +342,7 @@ fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
         let signed = host_keys_at(port, "ed25519", Timeout::Boot.duration());
         assert_eq!(signed, key, "not signed with the same key after: {act}");
     }
+    crate::acceptance::connection::ended_before_its_claims(&machine, port);
     let again = machine.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);

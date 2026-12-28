@@ -547,31 +547,14 @@ fn journal_held(port: u16, key: &Path) -> BTreeMap<String, bool> {
         .split_whitespace()
         .filter(|name| name.ends_with(".journal"))
     {
-        let read = atomos_testkit::run::command("ssh")
-            .args(["-q", "-n", "-i"])
-            .arg(key)
-            .args([
-                "-o",
-                "StrictHostKeyChecking=no",
-                "-o",
-                "UserKnownHostsFile=/dev/null",
-                "-o",
-                "BatchMode=yes",
-                "-o",
-                super::login::CONNECT_TIMEOUT,
-                "-p",
-                &port.to_string(),
-                "root@127.0.0.1",
-                &format!("cat {directory}/{name}"),
-            ])
-            .output()
-            .expect("ssh runs; the effect stage checks that it is installed");
-        assert!(
-            read.status.success(),
-            "{name} was not read: {}",
-            String::from_utf8_lossy(&read.stderr)
+        let read = super::login::output_as(
+            "root",
+            port,
+            key,
+            &format!("cat {directory}/{name}"),
+            Timeout::Scenario,
         );
-        let mut file = atomos_node::journal::file::File::open(read.stdout.as_slice())
+        let mut file = atomos_node::journal::file::File::open(read.as_slice())
             .unwrap_or_else(|why| panic!("{name} is no journal: {why}"));
         for index in 0..file.entries() {
             // The last, where journald was writing it as it was read.

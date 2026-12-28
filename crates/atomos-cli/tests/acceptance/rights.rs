@@ -111,6 +111,7 @@ fn refused_by_sshd(out: &std::process::Output) -> bool {
 /// Whether `sshd` behind `port` refuses `user` the key `key`
 /// ([`refused_by_sshd`]).
 pub(crate) fn refused_by_key(user: &str, port: u16, key: &Path) -> bool {
+    let _ = super::connection::admitted_by_its_firewall(port);
     refused_by_sshd(&offered(user, port, key))
 }
 
@@ -205,6 +206,7 @@ pub(crate) fn offered_through_a_relay(
     port: u16,
     key: &Path,
 ) -> (std::process::Output, u16) {
+    let _ = super::connection::admitted_by_its_firewall(port);
     let relay = relayed(port);
     let out = offered(user, relay.port, key);
     relay
