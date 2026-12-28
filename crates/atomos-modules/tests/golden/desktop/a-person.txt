@@ -148,6 +148,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=workload.slice
+OOMScoreAdjust=500
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
@@ -345,6 +346,7 @@ Before=atomos-desktop.service
 [Service]
 Type=notify
 Slice=workload.slice
+OOMScoreAdjust=500
 ExecStart=/usr/lib/atomos/atomos-compositor --drawing /run/atomos-drawing/drawing.env
 Restart=no
 User=atomos-drawing
@@ -584,6 +586,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=notify
 Slice=workload.slice
+OOMScoreAdjust=500
 ExecStart=/usr/lib/atomos/atomos-realtime
 Restart=on-failure
 RestartSec=1s
@@ -650,6 +653,7 @@ Description=Feed a person's search service the changes of their home
 [Service]
 Type=simple
 Slice=workload.slice
+OOMScoreAdjust=500
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -1020,6 +1024,7 @@ After=atomos-wake.socket
 [Service]
 Type=simple
 Slice=workload.slice
+OOMScoreAdjust=500
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
