@@ -247,9 +247,9 @@ where dm-verity holds the object as it holds the loader.
 | `atomos-testd` `tests/starvation.rs` (oracle) | L2 | The prober's starvation in two namespaces, in each of its three manners -- from the made-up addresses, from a borrowed source, with a priority tag within -- each made-up address asking twice and taking its offer, against a server nothing stands in front of, takes far more leases than the newcomers' budgets let |
 | `atomos-config` `tests/expectations/ingress.rs` | L1 | Where the program is attached and what it does there; a claim of the program on every interface a network is judged on, asked again while the machine settles (level three), broken on a bond on each card; a tagged network judged as its own; a claim that each network's Kea serves it; a Kea held back once a machine, on the network Kea serves that arrives tagged, or else the first; a late port claimed once a machine, on the first served network whose port is a card, never a bond, naming every served network on the card; a VLAN made again; no `CAP_BPF` held; each breaker's exact commands |
 | `atomos-testd` `ingress::stopped` (unit) | L1 | Against stand-in runs and a stand-in process: what the stopped runs' process says read back as written and every other line refused; its frame told in hexadecimal; each command answered by its runs -- one run of 1,000,000, runs of one for their round -- a refused run said as failed and the process going on, a pipe it cannot read or write ending it; the daemon stopping runs of many until a stop falls into one, then rounds of runs of one until ten stops fell into them, counting only a stop `/proc/<pid>/syscall` shows in `bpf(BPF_PROG_TEST_RUN)` -- not one stopped reading, from its own code, or in another `bpf` command; a process waited for while running or traced; one that ends -- with what it complained of -- is unreadable, is not sent a signal, is not stopped in time, cannot be told and said why before, fails or says a line out of turn, said so; every deadline that ends a wait said by which; a process's state read past a name with parentheses; held where the kernel did what the retry relies on, and failed naming each thing it did not |
-| `atomos-testd` `ingress` (unit) | L1 | The verdicts the claim asks for -- a tag within a VLAN's tag in every reading, a third tag, a tag cut short, a VLAN's frame on its port, a known client's source borrowed, messages to the server's port from any port and of any claimed length, IPv4 headers the stack refuses -- every frame run as arriving on the loopback, entered there as the port and for the VLAN, since the kernel refuses a run on an index no interface has; the measured answer saying how often the kernel cut a run short and it was made again; the tag and digest it compares on a network's port |
+| `atomos-testd` `ingress` (unit) | L1 | The verdicts the claim asks for -- a tag within a VLAN's tag in every reading, a third tag, a tag cut short, a VLAN's frame on its port, a known client's source borrowed, messages to the server's port from any port and of any claimed length, IPv4 headers the stack refuses -- every frame run as arriving on the loopback, entered there as the port and for the VLAN, since the kernel refuses a run on an index no interface has; the measured answer saying how often the kernel cut a run short and it was made again; a borrowed address's owner, a newcomer's and a client's whose hardware address is borrowed too, held after the flood to the verdicts its budget's generic cell rate algorithm gives at each moment it asks -- a frame let through too soon, or dropped when due, failing it, naming the frame -- and said let through again one interval after the flood and a second time two after, an owner not let through twice failing it; the tag and digest it compares on a network's port |
 | `atomos-testd` `ingress::served`, `held`, `late`, `remade`, `judged`, `unheld` (unit) | L1 | Against a stand-in machine: `xdp-served` held where the network's Kea holds a packet socket on the interface, or the interface is missing, its Kea does not run and the assessment said so at critical; `dhcp-held-back` held where the network's Kea stops and holds no socket while its unit is held, every other network's runs on, and it holds one again once released; `xdp-late-port` held where the card is found again and each network's Kea on it started after its unit and serves the port, every other's undisturbed; `xdp-vlan-remade` the same for a VLAN made again; `xdp-judged` held where a tagged frame run on each card leaves a record under the network's number; `bpf-unheld` failed by any process holding `CAP_BPF` or `CAP_SYS_ADMIN` or left in the program's units; each failure said and each hold released |
-| `a_prober_asks_a_gateway_what_only_its_networks_can_answer` (QEMU) | L4 | On the gateway the kernel's verdicts on frames the daemon makes, with what a frame costs; the kernel's own behaviour that the retry of `xdp::runs` relies on, in a process of the daemon's that it stops and continues -- a run of many cut short with `EINTR` and made again to its verdict, runs of one never cut short; the attached program's tag on every network's port, VLANs' and bonds' among them; Kea serving each network; a card taken off its bus and found again; no `CAP_BPF` held; from the prober's wire floods of discoveries -- from made-up addresses, from the known client's borrowed source, and double-tagged on a tagged network -- held to the newcomers' budgets while a client gets its lease |
+| `a_prober_asks_a_gateway_what_only_its_networks_can_answer` (QEMU) | L4 | On the gateway the kernel's verdicts on frames the daemon makes, with what a frame costs; the kernel's own behaviour that the retry of `xdp::runs` relies on, in a process of the daemon's that it stops and continues -- a run of many cut short with `EINTR` and made again to its verdict, runs of one never cut short; the attached program's tag on every network's port, VLANs' and bonds' among them; Kea serving each network; a card taken off its bus and found again; no `CAP_BPF` held; from the prober's wire floods of discoveries -- from made-up addresses, from the known client's borrowed source, and double-tagged on a tagged network -- held to the newcomers' budgets while a client gets its lease; on the image's program, what a flood that borrows a neighbour's address costs the neighbour once it ends, measured (`ingress:verdicts`) |
 
 Breakers: the object hidden (`ingress:verdicts`); for
 `ingress:attached/<n>`, the links' pins taken away -- each card's, on a
@@ -304,6 +304,35 @@ frame by frame in `ingress:verdicts`.
   interface made again or a card plugged in starts its unit again, and
   that network's Kea after it: a few seconds in which its new clients
   wait.
+- **A borrowed address costs its owner its own budget's refill.** A sender
+  on the same network that borrows a neighbour's hardware address spends
+  the budget the neighbour is held to, since nothing at layer 2 tells the
+  two apart: where the neighbour holds no lease and the sender asks for
+  other addresses under it, the newcomer's 30 a minute and four at once;
+  where it borrows the neighbour's hardware address in the message too, the
+  neighbour's own 60 a minute and five at once. The neighbour is refused
+  while the flood lasts, and after it is let through again within one of
+  that budget's intervals and a second time within two -- a whole
+  exchange, a discovery and a request (RFC 2131, 3.1) -- 2 s and 4 s for a
+  newcomer, 1 s and 2 s for a client with a lease (`ingress:verdicts`
+  measures it on the image's program, [measurement 0478](../measurements/0478-what-a-borrowed-address-costs-its-owner.md)).
+  RFC 2131 (4.1) has a client send its first retransmission about 4 s
+  after a message, randomised by a second either way, then 8 s, doubling up
+  to 64: a client whose first message after the flood comes too soon has
+  it, or its request, through at its next retransmission, a second try,
+  and at the latest its third. A client with a lease whose address alone
+  is borrowed loses nothing: its own messages are its, the sender's a
+  newcomer's under its address. Refusing a sender that borrows an address
+  takes the switch's own guard -- port security, which holds each port to
+  the addresses it learnt, or IEEE 802.1X
+  ([decision 0085](../decisions/0085-atomos-as-a-switch.md)).
+- **Open: the port's Kea answers a VLAN's clients.** The kernel takes a
+  VLAN's tag off before it hands a frame to the port's packet sockets, so
+  the Kea of the port's untagged network hears the discoveries of every
+  VLAN on the port and offers them its own pool; a request sent on a VLAN
+  naming that server would lease from it across the separation of networks
+  (roadmap M0.389, [measurement 0478](../measurements/0478-what-a-borrowed-address-costs-its-owner.md),
+  "A second finding").
 - **Budgets bound a starvation; they do not end it.** A port that floods
   with made-up addresses takes two leases a second for as long as it
   floods, and a new client competes with it for the newcomers' share;

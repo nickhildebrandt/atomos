@@ -9,9 +9,11 @@
 //!   unspecified address among it -- reads a frame behind a priority tag,
 //!   judges a VLAN's frames on its port as the VLAN's, holds a client with a
 //!   lease and a flood of newcomers to their budgets, never makes a newcomer
-//!   known however often it is seen, and under a flood of 300,000 made-up
-//!   sources keeps every record it had -- and says what a frame costs it.
-//!   Broken by the object hidden.
+//!   known however often it is seen, under a flood of 300,000 made-up
+//!   sources keeps every record it had, and lets an owner whose address a
+//!   flood borrowed through again within one of its budget's intervals and
+//!   a second time within two -- and says what a frame costs it and when
+//!   each owner was let through. Broken by the object hidden.
 //! - `ingress:attached/<network>`: on every interface the network's frames
 //!   are judged on -- its port, the network's interface or the one its VLAN
 //!   is on, or each card of the bond it is on -- the program the kernel
