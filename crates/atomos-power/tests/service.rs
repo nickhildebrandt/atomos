@@ -138,8 +138,9 @@ fn uid(root: &Path) -> u32 {
         .uid()
 }
 
-/// A pace that looks at the supplies on battery each `look`, and writes a
-/// setting that did not take again only after a test's wait for an answer.
+/// A pace that looks at the supplies each `look` while a battery charges or
+/// discharges, writes a setting that did not take again only after a
+/// test's wait for an answer, and trusts every rate at once.
 fn slow(look: Duration) -> Pace {
     Pace {
         look,
@@ -148,12 +149,13 @@ fn slow(look: Duration) -> Pace {
         hold: Timeout::Answer.duration(),
         again: Timeout::Answer.duration(),
         answer: Timeout::Answer.duration(),
+        distrust: Duration::ZERO,
     }
 }
 
 /// The service started on the machine `make` lays out, the test's process
-/// in the session in front, its supplies looked at again each `look` on
-/// battery; returned once it says it is ready.
+/// in the session in front, its supplies looked at again each `look` while
+/// a battery charges or discharges; returned once it says it is ready.
 fn started(make: impl FnOnce(&Path), look: Duration) -> Service {
     paced(make, slow(look))
 }
@@ -339,7 +341,7 @@ fn a_person_s_choice_is_written_kept_and_sent_to_every_subscriber() {
             "poweringOff": false,
             "degraded": [],
             "mains": true,
-            "battery": {"percent": 64, "charging": true},
+            "battery": {"percent": 64, "charging": true, "held": false},
             "unmet": [],
         })
     );
@@ -509,7 +511,7 @@ fn the_low_battery_holds_power_saver_until_the_machine_is_on_mains() {
     assert_eq!(state(&low)["chosen"], "balanced");
     assert_eq!(
         state(&low)["battery"],
-        json!({"percent": 20, "charging": false})
+        json!({"percent": 20, "charging": false, "held": false})
     );
     assert_eq!(preference(&service.sysfs()), "power");
     common::mains(&service.sysfs(), true);
@@ -551,6 +553,99 @@ fn on_battery_the_supplies_are_looked_at_without_an_announcement() {
     let low = received(&mut subscriber);
     assert_eq!(state(&low)["lowBattery"], true);
     assert_eq!(state(&low)["battery"]["percent"], 10);
+    service.stopped();
+}
+
+/// Verifies: R21.4 -- the time left said as the gauge's distrust of a
+/// start, a plug and an unplug ends, by that end alone: the look is an
+/// hour away. Technique: state transitions over the service's own sysfs
+/// tree. Oracle: the times worked out by hand -- 23.75 Wh above 2.5 % at
+/// 10 W, 2.375 h; 25 Wh to full at 20 W, 1.25 h -- and `UPower`'s
+/// distrust, no time before it ends.
+#[test]
+fn the_time_left_is_said_as_the_gauge_trusts_the_rate_again() {
+    let mut service = paced(
+        |sysfs| {
+            common::intel_laptop(sysfs);
+            common::mains(sysfs, false);
+            common::flowing(sysfs, "BAT0", "Discharging", 25_000_000, 10_000_000);
+        },
+        Pace {
+            distrust: Duration::from_millis(250),
+            ..slow(Duration::from_hours(1))
+        },
+    );
+    let mut subscriber = service.client();
+    let first = asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    // The start's distrust may have ended before the call came; where it
+    // had not, the time follows by itself.
+    let mut started = state(&first)["battery"].clone();
+    if started.get("toEmpty").is_none() {
+        assert_eq!(
+            started,
+            json!({"percent": 50, "charging": false, "held": false})
+        );
+        started = state(&received(&mut subscriber))["battery"].clone();
+    }
+    assert_eq!(
+        started,
+        json!({"percent": 50, "charging": false, "held": false, "toEmpty": 8_550})
+    );
+    common::mains(&service.sysfs(), true);
+    common::flowing(&service.sysfs(), "BAT0", "Charging", 25_000_000, 20_000_000);
+    service.announce();
+    let plugged = received(&mut subscriber);
+    assert_eq!(
+        state(&plugged)["battery"],
+        json!({"percent": 50, "charging": true, "held": false})
+    );
+    let charging = received(&mut subscriber);
+    assert_eq!(
+        state(&charging)["battery"],
+        json!({"percent": 50, "charging": true, "held": false, "toFull": 4_500})
+    );
+    common::mains(&service.sysfs(), false);
+    common::flowing(
+        &service.sysfs(),
+        "BAT0",
+        "Discharging",
+        25_000_000,
+        10_000_000,
+    );
+    service.announce();
+    let unplugged = received(&mut subscriber);
+    assert_eq!(
+        state(&unplugged)["battery"],
+        json!({"percent": 50, "charging": false, "held": false})
+    );
+    let discharging = received(&mut subscriber);
+    assert_eq!(
+        state(&discharging)["battery"],
+        json!({"percent": 50, "charging": false, "held": false, "toEmpty": 8_550})
+    );
+    service.stopped();
+}
+
+/// Verifies: R21.4 -- the time to full follows a charge the firmware does
+/// not announce. Technique: example, the battery's file changed and no
+/// announcement made. Oracle: the time worked out by hand, 15 Wh to full
+/// at 20 W, 0.75 h.
+#[test]
+fn while_a_battery_charges_on_mains_the_supplies_are_looked_at_without_an_announcement() {
+    let service = started(
+        |sysfs| {
+            common::intel_laptop(sysfs);
+            common::flowing(sysfs, "BAT0", "Charging", 25_000_000, 20_000_000);
+        },
+        Duration::from_millis(50),
+    );
+    let mut subscriber = service.client();
+    let first = asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    assert_eq!(state(&first)["battery"]["toFull"], 4_500);
+    common::flowing(&service.sysfs(), "BAT0", "Charging", 35_000_000, 20_000_000);
+    let later = received(&mut subscriber);
+    assert_eq!(state(&later)["mains"], true);
+    assert_eq!(state(&later)["battery"]["toFull"], 2_700);
     service.stopped();
 }
 
@@ -900,7 +995,7 @@ fn a_kept_profile_of_no_name_is_said_and_balanced_taken() {
 
 #[test]
 fn a_supply_that_cannot_be_read_is_said_and_passed_over() {
-    let service = started(
+    let mut service = started(
         |sysfs| {
             common::intel_laptop(sysfs);
             common::write(
@@ -911,13 +1006,32 @@ fn a_supply_that_cannot_be_read_is_said_and_passed_over() {
         },
         Timeout::Answer.duration(),
     );
-    let (_, journal) = service.stopped();
-    assert!(
-        journal.contains(
-            "<4>atomos-power: the power supply odd could not be understood: line 1 is no KEY=value\n"
-        ),
-        "{journal}"
+    // Read again twice while it stays so, then once read and broken
+    // again: said once, and again after.
+    // Each call answered after the announcement before it was read.
+    let mut client = service.client();
+    service.announce();
+    asked(&mut client, &call("GetState", &json!({}), false));
+    service.announce();
+    asked(&mut client, &call("GetState", &json!({}), false));
+    common::write(
+        &service.sysfs(),
+        "class/power_supply/odd/uevent",
+        "POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_SCOPE=Device\n",
     );
+    service.announce();
+    asked(&mut client, &call("GetState", &json!({}), false));
+    common::write(
+        &service.sysfs(),
+        "class/power_supply/odd/uevent",
+        "POWER_SUPPLY_TYPE\n",
+    );
+    service.announce();
+    asked(&mut client, &call("GetState", &json!({}), false));
+    let (_, journal) = service.stopped();
+    let line =
+        "<4>atomos-power: the power supply odd could not be understood: line 1 is no KEY=value\n";
+    assert_eq!(journal.matches(line).count(), 2, "{journal}");
 }
 
 #[test]
@@ -1403,7 +1517,7 @@ fn the_service_acts_where_a_profile_is_kept_or_held_or_the_battery_discharges() 
     assert_eq!(state(&read)["mains"], true);
     assert_eq!(
         state(&read)["battery"],
-        json!({"percent": 64, "charging": true})
+        json!({"percent": 64, "charging": true, "held": false})
     );
     assert_eq!(preference(&on_mains.sysfs()), "default");
     on_mains.stopped();
