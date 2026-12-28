@@ -100,10 +100,15 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     // is killed once, and comes back as its lock's record kept by systemd
     // says (S3); ada, whose process it is, then tries every way to the
     // record the compositor holds at 3 and to the session's seat (decision
-    // 0365). Then the session is made to fail for good, and the consoles
-    // take the screen: no failure leaves the logo standing -- and started
-    // anew with a drawing unit that fails, as a GPU's driver crashing in it
-    // would, the consoles take it again, the compositor never run.
+    // 0365). A start held back two thirds of its try still comes; a
+    // compositor that never serves is ended at each try's timeout and
+    // given up after its tries, the consoles taking the screen with
+    // systemd's word of what failed (the brief sessionhang). Then the
+    // session is made to fail for good by a crash at every start, and the
+    // consoles take the screen: no failure leaves the logo standing -- and
+    // started anew with a drawing unit that fails, as a GPU's driver
+    // crashing in it would, the consoles take it again, the compositor
+    // never run.
     let at = workspace();
     let powered_on = a_desktop_machine(&at);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
@@ -115,14 +120,17 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
         told: _,
     } = powered_on.session();
     the_screen_s_console_claimed(&machine);
-    the_compositor_s_cost(&machine, port, &at.join("keys/ssh-root"));
+    let root = at.join("keys/ssh-root");
+    the_compositor_s_cost(&machine, port, &root);
     a_killed_compositor_takes_its_lock_s_record_back(&machine, port, &key);
     no_program_of_hers_reaches_the_lock_s_record(port, &key);
+    acceptance::desktop_start::a_session_slow_to_start_still_comes(port, &root);
+    acceptance::desktop_start::a_session_that_never_serves_is_given_up_to_the_consoles(
+        &machine, port, &root,
+    );
     a_session_that_cannot_start_gives_the_screen_to_the_consoles(&machine, port, &key);
     acceptance::desktop_shell::a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
-        &machine,
-        port,
-        &at.join("keys/ssh-root"),
+        &machine, port, &root,
     );
     machine
         .power_off(Timeout::Boot)
