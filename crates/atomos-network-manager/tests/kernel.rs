@@ -22,8 +22,9 @@ use std::time::{Duration, Instant};
 use atomos_ip_address::Family;
 use atomos_journal::notify::Told;
 use atomos_json::Value;
-use atomos_netlink::OperationalState;
-use atomos_netlink::route::{Congestion, KernelKind, KernelLink, KernelRoute, Observed, UNICAST};
+use atomos_netlink::route::{
+    Congestion, KernelKind, KernelLink, KernelRoute, Observed, OperationalState, UNICAST,
+};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::hosting::Engines;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
@@ -1835,6 +1836,9 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
         multicast: true,
         inet: None,
         port: None,
+        address: None,
+        permanent_address: None,
+        bond_address: None,
     };
     let observed = Observed {
         links: vec![
