@@ -441,11 +441,14 @@ const ROWS: &[Row] = &[
         oracle: Tests(&[
             "sshd_reads_the_file_this_build_writes_for_it",
             "sshd_gives_sftp_to_the_persons_alone",
+            "the_register_s_ssh_lists_are_the_highest_the_image_s_openssh_offers",
+            "the_image_s_openssh_reads_the_machine_s_client_block_and_refuses_a_classical_server",
         ]),
         scenario: Tests(&[
             "a_machine_keeps_the_host_key_its_first_boot_made",
             "a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots",
             "a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused",
+            "a_machine_s_ssh_agrees_the_register_s_algorithms_alone",
         ]),
         faults: Tests(&[
             "a_machine_keeps_the_host_key_its_first_boot_made",
@@ -543,12 +546,15 @@ const ROWS: &[Row] = &[
         id: "backup",
         claims: Claimed::Ids(&["backup:"]),
         // OpenSSH verifying the signature a snapshot carries, as the
-        // snapshot's program makes it; real ZFS and a real sshd running
-        // what this writes, in the scenario; and each kind of call the
-        // programs make of `zfs` answered by OpenZFS as recorded, to which
-        // the testkit holds the model their tests run against.
+        // snapshot's program makes it, and reading the options its client
+        // reaches an endpoint with as the cryptography register's lists;
+        // real ZFS and a real sshd running what this writes, in the
+        // scenario; and each kind of call the programs make of `zfs`
+        // answered by OpenZFS as recorded, to which the testkit holds the
+        // model their tests run against.
         oracle: Tests(&[
             "openssh_verifies_the_signature_a_snapshot_carries_and_refuses_one_changed",
+            "the_image_s_openssh_reads_the_client_s_options_as_the_register_s_lists",
             "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
             "a_machine_with_a_pool_answers_the_backup_s_calls_as_openzfs_was_recorded",
         ]),

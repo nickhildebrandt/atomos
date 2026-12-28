@@ -5,21 +5,18 @@
 Remote access for the accounts an `ssh` block names: the one way in by SSH
 that is built, so a machine without the block lets nobody in.
 
-**The default the owner decided (2026-12-16, by voice), not built yet.** The
-administrators' shell is on wherever a machine provides services or serves
-networks, and off until enabled elsewhere -- derived from what the
-configuration holds, never from a label of what the machine is. It logs in
-with short-lived certificates of the SSH CA
-([Q-392](../QUESTIONS.md#settled)), never with a long-lived key on an
-account, so it comes with the CA and this module rebuilt on it
-([roadmap M18.11](../planning/roadmap.md)). The machine's state is to be
-read from afar by no SSH account: by the attested report over atomos's own
-mutual TLS ([Q-473](../QUESTIONS.md#settled), [M17.17](../planning/roadmap.md),
-not built yet), which the right `diagnostics` is to admit an administrator
-to ([decision 0096](../decisions/0096-the-administrators-rights.md), amended
-2026-12-23). Until then nothing changes below: switching
-a root shell on by default with the administrators' long-lived keys would be
-weaker than the decision, not a step towards it.
+**Off unless the project configures it** (the owner, 2026-12-25,
+D-20261225-0413-2), at home as anywhere: a machine whose configuration has
+no `ssh` block lets nobody in by SSH, and atomos advises on safe settings
+rather than switching it on. This replaces the default of 2026-12-16 -- the
+administrators' shell on wherever a machine provides services or serves
+networks ([roadmap M18.11](../planning/roadmap.md)) -- which was never
+built. The machine's state is to be read from afar by no SSH account: by
+the attested report over atomos's own mutual TLS
+([Q-473](../QUESTIONS.md#settled), [M17.17](../planning/roadmap.md), not
+built yet), which the right `diagnostics` is to admit an administrator to
+([decision 0096](../decisions/0096-the-administrators-rights.md), amended
+2026-12-23).
 
 When the block is there,
 this module installs `openssh-server`, writes `sshd`'s configuration whole —
@@ -73,7 +70,7 @@ What is decided here and cannot be set:
 | Root by key alone, and only where the block names it (Q-178) | `PermitRootLogin prohibit-password` where `ssh.users` names `root`, whose keys -- the one the build makes it, `keys: [generate]`, a public key of the operator's own, or both (Q-250) -- go into `/etc/atomos/ssh/root`, and which warns ([`root-over-ssh`](../warnings/root-over-ssh.md)); `PermitRootLogin no` where it does not — and then there is no key on root's account either; both are said rather than one relied on |
 | Nothing carried but the session | `DisableForwarding yes`, and each kind of forwarding off by its own name too: `AllowTcpForwarding no`, `AllowAgentForwarding no`, `AllowStreamLocalForwarding no`, `GatewayPorts no`, `PermitTunnel no`, `X11Forwarding no` |
 | The client's environment stays the client's | `PermitUserEnvironment no` |
-| Modern algorithms, written out | `KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com` — post-quantum hybrids alone; `Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com`; `MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com`; `HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519`, the one host key there is and its certificate; `RekeyLimit 1G 1h`; `PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com` -- a person signs in with Ed25519 alone, on a security key or not, never RSA (the owner, 2026-12-24 01:20) -- and `PubkeyAuthOptions touch-required`, so a security key signs only when it is touched; `CASignatureAlgorithms ssh-ed25519`, a certificate's authority signing with Ed25519 alone. Written out rather than left to the distribution, because "whatever this build of OpenSSH defaults to" is not something anybody can check |
+| The cryptography register's algorithms, written out | Each list the register's SSH rows (`atomos_cryptography::policy::SSH`; [below](#the-algorithms-of-the-register)): `KexAlgorithms mlkem768x25519-sha256` — the highest key exchange the image's OpenSSH offers, and nothing else; `Ciphers aes256-gcm@openssh.com`; `MACs hmac-sha2-512-etm@openssh.com`; `HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519`, the one host key there is and its certificate; `RekeyLimit 1G 1h`; `PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com` -- a person signs in with Ed25519 alone, on a security key or not, never RSA (the owner, 2026-12-24 01:20) -- and `PubkeyAuthOptions touch-required`, so a security key signs only when it is touched; `CASignatureAlgorithms ssh-ed25519`, a certificate's authority signing with Ed25519 alone. Written out rather than left to the distribution, because "whatever this build of OpenSSH defaults to" is not something anybody can check |
 | A connection that is not a session yet costs something | `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4`, `MaxStartups 10:30:60`, `PerSourcePenalties yes` |
 | Who logged in with which key | `LogLevel VERBOSE`: the key's fingerprint in the journal, at every login |
 | A client that has gone is let go | `ClientAliveInterval 300`, `ClientAliveCountMax 2` |
@@ -472,7 +469,12 @@ asking, and refuses a key it did not certify where it is told to refuse
   ssh-ed25519` and `PubkeyAcceptedAlgorithms` the persons' list, the lines
   `atomos ssh trust` writes too (`SSH_CLIENT_POLICY`) -- so
   that a machine's client refuses a key the authority did not certify
-  rather than offer to trust it.
+  rather than offer to trust it. The same block asks for the
+  cryptography register's key exchange, cipher and MAC alone
+  (`SSH_CLIENT_TRANSPORT`, [below](#the-algorithms-of-the-register)),
+  which `atomos ssh trust` does not write: an OpenSSH older than 9.9 on an
+  administrator's computer refuses its whole configuration over a name it
+  does not know.
 - **An administrator's computer** is told the same by `atomos ssh trust`,
   in `~/.ssh` (or `--ssh-directory`): the `@cert-authority` lines and a
   `@revoked` line for each key revoked in `known_hosts`, each marked
@@ -686,6 +688,52 @@ not taken (above).
   key, `agent refused operation`) and `internal error: monitor received no
   hostkeys`.
 
+## The algorithms of the register
+
+Every list of algorithms SSH speaks on an atomos machine is the
+cryptography register's ([decision 0074](../decisions/0074-the-cryptography-crate.md);
+its rows `SshKeyAgreement`, `SshCiphersAndMacs` and `SshSignatures`,
+[roadmap M4.24](../planning/roadmap.md)), read from its one profile,
+`atomos_cryptography::policy::SSH`, and written nowhere else: `sshd_config`,
+the [backup](backup.md)'s endpoint and the backup's client, and the
+machine's own client towards the project's machines take each list from
+there, and `ssh:policy` holds the running server to it. The prober's
+[SSH auditor](../boot/testd.md#an-ssh-server-audited), which depends on
+none of the build's crates, holds a server's offer to a copy of its own,
+which a test holds to the profile.
+
+| What | The list | Why |
+| --- | --- | --- |
+| Key exchange | `mlkem768x25519-sha256` | ML-KEM-768 with X25519 (FIPS 203), which a quantum computer cannot read back later: the highest the image's OpenSSH 10.0p2 offers -- its `ssh -Q kex` lists no exchange of ML-KEM-1024 -- asked for everywhere (the owner, D-20261227-1555-8, amending Q-411): between atomos's machines the highest alone, towards every other peer the middle level beside it -- with OpenSSH 10.0 the two are one. Nothing else: no NTRU Prime (Q-411), no classical exchange. Once the image's OpenSSH offers `mlkem1024nistp384-sha384` (ML-KEM-1024 with P-384), it is the one key exchange between atomos's machines and the first towards every other peer: the mechanism stage's oracle reads the image's `ssh -Q kex` and fails the day it lists it |
+| Cipher | `aes256-gcm@openssh.com` | AES-256 in GCM, which authenticates what it seals and which every processor atomos runs on does in hardware (BSI TR-02102-4) |
+| MAC | `hmac-sha2-512-etm@openssh.com` | Never used beside the AEAD cipher; the BSI's encrypt-then-MAC, for a peer that would look for one |
+| Host keys | `ssh-ed25519-cert-v01@openssh.com,ssh-ed25519` | The machine's one host key (Q-128) and its certificate ([decision 0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md)); the backup's endpoint, whose key is no host certificate's, `ssh-ed25519` alone |
+| Persons' keys | `ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com` | Ed25519, on a FIDO2 security key or not (the owner, 2026-12-24 01:20; Q-087) |
+| Authorities | `ssh-ed25519` | A certificate's authority signs with Ed25519 alone |
+
+**The oldest client that connects is OpenSSH 9.9** (2024), the first to
+offer `mlkem768x25519-sha256`. An older one -- Debian 12's 9.2, Ubuntu
+24.04's 9.6 -- is refused before any key is asked for, in OpenSSH's own
+words: `no matching key exchange method found. Their offer:
+mlkem768x25519-sha256,...`. Its remedy is a newer client; nothing on the
+machine lowers the bar (Q-411: current operating systems alone).
+
+Who asks for these lists as a client, and who does not yet:
+
+- **The backup's client** reaches the endpoints of the project's own
+  machines and hubs, and asks for the register's lists alone.
+- **The machine's own `ssh`, towards the project's machines**: its `Host`
+  block in `/etc/ssh/ssh_config.d/10-atomos.conf` asks for the register's
+  key exchange, cipher and MAC alone (`SSH_CLIENT_TRANSPORT`); a server of
+  the project's names that offers none of them is refused before any key
+  is asked for.
+- **A person's `ssh` towards any other server** still offers OpenSSH's
+  defaults today, classical key exchanges among them. That ends with the
+  highest and the middle level as every client's default and an older
+  exchange only by an exception named for one server and acknowledged
+  (D-20261227-1555-8, D-20261227-2253-12; Q-412's form), which is not
+  built yet.
+
 ## Cut to atomos
 
 **Checked:** 2026-10-17
@@ -707,8 +755,8 @@ What was decided:
 
 | For | Decision | Why |
 | --- | --- | --- |
-| Security | Key exchange by `mlkem768x25519-sha256` and `sntrup761x25519-sha512` alone | Nobody can record a session now and read it with a quantum computer later; ssh-audit's Debian 13 policy, CIS 5.1.13. Every OpenSSH since 8.5 (2021) has one of them |
-| Security | `aes256-gcm`, `aes128-gcm`, nothing else | The BSI's two AEAD ciphers; CIS 5.1.6 takes ChaCha20-Poly1305 away for a client without the strict key exchange that answers the Terrapin attack |
+| Security | Key exchange by `mlkem768x25519-sha256` alone (2026-12-28) | Nobody can record a session now and read it with a quantum computer later; the highest the image's OpenSSH offers, asked for everywhere (D-20261227-1555-8; Q-411: no NTRU Prime). OpenSSH 9.9 (2024) is the oldest client that agrees it |
+| Security | `aes256-gcm` alone (2026-12-28) | The BSI's AEAD cipher with a 256-bit key, the register's; CIS 5.1.6 takes ChaCha20-Poly1305 away for a client without the strict key exchange that answers the Terrapin attack |
 | Security | `DisableForwarding`, `GSSAPIAuthentication no`, `HostbasedAuthentication no`, `IgnoreRhosts yes`, `UsePAM yes`, written out | CIS 5.1.8 to 5.1.11 and 5.1.23, and each a line the oracle has `sshd -T` say back |
 | Security | A person's key Ed25519 alone, on a FIDO2 security key or not, and `CASignatureAlgorithms ssh-ed25519` (2026-12-24) | The owner's decision of 2026-12-24 01:20: atomos takes only the new, and whoever has an RSA key makes a new one; P-256 went the day before (Q-087). The check step refuses any other key first, at its line, as a key `sshd` refuses on the machine is a login that fails with nothing at build time saying why |
 | Security | `RekeyLimit 1G 1h` | New session keys after a gibibyte or an hour (TR-02102-4, 3.3.1) |
@@ -716,7 +764,7 @@ What was decided:
 | Security | `Compression no` | zlib in the server is more code a client can feed; ssh-audit's last warning |
 | Security | The host key held by an agent of its own, `HostKeyAgent` (2026-12-14) | `sshd` never holds the private half in its memory; no credential for a unit of root's that may reach the keyring (§12b); [the host key agent](#the-host-key-agent) |
 | Stability | `MaxStartups 10:30:60`, `PerSourcePenalties yes`, `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4` | A flood of connections that never log in is refused before it costs the machine its logins (CIS 5.1.14, 5.1.17 to 5.1.19); an address that keeps failing is refused for a while |
-| Speed | ML-KEM first among the key exchanges | 6 ms a login over the X25519 exchange it replaces; NTRU Prime, for an older client, 40 ms |
+| Speed | ML-KEM's hybrid as the key exchange | 6 ms a login over the X25519 exchange it replaces; NTRU Prime, which an older client had, 40 ms |
 | Speed | AES-GCM | 3.4 times as fast as ChaCha20-Poly1305 on a processor with AES instructions, which every one atomos runs on has |
 
 Not taken, each with its reason:

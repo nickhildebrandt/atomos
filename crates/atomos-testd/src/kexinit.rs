@@ -311,8 +311,9 @@ mod tests {
 
     use super::{LINES_BEFORE, LONGEST_LINE, LONGEST_PACKET, Offer, Unheard, asked, read};
 
-    /// OpenSSH 10.0's `SSH_MSG_KEXINIT` under the policy of atomos's
-    /// `sshd_config`, as `ssh -vvv` shows it: its lists in their order.
+    /// OpenSSH 10.0's `SSH_MSG_KEXINIT` under the policy atomos's
+    /// `sshd_config` held until 2026-12-28, as `ssh -vvv` showed it -- most
+    /// lists of several names: its lists in their order.
     const OPENSSH: [&str; 10] = [
         "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,\
          ext-info-s,kex-strict-s-v00@openssh.com",

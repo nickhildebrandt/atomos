@@ -12,41 +12,16 @@
 //! claim is checked by looking, because a build that got it wrong would put the
 //! same key on every machine made from this file.
 
+// The SSH lists are the cryptography register's (its rows
+// `SshKeyAgreement`, `SshCiphersAndMacs` and `SshSignatures`), each read
+// from its profile as OpenSSH's configuration writes it: what the
+// machine's `sshd` offers and accepts, what its client and the one `atomos
+// ssh trust` writes take a project's machine by, never written again here.
+use atomos_cryptography::policy::SSH;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections};
 use crate::schema::firewall::Port;
 use crate::schema::{Config, SECURITY_KEY};
-
-/// The key exchange the machine's `sshd` offers: post-quantum hybrids alone
-/// (the `ssh` module's page says why). One list for the module that writes it
-/// and the claim that asks the running server for it.
-pub const SSH_KEX: &str =
-    "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com";
-
-/// The ciphers it offers: AES in GCM alone.
-pub const SSH_CIPHERS: &str = "aes256-gcm@openssh.com,aes128-gcm@openssh.com";
-
-/// The MACs it offers, which an AEAD cipher never uses.
-pub const SSH_MACS: &str = "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com";
-
-/// The signatures a person's key signs in with: Ed25519, on a FIDO2
-/// security key or not, each with its certificate -- no RSA, no ECDSA (the
-/// owner's decisions of 2026-12-23 and 2026-12-24 01:20, Q-087). What the
-/// machine's `sshd` accepts, and what its SSH client and the one `atomos ssh
-/// trust` writes sign with towards the project's machines.
-pub const SSH_PERSON_KEYS: &str = "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
-                                   sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com";
-
-/// The host keys a client of the project takes a machine of it by: its
-/// certificate first, which the project's SSH host authority signed
-/// (decision 0268), then the bare Ed25519 key, the one host key a machine
-/// has (Q-128). A client given its list orders it no further, so the
-/// certificate is named first.
-pub const SSH_HOST_KEYS: &str = "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519";
-
-/// What a certificate authority's signature over a certificate may be, for
-/// `sshd` and for the client: Ed25519's alone, the project's SSH host
-/// authority's (decision 0268) and every authority atomos keeps -- no RSA.
-pub const SSH_AUTHORITY_SIGNATURES: &str = "ssh-ed25519";
 
 /// SFTP as every account is given it but those `ssh.users` names: `sshd`'s
 /// own, refusing every request -- `-p` lists the requests it allows, and
@@ -66,9 +41,23 @@ pub const SSH_SFTP: &str = "sftp internal-sftp";
 /// writes.
 pub const SSH_CLIENT_POLICY: &[(&str, &str)] = &[
     ("StrictHostKeyChecking", "yes"),
-    ("HostKeyAlgorithms", SSH_HOST_KEYS),
-    ("CASignatureAlgorithms", SSH_AUTHORITY_SIGNATURES),
-    ("PubkeyAcceptedAlgorithms", SSH_PERSON_KEYS),
+    ("HostKeyAlgorithms", SSH.host_keys),
+    ("CASignatureAlgorithms", SSH.authorities),
+    ("PubkeyAcceptedAlgorithms", SSH.person_keys),
+];
+
+/// What the machine's own client asks a project's machine for beside
+/// [`SSH_CLIENT_POLICY`], in the same `Host` block: the cryptography
+/// register's key exchange, cipher and MAC, as its `sshd` offers them --
+/// between atomos's machines the highest key exchange alone
+/// (D-20261227-1555-8). Not in the file `atomos ssh trust` writes on an
+/// administrator's computer: an OpenSSH there older than 9.9 refuses its
+/// whole configuration over a name it does not know, every host's, where
+/// the project's servers refuse it alone.
+pub const SSH_CLIENT_TRANSPORT: &[(&str, &str)] = &[
+    ("KexAlgorithms", SSH.key_exchange),
+    ("Ciphers", SSH.ciphers),
+    ("MACs", SSH.macs),
 ];
 
 /// One directive of the SSH server's policy: as `sshd_config` says it, and
@@ -163,20 +152,22 @@ pub const SSH_POLICY: &[SshDirective] = &[
     // Written out rather than left to the distribution, because "whatever
     // this build of OpenSSH defaults to" is not a thing anybody can check.
     //
-    // Key exchange that a quantum computer cannot read back later: ML-KEM and
-    // NTRU Prime, each in a hybrid with X25519 -- ssh-audit's hardened Debian
-    // 13 policy, CIS 5.1.13. Every OpenSSH since 8.5 (2021) has the second.
-    SshDirective::same("KexAlgorithms", SSH_KEX),
-    // AES in GCM, which carries its own MAC and which every processor atomos
-    // runs on does in hardware: the BSI's two, and not ChaCha20-Poly1305, which
-    // CIS 5.1.6 takes away for a client too old to have the strict key
+    // Each list of algorithms the cryptography register's (roadmap M4.24):
+    // the key exchange the highest the image's OpenSSH offers, alone --
+    // ML-KEM-768 in a hybrid with X25519, which a quantum computer cannot
+    // read back later (D-20261227-1555-8, Q-411); no NTRU Prime, no
+    // classical exchange.
+    SshDirective::same("KexAlgorithms", SSH.key_exchange),
+    // AES-256 in GCM, which carries its own MAC and which every processor
+    // atomos runs on does in hardware: the BSI's, and not ChaCha20-Poly1305,
+    // which CIS 5.1.6 takes away for a client too old to have the strict key
     // exchange that answers the Terrapin attack.
-    SshDirective::same("Ciphers", SSH_CIPHERS),
+    SshDirective::same("Ciphers", SSH.ciphers),
     // Never used beside an AEAD cipher; the BSI's, encrypt-then-MAC, for a
-    // client that would otherwise find none.
-    SshDirective::same("MACs", SSH_MACS),
+    // client that would look for one.
+    SshDirective::same("MACs", SSH.macs),
     // The one host key there is (Q-128), and its certificate.
-    SshDirective::same("HostKeyAlgorithms", SSH_HOST_KEYS),
+    SshDirective::same("HostKeyAlgorithms", SSH.host_keys),
     // New session keys after a gibibyte or an hour, whichever comes first
     // (BSI TR-02102-4, 3.3.1).
     SshDirective::read_as("RekeyLimit", "1G 1h", "rekeylimit 1073741824 3600"),
@@ -187,9 +178,9 @@ pub const SSH_POLICY: &[SshDirective] = &[
     // A person signs in with Ed25519, on a security key or not, and with
     // nothing else (the owner, 2026-12-24 01:20): the check step refuses
     // any other key first, at its line.
-    SshDirective::same("PubkeyAcceptedAlgorithms", SSH_PERSON_KEYS),
+    SshDirective::same("PubkeyAcceptedAlgorithms", SSH.person_keys),
     // And a certificate's authority signs with Ed25519 alone.
-    SshDirective::same("CASignatureAlgorithms", SSH_AUTHORITY_SIGNATURES),
+    SshDirective::same("CASignatureAlgorithms", SSH.authorities),
     // A security key signs only when it is touched, whatever an
     // authorized_keys line could say: written out, because the guarantee is
     // the reason such a key is accepted (Q-087).
@@ -536,9 +527,14 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
 /// The server reads its policy as it was written: every line of
 /// [`SSH_POLICY`] in its own reading, `sshd -T` -- the key exchanges,
 /// ciphers and MACs it offers and nothing else among them, keys alone, no
-/// forwarding, the limits on connections that have not logged in.
+/// forwarding, the limits on connections that have not logged in. Its
+/// oracle for the algorithms is the cryptography register, whose lists the
+/// policy reads; broken by the register's lists and one more each, read
+/// first: NTRU Prime's hybrid beside the key exchange, AES-128 beside the
+/// cipher, SHA-256's MAC beside the MAC -- what the server offered before
+/// the register's lists were built.
 ///
-/// Verifies: STD-SEC-57
+/// Verifies: STD-SEC-57, REQ-SEC-253
 /// Class: P.
 fn policy() -> Expectation {
     let lines: Vec<String> = SSH_POLICY
@@ -546,10 +542,11 @@ fn policy() -> Expectation {
         .map(|directive| super::quoted(&directive.reported()))
         .collect();
     Expectation {
-        breaker: first_said(
-            "KexAlgorithms curve25519-sha256\nCiphers aes128-ctr\nMACs hmac-sha2-256\n\
-             MaxStartups 100\n",
-        ),
+        breaker: first_said(&format!(
+            "KexAlgorithms {},sntrup761x25519-sha512\nCiphers {},aes128-gcm@openssh.com\n\
+             MACs {},hmac-sha2-256-etm@openssh.com\n",
+            SSH.key_exchange, SSH.ciphers, SSH.macs
+        )),
         id: "ssh:policy".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("ssh"),

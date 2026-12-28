@@ -664,7 +664,7 @@ entered by the block that adds it.
 | Q-408 | - | in force | REQ-FIREWALL-126, REQ-FIREWALL-150 |
 | Q-409 | - | in force | owed: CRYPTO |
 | Q-410 | - | in force | REQ-SIGN-59, REQ-SIGN-92, REQ-SIGN-93, REQ-SIGN-131, REQ-SIGN-132, REQ-VAULT-207; owed: CRYPTO, RELEASE |
-| Q-411 | - | in force | owed: CRYPTO, NET |
+| Q-411 | - | in force | REQ-SEC-253; owed: CRYPTO, NET |
 | Q-412 | - | in force | owed: CRYPTO, CONFIG |
 | Q-413 | - | in force | REQ-VAULT-140; owed: IDENTITY, CRYPTO |
 | Q-414 | ruled 2026-12-26 by the coordinator, awaiting the owner's confirmation | in force | REQ-SIGN-126, REQ-SIGN-133; owed: RELEASE |
@@ -1272,7 +1272,7 @@ entered by the block that adds it.
 | M4.21 | 2026-12-16 | superseded by Q-491 | REQ-SIGN-125 |
 | M4.22 | - | in force | owed: NET, CRYPTO |
 | M4.23 | - | in force | owed: CRYPTO |
-| M4.24 | - | in force | REQ-LOGIN-97; owed: CRYPTO, BACKUP |
+| M4.24 | - | in force | REQ-LOGIN-97, REQ-SEC-253; owed: CRYPTO, BACKUP |
 | M4.25 | - | in force | owed: CRYPTO, IMAGE |
 | M4.26 | - | in force | REQ-SIGN-59 |
 | M4.27 | 2026-12-22 | in force | REQ-SIGN-84, REQ-SIGN-144 |
