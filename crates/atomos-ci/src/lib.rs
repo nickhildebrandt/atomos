@@ -112,6 +112,7 @@
 
 pub mod admission;
 pub mod adopted;
+pub mod affected;
 pub mod allotment;
 pub mod base;
 pub mod bench;
@@ -130,6 +131,7 @@ pub mod deadline;
 pub mod deps;
 pub mod derive;
 pub mod features;
+pub mod first_answer;
 pub mod fix;
 pub mod flakes;
 pub mod fold;

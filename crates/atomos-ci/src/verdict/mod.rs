@@ -203,6 +203,21 @@ pub enum Class {
     Foreign,
 }
 
+impl Class {
+    /// The word it is said with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Broken => "broken",
+            Self::Flaky => "flaky",
+            Self::Quarantined => "quarantined",
+            Self::Unrepeated => "unrepeated",
+            Self::Unnamed => "unnamed",
+            Self::Foreign => "foreign",
+        }
+    }
+}
+
 /// One test of a job, judged: what the judging reads and decides of it.
 /// The record of a test run is 02-testrecord's one record (archreview-r48
 /// R48-6): the judging writes none of its own.
@@ -771,6 +786,33 @@ mod tests {
 
     fn day(text: &str) -> Day {
         Day::written(text).expect("a day")
+    }
+
+    /// Verifies: REQ-CI-6128. Technique: equivalence partitioning, a class
+    /// each. Oracle: the classes' names, each said by one word of its own.
+    #[test]
+    fn each_class_is_said_by_a_word_of_its_own() {
+        let words: Vec<&str> = [
+            Class::Broken,
+            Class::Flaky,
+            Class::Quarantined,
+            Class::Unrepeated,
+            Class::Unnamed,
+            Class::Foreign,
+        ]
+        .map(Class::word)
+        .to_vec();
+        assert_eq!(
+            words,
+            [
+                "broken",
+                "flaky",
+                "quarantined",
+                "unrepeated",
+                "unnamed",
+                "foreign"
+            ]
+        );
     }
 
     /// The row of the quarantine that holds `test`, entered on the 23rd

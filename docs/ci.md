@@ -15,6 +15,7 @@ can be trusted; §10 is the rule.
 cargo xtask setup --check        # what this machine lacks of ci/tools.tsv
 cargo xtask setup                # ... installed; sudo only for what needs root
 cargo xtask setup --for package  # ... only what the stages named need
+cargo xtask first-answer         # a change's first answer: its crates checked, their tests the nearest first
 cargo xtask ci                   # stage 1, the commit tier
 cargo xtask ci --tier feature    # stage 2, a finished block
 cargo xtask ci --tier release    # stage 3, everything
@@ -58,6 +59,72 @@ cargo xtask restructure carry <branch> --onto <move>  # a branch begun before th
 0 everything passed, 2 something was skipped, 1 a stage failed or the
 machine lacks a tool, 3 a usage error, `128 + n` the run ended by signal
 `n`.
+
+## The first answer
+
+`cargo xtask first-answer` gives a change its first answer in a minute or
+a few, where stage 2 takes most of an hour -- measured on ten blocks
+(roadmap M0.557), the first red under 75 s where a dozen crates are
+affected and in 1.5 to 4 minutes where some 260 are, and all green in a
+fifth to three fifths of stage 2's affected job's time: the work of a block
+runs **edit, `cargo check -p <crate>`, `cargo xtask first-answer`, stage 1,
+stage 2, hand over**, on a person's machine as on a build VM
+(`vm-run.sh <tree> -- cargo xtask first-answer`). It is no stage and no
+tier: a selection of what stage 2's affected tests run, in the order that
+answers first, which judges nothing otherwise than stage 2, holds no rule,
+list or table, and lands nothing (decision 0059's three stages stand as
+they are).
+
+1. The crates the change affects, by the affected stage's selection
+   (`ci/affected.py`, asked by `atomos_ci::affected` until the stage's
+   port to Rust, 01-cirust6b, replaces its body) against the base stage 2
+   compares with -- `ATOMOS_AFFECTED_BASE`, or the driver's own -- each
+   said with its distance from the change: 0 for a crate a changed path
+   lies in, one more for each crate that uses one at a distance. Until
+   that port, which asks both the same way, it reads a change otherwise
+   than stage 2 in two places: a renamed file counts at its old path as at
+   its new (`git diff --no-renames`, where stage 2's `affected_crates`
+   lists the new path alone), so a test moved out of a crate selects that
+   crate and every crate that uses it too; and a selected crate's library
+   is the one cargo's metadata names, where stage 2 asks for `--lib` only
+   where a selected crate has a `src/lib.rs`.
+2. `cargo check --locked` over them, their libraries, programs and tests,
+   in stage 2's words; a crate that does not compile is the answer, its
+   errors relayed, before any test runs.
+3. Their libraries', programs' and integration tests, recorded as stage 2
+   records them -- the same cargo command and the same revision stated
+   (decision 0068), so the same build, which stage 2 then finds warm --
+   and run side by side by the test programs' runner
+   (decision 0144), the nearest first and the slowest first among equals,
+   ending at the first program that ends red. The programs' order and
+   deadlines are read from stage 2's histories of their times, the
+   machine's and the tree's, and it writes neither: a first answer moves
+   nothing that decides a landing. The oracle groups and the network's
+   and the feature-gated suites stay stage 2's.
+4. A red is judged as stage 2 judges it -- but what a program the red cut
+   short said, which is none of its own end -- each failed test run again,
+   broken told from flaky, a test the quarantine holds failing nothing but
+   said -- and each red test said with the command that repeats it on the
+   machine that ran it,
+   `cargo xtask rerun <run> <test> [--program <kind>/<name>]`: the run is
+   kept under `target/ci/<run>/` as every run of the driver is. Where every
+   failure of the red that ended the run is one the quarantine holds, the
+   programs it ended have not answered: every program runs again, to its
+   end, as stage 2 runs them. A test program past its deadline is red, the
+   test it was running named but with no command that repeats it:
+   `cargo xtask rerun` finds a test by its result line, which a test that
+   never ended did not write -- 01-repeatline's to give. The base's own
+   build, which calls a red foreign, is stage 2's alone. A run that passed
+   is judged by nothing, as stage 2's step that passed shows its job no
+   program's output.
+
+It ends with one verdict line, which names what to run next -- stage 2,
+`cargo xtask ci --tier feature`, after a green one -- and exits as the
+driver does: 0 green, 1 red, 2 green but for a test in quarantine or with
+no test at all, 3 a usage error, 128 and the signal's number where one
+ended it, at any step. What it cannot reach is stage 2's: reds
+that other blocks share, the coverage of the change's lines, and the
+stages that build no test of the change.
 
 ## From a request to a run
 
