@@ -1,39 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The signer of decision 0115 and the lane's way to it
-//! (`atomos_ci::release::sign`), on build directories, repositories and
-//! keys of the tests' own. A release is built once (decision 0115 as
-//! amended on 2026-12-24, D-20261224-0010): the release VM's build, the
-//! package of the programs a stage-3 run tested, is signed where its
-//! statement attests its list and the commit, by both halves of a key the
-//! test made -- never the project's -- and the signature is of exactly that
-//! build's list. Two builds compared (`release compare`) are a test of
-//! repeatability, and theirs are the comparison's tests here. The key
-//! sealed to a TPM is sealed to swtpm, as systemd seals the release key to
-//! the laptop's.
+//! The release's steps the CI's driver takes itself (decision 0115 as
+//! amended on 2026-12-24 and 2026-12-28, D-20261224-0010,
+//! D-20261227-1526-9), on build directories, repositories and outboxes of
+//! the tests' own: the lane on the publishing builder
+//! (`atomos_ci::release::lane`), which checks the one build against its
+//! commit and the repository, writes its request into the outbox for the
+//! owner to carry, takes the answer he carries back by the verifier it is
+//! given -- here stand-ins for `atomos-release-signer verify`, whose own
+//! tests and the end to end are in atomos-release-signer's -- and lays the
+//! signed release out; and two builds of one machine compared (`release
+//! compare`), a test of repeatability.
 
-use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_ci::continuous::tables::Second;
-use atomos_ci::release::checks::CHECKS;
-use atomos_ci::release::compare::Disagreement;
+use atomos_ci::process::Program;
+use atomos_ci::release::compare::{Disagreement, Refusal as Differing, compared};
 use atomos_ci::release::evidence::{REFUSAL, Report};
 use atomos_ci::release::held::{FEATURES, Held, signable};
-use atomos_ci::release::provenance::{Made, Side, Statement, Unattested};
-use atomos_ci::release::sign::{
-    ANSWER, ANSWER_WITHIN, Answer, Asked, BUILD, COMMIT, HALVES, LONGEST_FILE, Outcome, REFUSED,
-    REQUEST, Refusal, STATEMENT, SUMS, compared, request, sign,
+use atomos_ci::release::lane::{self, Asked, Outcome, RELEASE, Refusal};
+use atomos_release_record::checks::CHECKS;
+use atomos_release_record::exchange::{
+    ANSWER, BUILD, COMMIT, KIND, LONGEST_FILE, REQUEST, Request, Unreleased,
 };
-use atomos_ci::release::sums::{Digest, Entry};
-use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_release_record::provenance::{Made, STATEMENT_FILE, Side, Statement, Unattested};
+use atomos_release_record::sums::{Digest, Entry, SUMS};
 use atomos_syscall_process::supervision::Stop;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
-use proptest::prelude::{Strategy, prop, prop_assert, prop_assert_eq};
-use proptest::proptest;
 
 const PACKAGE: &str = "atomos_0.1.0~nightly.20261222-1_amd64.deb";
 const BILL: &str = "atomos-0.1.0-nightly.20261222.cdx.json";
@@ -162,13 +158,13 @@ fn builder(directory: &Path, host: &str, commit: &str, listed: &[Entry]) -> Path
             host: host.to_owned(),
             invocation: "test".to_owned(),
             times: (
-                Second::containing(jiff::Timestamp::from_second(1).expect("a second")),
-                Second::containing(jiff::Timestamp::from_second(2).expect("a second")),
+                jiff::Timestamp::from_second(1).expect("a second"),
+                jiff::Timestamp::from_second(2).expect("a second"),
             ),
         },
         &sorted,
     );
-    fs::write(place.join(STATEMENT), statement.written()).expect("written");
+    fs::write(place.join(STATEMENT_FILE), statement.written()).expect("written");
     place
 }
 
@@ -180,116 +176,46 @@ fn release_build(directory: &Path, commit: &str, listed: &[Entry]) -> PathBuf {
 /// The statement of the build in `directory` changed by `change` and
 /// written back as a builder writes one.
 fn restated(directory: &Path, change: impl FnOnce(&mut Statement)) {
-    let path = directory.join(STATEMENT);
+    let path = directory.join(STATEMENT_FILE);
     let mut said = Statement::read(&fs::read_to_string(&path).expect("read")).expect("a statement");
     change(&mut said);
     fs::write(path, said.written()).expect("written");
 }
 
-/// A hybrid key of the test's own: its private halves in a credentials
-/// directory, as systemd opens them for the signer's unit, and its public
-/// halves in a directory of their own.
-fn key(directory: &Path, name: &str) -> (PathBuf, PathBuf) {
-    let credentials = directory.join(format!("{name}-credentials"));
-    let public = directory.join(format!("{name}-public"));
-    fs::create_dir_all(&credentials).expect("made");
-    fs::create_dir_all(&public).expect("made");
-    for (half, algorithm) in HALVES.iter().zip(["ED25519", "ML-DSA-87"]) {
-        let private = credentials.join(half.credential);
-        let private = private.to_str().expect("UTF-8");
-        succeeded(
-            "openssl",
-            &["genpkey", "-algorithm", algorithm, "-out", private],
-            directory,
-        );
-        let pem = public.join(half.public);
-        succeeded(
-            "openssl",
-            &[
-                "pkey",
-                "-in",
-                private,
-                "-pubout",
-                "-out",
-                pem.to_str().expect("UTF-8"),
-            ],
-            directory,
-        );
-    }
-    (credentials, public)
-}
-
-/// The signer: the first request that comes into `exchange` within an
-/// answer's patience, signed with `credentials`.
-fn signer(exchange: PathBuf, credentials: PathBuf) -> std::thread::JoinHandle<Option<Answer>> {
-    std::thread::spawn(move || {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        while !exchange.join(REQUEST).is_dir() {
-            if Instant::now() >= deadline {
-                return None;
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the signer's request directory looked for every 20 ms; the event it should wait on instead: the directory made, watched by inotify as atomos_testkit::run::watched waits"
-            )]
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        Some(sign(&exchange, &credentials).expect("the exchange is writable"))
-    })
-}
-
-/// The lane's request of `commit` from the release build `build`, answered
-/// by a signer with `credentials` where one is given, its answer checked
-/// with the public halves in `keys`.
-fn requested(
+/// A run of the lane on the release build `build` of `commit`, its outbox
+/// `outbox`, its answers taken by `verifier`.
+fn outcome_of(
     root: &Path,
-    commit: &str,
-    build: &Path,
-    (credentials, keys): (Option<&Path>, &Path),
-    exchange: &Path,
-) -> Outcome {
-    fs::create_dir_all(exchange).expect("made");
-    let signer = credentials.map(|credentials| signer(exchange.to_owned(), credentials.to_owned()));
-    let outcome = request(&Asked {
+    (commit, build): (&str, &Path),
+    outbox: &Path,
+    verifier: Program,
+) -> Result<Outcome, lane::Error> {
+    fs::create_dir_all(outbox).expect("made");
+    lane::request(&Asked {
         root,
-        keys,
+        keys: &root.join("docs"),
         revision: commit,
         build,
-        exchange,
-        within: if signer.is_some() {
-            Timeout::Answer.duration()
-        } else {
-            Duration::from_millis(300)
-        },
+        outbox,
+        verifier,
     })
-    .expect("the exchange is writable");
-    if let Some(signer) = signer {
-        // A signer that saw no request is ended by its own deadline.
-        let _ = signer.join();
-    }
-    outcome
 }
 
-/// Whether `signature` of `signed` verifies with the public half `pem`.
-fn verifies(signed: &Path, signature: &Path, pem: &Path) -> bool {
-    Run::new("openssl")
-        .args([
-            OsStr::new("pkeyutl"),
-            OsStr::new("-verify"),
-            OsStr::new("-rawin"),
-            OsStr::new("-pubin"),
-            OsStr::new("-inkey"),
-            pem.as_os_str(),
-            OsStr::new("-in"),
-            signed.as_os_str(),
-            OsStr::new("-sigfile"),
-            signature.as_os_str(),
-        ])
-        .timeout(Timeout::Answer)
-        .output()
-        .expect("openssl ran")
-        .status
-        .success()
+/// A run of the lane, which reaches no answer: its verifier is none.
+fn run(root: &Path, commit: &str, build: &Path, outbox: &Path) -> Outcome {
+    outcome_of(
+        root,
+        (commit, build),
+        outbox,
+        Program::new("/nonexistent/verifier"),
+    )
+    .expect("the outbox is writable")
+}
+
+/// The permissions of `path`.
+fn mode(path: &Path) -> u32 {
+    std::os::unix::fs::PermissionsExt::mode(&fs::metadata(path).expect("there").permissions())
+        & 0o7777
 }
 
 /// The names of the files in `directory`, in their order as bytes.
@@ -308,108 +234,553 @@ fn names_in(directory: &Path) -> Vec<String> {
     names
 }
 
+/// The release VM's build of `commit` in `directory` whose artefacts are
+/// `files`, each a name and its bytes, listed by the sums `sha256sum` says
+/// of them -- an oracle apart from the lane's own -- as `release build`
+/// lists what it packaged.
+fn packaged(directory: &Path, commit: &str, files: &[(&str, &[u8])]) -> PathBuf {
+    let place = directory.join(RELEASE_VM);
+    fs::create_dir_all(&place).expect("made");
+    let listed: Vec<Entry> = files
+        .iter()
+        .map(|(name, bytes)| {
+            fs::write(place.join(name), bytes).expect("written");
+            let said = succeeded("sha256sum", &["--", *name], &place);
+            Entry {
+                name: (*name).to_owned(),
+                digest: Digest::of_text(&said[..64]).expect("a digest"),
+            }
+        })
+        .collect();
+    release_build(directory, commit, &listed)
+}
+
+/// The files of an answer to `commit` as the signer writes one -- the
+/// list, CHECKS.txt, the statement as the release VM's, the list's and
+/// CHECKS.txt's signatures -- in `outbox`, their bytes stand-ins the
+/// verifier stand-in takes; each name and its bytes.
+fn answered(outbox: &Path, commit: &str) -> Vec<(String, Vec<u8>)> {
+    let answer = outbox.join(ANSWER);
+    fs::create_dir_all(&answer).expect("made");
+    fs::write(answer.join(COMMIT), format!("{commit}\n")).expect("written");
+    let files: Vec<(String, Vec<u8>)> = [
+        SUMS.to_owned(),
+        CHECKS.to_owned(),
+        format!("provenance.{RELEASE_VM}.json"),
+        format!("{SUMS}.sig"),
+        format!("{CHECKS}.sig"),
+    ]
+    .into_iter()
+    .map(|name| {
+        let bytes = format!("the answer's {name}\n").into_bytes();
+        fs::write(answer.join(&name), &bytes).expect("written");
+        (name, bytes)
+    })
+    .collect();
+    files
+}
+
+/// A verifier stand-in in `directory`, named `name`: a program that says
+/// `line` on its standard error and ends with `status`, as the signer's
+/// `verify` says its verdict.
+fn verifier(directory: &Path, name: &str, line: &str, status: u8) -> Program {
+    let path = directory.join(name);
+    atomos_testkit::executable::write(
+        &path,
+        format!("#!/bin/sh\necho '{line}' >&2\nexit {status}\n"),
+        0o755,
+    );
+    Program::new(path)
+}
+
+/// Verifies: REQ-SIGN-205. Technique: state transition. Oracle: the lane
+/// module's protocol.
 #[test]
-fn a_release_build_that_attests_its_commit_is_signed_by_both_halves_over_its_own_list() {
-    // Specification, decision 0115 §2 as amended 2026-12-24: the one
-    // build's statement checked against its list and the commit, then
-    // signed; each signature verified by its public half (an oracle:
-    // openssl, apart from the signer's own check).
+fn a_release_build_that_attests_its_commit_is_asked_for_whole_and_waits_as_long_as_its_request_stands()
+ {
+    // State transitions of a request (decision 0115 as amended 2026-12-28;
+    // the lane module's protocol): none -> requested -> waiting, run after
+    // run, for as long as the request stands, since a person carries it
+    // whenever he comes to. Oracle: the outbox's documented form -- the
+    // kind, the commit and the build's list and statement as the build
+    // wrote them, directories 0755 and files 0644 whatever the lane's
+    // mask, readable by whoever the owner copies them as.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (root, commit) = repository(directory.path(), Some(ROOTED));
-    let listed = entries(&[(PACKAGE, A), (BILL, B)]);
-    let build = release_build(directory.path(), &commit, &listed);
-    let (credentials, keys) = key(directory.path(), "release");
-    let exchange = directory.path().join("exchange");
-    let outcome = requested(
-        &root,
-        &commit,
-        &build,
-        (Some(&credentials), &keys),
-        &exchange,
-    );
-    let Outcome::Signed(answer) = outcome else {
-        panic!("not signed: {outcome:?}");
-    };
-    assert_eq!(answer, exchange.join(ANSWER));
-    // The answer is the release's files and their signatures, each half's
-    // of the list and of CHECKS.txt.
-    let published = format!("provenance.{RELEASE_VM}.json");
-    assert_eq!(
-        names_in(&answer),
-        [
-            "CHECKS.txt",
-            "CHECKS.txt.ed25519.sig",
-            "CHECKS.txt.mldsa87.sig",
-            "SHA256SUMS",
-            "SHA256SUMS.ed25519.sig",
-            "SHA256SUMS.mldsa87.sig",
-            published.as_str(),
-        ]
-    );
-    let signed = answer.join(SUMS);
-    assert_eq!(
-        fs::read(&signed).expect("read"),
-        fs::read(build.join(SUMS)).expect("read")
-    );
-    // CHECKS.txt (the coordinator's ruling (c)): the commit, the build, the
-    // stage-3 run, and the statement, published beside it, by the SHA-256
-    // sha256sum gives of the file published -- an oracle of its own.
-    let checks = fs::read_to_string(answer.join(CHECKS)).expect("CHECKS.txt");
-    let statement = answer.join(&published);
-    assert_eq!(
-        fs::read_to_string(&statement).expect("published"),
-        fs::read_to_string(build.join(STATEMENT)).expect("written")
-    );
-    let summed = succeeded(
-        "sha256sum",
-        &[&statement.display().to_string()],
-        directory.path(),
-    );
+    let build = release_build(directory.path(), &commit, &entries(&[(PACKAGE, A)]));
+    let outbox = directory.path().join("outbox");
+    let request = outbox.join(REQUEST);
     assert!(
-        checks.contains(&format!(
-            "  Its statement: {published}, SHA-256 {}\n",
-            &summed[..64]
-        )),
-        "{checks}"
+        matches!(run(&root, &commit, &build, &outbox), Outcome::Requested(path) if path == request)
     );
-    assert!(
-        checks.contains(&format!(
-            "Built and tested: urn:atomos:builder:{RELEASE_VM}, which packaged the programs\n\
-             stage-3 run {RUN} tested.\n"
-        )),
-        "{checks}"
+    assert_eq!(
+        fs::read_to_string(request.join(COMMIT)).expect("read"),
+        format!("{commit}\n")
     );
-    assert!(checks.starts_with(&format!("atomos 0.1.0-nightly.20261222, commit {commit}\n")));
-    assert!(checks.ends_with(&String::from_utf8(listing(&listed)).expect("text")));
-    for half in HALVES {
-        for document in [SUMS, CHECKS] {
-            assert!(verifies(
-                &answer.join(document),
-                &answer.join(format!("{document}.{}.sig", half.name)),
-                &keys.join(half.public)
-            ));
-        }
+    assert_eq!(
+        fs::read_to_string(request.join(KIND)).expect("read"),
+        format!("{}\n", Request::SIGN_RELEASE)
+    );
+    for name in [SUMS, STATEMENT_FILE] {
+        assert_eq!(
+            fs::read(request.join(BUILD).join(name)).expect("read"),
+            fs::read(build.join(name)).expect("read"),
+            "{name}"
+        );
     }
-    // The request was taken, and nothing of it is left to start the signer
-    // again.
-    assert!(!exchange.join(REQUEST).exists());
-    assert!(!exchange.join("signing").exists());
-    // The answer, made in a directory of the signer's alone, is opened to
-    // the lane's group as it is moved into place, for the lane to clear.
-    let mode = fs::metadata(&answer).expect("there").permissions();
+    assert_eq!(names_in(&outbox), [REQUEST]);
+    for directory in [request.clone(), request.join(BUILD)] {
+        assert_eq!(mode(&directory), 0o755, "{}", directory.display());
+    }
+    for file in [
+        request.join(KIND),
+        request.join(COMMIT),
+        request.join(BUILD).join(SUMS),
+        request.join(BUILD).join(STATEMENT_FILE),
+    ] {
+        assert_eq!(mode(&file), 0o644, "{}", file.display());
+    }
+    let made = fs::read(request.join(BUILD).join(STATEMENT_FILE)).expect("read");
+    for _ in 0..3 {
+        assert!(
+            matches!(run(&root, &commit, &build, &outbox), Outcome::Waiting(path) if path == request)
+        );
+    }
     assert_eq!(
-        std::os::unix::fs::PermissionsExt::mode(&mode) & 0o7777,
-        0o770
+        fs::read(request.join(BUILD).join(STATEMENT_FILE)).expect("read"),
+        made,
+        "the request that stands is the one made"
     );
 }
 
+/// Verifies: REQ-SIGN-205. Technique: state partition. Oracle: the lane
+/// module's protocol.
+#[test]
+fn a_request_of_another_commit_or_an_answer_of_none_gives_way_to_the_new_request() {
+    // State partition of the outbox a new commit meets: a request of
+    // another commit, an answer that names no commit, and a part a run left
+    // half made; each is replaced or removed, and the request is of the
+    // new commit.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let build = release_build(directory.path(), &commit, &entries(&[(PACKAGE, A)]));
+    let outbox = directory.path().join("outbox");
+    for (name, said) in [
+        (REQUEST, format!("{OTHER}\n")),
+        (ANSWER, "stale\n".to_owned()),
+        ("request.part", format!("{commit}\n")),
+    ] {
+        fs::create_dir_all(outbox.join(name)).expect("made");
+        fs::write(outbox.join(name).join(COMMIT), said).expect("written");
+    }
+    assert!(matches!(
+        run(&root, &commit, &build, &outbox),
+        Outcome::Requested(_)
+    ));
+    assert_eq!(
+        fs::read_to_string(outbox.join(REQUEST).join(COMMIT)).expect("read"),
+        format!("{commit}\n")
+    );
+    assert_eq!(names_in(&outbox), [REQUEST]);
+    // And where a file of no request or answer stands at either name: it
+    // gives way too.
+    fs::remove_dir_all(outbox.join(REQUEST)).expect("removed");
+    fs::write(outbox.join(ANSWER), "no answer\n").expect("written");
+    fs::write(outbox.join(REQUEST), "no request\n").expect("written");
+    assert!(matches!(
+        run(&root, &commit, &build, &outbox),
+        Outcome::Requested(_)
+    ));
+    assert_eq!(names_in(&outbox), [REQUEST]);
+    assert!(outbox.join(REQUEST).join(COMMIT).is_file());
+}
+
+/// Verifies: REQ-SIGN-205. Technique: state partition. Oracle: the lane
+/// module's protocol -- no signature the owner carried back is removed.
+#[test]
+fn an_answer_of_another_commit_not_laid_out_stands_and_no_new_request_is_made_over_it() {
+    // State partition: the answer in the outbox is of another commit -- a
+    // signature carried back while a newer build came, or a refusal -- and
+    // not laid out. The lane run for the new commit keeps it, writes no
+    // request, and names the commit it answers; once its release is laid
+    // out it gives way.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let build = release_build(directory.path(), &commit, &entries(&[(PACKAGE, A)]));
+    let outbox = directory.path().join("outbox");
+    fs::create_dir_all(outbox.join(ANSWER)).expect("made");
+    fs::write(outbox.join(ANSWER).join(COMMIT), format!("{OTHER}\n")).expect("written");
+    fs::write(outbox.join(ANSWER).join(SUMS), "the other's list\n").expect("written");
+    for _ in 0..2 {
+        let outcome = run(&root, &commit, &build, &outbox);
+        assert!(
+            matches!(&outcome, Outcome::Refused(Refusal::Stale { answered }) if answered == OTHER),
+            "{outcome:?}"
+        );
+        assert_eq!(names_in(&outbox), [ANSWER]);
+        assert_eq!(
+            fs::read_to_string(outbox.join(ANSWER).join(SUMS)).expect("read"),
+            "the other's list\n"
+        );
+    }
+    // Laid out -- its signatures the release's in the outbox -- it gives
+    // way: the request of the new commit is made, the release stays.
+    fs::create_dir_all(outbox.join(RELEASE)).expect("made");
+    for name in [format!("{SUMS}.sig"), format!("{CHECKS}.sig")] {
+        fs::write(outbox.join(ANSWER).join(&name), "the other's signature\n").expect("written");
+        fs::write(outbox.join(RELEASE).join(&name), "the other's signature\n").expect("written");
+    }
+    assert!(matches!(
+        run(&root, &commit, &build, &outbox),
+        Outcome::Requested(_)
+    ));
+    assert_eq!(names_in(&outbox), [RELEASE, REQUEST]);
+}
+
+/// Verifies: REQ-SIGN-205. Technique: partition of the verifier's status.
+/// Oracle: the verifier's documented exit statuses.
+#[test]
+fn an_answer_to_the_commit_is_taken_by_what_its_verifier_says() {
+    // Partition of the verifier's status (the signer's `verify`: 0
+    // verified, 1 rejected, anything else no verdict): signed and laid out,
+    // refused with the last line it said, and an error naming the status.
+    // Stand-ins written by the test. A verifier that cannot be started is
+    // an error. Only a verified answer lays anything out.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let build = packaged(directory.path(), &commit, &[(PACKAGE, b"the package\n")]);
+    let outbox = directory.path().join("outbox");
+    answered(&outbox, &commit);
+    let with = |verifier| outcome_of(&root, (&commit, &build), &outbox, verifier);
+    let rejected = with(verifier(
+        directory.path(),
+        "rejects",
+        "atomos-release-signer: the signature of SHA256SUMS does not verify",
+        1,
+    ));
+    assert!(
+        matches!(&rejected, Ok(Outcome::Refused(Refusal::Rejected(said)))
+            if said == "atomos-release-signer: the signature of SHA256SUMS does not verify"),
+        "{rejected:?}"
+    );
+    let error =
+        with(verifier(directory.path(), "undecided", "no verdict", 2)).expect_err("no verdict");
+    assert!(
+        matches!(&error, lane::Error::Verifier { status: 2, said } if said == "no verdict"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(matches!(
+        with(Program::new("/nonexistent/verifier")),
+        Err(lane::Error::Program(_))
+    ));
+    assert!(!outbox.join(RELEASE).exists());
+    assert_eq!(names_in(&outbox), [ANSWER], "no part is left");
+    assert!(matches!(
+        with(verifier(directory.path(), "verifies", "verified", 0)),
+        Ok(Outcome::Signed(release)) if release == outbox.join(RELEASE)
+    ));
+}
+
+/// Verifies: REQ-SIGN-205, REQ-SIGN-218. Technique: state transition,
+/// specification. Oracle: the lane module's documented outbox -- the release laid out
+/// whole, the build's artefacts byte for byte and the answer's files and
+/// signatures, readable by all -- and sha256sum.
+#[test]
+fn a_verified_answer_lays_the_signed_release_out_whole_and_the_request_answered_goes() {
+    // State transitions: requested -> answered (the owner carried the
+    // answer back) -> signed and laid out, the request removed; asked
+    // again, the same answer lays the same release out again, whole.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let build = packaged(
+        directory.path(),
+        &commit,
+        &[(PACKAGE, b"the package\n"), (BILL, b"{\"bill\": 1}\n")],
+    );
+    let outbox = directory.path().join("outbox");
+    assert!(matches!(
+        run(&root, &commit, &build, &outbox),
+        Outcome::Requested(_)
+    ));
+    let files = answered(&outbox, &commit);
+    let verifies = verifier(directory.path(), "verifies", "verified", 0);
+    for _ in 0..2 {
+        let outcome = outcome_of(&root, (&commit, &build), &outbox, verifies.clone());
+        let Ok(Outcome::Signed(release)) = outcome else {
+            panic!("not laid out: {outcome:?}");
+        };
+        assert_eq!(release, outbox.join(RELEASE));
+        let mut expected: Vec<String> = files.iter().map(|(name, _)| name.clone()).collect();
+        expected.extend([PACKAGE.to_owned(), BILL.to_owned()]);
+        expected.sort();
+        assert_eq!(names_in(&release), expected);
+        for name in [PACKAGE, BILL] {
+            assert_eq!(
+                fs::read(release.join(name)).expect("read"),
+                fs::read(build.join(name)).expect("read"),
+                "{name}"
+            );
+        }
+        for (name, bytes) in &files {
+            assert_eq!(
+                &fs::read(release.join(name)).expect("read"),
+                bytes,
+                "{name}"
+            );
+        }
+        assert_eq!(mode(&release), 0o755);
+        for name in names_in(&release) {
+            assert_eq!(mode(&release.join(&name)), 0o644, "{name}");
+        }
+        // What sha256sum says of the laid-out artefacts is the build's list.
+        assert_eq!(
+            format!(
+                "{}\n",
+                succeeded("sha256sum", &["--", BILL, PACKAGE], &release)
+            )
+            .into_bytes(),
+            fs::read(build.join(SUMS)).expect("read")
+        );
+        assert_eq!(names_in(&outbox), [ANSWER, RELEASE]);
+    }
+}
+
+/// Verifies: REQ-SIGN-205, REQ-SIGN-218. Technique: fault injection, one at
+/// a time. Oracle: the lane module's protocol -- nothing laid out that is
+/// not whole and the signed one.
+#[test]
+fn a_release_whose_artefact_changed_or_whose_answer_lacks_a_file_is_not_laid_out() {
+    // Faults after the answer was verified: an artefact of the build
+    // changed since it was asked about (its list unchanged), and an answer
+    // without one of its files. Each refused, nothing laid out and no part
+    // left, the request standing.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let build = packaged(directory.path(), &commit, &[(PACKAGE, b"the package\n")]);
+    let outbox = directory.path().join("outbox");
+    assert!(matches!(
+        run(&root, &commit, &build, &outbox),
+        Outcome::Requested(_)
+    ));
+    answered(&outbox, &commit);
+    let verifies = verifier(directory.path(), "verifies", "verified", 0);
+    fs::write(build.join(PACKAGE), b"another package\n").expect("written");
+    let outcome = outcome_of(&root, (&commit, &build), &outbox, verifies.clone());
+    assert!(
+        matches!(&outcome, Ok(Outcome::Refused(Refusal::Altered { said })) if said.ends_with(PACKAGE)),
+        "{outcome:?}"
+    );
+    assert_eq!(names_in(&outbox), [ANSWER, REQUEST]);
+    fs::write(build.join(PACKAGE), b"the package\n").expect("written");
+    fs::remove_file(outbox.join(ANSWER).join(format!("{CHECKS}.sig"))).expect("removed");
+    let outcome = outcome_of(&root, (&commit, &build), &outbox, verifies);
+    assert!(
+        matches!(&outcome, Ok(Outcome::Refused(Refusal::Rejected(said))) if said.contains("CHECKS.txt.sig could not be read")),
+        "{outcome:?}"
+    );
+    assert_eq!(names_in(&outbox), [ANSWER, REQUEST]);
+}
+
+/// Verifies: REQ-SIGN-205, REQ-SIGN-218. Technique: fault injection.
+/// Oracle: the lane module's protocol -- what is laid out is the very bytes
+/// the verifier checked.
+#[test]
+fn an_answer_changed_while_it_is_verified_lays_out_the_bytes_verified() {
+    // Fault injection: the outbox's answer is written again while the
+    // verifier runs, as a second copy the owner moves in would. The
+    // verifier is handed the lane's own copy of the answer, and the release
+    // laid out holds the bytes it was handed, not the ones written since.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let build = packaged(directory.path(), &commit, &[(PACKAGE, b"the package\n")]);
+    let outbox = directory.path().join("outbox");
+    assert!(matches!(
+        run(&root, &commit, &build, &outbox),
+        Outcome::Requested(_)
+    ));
+    let files = answered(&outbox, &commit);
+    let path = directory.path().join("verifies-meanwhile");
+    let sums = outbox.join(ANSWER).join(SUMS);
+    atomos_testkit::executable::write(
+        &path,
+        format!(
+            "#!/bin/sh\n[ \"$2\" = '{}' ] || exit 9\necho 'another list' > '{}'\nexit 0\n",
+            outbox.join("release.part").display(),
+            sums.display()
+        ),
+        0o755,
+    );
+    let outcome = outcome_of(&root, (&commit, &build), &outbox, Program::new(&path));
+    let Ok(Outcome::Signed(release)) = outcome else {
+        panic!("not laid out: {outcome:?}");
+    };
+    assert_eq!(
+        fs::read_to_string(&sums).expect("read"),
+        "another list\n",
+        "the stand-in wrote the outbox's answer again"
+    );
+    for (name, bytes) in &files {
+        assert_eq!(
+            &fs::read(release.join(name)).expect("read"),
+            bytes,
+            "{name}"
+        );
+    }
+    assert!(
+        !release.join(COMMIT).exists(),
+        "the answer's commit is no file of the release"
+    );
+}
+
+/// Verifies: REQ-SIGN-205. Technique: state partition -- the checkout the
+/// lane runs in: at another commit, a tracked file changed, a file added.
+/// Oracle: decision 0115 as amended 2026-12-28 -- an answer is checked by
+/// the release signer and the public half of the commit it answers.
+#[test]
+fn an_answer_is_checked_only_in_a_checkout_that_is_its_commit_as_it_is() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let build = packaged(directory.path(), &commit, &[(PACKAGE, b"the package\n")]);
+    let outbox = directory.path().join("outbox");
+    assert!(matches!(
+        run(&root, &commit, &build, &outbox),
+        Outcome::Requested(_)
+    ));
+    answered(&outbox, &commit);
+    let verifies = verifier(directory.path(), "verifies", "verified", 0);
+    let with = || outcome_of(&root, (&commit, &build), &outbox, verifies.clone());
+    // A tracked file changed, then a file added: refused, the answer kept.
+    fs::write(root.join("README.md"), "atomos, changed\n").expect("written");
+    let outcome = with();
+    assert!(
+        matches!(&outcome, Ok(Outcome::Refused(Refusal::Changed { said })) if said.ends_with("README.md")),
+        "{outcome:?}"
+    );
+    succeeded("git", &["checkout", "--quiet", "--", "README.md"], &root);
+    fs::write(root.join("added.rs"), "// added\n").expect("written");
+    let outcome = with();
+    assert!(
+        matches!(&outcome, Ok(Outcome::Refused(Refusal::Changed { said })) if said.ends_with("added.rs")),
+        "{outcome:?}"
+    );
+    fs::remove_file(root.join("added.rs")).expect("removed");
+    // The checkout moved on to a newer commit.
+    fs::write(root.join("README.md"), "atomos, newer\n").expect("written");
+    succeeded(
+        "git",
+        &["commit", "--quiet", "--all", "--message", "newer"],
+        &root,
+    );
+    let newer = succeeded("git", &["rev-parse", "HEAD"], &root);
+    let outcome = with();
+    assert!(
+        matches!(&outcome, Ok(Outcome::Refused(Refusal::Elsewhere { head })) if *head == newer),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        names_in(&outbox),
+        [ANSWER, REQUEST],
+        "nothing laid out, the answer kept"
+    );
+    // Back at the commit, as it is: laid out.
+    succeeded("git", &["checkout", "--quiet", &commit], &root);
+    assert!(matches!(with(), Ok(Outcome::Signed(_))));
+}
+
+/// Verifies: REQ-SIGN-205. Technique: partition -- the answer the owner
+/// carried back is a refusal. Oracle: the lane module's protocol: the
+/// refusal and its commit handed to the verifier, which says why, and
+/// nothing laid out.
+#[test]
+fn a_refusal_carried_back_is_handed_to_the_verifier_and_nothing_is_laid_out() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let build = packaged(directory.path(), &commit, &[(PACKAGE, b"the package\n")]);
+    let outbox = directory.path().join("outbox");
+    assert!(matches!(
+        run(&root, &commit, &build, &outbox),
+        Outcome::Requested(_)
+    ));
+    let answer = outbox.join(ANSWER);
+    fs::create_dir_all(&answer).expect("made");
+    fs::write(answer.join(COMMIT), format!("{commit}\n")).expect("written");
+    fs::write(answer.join("refused"), "the statement names another run\n").expect("written");
+    // The stand-in says the refusal only where it was handed the refusal
+    // and the commit, and nothing else of an answer.
+    let path = directory.path().join("refuses");
+    atomos_testkit::executable::write(
+        &path,
+        "#!/bin/sh\n[ -f \"$2/refused\" ] && [ -f \"$2/commit\" ] && [ ! -e \"$2/SHA256SUMS\" ] || exit 9\necho 'atomos-release-signer: the signer refused: the statement names another run' >&2\nexit 1\n",
+        0o755,
+    );
+    let outcome = outcome_of(&root, (&commit, &build), &outbox, Program::new(&path));
+    assert!(
+        matches!(&outcome, Ok(Outcome::Refused(Refusal::Rejected(said))) if said.ends_with("the statement names another run")),
+        "{outcome:?}"
+    );
+    assert_eq!(names_in(&outbox), [ANSWER, REQUEST]);
+}
+
+/// Verifies: REQ-SIGN-205. Technique: fault injection -- an outbox that is
+/// no directory. Oracle: the lane module's errors: a step that cannot write
+/// is said with the path, never taken for a refusal.
+#[test]
+fn an_outbox_that_cannot_be_written_is_said_with_its_path() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let build = release_build(directory.path(), &commit, &entries(&[(PACKAGE, A)]));
+    let outbox = directory.path().join("outbox");
+    fs::write(&outbox, "no directory\n").expect("written");
+    let error = lane::request(&Asked {
+        root: &root,
+        keys: &root.join("docs"),
+        revision: &commit,
+        build: &build,
+        outbox: &outbox,
+        verifier: Program::new("/nonexistent/verifier"),
+    })
+    .expect_err("not written");
+    assert!(
+        matches!(&error, lane::Error::Unwritten { path, .. } if *path == outbox.join(ANSWER)),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+/// Verifies: REQ-SIGN-218. Technique: partition -- an artefact named as a
+/// file the release lays beside its artefacts. Oracle: docs/releases.md,
+/// "What a release holds": nothing asked of such a build, so no artefact
+/// stands in for a verified file.
+#[test]
+fn a_build_with_an_artefact_named_as_a_file_of_the_release_is_refused() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    for name in [CHECKS, "SHA256SUMS.sig", "provenance.atomos-build4.json"] {
+        let build = packaged(
+            directory.path(),
+            &commit,
+            &[(PACKAGE, b"the package\n"), (name, b"stand-in\n")],
+        );
+        let outbox = directory.path().join(format!("outbox-{name}"));
+        let outcome = run(&root, &commit, &build, &outbox);
+        assert!(
+            matches!(&outcome, Outcome::Refused(Refusal::Unreleased(Unreleased::Unattested(Unattested::Reserved { name: refused, .. }))) if refused == name),
+            "{name}: {outcome:?}"
+        );
+        assert!(names_in(&outbox).is_empty(), "{name}: nothing asked");
+        fs::remove_file(build.join(name)).expect("removed");
+    }
+}
+
+/// Verifies: REQ-SIGN-160. Technique: partition. Oracle: the publication's
+/// precondition.
 #[test]
 fn a_commit_whose_release_set_is_no_root_of_the_epoch_generator_is_held_though_its_build_attests_it()
  {
     // Partition of the precondition: no file, a file with no release root.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let listed = entries(&[(PACKAGE, A)]);
-    let (credentials, keys) = key(directory.path(), "release");
     for (name, features) in [
         ("none", None),
         (
@@ -421,8 +792,8 @@ fn a_commit_whose_release_set_is_no_root_of_the_epoch_generator_is_held_though_i
         fs::create_dir_all(&place).expect("made");
         let (root, commit) = repository(&place, features);
         let build = release_build(&place, &commit, &listed);
-        let exchange = place.join("exchange");
-        let outcome = requested(&root, &commit, &build, (None, &keys), &exchange);
+        let outbox = place.join("outbox");
+        let outcome = run(&root, &commit, &build, &outbox);
         let expected = if features.is_none() {
             Held::NoFile {
                 commit: commit.clone(),
@@ -437,9 +808,256 @@ fn a_commit_whose_release_set_is_no_root_of_the_epoch_generator_is_held_though_i
             "{outcome:?}"
         );
         // Nothing was handed to the signer.
-        assert!(!exchange.join(REQUEST).exists());
+        assert!(!outbox.join(REQUEST).exists());
     }
-    assert!(credentials.is_dir());
+}
+
+/// The lane's run on the release build of `commit`, made in `place` and
+/// its files then changed by `change`, refused before anything is handed
+/// to the signer: the refusal.
+fn refused_build(root: &Path, commit: &str, place: &Path, change: impl FnOnce(&Path)) -> Refusal {
+    let build = release_build(place, commit, &entries(&[(PACKAGE, A)]));
+    change(&build);
+    let outbox = place.join("outbox");
+    let outcome = run(root, commit, &build, &outbox);
+    assert!(!outbox.join(REQUEST).exists(), "{}", place.display());
+    let Outcome::Refused(refusal) = outcome else {
+        panic!("{}: not refused: {outcome:?}", place.display());
+    };
+    refusal
+}
+
+/// Verifies: REQ-SIGN-160. Technique: partition, one fault at a time. Oracle:
+/// decision 0115 §2 as amended.
+#[test]
+fn a_release_build_whose_statement_is_not_of_the_tested_package_of_the_commit_is_refused() {
+    // Partition of what the one build's statement must say, one broken at
+    // a time, each refused before anything is handed to the signer: the
+    // commit to be released, the reference surroundings, the stage-3 run,
+    // exactly the artefacts of its list; and a rebuild, which is none.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let refused = |case: &str, change: &dyn Fn(&mut Statement)| {
+        refused_build(&root, &commit, &directory.path().join(case), |build| {
+            restated(build, change);
+        })
+    };
+    let refusal = refused("commit", &|said| {
+        OTHER.clone_into(&mut said.predicate.build_definition.external_parameters.commit);
+    });
+    assert!(
+        matches!(
+            &refusal,
+            Refusal::Unreleased(Unreleased::Unattested(Unattested::Commit { side: Side::Release, said, commit: asked }))
+                if said == OTHER && *asked == commit
+        ),
+        "{refusal:?}"
+    );
+    let refusal = refused("surroundings", &|said| {
+        "changed".clone_into(
+            &mut said
+                .predicate
+                .build_definition
+                .internal_parameters
+                .environment,
+        );
+    });
+    assert!(
+        matches!(
+            &refusal,
+            Refusal::Unreleased(Unreleased::Unattested(Unattested::Surroundings { side: Side::Release, said }))
+                if said == "changed"
+        ),
+        "{refusal:?}"
+    );
+    let refusal = refused("untested", &|said| {
+        said.predicate
+            .build_definition
+            .internal_parameters
+            .tested_by = None;
+    });
+    assert!(
+        matches!(
+            &refusal,
+            Refusal::Unreleased(Unreleased::Unattested(Unattested::Untested {
+                side: Side::Release
+            }))
+        ),
+        "{refusal:?}"
+    );
+    let refusal = refused("subjects", &|said| {
+        B.clone_into(&mut said.subject[0].digest.sha256);
+    });
+    assert!(
+        matches!(
+            &refusal,
+            Refusal::Unreleased(Unreleased::Unattested(Unattested::Subjects {
+                side: Side::Release
+            }))
+        ),
+        "{refusal:?}"
+    );
+    assert_eq!(
+        atomos_error::said(&refusal),
+        "the release build's statement is not about exactly the artefacts of its list, with their sums"
+    );
+    // A rebuild, whatever its list, is no release.
+    let place = directory.path().join("rebuild");
+    let rebuild = builder(&place, "router", &commit, &entries(&[(PACKAGE, A)]));
+    let outcome = run(&root, &commit, &rebuild, &place.join("outbox"));
+    assert!(
+        matches!(
+            &outcome,
+            Outcome::Refused(Refusal::Unreleased(Unreleased::Unattested(Unattested::Surroundings { side: Side::Release, said })))
+                if said == "changed"
+        ),
+        "{outcome:?}"
+    );
+}
+
+/// Verifies: REQ-SIGN-162. Technique: partition. Oracle: the repository at the
+/// commit.
+#[test]
+fn a_release_build_whose_version_or_lock_list_is_not_its_commit_s_is_refused_by_the_lane() {
+    // Partition of the inputs the lane holds the statement to, read from
+    // the repository: the version the commit makes (its workspace's, a
+    // nightly of its day) and its lock list's SHA-256, each broken alone in
+    // the statement, and then in the commit. Each is refused
+    // before anything is handed to the signer, which reads no repository
+    // and could not tell. The statement is otherwise whole: the commit, the
+    // reference surroundings, the run and the list all hold.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let refused = |case: &str, change: &dyn Fn(&mut Statement)| {
+        refused_build(&root, &commit, &directory.path().join(case), |build| {
+            restated(build, change);
+        })
+    };
+    let refusal = refused("version", &|said| {
+        "0.1.0-nightly.20261223"
+            .clone_into(&mut said.predicate.build_definition.external_parameters.version);
+    });
+    assert_eq!(
+        atomos_error::said(&refusal),
+        format!(
+            "the release build's statement names the version \"0.1.0-nightly.20261223\", where the commit makes \"{VERSION}\""
+        )
+    );
+    assert!(
+        matches!(
+            &refusal,
+            Refusal::Unreleased(Unreleased::Unattested(Unattested::Source {
+                side: Side::Release,
+                what: "the version",
+                ..
+            }))
+        ),
+        "{refusal:?}"
+    );
+    let refusal = refused("lock", &|said| {
+        let lock = said
+            .predicate
+            .build_definition
+            .resolved_dependencies
+            .iter_mut()
+            .find(|dependency| dependency.name.as_deref() == Some("Cargo.lock"))
+            .expect("the lock list");
+        lock.digest.sha256 = Some(A.to_owned());
+    });
+    assert_eq!(
+        atomos_error::said(&refusal),
+        format!(
+            "the release build's statement names the lock list's SHA-256 \"{A}\", where the commit makes \"{L}\""
+        )
+    );
+    // A commit of another lock list, the build's statement unchanged:
+    // the lane reads the lock list of the commit it is asked, not the
+    // statement's.
+    fs::write(root.join("Cargo.lock"), "version = 4\n").expect("written");
+    succeeded(
+        "git",
+        &["commit", "--quiet", "--all", "--message", "relocked"],
+        &root,
+    );
+    let relocked = succeeded("git", &["rev-parse", "HEAD"], &root);
+    let refusal = refused_build(&root, &relocked, &directory.path().join("relocked"), |_| ());
+    assert!(
+        matches!(
+            &refusal,
+            Refusal::Unreleased(Unreleased::Unattested(Unattested::Source { what: "the lock list's SHA-256", said, made, .. }))
+                if said == L && made != L
+        ),
+        "{refusal:?}"
+    );
+}
+
+/// Verifies: REQ-SIGN-160. Technique: partition. Oracle: the list's and the
+/// statement's forms.
+#[test]
+fn a_release_build_whose_list_or_statement_is_none_is_refused() {
+    // Partition of the build's files: a statement that is none, a list
+    // that is none, a list that is not there.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let refused = |case: &str, change: &dyn Fn(&Path)| {
+        refused_build(&root, &commit, &directory.path().join(case), change)
+    };
+    let refusal = refused("statement", &|build| {
+        fs::write(build.join(STATEMENT_FILE), "{}").expect("written");
+    });
+    assert!(
+        matches!(&refusal, Refusal::Unreleased(Unreleased::Statement { .. })),
+        "{refusal:?}"
+    );
+    let refusal = refused("list", &|build| {
+        fs::write(build.join(SUMS), "x\n").expect("written");
+    });
+    assert!(
+        matches!(&refusal, Refusal::Unreleased(Unreleased::List { .. })),
+        "{refusal:?}"
+    );
+    assert!(
+        atomos_error::said(&refusal)
+            .starts_with("the release build's SHA256SUMS is not a list of sums: line 1 "),
+        "{refusal:?}"
+    );
+    let refusal = refused("unread", &|build| {
+        fs::remove_file(build.join(SUMS)).expect("removed");
+    });
+    assert!(
+        matches!(&refusal, Refusal::Unreleased(Unreleased::Unread { path, .. }) if path.ends_with(SUMS)),
+        "{refusal:?}"
+    );
+}
+
+/// Verifies: REQ-SIGN-160. Technique: boundary. Oracle:
+/// `exchange::LONGEST_FILE`.
+#[test]
+fn a_build_s_file_beyond_the_longest_is_refused_unread() {
+    // Boundary values of a file's length: at the bound it is read, and
+    // refused as no list; one byte beyond it is refused unread.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let listed = entries(&[(PACKAGE, A)]);
+    for (length, beyond, outbox) in [(LONGEST_FILE, false, "v"), (LONGEST_FILE + 1, true, "u")] {
+        let length = usize::try_from(length).expect("a length");
+        let long = release_build(
+            &directory.path().join(format!("long-{outbox}")),
+            &commit,
+            &listed,
+        );
+        fs::write(long.join(SUMS), vec![b'a'; length]).expect("written");
+        let outcome = run(&root, &commit, &long, &directory.path().join(outbox));
+        let refused = if beyond {
+            matches!(&outcome, Outcome::Refused(Refusal::Unreleased(Unreleased::Oversized { path })) if path == &long.join(SUMS))
+        } else {
+            matches!(
+                &outcome,
+                Outcome::Refused(Refusal::Unreleased(Unreleased::List { .. }))
+            )
+        };
+        assert!(refused, "{length}: {outcome:?}");
+    }
 }
 
 /// Verifies: R9.5. Technique: breaker -- one row added to the list of a
@@ -480,18 +1098,24 @@ fn a_commit_whose_list_holds_a_row_for_a_shipped_language_is_held() {
 #[test]
 fn two_builds_of_the_same_list_agree_wherever_they_ran() {
     // Equivalence classes of two builds compared (`release compare`, a
-    // test of repeatability, D-20261224-0010): the release VM's package
-    // and a rebuild on another machine, in either order, and two builds on
-    // the release VM itself -- each pair agrees on the list both wrote, of
-    // the commit the first names.
+    // tool run by no job): the release VM's package and a build the CI made
+    // of the same commit for its own tests, in either order, and two builds
+    // on the release VM itself -- the same-machine repeat D-20261224-0010
+    // keeps -- each pair agrees on the list both wrote, of the commit the
+    // first names.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let listed = entries(&[(PACKAGE, A), (BILL, B)]);
     let release = release_build(&directory.path().join("release"), NAMED, &listed);
-    let rebuilt = builder(&directory.path().join("rebuilt"), "router", NAMED, &listed);
+    let ci_build = builder(
+        &directory.path().join("ci-build"),
+        "atomos-build5",
+        NAMED,
+        &listed,
+    );
     let again = release_build(&directory.path().join("again"), NAMED, &listed);
     for (first, second) in [
-        (&release, &rebuilt),
-        (&rebuilt, &release),
+        (&release, &ci_build),
+        (&ci_build, &release),
         (&release, &again),
     ] {
         let (agreed, commit) = compared(first, second, None).expect("agreed");
@@ -524,7 +1148,7 @@ fn a_single_changed_byte_in_any_artefact_s_sum_is_refused_naming_that_artefact_w
         assert!(
             matches!(
                 &refusal,
-                Refusal::Disagreement(Disagreement::Differs { name: differing, .. })
+                Differing::Disagreement(Disagreement::Differs { name: differing, .. })
                     if differing == name
             ),
             "{refusal:?}"
@@ -564,7 +1188,7 @@ fn an_artefact_missing_or_extra_on_one_side_is_refused_naming_it_and_the_build_t
         assert!(
             matches!(
                 &refusal,
-                Refusal::Disagreement(Disagreement::Alone { name, side: alone })
+                Differing::Disagreement(Disagreement::Alone { name, side: alone })
                     if name == BILL && *alone == side
             ),
             "{refusal:?}"
@@ -574,830 +1198,6 @@ fn an_artefact_missing_or_extra_on_one_side_is_refused_naming_it_and_the_build_t
             format!("{BILL} was made by {side} alone: it is not reproduced")
         );
         assert_eq!(report, None);
-    }
-}
-
-/// The lane's request of the release build of `commit`, made in `place`
-/// and its files then changed by `change`, refused before anything is
-/// handed to the signer: the refusal.
-fn refused_build(
-    root: &Path,
-    (commit, keys): (&str, &Path),
-    place: &Path,
-    change: impl FnOnce(&Path),
-) -> Refusal {
-    let build = release_build(place, commit, &entries(&[(PACKAGE, A)]));
-    change(&build);
-    let exchange = place.join("exchange");
-    let outcome = requested(root, commit, &build, (None, keys), &exchange);
-    assert!(!exchange.join(REQUEST).exists(), "{}", place.display());
-    let Outcome::Refused(refusal) = outcome else {
-        panic!("{}: not refused: {outcome:?}", place.display());
-    };
-    refusal
-}
-
-#[test]
-fn a_release_build_whose_statement_is_not_of_the_tested_package_of_the_commit_is_refused() {
-    // Partition of what the one build's statement must say, one broken at
-    // a time, each refused before anything is handed to the signer: the
-    // commit to be released, the reference surroundings, the stage-3 run,
-    // exactly the artefacts of its list; and a rebuild, which is none.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (root, commit) = repository(directory.path(), Some(ROOTED));
-    let (_, keys) = key(directory.path(), "release");
-    let refused = |case: &str, change: &dyn Fn(&mut Statement)| {
-        refused_build(
-            &root,
-            (&commit, &keys),
-            &directory.path().join(case),
-            |build| restated(build, change),
-        )
-    };
-    let refusal = refused("commit", &|said| {
-        OTHER.clone_into(&mut said.predicate.build_definition.external_parameters.commit);
-    });
-    assert!(
-        matches!(
-            &refusal,
-            Refusal::Unattested(Unattested::Commit { side: Side::Release, said, commit: asked })
-                if said == OTHER && *asked == commit
-        ),
-        "{refusal:?}"
-    );
-    let refusal = refused("surroundings", &|said| {
-        "changed".clone_into(
-            &mut said
-                .predicate
-                .build_definition
-                .internal_parameters
-                .environment,
-        );
-    });
-    assert!(
-        matches!(
-            &refusal,
-            Refusal::Unattested(Unattested::Surroundings { side: Side::Release, said })
-                if said == "changed"
-        ),
-        "{refusal:?}"
-    );
-    let refusal = refused("untested", &|said| {
-        said.predicate
-            .build_definition
-            .internal_parameters
-            .tested_by = None;
-    });
-    assert!(
-        matches!(
-            &refusal,
-            Refusal::Unattested(Unattested::Untested {
-                side: Side::Release
-            })
-        ),
-        "{refusal:?}"
-    );
-    let refusal = refused("subjects", &|said| {
-        B.clone_into(&mut said.subject[0].digest.sha256);
-    });
-    assert!(
-        matches!(
-            &refusal,
-            Refusal::Unattested(Unattested::Subjects {
-                side: Side::Release
-            })
-        ),
-        "{refusal:?}"
-    );
-    assert_eq!(
-        atomos_error::said(&refusal),
-        "the release build's statement is not about exactly the artefacts of its list, with their sums"
-    );
-    // A rebuild, whatever its list, is no release.
-    let place = directory.path().join("rebuild");
-    let rebuild = builder(&place, "router", &commit, &entries(&[(PACKAGE, A)]));
-    let outcome = requested(
-        &root,
-        &commit,
-        &rebuild,
-        (None, &keys),
-        &place.join("exchange"),
-    );
-    assert!(
-        matches!(
-            &outcome,
-            Outcome::Refused(Refusal::Unattested(Unattested::Surroundings { side: Side::Release, said }))
-                if said == "changed"
-        ),
-        "{outcome:?}"
-    );
-}
-
-#[test]
-fn a_release_build_whose_version_or_lock_list_is_not_its_commit_s_is_refused_by_the_lane() {
-    // Partition of the inputs the lane holds the statement to, read from
-    // the repository: the version the commit makes (its workspace's, a
-    // nightly of its day) and its lock list's SHA-256, each broken alone in
-    // the statement, and then in the commit. Each is refused
-    // before anything is handed to the signer, which reads no repository
-    // and could not tell. The statement is otherwise whole: the commit, the
-    // reference surroundings, the run and the list all hold.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (root, commit) = repository(directory.path(), Some(ROOTED));
-    let (_, keys) = key(directory.path(), "release");
-    let refused = |case: &str, change: &dyn Fn(&mut Statement)| {
-        refused_build(
-            &root,
-            (&commit, &keys),
-            &directory.path().join(case),
-            |build| restated(build, change),
-        )
-    };
-    let refusal = refused("version", &|said| {
-        "0.1.0-nightly.20261223"
-            .clone_into(&mut said.predicate.build_definition.external_parameters.version);
-    });
-    assert_eq!(
-        atomos_error::said(&refusal),
-        format!(
-            "the release build's statement names the version \"0.1.0-nightly.20261223\", where the commit makes \"{VERSION}\""
-        )
-    );
-    assert!(
-        matches!(
-            &refusal,
-            Refusal::Unattested(Unattested::Source {
-                side: Side::Release,
-                what: "the version",
-                ..
-            })
-        ),
-        "{refusal:?}"
-    );
-    let refusal = refused("lock", &|said| {
-        let lock = said
-            .predicate
-            .build_definition
-            .resolved_dependencies
-            .iter_mut()
-            .find(|dependency| dependency.name.as_deref() == Some("Cargo.lock"))
-            .expect("the lock list");
-        lock.digest.sha256 = Some(A.to_owned());
-    });
-    assert_eq!(
-        atomos_error::said(&refusal),
-        format!(
-            "the release build's statement names the lock list's SHA-256 \"{A}\", where the commit makes \"{L}\""
-        )
-    );
-    // A commit of another lock list, the build's statement unchanged:
-    // the lane reads the lock list of the commit it is asked, not the
-    // statement's.
-    fs::write(root.join("Cargo.lock"), "version = 4\n").expect("written");
-    succeeded(
-        "git",
-        &["commit", "--quiet", "--all", "--message", "relocked"],
-        &root,
-    );
-    let relocked = succeeded("git", &["rev-parse", "HEAD"], &root);
-    let refusal = refused_build(
-        &root,
-        (&relocked, &keys),
-        &directory.path().join("relocked"),
-        |_| (),
-    );
-    assert!(
-        matches!(
-            &refusal,
-            Refusal::Unattested(Unattested::Source { what: "the lock list's SHA-256", said, made, .. })
-                if said == L && made != L
-        ),
-        "{refusal:?}"
-    );
-}
-
-#[test]
-fn a_release_build_whose_list_or_statement_is_none_is_refused() {
-    // Partition of the build's files: a statement that is none, a list
-    // that is none, a list that is not there.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (root, commit) = repository(directory.path(), Some(ROOTED));
-    let (_, keys) = key(directory.path(), "release");
-    let refused = |case: &str, change: &dyn Fn(&Path)| {
-        refused_build(
-            &root,
-            (&commit, &keys),
-            &directory.path().join(case),
-            change,
-        )
-    };
-    let refusal = refused("statement", &|build| {
-        fs::write(build.join(STATEMENT), "{}").expect("written");
-    });
-    assert!(
-        matches!(
-            &refusal,
-            Refusal::Statement {
-                side: Side::Release,
-                ..
-            }
-        ),
-        "{refusal:?}"
-    );
-    let refusal = refused("list", &|build| {
-        fs::write(build.join(SUMS), "x\n").expect("written");
-    });
-    assert!(matches!(&refusal, Refusal::List { .. }), "{refusal:?}");
-    assert!(
-        atomos_error::said(&refusal)
-            .starts_with("the release build's SHA256SUMS is not a list of sums: line 1 "),
-        "{refusal:?}"
-    );
-    let refusal = refused("unread", &|build| {
-        fs::remove_file(build.join(SUMS)).expect("removed");
-    });
-    assert!(
-        matches!(&refusal, Refusal::Unread { path, .. } if path.ends_with(SUMS)),
-        "{refusal:?}"
-    );
-}
-
-#[test]
-fn a_build_s_file_beyond_the_longest_is_refused_unread() {
-    // Boundary values of a file's length: at the bound it is read, and
-    // refused as no list; one byte beyond it is refused unread.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (root, commit) = repository(directory.path(), Some(ROOTED));
-    let (_, keys) = key(directory.path(), "release");
-    let listed = entries(&[(PACKAGE, A)]);
-    for (length, beyond, exchange) in [(LONGEST_FILE, false, "v"), (LONGEST_FILE + 1, true, "u")] {
-        let length = usize::try_from(length).expect("a length");
-        let long = release_build(
-            &directory.path().join(format!("long-{exchange}")),
-            &commit,
-            &listed,
-        );
-        fs::write(long.join(SUMS), vec![b'a'; length]).expect("written");
-        let outcome = requested(
-            &root,
-            &commit,
-            &long,
-            (None, &keys),
-            &directory.path().join(exchange),
-        );
-        let refused = if beyond {
-            matches!(&outcome, Outcome::Refused(Refusal::Oversized { path }) if path == &long.join(SUMS))
-        } else {
-            matches!(&outcome, Outcome::Refused(Refusal::List { .. }))
-        };
-        assert!(refused, "{length}: {outcome:?}");
-    }
-}
-
-#[test]
-fn a_signature_by_a_key_that_is_not_the_project_s_is_refused_by_the_lane() {
-    // The TPM holds another key than the public halves the repository
-    // publishes: signed, and refused as no release.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (root, commit) = repository(directory.path(), Some(ROOTED));
-    let (credentials, _) = key(directory.path(), "held");
-    let (_, published) = key(directory.path(), "published");
-    let listed = entries(&[(PACKAGE, A)]);
-    let build = release_build(directory.path(), &commit, &listed);
-    let outcome = requested(
-        &root,
-        &commit,
-        &build,
-        (Some(&credentials), &published),
-        &directory.path().join("exchange"),
-    );
-    let Outcome::Refused(refusal @ Refusal::Openssl { .. }) = outcome else {
-        panic!("not refused by openssl: {outcome:?}");
-    };
-    assert!(
-        atomos_error::said(&refusal)
-            .starts_with("openssl did not verify the ed25519 signature of SHA256SUMS with "),
-        "{refusal:?}"
-    );
-}
-
-#[test]
-fn a_lane_whose_signer_does_not_answer_is_refused_and_says_so() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (root, commit) = repository(directory.path(), Some(ROOTED));
-    let (_, keys) = key(directory.path(), "release");
-    let listed = entries(&[(PACKAGE, A)]);
-    let build = release_build(directory.path(), &commit, &listed);
-    let exchange = directory.path().join("exchange");
-    let outcome = requested(&root, &commit, &build, (None, &keys), &exchange);
-    assert!(
-        matches!(outcome, Outcome::Refused(Refusal::Unanswered)),
-        "{outcome:?}"
-    );
-    // The request waits there for the signer, whole -- the commit, and the
-    // build's list and statement as the build wrote them -- and in the
-    // group's modes whatever the lane's mask: directories 2770, files 0660,
-    // for the seam, another account of the group, to remove once it
-    // answered.
-    let request = exchange.join(REQUEST);
-    assert_eq!(
-        fs::read_to_string(request.join(COMMIT)).expect("read"),
-        format!("{commit}\n")
-    );
-    for name in [SUMS, STATEMENT] {
-        assert_eq!(
-            fs::read(request.join(BUILD).join(name)).expect("read"),
-            fs::read(build.join(name)).expect("read"),
-            "{name}"
-        );
-    }
-    let mode = |path: &Path| {
-        std::os::unix::fs::PermissionsExt::mode(&fs::metadata(path).expect("there").permissions())
-            & 0o7777
-    };
-    for directory in [request.clone(), request.join(BUILD)] {
-        assert_eq!(mode(&directory), 0o2770, "{}", directory.display());
-    }
-    for file in [
-        request.join(COMMIT),
-        request.join(BUILD).join(SUMS),
-        request.join(BUILD).join(STATEMENT),
-    ] {
-        assert_eq!(mode(&file), 0o660, "{}", file.display());
-    }
-
-    // State transition: a request the signer never took gives way to the
-    // next lane's.
-    fs::write(exchange.join(REQUEST).join(COMMIT), "stale\n").expect("written");
-    let outcome = requested(&root, &commit, &build, (None, &keys), &exchange);
-    assert!(
-        matches!(outcome, Outcome::Refused(Refusal::Unanswered)),
-        "{outcome:?}"
-    );
-    assert_eq!(
-        fs::read_to_string(exchange.join(REQUEST).join(COMMIT)).expect("read"),
-        format!("{commit}\n")
-    );
-}
-
-/// A request in `exchange`, made by hand as the lane makes one: `commit`,
-/// and the release VM's build of `listed`. Its build's directory, for a
-/// test to change.
-fn handed(exchange: &Path, commit: &str, listed: &[Entry]) -> PathBuf {
-    let request = exchange.join(REQUEST);
-    fs::create_dir_all(&request).expect("made");
-    fs::write(request.join(COMMIT), format!("{commit}\n")).expect("written");
-    let made = release_build(&request, commit, listed);
-    moved(
-        Name::path(&made),
-        Name::path(&request.join(BUILD)),
-        Existing::Refused,
-    )
-    .expect("moved");
-    request.join(BUILD)
-}
-
-#[test]
-fn the_signer_checks_for_itself_and_signs_nothing_it_was_not_given_to_check() {
-    // State transitions of the seam: no request, a request handed straight
-    // into the exchange whose list is not the one its statement attests,
-    // whose list is no list, which names no commit, and a half not opened.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (credentials, _) = key(directory.path(), "release");
-    let exchange = directory.path().join("exchange");
-    fs::create_dir_all(&exchange).expect("made");
-    assert!(matches!(sign(&exchange, &credentials), Ok(Answer::Nothing)));
-
-    // A refused request's answer is its refusal alone.
-    let refused = |exchange: &Path| {
-        let answer = exchange.join(ANSWER);
-        assert_eq!(names_in(&answer), [REFUSED]);
-        fs::read_to_string(answer.join(REFUSED)).expect("the refusal")
-    };
-    let build = handed(&exchange, NAMED, &entries(&[(PACKAGE, A)]));
-    fs::write(build.join(SUMS), listing(&entries(&[(PACKAGE, B)]))).expect("written");
-    let answer = sign(&exchange, &credentials).expect("answered");
-    assert!(
-        matches!(
-            answer,
-            Answer::Refused(Refusal::Unattested(Unattested::Subjects {
-                side: Side::Release
-            }))
-        ),
-        "{answer:?}"
-    );
-    assert_eq!(
-        refused(&exchange),
-        "the release build's statement is not about exactly the artefacts of its list, with their sums\n"
-    );
-    assert!(!exchange.join(REQUEST).exists());
-    assert!(!exchange.join("signing").exists());
-
-    let build = handed(&exchange, NAMED, &entries(&[(PACKAGE, A)]));
-    fs::write(build.join(SUMS), "").expect("written");
-    let answer = sign(&exchange, &credentials).expect("answered");
-    assert!(
-        matches!(answer, Answer::Refused(Refusal::List { .. })),
-        "{answer:?}"
-    );
-    assert!(refused(&exchange).starts_with("the release build's SHA256SUMS is not a list of sums"));
-
-    // A file where the signer makes its answer's directory, left by
-    // another account of the group, gives way to it.
-    fs::write(exchange.join(format!("{ANSWER}.part")), "planted").expect("written");
-    handed(&exchange, "main", &entries(&[(PACKAGE, A)]));
-    assert!(matches!(
-        sign(&exchange, &credentials),
-        Ok(Answer::Refused(Refusal::NoCommit))
-    ));
-    assert_eq!(refused(&exchange), "the request names no commit\n");
-
-    let unopened = directory.path().join("unopened");
-    fs::create_dir_all(&unopened).expect("made");
-    handed(&exchange, NAMED, &entries(&[(PACKAGE, A)]));
-    assert!(matches!(
-        sign(&exchange, &unopened),
-        Ok(Answer::Refused(Refusal::Unopened {
-            credential: "atomos-release-ed25519"
-        }))
-    ));
-    assert!(
-        refused(&exchange).starts_with("no atomos-release-ed25519 in the credentials directory")
-    );
-}
-
-#[test]
-fn one_exchange_signs_twice_in_a_row_with_a_refusal_between() {
-    // State transitions of the exchange's life (the coordinator: #2 first):
-    // signed, refused, signed again -- each request moved in by the lane,
-    // taken and removed by the signer, each answer cleared by the next lane.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (root, commit) = repository(directory.path(), Some(ROOTED));
-    let (credentials, keys) = key(directory.path(), "release");
-    let unopened = directory.path().join("unopened");
-    fs::create_dir_all(&unopened).expect("made");
-    let listed = entries(&[(PACKAGE, A)]);
-    let build = release_build(directory.path(), &commit, &listed);
-    let exchange = directory.path().join("exchange");
-    for (credentials, signed) in [
-        (&credentials, true),
-        (&unopened, false),
-        (&credentials, true),
-    ] {
-        let outcome = requested(
-            &root,
-            &commit,
-            &build,
-            (Some(credentials), &keys),
-            &exchange,
-        );
-        assert_eq!(matches!(outcome, Outcome::Signed(_)), signed, "{outcome:?}");
-        assert!(!exchange.join(REQUEST).exists());
-        assert!(!exchange.join("signing").exists());
-    }
-}
-
-#[test]
-fn checks_txt_is_the_same_bytes_for_the_same_request_and_nothing_where_one_thing_differs() {
-    // Invariant (the coordinator's ruling (c)): the same inputs give the
-    // same CHECKS.txt; metamorphic: one changed digest, commit, surroundings
-    // or run writes nothing and signs nothing.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (credentials, _) = key(directory.path(), "release");
-    let exchange = directory.path().join("exchange");
-    fs::create_dir_all(&exchange).expect("made");
-    let listed = entries(&[(PACKAGE, A)]);
-    let checks = || {
-        handed(&exchange, NAMED, &listed);
-        let answer = sign(&exchange, &credentials).expect("answered");
-        assert!(matches!(answer, Answer::Signed), "{answer:?}");
-        fs::read(exchange.join(ANSWER).join(CHECKS)).expect("CHECKS.txt")
-    };
-    assert_eq!(checks(), checks());
-
-    for case in ["digest", "commit", "surroundings", "run"] {
-        let build = handed(&exchange, NAMED, &listed);
-        match case {
-            "digest" => {
-                fs::write(build.join(SUMS), listing(&entries(&[(PACKAGE, B)]))).expect("written");
-            }
-            "commit" => restated(&build, |said| {
-                OTHER.clone_into(&mut said.predicate.build_definition.external_parameters.commit);
-            }),
-            "surroundings" => restated(&build, |said| {
-                "changed".clone_into(
-                    &mut said
-                        .predicate
-                        .build_definition
-                        .internal_parameters
-                        .environment,
-                );
-            }),
-            _ => restated(&build, |said| {
-                said.predicate
-                    .build_definition
-                    .internal_parameters
-                    .tested_by = None;
-            }),
-        }
-        let answer = sign(&exchange, &credentials).expect("answered");
-        assert!(matches!(answer, Answer::Refused(_)), "{case}: {answer:?}");
-        assert_eq!(names_in(&exchange.join(ANSWER)), [REFUSED], "{case}");
-    }
-}
-
-/// A list of sums, one to five artefacts.
-fn lists() -> impl Strategy<Value = Vec<Entry>> {
-    prop::collection::btree_map("[a-z0-9][a-z0-9._~+-]{0,12}", "[0-9a-f]{64}", 1..5).prop_map(
-        |map| {
-            map.into_iter()
-                .map(|(name, digest)| Entry {
-                    name,
-                    digest: Digest::of_text(&digest).expect("a digest"),
-                })
-                .collect()
-        },
-    )
-}
-
-proptest! {
-    // Each case makes two signatures with openssl, an ML-DSA-87 one
-    // among them: sixteen cases keep the property within seconds.
-    #![proptest_config(atomos_testkit::properties::with_cases(16))]
-
-    #[test]
-    fn what_the_signer_signs_is_exactly_the_list_its_build_attests(
-        attested in lists(),
-        other in lists(),
-        same in proptest::bool::ANY,
-    ) {
-        // Invariant: a request's statement attests `attested`, its list is
-        // `listed`; signed exactly where the list is the one attested, and
-        // then the signed bytes are the list's, verified by openssl.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let (credentials, keys) = key(directory.path(), "release");
-        let listed = if same { attested.clone() } else { other };
-        let exchange = directory.path().join("exchange");
-        let build = handed(&exchange, NAMED, &attested);
-        fs::write(build.join(SUMS), listing(&listed)).expect("written");
-        let answer = sign(&exchange, &credentials).expect("answered");
-        let (attested, listed) = (listing(&attested), listing(&listed));
-        let signed = exchange.join(ANSWER).join(SUMS);
-        if attested == listed {
-            prop_assert!(matches!(answer, Answer::Signed), "{:?}", answer);
-            prop_assert_eq!(fs::read(&signed).expect("read"), listed);
-            for half in HALVES {
-                let signature = exchange.join(ANSWER).join(format!("{}.{}.sig", SUMS, half.name));
-                let verified = verifies(&signed, &signature, &keys.join(half.public));
-                prop_assert!(verified, "the {} signature does not verify", half.name);
-            }
-        } else {
-            prop_assert!(
-                matches!(
-                    answer,
-                    Answer::Refused(Refusal::Unattested(Unattested::Subjects { side: Side::Release }))
-                ),
-                "{:?}",
-                answer
-            );
-            prop_assert_eq!(names_in(&exchange.join(ANSWER)), [REFUSED]);
-        }
-    }
-}
-
-#[test]
-fn a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_nothing() {
-    // The seam as the laptop holds it: each private half sealed to a TPM
-    // with systemd-creds -- swtpm here, never the release key -- and opened
-    // by the same systemd into the signer's credentials directory; a TPM
-    // that is not the one sealed to opens nothing, and nothing is signed.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (made, keys) = key(directory.path(), "release");
-    let sealed = directory.path().join("sealed");
-    let opened = directory.path().join("opened");
-    let elsewhere = directory.path().join("elsewhere");
-    for place in [&sealed, &opened, &elsewhere] {
-        fs::create_dir_all(place).expect("made");
-    }
-    let tpm = atomos_testkit::qemu::manufactured(&directory.path().join("tpm"));
-    let other = atomos_testkit::qemu::manufactured(&directory.path().join("other-tpm"));
-    let creds = |(directory, by): (&Path, String), arguments: &[&str]| {
-        // systemd-creds seals and opens with the TPM alone as root, which a
-        // user namespace of the test's own makes it, and asks no service.
-        let said = Run::new("unshare")
-            .current_dir(directory)
-            .args(["--map-root-user", "systemd-creds"])
-            .args([format!("--tpm2-device={by}")])
-            .args(arguments)
-            .timeout(Timeout::Answer)
-            .output()
-            .expect("systemd-creds ran");
-        (
-            said.status.success(),
-            String::from_utf8_lossy(&said.stderr).into_owned(),
-        )
-    };
-    {
-        let _served = atomos_testkit::qemu::Served::of(&tpm);
-        for half in HALVES {
-            let cred = sealed.join(half.credential);
-            let (done, said) = creds(
-                (tpm.directory(), tpm.served_by()),
-                &[
-                    "encrypt",
-                    "--with-key=tpm2",
-                    "--tpm2-pcrs=",
-                    &format!("--name={}", half.credential),
-                    made.join(half.credential).to_str().expect("UTF-8"),
-                    cred.to_str().expect("UTF-8"),
-                ],
-            );
-            assert!(done, "sealed: {said}");
-            let (done, said) = creds(
-                (tpm.directory(), tpm.served_by()),
-                &[
-                    "decrypt",
-                    &format!("--name={}", half.credential),
-                    cred.to_str().expect("UTF-8"),
-                    opened.join(half.credential).to_str().expect("UTF-8"),
-                ],
-            );
-            assert!(done, "opened: {said}");
-        }
-    }
-    {
-        let _served = atomos_testkit::qemu::Served::of(&other);
-        for half in HALVES {
-            let (done, _) = creds(
-                (other.directory(), other.served_by()),
-                &[
-                    "decrypt",
-                    &format!("--name={}", half.credential),
-                    sealed.join(half.credential).to_str().expect("UTF-8"),
-                    elsewhere.join(half.credential).to_str().expect("UTF-8"),
-                ],
-            );
-            assert!(!done, "another TPM opened the {} half", half.name);
-        }
-    }
-    let listed = entries(&[(PACKAGE, A)]);
-    let exchange = directory.path().join("exchange");
-    handed(&exchange, NAMED, &listed);
-    assert!(matches!(sign(&exchange, &opened), Ok(Answer::Signed)));
-    for half in HALVES {
-        assert!(verifies(
-            &exchange.join(ANSWER).join(SUMS),
-            &exchange
-                .join(ANSWER)
-                .join(format!("{}.{}.sig", SUMS, half.name)),
-            &keys.join(half.public)
-        ));
-    }
-    handed(&exchange, NAMED, &listed);
-    assert!(matches!(
-        sign(&exchange, &elsewhere),
-        Ok(Answer::Refused(Refusal::Unopened { .. }))
-    ));
-}
-
-#[test]
-fn the_signer_s_unit_opens_each_half_the_signer_reads_and_starts_it_on_the_lane_s_request() {
-    // Specification: the unit and the program name the same credentials,
-    // the same exchange directory and the request the lane moves into it.
-    let jobs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/jobs");
-    let read = |name: &str| fs::read_to_string(jobs.join(name)).expect("the unit");
-    let values = |text: &str, key: &str| -> Vec<String> {
-        text.lines()
-            .filter_map(|line| line.strip_prefix(key))
-            .map(str::to_owned)
-            .collect()
-    };
-    let service = read("atomos-release-sign.service");
-    assert_eq!(
-        values(&service, "LoadCredentialEncrypted="),
-        HALVES.map(|half| half.credential.to_owned())
-    );
-    let exchange = "/var/lib/atomos-release-sign";
-    assert_eq!(
-        values(&service, "ExecStart="),
-        [format!(
-            "/usr/local/libexec/atomos/atomos-xtask release sign {exchange}"
-        )]
-    );
-    assert_eq!(values(&service, "ReadWritePaths="), [exchange]);
-    assert_eq!(
-        values(&read("atomos-release-sign.path"), "PathExists="),
-        [format!("{exchange}/{REQUEST}")]
-    );
-    assert!(
-        read("tmpfiles.d/atomos-release-sign.conf")
-            .lines()
-            .any(|line| line == format!("d {exchange} 2770 root atomos-release -"))
-    );
-    assert_eq!(values(&service, "SupplementaryGroups="), ["atomos-release"]);
-    // The signer's unit ends it when the lane stops waiting.
-    assert_eq!(
-        values(&service, "TimeoutStartSec="),
-        [format!("{}min", ANSWER_WITHIN.as_secs() / 60)]
-    );
-}
-
-#[test]
-fn a_signer_that_refuses_is_said_by_the_lane_and_an_answer_of_another_list_is_refused() {
-    // The lane trusts no answer: the signer's refusal is said as its own,
-    // and an answer that holds another list than the build's, or none, is
-    // no signature.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (root, commit) = repository(directory.path(), Some(ROOTED));
-    let (_, keys) = key(directory.path(), "release");
-    let listed = entries(&[(PACKAGE, A)]);
-    let build = release_build(directory.path(), &commit, &listed);
-    let unopened = directory.path().join("unopened");
-    fs::create_dir_all(&unopened).expect("made");
-    let outcome = requested(
-        &root,
-        &commit,
-        &build,
-        (Some(&unopened), &keys),
-        &directory.path().join("refusing"),
-    );
-    let Outcome::Refused(Refusal::Seam(why)) = outcome else {
-        panic!("not the signer's refusal: {outcome:?}");
-    };
-    assert!(
-        why.starts_with("no atomos-release-ed25519 in the credentials directory"),
-        "{why}"
-    );
-    // A refusal of the signer's is read as a request's files are: no
-    // longer than the longest, or refused unread.
-    let longest = usize::try_from(LONGEST_FILE).expect("a length");
-    for (name, answer) in [
-        ("another", vec![(SUMS, listing(&entries(&[(PACKAGE, B)])))]),
-        (
-            "another-checks",
-            vec![(SUMS, listing(&listed)), (CHECKS, b"forged\n".to_vec())],
-        ),
-        (
-            "oversized-refusal",
-            vec![(REFUSED, vec![b'x'; longest + 1])],
-        ),
-        ("empty", Vec::new()),
-    ] {
-        let exchange = directory.path().join(name);
-        fs::create_dir_all(&exchange).expect("made");
-        let forger = {
-            let exchange = exchange.clone();
-            std::thread::spawn(move || {
-                let deadline = Instant::now() + Timeout::Answer.duration();
-                while !exchange.join(REQUEST).is_dir() && Instant::now() < deadline {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): the signer's request directory looked for every 20 ms; the event it should wait on instead: the directory made, watched by inotify as atomos_testkit::run::watched waits"
-                    )]
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                let part = exchange.join("answer.part");
-                fs::create_dir_all(&part).expect("made");
-                for (file, bytes) in answer {
-                    fs::write(part.join(file), bytes).expect("written");
-                }
-                moved(
-                    Name::path(&part),
-                    Name::path(&exchange.join(ANSWER)),
-                    Existing::Refused,
-                )
-                .expect("moved");
-            })
-        };
-        let outcome = request(&Asked {
-            root: &root,
-            keys: &keys,
-            revision: &commit,
-            build: &build,
-            exchange: &exchange,
-            within: Timeout::Answer.duration(),
-        })
-        .expect("the exchange is writable");
-        forger.join().expect("the forger ended");
-        match name {
-            "another" => assert!(
-                matches!(&outcome, Outcome::Refused(Refusal::Another(file)) if file == SUMS),
-                "{outcome:?}"
-            ),
-            "another-checks" => assert!(
-                matches!(&outcome, Outcome::Refused(Refusal::Another(file)) if file == CHECKS),
-                "{outcome:?}"
-            ),
-            "oversized-refusal" => assert!(
-                matches!(&outcome, Outcome::Refused(Refusal::Oversized { path })
-                    if path == &exchange.join(ANSWER).join(REFUSED)),
-                "{outcome:?}"
-            ),
-            _ => assert!(
-                matches!(outcome, Outcome::Refused(Refusal::Unread { .. })),
-                "{outcome:?}"
-            ),
-        }
     }
 }
 
@@ -1427,7 +1227,8 @@ fn packaged_by(directory: &Path, script: &str) -> PathBuf {
 fn a_release_build_past_its_deadline_is_ended_and_leaves_no_release() {
     // Boundary of the deadline: a build of the commit's own script that
     // sleeps past a second given to it.
-    use atomos_ci::release::build::{Asked, Environment, build};
+    use atomos_ci::release::build::{Asked, build};
+    use atomos_release_record::provenance::Environment;
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     // It sleeps as long as a test waits for an answer at the most: a build
     // that held no deadline ends there, and the test fails at once, saying
@@ -1483,7 +1284,8 @@ fn a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so() {
     // deadline: the script is ended and reaped, the build says why, and no
     // release is left.
 
-    use atomos_ci::release::build::{Asked, Environment, Error, WITHIN, build};
+    use atomos_ci::release::build::{Asked, Error, WITHIN, build};
+    use atomos_release_record::provenance::Environment;
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = packaged_by(
         directory.path(),

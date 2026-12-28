@@ -2,7 +2,7 @@
 
 //! What a builder says it built: an in-toto statement (v1) with SLSA's
 //! provenance predicate (v1), the form a release's provenance has always
-//! had ([the releases](../../../../docs/releases.md)) -- the commit, the
+//! had ([the releases](../../../docs/releases.md)) -- the commit, the
 //! version, the lock list's hash, the toolchain, the builder, and every
 //! artefact of its list of sums as a subject.
 //!
@@ -14,17 +14,16 @@
 //! tested and names that run, and names as its subjects exactly the
 //! artefacts of its list, with their sums ([`released`]). Two builds of one
 //! commit compared, as `release compare` does, each attest the list both
-//! wrote and name the same version and lock list ([`attested`]).
+//! wrote ([`attests`]).
 
 use std::fmt;
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::continuous::tables::Second;
-use crate::machine;
-use crate::release::build::Environment;
-use crate::release::compare::Agreed;
-use crate::release::sums::{Digest, Entry, Sums, valid_name};
+use crate::checks::CHECKS;
+use crate::exchange::{COMMIT, REFUSED};
+use crate::sums::{Digest, Entry, SUMS, Sums, valid_name};
 
 /// The statement's type: in-toto's statement, v1.
 pub const STATEMENT: &str = "https://in-toto.io/Statement/v1";
@@ -38,6 +37,48 @@ pub const BUILD_TYPE: &str = "urn:atomos:release:nightly";
 
 /// The beginning of a builder's ID; its host name follows.
 pub const BUILDER: &str = "urn:atomos:builder:";
+
+/// The surroundings a build runs in, as its statement names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Environment {
+    /// The driver's own: `C.UTF-8`, UTC, mask `022`, every core.
+    Reference,
+    /// Changed on purpose (Q-328): another mask, number of cores, home and
+    /// user's name. Zone and locale are not changed: the release script
+    /// fixes them, and the mask of what it makes, itself.
+    Changed,
+}
+
+/// A word that names no surroundings.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("unknown environment: {0} (expected reference or changed)")]
+pub struct Unknown(pub String);
+
+impl std::str::FromStr for Environment {
+    type Err = Unknown;
+
+    fn from_str(word: &str) -> Result<Self, Self::Err> {
+        match word {
+            "reference" => Ok(Self::Reference),
+            "changed" => Ok(Self::Changed),
+            other => Err(Unknown(other.to_owned())),
+        }
+    }
+}
+
+impl Environment {
+    /// The word it is written with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Reference => "reference",
+            Self::Changed => "changed",
+        }
+    }
+}
+
+/// A build's statement's file name, in its directory.
+pub const STATEMENT_FILE: &str = "provenance.json";
 
 /// The name of the lock list among the resolved dependencies.
 pub const LOCK: &str = "Cargo.lock";
@@ -141,7 +182,7 @@ pub struct Internal {
     pub source_date_epoch: u64,
     /// `rustc -vV` and `cargo -V`, a line each.
     pub toolchain: Vec<String>,
-    /// The surroundings it built in, by name ([`crate::release::build`]).
+    /// The surroundings it built in, by name (`cargo xtask release build`).
     pub environment: String,
     /// What those surroundings are, a setting a line.
     pub surroundings: Vec<String>,
@@ -230,8 +271,9 @@ pub struct Made {
     pub host: String,
     /// The build's own ID.
     pub invocation: String,
-    /// When it started and ended, each to its second.
-    pub times: (Second, Second),
+    /// When it started and ended, each to its second, as the CI's driver
+    /// holds a moment it writes (its `Second`): a fraction is not written.
+    pub times: (Timestamp, Timestamp),
 }
 
 impl Statement {
@@ -289,8 +331,8 @@ impl Statement {
                     },
                     metadata: Metadata {
                         invocation_id: made.invocation.clone(),
-                        started_on: made.times.0.to_string(),
-                        finished_on: made.times.1.to_string(),
+                        started_on: rfc_3339(made.times.0),
+                        finished_on: rfc_3339(made.times.1),
                     },
                 },
             },
@@ -426,6 +468,17 @@ pub enum Unattested {
         /// Whose.
         side: Side,
     },
+    /// An artefact of the release bears the name of a file the release
+    /// lays beside its artefacts, which it would stand in for.
+    #[error(
+        "{side}'s artefact {name:?} bears the name of a file the release lays beside its artefacts"
+    )]
+    Reserved {
+        /// Whose.
+        side: Side,
+        /// The artefact's name.
+        name: String,
+    },
     /// It names another version or lock list than its commit makes.
     #[error("{side}'s statement names {what} {said:?}, where the commit makes {made:?}")]
     Source {
@@ -443,7 +496,7 @@ pub enum Unattested {
 /// What a commit makes a release's version and lock list, as read from the
 /// repository: the workspace's version at the commit, a nightly of the
 /// commit's day (UTC), and the SHA-256 of its `Cargo.lock`
-/// ([`crate::release::build::source_of`]). The build states them, and the
+/// (`cargo xtask release build`'s reading of the repository). The build states them, and the
 /// signing lane holds the release's statement to them
 /// ([`Release::sourced`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -532,7 +585,7 @@ impl Release {
 /// The first thing that does not hold.
 pub fn released(sums: Sums, statement: Statement, commit: &str) -> Result<Release, Unattested> {
     let side = Side::Release;
-    held(side, &statement, commit, sums.entries())?;
+    attests(side, &statement, commit, sums.entries())?;
     if statement.environment() != Environment::Reference.word() {
         return Err(Unattested::Surroundings {
             side,
@@ -542,46 +595,37 @@ pub fn released(sums: Sums, statement: Statement, commit: &str) -> Result<Releas
     if !statement.tested_by().is_some_and(valid_name) {
         return Err(Unattested::Untested { side });
     }
+    if let Some(entry) = sums.entries().iter().find(|entry| reserved(&entry.name)) {
+        return Err(Unattested::Reserved {
+            side,
+            name: entry.name.clone(),
+        });
+    }
     Ok(Release { sums, statement })
 }
 
-/// Two builds' statements checked against the commit they built and the
-/// list both wrote, as `release compare` checks them: each attests the
-/// list, and both name the same version and lock list.
+/// Whether `name` is one the release lays beside its artefacts, or the
+/// exchange's answer holds -- the list, `CHECKS.txt`, a signature, a
+/// statement, the commit answered, a refusal -- so that no artefact can
+/// stand in for one of them where the release is laid out.
+#[must_use]
+pub fn reserved(name: &str) -> bool {
+    // The names are compared as written, as the web space serves them: a
+    // name differing in case is another file.
+    let extension = name.rsplit_once('.').map(|(_, extension)| extension);
+    [SUMS, CHECKS, STATEMENT_FILE, COMMIT, REFUSED].contains(&name)
+        || extension == Some("sig")
+        || (name.starts_with("provenance.") && extension == Some("json"))
+}
+
+/// One statement checked against `commit` and the artefacts `listed`, as
+/// every build's statement is: of this form, of that commit, with a lock
+/// list's SHA-256, and about exactly those artefacts with their sums.
 ///
 /// # Errors
 ///
 /// The first thing that does not hold.
-pub fn attested(
-    first: &Statement,
-    second: &Statement,
-    commit: &str,
-    agreed: &Agreed,
-) -> Result<(), Unattested> {
-    for (side, statement) in [(Side::First, first), (Side::Second, second)] {
-        held(side, statement, commit, agreed.entries())?;
-    }
-    if first.predicate.build_definition.external_parameters.version
-        != second
-            .predicate
-            .build_definition
-            .external_parameters
-            .version
-    {
-        return Err(Unattested::Inputs {
-            what: "the version",
-        });
-    }
-    if first.lock() != second.lock() {
-        return Err(Unattested::Inputs {
-            what: "the lock list",
-        });
-    }
-    Ok(())
-}
-
-/// One statement checked against `commit` and the artefacts `listed`.
-fn held(
+pub fn attests(
     side: Side,
     statement: &Statement,
     commit: &str,
@@ -591,7 +635,7 @@ fn held(
     if statement.kind != STATEMENT
         || statement.predicate_type != PREDICATE
         || definition.build_type != BUILD_TYPE
-        || machine::key(statement.host()).as_deref() != Some(statement.host())
+        || !host_name(statement.host())
         || !valid_name(&definition.external_parameters.version)
     {
         return Err(Unattested::Form { side });
@@ -626,13 +670,27 @@ fn held(
     Ok(())
 }
 
+/// `moment` as RFC 3339 writes it, in UTC and to its second, by jiff, the
+/// workspace's one calendar (decision 0107, noted 2026-12-28): a fraction
+/// of a second is not written.
+fn rfc_3339(moment: Timestamp) -> String {
+    format!("{moment:.0}")
+}
+
+/// Whether `name` is a host's name as DNS's one reader of a host name's
+/// text reads one (decision 0271), in lower case, as a statement writes it.
+fn host_name(name: &str) -> bool {
+    atomos_dns::name::host(name).is_ok() && name == name.to_ascii_lowercase()
+}
+
 #[cfg(test)]
 mod tests {
     use jiff::Timestamp;
 
-    use super::{BUILDER, Made, Second, Side, Source, Statement, Unattested, attested, released};
-    use crate::release::compare::compare;
-    use crate::release::sums::{Digest, Entry, Sums};
+    use super::{
+        BUILDER, Environment, Made, Side, Source, Statement, Unattested, attests, released,
+    };
+    use crate::sums::{Digest, Entry, Sums};
 
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
     const A: &str = "1111111111111111111111111111111111111111111111111111111111111111";
@@ -663,18 +721,14 @@ mod tests {
             host: host.to_owned(),
             invocation: "build".to_owned(),
             times: (
-                Second::containing(Timestamp::UNIX_EPOCH),
-                Second::containing(Timestamp::from_second(86_399).expect("a second")),
+                Timestamp::UNIX_EPOCH,
+                Timestamp::from_second(86_399).expect("a second"),
             ),
         }
     }
 
     fn listed() -> Vec<u8> {
         format!("{A}  {}\n", entries()[0].name).into_bytes()
-    }
-
-    fn agreed() -> crate::release::compare::Agreed {
-        compare(&listed(), &listed()).expect("agreed")
     }
 
     fn sums() -> Sums {
@@ -684,6 +738,20 @@ mod tests {
     /// What a builder chose, of `statement`, to change.
     fn internal(statement: &mut Statement) -> &mut super::Internal {
         &mut statement.predicate.build_definition.internal_parameters
+    }
+
+    #[test]
+    fn the_surroundings_are_named_by_their_words_and_no_others() {
+        // Partition: each of the two words read and written back, and a
+        // word of neither refused naming the two.
+        for environment in [Environment::Reference, Environment::Changed] {
+            assert_eq!(environment.word().parse(), Ok(environment));
+        }
+        assert_eq!(Environment::Changed.word(), "changed");
+        assert_eq!(
+            atomos_error::said(&"other".parse::<Environment>().expect_err("refused")),
+            "unknown environment: other (expected reference or changed)"
+        );
     }
 
     #[test]
@@ -762,6 +830,51 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-218. Technique: partition -- an artefact's name:
+    /// each name the laid-out release or the answer holds beside the
+    /// artefacts (the list, CHECKS.txt, a signature, a statement, the
+    /// commit, a refusal), and names beside them that are none. Oracle:
+    /// docs/releases.md, "What a release holds".
+    #[test]
+    fn an_artefact_named_as_a_file_beside_the_artefacts_is_refused() {
+        let named = |name: &str| {
+            let listed = vec![Entry {
+                name: name.to_owned(),
+                digest: Digest::of_text(A).expect("a digest"),
+            }];
+            let sums = Sums::read(format!("{A}  {name}\n").as_bytes()).expect("a list");
+            released(sums, Statement::of(&made("atomos-build4"), &listed), COMMIT)
+        };
+        for name in [
+            "SHA256SUMS",
+            "CHECKS.txt",
+            "SHA256SUMS.sig",
+            "CHECKS.txt.sig",
+            "atomos.deb.sig",
+            "provenance.json",
+            "provenance.atomos-build4.json",
+            "commit",
+            "refused",
+        ] {
+            assert_eq!(
+                named(name).map(|_| ()),
+                Err(Unattested::Reserved {
+                    side: Side::Release,
+                    name: name.to_owned()
+                }),
+                "{name}"
+            );
+        }
+        for name in [
+            "atomos_0.1.0~nightly.20261222-1_amd64.deb",
+            "SHA256SUMS.txt",
+            "provenance.json.gz",
+            "signatures",
+        ] {
+            assert!(named(name).is_ok(), "{name}");
+        }
+    }
+
     #[test]
     fn a_release_build_that_is_not_the_tested_package_of_the_commit_is_refused() {
         // Partition of what the one build's statement must say, one broken
@@ -817,26 +930,10 @@ mod tests {
     }
 
     #[test]
-    fn two_builds_of_the_commit_attest_the_list_both_wrote_wherever_they_ran() {
-        // Equivalence classes of two builds compared: a package and a
-        // rebuild on two machines, and a rebuild on the release's own
-        // machine -- the test of repeatability that stays (D-20261224-0010)
-        // -- in either order.
-        let tested = Statement::of(&made("atomos-build4"), &entries());
-        let rebuilt = Statement::of(&made("router"), &entries());
-        let mut here = Statement::of(&made("router"), &entries());
-        here.predicate.run_details.builder.id = format!("{BUILDER}atomos-build4");
-        for (first, second) in [(&tested, &rebuilt), (&rebuilt, &tested), (&tested, &here)] {
-            assert_eq!(attested(first, second, COMMIT, &agreed()), Ok(()));
-        }
-    }
-
-    #[test]
     fn a_builder_s_host_and_the_version_are_names_or_the_statement_is_refused() {
         // Partition: what CHECKS.txt and a published file's name take from
         // a statement is a host's name and a version as files are named.
-        let first = Statement::of(&made("atomos-build4"), &entries());
-        let check = |second: &Statement| attested(&first, second, COMMIT, &agreed());
+        let check = |second: &Statement| attests(Side::Second, second, COMMIT, &entries());
         for host in ["Router", "router/x", "", "a b"] {
             let mut other = Statement::of(&made("router"), &entries());
             other.predicate.run_details.builder.id = format!("{BUILDER}{host}");
@@ -863,8 +960,7 @@ mod tests {
     fn what_a_statement_must_say_is_refused_each_where_it_does_not() {
         // Partition of the checks of a statement, one broken at a time.
         let good = || Statement::of(&made("router"), &entries());
-        let first = Statement::of(&made("atomos-build4"), &entries());
-        let check = |second: &Statement| attested(&first, second, COMMIT, &agreed());
+        let check = |second: &Statement| attests(Side::Second, second, COMMIT, &entries());
 
         let mut kind = good();
         kind.predicate_type = "https://slsa.dev/provenance/v0.2".to_owned();
@@ -910,30 +1006,8 @@ mod tests {
         lock.predicate.build_definition.resolved_dependencies.pop();
         assert_eq!(check(&lock), Err(Unattested::Lock { side: Side::Second }));
 
-        let mut version = good();
-        version
-            .predicate
-            .build_definition
-            .external_parameters
-            .version = "0.1.0-nightly.20261223".to_owned();
         assert_eq!(
-            check(&version),
-            Err(Unattested::Inputs {
-                what: "the version"
-            })
-        );
-        let mut locked = good();
-        locked.predicate.build_definition.resolved_dependencies[1]
-            .digest
-            .sha256 = Some(A.to_owned());
-        assert_eq!(
-            check(&locked),
-            Err(Unattested::Inputs {
-                what: "the lock list"
-            })
-        );
-        assert_eq!(
-            attested(&kind, &first, COMMIT, &agreed()),
+            attests(Side::First, &kind, COMMIT, &entries()),
             Err(Unattested::Form { side: Side::First })
         );
         assert_eq!(
