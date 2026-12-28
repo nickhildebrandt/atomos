@@ -36,24 +36,35 @@
 //!   machine ([`crate::session::Record::in_front`]) -- polkit's
 //!   `allow_active`, without the remote session polkit lets pass where it
 //!   has a seat.
+//! - [`Rule::ActiveLocalUser`] judges the user the kernel named: whether
+//!   any session of theirs is in front of the machine, as
+//!   [`Rule::ActiveLocalSession`] judges a session -- their text console's
+//!   as well as their desktop's --, and nothing of its process: for a
+//!   service to which who sits at the machine matters, and not the session
+//!   the caller's process is placed in -- the sound server, granted
+//!   realtime while its person sits at a text console with the desktop
+//!   behind it (decision 0253, as the coordinator ruled on 2026-12-28).
 //!
 //! **The order.** The rules are ordered by what they admit: the list
 //! `[a, b]` admits what `a` admits and what `b` admits. A rule appended to
 //! a list takes no admission away, nor changes the verdict of a caller an
 //! earlier rule admits; [`Rule::AnyUser`] admits every caller every other
 //! rule admits; [`Role::Member`] admits every process [`Role::Leader`]
-//! does, of the same kind. That holds over every machine whose files read;
-//! a file that does not read refuses, whatever a later rule would say (it
-//! fails closed). A rule put before the others takes no admission away
-//! either, but for a process that ended since it connected: a rule that
-//! reads the process refuses one that cannot be read, where a rule of the
-//! user alone after it would have admitted the connection.
+//! does, of the same kind; [`Rule::ActiveLocalUser`] every caller
+//! [`Rule::ActiveLocalSession`] admits. That holds over every machine
+//! whose files read; a file that does not read refuses, whatever a later
+//! rule would say (it fails closed). A rule put before the others takes
+//! no admission away either, but for a process that ended since it
+//! connected: a rule that reads the process refuses one that cannot be
+//! read, where a rule of the user alone after it would have admitted the
+//! connection.
 //!
 //! **The work a caller costs.** A caller whose person sits in front of no
 //! seat costs [`Rule::ActiveLocalSession`] a handful of files -- the
 //! person's sessions' scopes and logind's records of them --, however many
 //! groups the person makes in their own manager; the person in front, at
-//! most [`MOST_GROUPS`] groups of their slice.
+//! most [`MOST_GROUPS`] groups of their slice. [`Rule::ActiveLocalUser`]
+//! costs the handful alone, in front or not.
 //!
 //! **polkit, one kind still to come.** polkit's authorisation of an action
 //! is polkitd's, over the system bus, with its agent's prompt (decision
@@ -144,6 +155,7 @@ pub(crate) fn judge(
                 in_session_unit(uid, number(&mut pid, &mut process)?, roots, unit)?
             }
             Rule::ActiveLocalSession => in_front(uid, number(&mut pid, &mut process)?, roots)?,
+            Rule::ActiveLocalUser => Answer::by(fronted(uid, roots)?, || unfronted(uid)),
         };
         match answer {
             Answer::Admitted => return Ok((index, pid)),
@@ -215,9 +227,7 @@ fn in_session(
 /// ([`Record::in_front`]).
 fn in_front(uid: u32, pid: u32, roots: &Roots) -> Result<Answer, Refusal> {
     if !fronted(uid, roots)? {
-        return Ok(Answer::Not(format!(
-            "no session of user {uid}'s is in front of a seat"
-        )));
+        return Ok(Answer::Not(unfronted(uid)));
     }
     let Some(id) = session_of(uid, pid, roots)? else {
         return Ok(Answer::Not("in no session polkitd places it in".to_owned()));
@@ -230,6 +240,11 @@ fn in_front(uid: u32, pid: u32, roots: &Roots) -> Result<Answer, Refusal> {
             None => Answer::Not(format!("its session {id} is no session of user {uid}'s")),
         },
     )
+}
+
+/// Why user `uid` is not in front of the machine.
+fn unfronted(uid: u32) -> String {
+    format!("no session of user {uid}'s is in front of a seat")
 }
 
 /// Why `record`'s session is not in front of the machine: its state, its
@@ -484,6 +499,12 @@ mod tests {
         service: "atomos-desktop",
     };
 
+    /// The text console's, as `login(1)` opens them.
+    const CONSOLE: SessionKind<'static> = SessionKind {
+        class: "user",
+        service: "login",
+    };
+
     /// The greeter's.
     const GREETER: SessionKind<'static> = SessionKind {
         class: "greeter",
@@ -702,6 +723,119 @@ mod tests {
         assert_eq!(
             verdict(PERSON, &roots, &[Rule::ActiveLocalSession]).ok(),
             Some(0)
+        );
+    }
+
+    /// Verifies: REQ-PERM-168, REQ-PERM-169. Technique: decision-table. Oracle: specification.
+    ///
+    /// The user of an active local session is admitted whatever their
+    /// process -- here an app of their manager, placed in their display
+    /// session, which is behind -- while a session of theirs, whichever, is
+    /// in front of a seat: their text console's. Their console from afar,
+    /// on a seat but opened from afar, or behind, another person's session
+    /// in front, and nobody in front refuse (decision 0253, as the
+    /// coordinator ruled on 2026-12-28). Over each case
+    /// [`Rule::ActiveLocalSession`] refuses the same process, placed in the
+    /// desktop behind: the two kinds differ exactly there.
+    #[test]
+    fn the_user_of_an_active_local_session_is_admitted_whatever_their_process() {
+        let at = tempfile::tempdir().expect("a directory");
+        let console = Session {
+            kind: CONSOLE,
+            leader: 8,
+            ..IN_FRONT
+        };
+        let cases: [(Option<Session>, Option<Session>, bool); 6] = [
+            // Their text console in front, the desktop behind.
+            (Some(console.clone()), None, true),
+            // Their login over SSH.
+            (
+                Some(Session {
+                    seat: false,
+                    remote: true,
+                    ..console.clone()
+                }),
+                None,
+                false,
+            ),
+            // On a seat, and opened from afar.
+            (
+                Some(Session {
+                    remote: true,
+                    ..console.clone()
+                }),
+                None,
+                false,
+            ),
+            // Their console switched away from.
+            (
+                Some(Session {
+                    state: "online",
+                    ..console.clone()
+                }),
+                None,
+                false,
+            ),
+            // Another person's console in front.
+            (
+                None,
+                Some(Session {
+                    uid: 1001,
+                    ..console
+                }),
+                false,
+            ),
+            // Nobody in front.
+            (None, None, false),
+        ];
+        let behind = Session {
+            state: "online",
+            ..IN_FRONT
+        };
+        for (index, (own, other, admitted)) in cases.into_iter().enumerate() {
+            let roots = roots(&at.path().join(index.to_string()));
+            person(&roots, PERSON, "active", Some("c1"));
+            session(&roots, "c1", &behind, &[7]);
+            for (id, held) in [("c2", &own), ("c3", &other)] {
+                if let Some(held) = held {
+                    session(&roots, id, held, &[held.leader]);
+                }
+            }
+            group(&roots, &crate::group_of(PERSON, &APP), &[PID]);
+            assert_eq!(
+                verdict(PERSON, &roots, &[Rule::ActiveLocalUser]).is_ok(),
+                admitted,
+                "{own:?} {other:?}"
+            );
+            assert!(
+                verdict(PERSON, &roots, &[Rule::ActiveLocalSession]).is_err(),
+                "{own:?} {other:?}"
+            );
+        }
+        // The process is never asked: one that ended is admitted for its
+        // user, as a rule of the user alone admits it.
+        let console_in_front = roots(&at.path().join("0"));
+        let asked = std::cell::Cell::new(false);
+        let ended = || {
+            asked.set(true);
+            Err(Refusal::Gone)
+        };
+        assert!(matches!(
+            judge(PERSON, ended, &console_in_front, &[Rule::ActiveLocalUser]),
+            Ok((0, None))
+        ));
+        assert!(!asked.get());
+        assert!(!Rule::ActiveLocalUser.reads_the_process());
+        // Nobody in front: said why.
+        let nobody = roots(&at.path().join("5"));
+        assert_eq!(
+            judge(PERSON, || Ok(PID), &nobody, &[Rule::ActiveLocalUser])
+                .map_err(|refusal| said(&refusal)),
+            Err(
+                "a process of user 1000 is admitted by none of the rules: no session of user \
+                 1000's is in front of a seat"
+                    .to_owned()
+            )
         );
     }
 
@@ -1127,15 +1261,19 @@ mod tests {
             )
                 .prop_map(|(kind, role)| Rule::Session(kind, role)),
             Just(Rule::ActiveLocalSession),
+            Just(Rule::ActiveLocalUser),
         ]
     }
 
-    /// A rule `rule` admits no less than: itself, [`Rule::AnyUser`], and a
-    /// session's member for its leader -- the order the module states.
+    /// A rule `rule` admits no less than: itself, [`Rule::AnyUser`], a
+    /// session's member for its leader, and the user of an active local
+    /// session for the person in front -- the order the module states.
     fn wider(rule: Rule<'static>) -> Vec<Rule<'static>> {
         let mut wider = vec![rule, Rule::AnyUser];
-        if let Rule::Session(kind, Role::Leader) = rule {
-            wider.push(Rule::Session(kind, Role::Member));
+        match rule {
+            Rule::Session(kind, Role::Leader) => wider.push(Rule::Session(kind, Role::Member)),
+            Rule::ActiveLocalSession => wider.push(Rule::ActiveLocalUser),
+            _ => {}
         }
         wider
     }
