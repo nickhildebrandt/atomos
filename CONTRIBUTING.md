@@ -2115,8 +2115,11 @@ inherited from the workspace, each by the crate it is:
   program (§5d rule 4) -- on `atomos-etcd`, the one reader of a cluster's
   etcd, which a server of a cluster's restart into a version is admitted by
   (roadmap M5.244), on `atomos-update-interface`, the grammar its manifest
-  is written in, and on `atomos-journal`. It runs on the target,
-  as the units of the `updates` module ask it (decision 0067).
+  is written in, on `atomos-dbus`, over which the boot's check of the
+  version's own administration and update networks asks NetworkManager
+  whether each profile is loaded and what became of its device
+  (REQ-UPDATE-247, decision 0150), and on `atomos-journal`. It runs on the
+  target, as the units of the `updates` module ask it (decision 0067).
   `atomos-update-interface` depends on nothing of this project, on `hex`
   alone: a name of the project's, a version as a build writes one and a
   SHA-256 in hexadecimal, read once for the updater and `atomos-rollout`

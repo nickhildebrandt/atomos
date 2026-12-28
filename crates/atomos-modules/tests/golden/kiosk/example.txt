@@ -162,14 +162,13 @@ DevicePolicy=closed
 Description=The kiosk, showing https://intranet.example.com/lobby
 StartLimitIntervalSec=0
 BindsTo=atomos-kiosk.service
-Wants=network-online.target
-After=atomos-kiosk.service network-online.target
+After=atomos-kiosk.service
 RequiresMountsFor=/var/lib/atomos-kiosk
 
 [Service]
 Type=simple
 Slice=user-763.slice
-ExecStart=/usr/lib/chromium/chromium --kiosk --ozone-platform=wayland --no-first-run --no-default-browser-check --noerrdialogs --disable-background-networking --disable-component-update --disable-features=NetworkTimeServiceQuerying --password-store=basic https://intranet.example.com/lobby
+ExecStart=/usr/lib/chromium/chromium --kiosk --ozone-platform=wayland --no-first-run --no-default-browser-check --noerrdialogs --disable-background-networking --disable-component-update --disable-features=NetworkTimeServiceQuerying --password-store=basic --enable-auto-reload https://intranet.example.com/lobby
 Restart=always
 RestartSec=1s
 RestartSteps=4

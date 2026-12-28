@@ -11,9 +11,10 @@
 
 use std::net::IpAddr;
 
-use atomos_netlink::route::{KernelRoute, KernelRule};
-use atomos_network_plan::{BondMode, Family, MacvlanMode, Prefix};
+use atomos_netlink::route::{address_family, route_message, rule_message};
+use atomos_network_plan::{BondMode, MacvlanMode, Prefix};
 use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE};
+use netlink_packet_route::RouteNetlinkMessage;
 use netlink_packet_route::address::{
     AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage, AddressProtocol,
 };
@@ -21,23 +22,13 @@ use netlink_packet_route::link::{
     AfSpecInet, AfSpecUnspec, BondLacpRate, InetDevConf, InfoBond, InfoBridge, InfoData, InfoKind,
     InfoMacVlan, InfoVlan, LinkAttribute, LinkFlags, LinkInfo, LinkMessage, MacVlanMode, VlanFlags,
 };
-use netlink_packet_route::route::{
-    RouteAddress, RouteAttribute, RouteMessage, RouteProtocol, RouteScope, RouteType,
-};
-use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleMessage};
-use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
+use netlink_packet_route::route::RouteScope;
 
 use crate::kernel::{Action, Made, PROTOCOL};
 
 /// How often a bond checks that each of its members has a link, in
 /// milliseconds: what Q-116 settled, for every mode.
 const LINK_CHECKED_EVERY: u32 = 100;
-
-/// The table a header holds where the table is larger than a byte: the
-/// table then said by its attribute alone (`RT_TABLE_UNSPEC`).
-fn header_table(table: u32) -> u8 {
-    u8::try_from(table).unwrap_or(0)
-}
 
 /// The message and the flags of one write.
 pub(crate) fn of(action: &Action) -> (RouteNetlinkMessage, u16) {
@@ -182,14 +173,6 @@ fn macvlan_mode(mode: MacvlanMode) -> MacVlanMode {
     }
 }
 
-/// An address family's number.
-fn family(family: Family) -> AddressFamily {
-    match family {
-        Family::Ipv4 => AddressFamily::Inet,
-        Family::Ipv6 => AddressFamily::Inet6,
-    }
-}
-
 /// An address on the link of `index`, marked as atomos's: an IPv4 address
 /// with its network's broadcast address, as every other configuration of
 /// the address gives it -- but on a network of two (`/31`) or one
@@ -200,7 +183,7 @@ fn family(family: Family) -> AddressFamily {
 /// unused while the reconciler counts it held.
 fn address_message(index: u32, local: Prefix) -> AddressMessage {
     let mut message = AddressMessage::default();
-    message.header.family = family(local.family());
+    message.header.family = address_family(local.family());
     message.header.prefix_len = local.length();
     message.header.index = index;
     message
@@ -231,82 +214,13 @@ fn address_message(index: u32, local: Prefix) -> AddressMessage {
     message
 }
 
-/// An address as a route attribute holds it.
-fn route_address(address: IpAddr) -> RouteAddress {
-    match address {
-        IpAddr::V4(address) => RouteAddress::Inet(address),
-        IpAddr::V6(address) => RouteAddress::Inet6(address),
-    }
-}
-
-/// A route of its type, marked as atomos's: through its router, or on its
-/// link alone where it has none.
-fn route_message(route: &KernelRoute) -> RouteMessage {
-    let mut message = RouteMessage::default();
-    message.header.address_family = family(route.destination.family());
-    message.header.destination_prefix_length = route.destination.length();
-    message.header.table = header_table(route.table);
-    message.header.protocol = RouteProtocol::from(route.protocol);
-    message.header.scope = if route.gateway.is_some() {
-        RouteScope::Universe
-    } else {
-        RouteScope::Link
-    };
-    message.header.kind = RouteType::from(route.kind);
-    if route.destination.length() > 0 {
-        message
-            .attributes
-            .push(RouteAttribute::Destination(route_address(
-                route.destination.address(),
-            )));
-    }
-    if let Some(gateway) = route.gateway {
-        message
-            .attributes
-            .push(RouteAttribute::Gateway(route_address(gateway)));
-    }
-    if let Some(link) = route.link {
-        message.attributes.push(RouteAttribute::Oif(link));
-    }
-    message
-        .attributes
-        .push(RouteAttribute::Priority(route.metric));
-    message.attributes.push(RouteAttribute::Table(route.table));
-    message
-}
-
-/// A rule that asks a table, marked as atomos's.
-fn rule_message(rule: &KernelRule) -> RuleMessage {
-    let mut message = RuleMessage::default();
-    message.header.family = family(rule.family);
-    message.header.table = header_table(rule.table);
-    message.header.action = RuleAction::ToTable;
-    message
-        .attributes
-        .push(RuleAttribute::Priority(rule.priority));
-    message.attributes.push(RuleAttribute::Table(rule.table));
-    if let Some(mark) = rule.mark {
-        message.attributes.push(RuleAttribute::FwMark(mark));
-        message.attributes.push(RuleAttribute::FwMask(u32::MAX));
-    }
-    if let Some(length) = rule.suppress_prefix_length {
-        message
-            .attributes
-            .push(RuleAttribute::SuppressPrefixLen(u32::from(length)));
-    }
-    message
-        .attributes
-        .push(RuleAttribute::Protocol(RouteProtocol::from(rule.protocol)));
-    message
-}
-
 #[cfg(test)]
 mod tests {
     use std::iter;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     use atomos_netlink::route::{
-        KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule,
+        KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule, UNICAST,
     };
     use atomos_network_plan::{BondMode, Family, MacvlanMode, Prefix};
     use netlink_packet_core::{
@@ -322,7 +236,7 @@ mod tests {
     use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
     use super::of;
-    use crate::kernel::{Action, Made, PROTOCOL, Subject, UNICAST};
+    use crate::kernel::{Action, Made, PROTOCOL, Subject};
 
     /// `message`, which reads back from its bytes as it is: what the kernel
     /// is sent is what was built.

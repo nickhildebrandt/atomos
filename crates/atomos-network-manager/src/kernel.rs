@@ -29,10 +29,6 @@ pub const PROTOCOL: u8 = 167;
 /// The main routing table.
 pub const MAIN: u32 = 254;
 
-/// The type of a route that forwards (`RTN_UNICAST`): the one type the
-/// reconciler makes.
-pub const UNICAST: u8 = 1;
-
 /// A link the reconciler makes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Made {

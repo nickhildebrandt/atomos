@@ -16,11 +16,11 @@ mod common;
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_netlink::route::{
-    KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule, WiderRule,
+    KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule, UNICAST, WiderRule,
 };
 use atomos_network_manager::departure::Held;
 use atomos_network_manager::intended::{Facts, IntendedRoute, intended};
-use atomos_network_manager::kernel::{Action, MAIN, PROTOCOL, UNICAST};
+use atomos_network_manager::kernel::{Action, MAIN, PROTOCOL};
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::reconciler::{Conflict, Missing, Reconciler, compare};
 use atomos_network_plan::{Family, Link, LinkKind, Prefix};

@@ -272,6 +272,8 @@ fn the_browser_runs_in_a_unit_of_its_own_bound_to_the_compositor_and_started_aga
     let unit = text(&build(&kiosk(""), &Recording::default()), PROGRAM);
     for line in [
         "ExecStart=/usr/lib/chromium/chromium --kiosk --ozone-platform=wayland",
+        // Loaded again by itself as the network comes, as it waits for none.
+        " --enable-auto-reload ",
         " --disable-features=NetworkTimeServiceQuerying ",
         " https://intranet.example.com/lobby\n",
         "Description=The kiosk, showing https://intranet.example.com/lobby\n",
@@ -293,7 +295,6 @@ fn the_browser_runs_in_a_unit_of_its_own_bound_to_the_compositor_and_started_aga
         "Environment=XDG_RUNTIME_DIR=/run/atomos-kiosk\n",
         "Environment=WAYLAND_DISPLAY=wayland-0\n",
         "StateDirectory=atomos-kiosk\n",
-        "Wants=network-online.target\n",
         "RestrictNamespaces=user pid net\n",
         "SystemCallFilter=chroot\n",
     ] {

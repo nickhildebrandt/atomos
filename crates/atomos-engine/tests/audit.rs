@@ -17,6 +17,11 @@ use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
 #[path = "audit/journal.rs"]
 mod journal;
 
+/// The rule of a boot that waits for the network, its cases beside the
+/// rest.
+#[path = "audit/network.rs"]
+mod network;
+
 /// A tree with one file in it.
 fn holding(path: &str, contents: &str) -> Rootfs {
     let mut entries = std::collections::BTreeMap::new();
