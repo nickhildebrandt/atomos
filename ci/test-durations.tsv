@@ -1028,7 +1028,7 @@ crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_secs(1)	a stamp
 crates/atomos-testkit/src/qemu/tests.rs	Duration::from_micros(271_500)	a time read: the seconds a TPM's log says swtpm_setup took
 crates/atomos-testkit/src/qemu/tests.rs	Duration::from_micros(9_000)	a time read: the seconds a TPM's log says a later run of swtpm_setup took
 crates/atomos-ntp/src/source.rs	Duration::from_nanos(4_999_999_999)	a moment a nanosecond inside the five seconds a source waits for an answer, at which it takes one
-crates/atomos-lease-names/src/program/tests.rs	Duration::from_secs(90)	the least each wait the first lease's end bounds may be, the round's own time apart: the subject, computed, never waited for
+crates/atomos-lease-names/src/program/tests.rs	Duration::from_secs(100)	the time to the first lease's end, set a hundred seconds after the test's start, which bounds each wait the program is given: the subject, computed, never waited for
 crates/atomos-lease-names/src/program/tests.rs	Duration::from_secs(90)	the least each wait the first lease's end bounds may be, the round's own time apart: the subject, computed, never waited for
 crates/atomos-manual-build/src/rust.rs	Duration::from_hours(499_440)	a moment, 2026-12-23T00:00:00Z, after the Rust project signed the manifest of 1.100.1 the test verifies
 crates/atomos-monotonic/src/lib.rs	Duration::from_millis(5)	a pause handed to the machine's own clock, and the claim: the clock moves by at least it
