@@ -9600,9 +9600,10 @@ as authors, a checkable format is the only way to keep the history legible.
   conflict's hunks, and refuse a path whose two sides are not both there;
   and after every pick, whether Git stopped or not, `cargo xtask fold
   check` holds the stack: no line the block deleted kept, no line both
-  added standing twice, the rules, both locks current, the whole
-  workspace compiled. The same merges are **Git's own merge drivers**
-  (decision 0252, amended 2026-12-28): `.gitattributes` is the one table
+  added standing twice, no translation either side held lost (roadmap
+  M3.342), the rules, both locks current, the whole workspace compiled.
+  The same merges are **Git's own merge drivers** (decision 0252,
+  amended 2026-12-28): `.gitattributes` is the one table
   of how each shared file is merged -- `merge=atomos-rows`,
   `atomos-numbers`, `atomos-locks` or `atomos-derived` -- and Git runs
   `cargo xtask fold <kind> --driver` at every merge, cherry-pick and
@@ -9615,9 +9616,12 @@ as authors, a checkable format is the only way to keep the history legible.
   text in conflict without markers; `fold check` finds a row of the
   block's that a `git add` of it lost. A file `ci/generated.tsv` marks
   `derived:` is kept as ours at a merge, and **a fold runs `cargo xtask
-  derive` as its last step**; the landing queue will run it on each
-  candidate (01-landqueue, roadmap M0.538, not built yet). Until then
-  every tier fails a derived file that is not as derived.
+  derive` as its last step**, after `cargo xtask fold check --base <the
+  commit it was folded onto> <its top>` has held every translation the
+  base holds kept before any generated file is made anew; the landing
+  queue will run it on each candidate (01-landqueue, roadmap M0.538, not
+  built yet). Until then every tier fails a derived file that is not as
+  derived.
   **No commit holds a conflict's marker** (C-COMMIT-1): a line that
   begins `<<<<<<<`, `|||||||` or `>>>>>>>`, or the old row merge's
   `<<<CONFLICT`, is a conflict nobody resolved.
@@ -9783,6 +9787,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask fold rows\|locks\|numbers\|derived <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds, as `.gitattributes` names its merge (§9, decision 0252); with `--driver %O %A %B %P`, the same merge as Git's merge driver runs it |
 | `cargo xtask derive [--check]` | every file `ci/generated.tsv` marks `derived:` written again from the tree, where a tree is put together (§9) |
 | `cargo xtask fold check --onto <stack> <commit>` | the index after a block's commit was picked onto the stack, checked (§9) |
+| `cargo xtask fold check --base <base> <pin>` | every translation `<base>` holds kept at `<pin>`, where the pin's template holds its message: a fold's last step before a train's generated files are made anew (§9, roadmap M3.342) |
 | `cargo xtask bless [--ignored] <package> <test> [<filter>...]` | a test's golden files written again -- `--ignored`, an oracle's -- and every file it wrote listed with its object; `bless --verify <list>` holds them where they arrived |
 
 `ci/run-all.sh` is a shim that hands its arguments to `cargo xtask ci`
