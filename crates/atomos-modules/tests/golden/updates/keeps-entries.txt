@@ -827,6 +827,7 @@ After=tpm2.target dev-tpmrm0.device
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/bin/sh -c "mkdir -p /run/atomos-brake; { echo \"$$ATOMOS_BOOT\"; tpm2_readclock 2>/dev/null; } > /run/atomos-brake/sensed.new; mv -f /run/atomos-brake/sensed.new /run/atomos-brake/sensed; exit 0"
@@ -887,6 +888,7 @@ After=atomos-update-brake-clock.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-update brake keep 90 unsettable
@@ -959,6 +961,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -1030,6 +1033,7 @@ Description=Read this machine's minimum version from its TPM
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -1100,6 +1104,7 @@ After=atomos-update-floor.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-update hardware
@@ -1175,6 +1180,7 @@ After=boot-complete.target systemd-bless-boot.service atomos-update-floor.servic
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -1262,6 +1268,7 @@ After=boot-complete.target systemd-bless-boot.service atomos-update-floor.servic
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -1333,6 +1340,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -1401,6 +1409,7 @@ ConditionDirectoryNotEmpty=/run/atomos-update-restart
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 Restart=no
@@ -1472,6 +1481,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=simple
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -1549,6 +1559,7 @@ After=atomos-update-floor.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal

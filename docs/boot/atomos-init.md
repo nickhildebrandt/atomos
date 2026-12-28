@@ -73,7 +73,9 @@ finds this, and runs it. What it does is short and in one order:
    `/etc/hostid`, of the machine ID, before any pool is imported
    ([below](#the-machines-host-id)); where the image carries the text of
    the slices' memory, the base's floor and the workload's bounds of
-   memory and of tasks, of `MemTotal`, laid over `base.slice` and
+   memory and of tasks, of `MemTotal` and of what the image says the
+   machine holds of its own (`/usr/lib/atomos/layers/own-memory`), laid
+   over `base.slice` and
    `workload.slice` under `/run/systemd/system` for this boot and said once
    in the journal ([layers](../modules/layers.md)); and
    its ESP mounted at
