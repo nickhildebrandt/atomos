@@ -807,6 +807,8 @@ tools (`ci/dependencies.tsv`). Cargo's configuration keeps its strict line
 reader in `atomos-cargo`, and that is the way decided, not a step (the
 coordinator, 2026-12-28): the image programs' build reads it, a shipped
 program links no reading of TOML, and the line reader refuses every line it
-does not read, so nothing it passes over is read as absent. The closure
-rule holds both sides: no program a release ships reaches `toml`, and the
-driver links what this decision's table names.
+does not read, so nothing it passes over is read as absent. The `deps`
+stage's rule C-CRATES-4 holds it: no program a release ships reaches
+`atomos-epoch`, `atomos-cargo-workspace` or `toml`, through whatever crate
+between, where `ci/legacy.sh`'s `check_epoch_unshipped` held the first
+alone.
