@@ -44,7 +44,7 @@
 //! secure-boot on
 //! flaws known spec_store_bypass:Vulnerable
 //! disk vda 21474836480 vd-serial-1 virtual host host host host host controller=0000:00:05.0
-//! disk nvme0n1 256060514304 S6EUNX0R123456 nvme 512/512 write-back not-reported not-reported no-raid namespace=1 controller=0000:00:04.0 port=pci-0000:00:04.0-nvme-1 model=Samsung\x20SSD\x20980\x20PRO\x20256GB
+//! disk nvme0n1 256060514304 S6EUNX0R123456 nvme 512/512 write-back not-reported:the\x20disk\x20declares\x20no\x20zones\x2c\x20and\x20its\x20model\x20is\x20on\x20no\x20maker's\x20list not-reported:only\x20ATA's\x20IDENTIFY\x20says\x20it\x2c\x20and\x20the\x20disk\x20is\x20no\x20ATA\x20disk no-raid namespace=1 controller=0000:00:04.0 port=pci-0000:00:04.0-nvme-1 model=Samsung\x20SSD\x20980\x20PRO\x20256GB
 //! port enp0s2
 //! ```
 //!
@@ -459,7 +459,7 @@ impl Inventory {
 
 /// A reading that is not known, as a record writes it: its state's word,
 /// and where it has one, a colon and its reason as a [`field`].
-fn state<T>(reading: &Reading<T>) -> String {
+pub(crate) fn state<T>(reading: &Reading<T>) -> String {
     match reading {
         Reading::NotReported(why) | Reading::Unread(why) => {
             format!("{}:{}", reading.word(), field(why))
@@ -514,9 +514,17 @@ fn field(text: &str) -> String {
 
 /// The text a field as [`field`] writes it stands for; none where it is no
 /// field written that one way, or stands for no UTF-8.
-fn unfielded(written: &str) -> Option<String> {
+pub(crate) fn unfielded(written: &str) -> Option<String> {
     let text = String::from_utf8(unescaped(written)).ok()?;
     (named(written) && field(&text) == written).then_some(text)
+}
+
+/// The reason `why` as a record carries it: whole where its [`field`] fits
+/// in [`LONGEST_NAME`], else cut at the last character that does -- so
+/// that a reading holds the reason its record reads back, and a reader
+/// says each reason in this form.
+pub(crate) fn recordable(why: &str) -> Box<str> {
+    unfielded(&field(why)).unwrap_or_default().into_boxed_str()
 }
 
 /// Why a recorded inventory does not read.
@@ -1359,8 +1367,10 @@ pub(crate) mod tests {
              x86-64-v3,aes,virtualisation,iommu,tpm-2.0,uefi,secure-boot\n\
              capabilities-not-known none\nsecure-boot on\nflaws \
              not-reported:the\\x20kernel\\x20lists\\x20no\\x20flaws\\x20of\\x20the\\x20processor\\x20(it\\x20lists\\x20them\\x20on\\x20x86\\x20since\\x204.15)\n\
-             disk nvme0n1 256060514304 [nvme0n1] nvme 512/512 write-back not-reported \
-             not-reported no-raid controller=0000:00:04.0\n\
+             disk nvme0n1 256060514304 [nvme0n1] nvme 512/512 write-back \
+             not-reported:the\\x20disk\\x20declares\\x20no\\x20zones\\x2c\\x20and\\x20its\\x20model\\x20is\\x20on\\x20no\\x20maker's\\x20list \
+             not-reported:only\\x20ATA's\\x20IDENTIFY\\x20says\\x20it\\x2c\\x20and\\x20the\\x20disk\\x20is\\x20no\\x20ATA\\x20disk \
+             no-raid controller=0000:00:04.0\n\
              disk vda 21474836480 vd-serial-1 virtual host host host host host \
              controller=0000:00:05.0\n\
              disk vdb 42949672960 [vdb] virtual host host host host host \
@@ -1553,7 +1563,7 @@ pub(crate) mod tests {
     /// A record every line of which is in its one way.
     const GOOD: &str = "memory 1\ncores 1\ncapabilities aes\ncapabilities-not-known none\n\
                         secure-boot absent\nflaws known\n\
-                        disk sda 2 sda hdd 512/512 write-back not-reported not-reported no-raid\n\
+                        disk sda 2 sda hdd 512/512 write-back not-reported:none not-reported:none no-raid\n\
                         port eno1\n";
 
     /// The line the record `text` is refused at.
@@ -1567,7 +1577,8 @@ pub(crate) mod tests {
     #[test]
     fn a_record_out_of_its_one_way_is_refused_at_its_line() {
         let good = GOOD;
-        let disk = "disk sda 2 sda hdd 512/512 write-back not-reported not-reported no-raid";
+        let disk =
+            "disk sda 2 sda hdd 512/512 write-back not-reported:none not-reported:none no-raid";
         assert!(super::read(good).is_ok());
         assert_eq!(refused(""), 1);
         assert_eq!(refused("memory 01\n"), 1);

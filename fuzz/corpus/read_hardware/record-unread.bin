@@ -4,5 +4,5 @@ capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 capabilities-not-known iommu:host
 secure-boot on
 flaws known spec_store_bypass:Vulnerable,tsa:Vulnerable\x3a\x20Clear\x20CPU\x20buffers\x20attempted\x2c\x20no\x20microcode
-disk sda 4000787030016 WD-WX12345 unread 512/4096 unread not-reported unread raid-mode controller=0000:00:17.0 port=pci-0000:00:17.0-ata-1.0 model=WDC\x20WD40EFAX-68J
+disk sda 4000787030016 WD-WX12345 error:/sys/block/sda/queue/rotational\x20says\x20what\x20no\x20kernel\x20of\x206.12\x20or\x207.3\x20writes\x20there 512/4096 error:/sys/block/sda/queue/write_cache\x20cannot\x20be\x20read\x3a\x20Permission\x20denied\x20(os\x20error\x2013) not-reported:the\x20disk\x20declares\x20no\x20zones\x2c\x20and\x20its\x20model\x20is\x20on\x20no\x20maker's\x20list error:/sys/devices/pci0000\x3a00/0000\x3a00\x3a17.0/ata1/link1/dev1.0/ata_device/dev1.0/id\x20cannot\x20be\x20read\x3a\x20Input/output\x20error\x20(os\x20error\x205) raid-mode controller=0000:00:17.0 port=pci-0000:00:17.0-ata-1.0 model=WDC\x20WD40EFAX-68J
 port enp0s2
