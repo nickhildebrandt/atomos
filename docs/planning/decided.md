@@ -877,7 +877,8 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   image built without them is unsigned and warns loudly at every build.
   **Superseded 2026-12-13** (Q-405): every project has its keys, and no
   build is unsigned. **Built 2026-12-13** (roadmap M20.5): `atomos init`
-  makes the machine's db key and certificate, RSA-2048 (Q-202), and a build
+  makes the machine's db key and certificate, RSA-2048 (Q-202) -- the
+  project's since M8.52, one for all its machines -- and a build
   without them is refused. **And the PCR policy key** (2026-12-13, decision
   0065): `atomos init` makes the first machine's `pcr-policy.key`; a build
   never makes one unasked, and refuses a machine without one -- another

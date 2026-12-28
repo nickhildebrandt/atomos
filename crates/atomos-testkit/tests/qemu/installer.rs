@@ -122,7 +122,7 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
             .into_bytes(),
         ));
     }
-    with_finished_builds(&mut fs, builds, &["laptop", "desk"]);
+    with_finished_builds(&mut fs, builds);
     // Measured in a measured run: the guest runs `atomos`.
     let line = measured_script(
         parts,
@@ -492,7 +492,7 @@ $B poweroff -f
 /// the guest's `fs`: the project under `/project`, the build under
 /// `/build`.
 fn with_the_finished_build(parts: &Parts, fs: &mut Initramfs) {
-    with_finished_builds(fs, a_finished_build(parts), &["laptop"]);
+    with_finished_builds(fs, a_finished_build(parts));
 }
 
 /// The UKI of the guest that installs beside another system: its script,

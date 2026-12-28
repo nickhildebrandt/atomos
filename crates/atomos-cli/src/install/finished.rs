@@ -46,9 +46,8 @@ pub(super) fn not_built_by_root(given: Option<&Path>, root: bool) -> Result<(), 
     Ok(())
 }
 
-/// The finished build at `uki` held to its record and, where the keys of
-/// `place` -- or `keys` -- hold the db certificate, to it: the UKI to
-/// install from.
+/// The finished build at `uki` held to its record and, where the project
+/// of `place` holds its db certificate, to it: the UKI to install from.
 ///
 /// # Errors
 ///
@@ -56,19 +55,19 @@ pub(super) fn not_built_by_root(given: Option<&Path>, root: bool) -> Result<(), 
 pub(crate) fn verified(
     place: &reading::Place,
     uki: &Path,
-    keys: Option<&PathBuf>,
     output: &Output,
 ) -> Result<PathBuf, Error> {
-    Build::of(place, uki, keys, output).map(|_| uki.to_path_buf())
+    Build::of(place, uki, output).map(|_| uki.to_path_buf())
 }
 
-/// Where the project's db certificate is: in `keys`, or in the keys of
-/// `place` where none are named -- what a build signs the UKI and the boot
-/// loader with the key of, and what firmware under Secure Boot must hold.
-pub(crate) fn db_certificate(place: &reading::Place, keys: Option<&PathBuf>) -> PathBuf {
-    keys.cloned()
-        .unwrap_or_else(|| place.keys())
-        .join("secure-boot-db.crt")
+/// Where the project's db certificate is: in the project's keys directory
+/// of `place`, above its machines' own, its one place (Q-405) -- what a
+/// build signs the UKI and the boot loader with the key of, and what
+/// firmware under Secure Boot must hold.
+pub(crate) fn db_certificate(place: &reading::Place) -> PathBuf {
+    place
+        .shared_keys()
+        .join(crate::material::SECURE_BOOT_CERTIFICATE)
 }
 
 /// A finished build held to its record and the db certificate, every file
@@ -87,26 +86,18 @@ pub(crate) struct Build {
     pub(crate) image: Held,
     /// Its verity partition, opened.
     pub(crate) verity: Held,
-    /// The db certificate the UKI and the boot loader were held to, as it
-    /// was read: none where there is none.
-    pub(crate) certificate: Option<Vec<u8>>,
 }
 
 impl Build {
     /// The finished build at `uki` -- of the machine at `place`, its db
-    /// certificate in `keys` or its own -- opened and held to its record
-    /// and the certificate.
+    /// certificate its project's -- opened and held to its record and the
+    /// certificate.
     ///
     /// # Errors
     ///
     /// No record beside it, one of another machine, a file it does not name
     /// by that SHA-256, or a UKI the db key did not sign.
-    pub(crate) fn of(
-        place: &reading::Place,
-        uki: &Path,
-        keys: Option<&PathBuf>,
-        output: &Output,
-    ) -> Result<Self, Error> {
+    pub(crate) fn of(place: &reading::Place, uki: &Path, output: &Output) -> Result<Self, Error> {
         let machine = match place {
             reading::Place::Machine { name, .. } => name.clone(),
             reading::Place::File(file) => file
@@ -122,7 +113,7 @@ impl Build {
                 uki.display()
             )
         })?;
-        let certificate = db_certificate(place, keys);
+        let certificate = db_certificate(place);
         let route = output.route(format!("Verify the build at {}", uki.display()));
         let held = route.add(format!("Hold it to {}", record_at.display()));
         let signed = route.add(format!("Hold its UKI to {}", certificate.display()));
@@ -136,7 +127,6 @@ impl Build {
             record,
             image,
             verity,
-            certificate: signed.certificate,
         })
     }
 }
@@ -200,17 +190,14 @@ struct Signed {
     uki: Vec<u8>,
     /// The boot loader.
     loader: Vec<u8>,
-    /// The certificate, as it was read: none where there is none.
-    certificate: Option<Vec<u8>>,
 }
 
 /// The UKI `file` is and the boot loader `loader`, which the firmware
 /// starts, read through what was opened -- each held again to what the
 /// record names as it is read -- and each held to the key of the db
-/// certificate at
-/// `certificate`, where there is one; said where there is none, and not
-/// checked. What is answered is what was held: the two read once, and the
-/// certificate as it was read.
+/// certificate at `certificate`, where there is one; said where there is
+/// none, and not checked. What is answered is what was held: the two, read
+/// once.
 fn signed_by(
     (file, loader): (&Held, &Held),
     certificate: &Path,
@@ -220,13 +207,14 @@ fn signed_by(
     let Ok(text) = std::fs::read_to_string(certificate) else {
         output.note(&format!(
             "{} is not there: the signatures of the UKI and the boot loader are not checked -- \
-             name the project's keys with --keys, where the build signed them",
+             a project's db certificate is in its keys directory, where `atomos init` or \
+             `atomos key create secure-boot-db` made it; name the project that built the \
+             machine to have them checked",
             certificate.display()
         ));
         return Ok(Signed {
             uki,
             loader: loader_bytes,
-            certificate: None,
         });
     };
     let vouching = atomos_image::signed_data::Vouching::read_pem(&text)
@@ -243,7 +231,6 @@ fn signed_by(
     Ok(Signed {
         uki,
         loader: loader_bytes,
-        certificate: Some(text.into_bytes()),
     })
 }
 
@@ -272,7 +259,8 @@ pub(crate) mod tests {
         not_built_by_root(None, false).expect("a user, who may build");
     }
 
-    /// The machine `laptop` of a project in `at`, its keys under `keys/`.
+    /// The machine `laptop` of a project in `at`, the project's keys in
+    /// `atomos.project.keys/`.
     pub(crate) fn laptop(at: &Path) -> reading::Place {
         std::fs::write(
             at.join("atomos.project.yaml"),
@@ -376,7 +364,6 @@ pub(crate) mod tests {
         .expect("no certificate to hold it to");
         assert_eq!(signed.uki, uki);
         assert_eq!(signed.loader, b"MZ, systemd-boot");
-        assert_eq!(signed.certificate, None);
         // What was opened written to after it was held: refused.
         let held = atomos_installer::held::Held::opened(&file).expect("opened");
         std::fs::write(&file, b"MZ, changed here").expect("written over");
@@ -403,7 +390,7 @@ pub(crate) mod tests {
         std::fs::write(&uki, b"MZ, another UKI").expect("written over");
         let said = format!(
             "{:#}",
-            verified(&laptop(at), &uki, None, &Output::new(false)).expect_err("another")
+            verified(&laptop(at), &uki, &Output::new(false)).expect_err("another")
         );
         assert!(said.contains("laptop.efi is not the file"), "{said}");
     }
@@ -445,21 +432,23 @@ pub(crate) mod tests {
         let at = directory.path();
         let place = laptop(at);
         let output = Output::new(false);
-        let keys = at.join("keys");
+        // The project's keys, above the machine's own: the db
+        // certificate's one place (Q-405).
+        let keys = at.join("atomos.project.keys");
+        assert_eq!(
+            super::db_certificate(&place),
+            keys.join("secure-boot-db.crt")
+        );
         std::fs::create_dir_all(&keys).expect("made");
         // Without a db certificate: held to its record, and its signature
         // said not to be checked.
         let uki = a_laptop_build(at, "laptop", &an_image());
-        assert_eq!(
-            verified(&place, &uki, Some(&keys), &output).expect("as recorded"),
-            uki
-        );
-        // The project's own keys, where none are named: no certificate there.
-        verified(&place, &uki, None, &output).expect("the project's keys");
-        // A machine named by its file alone.
+        assert_eq!(verified(&place, &uki, &output).expect("as recorded"), uki);
+        // A machine named by its file alone: its keys beside it, which hold
+        // none.
         let file = reading::Place::File(at.join("laptop.yaml"));
-        verified(&file, &uki, Some(&keys), &output).expect("a machine of its own");
-        // Signed by the db key, and believed.
+        verified(&file, &uki, &output).expect("a machine of its own");
+        // Signed by the project's db key, and believed.
         a_db_key(&keys);
         let db = atomos_engine::secure_boot::Signer::new(
             &std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("the key"),
@@ -468,13 +457,8 @@ pub(crate) mod tests {
         .expect("a signer");
         let signed = db.sign(an_image()).expect("signed");
         a_laptop_build(at, "laptop", &signed);
-        verified(&place, &uki, Some(&keys), &output).expect("signed by the db key");
-        let refused = |why: &str| {
-            format!(
-                "{:#}",
-                verified(&place, &uki, Some(&keys), &output).expect_err(why)
-            )
-        };
+        verified(&place, &uki, &output).expect("signed by the db key");
+        let refused = |why: &str| format!("{:#}", verified(&place, &uki, &output).expect_err(why));
         // Unsigned, with the db certificate there.
         a_laptop_build(at, "laptop", &an_image());
         let unsigned = refused("unsigned");

@@ -1804,7 +1804,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
 #[test]
 fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // Q-137 end to end: the build signs the UKI with the db key it finds
-    // beside the configuration's other keys -- here one of the test's own --
+    // in its project's keys -- here one of the test's own --
     // and firmware that enforces Secure Boot, its variables enrolling the
     // key's certificate (M0.47), starts it. The same UKI with one byte of its
     // initramfs changed is refused before a byte of it runs. The system in

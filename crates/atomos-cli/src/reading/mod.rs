@@ -172,8 +172,10 @@ impl Place {
     }
 
     /// Where what is the whole instance's rather than one machine's is kept
-    /// -- the internal CA's root, which every machine's devices trust: beside
-    /// the configuration, or beside the project, above its machines' own.
+    /// -- the internal CA's root, which every machine's devices trust, and the
+    /// project's one Secure Boot db key and certificate, which every machine
+    /// is signed with (D-20261213-0062): beside the configuration, or beside
+    /// the project, above its machines' own.
     pub(crate) fn shared_keys(&self) -> PathBuf {
         match self {
             Self::File(file) => crate::material::beside(file),

@@ -966,7 +966,7 @@ fn filesystem(config: &Config) -> Option<Decision> {
         about: "filesystem",
         decided: "ZFS, OpenZFS built for this image's kernel".to_owned(),
         because: "a pool is ZFS (decision 0054): the build compiles the OpenZFS release this \
-                  atomos pins, once per kernel, and signs its module with the machine's Secure \
+                  atomos pins, once per kernel, and signs its module with the project's Secure \
                   Boot db key"
             .to_owned(),
     })

@@ -482,13 +482,16 @@ impl Publishing {
     }
 
     /// [`Publishing::of_keyed`], `atomos publish` asked `asked` beside: what
-    /// it says written beside the keys.
+    /// it says written beside the keys. The db certificate a version is
+    /// held to is the project's, in its keys: the one in `keys`, the test's
+    /// own, laid there.
     fn of_keys_asking(
         (machine, keys): (&Path, &Path),
         image: &Path,
         (port, asked): (u16, &[&str]),
     ) -> Self {
         use std::io::Write as _;
+        super::building::the_project_keyed(keys, &super::building::project_keys(machine));
         let beside = keys.parent().expect("the keys' directory");
         let said = beside.join(format!(
             "publish-{}.said",

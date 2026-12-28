@@ -5,8 +5,9 @@
 > build (Q-164 superseded), no plain OVMF in `atomos test`, and a machine
 > whose firmware takes no key of the operator's is not supported rather
 > than started with Secure Boot off (roadmap M20.5, M0.47). **Built**:
-> `atomos init` makes the machine's db key and certificate, and a build
-> whose keys directory holds none is refused before anything is built. The
+> `atomos init` makes the project's db key and certificate (since M8.52 in
+> the project's keys directory, one for all its machines), and a build
+> whose project holds none is refused before anything is built. The
 > system's root is now held by dm-verity under the signed command line
 > (decision 0061).
 
@@ -28,7 +29,7 @@ How the keys are made: with OpenSSL (Q-163) -- the db key by `atomos init`
 ## The order it is built in
 
 1. **The signature** — built. The build signs the UKI, last and whole, with the
-   db key in the keys directory (`secure-boot-db.key`, `secure-boot-db.crt`):
+   db key in the project's keys directory (`secure-boot-db.key`, `secure-boot-db.crt`):
    Authenticode as firmware checks it — the PE's hash over the ranges the
    format names, wrapped in `SpcIndirectDataContent`, signed with RSA and
    SHA-256 as PKCS #7 — in `atomos-image` (the ranges, the certificate table)
