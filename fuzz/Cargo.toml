@@ -303,6 +303,9 @@ atomos-search-feed-interface = { path = "../crates/atomos-search-feed-interface"
 # An address with its prefix length, read and checked (`check_prefix`),
 # and the scope table asked of it (decision 0364).
 atomos-ip-address = { path = "../crates/atomos-ip-address" }
+# Suricata 8's rule language read into its normal form, rule files
+# whole (`read_intrusion_rules`, decision 0402).
+atomos-intrusion-rules = { path = "../crates/atomos-intrusion-rules" }
 # A machine's network plan, read (`read_plan`), and the intended
 # state and comparison the Network Manager makes of it; the kernel's route
 # netlink answers, read (`read_route_netlink`); the calls on its socket
@@ -2953,3 +2956,7 @@ path = "targets/read_audit_record.rs"
 [[bin]]
 name = "read_instance_frames"
 path = "targets/read_instance_frames.rs"
+
+[[bin]]
+name = "read_intrusion_rules"
+path = "targets/read_intrusion_rules.rs"
