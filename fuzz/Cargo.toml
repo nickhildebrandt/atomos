@@ -140,6 +140,9 @@ atomos-code-coverage = { path = "../crates/atomos-code-coverage" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
 # `choice-not-written` from any input (decision 0100).
+# What the backup keeps on the machine, as Files reads it from the backup's
+# own files (`read_backup_keeping`).
+atomos-backup-moment = { path = "../crates/atomos-backup-moment" }
 # The backup's lines, besides: a request to its endpoint, the list it
 # answers and a restore order (`read_backup_request`, `read_backup_list`,
 # `read_restore_order`).
@@ -3084,6 +3087,10 @@ path = "targets/read_backup_list.rs"
 [[bin]]
 name = "read_restore_order"
 path = "targets/read_restore_order.rs"
+
+[[bin]]
+name = "read_backup_keeping"
+path = "targets/read_backup_keeping.rs"
 
 [[bin]]
 name = "read_unbound_control_reply"

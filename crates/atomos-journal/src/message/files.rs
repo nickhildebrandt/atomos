@@ -63,4 +63,25 @@ messages! {
                  mounted and its trash directory may be read.",
         finding: None,
     };
+
+    /// What the backup keeps of a dataset's earlier versions could not be
+    /// read.
+    FILES_BACKUP_KEEPING_NOT_READ = Message {
+        id: 0x37e0_67a3_5e5b_4335_bd79_c664_d99b_bf38,
+        name: "files-backup-keeping-not-read",
+        subject: "What the backup keeps of earlier versions could not be read",
+        explanation: "Files says beside a file's earlier versions what the \
+                      backup does on the machine -- that it has no backup, \
+                      that the backup does not take the dataset, or how \
+                      often it takes a snapshot and how long it keeps one -- \
+                      read from the backup's own settings and its list of \
+                      datasets (atomos_backup_moment::keeping). They could \
+                      not be read, for the reason the entry says: the \
+                      versions are shown without what the backup keeps.",
+        remedy: "See whether /etc/atomos/backup/settings and the pool's \
+                 list in /etc/atomos/backup/datasets are there and \
+                 readable, and what the image's backup settings say \
+                 (`atomos validate`).",
+        finding: None,
+    };
 }

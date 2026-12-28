@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_backup_moment::keeping::{Keeping, LOCAL_KEEP_DAYS};
 use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::operations::{Operation, Operations, Scope};
 use atomos_desktop_kit::worker;
@@ -26,8 +27,7 @@ use atomos_files_model::operation::{self, Bounds, Outcome, Placed, Progress, Sto
 use atomos_files_model::starred::Starred;
 use atomos_files_model::trash::Trash;
 use atomos_files_model::undo::{self, Kept, Record};
-use atomos_files_model::versions::{self, Unreplaced};
-use atomos_gettext::Message;
+use atomos_files_model::versions::{self, Remains, Unreplaced};
 use atomos_journal::Priority;
 use atomos_journal::message::files::FILES_STARS_NOT_MOVED;
 
@@ -312,12 +312,71 @@ impl Window {
         );
     }
 
+    /// Saves copies of `kept` -- a version, or what a folder's version
+    /// holds -- kept at `moment`, seconds of the Unix clock, into `folder`,
+    /// as an operation (roadmap M22.23): each under its own name where that
+    /// is free, otherwise named by the moment it was kept at, and undone as
+    /// a copy is.
+    pub(crate) fn save_copies(&self, kept: Vec<PathBuf>, folder: PathBuf, moment: i64) {
+        let when = crate::format::kept(moment);
+        let title = match kept.as_slice() {
+            [one] => filled(messages::SAVING_COPY, &[&display_name(one), &when]),
+            many => counted(messages::SAVING_COPIES, count(many.len()), &[&when]),
+        };
+        let stamp = crate::format::stamp(moment);
+        let history = self.history();
+        let asking = self.asking();
+        self.run(
+            &title,
+            Scope::Write,
+            Outcome::default(),
+            move |cancel, progress| match versions::save_copies(
+                &kept,
+                &folder,
+                &stamp,
+                &Bounds::DEFAULT,
+                cancel,
+                progress,
+            ) {
+                Ok(outcome) => Finished::whole(outcome),
+                Err(Stopped { outcome, error }) => {
+                    let item = kept.first().map_or_default(|source| display_name(source));
+                    let target = display_name(&folder);
+                    let subject = Subject {
+                        item: &item,
+                        name: &item,
+                        folder: &target,
+                    };
+                    let why = operation_failure(&error, operation::Operation::Copy, &subject);
+                    Finished::short(outcome, why)
+                }
+            },
+            move |_, outcome| {
+                if outcome.placed.is_empty() {
+                    return;
+                }
+                let placed: Vec<PathBuf> = outcome
+                    .placed
+                    .iter()
+                    .map(|placed| placed.to.clone())
+                    .collect();
+                history.record(Record::Copied(outcome.placed));
+                // In a window closed meanwhile there is nothing to select.
+                asking.upgrade().inspect(|slot| slot.select_paths(&placed));
+            },
+        );
+    }
+
     /// Puts the file at `present` in the trash and the earlier version at
-    /// `version` in its place, as an operation (roadmap M22.23): the file
-    /// now is kept in the trash first, so that each step is undone as its
-    /// own, the copy first, then the trashing.
-    pub(crate) fn replace_with(&self, version: PathBuf, present: PathBuf) {
-        let title = filled(messages::REPLACING, &[&display_name(&present)]);
+    /// `version`, kept at `moment`, in its place, as an operation (roadmap
+    /// M22.23): the file now is kept in the trash first, and one undo
+    /// gives it back, the version's copy to the trash in its stead
+    /// ([`Record::Restored`]).
+    pub(crate) fn replace_with(&self, version: PathBuf, present: PathBuf, moment: i64) {
+        let title = filled(
+            messages::RESTORING_VERSION,
+            &[&display_name(&present), &crate::format::kept(moment)],
+        );
         let history = self.history();
         let asking = self.asking();
         let trash = Trash::home(&glib::user_data_dir());
@@ -362,21 +421,26 @@ impl Window {
                 }
             },
             move |_, (trashed, copied)| {
-                if let Some(trashed) = trashed {
-                    history.record(Record::Trashed(vec![trashed]));
-                }
-                if copied.placed.is_empty() {
-                    return;
-                }
                 let placed: Vec<PathBuf> = copied
                     .placed
                     .iter()
                     .map(|placed| placed.to.clone())
                     .collect();
-                history.record(Record::Copied(copied.placed));
-                if let Some(slot) = asking.upgrade() {
-                    slot.select_paths(&placed);
+                match (trashed, placed.as_slice()) {
+                    // Whole: one record, undone in one step (decision 0362
+                    // point 4, as amended 2026-12-28).
+                    (Some(back), [place]) => history.record(Record::Restored {
+                        place: place.clone(),
+                        back: Box::new(back),
+                    }),
+                    // Stopped part way: what was done, each undone as its
+                    // own; a record of nothing is none.
+                    (trashed, _) => {
+                        history.record(Record::Trashed(trashed.into_iter().collect()));
+                        history.record(Record::Copied(copied.placed));
+                    }
                 }
+                asking.upgrade().inspect(|slot| slot.select_paths(&placed));
             },
         );
     }
@@ -394,6 +458,7 @@ impl Window {
             many => counted(messages::DELETING_COUNTED, count(many.len()), &[]),
         };
         let asking = self.asking();
+        let originals = paths.clone();
         let then = move |window: &Self| {
             let trash = Trash::home(&glib::user_data_dir());
             window.run(
@@ -422,13 +487,80 @@ impl Window {
                 move |_, ()| reread(&asking),
             );
         };
-        self.confirmed(
-            &heading,
-            messages::CANNOT_BE_RESTORED,
-            messages::DELETE,
+        // Where the items were, as the trash says it, and where they lie in
+        // it: a snapshot taken before an item went to the trash keeps it at
+        // its old place, one taken after in the trash.
+        let trash = Trash::home(&glib::user_data_dir());
+        self.deletion_confirmed(
+            heading,
+            move || {
+                let entries = trash
+                    .list(crate::browser::TRASH_ITEMS)
+                    .map_or_default(|contents| contents.entries);
+                originals
+                    .into_iter()
+                    .map(|file| {
+                        let mut places: Vec<PathBuf> = entries
+                            .iter()
+                            .filter(|entry| entry.file == file)
+                            .filter_map(|entry| entry.original.clone())
+                            .collect();
+                        places.push(file.clone());
+                        (file, places)
+                    })
+                    .collect()
+            },
             then,
             || {},
         );
+    }
+
+    /// Asks the person whether to delete for good what `heading` names,
+    /// saying under it whether their folders' versions still keep each of
+    /// what `places` gives -- each item as it is now, and the places it
+    /// was kept at, read off the main thread, as they read the snapshots
+    /// -- as it is now or only as it was, and until when the backup keeps
+    /// them; then as [`Self::confirmed`].
+    fn deletion_confirmed(
+        &self,
+        heading: String,
+        places: impl FnOnce() -> Vec<(PathBuf, Vec<PathBuf>)> + Send + 'static,
+        then: impl FnOnce(&Self) + 'static,
+        otherwise: impl FnOnce() + 'static,
+    ) {
+        let table = self.mount_table();
+        let backup = self.backup();
+        let uid = atomos_syscall::process::getuid().as_raw();
+        // Held weakly, and declined where the window is gone by the time
+        // the snapshots are read: an undo asked of is given back to the
+        // history so.
+        let asking = self.downgrade();
+        glib::spawn_future_local(async move {
+            let read = gio::spawn_blocking(move || {
+                let mounts = atomos_mounts::table_at(&table).ok()?;
+                Some(
+                    places()
+                        .iter()
+                        .map(|(item, places)| held(item, places, uid, &mounts, &backup))
+                        .collect::<Vec<Held>>(),
+                )
+            })
+            .await;
+            // A mount table that cannot be read, or work that panicked
+            // (R12.2), says so rather than a guess.
+            let body = match read {
+                Ok(Some(held)) => lost(&held),
+                Ok(None) | Err(_) => translated(messages::VERSIONS_UNREAD),
+            };
+            // A window closed is destroyed and hidden, though something may
+            // still hold it: a question shown for it would never be answered.
+            match asking.upgrade().filter(WidgetExt::is_visible) {
+                Some(window) => {
+                    window.confirmed(&heading, &body, messages::DELETE, then, otherwise);
+                }
+                None => otherwise(),
+            }
+        });
     }
 
     /// Empties the trash, once the person agrees; what was put in it can
@@ -459,7 +591,7 @@ impl Window {
         };
         self.confirmed(
             &heading,
-            messages::EMPTY_TRASH_BODY,
+            &translated(messages::EMPTY_TRASH_BODY),
             messages::EMPTY_TRASH_RESPONSE,
             then,
             || {},
@@ -468,16 +600,17 @@ impl Window {
 
     /// Asks the person whether to do what `heading` asks, which `body`
     /// says more of; `then` runs where they answer `response`, `otherwise`
-    /// where they decline -- by Cancel, Escape or closing the question.
+    /// where they decline -- by Cancel, Escape or closing the question --,
+    /// or where the window is closed with the question unanswered.
     fn confirmed(
         &self,
         heading: &str,
-        body: Message,
+        body: &str,
         response: Label,
         then: impl FnOnce(&Self) + 'static,
         otherwise: impl FnOnce() + 'static,
     ) {
-        let dialog = adw::AlertDialog::new(Some(heading), Some(&translated(body)));
+        let dialog = adw::AlertDialog::new(Some(heading), Some(body));
         label::add_responses(
             &dialog,
             &[(CANCEL, messages::CANCEL), (AGREED, response)],
@@ -486,23 +619,37 @@ impl Window {
         dialog.set_response_appearance(AGREED, adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some(AGREED));
         dialog.set_close_response(CANCEL);
-        let answered = std::cell::Cell::new(Some((then, otherwise)));
+        let answered = std::rc::Rc::new(std::cell::Cell::new(Some((then, otherwise))));
+        let watching = std::rc::Rc::new(std::cell::Cell::new(None));
+        let asking = self.downgrade();
         dialog.connect_response(
             None,
             glib::clone!(
-                #[weak(rename_to = window)]
-                self,
+                #[strong]
+                answered,
+                #[strong]
+                watching,
                 move |_, answer| {
+                    let window = asking.upgrade();
+                    if let (Some(window), Some(watch)) = (&window, watching.take()) {
+                        window.disconnect(watch);
+                    }
                     if let Some((then, otherwise)) = answered.take() {
-                        if answer == AGREED {
-                            then(&window);
-                        } else {
-                            otherwise();
+                        match window {
+                            Some(window) if answer == AGREED => then(&window),
+                            _ => otherwise(),
                         }
                     }
                 }
             ),
         );
+        // A window destroyed with its question showing takes the question
+        // with it, unanswered: declined so, as by Cancel.
+        watching.set(Some(self.connect_destroy(move |_| {
+            if let Some((_, otherwise)) = answered.take() {
+                otherwise();
+            }
+        })));
         dialog.present(Some(self));
     }
 
@@ -644,24 +791,30 @@ impl Window {
                     [one] => filled(messages::PERMANENTLY_DELETE, &[&display_name(&one.to)]),
                     many => counted(messages::PERMANENTLY_DELETE_COUNTED, count(many.len()), &[]),
                 };
-                self.undo_asked(&heading, record);
+                let copies: Vec<PathBuf> = placed.iter().map(|placed| placed.to.clone()).collect();
+                self.undo_asked(heading, copies, record);
             }
             _ => self.undoing(record, false),
         }
     }
 
     /// Asks `heading` before `record`, taken from the history, is undone,
-    /// deleting for good what it deletes; declined, it stays to be undone.
-    fn undo_asked(&self, heading: &str, record: Record) {
+    /// deleting for good `deleted`, what it deletes; declined, it stays to
+    /// be undone.
+    fn undo_asked(&self, heading: String, deleted: Vec<PathBuf>, record: Record) {
         let history = self.history();
         let declined = Kept {
             done: None,
             remaining: Some(record.clone()),
         };
-        self.confirmed(
+        self.deletion_confirmed(
             heading,
-            messages::CANNOT_BE_RESTORED,
-            messages::DELETE,
+            move || {
+                deleted
+                    .into_iter()
+                    .map(|item| (item.clone(), vec![item]))
+                    .collect()
+            },
             move |window| window.undoing(record, true),
             move || history.undone(Err(declined)),
         );
@@ -680,12 +833,20 @@ impl Window {
             Scope::Write,
             Undone::Ended(Err(Kept::default())),
             move |cancel, progress| {
-                undo_concluded(undo::undo(&record, &trash, agreed, cancel, progress))
+                undo_concluded(undo::undo(
+                    &record,
+                    &trash,
+                    &civil_now(),
+                    agreed,
+                    cancel,
+                    progress,
+                ))
             },
             move |window, undone| match (window, undone) {
                 (_, Undone::Ended(ended)) => history.undone(ended),
                 (Some(window), Undone::NotEmpty(folder)) => window.undo_asked(
-                    &filled(messages::PERMANENTLY_DELETE, &[&display_name(&folder)]),
+                    filled(messages::PERMANENTLY_DELETE, &[&display_name(&folder)]),
+                    vec![folder.clone()],
                     Record::CreatedFolder(folder),
                 ),
                 (None, Undone::NotEmpty(folder)) => history.undone(Err(Kept {
@@ -988,6 +1149,144 @@ fn civil_now() -> jiff::civil::DateTime {
         .ok()
     })
     .unwrap_or_default()
+}
+
+/// Whether a folder's versions hold a place deleted for good, and until
+/// when at least.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// No version holds it: it cannot be restored.
+    Not,
+    /// A version holds it as it is now: until the newest of them may be
+    /// removed, at these seconds of the Unix clock -- the backup removes a
+    /// snapshot once it is [`LOCAL_KEEP_DAYS`] old, at its next run --, or
+    /// for as long as it is there, where the backup does not take its
+    /// dataset and removes none.
+    Stays(Option<i64>),
+    /// A version holds it only as it was at the first seconds: until the
+    /// second, as [`Held::Stays`] says.
+    AsOf(i64, Option<i64>),
+}
+
+/// Whether the folder's versions hold `item`, about to be deleted for
+/// good, at any of `places` for the person `uid` -- as it is now or only
+/// as it was ([`versions::remains`]) -- the mount table `mounts` telling
+/// the datasets and the backup's files below `backup` how long it keeps
+/// them: until the newest version may be removed where the backup takes
+/// the dataset -- or where its files cannot be read, as at least so long
+/// holds either way -- and for as long as it is there where it does not.
+fn held(
+    item: &Path,
+    places: &[PathBuf],
+    uid: u32,
+    mounts: &[atomos_mounts::Mount],
+    backup: &Path,
+) -> Held {
+    let (moment, now) = match versions::remains(item, places, uid, mounts) {
+        Remains::Nothing => return Held::Not,
+        Remains::Same(moment) => (moment, true),
+        Remains::AsOf(moment) => (moment, false),
+    };
+    // The backup's keeping of the first place on a dataset: for what lies
+    // in the trash of a folder elsewhere, where it was.
+    let keeping = places
+        .iter()
+        .map(|place| versions::keeping(place, mounts, backup))
+        .find(|keeping| !matches!(keeping, Ok(None)))
+        .unwrap_or(Ok(None));
+    let until = match keeping {
+        Ok(Some(Keeping::NoBackup | Keeping::Untaken)) => None,
+        Ok(Some(Keeping::Taken { .. }) | None) | Err(_) => Some(moment.seconds().saturating_add(
+            i64::try_from(LOCAL_KEEP_DAYS.saturating_mul(SECONDS_A_DAY)).unwrap_or(i64::MAX),
+        )),
+    };
+    if now {
+        Held::Stays(until)
+    } else {
+        Held::AsOf(moment.seconds(), until)
+    }
+}
+
+/// The seconds of a day.
+const SECONDS_A_DAY: u64 = 86_400;
+
+/// What deleting for good loses, in the person's language, `held` saying
+/// of each item deleted whether its folder's versions hold it, as it is
+/// now or only as it was, and until when ([`held`]): that it cannot be
+/// restored, or that it stays in its folder's versions -- at least until
+/// the day before the first one may be removed, where the backup removes
+/// any, so that it holds at every hour of the day named -- or stays only
+/// as it was when last kept, what changed since lost; and of several, how
+/// many each, and that the others cannot be restored.
+fn lost(held: &[Held]) -> String {
+    let stays: Vec<Option<i64>> = held
+        .iter()
+        .filter_map(|one| match one {
+            Held::Stays(until) => Some(*until),
+            Held::Not | Held::AsOf(..) => None,
+        })
+        .collect();
+    let earlier: Vec<Option<i64>> = held
+        .iter()
+        .filter_map(|one| match one {
+            Held::AsOf(_, until) => Some(*until),
+            Held::Not | Held::Stays(_) => None,
+        })
+        .collect();
+    // The day before the first removal of those `until` gives.
+    let day = |until: &[Option<i64>]| {
+        until
+            .iter()
+            .flatten()
+            .min()
+            .map(|seconds| crate::format::day_before(*seconds))
+    };
+    if let [one] = held {
+        return match one {
+            Held::Not => translated(messages::CANNOT_BE_RESTORED),
+            Held::Stays(Some(until)) => {
+                filled(messages::STAYS_UNTIL, &[&crate::format::day_before(*until)])
+            }
+            Held::Stays(None) => translated(messages::STAYS),
+            Held::AsOf(moment, Some(until)) => filled(
+                messages::STAYS_AS_OF_UNTIL,
+                &[
+                    &crate::format::kept(*moment),
+                    &crate::format::day_before(*until),
+                ],
+            ),
+            Held::AsOf(moment, None) => {
+                filled(messages::STAYS_AS_OF, &[&crate::format::kept(*moment)])
+            }
+        };
+    }
+    if stays.is_empty() && earlier.is_empty() {
+        return translated(messages::NONE_CAN_BE_RESTORED);
+    }
+    let mut said = Vec::new();
+    if !stays.is_empty() {
+        let all = stays.len() == held.len();
+        said.push(match day(&stays) {
+            Some(day) if all => filled(messages::ALL_STAY_UNTIL, &[&day]),
+            None if all => translated(messages::ALL_STAY),
+            Some(day) => counted(messages::SOME_STAY_UNTIL, count(stays.len()), &[&day]),
+            None => counted(messages::SOME_STAY, count(stays.len()), &[]),
+        });
+    }
+    if !earlier.is_empty() {
+        said.push(match day(&earlier) {
+            Some(day) => counted(
+                messages::SOME_STAY_AS_OF_UNTIL,
+                count(earlier.len()),
+                &[&day],
+            ),
+            None => counted(messages::SOME_STAY_AS_OF, count(earlier.len()), &[]),
+        });
+    }
+    if stays.len() + earlier.len() < held.len() {
+        said.push(translated(messages::OTHERS_CANNOT));
+    }
+    said.join(" ")
 }
 
 /// The name a person reads of `path`.
