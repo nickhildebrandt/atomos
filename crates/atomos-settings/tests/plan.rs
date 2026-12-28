@@ -1014,7 +1014,7 @@ fn a_socket_that_names_no_card_is_refused_by_the_plan_and_by_the_keyfiles() {
         "the network office gives \"wlan0\" where its network plan needs {}",
         atomos_network_plan::A_CARD
     );
-    let refused = plan(&declared(), &unchecked).expect_err("no card");
+    let refused = plan(&declared(), &[], &unchecked).expect_err("no card");
     assert_eq!(refused.to_string(), said);
     let refused = profiles(&declared(), &unchecked).expect_err("no card");
     assert_eq!(refused.to_string(), said);
