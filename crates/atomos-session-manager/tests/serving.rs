@@ -21,6 +21,7 @@ use atomos_dbus::specified::{self, BUS};
 use atomos_dbus::value::Value;
 use atomos_journal::Recording;
 use atomos_journal::message::session_manager::SESSION_MANAGER_SERVING;
+use atomos_journal::notify::Told;
 use atomos_session_manager::ending::ASKED_AT_MOST;
 use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
 use atomos_session_manager::program::{Error, Places, Service};
@@ -29,9 +30,7 @@ use atomos_testkit::bus::{Bus, Client, Configuration, Scripted};
 use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
 
-use common::{
-    INHIBITION, Journal, LOGOUT, Said, Session, Watching, awaited_let_go, refused, value,
-};
+use common::{INHIBITION, Journal, LOGOUT, Said, Session, awaited_let_go, refused, value};
 
 /// The environment `pairs` give.
 fn environment(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
@@ -273,16 +272,12 @@ fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
 #[test]
 fn systemd_is_told_the_service_lives_at_half_its_watchdog_s_time() {
     let session = Session::watched(&Said::desktop(), Some(Duration::from_millis(100)));
-    session.awaited("three beats", || {
-        session
-            .told
-            .lock()
-            .expect("told")
-            .iter()
-            .filter(|told| *told == "WATCHDOG=1")
-            .count()
-            >= 3
-    });
+    session
+        .told
+        .awaited_where("three beats", Timeout::Answer.duration(), |states| {
+            states.iter().filter(|told| *told == "WATCHDOG=1").count() >= 3
+        })
+        .expect("three beats");
 }
 
 /// The session bus's part of the service's start, as a bus says it: the
@@ -316,14 +311,10 @@ fn served(system: &Scripted, session: &Scripted) -> mpsc::Receiver<Error> {
     std::thread::spawn(move || {
         let changed = Changed::new();
         let (mut journal, _) = Journal::telling(&changed);
-        let mut watching = Watching {
-            told: Arc::default(),
-            changed,
-            watchdog: None,
-        };
+        let mut telling = Told::default();
         let error = match Service::start(&places, &mut journal) {
             Ok(mut service) => loop {
-                if let Err(error) = service.serve_once(&mut journal, &mut watching) {
+                if let Err(error) = service.serve_once(&mut journal, &mut telling) {
                     break error;
                 }
             },

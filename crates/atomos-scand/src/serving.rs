@@ -506,38 +506,23 @@ fn answered<D: Discovery>(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use atomos_journal::Priority;
-    use atomos_journal::notify::Supervisor;
+    use atomos_journal::notify::Told;
 
     use super::{
         Crowded, Ended, MOST_CONNECTIONS, MOST_PER_USER, Open, admission, admitted, ended, left,
         say,
     };
 
-    /// What systemd was told.
-    #[derive(Default)]
-    struct Told(Vec<String>);
-
-    impl Supervisor for Told {
-        fn tell(&mut self, state: &str) {
-            self.0.push(state.to_owned());
-        }
-
-        fn watchdog(&self) -> Option<Duration> {
-            None
-        }
-    }
-
     #[test]
     fn each_end_is_told_or_said_with_its_status() {
         let mut journal = Vec::new();
         let mut told = Told::default();
         assert_eq!(ended(&Ok(Ended::Idle), &mut journal, &mut told), 0);
-        assert_eq!(told.0, ["STOPPING=1"]);
+        assert_eq!(told.states(), ["STOPPING=1"]);
         assert_eq!(journal, b"");
-        assert_eq!(told.watchdog(), None);
         assert_eq!(ended(&Ok(Ended::Closed), &mut journal, &mut told), 1);
         assert_eq!(
             ended(
@@ -547,7 +532,7 @@ mod tests {
             ),
             1
         );
-        assert_eq!(told.0.len(), 1, "a failure tells systemd nothing");
+        assert_eq!(told.states().len(), 1, "a failure tells systemd nothing");
         let journal = String::from_utf8(journal).expect("text");
         assert_eq!(
             journal.lines().collect::<Vec<_>>(),
