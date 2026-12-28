@@ -1902,7 +1902,7 @@ can test.
 | `atomos-archive-read` | The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input; and the common `ar` format a Debian package is, read alone |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
 | `atomos-archive-decoder` | Each compression a stream is read in, decoded by Debian's libraries -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2 -- within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short; and nothing that encodes one |
-| `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
+| `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, zlib's own wrapper, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives listed and read by a confined reader of their own, every name, size and link it answers checked again, extracted beneath their destination and written, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-archive-reader` | The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages |
@@ -3442,8 +3442,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-archive-encoder` depends on nothing of this project. It holds
   the compressions' encoders as a type of its own, and no decoder: the
   Archive Manager's model, which writes compressed archives and decodes
-  none (decision 0114 as amended 2026-12-20), and the build's cache, which
-  writes the frames it keeps, depend on it and on no compression's crate,
+  none (decision 0114 as amended 2026-12-20), the build's cache, which
+  writes the frames it keeps, and `atomos-png`, which deflates a picture's
+  rows by its zlib wrapper as the bounded decoder inflates them (decision
+  0251 as amended 2026-12-28), depend on it and on no compression's crate,
   so that a compression's decoder is a name the model cannot reach. It is
   a foundation, one encoder per format for every program that writes one.
 - `atomos-confinement` depends on `atomos-syscall` and
