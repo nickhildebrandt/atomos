@@ -65,7 +65,11 @@ pub const RUN_FORM: atomos_tsv::Form<7> = atomos_tsv::Form::new([
 /// name without cargo's hash, and `digest`, the SHA-256 of its arguments
 /// ([`digested`]), by its first twelve hexadecimal digits. The same tests
 /// of the same target, in whichever tree; and the key 0144's first runner
-/// wrote, so that the machines' histories keep.
+/// wrote, so that the machines' histories keep. The test programs' own
+/// directory ([`crate::plan::TESTS`]) holds the plain build that cargo's
+/// target directory held before it (M0.344): one build, one key, named as
+/// before -- without it every program would be unmeasured once on every
+/// machine, and an unmeasured program runs alone.
 #[must_use]
 pub fn key_of(program: &str, package: Option<&str>, digest: &str) -> String {
     let parts: Vec<&str> = program.split('/').collect();
@@ -78,7 +82,19 @@ pub fn key_of(program: &str, package: Option<&str>, digest: &str) -> String {
         .skip(1)
         .rev()
         .find(|(_, part)| **part == "debug")
-        .map_or("-", |(last, _)| parts[last - 1]);
+        .map_or("-", |(last, _)| {
+            // The test programs' directory by its whole name, `target/tests`:
+            // a tree's own `tests/debug` is no build of the workspace's.
+            let tests: Vec<&str> = crate::plan::TESTS.split('/').collect();
+            let above = last
+                .checked_sub(tests.len())
+                .map(|first| &parts[first..last]);
+            if above == Some(&tests[..]) {
+                crate::plan::TARGET
+            } else {
+                parts[last - 1]
+            }
+        });
     format!(
         "{} {built} {} {}",
         package.unwrap_or("-"),
@@ -391,6 +407,19 @@ mod tests {
         assert_eq!(key_of("/bin/sh", None, empty), "- - sh e3b0c44298fc");
         assert_eq!(key_of("debug/x", None, empty), "- - x e3b0c44298fc");
         assert_eq!(key_of("tree/debug/x", None, "e3b"), "- tree x e3b");
+        // The test programs' own directory holds the plain build: its
+        // programs keep the key they had in cargo's target directory.
+        assert_eq!(
+            key_of("/tree/target/tests/debug/deps/x-0123", Some("p"), "e3b"),
+            "p target x e3b"
+        );
+        // A directory named tests that is no `target/tests`, as a fixture's,
+        // keeps its own name; so does one too near the root to be one.
+        assert_eq!(
+            key_of("/tree/fixture/tests/debug/deps/x-0123", Some("p"), "e3b"),
+            "p tests x e3b"
+        );
+        assert_eq!(key_of("tests/debug/x", None, "e3b"), "- tests x e3b");
         assert_eq!(digested(&skipping), "a\0b");
     }
 

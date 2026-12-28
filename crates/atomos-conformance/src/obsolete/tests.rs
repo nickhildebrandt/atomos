@@ -45,6 +45,7 @@ fn tests(tests: &[(&str, &[&str])]) -> Tests {
                 Test {
                     ids: ids.iter().map(|id| (*id).to_owned()).collect(),
                     ignored: false,
+                    tokens: 0,
                 },
             )
         })
@@ -103,6 +104,7 @@ fn base() -> Inventory {
             "crates/e/tests/empty.rs\nfn main() { run(vec![Trial::test(\"mimicked\", it)]) }\n"
                 .to_owned(),
         )]),
+        trials: BTreeMap::new(),
     }
 }
 
@@ -118,6 +120,7 @@ fn tree() -> Inventory {
             Test {
                 ids: vec!["REQ-A-1".to_owned()],
                 ignored: false,
+                tokens: 0,
             },
         );
     tree.programs
@@ -128,6 +131,7 @@ fn tree() -> Inventory {
             Test {
                 ids: vec!["REQ-A-1".to_owned()],
                 ignored: false,
+                tokens: 0,
             },
         );
     tree.programs.insert(
@@ -874,6 +878,7 @@ proptest! {
                 Test {
                     ids: vec!["REQ-A-1".to_owned()],
                     ignored: false,
+                    tokens: 0,
                 },
             );
         }

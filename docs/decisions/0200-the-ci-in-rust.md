@@ -836,6 +836,118 @@ feature `serde_json`. The feature and its module are gone, and
 `atomos_json::Error::classify` to its own crate and its tests, as it held serde_json's
 to `atomos-error`. The driver and the product still say a fault by one
 function, now beside the reader whose fault it is.
+## Amendment of 2026-12-25: the tests admitted from the jobserver, their build a directory of its own (M0.344)
+
+Block stage2order, roadmap M0.344 (D-20261224-0545-5: look for speed to
+gain everywhere). The ledger's "no other job runs test programs" rested on
+its own premise -- each test runner of the time admitted its programs by
+the whole machine's load, and two side by side would each take it all --
+and the premise has gone: since slice CI-6's runner (decision 0144's
+runner in Rust, `atomos_ci::programs`) the runner is a client of the run's
+jobserver. So:
+
+- **One admission pool.** The runner starts a program only once it holds
+  the jobserver's tokens for the cores the machine's history measured the
+  program to keep busy, beside the job's own token, and where the
+  machine's runnable threads leave room (`atomos_ci::programs::pool`). A
+  job whose harness runs its tests on threads of its own -- coverage's
+  libtest in the feature tier, the doc tests' rustdoc -- is given as many
+  threads as its cores (`RUST_TEST_THREADS`) -- a quarter and an eighth of
+  the machine's, two at the least -- on the job's one token, the runner's
+  floor of runnable threads counting them: held as many tokens, the doc
+  tests waited 2,000 s of a run with up to seven of them unused. The stage
+  tells the runner to draw on the jobserver; one it cannot draw on fails
+  the step rather than admitting by load alone.
+  Test jobs then run side by side; only one that admits by the whole
+  machine's load alone (the release tier's acceptance machines, the
+  package's witness, the README's way) runs beside no other test job.
+- **The test programs' build, a directory of its own.** affected,
+  mechanism and the flaky tests' reruns build in `target/tests`, which the
+  driver hands them as `CARGO_TARGET_DIR` -- their programs keep the keys
+  of the machines' histories they had in cargo's target directory, or each
+  would run alone once on every machine -- and so wait for no check's build: on 2026-12-24 the
+  affected tests started at 880 s of a 2,515 s stage 2 in the median (315
+  full runs), behind contract, clippy, docbuild and the doc tests on one
+  directory and coverage's hold of the tests' turn. "Rather than a target
+  directory per job, which would build everything twice" stands: the
+  directories are per stage, and a build gets one of its own only where it
+  is a configuration of its own (clippy's pass over the product's code, its
+  pass over the fuzz workspace with `--cfg fuzzing`, whose flags cargo
+  writes into every crate's fingerprint, so that in one directory each
+  built everything again after the other: `target/clippy-product` and
+  `target/clippy-fuzz`, which the plan names) or the test programs', which
+  no other stage reads. The cost, a second build of the dependencies the
+  test programs link, is measured in the block's report.
+- **Places of its own for each test job.** Two test jobs side by side run
+  the same tests at once (the affected tests and coverage): each runs in a
+  temporary directory and a home of its own below the run's temporary
+  directory, removed as it ends, its toolchain where the run keeps it.
+
+## Amendment of 2026-12-28: stage 2's flakes beside affected, on its programs' measured cores (archreview-r93 R93-8)
+
+Archreview r93, finding R93-8: the flakes job cost every stage 2 about
+1,400 s. It held the whole machine, so it started only once affected had
+ended, and of the 48 cores it reserved its programs kept 6.5 busy. The
+amendment of 2026-12-25 put the test jobs side by side on one admission
+pool; the flakes job had stayed out of it. So:
+
+- **Beside affected, by the one admission.** In the feature tier the
+  flakes job holds one core of the plan and its tests are admitted as
+  affected's are, by the same code (`atomos_ci::programs::pool::Admission`,
+  after the block's review: a second rule of tokens had left out the
+  machine's room). A round starts a program only where the room admits it
+  -- the processors less what the running programs need, or less the most
+  threads the machine ran or waited for over the last half second, where
+  that is more -- and once it holds a token for each core the running
+  programs and that program need together, each program's need the most
+  cores its own crate's program of that name kept busy in its last passing
+  runs in the tier by the machine's history (`programs.tsv`), the share of
+  one of the most programs at once where it never passed; the first starts
+  where none runs, whatever it holds, and at most a quarter of the
+  processors' programs run at once, as before. The driver tells every job
+  it draws on the run's jobserver (`ATOMOS_CI_JOBSERVER`); a flakes job so
+  told that finds none named refuses to go, as the runner told
+  `--jobserver environment` does, since admitting by its count alone
+  beside the run's other jobs is what measurement 0133 saw fail. Only a job
+  started outside a run admits by its count. The release tier's flakes
+  job, 42 rounds over every crate, keeps the whole machine.
+- **Only the tests the change adds or edits.** In stage 2 only those can
+  become unsteady by this change alone; a test made unsteady by a change
+  elsewhere -- a shared helper, the toolchain, the machine -- is what stage
+  3's 42 rounds over every test are for, and every other test of the
+  change's crates runs once in affected. Until now stage 2 repeated every
+  test program of every crate the change touched itself (`Scope::Crates`).
+  Only a program's whole runs count (the coordinator's ruling on the
+  block's review): the run says how often the change's tests ran and
+  rules out no failure rate for their programs, and the kept count, whose
+  floor and rates are a whole program's, is given none of their runs.
+  A test is edited where its tokens differ from the base's -- attributes,
+  signature and body, documentation, comments and whitespace aside --
+  read by the inventory of ci/obsolete.tsv's rule
+  (`atomos_conformance::obsolete::inventory::edited`); a trial of a
+  program of its own harness by its call's tokens and the function its
+  body names; a program whose trials are not all named by a literal is
+  repeated whole where its files changed, said by name. Each program is
+  handed its tests after `--exact` (REQ-CI-6110). Counted over develop's
+  last five commits, stage 2 would have repeated 188 tests of 43 programs
+  rather than 11,444 of 423.
+- **Its build, a directory of its own: `target/flakes`.** affected's steps
+  build a crate's binaries again in `target/tests` for each set of its
+  features, and an integration test the rounds run beside them starts its
+  crate's binaries by `CARGO_BIN_EXE_<name>` from there -- a binary
+  replaced under a running round. This is a reason beside the two of
+  2026-12-25 (a configuration of its own, the test programs' build no
+  other stage reads): binaries another stage replaces while this one runs
+  them. The release tier's flakes job, which runs alone, keeps
+  `target/tests`. The cost, a second build of what the changed tests
+  link, measured on 2026-12-28 over the block's own change (71 tests of
+  six programs of four crates, on one build VM at a load of 2.3 a core):
+  6.0 GB on disk; its build 40 s cold, 0 s warm and 8 s after a touch of
+  atomos-conformance; its group at most 9.03 GiB, 4.64 GiB of it its own
+  beside the page cache its build wrote, the rounds alone 0.35 GiB -- the
+  plan's need of 10 GiB, where it had taken affected's 16 unmeasured. Its
+  size is under the sweep and the limit of the `target` root, as every
+  build directory below it is, so that it never fills a machine.
 
 ## Amendment of 2026-12-28: a manifest and the lock read on TOML's document, apart from what ships (M0.369, block cargoleaf)
 
