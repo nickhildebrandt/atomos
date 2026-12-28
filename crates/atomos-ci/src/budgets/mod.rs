@@ -38,7 +38,7 @@ use std::time::{Duration, Instant};
 use atomos_conformance::budgets::{self as table, Tested};
 
 use crate::flakes::rounds::Unit;
-use crate::flakes::{self, Scope};
+use crate::flakes::{self, Built, Scope};
 use crate::process::Program;
 use crate::run::Outcome;
 
@@ -196,7 +196,7 @@ pub fn run(root: &Path, mut log: File) -> Outcome {
 /// what is left until its deadline, saying what it met: [`built`], or a
 /// test's own.
 type Build<'a> =
-    dyn FnMut(&Path, &Program, Instant, &mut dyn FnMut(&str)) -> Result<Vec<Unit>, Error> + 'a;
+    dyn FnMut(&Path, &Program, Instant, &mut dyn FnMut(&str)) -> Result<Built, Error> + 'a;
 
 /// What measures a window of the machine's time, from the kernel's files
 /// at a path, over a span: [`quiet::measured`], or a test's own.
@@ -237,13 +237,13 @@ fn ran(
     if let Err(error) = quiet::waited(first.min(until), say, &mut window) {
         return failed(say, &error.into());
     }
-    let placed = match crate::admission::placed(root, &|name| std::env::var_os(name)) {
+    let Built { units, linked } = match build(root, cargo, until, say) {
+        Ok(made) => made,
+        Err(error) => return failed(say, &error),
+    };
+    let placed = match crate::admission::placed(root, &linked, &|name| std::env::var_os(name)) {
         Ok(placed) => placed,
         Err(error) => return failed(say, &error.into()),
-    };
-    let units = match build(root, cargo, until, say) {
-        Ok(units) => units,
-        Err(error) => return failed(say, &error),
     };
     let mut failures = Vec::new();
     for row in &rows {
@@ -329,7 +329,9 @@ fn alone(unit: &Unit, test: &str, placed: &[(&'static str, std::ffi::OsString)])
 /// The test programs of the workspace at `root`, built by `cargo` as the
 /// flakes stage of the same tier built them before -- every crate's, so
 /// that cargo resolves the same features and finds them built -- within
-/// what is left until `until`.
+/// what is left until `until`, and the directories cargo would put on their
+/// loader's path ([`crate::admission::linked`]) of the target directory the
+/// flakes stage builds into ([`flakes::target`]), its test profile's.
 ///
 /// # Errors
 ///
@@ -339,7 +341,7 @@ fn built(
     cargo: &Program,
     until: Instant,
     say: &mut dyn FnMut(&str),
-) -> Result<Vec<Unit>, Error> {
+) -> Result<Built, Error> {
     let workspace = flakes::workspace(root).map_err(Error::Workspace)?;
     let built = cargo
         .clone()
@@ -354,7 +356,11 @@ fn built(
         say(&String::from_utf8_lossy(&built.errors));
         return Err(Error::Unbuilt(built.exit.status()));
     }
-    Ok(flakes::units(&String::from_utf8_lossy(&built.output)))
+    let messages = String::from_utf8_lossy(&built.output);
+    Ok(Built {
+        units: flakes::units(&messages),
+        linked: crate::admission::linked(&messages, &flakes::target(root).join(flakes::PROFILE)),
+    })
 }
 
 #[cfg(test)]
@@ -366,6 +372,7 @@ mod tests {
 
     use super::quiet::{self, Window};
     use super::{Error, LIST, RESERVED_MACHINE, Tested, judged, ran, read};
+    use crate::flakes::Built;
     use crate::flakes::rounds::Unit;
     use crate::process::{Exit, Program};
     use crate::run::Outcome;
@@ -508,13 +515,16 @@ mod tests {
     }
 
     /// A build of no program: the stage's machine waits are what is asked.
-    fn unbuilt(
-        _: &Path,
-        _: &Program,
-        _: Instant,
-        _: &mut dyn FnMut(&str),
-    ) -> Result<Vec<Unit>, Error> {
+    fn unbuilt(_: &Path, _: &Program, _: Instant, _: &mut dyn FnMut(&str)) -> Result<Built, Error> {
         Err(Error::Unbuilt(7))
+    }
+
+    /// A build of `units` whose scripts named no directory to the linker.
+    fn built(units: &[Unit]) -> Built {
+        Built {
+            units: units.to_vec(),
+            linked: Vec::new(),
+        }
     }
 
     /// The table at `root`, its rows `rows`.
@@ -661,7 +671,7 @@ mod tests {
                 windows += 1;
                 Ok(quiet())
             },
-            &mut |_, _, _, _| Ok(units.clone()),
+            &mut |_, _, _, _| Ok(built(&units)),
         );
         assert_eq!(passed, Outcome::Passed, "{said:#?}");
         assert_eq!(windows, 2, "quiet before the stage and before its program");
@@ -694,7 +704,7 @@ mod tests {
             far,
             &mut |line| said.push(line.to_owned()),
             &mut |_, _| Ok(quiet()),
-            &mut |_, _, _, _| Ok(units.clone()),
+            &mut |_, _, _, _| Ok(built(&units)),
         );
         let Outcome::Failed(why) = failed else {
             panic!("passed: {said:#?}");
@@ -744,7 +754,7 @@ mod tests {
                 windows += 1;
                 Ok(if windows == 1 { quiet() } else { busy() })
             },
-            &mut |_, _, _, _| Ok(units.clone()),
+            &mut |_, _, _, _| Ok(built(&units)),
         );
         assert!(
             matches!(&busy_later, Outcome::Failed(why) if why.starts_with("budgets: the machine was not quiet")),
@@ -756,7 +766,7 @@ mod tests {
             Instant::now(),
             &mut |_| {},
             &mut |_, _| Ok(quiet()),
-            &mut |_, _, _, _| Ok(units.clone()),
+            &mut |_, _, _, _| Ok(built(&units)),
         );
         assert_eq!(
             ran_out,
@@ -805,7 +815,9 @@ mod tests {
             "#[test]\nfn the_work() {}\n",
         )
         .expect("written");
-        let units = super::built(root.path(), &cargo, far, &mut |_| {}).expect("built");
+        let units = super::built(root.path(), &cargo, far, &mut |_| {})
+            .expect("built")
+            .units;
         let mut built: Vec<(&str, &str)> = units
             .iter()
             .map(|unit| (unit.krate.as_str(), unit.target.as_str()))
