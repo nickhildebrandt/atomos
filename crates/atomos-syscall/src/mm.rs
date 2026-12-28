@@ -897,7 +897,7 @@ mod tests {
     /// either side of the first and second page's end and on them, and any
     /// up to five pages.
     fn sizes() -> impl Strategy<Value = usize> {
-        let page = crate::system::page_size().expect("the page's size");
+        let page = atomos_syscall_process::memory::page_size().expect("the page's size");
         prop_oneof![
             Just(0),
             Just(1),
