@@ -43,11 +43,12 @@ at build time, its own protocol included.
 
 ### The version generated
 
-A server chooses the version it serves, and wayland-backend refuses a
-request newer than the version a client bound. Code generated at the
-XML's own version would therefore hold requests the compositor never
-receives -- arms of a `match` no test can reach. So a pin may name the
-**`version`** its protocol is generated at:
+A server chooses the version it serves, and the server's side of the
+wire (`atomos-wayland-server`) refuses a request newer than the version a
+client bound. Code generated at the XML's own version would therefore
+hold requests the compositor never receives -- arms of a `match` no test
+can reach. So a pin may name the **`version`** its protocol is generated
+at:
 
 ```yaml
   - module: text_input
@@ -165,11 +166,10 @@ diff is landed.
   no protocol atomos speaks uses yet still builds. Its code is generated
   like the crate's own, `cargo xtask generate every-construct`, and held
   to its generator by the same comparison in stage 2.
-- No crate but `wayland-client` and `wayland-server` can depend on
-  `wayland-scanner`, and none on `wayland-protocols`: cargo-deny's bans
-  (`deny.toml`) refuse it. The scanner's macros are procedural, so they are
-  called only through a dependency on it, which neither of the two
-  re-exports.
+- No crate but `wayland-client` can depend on `wayland-scanner`, and none
+  on `wayland-protocols`: cargo-deny's bans (`deny.toml`) refuse it. The
+  scanner's macros are procedural, so they are called only through a
+  dependency on it, which `wayland-client` does not re-export.
 - Coverage does not measure this crate's `src/generated/` (CONTRIBUTING.md
   §7): its generator is measured, and the code is held byte for byte to
   it.
@@ -179,11 +179,16 @@ diff is landed.
 - The core protocol's **client** side is `wayland-client`'s own: its
   connection hands out its display and registry, so the generated client
   code names `wayland_client::protocol` for the core interfaces.
-  `wayland-client` and `wayland-server` still generate their own core
-  modules inside themselves at build time; atomos uses none of the
-  server's, and of the client's only that core. Decision 0112's amendment
+  `wayland-client` still generates its own core modules inside itself at
+  build time; atomos uses only that core of it. Decision 0112's amendment
   records this departure; roadmap M22.132 generates the core client side
-  over `wayland-backend` and drops `wayland-client`.
+  over `wayland-backend` and drops `wayland-client`. The core protocol's
+  **server** side -- `wl_display`, `wl_registry`, `wl_callback` -- is
+  served by `atomos-wayland-server` itself, the server's side of the wire
+  adopted from wayland-backend and wayland-server (roadmap M22.5), which
+  the generated server code is built on; the protocol's vocabulary
+  (`Message`, `Argument`, `Interface`) stays wayland-backend's, re-exported
+  by it, the one vocabulary of both sides.
 - A message's variant is as large as the arguments the protocol gives it,
   and reading and writing the messages is one `match` with an arm for
   each; each interface file with two or more messages allows Clippy's

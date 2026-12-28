@@ -4,9 +4,9 @@
 //! window management's record of one.
 
 use atomos_compositor::desktop::{Before, FrameTime};
+use atomos_wayland_server::ObjectId;
+use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
-use wayland_server::Resource as _;
-use wayland_server::backend::ObjectId;
 
 use super::world::{Window, World};
 

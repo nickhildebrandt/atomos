@@ -26,7 +26,6 @@ use atomos_wayland::access::ClientAccess;
 use atomos_wayland::compositor::{
     self, BufferAssignment, CompositorHandler, CompositorState, Role,
 };
-use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::retained::{Retained, RetainedHandler};
 use atomos_wayland::shell::{
     Area as ServerArea, PIECE_BYTES, ShellHandler, ShellState, Switching, Window as ServerWindow,
@@ -36,8 +35,8 @@ use atomos_wayland::viewporter::ViewporterState;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::ClientId;
-use wayland_server::{Display, Resource as _};
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::{Display, Resource as _};
 
 use crate::{drained, registered, test, until_undrained};
 
@@ -104,16 +103,8 @@ struct Server {
     captions: Vec<(u32, WlSurface, WlSurface)>,
     /// The surfaces destroyed.
     destroyed: Vec<WlSurface>,
-    /// The descriptors its clients have it keep, as every display counts them.
-    descriptors: Descriptors,
     /// What its clients have it keep, as every display counts it.
     retained: Retained,
-}
-
-impl DescriptorHandler for Server {
-    fn descriptors(&self) -> &Descriptors {
-        &self.descriptors
-    }
 }
 
 impl RetainedHandler for Server {
@@ -233,7 +224,6 @@ impl World {
                 bound: 0,
                 captions: Vec::new(),
                 destroyed: Vec::new(),
-                descriptors: Descriptors::new(),
                 retained: Retained::new(),
             },
             application,
@@ -281,7 +271,7 @@ impl World {
     /// display's clients send -- its poll descriptor, watched on the main
     /// context -- and by what the main context runs for the client.
     fn pumped_until(&mut self, what: &str, bound: Timeout, done: impl Fn(&Self) -> bool) {
-        let descriptor = self.display.backend().poll_fd().as_raw_fd();
+        let descriptor = self.display.poll_fd().as_raw_fd();
         // A watch that fires once and is set again: one left ready until
         // the display reads its clients would keep `pump`'s run of the
         // main context from ending.

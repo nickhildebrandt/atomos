@@ -19,10 +19,10 @@ use atomos_wayland::quota;
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat as ServerSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
+use atomos_wayland_server::Resource;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
 use wayland_client::protocol::wl_data_source::{self, WlDataSource};
-use wayland_server::Resource;
 
 use common::World;
 use common::client::Event;
@@ -665,8 +665,8 @@ fn the_selection_goes_with_its_source_and_with_its_client() {
     // The neighbour's client ends.
     let gone = theirs.neighbour.client.clone();
     world.handle().backend_handle().kill_client(
-        gone.id(),
-        wayland_server::backend::DisconnectReason::ConnectionClosed,
+        &gone.id(),
+        atomos_wayland_server::DisconnectReason::ConnectionClosed,
     );
     // A request of the world's own, so that the display dispatches and lets
     // the ended client go, its objects destroyed.

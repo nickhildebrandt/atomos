@@ -670,11 +670,14 @@ atomos-wayland-scanner = { path = "../crates/atomos-wayland-scanner" }
 # Each file generated from it parsed again, as rustc would read it: the
 # generator hands on no code that is no Rust (`read_wayland_protocol`).
 syn = { version = "3.0.6", default-features = false, features = ["full", "parsing"] }
-# The display `drive_compositor` serves its client on, and the interfaces
-# it makes the client's requests of: the compositor's own, the checked-in
-# code of `atomos-wayland-protocols` (roadmap M22.74).
+# The interfaces `drive_compositor` makes the client's requests of: the
+# compositor's own, the checked-in code of `atomos-wayland-protocols`
+# (roadmap M22.74).
 atomos-wayland-protocols = { path = "../crates/atomos-wayland-protocols", default-features = false, features = ["server"] }
-wayland-server = "0.31.14"
+# The server's side of the wire: the display `drive_compositor` serves its
+# client on, and what a client sends read by it (`read_wire_message`,
+# roadmap M22.5).
+atomos-wayland-server = { path = "../crates/atomos-wayland-server" }
 # A document's modelines and EditorConfig files, and the Text Editor's
 # A document's modelines and EditorConfig files, a folder's `.gitignore`
 # files, and the Text Editor's session file, and the places a person names
@@ -2480,6 +2483,10 @@ path = "targets/read_machine_times.rs"
 [[bin]]
 name = "read_doc_model"
 path = "targets/read_doc_model.rs"
+
+[[bin]]
+name = "read_wire_message"
+path = "targets/read_wire_message.rs"
 
 [[bin]]
 name = "read_graph"

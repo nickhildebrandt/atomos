@@ -60,11 +60,8 @@ impl<S: Screen> Session<S> {
 /// the shell's state waits on ([`Clients::room_waker`]), ready while one
 /// has room -- the dispatch's flush tells it its next piece. A connection
 /// awaited whose flush failed was ended ([`Clients::room`]) and stays
-/// ready until a dispatch forgets it: `wayland-backend` 0.3.17 marks a
-/// client ended (`rs/server_impl/client.rs:325-328`) and drops it only in
-/// a dispatch of a client that sent something
-/// (`rs/server_impl/common_poll.rs:81-106`), which none may do soon, and
-/// [`Clients::dispatch`] forgets the ended before it reads any.
+/// ready until a dispatch forgets it: [`Clients::dispatch`] forgets the
+/// ended before it reads any.
 ///
 /// # Errors
 ///
@@ -77,7 +74,7 @@ pub fn serve_clients<S: Screen + 'static>(
     handle: &LoopHandle<Session<S>>,
     session: &mut Session<S>,
 ) -> Result<(), Error> {
-    let sockets = session.display.backend().poll_fd().try_clone_to_owned()?;
+    let sockets = session.display.poll_fd().try_clone_to_owned()?;
     let room = session.clients.room_waker().try_clone_to_owned()?;
     for ready in [sockets, room] {
         let ready = Generic::<_, Error>::new(ready);
