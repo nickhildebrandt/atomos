@@ -237,6 +237,7 @@ at the rates that measurement assumes.
 | crates/atomos-archive-read/src/zip/ | critical | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M4.80; REQ-SEC-252; REQ-FORMAT-145; REQ-FORMAT-147; REQ-FORMAT-153 | reads OSV's all.zip, OpenRaster files and a person's ZIP archives from outside; a misread fails visibly; it implements critical requirements |
 | crates/atomos-archive-reader/ | major | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md); M12.26 | the confined helper that reads an archive for the Archive Manager; its confinement holds a misread to itself |
 | crates/atomos-archive-reader/src/channel.rs | major | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md); M12.26 | a module of a crate with critical code, at its crate's level |
+| crates/atomos-archive-reader/src/command_line.rs | major | D-20261223-0659-4; REQ-ARG-17 | the command line's tree, which its words are read by before anything starts; a start line it misreads is refused, visibly |
 | crates/atomos-archive-reader/src/decoding.rs | critical | REQ-FORMAT-11 | it implements critical requirements |
 | crates/atomos-archive-reader/src/identify.rs | major | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md); M12.26 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-archive-reader/src/lib.rs | major | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md); M12.26 | a module of a crate with critical code, at its crate's level |
