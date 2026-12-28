@@ -50,6 +50,9 @@ atomos-archive-encoder = { features = ["brotli", "deflate"], workspace = true }
 atomos-archive-methods = { workspace = true }
 # A Wayland release's tarball, its XML read out of it (roadmap M22.74).
 atomos-archive-read = { workspace = true }
+# The browser's seam protocol's Rust and C++, generated from its CDDL schema
+# (roadmap M22.701).
+atomos-cddl = { workspace = true }
 # The grammar of the command line, which the manual's command reference is
 # rendered from (decision 0071).
 atomos-cli = { workspace = true }
