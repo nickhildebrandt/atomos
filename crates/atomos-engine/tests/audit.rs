@@ -2992,3 +2992,6 @@ mod ending;
 /// A command a drop-in empties: never asked of the unit it empties it in.
 #[path = "audit/drop_ins.rs"]
 mod drop_ins;
+
+#[path = "audit/services.rs"]
+mod services;

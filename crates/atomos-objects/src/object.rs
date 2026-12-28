@@ -148,6 +148,17 @@ impl DropInTarget {
         };
         NormalPath::from(TreePath::built(text))
     }
+
+    /// The target whose drop-in directory ([`Self::directory`]) holds the
+    /// file at `path`: none for a path in no such directory -- a place the
+    /// drop-in kind owns, which no plain file is written to (Q-099).
+    #[must_use]
+    pub fn holding(path: &NormalPath) -> Option<Self> {
+        let (directory, _) = path.text().rsplit_once('/')?;
+        let (_, name) = directory.rsplit_once('/')?;
+        let target = Self::read(name.strip_suffix(".d")?).ok()?;
+        (target.directory().text() == directory).then_some(target)
+    }
 }
 
 impl fmt::Display for DropInTarget {
