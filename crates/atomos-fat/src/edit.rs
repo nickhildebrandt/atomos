@@ -1,68 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! An EFI System Partition another system made, written in place (decision
-//! 0061): atomos's own files put on it, and every other file, directory and
-//! cluster left as it was.
+//! A FAT32 volume another made, written in place: files put on it,
+//! renamed and taken away, and every other file, directory and cluster left
+//! as it was.
 //!
-//! A disk that holds another system keeps its ESP, and atomos shares it,
-//! writing only under `EFI/atomos/` and the fallback path where atomos owns
-//! it. So this is the one place a FAT volume is changed rather than written
-//! whole (`atomos_image::fat`): FAT32 alone -- what an ESP of a gibibyte or more
-//! is, whoever made it. A name that fits eight-and-three is written as one,
-//! in upper case; any other -- a version's UKI under `EFI/Linux/` -- as a long
-//! name beside an alias the directory has no other of (`long_names`).
-//! Both are matched as FAT matches them, in any case, a long name by the
-//! pieces before its entry where they are whole and its.
+//! A disk that holds another system keeps its ESP, and atomos shares it
+//! (decision 0061), writing only under `EFI/atomos/` and the fallback path
+//! where atomos owns it. So this is where a FAT volume is changed rather
+//! than written whole ([`crate::write`]): FAT32 alone -- what an ESP of a
+//! gibibyte or more is, whoever made it. Names are spelled as the writer of
+//! a whole volume spells them ([`names::spelled`]) and found as FAT finds
+//! them, in any case ([`names::matches`]), by the one walk of a directory
+//! ([`entry::walked`]).
 //!
 //! The order is what keeps a cut power harmless: a file's new clusters are
 //! written and chained first, its entry is pointed at them next, and only
 //! then are its old clusters given back. A file is put in place by
-//! [`Shared::renamed`]: written whole under a name of its own first, and
+//! [`Editor::renamed`]: written whole under a name of its own first, and
 //! then its entry taken away before the one it replaces is pointed at its
 //! clusters -- a cut power between the two leaves clusters nobody's, which
-//! `fsck.fat` gives back, and never two entries on one chain. The
-//! information sector's free count and its hint of where the next free
-//! cluster is are kept as the table says after every write.
+//! a check gives back, and never two entries on one chain. The information
+//! sector's free count and its hint of where the next free cluster is are
+//! kept as the table says after every write.
 //!
 //! Every read and write goes through a [`Medium`]: the disk, or a trial of
-//! it (`atomos_image::medium::Pretend`) over which [`Shared::with_room`] counts
-//! how many clusters an installation takes at its most before a byte of it
-//! is written.
+//! it (`atomos_image::medium::Pretend`) over which [`Editor::with_room`]
+//! counts how many clusters an installation takes at its most before a byte
+//! of it is written.
 //!
-//! [decision 0061]: ../../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
+//! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 
-use super::long_names;
-use super::medium::Medium;
+use crate::boot::{self, Broken, Geometry, Kind, Unusable};
+use crate::entry::{self, Listed};
+use crate::medium::Medium;
+use crate::names::{self, LongName, Spelling};
+use crate::read::DIRECTORY_LARGEST;
 
-/// The highest cluster number a chain goes on through: FAT32's entries are 28
-/// bits, and what is above this ends a chain or marks a bad cluster.
-const LAST_CLUSTER: u32 = 0x0FFF_FFF6;
-
-/// What ends a chain.
-const END_OF_CHAIN: u32 = 0x0FFF_FFFF;
-
-/// The bits of an entry FAT32 uses; the top four are reserved and kept.
-const CLUSTER_BITS: u32 = 0x0FFF_FFFF;
-
-/// A directory entry's attribute bits this reads.
-const VOLUME_LABEL: u8 = 0x08;
-const DIRECTORY: u8 = 0x10;
-
-/// The first byte of an entry given back.
-const DELETED: u8 = 0xE5;
-
-/// The largest table this reads into memory: a gibibyte of ESP at clusters of
-/// a sector is eight mebibytes of it, so this is far beyond any ESP.
-const LARGEST_TABLE: u64 = 256 << 20;
+/// FAT32, the one kind this edits.
+const KIND: Kind = Kind::Fat32;
 
 /// How much of the table is read at once: a mebibyte, a multiple of every
 /// sector size FAT32 has.
 const TABLE_PIECE: usize = 1 << 20;
-
-/// The longest a directory is, in bytes: FAT's 65,536 entries of 32 bytes.
-/// A chain longer than that is no directory's, and is never read into
-/// memory -- PID 1 reads the ESP before it is mounted.
-const LONGEST_DIRECTORY: u64 = 65_536 * 32;
 
 /// Why the ESP could not be written.
 #[derive(Debug, thiserror::Error)]
@@ -76,6 +55,16 @@ pub enum Error {
          `+` and `-`, neither beginning nor ending with a dot"
     )]
     Name {
+        /// The name.
+        name: String,
+    },
+    /// A name of more than one entry -- a long name beside its alias -- to
+    /// be taken away or renamed, which one write does not do.
+    #[error(
+        "{name:?} is written in more than one entry, and only a name of one -- an \
+         eight-and-three name in capitals -- is taken away or renamed in one write"
+    )]
+    Long {
         /// The name.
         name: String,
     },
@@ -131,17 +120,13 @@ pub enum Error {
 }
 
 /// An ESP on a disk, opened to have files put on it.
-pub struct Shared<'f> {
+pub struct Editor<'f> {
     medium: &'f dyn Medium,
     /// Where the volume starts on the disk, in bytes.
     at: u64,
-    /// Where the first table is, in bytes from the volume's start.
-    table_at: u64,
-    /// How many tables there are, one after the other.
-    tables: u64,
-    /// Where cluster 2 is, in bytes from the volume's start.
-    data_at: u64,
-    cluster: u64,
+    /// Its numbers: where its tables and its clusters are, and which of
+    /// the tables it keeps.
+    geometry: Geometry,
     /// How many clusters the volume has.
     clusters: u32,
     /// How many clusters the volume itself has: those past it are room a
@@ -150,30 +135,26 @@ pub struct Shared<'f> {
     /// How many entries of the table on the disk were read, and are
     /// written back.
     written_entries: usize,
-    /// How long each copy of the table is, in bytes: where the next begins.
-    table_bytes: u64,
     root: u32,
-    /// The information sector, where it is, in bytes from the volume's start.
-    information: Option<u64>,
     table: Vec<u32>,
     /// How many clusters are in use, and the most that ever were.
     in_use: u32,
     most_in_use: u32,
 }
 
-impl std::fmt::Debug for Shared<'_> {
+impl std::fmt::Debug for Editor<'_> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("Shared")
+            .debug_struct("Editor")
             .field("at", &self.at)
-            .field("cluster", &self.cluster)
+            .field("cluster", &self.geometry.cluster)
             .field("clusters", &self.clusters)
             .field("in_use", &self.in_use)
             .finish_non_exhaustive()
     }
 }
 
-impl<'f> Shared<'f> {
+impl<'f> Editor<'f> {
     /// The FAT32 volume of `bytes` at `at` on `medium`.
     ///
     /// # Errors
@@ -201,60 +182,46 @@ impl<'f> Shared<'f> {
     ) -> Result<Self, Error> {
         let mut boot = [0u8; 512];
         medium.load(&mut boot, at).map_err(Error::Io)?;
-        let le16 = |from: usize| u64::from(u16::from_le_bytes([boot[from], boot[from + 1]]));
-        let le32 = |from: usize| {
-            u32::from_le_bytes([boot[from], boot[from + 1], boot[from + 2], boot[from + 3]])
-        };
-        // FAT32 has no root directory of a fixed size, and the size of its
-        // tables in a field of its own: the FAT16 fields for both are nought.
-        if le16(17) != 0 || le16(22) != 0 || boot[510..] != [0x55, 0xAA] {
-            return Err(Error::NotFat32);
-        }
-        let sector = le16(11);
-        let per_cluster = u64::from(boot[13]);
-        let tables = u64::from(boot[16]);
-        let table_bytes = u64::from(le32(36)) * sector;
-        if !sector.is_power_of_two()
-            || !(512..=4096).contains(&sector)
-            || !per_cluster.is_power_of_two()
-            || tables == 0
-            || table_bytes == 0
-            || table_bytes > LARGEST_TABLE
-        {
-            return Err(Error::Damaged {
+        let geometry = Geometry::of(&boot, bytes).map_err(|unusable| match unusable {
+            Unusable::Unsigned | Unusable::Kind(_) | Unusable::Root { .. } => Error::NotFat32,
+            Unusable::TableShort { .. } => Error::Damaged {
+                why: "its table does not cover its clusters",
+            },
+            _ => Error::Damaged {
                 why: "its boot sector's numbers are none FAT32 has",
-            });
-        }
-        let table_at = le16(14) * sector;
-        let data_at = table_at + tables * table_bytes;
-        let cluster = per_cluster * sector;
-        // As many as the boot sector says the volume has, which may stop
-        // short of its partition's end.
-        let said = u64::from(le32(32)) * sector;
-        let volume = if said == 0 { bytes } else { said.min(bytes) };
-        let clusters = volume.saturating_sub(data_at) / cluster;
-        let entries = table_bytes / 4;
-        if clusters == 0 || entries < clusters + 2 {
+            },
+        })?;
+        // FAT32's root is a chain; FAT12's and FAT16's a region.
+        let boot::Directory::Chain(first_of_root) = geometry.root else {
+            return Err(Error::NotFat32);
+        };
+        // As many clusters as lie within the volume's bytes and its boot
+        // sector says it has.
+        let clusters = geometry.within;
+        if clusters == 0 {
             return Err(Error::Damaged {
                 why: "its table does not cover its clusters",
             });
         }
+        let sector = u64::from(geometry.sector);
+        let table_bytes = geometry.table_bytes();
         // As much of the table as its clusters need, whatever larger one
         // the boot sector says: what is read is the volume's size, never
         // the boot sector's word.
-        let needed = ((clusters + 2) * 4)
+        let needed = KIND
+            .table_bytes(u64::from(clusters) + 2)
             .next_multiple_of(sector)
             .min(table_bytes);
         // Read a piece at a time, so that no more than the table and one
         // piece are held at once: a large removable disk's table may fill
-        // [`LARGEST_TABLE`].
+        // [`boot::LARGEST_TABLE`].
         let needed = usize::try_from(needed).unwrap_or(usize::MAX);
         let mut table = Vec::with_capacity(needed / 4);
         let mut piece = vec![0u8; needed.min(TABLE_PIECE)];
         for from in (0..needed).step_by(TABLE_PIECE) {
             let piece = &mut piece[..(needed - from).min(TABLE_PIECE)];
             medium
-                .load(piece, at + table_at + from as u64)
+                .load(piece, at + geometry.table_in_use() + from as u64)
                 .map_err(Error::Io)?;
             table.extend(
                 piece
@@ -265,32 +232,25 @@ impl<'f> Shared<'f> {
             );
         }
         let written_entries = table.len();
-        let own = u32::try_from(clusters).unwrap_or(LAST_CLUSTER);
-        let clusters = own;
+        let own = clusters;
         let real = (clusters + 2) as usize;
         let in_use = table[2..real]
             .iter()
-            .filter(|entry| **entry & CLUSTER_BITS != 0)
+            .filter(|entry| **entry & KIND.mask() != 0)
             .count();
         // The room a trial counts on, past the last cluster the volume has.
-        let clusters = clusters.saturating_add(room).min(LAST_CLUSTER - 1);
+        let clusters = clusters.saturating_add(room).min(KIND.last_cluster() - 1);
         table.resize(table.len().max((clusters + 2) as usize), 0);
         table[real..(clusters + 2) as usize].fill(0);
-        let information = Some(le16(48) * sector).filter(|from| (1..table_at).contains(from));
         let in_use = u32::try_from(in_use).unwrap_or(u32::MAX);
         Ok(Self {
             medium,
             at,
-            table_at,
-            tables,
-            data_at,
-            cluster,
+            geometry,
             clusters,
             own,
             written_entries,
-            table_bytes,
-            root: le32(44),
-            information,
+            root: first_of_root,
             table,
             in_use,
             most_in_use: in_use,
@@ -300,7 +260,7 @@ impl<'f> Shared<'f> {
     /// How large a cluster is, in bytes.
     #[must_use]
     pub fn cluster(&self) -> u64 {
-        self.cluster
+        u64::from(self.geometry.cluster)
     }
 
     /// How many clusters are in use now.
@@ -361,18 +321,13 @@ impl<'f> Shared<'f> {
         // As many clusters as its length takes, and never more walked or
         // read.
         let needed =
-            usize::try_from(u64::from(found.size).div_ceil(self.cluster)).unwrap_or(usize::MAX);
-        let clusters = self.walked(found.cluster, needed)?;
+            usize::try_from(u64::from(found.size).div_ceil(self.cluster())).unwrap_or(usize::MAX);
+        // A chain that comes back on itself among them is refused by the
+        // walk.
+        let clusters = self.walked(found.cluster, needed)?.clusters;
         if clusters.len() < needed {
             return Err(Error::Damaged {
                 why: "a file is longer than its chain",
-            });
-        }
-        let mut seen = clusters.clone();
-        seen.sort_unstable();
-        if seen.windows(2).any(|pair| pair[0] == pair[1]) {
-            return Err(Error::Damaged {
-                why: "a chain comes back on itself",
             });
         }
         let mut out = self.contents(&clusters)?;
@@ -404,18 +359,18 @@ impl<'f> Shared<'f> {
             return Err(Error::NotADirectory { name });
         }
         let length = u32::try_from(contents.len()).map_err(|_| Error::TooLarge)?;
-        let cluster_bytes = usize::try_from(self.cluster).unwrap_or(usize::MAX);
+        let cluster_bytes = usize::try_from(self.cluster()).unwrap_or(usize::MAX);
         let clusters = self.allocated(contents.len().div_ceil(cluster_bytes))?;
         for (piece, number) in contents.chunks(cluster_bytes).zip(&clusters) {
             let mut whole = piece.to_vec();
             whole.resize(cluster_bytes, 0);
-            self.write(self.cluster_at(*number), &whole)?;
+            self.write(self.geometry.cluster_at(*number), &whole)?;
         }
         self.flushed()?;
         let first = clusters.first().copied().unwrap_or(0);
         if let Some(found) = existing {
             let mut entry = found.entry;
-            set_cluster(&mut entry, first);
+            entry::pointed(&mut entry, first);
             entry[28..32].copy_from_slice(&length.to_le_bytes());
             self.write(found.at, &entry)?;
             self.given_back(found.cluster)?;
@@ -436,11 +391,11 @@ impl<'f> Shared<'f> {
     ///
     /// # Errors
     ///
-    /// [`Error`]: `from` no eight-and-three name or no file, a directory
+    /// [`Error`]: `from` no name of one entry ([`Error::Long`]) or no file, a directory
     /// where a file has to be or is missing, a damaged chain, or the disk.
     pub fn renamed(&mut self, from: &str, to: &str, displaced: Option<&str>) -> Result<(), Error> {
-        if short(&split(from)?.1).is_none() {
-            return Err(Error::Name {
+        if !one_entry(&split(from)?.1) {
+            return Err(Error::Long {
                 name: from.to_owned(),
             });
         }
@@ -449,7 +404,7 @@ impl<'f> Shared<'f> {
         })?;
         let (directory, target) = self.located(to)?;
         let mut taken = source.entry;
-        taken[0] = DELETED;
+        taken[0] = entry::GIVEN_BACK;
         self.write(source.at, &taken)?;
         let Some(held) = target else {
             self.pointed(to, (directory, None), &source)?;
@@ -473,11 +428,11 @@ impl<'f> Shared<'f> {
     ///
     /// # Errors
     ///
-    /// [`Error`]: `path` no eight-and-three name, a directory where a file
+    /// [`Error`]: `path` no name of one entry ([`Error::Long`]), a directory where a file
     /// has to be or is missing, a damaged chain, or the disk.
     pub fn removed(&mut self, path: &str) -> Result<bool, Error> {
-        if short(&split(path)?.1).is_none() {
-            return Err(Error::Name {
+        if !one_entry(&split(path)?.1) {
+            return Err(Error::Long {
                 name: path.to_owned(),
             });
         }
@@ -485,7 +440,7 @@ impl<'f> Shared<'f> {
             return Ok(false);
         };
         let mut taken = found.entry;
-        taken[0] = DELETED;
+        taken[0] = entry::GIVEN_BACK;
         self.write(found.at, &taken)?;
         self.given_back(found.cluster)?;
         Ok(true)
@@ -562,10 +517,10 @@ impl<'f> Shared<'f> {
         };
         let listed = files.swap_remove(index);
         let mut taken = listed.found.entry;
-        taken[0] = DELETED;
+        taken[0] = entry::GIVEN_BACK;
         self.write(listed.found.at, &taken)?;
         for at in listed.pieces.iter().rev() {
-            self.write(*at, &[DELETED])?;
+            self.write(*at, &[entry::GIVEN_BACK])?;
         }
         if files
             .iter()
@@ -596,51 +551,32 @@ impl<'f> Shared<'f> {
     /// long one where its pieces are whole and its, its eleven characters
     /// otherwise -- and where those pieces are; the volume's label, its
     /// directories and what was given back passed over.
-    fn listed(&self, directory: u32) -> Result<Vec<Listed>, Error> {
+    fn listed(&self, directory: u32) -> Result<Vec<Named>, Error> {
         let chain = self.directory_chain(directory)?;
         let contents = self.contents(&chain)?;
-        let mut reading = long_names::Reading::default();
-        let mut pieces = Vec::new();
-        let mut out = Vec::new();
-        for (index, entry) in contents.as_chunks::<32>().0.iter().enumerate() {
-            if entry[0] == 0 {
-                break;
-            }
-            if entry[0] == DELETED {
-                reading = long_names::Reading::default();
-                pieces.clear();
-                continue;
-            }
-            if entry[11] == long_names::PIECE {
-                reading.piece(entry);
-                pieces.push(self.entry_at(&chain, index));
-                continue;
-            }
-            let mut own = [0u8; 11];
-            own.copy_from_slice(&entry[..11]);
-            let long = reading.of(&own);
-            let pieces = std::mem::take(&mut pieces);
-            if entry[11] & (VOLUME_LABEL | DIRECTORY) != 0 {
-                continue;
-            }
-            let (name, pieces) = match long {
-                Some(long) => (long, pieces),
-                None => (short_name(&own), Vec::new()),
-            };
-            out.push(Listed {
-                name,
-                pieces,
-                found: Found {
-                    at: self.entry_at(&chain, index),
-                    entry: *entry,
-                    directory: false,
-                    cluster: (u32::from(u16::from_le_bytes([entry[20], entry[21]])) << 16)
-                        | u32::from(u16::from_le_bytes([entry[26], entry[27]])),
-                    size: u32::from_le_bytes([entry[28], entry[29], entry[30], entry[31]]),
-                },
-            });
+        Ok(entry::held(contents.as_chunks::<32>().0)
+            .filter(|listed| !listed.entry.label() && !listed.entry.directory())
+            .map(|listed| Named {
+                name: listed.name(),
+                pieces: listed
+                    .pieces
+                    .iter()
+                    .map(|index| self.entry_at(&chain, *index))
+                    .collect(),
+                found: self.found(&chain, &listed),
+            })
+            .collect())
+    }
+
+    /// What the walk of a directory in `chain` listed, where it is.
+    fn found(&self, chain: &[u32], listed: &Listed) -> Found {
+        Found {
+            at: self.entry_at(chain, listed.index),
+            entry: listed.entry.0,
+            directory: listed.entry.directory(),
+            cluster: listed.entry.first(),
+            size: listed.entry.size(),
         }
-        Ok(out)
     }
 
     /// The entry of the file at `path` in `directory` -- `found`, or one
@@ -695,14 +631,14 @@ impl<'f> Shared<'f> {
     fn made_directory(&mut self, parent: u32, name: &str) -> Result<u32, Error> {
         // As many as asked, or an error: one.
         let cluster = self.allocated(1)?[0];
-        let mut contents = vec![0u8; usize::try_from(self.cluster).unwrap_or(usize::MAX)];
+        let mut contents = vec![0u8; usize::try_from(self.cluster()).unwrap_or(usize::MAX)];
         let mut dot = [b' '; 11];
         dot[0] = b'.';
-        contents[..32].copy_from_slice(&entry(&dot, true, cluster, 0));
+        contents[..32].copy_from_slice(&entry::made(&dot, true, cluster, 0));
         dot[1] = b'.';
         let up = if parent == self.root { 0 } else { parent };
-        contents[32..64].copy_from_slice(&entry(&dot, true, up, 0));
-        self.write(self.cluster_at(cluster), &contents)?;
+        contents[32..64].copy_from_slice(&entry::made(&dot, true, up, 0));
+        self.write(self.geometry.cluster_at(cluster), &contents)?;
         self.flushed()?;
         let new = self.spelled(parent, name, (true, cluster, 0))?;
         self.added(parent, &new)?;
@@ -710,35 +646,35 @@ impl<'f> Shared<'f> {
     }
 
     /// The entries that carry `name` in the directory at `directory`, for a
-    /// file or a directory at `cluster` of `size` bytes: its own, and the
-    /// pieces of a long name before it, under an alias no other entry of the
-    /// directory has.
+    /// file or a directory at `cluster` of `size` bytes, as
+    /// [`names::spelled`] spells it: its own, and the pieces of a long name
+    /// before it, under an alias no other entry of the directory has.
     fn spelled(
         &self,
         directory: u32,
         name: &str,
         (is_directory, cluster, size): (bool, u32, u32),
     ) -> Result<Vec<[u8; 32]>, Error> {
-        if let Some(short) = short(name) {
-            return Ok(vec![entry(&short, is_directory, cluster, size)]);
+        if let Some(short) = names::short(name) {
+            return Ok(vec![entry::made(&short, is_directory, cluster, size)]);
         }
+        let long = LongName::new(name).ok_or_else(|| unnamed(name))?;
         let contents = self.contents(&self.directory_chain(directory)?)?;
-        let taken: Vec<[u8; 11]> = contents
-            .as_chunks::<32>()
-            .0
-            .iter()
-            .take_while(|entry| entry[0] != 0)
-            .filter(|entry| entry[0] != DELETED && entry[11] != long_names::PIECE)
-            .map(|entry| {
-                let mut short = [0u8; 11];
-                short.copy_from_slice(&entry[..11]);
-                short.make_ascii_uppercase();
-                short
+        let taken: Vec<[u8; 11]> = entry::held(contents.as_chunks::<32>().0)
+            .map(|listed| {
+                let mut own = listed.entry.own();
+                own.make_ascii_uppercase();
+                own
             })
             .collect();
-        let alias = long_names::alias(name, |candidate| taken.contains(candidate));
-        let mut out = long_names::pieces(name, &alias);
-        out.push(entry(&alias, is_directory, cluster, size));
+        // A directory of FAT's most entries leaves an alias free.
+        let alias = long
+            .alias(|candidate| taken.contains(candidate))
+            .ok_or(Error::Damaged {
+                why: "a directory is longer than FAT lets one be",
+            })?;
+        let mut out = long.pieces(&alias);
+        out.push(entry::made(&alias, is_directory, cluster, size));
         Ok(out)
     }
 
@@ -754,7 +690,7 @@ impl<'f> Shared<'f> {
         };
         let contents = self.contents(&chain)?;
         let entries = contents.as_chunks::<32>().0;
-        let free = |entry: &[u8; 32]| entry[0] == 0 || entry[0] == DELETED;
+        let free = |entry: &[u8; 32]| entry[0] == entry::END || entry[0] == entry::GIVEN_BACK;
         // Past an entry that began with nought every entry is free, whatever
         // it holds.
         let end = entries
@@ -777,32 +713,38 @@ impl<'f> Shared<'f> {
             }
             return Ok(());
         }
-        let grown = self.allocated(1)?[0];
-        let mut contents = vec![0u8; usize::try_from(self.cluster).unwrap_or(usize::MAX)];
-        contents[..32 * new.len()].copy_from_slice(new.as_flattened());
-        self.write(self.cluster_at(grown), &contents)?;
-        self.set(last, grown);
+        // As many clusters as the run takes: a long name of twenty pieces
+        // is more than a cluster of 512 bytes holds.
+        let cluster = usize::try_from(self.cluster()).unwrap_or(usize::MAX);
+        let run = new.as_flattened();
+        let grown = self.allocated(run.len().div_ceil(cluster).max(1))?;
+        let mut contents = vec![0u8; grown.len() * cluster];
+        contents[..run.len()].copy_from_slice(run);
+        for (number, part) in grown.iter().zip(contents.chunks(cluster)) {
+            self.write(self.geometry.cluster_at(*number), part)?;
+        }
+        self.set(last, grown[0]);
         self.flushed()
     }
 
     /// `count` free clusters, chained to each other in order and ended.
     fn allocated(&mut self, count: usize) -> Result<Vec<u32>, Error> {
         let free: Vec<u32> = (2..self.clusters + 2)
-            .filter(|number| self.table[*number as usize] & CLUSTER_BITS == 0)
+            .filter(|number| self.table[*number as usize] & KIND.mask() == 0)
             .take(count)
             .collect();
         if free.len() < count {
             return Err(Error::Full {
                 needs: count,
                 free: free.len(),
-                cluster: self.cluster,
+                cluster: self.cluster(),
             });
         }
         for pair in free.windows(2) {
             self.set(pair[0], pair[1]);
         }
         if let Some(last) = free.last() {
-            self.set(*last, END_OF_CHAIN);
+            self.set(*last, KIND.end());
         }
         Ok(free)
     }
@@ -811,8 +753,8 @@ impl<'f> Shared<'f> {
     /// kept, and count the clusters in use.
     fn set(&mut self, number: u32, next: u32) {
         let entry = &mut self.table[number as usize];
-        let was = *entry & CLUSTER_BITS != 0;
-        *entry = (*entry & !CLUSTER_BITS) | next;
+        let was = *entry & KIND.mask() != 0;
+        *entry = (*entry & !KIND.mask()) | next;
         match (was, next != 0) {
             (false, true) => self.in_use += 1,
             (true, false) => self.in_use -= 1,
@@ -830,17 +772,22 @@ impl<'f> Shared<'f> {
             .iter()
             .flat_map(|entry| entry.to_le_bytes())
             .collect();
-        for copy in 0..self.tables {
-            self.write(self.table_at + copy * self.table_bytes, &bytes)?;
+        // Every copy, or the one in use alone where FAT32's mirroring is
+        // off: the others are no table of the volume's then (fatgen103).
+        for copy in self.geometry.kept_tables() {
+            self.write(
+                self.geometry.table_at + u64::from(copy) * self.geometry.table_bytes(),
+                &bytes,
+            )?;
         }
-        if let Some(information) = self.information {
+        if let Some(information) = self.geometry.information {
             let mut sector = [0u8; 512];
             self.medium
                 .load(&mut sector, self.at + information)
                 .map_err(Error::Io)?;
             if sector[..4] == *b"RRaA" && sector[484..488] == *b"rrAa" {
                 let mut free = (2..self.own + 2)
-                    .filter(|number| self.table[*number as usize] & CLUSTER_BITS == 0);
+                    .filter(|number| self.table[*number as usize] & KIND.mask() == 0);
                 let next = free.next();
                 let count = u32::from(next.is_some()) + u32::try_from(free.count()).unwrap_or(0);
                 let mut said = [0u8; 8];
@@ -854,108 +801,67 @@ impl<'f> Shared<'f> {
 
     /// The clusters of the chain that starts at `first`, in order.
     fn chain(&self, first: u32) -> Result<Vec<u32>, Error> {
-        self.walked(first, usize::MAX)
+        self.walked(first, usize::MAX).map(|walked| walked.clusters)
     }
 
     /// The chain from `first`, as [`Self::chain`], its walk stopped after
-    /// `most` clusters.
-    fn walked(&self, first: u32, most: usize) -> Result<Vec<u32>, Error> {
-        let mut out = Vec::new();
-        let mut number = first;
-        while (2..=LAST_CLUSTER).contains(&number) && out.len() < most {
-            if number >= self.clusters + 2 {
-                return Err(Error::Damaged {
-                    why: "a chain runs past the volume",
-                });
-            }
-            if out.len() > self.clusters as usize {
-                return Err(Error::Damaged {
-                    why: "a chain comes back on itself",
-                });
-            }
-            out.push(number);
-            number = self.table[number as usize] & CLUSTER_BITS;
-        }
-        Ok(out)
+    /// `most` clusters: the one walk of a chain ([`boot::walk`]).
+    fn walked(&self, first: u32, most: usize) -> Result<boot::Walked, Error> {
+        boot::walk((KIND, self.clusters), first, most, |number| {
+            Ok(self.table[number as usize])
+        })
+        .map_err(|broken| match broken {
+            Broken::Outside(_) => Error::Damaged {
+                why: "a chain runs past the volume",
+            },
+            Broken::Looped(_) => Error::Damaged {
+                why: "a chain comes back on itself",
+            },
+            Broken::Unread(error) => Error::Io(error),
+        })
     }
 
     /// The chain of the directory whose first cluster is `first`: no longer
-    /// than a directory may be ([`LONGEST_DIRECTORY`]).
+    /// than a directory may be ([`DIRECTORY_LARGEST`]).
     fn directory_chain(&self, first: u32) -> Result<Vec<u32>, Error> {
-        let most = usize::try_from(LONGEST_DIRECTORY / self.cluster).unwrap_or(usize::MAX);
-        let chain = self.walked(first, most + 1)?;
-        if chain.len() > most {
+        let most = usize::try_from(DIRECTORY_LARGEST / self.cluster()).unwrap_or(usize::MAX);
+        let walked = self.walked(first, most)?;
+        if walked.further {
             return Err(Error::Damaged {
                 why: "a directory is longer than FAT lets one be",
             });
         }
-        Ok(chain)
+        Ok(walked.clusters)
     }
 
     /// What `clusters` hold, one after the other.
     fn contents(&self, clusters: &[u32]) -> Result<Vec<u8>, Error> {
-        let cluster = usize::try_from(self.cluster).unwrap_or(usize::MAX);
+        let cluster = usize::try_from(self.cluster()).unwrap_or(usize::MAX);
         let mut out = vec![0u8; clusters.len() * cluster];
         for (part, number) in out.chunks_mut(cluster).zip(clusters) {
             self.medium
-                .load(part, self.at + self.cluster_at(*number))
+                .load(part, self.at + self.geometry.cluster_at(*number))
                 .map_err(Error::Io)?;
         }
         Ok(out)
     }
 
     /// The entry named `name` in the directory at `directory`, as FAT
-    /// matches a name, in any case: by its eleven characters where `name` is
-    /// an eight-and-three one, and by the long name the pieces before it
-    /// carry; the volume's label and what was given back passed over.
+    /// matches a name ([`names::matches`]); the volume's label passed over.
     fn find(&self, directory: u32, name: &str) -> Result<Option<Found>, Error> {
         let chain = self.directory_chain(directory)?;
         let contents = self.contents(&chain)?;
-        let wanted = short(name);
-        let mut reading = long_names::Reading::default();
-        Ok(contents
-            .as_chunks::<32>()
-            .0
-            .iter()
-            .enumerate()
-            .take_while(|(_, entry)| entry[0] != 0)
-            .find(|(_, entry)| {
-                if entry[0] == DELETED {
-                    reading = long_names::Reading::default();
-                    return false;
-                }
-                if entry[11] == long_names::PIECE {
-                    reading.piece(entry);
-                    return false;
-                }
-                let mut own = [0u8; 11];
-                own.copy_from_slice(&entry[..11]);
-                let long = reading.of(&own);
-                entry[11] & VOLUME_LABEL == 0
-                    && (wanted.is_some_and(|wanted| own.eq_ignore_ascii_case(&wanted))
-                        || long.is_some_and(|long| long.eq_ignore_ascii_case(name)))
-            })
-            .map(|(index, entry)| Found {
-                at: self.entry_at(&chain, index),
-                entry: *entry,
-                directory: entry[11] & DIRECTORY != 0,
-                cluster: (u32::from(u16::from_le_bytes([entry[20], entry[21]])) << 16)
-                    | u32::from(u16::from_le_bytes([entry[26], entry[27]])),
-                size: u32::from_le_bytes([entry[28], entry[29], entry[30], entry[31]]),
-            }))
+        Ok(entry::held(contents.as_chunks::<32>().0)
+            .find(|listed| !listed.entry.label() && listed.named(name))
+            .map(|listed| self.found(&chain, &listed)))
     }
 
     /// Where the `index`th entry of a directory in `chain` is, in bytes from
     /// the volume's start.
     fn entry_at(&self, chain: &[u32], index: usize) -> u64 {
-        let per_cluster = usize::try_from(self.cluster / 32).unwrap_or(usize::MAX);
+        let per_cluster = usize::try_from(self.cluster() / 32).unwrap_or(usize::MAX);
         let within = (index % per_cluster) as u64;
-        self.cluster_at(chain[index / per_cluster]) + within * 32
-    }
-
-    /// Where cluster `number` is, in bytes from the volume's start.
-    fn cluster_at(&self, number: u32) -> u64 {
-        self.data_at + u64::from(number - 2) * self.cluster
+        self.geometry.cluster_at(chain[index / per_cluster]) + within * 32
     }
 
     /// `bytes` at `from`, in bytes from the volume's start.
@@ -966,22 +872,10 @@ impl<'f> Shared<'f> {
 
 /// A file a directory lists: its name, the entry, and where the pieces of
 /// its long name are, in bytes from the volume's start.
-struct Listed {
+struct Named {
     name: String,
     found: Found,
     pieces: Vec<u64>,
-}
-
-/// The name eleven characters of an entry say, as it is written: the stem,
-/// and a dot and the extension where there is one.
-fn short_name(own: &[u8; 11]) -> String {
-    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim_end().to_owned();
-    let (stem, extension) = (text(&own[..8]), text(&own[8..]));
-    if extension.is_empty() {
-        stem
-    } else {
-        format!("{stem}.{extension}")
-    }
 }
 
 /// An entry found in a directory.
@@ -994,62 +888,29 @@ struct Found {
     size: u32,
 }
 
-/// A path's directories and its file, each a name atomos writes: one that
-/// fits eight-and-three in any case, or a long one.
+/// A path's directories and its file, each a name atomos writes
+/// ([`names::spelled`]).
 fn split(path: &str) -> Result<(Vec<String>, String), Error> {
     let mut parts = Vec::new();
     for part in path.split('/').filter(|part| !part.is_empty()) {
-        if short(part).is_none() && !long_names::usable(part) {
-            return Err(Error::Name {
-                name: part.to_owned(),
-            });
+        if names::spelled(part).is_none() {
+            return Err(unnamed(part));
         }
         parts.push(part.to_owned());
     }
-    let name = parts.pop().ok_or_else(|| Error::Name {
-        name: path.to_owned(),
-    })?;
+    let name = parts.pop().ok_or_else(|| unnamed(path))?;
     Ok((parts, name))
 }
 
-/// A name as the eleven characters of an 8.3 one, in upper case, where it
-/// fits one in any case: `atomos` is `ATOMOS`, which FAT matches it by.
-fn short(name: &str) -> Option<[u8; 11]> {
-    long_names::short(&name.to_ascii_uppercase())
-}
-
-/// The date every entry atomos writes carries, as FAT encodes one: FAT's
-/// own epoch, 1980-01-01 -- the year counted from 1980 in the top seven
-/// bits, the month and the day below -- at 00:00:00, its time zero. What
-/// `mkfs.fat --invariant` writes: the same on every volume, so that two
-/// builds of one disk are the same bytes, and a date the firmware's FAT
-/// driver takes, where it refuses to rename an entry whose date is none --
-/// month and day zero -- as systemd-boot renames a UKI to count its tries
-/// (EDK2's `FatSetInfo`).
-pub const DATE: u16 = 1 << 5 | 1;
-
-/// A directory entry, as both of atomos's FAT writers write one -- this
-/// one and the image's (`atomos_image::fat`): its eleven characters as
-/// they are, no attribute but a directory's, and created, written and
-/// last read on [`DATE`] at time zero.
-#[must_use]
-pub fn entry(name: &[u8; 11], directory: bool, cluster: u32, size: u32) -> [u8; 32] {
-    let mut out = [0u8; 32];
-    out[..11].copy_from_slice(name);
-    out[11] = if directory { DIRECTORY } else { 0 };
-    // Created (16), last read (18) and written (24); every time, and the
-    // creation's hundredths, zero.
-    for at in [16, 18, 24] {
-        out[at..at + 2].copy_from_slice(&DATE.to_le_bytes());
+/// The refusal of `name`, no name atomos writes.
+fn unnamed(name: &str) -> Error {
+    Error::Name {
+        name: name.to_owned(),
     }
-    set_cluster(&mut out, cluster);
-    out[28..32].copy_from_slice(&size.to_le_bytes());
-    out
 }
 
-/// An entry's first cluster, split as FAT splits it: the high half first.
-fn set_cluster(entry: &mut [u8; 32], cluster: u32) {
-    let [low_0, low_1, high_0, high_1] = cluster.to_le_bytes();
-    entry[20..22].copy_from_slice(&[high_0, high_1]);
-    entry[26..28].copy_from_slice(&[low_0, low_1]);
+/// Whether `name` is written in one entry, an eight-and-three name as it
+/// is written: what is taken away in one write.
+fn one_entry(name: &str) -> bool {
+    matches!(names::spelled(name), Some(Spelling::Short(_)))
 }

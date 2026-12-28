@@ -56,7 +56,7 @@ fn an_esp_whose_machine_id_file_is_no_id_is_left_as_it_is_and_not_mounted_for_th
         &refused,
         &image,
         (&system, &written),
-        &[atomos_image::fat::File {
+        &[atomos_fat::write::File {
             path: atomos_init::esp::ID_FILE,
             contents: NOT_AN_ID,
         }],

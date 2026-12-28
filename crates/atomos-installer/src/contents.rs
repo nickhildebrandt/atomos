@@ -11,7 +11,7 @@
 //!
 //! The partition table is read by the one reader of tables
 //! ([`atomos_image::gpt::read`]), and an atomos installation's ESP by the
-//! one reader of a FAT volume on a disk ([`atomos_init::esp::shared`]):
+//! one reader of a FAT volume on a disk ([`atomos_fat::edit`]):
 //!
 //! - no GUID partition table and no partition in a DOS one: the disk holds
 //!   no partition table ([`Holds::Nothing`]);
@@ -34,10 +34,10 @@
 //! ([`ID_LONGEST`](atomos_init::esp::ID_LONGEST), [`SETTINGS_LONGEST`]),
 //! and an ESP that does not read as FAT32 tells of no installation.
 
+use atomos_fat::edit::Editor;
+use atomos_fat::medium::Medium;
 use atomos_image::gpt::{self, Guid};
 use atomos_image::sector;
-use atomos_init::esp::medium::Medium;
-use atomos_init::esp::shared::Shared;
 
 /// The longest settings file read from a disk's ESP to learn the machine it
 /// names: a mebibyte, far past any settings file -- one longer names no
@@ -187,13 +187,13 @@ enum Esp {
 ///
 /// What the disk said.
 fn installation(medium: &dyn Medium, at: u64, size: u64) -> Result<Esp, std::io::Error> {
-    let unless_the_disk = |error: atomos_init::esp::shared::Error| match error {
-        atomos_init::esp::shared::Error::Io(error) => Err(error),
+    let unless_the_disk = |error: atomos_fat::edit::Error| match error {
+        atomos_fat::edit::Error::Io(error) => Err(error),
         // What a volume says that atomos's reader does not take is no
         // installation atomos wrote: another system's, or damaged.
         _ => Ok(Esp::Foreign),
     };
-    let volume = match Shared::open(medium, at, size) {
+    let volume = match Editor::open(medium, at, size) {
         Ok(volume) => volume,
         Err(error) => return unless_the_disk(error),
     };
@@ -534,7 +534,7 @@ mod tests {
         answered: u64,
     }
 
-    impl atomos_init::esp::medium::Medium for Failing {
+    impl atomos_fat::medium::Medium for Failing {
         fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
             if at + bytes.len() as u64 > self.answered {
                 return Err(std::io::Error::from_raw_os_error(5));
@@ -571,8 +571,8 @@ mod tests {
             file: std::fs::File::open(&path).expect("opened"),
             answered: 0,
         };
-        assert!(atomos_init::esp::medium::Medium::store(&failing, &[], 0).is_err());
-        assert!(atomos_init::esp::medium::Medium::settled(&failing).is_ok());
+        assert!(atomos_fat::medium::Medium::store(&failing, &[], 0).is_err());
+        assert!(atomos_fat::medium::Medium::settled(&failing).is_ok());
     }
 
     #[test]

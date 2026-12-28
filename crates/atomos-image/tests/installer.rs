@@ -420,7 +420,7 @@ fn a_medium_of_no_machine_or_one_too_large_or_on_a_smaller_disk_is_refused() {
     })
     .expect_err("twice");
     assert!(
-        matches!(&refused, Error::Esp(atomos_image::fat::Error::Twice { path }) if path == "loader/entries/gw.conf"),
+        matches!(&refused, Error::Esp(atomos_fat::write::Error::Twice { path }) if path == "loader/entries/gw.conf"),
         "{refused:?}"
     );
 }

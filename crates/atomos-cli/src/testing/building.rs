@@ -566,8 +566,8 @@ pub(super) fn around(
     let path = disk_of(run, machine);
     let mut file =
         std::fs::File::create(&path).with_context(|| format!("creating {}", path.display()))?;
-    let beside: Vec<atomos_image::fat::File<'_>> = (!listed.is_empty())
-        .then_some(atomos_image::fat::File {
+    let beside: Vec<atomos_fat::write::File<'_>> = (!listed.is_empty())
+        .then_some(atomos_fat::write::File {
             path: disk::MEMBERS_FILE,
             contents: listed,
         })
@@ -1078,7 +1078,7 @@ pub(super) mod tests {
             &data,
         )
         .expect("written");
-        let beside = [atomos_image::fat::File {
+        let beside = [atomos_fat::write::File {
             path: atomos_image::disk::MEMBERS_FILE,
             contents: listed.as_bytes(),
         }];
@@ -1123,7 +1123,7 @@ pub(super) mod tests {
             atomos_testkit::uki::of_version("20261215t0900z", "the update's"),
             atomos_testkit::uki::of_version("20261215t0900z", "the test image"),
         );
-        let updated = [atomos_image::fat::File {
+        let updated = [atomos_fat::write::File {
             path: "EFI/Linux/atomos_20261215t0900z+3-0.efi",
             contents: &update,
         }];

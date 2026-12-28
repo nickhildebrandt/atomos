@@ -273,6 +273,10 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 # mutated table so that the fuzzer reaches what lies behind them
 # (`read_partition_table`; archreview-r28 R28-8; C-CHECKSUMS-1).
 atomos-crc = { path = "../crates/atomos-crc" }
+# The ESP edited in place, its names and the disk it is read through, by the
+# one FAT implementation (`repair_esp`, D-20261223-0355); and any FAT volume
+# read and checked by it (`read_fat_volume`, `check_fat_volume`).
+atomos-fat = { path = "../crates/atomos-fat" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 # What an image declares its installation lays out, which atomos Setup's
@@ -1176,6 +1180,14 @@ path = "targets/read_esp.rs"
 [[bin]]
 name = "repair_esp"
 path = "targets/repair_esp.rs"
+
+[[bin]]
+name = "read_fat_volume"
+path = "targets/read_fat_volume.rs"
+
+[[bin]]
+name = "check_fat_volume"
+path = "targets/check_fat_volume.rs"
 
 [[bin]]
 name = "read_partition_table"

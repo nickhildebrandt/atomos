@@ -624,7 +624,7 @@ fn as_it_is(file: &Path) -> (Vec<u8>, Vec<(String, Vec<u8>)>) {
         .into_iter()
         .find(|partition| partition.kind == atomos_image::gpt::Kind::EfiSystem.guid())
         .expect("an ESP");
-    let volume = atomos_init::esp::shared::Shared::open(
+    let volume = atomos_fat::edit::Editor::open(
         &disk,
         esp.extent.first() * sector.bytes(),
         esp.extent.sectors() * sector.bytes(),

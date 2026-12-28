@@ -12,8 +12,8 @@ mod common;
 
 use std::path::PathBuf;
 
+use atomos_fat::medium::{Medium, Source};
 use atomos_image::disk;
-use atomos_init::esp::medium::Medium;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::esp;
 use atomos_update::judged::Refusal;
@@ -1961,11 +1961,7 @@ struct Spoiling {
     failing: Failing,
 }
 
-impl Medium for Spoiling {
-    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
-        self.file.store(bytes, at)
-    }
-
+impl Source for Spoiling {
     fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
         if self.failing == Failing::Loading {
             return Err(std::io::Error::other("the disk went away"));
@@ -1973,6 +1969,12 @@ impl Medium for Spoiling {
         self.file.load(bytes, at)?;
         (self.spoiled)(bytes);
         Ok(())
+    }
+}
+
+impl Medium for Spoiling {
+    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+        self.file.store(bytes, at)
     }
 
     fn settled(&self) -> std::io::Result<()> {

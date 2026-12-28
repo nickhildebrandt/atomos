@@ -59,7 +59,7 @@ pub enum Error {
 /// [`Error::TooSmall`].
 pub fn installed_disk<'a>(
     pool: &Pool,
-    (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
+    (uki, beside): (&'a [u8], &'a [atomos_fat::write::File<'a>]),
     system: Option<disk::System<'a>>,
     (member, partition): (u32, atomos_image::gpt::Guid),
     (bytes, sector): (u64, atomos_image::sector::Size),
@@ -141,7 +141,7 @@ pub fn drawn() -> Result<atomos_image::gpt::Guid, Error> {
 #[must_use]
 pub fn around_the_uki<'a>(
     machine: impl std::fmt::Display,
-    (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
+    (uki, beside): (&'a [u8], &'a [atomos_fat::write::File<'a>]),
     system: disk::System<'a>,
     data: Vec<disk::Data>,
     (sector, least): (atomos_image::sector::Size, u64),
@@ -331,7 +331,7 @@ mod tests {
         // the boot region of `atomos_image::disk::BOOT_DISK` before the
         // pool's member.
         let pool = data();
-        let beside = [atomos_image::fat::File {
+        let beside = [atomos_fat::write::File {
             path: "EFI/ATOMOS/MACHINE.ID",
             contents: b"0123456789abcdef0123456789abcdef\n",
         }];
@@ -498,7 +498,7 @@ mod tests {
         // A UKI systemd-boot makes an entry of, by its `.osrel`.
         let uki = atomos_testkit::uki::of_version("20261209t0130z", "the build's");
         let list = b"data:1 ... internal\n";
-        let beside = [atomos_image::fat::File {
+        let beside = [atomos_fat::write::File {
             path: atomos_image::disk::MEMBERS_FILE,
             contents: list,
         }];

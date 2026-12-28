@@ -205,14 +205,19 @@ atomos-debian = { workspace = true }
 # indexes they name read, a package's files read, and its static busybox
 # taken out -- for the parts the acceptance tests boot.
 atomos-engine = { workspace = true }
+# Another system's ESP written for a guest to install beside, and read back
+# after `atomos install --beside`, by the one FAT implementation
+# (D-20261223-0355).
+atomos-fat = { workspace = true }
 # The baseline's level: the oldest processor of it, a model QEMU is asked
 # to make, held to the level's instruction sets (decision 0301).
 atomos-hardware = { workspace = true }
 # Where the initramfs carries the image's own command line, as the build
 # writes it and atomos-init reads it (decision 0102).
 atomos-image-names = { workspace = true }
-# Another system's ESP read back after `atomos install --beside`, by the
-# FAT32 code that wrote it.
+# What PID 1 loads and reads, named once on both sides: the modules a
+# guest's initramfs carries, the parameter atomos Setup starts by, the
+# machine ID's file on the ESP and the drop-ins of a version on trial.
 atomos-init = { workspace = true }
 # The discovery `atomos install` and atomos Setup find a disk by, run in a
 # guest whose own udev names its disks (roadmap M19.67).

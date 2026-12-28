@@ -29,7 +29,7 @@
 //! cleared as before.
 
 use atomos_cryptography::digest::Hashing;
-use atomos_init::esp::medium::Medium;
+use atomos_fat::medium::Medium;
 
 use crate::machine::SlotName;
 use crate::manifest::{Held, Part};
@@ -200,7 +200,7 @@ pub fn taken_up(device: &dyn Medium, prefix: &Prefix) -> Result<Option<Begun>, s
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::digest::{Hashing, content};
-    use atomos_init::esp::medium::Medium;
+    use atomos_fat::medium::{Medium, Source};
 
     use super::{Begun, Prefix, Unread, hashed_from_the_disk, taken_up};
     use crate::machine::SlotName;
@@ -304,13 +304,7 @@ mod tests {
     /// A device of the bytes in `.0`, in memory.
     struct InMemory(std::sync::Mutex<Vec<u8>>);
 
-    impl Medium for InMemory {
-        fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
-            let at = usize::try_from(at).expect("small");
-            self.0.lock().expect("held")[at..at + bytes.len()].copy_from_slice(bytes);
-            Ok(())
-        }
-
+    impl Source for InMemory {
         fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
             let at = usize::try_from(at).expect("small");
             let held = self.0.lock().expect("held");
@@ -318,6 +312,14 @@ mod tests {
                 .get(at..at + bytes.len())
                 .ok_or(std::io::ErrorKind::UnexpectedEof)?;
             bytes.copy_from_slice(piece);
+            Ok(())
+        }
+    }
+
+    impl Medium for InMemory {
+        fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+            let at = usize::try_from(at).expect("small");
+            self.0.lock().expect("held")[at..at + bytes.len()].copy_from_slice(bytes);
             Ok(())
         }
 

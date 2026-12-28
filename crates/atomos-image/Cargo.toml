@@ -30,10 +30,13 @@ atomos-cryptography = { workspace = true }
 # read through them, the UKI's or Authenticode's; and an OpenSSL refusal
 # said whole beneath a signature's (§5d rule 39).
 atomos-error = { workspace = true }
-# The ESP written in place, its long names and the medium it goes through:
-# atomos-init's, which repairs a shared ESP before it is mounted, and which
-# the installer writes another system's with (§5, as atomos-pools reads a
-# partition table by PID 1's reader).
+# The ESP written whole and read back, another system's edited in place,
+# and the medium it goes through: the one FAT implementation's
+# (D-20261223-0355).
+atomos-fat = { workspace = true }
+# A boot counter's name read as PID 1 reads it, and the hash dm-verity is
+# set up with: atomos-init's (§5, as atomos-pools reads a partition table by
+# PID 1's reader).
 atomos-init = { workspace = true }
 # What a version is written as (`20261209t0130z`): an image admitted says
 # one in its signed os-release (roadmap M8.51).

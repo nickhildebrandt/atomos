@@ -166,6 +166,10 @@ atomos-engine = { workspace = true }
 # The top-level error, said with every cause under it as every program
 # says its last word (§5d rule 39).
 atomos-error = { workspace = true }
+# Another system's ESP, written in place by `atomos install --beside`, and
+# the disk it goes through: the one FAT implementation's editor, which PID 1
+# repairs the volume with too (D-20261223-0355).
+atomos-fat = { workspace = true }
 # `atomos dns why`: the feeds a machine fetches, fetched now as its fetcher
 # fetches them, read by its readers, and a name as they read one (decision
 # 0089).
@@ -190,9 +194,10 @@ atomos-https = { workspace = true }
 # The image `atomos test` is handed, read: what it is, and its UKI's
 # sections.
 atomos-image = { workspace = true }
-# Another system's ESP, written in place by `atomos install --beside`, and
-# the disk it goes through: atomos-init's, which PID 1 repairs the volume
-# with (§5).
+# What PID 1 reads, named once on both sides (§5): where efivarfs is and
+# the variable of the entry systemd-boot started, the most of a machine ID
+# read off the ESP, the sealed SSH host key's files, and the field of
+# `os-release` that names an image's version.
 atomos-init = { workspace = true }
 # The installer's core, which atomos Setup's install program calls too
 # (roadmap M8.18, M8.29): the disks laid out, written and started.

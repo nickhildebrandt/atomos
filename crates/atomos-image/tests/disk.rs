@@ -199,7 +199,7 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
         .map(|(one, transport)| (one.name.as_str(), one.guid, transport))
         .collect();
     let listed = disk::members_list(&members);
-    let beside = [atomos_image::fat::File {
+    let beside = [atomos_fat::write::File {
         path: disk::MEMBERS_FILE,
         contents: listed.as_bytes(),
     }];
@@ -861,11 +861,11 @@ fn what_an_installed_disk_carries_beside_its_uki_is_on_its_esp() {
     let uki = vec![0xAB; 4096];
     let (id, settings) = (b"0123456789abcdef0123456789abcdef\n", b"hostname: gw01\n");
     let beside = [
-        atomos_image::fat::File {
+        atomos_fat::write::File {
             path: "EFI/ATOMOS/MACHINE.ID",
             contents: id,
         },
-        atomos_image::fat::File {
+        atomos_fat::write::File {
             path: "EFI/ATOMOS/SETTINGS.YML",
             contents: settings,
         },
@@ -908,11 +908,11 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     let uki: Vec<u8> = (0..70_000u32).map(|n| (n % 251) as u8).collect();
     let (id, settings) = (b"0123456789abcdef0123456789abcdef\n", b"hostname: gw01\n");
     let beside = [
-        atomos_image::fat::File {
+        atomos_fat::write::File {
             path: "EFI/ATOMOS/MACHINE.ID",
             contents: id,
         },
-        atomos_image::fat::File {
+        atomos_fat::write::File {
             path: "EFI/ATOMOS/SETTINGS.YML",
             contents: settings,
         },

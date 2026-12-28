@@ -919,7 +919,7 @@ fn slot_disk(
     at: &Path,
     uki: &[u8],
     (system, written): (&[u8], &atomos_image::verity::Written),
-    beside: &[atomos_image::fat::File<'_>],
+    beside: &[atomos_fat::write::File<'_>],
 ) -> PathBuf {
     let disk = at.join("installed.qcow2");
     let mut file = std::fs::File::create(&disk).expect("a writable disk file");
@@ -1892,22 +1892,23 @@ fn another_system_s_disk(at: &Path) -> Vec<u8> {
     };
     write(&table.front, 0);
     write(&table.back, (sectors - 33) * 512);
-    let volume = atomos_image::fat::write(
+    let volume = atomos_fat::write::write(
         &[
-            atomos_image::fat::File {
+            atomos_fat::write::File {
                 path: "EFI/BOOT/BOOTX64.EFI",
                 contents: b"MZ, the other system's boot loader",
             },
-            atomos_image::fat::File {
+            atomos_fat::write::File {
                 path: "EFI/OTHER/OLD.TXT",
                 contents: b"deleted through a mount\n",
             },
         ],
-        (
-            u32::try_from(THEIR_ESP.0).expect("small"),
-            u32::try_from(THEIR_ESP.1).expect("small"),
-        ),
-        atomos_image::sector::Size::Bytes512,
+        atomos_fat::write::Layout {
+            hidden: u32::try_from(THEIR_ESP.0).expect("small"),
+            sectors: u32::try_from(THEIR_ESP.1).expect("small"),
+            sector: atomos_fat::boot::Sector::Bytes512,
+        },
+        &atomos_fat::write::Format::ESP,
     )
     .expect("their ESP");
     for piece in &volume.pieces {

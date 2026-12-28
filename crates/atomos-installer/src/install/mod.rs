@@ -259,7 +259,7 @@ pub fn external(
 /// does not declare, or a disk too small, said by its path and serial.
 pub fn laid_out<'a>(
     declared: &Declared,
-    (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
+    (uki, beside): (&'a [u8], &'a [atomos_fat::write::File<'a>]),
     system: Option<atomos_image::disk::System<'a>>,
     targets: &[Target],
     hostname: &str,
@@ -493,17 +493,17 @@ pub fn beside<'a>(
     id: &'a str,
     settings: &'a [u8],
     listed: &'a str,
-) -> [atomos_image::fat::File<'a>; 3] {
+) -> [atomos_fat::write::File<'a>; 3] {
     [
-        atomos_image::fat::File {
+        atomos_fat::write::File {
             path: ID_ON_THE_ESP,
             contents: id.as_bytes(),
         },
-        atomos_image::fat::File {
+        atomos_fat::write::File {
             path: SETTINGS_ON_THE_ESP,
             contents: settings,
         },
-        atomos_image::fat::File {
+        atomos_fat::write::File {
             path: atomos_image::disk::MEMBERS_FILE,
             contents: listed.as_bytes(),
         },
