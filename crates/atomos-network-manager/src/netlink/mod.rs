@@ -40,22 +40,19 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_netlink::route::{KernelKind, Observed};
+use atomos_netlink::route::{
+    AddressMessage, KernelKind, LinkMessage, Observed, RouteMessage, RouteNetlinkMessage,
+    RuleMessage, link_flags,
+};
 use atomos_netlink::{
-    Announcement, Answer, Explanation, Heard, Interrupted, NetlinkDeserializable,
-    NetlinkSerializable, Overrun, Requests,
+    Announcement, Answer, Explanation, Heard, Interrupted, Overrun, Payload, Readable, Requests,
+    flags,
 };
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::{SocketAddrNetlink, Switch};
 use atomos_syscall::net::{Protocol, RecvFlags, Waiting};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP, NetlinkBuffer, NetlinkMessage, NetlinkPayload};
-use netlink_packet_route::RouteNetlinkMessage;
-use netlink_packet_route::address::AddressMessage;
-use netlink_packet_route::link::{LinkFlags, LinkMessage};
-use netlink_packet_route::route::RouteMessage;
-use netlink_packet_route::rule::RuleMessage;
 
 use crate::kernel::{Action, Kernel};
 use crate::netlink::netfilter::Protected;
@@ -157,19 +154,14 @@ pub const GROUPS: u32 = group(1) // RTNLGRP_LINK
 /// passed over: the look an announcement starts reads the kernel whole.
 fn downs_in(datagram: &[u8]) -> Vec<u32> {
     let mut downs = Vec::new();
-    let mut rest = datagram;
-    while let Ok(buffer) = NetlinkBuffer::new_checked(rest) {
-        let length = buffer.length() as usize;
-        let message = NetlinkMessage::<RouteNetlinkMessage>::deserialize(&rest[..length]);
-        // The next message starts at the next multiple of four.
-        rest = rest.get(length.next_multiple_of(4)..).unwrap_or_default();
-        if let Ok(NetlinkMessage {
-            payload: NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewLink(link)),
-            ..
-        }) = message
-            && !link.header.flags.contains(LinkFlags::Up)
+    // The messages as far as they are whole: bytes that are no message end
+    // them.
+    for message in atomos_netlink::messages(datagram).map_while(Result::ok) {
+        if let Ok(RouteNetlinkMessage::NewLink(link)) =
+            RouteNetlinkMessage::read(message.message_type, message.payload)
+            && link.flags & link_flags::UP == 0
         {
-            downs.push(link.header.index);
+            downs.push(link.index);
         }
     }
     downs
@@ -402,7 +394,7 @@ impl Socket {
         clippy::disallowed_methods,
         reason = "the network manager's requests to the kernel's route family, netlink (ci/raw-datagram-senders.tsv)"
     )]
-    fn send<T: NetlinkSerializable>(&mut self, message: T, flags: u16) -> Result<Answer, Error> {
+    fn send<T: Payload>(&mut self, message: &T, flags: u16) -> Result<Answer, Error> {
         let request = self.requests.framed(message, flags);
         atomos_syscall::net::sendto(&self.fd, request.bytes(), &SocketAddrNetlink::new(0, 0))
             .map_err(failed)?;
@@ -419,7 +411,7 @@ impl Socket {
     /// a dump to `each`; the answer, read, which says whether the kernel
     /// changed what it dumped meanwhile. `what` names the request in a
     /// refusal.
-    fn answered<T: NetlinkDeserializable>(
+    fn answered<T: Readable>(
         &mut self,
         mut answer: Answer,
         what: &str,
@@ -444,7 +436,7 @@ impl Socket {
     /// [`Error::Refused`], with the kernel's errno, and [`Error::Socket`].
     pub fn request(
         &mut self,
-        message: RouteNetlinkMessage,
+        message: &RouteNetlinkMessage,
         flags: u16,
         what: &str,
     ) -> Result<(), Error> {
@@ -452,7 +444,7 @@ impl Socket {
         // no message of the family's comes to drop.
         self.ask(
             message,
-            flags | NLM_F_ACK,
+            flags | flags::ACKNOWLEDGE,
             what,
             drop::<RouteNetlinkMessage>,
         )
@@ -466,9 +458,9 @@ impl Socket {
     ///
     /// [`Error::Refused`], with the kernel's errno and words,
     /// [`Error::Undecodable`] and [`Error::Socket`].
-    pub fn ask<Q: NetlinkSerializable, T: NetlinkDeserializable>(
+    pub fn ask<Q: Payload, T: Readable>(
         &mut self,
-        message: Q,
+        message: &Q,
         flags: u16,
         what: &str,
         each: impl FnMut(T),
@@ -500,7 +492,7 @@ impl Socket {
     ///
     /// [`Error::Interrupted`] after [`atomos_netlink::DUMPS`] dumps the
     /// kernel each changed, and what [`Socket::ask`] fails with.
-    pub fn dumped<Q: NetlinkSerializable + Clone, T: NetlinkDeserializable>(
+    pub fn dumped<Q: Payload, T: Readable>(
         &mut self,
         message: &Q,
         what: &str,
@@ -517,7 +509,7 @@ impl Socket {
     /// # Errors
     ///
     /// What [`Socket::dumped`] fails with.
-    pub fn folded<Q: NetlinkSerializable + Clone, T: NetlinkDeserializable, A>(
+    pub fn folded<Q: Payload, T: Readable, A>(
         &mut self,
         message: &Q,
         what: &str,
@@ -525,7 +517,7 @@ impl Socket {
         mut each: impl FnMut(&mut A, T),
     ) -> Result<A, Error> {
         atomos_netlink::redumped(|| {
-            let answer = self.send(message.clone(), NLM_F_DUMP)?;
+            let answer = self.send(message, flags::DUMP)?;
             let mut folded = start();
             let answer = self.answered(answer, what, |message| each(&mut folded, message))?;
             Ok((folded, answer))
@@ -603,8 +595,8 @@ impl Kernel for Rtnetlink {
     }
 
     fn apply(&mut self, action: &Action) -> Result<(), Error> {
-        let (message, flags) = request::of(action);
-        self.socket.request(message, flags, &action.to_string())
+        let (message, flags) = request::of(action)?;
+        self.socket.request(&message, flags, &action.to_string())
     }
 }
 
@@ -613,11 +605,8 @@ mod tests {
     use std::collections::BTreeSet;
     use std::fs::File;
 
-    use atomos_netlink::{Explanation, Requests};
-    use netlink_packet_core::NetlinkMessage;
-    use netlink_packet_route::RouteNetlinkMessage;
-    use netlink_packet_route::address::AddressMessage;
-    use netlink_packet_route::link::{LinkFlags, LinkMessage};
+    use atomos_netlink::route::{AddressMessage, LinkMessage, RouteNetlinkMessage, link_flags};
+    use atomos_netlink::{Explanation, Payload, Requests};
 
     use super::{Error, GROUPS, Socket, downs_in, group, unanswered};
 
@@ -626,24 +615,25 @@ mod tests {
     fn datagram(messages: Vec<RouteNetlinkMessage>) -> Vec<u8> {
         let mut bytes = Vec::new();
         for message in messages {
-            let mut framed = NetlinkMessage::from(message);
-            framed.finalize();
-            let mut buffer = vec![0; framed.buffer_len()];
-            framed.serialize(&mut buffer);
-            buffer.resize(buffer.len().next_multiple_of(4), 0);
-            bytes.extend(buffer);
+            let mut payload = atomos_netlink::Buffer::new();
+            message.write(&mut payload);
+            bytes.extend(atomos_netlink::frame(
+                message.message_type(),
+                0,
+                0,
+                &payload,
+            ));
         }
         bytes
     }
 
     /// A link message of `index`, up where `up`.
     fn link(index: u32, up: bool) -> RouteNetlinkMessage {
-        let mut message = LinkMessage::default();
-        message.header.index = index;
-        if up {
-            message.header.flags = LinkFlags::Up;
-        }
-        RouteNetlinkMessage::NewLink(message)
+        RouteNetlinkMessage::NewLink(LinkMessage {
+            index,
+            flags: if up { link_flags::UP } else { 0 },
+            ..LinkMessage::default()
+        })
     }
 
     /// Verifies: the coordinator's ruling of 2026-12-24 on departuresaid
@@ -655,7 +645,7 @@ mod tests {
             link(3, false),
             link(4, true),
             RouteNetlinkMessage::NewAddress(AddressMessage::default()),
-            RouteNetlinkMessage::DelLink(LinkMessage::default()),
+            RouteNetlinkMessage::DeleteLink(LinkMessage::default()),
             link(7, false),
         ]);
         assert_eq!(downs_in(&bytes), [3, 7]);
