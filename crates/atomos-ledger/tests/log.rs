@@ -1529,3 +1529,53 @@ fn a_power_cut_anywhere_in_an_append_leaves_no_byte_of_what_a_later_prune_takes_
     assert!(after >= 2, "{after} cuts after it");
     assert!(left_behind >= 1, "{left_behind} cuts between swap and tidy");
 }
+
+/// Verifies: D-20261225-0413-3. Technique: partition. Oracle:
+/// specification.
+///
+/// A writer that knows a log was begun reopens it: where the store holds
+/// no head, none is begun and the head is said absent; where it holds
+/// one, the log is read as an opening reads it and written on; a head of
+/// another key is refused as an opening refuses it.
+#[test]
+fn a_reopening_begins_no_log_where_no_head_is_and_writes_on_where_one_is() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("log");
+    let refused = Log::reopen(
+        Directory::open(&root).expect("a store"),
+        common::signer(),
+        ORIGIN,
+    )
+    .expect_err("no head");
+    assert!(
+        matches!(&refused, Error::Absent { key } if key == "checkpoint"),
+        "{refused:?}"
+    );
+    assert_eq!(
+        Directory::open(&root)
+            .expect("a store")
+            .head()
+            .expect("read"),
+        None
+    );
+
+    opened(&root).append(&[b"one"], None).expect("appended");
+    let mut reopened = Log::reopen(
+        Directory::open(&root).expect("a store"),
+        common::signer(),
+        ORIGIN,
+    )
+    .expect("reopened");
+    assert_eq!(reopened.reader().checkpoint().size, 1);
+    reopened.append(&[b"two"], None).expect("appended");
+    assert_eq!(reopened.reader().checkpoint().size, 2);
+    drop(reopened);
+    assert!(matches!(
+        Log::reopen(
+            Directory::open(&root).expect("a store"),
+            common::signer_of(8),
+            ORIGIN,
+        ),
+        Err(Error::Head(checkpoint::Error::Untrusted))
+    ));
+}

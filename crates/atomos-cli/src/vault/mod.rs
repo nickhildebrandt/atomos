@@ -1435,9 +1435,10 @@ impl<'a> From<Option<&'a Path>> for Given<'a> {
 ///
 /// # Errors
 ///
-/// If the vault cannot be opened, the name is not usable, the length of a
-/// secret drawn is out of bounds, nothing was given, or the file cannot be
-/// written.
+/// If the vault cannot be opened, the name is not usable -- one the
+/// register keeps ([`crate::register::untouched`]) among them -- the length
+/// of a secret drawn is out of bounds, nothing was given, or the file cannot
+/// be written.
 pub(crate) fn set(
     config: &Path,
     entry: &str,
@@ -1446,6 +1447,7 @@ pub(crate) fn set(
     output: &Output,
 ) -> Result<(), Error> {
     let path = &existing(config)?;
+    crate::register::untouched(entry)?;
     ours(entry)?;
     // Typed: only where a person is at the terminal to type it.
     anyhow::ensure!(
@@ -1576,7 +1578,8 @@ fn ours(entry: &str) -> Result<(), Error> {
 /// # Errors
 ///
 /// If the vault cannot be opened, holds no `from` or a `to` already, a name is
-/// not usable, or the file cannot be written.
+/// not usable -- one the register keeps ([`crate::register::untouched`])
+/// among them -- or the file cannot be written.
 pub(crate) fn rename(
     config: &Path,
     (from, to): (&str, &str),
@@ -1584,6 +1587,8 @@ pub(crate) fn rename(
     output: &Output,
 ) -> Result<(), Error> {
     let path = &existing(config)?;
+    crate::register::untouched(from)?;
+    crate::register::untouched(to)?;
     ours(from)?;
     ours(to)?;
     let held = names(path)?;
@@ -1860,8 +1865,9 @@ pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<(), Error> {
 ///
 /// If the vault cannot be opened or written, a name with a `/` is no
 /// compartment's, there is no such entry or compartment, a compartment's
-/// deletion is not confirmed, or a name is given for an entry, which no name
-/// confirms.
+/// deletion is not confirmed, a name is given for an entry, which no name
+/// confirms, or the entry is one the register keeps
+/// ([`crate::register::untouched`]).
 pub(crate) fn delete(
     config: &Path,
     entry: &str,
@@ -1884,6 +1890,7 @@ pub(crate) fn delete(
              there"
         );
     }
+    crate::register::untouched(entry)?;
     asked_for_opening(config, asking)?;
 
     let route = output.route(format!("Delete {entry} from {}", path.display()));
