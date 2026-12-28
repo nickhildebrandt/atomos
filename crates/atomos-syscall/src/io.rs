@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
+use crate::fs::{FileType, OFlags};
 use crate::raw;
 use crate::raw::start::Recorded;
 
@@ -104,6 +105,73 @@ pub fn fcntl_setfd(file: impl AsFd, flags: FdFlags) -> Result<(), Errno> {
 /// The first descriptor systemd hands a service (`SD_LISTEN_FDS_START`).
 pub const INHERITED_START: i32 = 3;
 
+/// The variable a program's parent counts the descriptors it hands the
+/// program from [`INHERITED_START`] on by, for [`take_counted`]: atomos's
+/// own hand-over, as `LISTEN_FDS` is systemd's, for a program whose parent
+/// starts it with descriptors of several kinds -- a confined helper's
+/// journal, its channel and its folders. It names no process, as no
+/// variable [`take_inherited`] takes by does: the take removes it, so a
+/// program started after it finds none.
+pub const COUNTED: &str = raw::start::COUNTED;
+
+/// What a descriptor a program's parent counted must be, as the program
+/// says of each it takes ([`take_counted`]); any other is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// A socket.
+    Socket,
+    /// A folder opened to be read: a directory, not a path alone
+    /// (`O_PATH`), which nothing beneath can be listed through.
+    Folder,
+    /// A regular file opened as the access says, not a path alone.
+    File(Access),
+}
+
+/// How a regular file a program takes must be open ([`Kind::File`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Access {
+    /// For reading alone (`O_RDONLY`).
+    Read,
+    /// For reading and writing (`O_RDWR`).
+    ReadWrite,
+}
+
+impl Access {
+    /// The access mode an open file's status flags hold for it.
+    const fn mode(self) -> OFlags {
+        match self {
+            Self::Read => OFlags::RDONLY,
+            Self::ReadWrite => OFlags::RDWR,
+        }
+    }
+}
+
+impl Kind {
+    /// Whether `file`, the copy of descriptor `number`, is of this kind,
+    /// as `fstat(2)` and its status flags say.
+    fn held(self, file: &OwnedFd, number: i32) -> Result<(), Inheritance> {
+        let found = crate::fs::fstat(file)
+            .map(|status| FileType::from_raw_mode(status.st_mode))
+            .map_err(called(number))?;
+        let flags = crate::fs::fcntl_getfl(file).map_err(called(number))?;
+        match self {
+            Self::Socket if found != FileType::Socket => Err(Inheritance::NoSocket {
+                variable: COUNTED,
+                number,
+            }),
+            Self::Folder if found != FileType::Directory => Err(Inheritance::NoFolder { number }),
+            Self::File(_) if found != FileType::RegularFile => Err(Inheritance::NoFile { number }),
+            Self::Folder | Self::File(_) if flags.contains(OFlags::PATH) => {
+                Err(Inheritance::PathAlone { number })
+            }
+            Self::File(access) if flags & (OFlags::WRONLY | OFlags::RDWR) != access.mode() => {
+                Err(Inheritance::Access { number, access })
+            }
+            Self::Socket | Self::Folder | Self::File(_) => Ok(()),
+        }
+    }
+}
+
 /// The variables of systemd's hand-over, `sd_listen_fds(3)`: the process
 /// they are for, how many descriptors, and their names.
 const SYSTEMD_VARIABLES: [&str; 3] = ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"];
@@ -148,7 +216,7 @@ impl Inherited {
     }
 }
 
-/// Why [`take_inherited`] took nothing.
+/// Why [`take_inherited`] or [`take_counted`] took nothing.
 #[derive(Debug, thiserror::Error)]
 pub enum Inheritance {
     /// The process took what it was handed already.
@@ -222,13 +290,51 @@ pub enum Inheritance {
         /// How many the record holds.
         capacity: usize,
     },
-    /// A variable names a descriptor that is no socket.
+    /// A variable names a descriptor that is no socket, or [`COUNTED`]
+    /// counts one the program takes as a socket.
     #[error("{variable} names descriptor {number}, which is no socket")]
     NoSocket {
         /// The variable.
         variable: &'static str,
         /// The number.
         number: i32,
+    },
+    /// [`COUNTED`] counts another number of descriptors than the program
+    /// takes.
+    #[error("ATOMOS_HANDED counts {count} descriptors, and the program takes {kinds}")]
+    Count {
+        /// How many it counts.
+        count: i32,
+        /// How many the program takes.
+        kinds: usize,
+    },
+    /// A descriptor the program takes as a folder is no directory.
+    #[error("descriptor {number} is no folder")]
+    NoFolder {
+        /// The number.
+        number: i32,
+    },
+    /// A descriptor the program takes as a file is no regular file.
+    #[error("descriptor {number} is no regular file")]
+    NoFile {
+        /// The number.
+        number: i32,
+    },
+    /// A descriptor the program takes as a folder or a file is open as a
+    /// path alone (`O_PATH`), through which it can be neither read nor
+    /// written.
+    #[error("descriptor {number} is open as a path alone (O_PATH)")]
+    PathAlone {
+        /// The number.
+        number: i32,
+    },
+    /// A file the program takes is open otherwise than it takes it.
+    #[error("descriptor {number} is not open as the program takes it: {access:?}")]
+    Access {
+        /// The number.
+        number: i32,
+        /// How the program takes it.
+        access: Access,
     },
     /// A descriptor's status could not be read through `/proc/self/fd`.
     #[error("descriptor {number}'s status could not be read")]
@@ -302,6 +408,44 @@ pub enum Inheritance {
 /// checked by its highest number first, so that a count beyond what the
 /// process has open is refused before anything is counted out for it.
 pub fn take_inherited(variables: &[&'static str]) -> Result<Inherited, Inheritance> {
+    alone()?;
+    taken(variables).inspect_err(|_| refused(variables))
+}
+
+/// The descriptors a program's parent handed it from [`INHERITED_START`]
+/// on and counted by [`COUNTED`], taken whole, once, on the process's one
+/// thread, each as the program says it must be: `kinds`, one for each, in
+/// their order -- a socket, a folder opened to be read, a regular file open
+/// for reading or for reading and writing. Each is owned as a copy closed
+/// when the process executes a program, the number handed closed; the
+/// variable and systemd's are removed from the environment.
+///
+/// **Why it is safe to call.** As [`take_inherited`], under its guard and
+/// its record: one take a process, of the two; nothing beside a second
+/// thread; and a number taken only where it is open, not close-on-exec and
+/// held by the record of the program's start on the same file -- the
+/// program's first initialiser records the numbers [`COUNTED`] counts as it
+/// records systemd's. Its kind is read from the copy, which the process
+/// owns.
+///
+/// # Errors
+///
+/// [`Inheritance`]: the guard, the threads, a count that is no number or
+/// another than `kinds` says, a descriptor that is not open, the process's
+/// own or not the one open at the program's start, and one of another kind
+/// than the program takes: no socket, no folder, no regular file, a path
+/// alone, a file open otherwise. Nothing is taken where one fails. A
+/// refusal made on the process's one thread marks close-on-exec each
+/// descriptor the variable counted that was handed, and removes the
+/// variables, as [`take_inherited`]'s does.
+pub fn take_counted(kinds: &[Kind]) -> Result<Vec<OwnedFd>, Inheritance> {
+    alone()?;
+    counted(kinds).inspect_err(|_| counted_refused())
+}
+
+/// Whether the process may take what it was handed: not taken yet, and on
+/// its one thread.
+fn alone() -> Result<(), Inheritance> {
     if INHERITED_TAKEN.load(Ordering::Acquire) {
         return Err(Inheritance::Taken);
     }
@@ -309,7 +453,56 @@ pub fn take_inherited(variables: &[&'static str]) -> Result<Inherited, Inheritan
     if count != 1 {
         return Err(Inheritance::Threads { count });
     }
-    taken(variables).inspect_err(|_| refused(variables))
+    Ok(())
+}
+
+/// What [`take_counted`] takes, once it found the process on its one
+/// thread.
+fn counted(kinds: &[Kind]) -> Result<Vec<OwnedFd>, Inheritance> {
+    let count = handed_count()?;
+    if usize::try_from(count).ok() != Some(kinds.len()) {
+        return Err(Inheritance::Count {
+            count,
+            kinds: kinds.len(),
+        });
+    }
+    let numbers = INHERITED_START..INHERITED_START + count;
+    // The highest first, as for systemd's count.
+    for number in numbers.clone().rev() {
+        handed(number)?;
+    }
+    let copies = numbers
+        .clone()
+        .map(|number| raw::io::dup_number(number).map_err(called(number)))
+        .collect::<Result<Vec<_>, Inheritance>>()?;
+    for ((kind, copy), number) in kinds.iter().zip(&copies).zip(numbers.clone()) {
+        kind.held(copy, number)?;
+    }
+    for number in numbers {
+        drop(raw::io::inherited(number));
+    }
+    removed(&[COUNTED]);
+    INHERITED_TAKEN.store(true, Ordering::Release);
+    Ok(copies)
+}
+
+/// After [`take_counted`]'s refusal on the process's one thread: each
+/// descriptor [`COUNTED`] counts that was handed marked close-on-exec,
+/// then the variables removed.
+fn counted_refused() {
+    let numbers = handed_count().map_or(0..0, |count| INHERITED_START..INHERITED_START + count);
+    marked(|number| numbers.contains(&number));
+    removed(&[COUNTED]);
+}
+
+/// How many descriptors [`COUNTED`] counts: none where it is not set.
+fn handed_count() -> Result<i32, Inheritance> {
+    std::env::var_os(COUNTED).map_or(Ok(0), |value| count_in(COUNTED, &value))
+}
+
+/// The failed call on descriptor `number`, said.
+fn called(number: i32) -> impl FnOnce(Errno) -> Inheritance {
+    move |source| Inheritance::Call { number, source }
 }
 
 /// What [`take_inherited`] takes, once it found the process on its one
@@ -354,9 +547,7 @@ fn taken(variables: &[&'static str]) -> Result<Inherited, Inheritance> {
     // every copy is made are the numbers handed closed. A copy that cannot
     // be made -- the process's table full -- drops those made before it,
     // and the numbers stay as they were handed.
-    let copied = |number: i32| {
-        raw::io::dup_number(number).map_err(|source| Inheritance::Call { number, source })
-    };
+    let copied = |number: i32| raw::io::dup_number(number).map_err(called(number));
     let listening = listening
         .into_iter()
         .map(|(name, number)| Ok((name, copied(number)?)))
@@ -387,6 +578,15 @@ fn refused(variables: &[&'static str]) {
         .iter()
         .filter_map(|variable| named_number(&std::env::var_os(variable)?))
         .collect();
+    marked(|number| systemd.contains(&number) || named.contains(&number));
+    removed(variables);
+}
+
+/// Each open descriptor `counted` holds that was handed -- open, not
+/// close-on-exec, and held by the record of the program's start, or beyond
+/// a record that overflowed -- marked close-on-exec. A mark the kernel
+/// refuses leaves that descriptor as it was.
+fn marked(counted: impl Fn(i32) -> bool) {
     // The open numbers, read whole before any is marked: the listing's own
     // descriptor is closed by then, and a count as high as `LISTEN_FDS`
     // can say costs no more than what is open.
@@ -395,16 +595,12 @@ fn refused(variables: &[&'static str]) {
         .flatten()
         .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
         .collect();
-    for number in open {
-        if !(systemd.contains(&number) || named.contains(&number)) {
-            continue;
-        }
+    for number in open.into_iter().filter(|&number| counted(number)) {
         if matches!(handed(number), Ok(()) | Err(Inheritance::Overflowed { .. })) {
             let _unmarked = raw::io::fcntl_getfd_number(number)
                 .and_then(|flags| raw::io::fcntl_setfd_number(number, flags | libc::FD_CLOEXEC));
         }
     }
-    removed(variables);
 }
 
 /// systemd's variables and each of `variables` removed from the
@@ -452,15 +648,20 @@ fn systemd_count() -> Result<Option<i32>, Inheritance> {
     let Some(value) = std::env::var_os("LISTEN_FDS") else {
         return Ok(None);
     };
+    count_in("LISTEN_FDS", &value).map(Some)
+}
+
+/// The count of descriptors from [`INHERITED_START`] on `value`, of
+/// `variable`, says: one no number reaches refused.
+fn count_in(variable: &'static str, value: &std::ffi::OsStr) -> Result<i32, Inheritance> {
     let refused = || Inheritance::Number {
-        variable: "LISTEN_FDS",
+        variable,
         value: value.to_string_lossy().into_owned(),
     };
     value
         .to_str()
         .and_then(|count| count.parse::<i32>().ok())
         .filter(|&count| count >= 0 && INHERITED_START.checked_add(count).is_some())
-        .map(Some)
         .ok_or_else(refused)
 }
 
