@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::pointer_gestures::interfaces::ZWP_POINTER_GESTURES_V1_INTERFACE;
 use crate::pointer_gestures::server::{
@@ -55,9 +58,35 @@ pub const REQUEST_GET_HOLD_GESTURE_SINCE: u32 = 3;
 /// This request's opcode on the wire.
 pub const REQUEST_GET_HOLD_GESTURE_OPCODE: u16 = 3;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
+    /// destroy the pointer gesture object
+    ///
+    /// ```text
+    /// Destroy the pointer gesture object. Swipe, pinch and hold objects
+    /// created via this gesture object remain valid.
+    /// ```
+    ///
+    /// A destructor: once it is received, the object is gone.
+    ///
+    /// Since version 2 of the interface.
+    Release,
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::Release => 2,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
     /// get swipe gesture
     ///
     /// ```text
@@ -82,17 +111,6 @@ pub enum Request {
         /// The `wl_pointer`.
         pointer: wl_pointer::WlPointer,
     },
-    /// destroy the pointer gesture object
-    ///
-    /// ```text
-    /// Destroy the pointer gesture object. Swipe, pinch and hold objects
-    /// created via this gesture object remain valid.
-    /// ```
-    ///
-    /// A destructor: once it is received, the object is gone.
-    ///
-    /// Since version 2 of the interface.
-    Release,
     /// get hold gesture
     ///
     /// ```text
@@ -109,14 +127,13 @@ pub enum Request {
     },
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
             Self::GetSwipeGesture { .. } => 0,
             Self::GetPinchGesture { .. } => 1,
-            Self::Release => 2,
             Self::GetHoldGesture { .. } => 3,
         }
     }
@@ -197,6 +214,8 @@ impl std::hash::Hash for ZwpPointerGesturesV1 {
 impl Resource for ZwpPointerGesturesV1 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -219,7 +238,7 @@ impl Resource for ZwpPointerGesturesV1 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -236,8 +255,8 @@ impl Resource for ZwpPointerGesturesV1 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -253,8 +272,9 @@ impl Resource for ZwpPointerGesturesV1 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -262,10 +282,10 @@ impl Resource for ZwpPointerGesturesV1 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => read_get_swipe_gesture(display, arguments),
-            1 => read_get_pinch_gesture(display, arguments),
-            2 => Some(Request::Release),
-            3 => read_get_hold_gesture(display, arguments),
+            0 => read_get_swipe_gesture(display, permit, arguments).map(Parsed::Making),
+            1 => read_get_pinch_gesture(display, permit, arguments).map(Parsed::Making),
+            2 => Some(Parsed::Request(Request::Release)),
+            3 => read_get_hold_gesture(display, permit, arguments).map(Parsed::Making),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -290,20 +310,21 @@ impl Resource for ZwpPointerGesturesV1 {
 /// `get_swipe_gesture`, read from its arguments; none where they are not what its table says.
 fn read_get_swipe_gesture(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (Some(Argument::NewId(id)), Some(Argument::Object(pointer))) = (
         arguments.next(),
         arguments.next(),
     ) else {
         return None;
     };
-    let id = New::wrap(
+    let id = permit.new_object(
         zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1::from_id(display, id)
             .ok()?,
     );
     let pointer = wl_pointer::WlPointer::from_id(display, pointer).ok()?;
-    Some(Request::GetSwipeGesture {
+    Some(Making::GetSwipeGesture {
         id,
         pointer,
     })
@@ -312,20 +333,21 @@ fn read_get_swipe_gesture(
 /// `get_pinch_gesture`, read from its arguments; none where they are not what its table says.
 fn read_get_pinch_gesture(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (Some(Argument::NewId(id)), Some(Argument::Object(pointer))) = (
         arguments.next(),
         arguments.next(),
     ) else {
         return None;
     };
-    let id = New::wrap(
+    let id = permit.new_object(
         zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1::from_id(display, id)
             .ok()?,
     );
     let pointer = wl_pointer::WlPointer::from_id(display, pointer).ok()?;
-    Some(Request::GetPinchGesture {
+    Some(Making::GetPinchGesture {
         id,
         pointer,
     })
@@ -334,29 +356,47 @@ fn read_get_pinch_gesture(
 /// `get_hold_gesture`, read from its arguments; none where they are not what its table says.
 fn read_get_hold_gesture(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (Some(Argument::NewId(id)), Some(Argument::Object(pointer))) = (
         arguments.next(),
         arguments.next(),
     ) else {
         return None;
     };
-    let id = New::wrap(
+    let id = permit.new_object(
         zwp_pointer_gesture_hold_v1::ZwpPointerGestureHoldV1::from_id(display, id).ok()?,
     );
     let pointer = wl_pointer::WlPointer::from_id(display, pointer).ok()?;
-    Some(Request::GetHoldGesture {
+    Some(Making::GetHoldGesture {
         id,
         pointer,
     })
 }
 
+impl<U, D: Make<Self, U>> Served<U, D> for ZwpPointerGesturesV1 {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
+}
+
 impl ZwpPointerGesturesV1 {}
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: ZWP_POINTER_GESTURES_V1_INTERFACE.name,
         opcode,

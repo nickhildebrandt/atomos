@@ -12,8 +12,9 @@ use std::sync::Arc;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{self, XdgToplevel};
-use wayland_server::backend::ClientId;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, WEnum};
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::protocol::WEnum;
+use atomos_wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
 
 use crate::compositor::with_inner;
 use crate::geometry::Size;
@@ -214,8 +215,8 @@ fn named<D: RetainedHandler>(
 #[cfg(test)]
 mod tests {
     use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-    use wayland_server::backend::ObjectId;
-    use wayland_server::{Display, Resource};
+    use atomos_wayland_server::ObjectId;
+    use atomos_wayland_server::{Display, Resource};
 
     use crate::xdg::ToplevelData;
     use crate::xdg::tests::undecided;
