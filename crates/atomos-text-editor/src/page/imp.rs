@@ -34,9 +34,13 @@ pub struct Page {
     /// Why the document could not be read.
     #[template_child]
     pub(super) failure_label: TemplateChild<gtk::Label>,
-    /// Reading the file as the administrator, where reading was denied.
+    /// Reading the file again, offered where it may succeed.
     #[template_child]
-    pub(super) administrator_button: TemplateChild<gtk::Button>,
+    pub(super) retry_button: TemplateChild<gtk::Button>,
+    /// What a read that showed bytes as their codes did, and what saving
+    /// does with them.
+    #[template_child]
+    pub(super) shown_label: TemplateChild<gtk::Label>,
     /// The overlay over the text.
     #[template_child]
     pub(super) overlay: TemplateChild<gtk::Overlay>,
@@ -105,6 +109,9 @@ pub struct Page {
     /// The banner that says why the document is in the large-file mode,
     /// made the first time it is.
     pub(super) large_file_banner: OnceCell<adw::Banner>,
+    /// The banner that says the person may not change the file, made the
+    /// first time they may not.
+    pub(super) read_only_banner: OnceCell<adw::Banner>,
     /// The document's large-file mode as the page last showed it.
     pub(super) large_file_mode: Cell<Option<crate::document::LargeFileMode>>,
     /// The pending save by itself, a pause after the last edit.
