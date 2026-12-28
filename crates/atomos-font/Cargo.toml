@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them, and a font's metrics -- its em, its line and each character's advance -- read by the one reader of TrueType and OpenType (decision 0254)"
+description = "The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them; a font's metrics -- its em, its line and each character's advance -- read by the one reader of TrueType and OpenType (decision 0254); and a face cut to the characters a page sets, renamed as its licence asks, written as WOFF"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -19,8 +19,9 @@ kind = "own"
 # 5d rule 39).
 atomos-error = { workspace = true }
 # Every font program read by the one reader of TrueType and OpenType
-# decision 0254 section 5 names: the table directory, `head`,
-# `hhea`, `hmtx`, `maxp` and `cmap` -- nothing parsed here by hand.
+# decision 0254 section 5 names: the table directory, `head`, `hhea`,
+# `hmtx`, `maxp` and `cmap` for a font's metrics, and its `raw` tables,
+# which a subset is cut from -- nothing parsed here by hand.
 skrifa = { workspace = true }
 thiserror = { workspace = true }
 
@@ -33,7 +34,8 @@ atomos-cryptography = { workspace = true }
 atomos-testkit = { workspace = true }
 # The digest written as hexadecimal by the one place (decision 0053).
 hex = { workspace = true }
-# Any bytes read without a panic, and widths summed (section 7).
+# Any bytes read without a panic, widths summed, and subsets of every set
+# of characters read back (section 7).
 proptest = { workspace = true }
 
 [lints]
