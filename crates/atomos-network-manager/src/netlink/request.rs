@@ -229,8 +229,8 @@ mod tests {
     use atomos_ip_address::{Family, Prefix};
     use atomos_netlink::attributes::{self, Writer};
     use atomos_netlink::route::{
-        AddressMessage, Congestion, KernelAddress, KernelKind, KernelRoute, KernelRule, LinkMessage,
-        Observed, ObservedRule, RouteNetlinkMessage, UNICAST, address_attribute, inet,
+        AddressMessage, Congestion, KernelAddress, KernelKind, KernelRoute, KernelRule,
+        LinkMessage, Observed, ObservedRule, RouteNetlinkMessage, UNICAST, address_attribute, inet,
         link_attribute, link_flags, route_attribute,
     };
     use atomos_netlink::{Payload, Readable, family, flags};

@@ -888,6 +888,7 @@ mod tests {
     use atomos_ingress_definition::budgets::Class;
     use atomos_ingress_definition::layout::COMPILER;
     use atomos_ingress_definition::protected::{REFUSED, refusal};
+    use atomos_monotonic::Moved;
 
     use super::{
         CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
@@ -897,7 +898,6 @@ mod tests {
     use crate::ingress::borrowed::tests::{counted, offsets};
     use crate::ingress::borrowed::{Borrowing, limit};
     use crate::ingress::stopped::{STOPPED, Stopped};
-    use atomos_monotonic::Moved;
 
     /// The run of the flood, the last scenario, and of the measured frames
     /// after it.
@@ -1274,7 +1274,7 @@ mod tests {
         kernel.cards = Some(Ok(vec![("eth1".to_owned(), 5), ("eth2".to_owned(), 6)]));
         kernel.refusal = Ok(Some("the kernel refused the program".to_owned()));
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel),
+            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             Some(Answer::Failed(
                 "no XDP program runs on voice's card eth1 of the bond trunk: its unit's run was \
                  refused by the kernel: the kernel refused the program"
@@ -1283,7 +1283,7 @@ mod tests {
         );
         kernel.refusal = Err("unstated".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel),
+            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             Some(Answer::Failed("not asked: unstated".to_owned()))
         );
     }

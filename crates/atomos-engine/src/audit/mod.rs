@@ -283,8 +283,8 @@ use atomos_config::expectations::{
     CONSOLES, FIRMWARE_RECORD, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, SessionKind,
     console_session,
 };
-use atomos_config::schema::firewall::RULESET_UNIT as RULESET;
 use atomos_config::schema::Config;
+use atomos_config::schema::firewall::RULESET_UNIT as RULESET;
 use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, OPENED_UNIT};
 use atomos_config::warnings::{self, Warning};
 use atomos_dbus::service::{self, Activation};

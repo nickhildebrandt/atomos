@@ -760,7 +760,10 @@ fn granted_files<'a>(
     table: &'a Table,
     origins: &Origins<'_>,
     findings: &mut Vec<Finding>,
-) -> (BTreeMap<&'static str, BTreeMap<&'a str, usize>>, BTreeSet<&'static str>) {
+) -> (
+    BTreeMap<&'static str, BTreeMap<&'a str, usize>>,
+    BTreeSet<&'static str>,
+) {
     let mut granted: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
     let mut by_place: BTreeSet<&str> = BTreeSet::new();
     for row in &table.rows {

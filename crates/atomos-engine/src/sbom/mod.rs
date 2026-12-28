@@ -293,29 +293,29 @@ fn own(reference: &str, laid: &Laid, record: &Manifest) -> Component {
     // within it.
     let (kind, hashes, placed, files) =
         if matches!(laid.kind, manifest::Kind::Tree | manifest::Kind::Firmware) {
-        let files = laid.files.iter().map(|file| Component {
-            hashes: sha256(&file.sha256),
-            ..Component::new(Kind::File, file.path.clone())
-        });
-        let kind = if laid.kind == manifest::Kind::Firmware {
-            Kind::Firmware
+            let files = laid.files.iter().map(|file| Component {
+                hashes: sha256(&file.sha256),
+                ..Component::new(Kind::File, file.path.clone())
+            });
+            let kind = if laid.kind == manifest::Kind::Firmware {
+                Kind::Firmware
+            } else {
+                Kind::Data
+            };
+            (kind, Vec::new(), Vec::new(), files.collect())
         } else {
-            Kind::Data
+            let hashes = laid.files.iter().flat_map(|file| sha256(&file.sha256));
+            let placed = laid
+                .files
+                .iter()
+                .map(|file| Property::new(PATH, file.path.clone()));
+            (
+                Kind::Application,
+                hashes.collect(),
+                placed.collect(),
+                Vec::new(),
+            )
         };
-        (kind, Vec::new(), Vec::new(), files.collect())
-    } else {
-        let hashes = laid.files.iter().flat_map(|file| sha256(&file.sha256));
-        let placed = laid
-            .files
-            .iter()
-            .map(|file| Property::new(PATH, file.path.clone()));
-        (
-            Kind::Application,
-            hashes.collect(),
-            placed.collect(),
-            Vec::new(),
-        )
-    };
     let part = laid.part.map(|part| Property::new(PART, part));
     Component {
         reference: Some(reference.to_owned()),

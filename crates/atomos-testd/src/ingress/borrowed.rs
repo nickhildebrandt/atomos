@@ -27,10 +27,10 @@
 use std::time::{Duration, Instant};
 
 use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
+use atomos_monotonic::Clock;
 
 use super::frames::{discovery, sent_from};
 use super::{CLIENT, DROP, Kernel, PASS, made_up_by, word};
-use atomos_monotonic::Clock;
 
 /// How often the owner asks after a flood: ten times a second.
 const ASKED_EVERY: Duration = Duration::from_millis(100);
@@ -283,12 +283,12 @@ pub(super) mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_ingress_definition::budgets::{Budget, Class, Scope};
+    use atomos_monotonic::Clock;
 
     use super::{ASKED_EVERY, Borrowing, NEIGHBOUR, judged, limit, measured};
     use crate::ingress::frames::discovery;
     use crate::ingress::stopped::Stopped;
     use crate::ingress::{CLIENT, DROP, Kernel, PASS, Ran};
-    use atomos_monotonic::Clock;
 
     /// The verdicts a budget of `burst` at once and one every `interval`
     /// gives frames run at `offsets` from the first, by the generic cell
@@ -563,6 +563,10 @@ pub(super) mod tests {
         }
 
         fn shown(&mut self, _: &str) -> Result<String, String> {
+            Err("unasked".to_owned())
+        }
+
+        fn refused(&mut self, _: u32) -> Result<Option<String>, String> {
             Err("unasked".to_owned())
         }
 
