@@ -685,7 +685,7 @@ mod tests {
             ),
             (
                 "a: 1\na: 2\n",
-                "line 2, column 1: the key `a` is written twice in one table, first on line 1",
+                "line 2, column 1: a key is written twice in one table, first on line 1",
             ),
             ("a: [\n", "line 1, column 4: a `[` that is never closed"),
             (

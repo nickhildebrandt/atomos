@@ -403,7 +403,6 @@ impl<'a, S: Sink<'a>> Parser<'a, '_, S> {
             return Err(Error::new(
                 lines.location(key.span.start),
                 Kind::DuplicateKey {
-                    key: key.text.into_owned(),
                     first: lines.location(first),
                 },
             ));

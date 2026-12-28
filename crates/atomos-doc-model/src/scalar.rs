@@ -326,7 +326,7 @@ mod tests {
         );
         assert_eq!(
             read::<Count>("-1"),
-            Err("invalid value: integer `-1`, expected a count, 0 or more".to_owned())
+            Err("invalid value: an integer, expected a count, 0 or more".to_owned())
         );
         assert_eq!(Count::new(Integer::MIN), Err(super::Negative));
         assert_eq!(Count::from(7_u32).value(), 7);

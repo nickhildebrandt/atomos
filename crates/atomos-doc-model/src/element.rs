@@ -331,7 +331,7 @@ mod tests {
     fn a_value_of_another_kind_is_refused_naming_what_belongs_there() {
         assert_eq!(
             refusal::<Text>("1"),
-            "invalid type: integer `1`, expected a string at line 1 column 1"
+            "invalid type: an integer, expected a string at line 1 column 1"
         );
         assert!(
             refusal::<List<Text>>("[1]").contains("expected a string at line 1 column 2"),
@@ -341,12 +341,12 @@ mod tests {
         assert!(refusal::<List<Text>>("1").contains("expected a sequence"));
         let unknown = refusal::<Listing<Text>>(r#"{"some":1}"#);
         assert!(
-            unknown.starts_with("unknown variant `some`, expected `of` or `none`"),
+            unknown.starts_with("unknown variant, expected `of` or `none`"),
             "{unknown}"
         );
         let unknown = refusal::<Applicability<Text>>(r#"{"other":null}"#);
         assert!(
-            unknown.starts_with("unknown variant `other`, expected `present` or `not_applicable`"),
+            unknown.starts_with("unknown variant, expected `present` or `not_applicable`"),
             "{unknown}"
         );
     }

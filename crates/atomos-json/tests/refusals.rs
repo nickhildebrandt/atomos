@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Every way a text is refused, by every reader: a value of another type
-//! than the one asked for, said with what was found; a number, a literal,
+//! than the one asked for, said with the kind of what was found and never
+//! the value (C-SECRET-1); a number, a literal,
 //! a string, an array or an object broken at each of its places, also
 //! where the value is passed over unread; a reader that fails; and an
-//! error made by a type's own reading or writing, its place read back out
-//! of its message as `serde_json` reads it.
+//! error made by a type's own reading or writing, said in its own words
+//! and placed by the reader, never by a place written in its message.
 //!
 //! Technique: syntax -- each production of JSON's grammar broken at each
 //! of its places, read through each of the three readers -- and partition
 //! of the types serde asks for. Oracle: `serde_json` 1.0.157 itself,
-//! unchanged, whose refusal of each text must be ours word for word, and
-//! the message written beside each case.
+//! unchanged, whose refusal of each text must be ours at the same place and
+//! of the same category -- word for word where it says nothing read, a
+//! refusal of syntax or of the input's end, while ours says the kind of a
+//! refused value where it says the value -- and the message written beside
+//! each case.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -29,30 +33,57 @@ thread_local! {
     static DEPARTURES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-/// `text` refused as a `T` by each reader of atomos-json and by `serde_json`
-/// alike, with `message`; a departure is kept for [`no_departures`], so
-/// that a test says all of its own at once.
+/// Whether `serde_json` refuses where `ours` does, at the same place and of
+/// the same category, in the same words but where it is a refusal of data,
+/// whose words name the value read and ours its kind; or reads the same
+/// value where ours does.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-json's own tests hold how it classifies a fault (roadmap M3.104)"
+)]
+fn agrees<T: fmt::Debug>(
+    ours: &Result<T, atomos_json::Error>,
+    theirs: &Result<T, serde_json::Error>,
+) -> bool {
+    match (ours, theirs) {
+        (Ok(ours), Ok(theirs)) => format!("{ours:?}") == format!("{theirs:?}"),
+        (Err(ours), Err(theirs)) => {
+            (ours.line(), ours.column()) == (theirs.line(), theirs.column())
+                && format!("{:?}", ours.classify()) == format!("{:?}", theirs.classify())
+                && (ours.classify() == Category::Data || ours.to_string() == theirs.to_string())
+        }
+        _ => false,
+    }
+}
+
+/// `text` refused as a `T` by each reader of atomos-json with `message`,
+/// and by `serde_json` alike as [`agrees`] says; a departure is kept for
+/// [`no_departures`], so that a test says all of its own at once.
 fn refused_as<T>(text: &str, message: &str)
 where
     T: DeserializeOwned + fmt::Debug,
 {
-    let said = |refused: Result<T, String>| match refused {
+    let said = |refused: &Result<T, atomos_json::Error>| match refused {
         Ok(read) => format!("read as {read:?}"),
-        Err(refused) => refused,
+        Err(refused) => atomos_error::said(refused),
     };
-    let ours = said(from_str::<T>(text).map_err(|refused| atomos_error::said(&refused)));
-    let theirs =
-        said(serde_json::from_str::<T>(text).map_err(|refused| atomos_error::said(&refused)));
-    let by_slice =
-        said(from_slice::<T>(text.as_bytes()).map_err(|refused| atomos_error::said(&refused)));
-    let by_reader =
-        said(from_reader::<_, T>(text.as_bytes()).map_err(|refused| atomos_error::said(&refused)));
-    let theirs_by_reader = said(
-        serde_json::from_reader::<_, T>(text.as_bytes())
-            .map_err(|refused| atomos_error::said(&refused)),
-    );
-    if (&ours, &theirs, &by_slice, &by_reader)
-        != (&message.to_owned(), &ours, &ours, &theirs_by_reader)
+    let read = from_str::<T>(text);
+    let ours = said(&read);
+    let theirs = serde_json::from_str::<T>(text);
+    let by_slice = said(&from_slice::<T>(text.as_bytes()));
+    let read_by_reader = from_reader::<_, T>(text.as_bytes());
+    let by_reader = said(&read_by_reader);
+    let theirs_by_reader = serde_json::from_reader::<_, T>(text.as_bytes());
+    // A stream's reader counts a column more where it stops past a value's
+    // first byte, as `serde_json`'s does: the words are the same.
+    let unplaced = |said: &str| {
+        said.rsplit_once(" at line ")
+            .map_or(said, |(words, _)| words)
+            .to_owned()
+    };
+    if (&ours, &by_slice, unplaced(&by_reader)) != (&message.to_owned(), &ours, unplaced(&ours))
+        || !agrees(&read, &theirs)
+        || !agrees(&read_by_reader, &theirs_by_reader)
     {
         DEPARTURES.with_borrow_mut(|departures| {
             departures.push(format!(
@@ -80,35 +111,35 @@ fn a_value_of_another_type_is_refused_saying_what_it_is() {
     );
     refused_as::<String>(
         "true",
-        "invalid type: boolean `true`, expected a string at line 1 column 4",
+        "invalid type: a boolean, expected a string at line 1 column 4",
     );
     refused_as::<String>(
         "false",
-        "invalid type: boolean `false`, expected a string at line 1 column 5",
+        "invalid type: a boolean, expected a string at line 1 column 5",
     );
     refused_as::<String>(
         "-1",
-        "invalid type: integer `-1`, expected a string at line 1 column 2",
+        "invalid type: an integer, expected a string at line 1 column 2",
     );
     refused_as::<String>(
         "1",
-        "invalid type: integer `1`, expected a string at line 1 column 1",
+        "invalid type: an integer, expected a string at line 1 column 1",
     );
     refused_as::<String>(
         "1.5",
-        "invalid type: floating point `1.5`, expected a string at line 1 column 3",
+        "invalid type: a floating-point number, expected a string at line 1 column 3",
     );
     refused_as::<String>(
         "[1]",
-        "invalid type: sequence, expected a string at line 1 column 0",
+        "invalid type: a sequence, expected a string at line 1 column 0",
     );
     refused_as::<String>(
         "{}",
-        "invalid type: map, expected a string at line 1 column 0",
+        "invalid type: a map, expected a string at line 1 column 0",
     );
     refused_as::<u8>(
         "\"a\\nb\"",
-        "invalid type: string \"a\\nb\", expected u8 at line 1 column 6",
+        "invalid type: text, expected u8 at line 1 column 6",
     );
     refused_as::<String>("nul", "EOF while parsing a value at line 1 column 3");
     refused_as::<String>("tx", "expected ident at line 1 column 2");
@@ -130,7 +161,7 @@ fn a_boolean_is_refused_where_none_is_written() {
     refused_as::<bool>("", "EOF while parsing a value at line 1 column 0");
     refused_as::<bool>(
         "1",
-        "invalid type: integer `1`, expected a boolean at line 1 column 1",
+        "invalid type: an integer, expected a boolean at line 1 column 1",
     );
     refused_as::<bool>("tru", "EOF while parsing a value at line 1 column 3");
     refused_as::<bool>("fx", "expected ident at line 1 column 2");
@@ -199,11 +230,11 @@ impl<'de> Deserialize<'de> for NoWideUnsigned {
 fn a_128_bit_integer_refused_by_its_type_is_placed() {
     refused_as::<NoWide>(
         "-5",
-        "invalid type: integer `-5` as i128, expected no integer at line 1 column 2",
+        "invalid type: a value of another kind, expected no integer at line 1 column 2",
     );
     refused_as::<NoWideUnsigned>(
         "5",
-        "invalid type: integer `5` as u128, expected no integer at line 1 column 1",
+        "invalid type: a value of another kind, expected no integer at line 1 column 1",
     );
     no_departures();
 }
@@ -336,18 +367,18 @@ fn each_compound_is_refused_where_none_is_written() {
     refused_as::<Vec<u8>>("", at_end);
     refused_as::<Vec<u8>>(
         "1",
-        "invalid type: integer `1`, expected a sequence at line 1 column 1",
+        "invalid type: an integer, expected a sequence at line 1 column 1",
     );
     refused_as::<BTreeMap<String, u8>>("", at_end);
     refused_as::<BTreeMap<String, u8>>(
         "1",
-        "invalid type: integer `1`, expected a map at line 1 column 1",
+        "invalid type: an integer, expected a map at line 1 column 1",
     );
     refused_as::<Named>("", at_end);
     refused_as::<Pair>("", at_end);
     refused_as::<Nothing>(
         "1",
-        "invalid type: integer `1`, expected unit struct Nothing at line 1 column 1",
+        "invalid type: an integer, expected unit struct Nothing at line 1 column 1",
     );
     assert_eq!(from_str::<Named>("{\"a\":1}").unwrap(), Named { a: 1 });
     assert_eq!(from_str::<Pair>("[1, 2]").unwrap(), Pair(1, 2));
@@ -386,11 +417,11 @@ fn an_enum_is_refused_where_its_variant_breaks() {
     );
     refused_as::<Variant>(
         "\"Struct\"",
-        "invalid type: unit variant, expected struct variant",
+        "invalid type: a unit variant, expected struct variant",
     );
     refused_as::<Variant>(
         "\"Newtype\"",
-        "invalid type: unit variant, expected newtype variant",
+        "invalid type: a unit variant, expected newtype variant",
     );
     assert_eq!(from_str::<Variant>("\"Unit\"").unwrap(), Variant::Unit);
     assert_eq!(
@@ -521,46 +552,43 @@ impl<'de> Deserialize<'de> for SelfRefusing {
     }
 }
 
-/// A refusal of a type's own whose message ends in a place as the crate
-/// writes one -- ` at line <n> column <n>` and nothing after -- is placed
-/// there, the place taken off its message; any other message is kept whole
-/// at no place.
+/// A refusal of a type's own is said in its message's words, whatever they
+/// are, and placed by the reader where it was refused: a message ending in
+/// ` at line <n> column <n>` moves it nowhere, though `serde_json` reads
+/// such a place back out of the message (clarity-r23 C23-a). From a
+/// `Value`, which has no text, it has no place; from a text, the place is
+/// where the reader stands, the list's end it holds.
 #[test]
-fn a_place_written_in_a_message_is_read_back_out_of_it() {
-    let cases = [
-        ("bad at line 3 column 7", "bad", 3, 7),
-        ("bad at line 3", "bad at line 3", 0, 0),
-        ("bad at line 3 column 7x", "bad at line 3 column 7x", 0, 0),
-        ("bad at line  column 7", "bad at line  column 7", 0, 0),
-        ("bad at line 3 column ", "bad at line 3 column ", 0, 0),
-        ("bad at line ", "bad at line ", 0, 0),
-        (
-            "bad at line 99999999999999999999999 column 1",
-            "bad at line 99999999999999999999999 column 1",
-            0,
-            0,
-        ),
-        ("plain", "plain", 0, 0),
-    ];
-    for (message, kept, line, column) in cases {
+fn a_place_written_in_a_message_moves_no_refusal() {
+    for message in [
+        "bad at line 3 column 7",
+        "bad at line 3",
+        "bad at line 3 column 7x",
+        "bad at line ",
+        "plain",
+    ] {
         let refused = from_value::<SelfRefusing>(json!(message)).unwrap_err();
+        assert_eq!((refused.line(), refused.column()), (0, 0), "{message}");
+        assert_eq!(refused.to_string(), message);
+        let text = format!("[\"{message}\"]");
+        let refused = from_str::<(SelfRefusing,)>(&text).unwrap_err();
+        // The reader stands at the list's end, which it read before it
+        // placed the refusal.
+        let end = text.len();
+        assert_eq!((refused.line(), refused.column()), (1, end), "{message}");
         assert_eq!(
-            (refused.line(), refused.column()),
-            (line, column),
-            "{message}"
+            refused.to_string(),
+            format!("{message} at line 1 column {end}")
         );
-        let original =
-            serde_json::from_value::<SelfRefusing>(serde_json::json!(message)).unwrap_err();
-        assert_eq!(refused.to_string(), original.to_string(), "{message}");
-        if line == 0 {
-            assert_eq!(refused.to_string(), kept);
-        } else {
-            assert_eq!(
-                refused.to_string(),
-                format!("{kept} at line {line} column {column}")
-            );
-        }
     }
+    let original =
+        serde_json::from_value::<SelfRefusing>(serde_json::json!("bad at line 3 column 7"))
+            .unwrap_err();
+    assert_eq!(
+        (original.line(), original.column()),
+        (3, 7),
+        "serde_json reads the place back; atomos-json does not"
+    );
 }
 
 /// A type that refuses to be written.

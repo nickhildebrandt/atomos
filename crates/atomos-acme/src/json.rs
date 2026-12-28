@@ -4,6 +4,12 @@
 //! RFC 8259), read by `atomos-json` as atomos reads JSON everywhere, and a
 //! refusal that names its place: the line and the column, in characters
 //! (C-REFUSALS-1).
+//!
+//! A refusal names the kind of what it read, never the value or the word
+//! (C-SECRET-1): `atomos-json` says a refused value by its kind alone, so
+//! the problem document the server answers a request it could not read
+//! with holds nothing the request held -- a key, a MAC or a token written
+//! in a refused place stays unsaid.
 
 use atomos_text_location::{Lines, Location};
 use serde::Serialize;
@@ -63,17 +69,13 @@ pub fn write<T: Serialize>(value: &T) -> Vec<u8> {
     atomos_json::to_vec(value).unwrap_or_default()
 }
 
-/// The refusal of `text` that `atomos-json`'s `error` says, at its place.
+/// The refusal of `text` that `atomos-json`'s `error` says, at its place,
+/// said once: by [`Malformed::at`], never again in its words.
 fn refusal(what: &'static str, error: &atomos_json::Error) -> Malformed {
-    let said = error.to_string();
-    let why = match said.rfind(" at line ") {
-        Some(end) => said.get(..end).unwrap_or(&said).to_owned(),
-        None => said,
-    };
     Malformed {
         what,
         at: error.location(),
-        why,
+        why: error.words().to_string(),
     }
 }
 
@@ -92,7 +94,7 @@ mod tests {
         assert_eq!(refused.at.column(), 12);
         assert_eq!(
             refused.to_string(),
-            "a map, at line 2, column 12: invalid value: integer `300`, expected u8"
+            "a map, at line 2, column 12: invalid value: an integer, expected u8"
         );
         let ended = read::<BTreeMap<String, u8>>("a map", "{").expect_err("unended");
         // atomos-json stands at the last character it read.
@@ -101,6 +103,36 @@ mod tests {
         // A carriage return alone ends a line, as an editor shows it.
         let after = read::<BTreeMap<String, u8>>("a map", "{\r\"a\":\r300}").expect_err("300");
         assert_eq!((after.at.line(), after.at.column()), (3, 3));
+    }
+
+    /// A type's own refusal whose words end like a place.
+    #[derive(Debug)]
+    struct PlacedInWords;
+
+    impl<'de> serde::Deserialize<'de> for PlacedInWords {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let _: u8 = serde::Deserialize::deserialize(deserializer)?;
+            Err(serde::de::Error::custom("refused at line 7 column 9"))
+        }
+    }
+
+    /// Verifies: REQ-ACME-19. Technique: error guessing. Oracle:
+    /// specification.
+    ///
+    /// The place is said once, where the reader refused: a type's own words
+    /// that end like a place are kept whole and move nothing (clarity-r23
+    /// C23-a).
+    #[test]
+    fn a_place_in_a_type_s_own_words_is_neither_cut_nor_read() {
+        let refused = read::<(PlacedInWords,)>("a list", "[\n 1]").expect_err("refused");
+        // atomos-json stands where it read the refused value to: the list's
+        // end, after its one item.
+        assert_eq!((refused.at.line(), refused.at.column()), (2, 3));
+        assert_eq!(refused.why, "refused at line 7 column 9");
+        assert_eq!(
+            refused.to_string(),
+            "a list, at line 2, column 3: refused at line 7 column 9"
+        );
     }
 
     /// Verifies: REQ-ACME-19. Technique: partition. Oracle: specification.

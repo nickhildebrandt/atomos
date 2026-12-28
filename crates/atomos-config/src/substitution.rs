@@ -156,7 +156,7 @@ pub(crate) fn unreadable(path: &str, error: &atomos_yaml::Error) -> Error {
                     },
                 ),
         ),
-        field: error.field().into(),
+        field: crate::parser_field(error).into(),
         message: crate::parser_said(error),
         help: crate::parser_help(error).map(String::into_boxed_str),
         withheld: crate::schema::removed::not_taken(error.kind()),
