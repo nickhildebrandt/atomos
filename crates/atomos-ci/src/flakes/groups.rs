@@ -21,18 +21,13 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::control_groups::Hierarchy;
+use crate::control_groups::{APPS, Hierarchy, among_apps};
 
 /// The leaf the job moves itself into.
 pub const RUNNER: &str = "runner";
 
 /// The groups of the slots, `slot-<n>`.
 const SLOT: &str = "slot-";
-
-/// The slice a person's apps run in, directly in the person's service
-/// manager (systemd.special(7)): where the manager lays a scope it is not
-/// told a slice of.
-const APPS: &str = "app.slice";
 
 /// What went wrong with the starved row's groups.
 #[derive(Debug, thiserror::Error)]
@@ -56,8 +51,9 @@ pub enum Error {
     #[error(
         "the job runs in {}, where a person's apps run ({APPS}): a program under test that \
          tells an app by its unit refuses a process there that runs as no app; the driver \
-         starts the job in the slice it runs in itself (systemd-run --slice-inherit): run \
-         cargo xtask ci flakes outside {APPS}",
+         starts the job in the slice it runs in itself (systemd-run --slice-inherit), and \
+         cargo xtask ci starts the driver apart from the apps: run it through cargo xtask ci \
+         flakes",
         group.display()
     )]
     AmongApps {
@@ -110,17 +106,6 @@ pub fn apart(hierarchy: &Hierarchy, own: u32) -> Result<PathBuf, Error> {
         return Err(Error::AmongApps { group });
     }
     Ok(group)
-}
-
-/// Whether `group` lies in [`APPS`] of a person's service manager: the
-/// group below a `user@<uid>.service` is that slice.
-fn among_apps(group: &Path) -> bool {
-    group
-        .components()
-        .map(|component| component.as_os_str().to_str().unwrap_or_default())
-        .skip_while(|name| !(name.starts_with("user@") && name.ends_with(".service")))
-        .nth(1)
-        .is_some_and(|slice| slice == APPS)
 }
 
 /// The groups of a starved run, laid in the job's scope.
