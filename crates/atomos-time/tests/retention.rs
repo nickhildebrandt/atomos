@@ -1328,7 +1328,7 @@ fn only_a_line_journald_gives_the_steerer_s_unit_is_a_record() {
                 && transport.as_deref() == Some(b"journal".as_slice())
                 && user.as_deref() == Some(retention::STEERER_NUMBER.to_string().as_bytes());
             let record = record::KINDS.iter().find_map(|(message, field)| {
-                if id.as_deref() != Some(message.id().as_str().as_bytes()) {
+                if id.as_deref() != Some(message.id().as_bytes()) {
                     return None;
                 }
                 let value = reader.field(entry, field.word()).expect("its datum")?;
