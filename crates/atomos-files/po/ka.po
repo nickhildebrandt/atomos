@@ -1062,25 +1062,3 @@ msgstr "გვერდითი ზოლის ჩვენება"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "თუ ჩართულია, გვერდითი ზოლი ახალ ფანჯრებში გამოჩნდება."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "ფანჯრის სიგანე"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "მთავარი ფანჯრის სიგანე, რომელიც მისი დახურვისას ინახება."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "ფანჯრის სიმაღლე"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "მთავარი ფანჯრის სიმაღლე, რომელიც მისი დახურვისას ინახება."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "უნდა იყოს თუ არა ნავიგაციის ფანჯარა მაქსიმალურად გაშლილი"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "უნდა იყოს თუ არა ნავიგაციის ფანჯარა მაქსიმალურად გაშლილი."

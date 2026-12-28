@@ -1075,25 +1075,3 @@ msgstr "Εμφάνιση της πλευρικής στήλης"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Αν οριστεί σε αληθές, η πλευρική στήλη εμφανίζεται στα νέα παράθυρα."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Πλάτος παραθύρου"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Το πλάτος του κύριου παραθύρου, που διατηρείται όταν κλείνει."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Ύψος παραθύρου"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Το ύψος του κύριου παραθύρου, που διατηρείται όταν κλείνει."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Αν το παράθυρο περιήγησης θα έπρεπε να είναι μεγιστοποιημένο"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Αν το παράθυρο περιήγησης θα είναι μεγιστοποιημένο ως προεπιλογή."

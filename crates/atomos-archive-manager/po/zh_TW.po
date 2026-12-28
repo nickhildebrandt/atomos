@@ -915,30 +915,6 @@ msgstr "名稱欄寬"
 msgid "The default width of the name column in the file list."
 msgstr "在檔案清單中名稱欄的預設寬度。"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "視窗寬度"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "主視窗上次關閉時的寬度（非最大化狀態）；-1 表示由視窗自行決定。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "視窗高度"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "主視窗上次關閉時的高度（非最大化狀態）；-1 表示由視窗自行決定。"
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "視窗最大化"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "主視窗上次關閉時是否為最大化狀態。"
-
 msgid "View the sidebar"
 msgstr "顯示側邊欄"
 

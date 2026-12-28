@@ -1051,25 +1051,3 @@ msgstr "Stanje pladnja"
 
 msgid "Current clock panel."
 msgstr "Trenutni pladenj ure."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Širina okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Širina okna ob zadnjem zaprtju, ko ni bilo razpeto; -1 za lastno širino okna."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Višina okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Višina okna ob zadnjem zaprtju, ko ni bilo razpeto; -1 za lastno višino okna."
-
-msgid "Window maximized"
-msgstr "Razpeto okno"
-
-msgid "Whether the window is maximized."
-msgstr "Ali je okno razpeto."

@@ -562,27 +562,3 @@ msgstr "Softwarové řízení toku"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "Zda Ctrl+S a Ctrl+Q zastavují a obnovují výstup terminálu (XON/XOFF), místo aby je dostaly programy, které v něm běží."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Šířka okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Šířka posledního okna při jeho zavření, pokud nebylo maximalizované; -1, pokud žádné zavřeno nebylo."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Výška okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Výška posledního okna při jeho zavření, pokud nebylo maximalizované; -1, pokud žádné zavřeno nebylo."
-
-# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
-msgid "Window maximized"
-msgstr "Maximalizované okno"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "Zda bylo poslední okno při zavření maximalizované."

@@ -562,27 +562,3 @@ msgstr "Программное управление потоком"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "Останавливают и возобновляют ли Ctrl+S и Ctrl+Q вывод терминала (XON/XOFF) вместо передачи этих клавиш запущенным в нём программам."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Ширина окна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Ширина последнего окна при закрытии в неразвёрнутом состоянии; -1, если ни одно окно ещё не закрывалось."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Высота окна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Высота последнего окна при закрытии в неразвёрнутом состоянии; -1, если ни одно окно ещё не закрывалось."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Окно развёрнуто"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "Было ли последнее окно развёрнуто при закрытии."

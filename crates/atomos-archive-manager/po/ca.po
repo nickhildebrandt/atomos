@@ -922,30 +922,6 @@ msgstr "Amplada de la columna nom"
 msgid "The default width of the name column in the file list."
 msgstr "L'amplada per defecte de la columna del nom a la llista de fitxers."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Amplada de la finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "L'amplada que tenia la finestra principal quan es va tancar per última vegada, sense maximitzar; -1 deixa la finestra amb la seva mida pròpia."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Alçada de la finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "L'alçada que tenia la finestra principal quan es va tancar per última vegada, sense maximitzar; -1 deixa la finestra amb la seva mida pròpia."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Finestra maximitzada"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "Si la finestra principal estava maximitzada quan es va tancar per última vegada."
-
 msgid "View the sidebar"
 msgstr "Visualitza la barra lateral"
 

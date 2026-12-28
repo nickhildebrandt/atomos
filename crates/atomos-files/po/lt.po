@@ -1091,25 +1091,3 @@ msgstr "Rodyti šoninę juostą"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Jei teigiama, naujuose languose rodoma šoninė juosta."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Lango plotis"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Pagrindinio lango plotis, išsaugomas jį užveriant."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Lango aukštis"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Pagrindinio lango aukštis, išsaugomas jį užveriant."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Ar naršymo langas turėtų būti išdidintas"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Ar naršymo langas turi būti numatytai išdidintas."

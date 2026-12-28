@@ -1090,25 +1090,3 @@ msgstr "Паказваць бакавую панэль"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Калі ўключана, бакавая панэль паказваецца ў новых вокнах."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Шырыня акна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Шырыня галоўнага акна, якая захоўваецца пры яго закрыцці."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Вышыня акна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Вышыня галоўнага акна, якая захоўваецца пры яго закрыцці."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Ці трэба разгортваць навігацыйнае акно"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Ці трэба прадвызначана разгортваць навігацыйнае акно."

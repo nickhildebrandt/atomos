@@ -919,30 +919,6 @@ msgstr "ความกว้างของคอลัมน์ชื่อ"
 msgid "The default width of the name column in the file list."
 msgstr "ความกว้างโดยปริยายของคอลัมน์ชื่อในรายชื่อไฟล์"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "ความกว้างหน้าต่าง"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "ความกว้างของหน้าต่างหลักเมื่อปิดครั้งล่าสุดในขณะที่ไม่ได้ขยายแผ่ ค่า -1 จะปล่อยให้หน้าต่างใช้ขนาดของตัวเอง"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "ความสูงหน้าต่าง"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "ความสูงของหน้าต่างหลักเมื่อปิดครั้งล่าสุดในขณะที่ไม่ได้ขยายแผ่ ค่า -1 จะปล่อยให้หน้าต่างใช้ขนาดของตัวเอง"
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "หน้าต่างขยายแผ่"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "กำหนดว่าหน้าต่างหลักขยายแผ่อยู่หรือไม่เมื่อปิดครั้งล่าสุด"
-
 msgid "View the sidebar"
 msgstr "แสดงแถบด้านข้าง"
 

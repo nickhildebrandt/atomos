@@ -1089,25 +1089,3 @@ msgstr "Показывать боковую панель"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Если установлено значение «true», боковая панель показывается в новых окнах."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Ширина окна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Ширина главного окна, сохраняемая при его закрытии."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Высота окна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Высота главного окна, сохраняемая при его закрытии."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Должно ли окно обозревателя иметь максимально возможный размер"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Должно ли окно обозревателя иметь по умолчанию максимально возможный размер."

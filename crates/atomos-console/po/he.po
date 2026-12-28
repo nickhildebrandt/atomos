@@ -571,27 +571,3 @@ msgstr "בקרת זרימה בתוכנה"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "האם Ctrl+S ו־Ctrl+Q עוצרים וממשיכים את הפלט של המסוף (XON/XOFF), במקום להגיע לתוכניות שרצות בו."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "רוחב החלון"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "רוחב החלון האחרון כשנסגר, כשלא היה מוגדל; ‎-1 אם לא נסגר אף חלון."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "גובה החלון"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "גובה החלון האחרון כשנסגר, כשלא היה מוגדל; ‎-1 אם לא נסגר אף חלון."
-
-# Taken from GNOME's gnome-calendar catalogue (main, 05da7a0c7baf).
-msgid "Window maximized"
-msgstr "Window maximized"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "האם החלון האחרון היה מוגדל כשנסגר."

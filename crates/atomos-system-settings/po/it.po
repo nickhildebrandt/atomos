@@ -687,27 +687,3 @@ msgstr "L'identificatore per l'ultimo riquadro delle impostazioni da aprire"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
 msgstr "L'identificatore per l'ultimo riquadro delle impostazioni da aprire. I valori non riconosciuti verranno ignorati e verrà selezionato il riquadro Rete."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Larghezza della finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "La larghezza della finestra principale all'ultima chiusura, non massimizzata; -1 se non è mai stata chiusa."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Altezza della finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "L'altezza della finestra principale all'ultima chiusura, non massimizzata; -1 se non è mai stata chiusa."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Finestra massimizzata"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Se la finestra principale era massimizzata all'ultima chiusura."

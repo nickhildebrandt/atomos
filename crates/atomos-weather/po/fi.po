@@ -745,23 +745,3 @@ msgstr "Ennustenäkymä"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "Viimeksi näytetty ennuste, tuntikohtainen tai päiväkohtainen."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Ikkunan leveys"
-
-msgid "The width of the main window."
-msgstr "Pääikkunan leveys."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Ikkunan korkeus"
-
-msgid "The height of the main window."
-msgstr "Pääikkunan korkeus."
-
-msgid "Window maximized"
-msgstr "Ikkuna suurennettu"
-
-msgid "Whether or not the window is maximized."
-msgstr "Onko ikkuna suurennettu vai ei."

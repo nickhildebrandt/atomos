@@ -751,23 +751,3 @@ msgstr "Weersverwachtingsweergave"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "De laatst getoonde weersverwachting, uurlijks of dagelijks."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Vensterbreedte"
-
-msgid "The width of the main window."
-msgstr "De breedte van het hoofdvenster."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Vensterhoogte"
-
-msgid "The height of the main window."
-msgstr "De hoogte van het hoofdvenster."
-
-msgid "Window maximized"
-msgstr "Venster gemaximaliseerd"
-
-msgid "Whether or not the window is maximized."
-msgstr "Of het venster gemaximaliseerd is."

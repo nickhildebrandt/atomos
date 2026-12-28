@@ -750,23 +750,3 @@ msgstr "ਭਵਿੱਖਬਾਣੀ ਝਲਕ"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "ਆਖਰੀ ਵਾਰ ਵੇਖਾਈ ਗਈ ਭਵਿੱਖਬਾਣੀ, ਘੰਟੇਵਾਰ ਜਾਂ ਰੋਜ਼ਾਨਾ।"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "ਵਿੰਡੋ ਦੀ ਚੌੜਾਈ"
-
-msgid "The width of the main window."
-msgstr "ਮੁੱਖ ਵਿੰਡੋ ਦੀ ਚੌੜਾਈ ਹੈ।"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "ਵਿੰਡੋ ਦੀ ਉਚਾਈ"
-
-msgid "The height of the main window."
-msgstr "ਮੁੱਖ ਵਿੰਡੋ ਦੀ ਉਚਾਈ ਹੈ।"
-
-msgid "Window maximized"
-msgstr "ਵਿੰਡੋ ਵੱਧੋ-ਵੱਧ ਕੀਤੀ"
-
-msgid "Whether or not the window is maximized."
-msgstr "ਕੀ ਵਿੰਡੋ ਨੂੰ ਵੱਧੋ-ਵੱਧ ਕਰਨਾ ਹੈ ਜਾਂ ਨਹੀ ਹੈ।"

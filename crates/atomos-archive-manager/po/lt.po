@@ -926,30 +926,6 @@ msgstr "Pavadinimo stulpelio plotis"
 msgid "The default width of the name column in the file list."
 msgstr "Numatytas pavadinimo stulpelio plotis failų sąraše."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Lango plotis"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "Pagrindinio lango plotis, kai jis paskutinį kartą buvo užvertas neišdidintas; -1 – langas naudoja savąjį plotį."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Lango aukštis"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "Pagrindinio lango aukštis, kai jis paskutinį kartą buvo užvertas neišdidintas; -1 – langas naudoja savąjį aukštį."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Langas išdidintas"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "Ar pagrindinis langas buvo išdidintas, kai paskutinį kartą buvo užvertas."
-
 msgid "View the sidebar"
 msgstr "Rodyti šoninę juostą"
 

@@ -740,23 +740,3 @@ msgstr "預報檢視"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "上次顯示的預報：每小時 (hourly) 或每日 (daily)。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "視窗寬度"
-
-msgid "The width of the main window."
-msgstr "主視窗寬度。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "視窗高度"
-
-msgid "The height of the main window."
-msgstr "主視窗高度。"
-
-msgid "Window maximized"
-msgstr "視窗最大化狀態"
-
-msgid "Whether or not the window is maximized."
-msgstr "指示這個視窗是否為最大化狀態。"

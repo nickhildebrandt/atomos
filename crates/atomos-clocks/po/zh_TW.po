@@ -1006,25 +1006,3 @@ msgstr "面板狀態"
 
 msgid "Current clock panel."
 msgstr "目前的時鐘面板。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "視窗寬度"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "視窗上次關閉時的寬度（非最大化狀態）；-1 表示使用視窗本身的寬度。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "視窗高度"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "視窗上次關閉時的高度（非最大化狀態）；-1 表示使用視窗本身的高度。"
-
-msgid "Window maximized"
-msgstr "視窗最大化狀態"
-
-msgid "Whether the window is maximized."
-msgstr "視窗是否為最大化狀態。"

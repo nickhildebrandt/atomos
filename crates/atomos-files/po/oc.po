@@ -1068,25 +1068,3 @@ msgstr "Afichar la barra laterala"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Se definit a true, la barra laterala es afichada dins las fenèstras novèlas."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largor de la fenèstra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "La largor de la fenèstra principala, conservada a sa tampadura."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Nautor de la fenèstra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "La nautor de la fenèstra principala, conservada a sa tampadura."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Indica se la fenèstra de navigacion deu èsser maximizada"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Indica se la fenèstra de navigacion deu èsser maximizada per defaut."

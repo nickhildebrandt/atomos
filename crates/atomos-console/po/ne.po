@@ -576,27 +576,3 @@ msgstr "सफ्टवेयर प्रवाह नियन्त्रण"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "Ctrl+S र Ctrl+Q ले टर्मिनलभित्रका कार्यक्रमहरूसम्म पुग्नुको सट्टा टर्मिनलको आउटपुट रोक्छन् र पुनः सुरु गर्छन् (XON/XOFF) वा गर्दैनन्।"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "सञ्झ्यालको चौडाइ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "अधिकतम नपारिएको अवस्थामा, पछिल्लो सञ्झ्याल बन्द गर्दाको यसको चौडाइ; कुनै सञ्झ्याल बन्द गरिएको छैन भने -1।"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "सञ्झ्यालको उचाइ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "अधिकतम नपारिएको अवस्थामा, पछिल्लो सञ्झ्याल बन्द गर्दाको यसको उचाइ; कुनै सञ्झ्याल बन्द गरिएको छैन भने -1।"
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "सञ्झ्यालको अधिकतम स्थिति"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "पछिल्लो सञ्झ्याल बन्द गर्दा अधिकतम पारिएको थियो वा थिएन।"

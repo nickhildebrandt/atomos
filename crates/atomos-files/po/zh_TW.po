@@ -1039,25 +1039,3 @@ msgstr "顯示側邊欄"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "若設為 true，新視窗中會顯示側邊欄。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "視窗寬度"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "主視窗的寬度，於關閉時保存。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "視窗高度"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "主視窗的高度，於關閉時保存。"
-
-msgid "Whether the navigation window should be maximized"
-msgstr "導覽視窗是否最大化"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "導覽視窗是否預設為最大化。"

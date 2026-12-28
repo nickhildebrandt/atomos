@@ -752,23 +752,3 @@ msgstr "Vista da previsão"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "A última previsão mostrada, de hora em hora (hourly) ou diária (daily)."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largura da janela"
-
-msgid "The width of the main window."
-msgstr "A largura da janela principal."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Altura da janela"
-
-msgid "The height of the main window."
-msgstr "A altura da janela principal."
-
-msgid "Window maximized"
-msgstr "Janela maximizada"
-
-msgid "Whether or not the window is maximized."
-msgstr "Se a janela está ou não maximizada."

@@ -949,30 +949,6 @@ msgstr "Warna penulisan diska grafik bawaan"
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
 msgstr "Warna garis data yang ditulis diska, ditulis seperti CSS menulis warna."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Lebar jendela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Lebar jendela utama saat terakhir ditutup, tidak dalam keadaan dimaksimalkan; -1 jika jendela belum pernah ditutup."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Tinggi jendela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Tinggi jendela utama saat terakhir ditutup, tidak dalam keadaan dimaksimalkan; -1 jika jendela belum pernah ditutup."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Jendela dimaksimalkan"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Apakah jendela utama dimaksimalkan saat terakhir ditutup."
-
 msgid "Process view columns order"
 msgstr "Susunan kolom proses yang ditampilkan"
 

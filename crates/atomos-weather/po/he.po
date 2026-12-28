@@ -767,23 +767,3 @@ msgstr "תצוגת התחזית"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "התחזית שהוצגה לאחרונה, שעתית (hourly) או יומית (daily)."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "רוחב החלון"
-
-msgid "The width of the main window."
-msgstr "The width of the main window."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "גובה החלון"
-
-msgid "The height of the main window."
-msgstr "The height of the main window."
-
-msgid "Window maximized"
-msgstr "Window maximized"
-
-msgid "Whether or not the window is maximized."
-msgstr "Whether or not the window is maximized."

@@ -1075,25 +1075,3 @@ msgstr "Vis sidebjælken"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Hvis sat til sand, vises sidebjælken i nye vinduer."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Vinduesbredde"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Hovedvinduets bredde, som gemmes, når det lukkes."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Vindueshøjde"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Hovedvinduets højde, som gemmes, når det lukkes."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Om navigationsvinduet skal være maksimeret"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Om navigationsvinduet skal være maksimeret som standard."

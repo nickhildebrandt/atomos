@@ -1035,25 +1035,3 @@ msgstr "Starea panoului"
 
 msgid "Current clock panel."
 msgstr "Panoul actual al ceasului"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Lățimea ferestrei"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Lățimea ferestrei, nemaximizată, la ultima închidere; -1 pentru dimensiunea proprie a ferestrei."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Înălțimea ferestrei"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Înălțimea ferestrei, nemaximizată, la ultima închidere; -1 pentru dimensiunea proprie a ferestrei."
-
-msgid "Window maximized"
-msgstr "Fereastră maximizată"
-
-msgid "Whether the window is maximized."
-msgstr "Dacă fereastra este maximizată."

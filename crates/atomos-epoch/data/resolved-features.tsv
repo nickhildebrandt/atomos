@@ -7,7 +7,7 @@
 # workspace with its tests' dependencies, the release -- every program of
 # release-set.tsv beside this file, built in one cargo invocation -- and
 # each program whose build works out a cache epoch.
-inputs	8f229d52c622a4c0
+inputs	5a1e84258f0fe00d
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -91,6 +91,7 @@ workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
+workspace	atomos-dyndns-interface 0.1.0	-
 workspace	atomos-ecosystem 0.1.0	-
 workspace	atomos-elf 0.1.0	-
 workspace	atomos-encoding 0.1.0	-
@@ -242,6 +243,7 @@ workspace	atomos-secret-patterns 0.1.0	-
 workspace	atomos-secret-service 0.1.0	-
 workspace	atomos-security-documents 0.1.0	-
 workspace	atomos-session-manager 0.1.0	-
+workspace	atomos-setting-lines 0.1.0	-
 workspace	atomos-settings 0.1.0	-
 workspace	atomos-settingsd 0.1.0	-
 workspace	atomos-setup 0.1.0	-
@@ -274,6 +276,7 @@ workspace	atomos-text-editor-model 0.1.0	-
 workspace	atomos-text-location 0.1.0	-
 workspace	atomos-textdomain 0.1.0	-
 workspace	atomos-time 0.1.0	-
+workspace	atomos-time-interface 0.1.0	-
 workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
@@ -284,6 +287,7 @@ workspace	atomos-tui 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
 workspace	atomos-update 0.1.0	-
 workspace	atomos-update-interface 0.1.0	-
+workspace	atomos-uri 0.1.0	-
 workspace	atomos-usb 0.1.0	-
 workspace	atomos-varlink 0.1.0	-
 workspace	atomos-vault 0.1.0	-
@@ -689,6 +693,7 @@ workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
+workspace-tests	atomos-dyndns-interface 0.1.0	-
 workspace-tests	atomos-ecosystem 0.1.0	-
 workspace-tests	atomos-elf 0.1.0	-
 workspace-tests	atomos-encoding 0.1.0	-
@@ -840,6 +845,7 @@ workspace-tests	atomos-secret-patterns 0.1.0	-
 workspace-tests	atomos-secret-service 0.1.0	-
 workspace-tests	atomos-security-documents 0.1.0	-
 workspace-tests	atomos-session-manager 0.1.0	-
+workspace-tests	atomos-setting-lines 0.1.0	-
 workspace-tests	atomos-settings 0.1.0	-
 workspace-tests	atomos-settingsd 0.1.0	-
 workspace-tests	atomos-setup 0.1.0	-
@@ -872,6 +878,7 @@ workspace-tests	atomos-text-editor-model 0.1.0	-
 workspace-tests	atomos-text-location 0.1.0	-
 workspace-tests	atomos-textdomain 0.1.0	-
 workspace-tests	atomos-time 0.1.0	-
+workspace-tests	atomos-time-interface 0.1.0	-
 workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
@@ -882,6 +889,7 @@ workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
 workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-update-interface 0.1.0	-
+workspace-tests	atomos-uri 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
 workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
@@ -1269,6 +1277,7 @@ release	atomos-display-scale 0.1.0	-
 release	atomos-dns 0.1.0	-
 release	atomos-doc-model 0.1.0	-
 release	atomos-dyndns 0.1.0	-
+release	atomos-dyndns-interface 0.1.0	-
 release	atomos-ecosystem 0.1.0	-
 release	atomos-elf 0.1.0	-
 release	atomos-encoding 0.1.0	-
@@ -1376,6 +1385,7 @@ release	atomos-secret 0.1.0	-
 release	atomos-secret-service 0.1.0	-
 release	atomos-security-documents 0.1.0	-
 release	atomos-session-manager 0.1.0	-
+release	atomos-setting-lines 0.1.0	-
 release	atomos-settings 0.1.0	-
 release	atomos-setup 0.1.0	-
 release	atomos-shell 0.1.0	-
@@ -1402,6 +1412,7 @@ release	atomos-text-editor-model 0.1.0	-
 release	atomos-text-location 0.1.0	-
 release	atomos-textdomain 0.1.0	-
 release	atomos-time 0.1.0	-
+release	atomos-time-interface 0.1.0	-
 release	atomos-time-record 0.1.0	-
 release	atomos-toolchain-file 0.1.0	-
 release	atomos-tree-digest 0.1.0	-
@@ -1411,6 +1422,7 @@ release	atomos-tui 0.1.0	-
 release	atomos-unbound-control 0.1.0	-
 release	atomos-update 0.1.0	-
 release	atomos-update-interface 0.1.0	-
+release	atomos-uri 0.1.0	-
 release	atomos-usb 0.1.0	-
 release	atomos-varlink 0.1.0	-
 release	atomos-vault 0.1.0	-
@@ -1706,6 +1718,7 @@ atomos-cli	atomos-code-coverage 0.1.0	-
 atomos-cli	atomos-composition 0.1.0	-
 atomos-cli	atomos-config 0.1.0	-
 atomos-cli	atomos-confinement 0.1.0	-
+atomos-cli	atomos-connection-table 0.1.0	-
 atomos-cli	atomos-crc 0.1.0	-
 atomos-cli	atomos-cryptography 0.1.0	-
 atomos-cli	atomos-dbus 0.1.0	-
@@ -1715,6 +1728,8 @@ atomos-cli	atomos-directories 0.1.0	-
 atomos-cli	atomos-display-scale 0.1.0	-
 atomos-cli	atomos-dns 0.1.0	-
 atomos-cli	atomos-doc-model 0.1.0	-
+atomos-cli	atomos-dyndns 0.1.0	-
+atomos-cli	atomos-dyndns-interface 0.1.0	-
 atomos-cli	atomos-ecosystem 0.1.0	-
 atomos-cli	atomos-elf 0.1.0	-
 atomos-cli	atomos-engine 0.1.0	-
@@ -1724,6 +1739,7 @@ atomos-cli	atomos-escl 0.1.0	-
 atomos-cli	atomos-etcd 0.1.0	-
 atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
+atomos-cli	atomos-gettext 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
@@ -1782,6 +1798,7 @@ atomos-cli	atomos-scan 0.1.0	-
 atomos-cli	atomos-scand 0.1.0	-
 atomos-cli	atomos-secret 0.1.0	-
 atomos-cli	atomos-security-documents 0.1.0	-
+atomos-cli	atomos-setting-lines 0.1.0	-
 atomos-cli	atomos-settings 0.1.0	-
 atomos-cli	atomos-signer 0.1.0	-
 atomos-cli	atomos-syscall 0.1.0	-
@@ -1793,6 +1810,7 @@ atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-text-location 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
+atomos-cli	atomos-time-interface 0.1.0	-
 atomos-cli	atomos-time-record 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tree-digest 0.1.0	-
@@ -1801,6 +1819,7 @@ atomos-cli	atomos-tui 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
 atomos-cli	atomos-update 0.1.0	-
 atomos-cli	atomos-update-interface 0.1.0	-
+atomos-cli	atomos-uri 0.1.0	-
 atomos-cli	atomos-usb 0.1.0	-
 atomos-cli	atomos-varlink 0.1.0	-
 atomos-cli	atomos-vault 0.1.0	-
@@ -1915,6 +1934,7 @@ atomos-manual-build	atomos-compliance 0.1.0	-
 atomos-manual-build	atomos-composition 0.1.0	-
 atomos-manual-build	atomos-config 0.1.0	-
 atomos-manual-build	atomos-confinement 0.1.0	-
+atomos-manual-build	atomos-connection-table 0.1.0	-
 atomos-manual-build	atomos-crc 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	-
 atomos-manual-build	atomos-dbus 0.1.0	-
@@ -1924,6 +1944,8 @@ atomos-manual-build	atomos-directories 0.1.0	-
 atomos-manual-build	atomos-display-scale 0.1.0	-
 atomos-manual-build	atomos-dns 0.1.0	-
 atomos-manual-build	atomos-doc-model 0.1.0	-
+atomos-manual-build	atomos-dyndns 0.1.0	-
+atomos-manual-build	atomos-dyndns-interface 0.1.0	-
 atomos-manual-build	atomos-ecosystem 0.1.0	-
 atomos-manual-build	atomos-elf 0.1.0	-
 atomos-manual-build	atomos-engine 0.1.0	-
@@ -2003,6 +2025,7 @@ atomos-manual-build	atomos-scan 0.1.0	-
 atomos-manual-build	atomos-scand 0.1.0	-
 atomos-manual-build	atomos-secret 0.1.0	-
 atomos-manual-build	atomos-security-documents 0.1.0	-
+atomos-manual-build	atomos-setting-lines 0.1.0	-
 atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-signer 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
@@ -2014,6 +2037,7 @@ atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-text-location 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
+atomos-manual-build	atomos-time-interface 0.1.0	-
 atomos-manual-build	atomos-time-record 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tree-digest 0.1.0	-
@@ -2022,6 +2046,7 @@ atomos-manual-build	atomos-tui 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-
 atomos-manual-build	atomos-update 0.1.0	-
 atomos-manual-build	atomos-update-interface 0.1.0	-
+atomos-manual-build	atomos-uri 0.1.0	-
 atomos-manual-build	atomos-usb 0.1.0	-
 atomos-manual-build	atomos-varlink 0.1.0	-
 atomos-manual-build	atomos-vault 0.1.0	-

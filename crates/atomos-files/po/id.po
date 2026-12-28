@@ -1051,25 +1051,3 @@ msgstr "Tampilkan bilah sisi"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Apabila bernilai true, bilah sisi ditampilkan di jendela baru."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Lebar jendela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Lebar jendela utama, disimpan saat jendela ditutup."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Tinggi jendela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Tinggi jendela utama, disimpan saat jendela ditutup."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Apakah jendela navigasi mesti dimaksimalkan"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Apakah jendela navigasi ditampilkan dalam ukuran maksimal secara bawaan."

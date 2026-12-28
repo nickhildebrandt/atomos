@@ -1061,25 +1061,3 @@ msgstr "Erakutsi alboko barra"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Egia bada, alboko barra leiho berrietan erakusten da."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Leihoaren zabalera"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Leiho nagusiaren zabalera, ixtean gordetzen dena."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Leihoaren altuera"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Leiho nagusiaren altuera, ixtean gordetzen dena."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Nabigazio-leihoa maximizatu behar den edo ez"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Nabigazio-leihoa lehenespenez maximizatu behar den edo ez."

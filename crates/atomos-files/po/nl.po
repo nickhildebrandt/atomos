@@ -1079,25 +1079,3 @@ msgstr "De zijbalk tonen"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Indien ingeschakeld, wordt de zijbalk in nieuwe vensters getoond."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Vensterbreedte"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "De breedte van het hoofdvenster, bewaard wanneer het wordt gesloten."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Vensterhoogte"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "De hoogte van het hoofdvenster, bewaard wanneer het wordt gesloten."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Of het navigatievenster moet worden gemaximaliseerd"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Of het navigatievenster standaard moet worden gemaximaliseerd."

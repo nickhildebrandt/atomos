@@ -1022,25 +1022,3 @@ msgstr "Paneelstaat"
 
 msgid "Current clock panel."
 msgstr "Huidige klokpaneel."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Vensterbreedte"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "De breedte van het venster, niet gemaximaliseerd, toen het voor het laatst werd gesloten; -1 voor de eigen breedte van het venster."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Vensterhoogte"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "De hoogte van het venster, niet gemaximaliseerd, toen het voor het laatst werd gesloten; -1 voor de eigen hoogte van het venster."
-
-msgid "Window maximized"
-msgstr "Venstergrootte gemaximaliseerd"
-
-msgid "Whether the window is maximized."
-msgstr "Of het venster gemaximaliseerd moet zijn."

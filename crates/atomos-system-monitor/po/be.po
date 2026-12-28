@@ -962,30 +962,6 @@ msgstr "Прадвызначаны колер графіка запісу на �
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
 msgstr "Колер лініі запісанага на дыскі, запісаны як колер CSS."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Шырыня акна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Шырыня галоўнага акна пры апошнім закрыцці ў неразгорнутым стане; -1, калі акно ніколі не закрывалася."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Вышыня акна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Вышыня галоўнага акна пры апошнім закрыцці ў неразгорнутым стане; -1, калі акно ніколі не закрывалася."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Разгортванне акна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Ці было галоўнае акно разгорнута пры апошнім закрыцці."
-
 msgid "Process view columns order"
 msgstr "Парадак слупкоў у рэжыме прагляду працэсаў"
 

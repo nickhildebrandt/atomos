@@ -1056,25 +1056,3 @@ msgstr "サイドバーを表示する"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "true にすると、新しいウィンドウでサイドバーを表示します。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "ウィンドウの幅"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "メインウィンドウの幅です。ウィンドウを閉じるときに保存されます。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "ウィンドウの高さ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "メインウィンドウの高さです。ウィンドウを閉じるときに保存されます。"
-
-msgid "Whether the navigation window should be maximized"
-msgstr "ナビゲーションウィンドウを最大化する"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "ナビゲーションウィンドウをデフォルトで最大化するかどうかです。"

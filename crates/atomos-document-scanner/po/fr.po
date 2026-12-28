@@ -807,27 +807,3 @@ msgstr "Taux de qualité à utiliser pour la compression JPEG"
 
 msgid "Quality value to use for JPEG compression."
 msgstr "Taux de qualité à utiliser pour la compression JPEG."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largeur de la fenêtre"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "La largeur de la fenêtre principale, non maximisée, lors de sa dernière fermeture ; -1 si elle n’a jamais été fermée."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Hauteur de la fenêtre"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "La hauteur de la fenêtre principale, non maximisée, lors de sa dernière fermeture ; -1 si elle n’a jamais été fermée."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Fenêtre maximisée"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Indique si la fenêtre principale était maximisée lors de sa dernière fermeture."

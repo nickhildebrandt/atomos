@@ -558,27 +558,3 @@ msgstr "Cartele des regjistrazions"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
 msgstr "Il URI de cartele dulà che a vegnin tignudis lis regjistrazions; vueit pe cartele Recordings te cartele de musiche."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largjece dal barcon"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "La largjece dal barcon principâl cuant che al è stât sierât la ultime volte, no slargjât; -1 se nol è mai stât sierât."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Altece dal barcon"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "La altece dal barcon principâl cuant che al è stât sierât la ultime volte, no slargjât; -1 se nol è mai stât sierât."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Barcon slargjât"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Indiche se il barcon principâl al jere slargjât cuant che al è stât sierât la ultime volte."

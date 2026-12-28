@@ -1080,25 +1080,3 @@ msgstr "Afficher le panneau latéral"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Si activé, le panneau latéral est affiché dans les nouvelles fenêtres."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largeur de la fenêtre"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "La largeur de la fenêtre principale, conservée à sa fermeture."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Hauteur de la fenêtre"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "La hauteur de la fenêtre principale, conservée à sa fermeture."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Indique si la fenêtre de navigation doit être maximisée"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Indique si la fenêtre de navigation doit être maximisée par défaut."

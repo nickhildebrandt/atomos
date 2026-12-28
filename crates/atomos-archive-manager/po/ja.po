@@ -923,30 +923,6 @@ msgstr "名前列の幅"
 msgid "The default width of the name column in the file list."
 msgstr "ファイル一覧での名前列のデフォルトの幅。"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "ウィンドウの幅"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "メインウィンドウを最後に閉じたときの、最大化されていない状態での幅です。-1 の場合はウィンドウ自身の幅になります。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "ウィンドウの高さ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "メインウィンドウを最後に閉じたときの、最大化されていない状態での高さです。-1 の場合はウィンドウ自身の高さになります。"
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "ウィンドウ最大化"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "メインウィンドウを最後に閉じたときに最大化されていたかどうか。"
-
 msgid "View the sidebar"
 msgstr "サイドバーを表示する"
 

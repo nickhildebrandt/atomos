@@ -934,30 +934,6 @@ msgstr "Name column width"
 msgid "The default width of the name column in the file list."
 msgstr "The default width of the name column in the file list."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "רוחב החלון"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "רוחב החלון הראשי בפעם האחרונה שנסגר, כשלא היה מוגדל; ‎-1 משאיר לחלון את הרוחב שלו."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "גובה החלון"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "גובה החלון הראשי בפעם האחרונה שנסגר, כשלא היה מוגדל; ‎-1 משאיר לחלון את הגובה שלו."
-
-# Taken from GNOME's gnome-calendar catalogue (main, 05da7a0c7baf).
-msgid "Window maximized"
-msgstr "Window maximized"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "האם החלון הראשי היה מוגדל בפעם האחרונה שנסגר."
-
 msgid "View the sidebar"
 msgstr "View the sidebar"
 
