@@ -16,6 +16,12 @@ use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
+use atomos_journal::message::Message;
+use atomos_journal::message::instance_listener::{
+    INSTANCE_CONNECTION_LIMITED, INSTANCE_CONNECTION_REFUSED, INSTANCE_EXCHANGE_ENDED,
+    INSTANCE_EXCHANGE_ENDED_EARLY, INSTANCE_ISSUER_NOT_REACHED, INSTANCE_LISTENER_NOT_HANDED,
+    INSTANCE_SOCKET_FAILED, INSTANCE_THREAD_NOT_MADE,
+};
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::{
@@ -61,14 +67,15 @@ impl Journal {
         Self(Arc::new(Mutex::new(Box::new(journal))))
     }
 
-    /// An entry of `priority`, said from the line that calls it.
+    /// An entry of `priority`, of the catalogue's `message`, its text
+    /// `text`, said from the line that calls it.
     #[track_caller]
-    pub fn say(&self, priority: Priority, text: impl std::fmt::Display) {
-        let message = format!("atomos-instance-listener: {text}");
+    pub fn say(&self, priority: Priority, message: &'static Message, text: impl std::fmt::Display) {
+        let text = text.to_string();
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .record(&Entry::new(priority, &message));
+            .record(&Entry::new(priority, message, &text));
     }
 }
 
@@ -221,6 +228,7 @@ pub fn answer(connection: OwnedFd, cid: u32, issuer: &Path, journal: &Journal) {
         Err(errno) => {
             journal.say(
                 Priority::Error,
+                &INSTANCE_ISSUER_NOT_REACHED,
                 format!(
                     "the instance {cid} is not answered: the issuer at {} is not reached: {}",
                     issuer.display(),
@@ -238,10 +246,12 @@ pub fn answer(connection: OwnedFd, cid: u32, issuer: &Path, journal: &Journal) {
     match relay::relayed(&mut instance, cid, &mut asking, deadline) {
         Ok(ended) => journal.say(
             Priority::Info,
+            &INSTANCE_EXCHANGE_ENDED,
             format!("the instance {cid}'s exchange ended: {ended:?}"),
         ),
         Err(fault) => journal.say(
             Priority::Warning,
+            &INSTANCE_EXCHANGE_ENDED_EARLY,
             format!(
                 "the instance {cid}'s exchange ended early: {}",
                 atomos_error::said(&fault)
@@ -259,6 +269,7 @@ pub fn run(listener: Option<OwnedFd>, issuer: &Path, journal: &Journal) -> u8 {
     let Some(listener) = listener else {
         journal.say(
             Priority::Error,
+            &INSTANCE_LISTENER_NOT_HANDED,
             "it is started by its one socket alone, and systemd handed it none or more than one",
         );
         return 1;
@@ -305,6 +316,7 @@ pub fn taken(
         Err(errno) => {
             journal.say(
                 Priority::Error,
+                &INSTANCE_SOCKET_FAILED,
                 format!(
                     "its socket takes no connection: {}",
                     atomos_error::said(&errno)
@@ -335,6 +347,7 @@ pub fn dispatched(
         Err(refused) => {
             journal.say(
                 Priority::Warning,
+                &INSTANCE_CONNECTION_REFUSED,
                 format!("a connection is refused: {}", atomos_error::said(&refused)),
             );
             return None;
@@ -343,6 +356,7 @@ pub fn dispatched(
     if !admission.admit(cid) {
         journal.say(
             Priority::Warning,
+            &INSTANCE_CONNECTION_LIMITED,
             format!("the instance {cid} is refused a connection: it has one, or {CONNECTIONS} are answered"),
         );
         return None;
@@ -359,6 +373,7 @@ pub fn dispatched(
             admission.release(cid);
             journal.say(
                 Priority::Error,
+                &INSTANCE_THREAD_NOT_MADE,
                 format!(
                     "the instance {cid} is not answered: no thread was made for it: {}",
                     atomos_error::said(&error)
