@@ -1685,7 +1685,7 @@ fn a_program_killed_within_seconds_answers_no_sigterm() {
     }
     for stopped in [
         Stopped::AsAnSshAgent,
-        Stopped::WithinSeconds,
+        Stopped::Within(std::time::Duration::from_secs(5)),
         Stopped::HeldOff,
     ] {
         assert!(
