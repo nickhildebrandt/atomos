@@ -660,10 +660,7 @@ mod tests {
             ),
             ("20-b.conf", Entry::symlink("/usr/lib/atomos/b.conf")),
             ("30-c.conf", Entry::symlink("/dev/null")),
-            (
-                "40-d.txt",
-                Entry::file("[Unit]\nWants=d.service\n", 0o644),
-            ),
+            ("40-d.txt", Entry::file("[Unit]\nWants=d.service\n", 0o644)),
         ] {
             packaged(&mut image, &format!("/{device}/{name}"), entry);
         }
