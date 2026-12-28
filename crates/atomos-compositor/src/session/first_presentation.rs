@@ -29,7 +29,7 @@
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
-use wayland_server::{DisplayHandle, Resource as _};
+use atomos_wayland_server::{DisplayHandle, Resource as _};
 
 use super::{Screen, Session};
 use crate::desktop::FirstShown;
