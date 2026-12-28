@@ -41,6 +41,7 @@
 
 use std::path::Path;
 
+use atomos_config::schema::Target;
 use atomos_qemu::machine;
 use atomos_qemu::monitor::UsbDevice;
 use atomos_testkit::qemu::{beside, workspace};
@@ -530,6 +531,7 @@ fn at_a_locked_desktop_a_new_usb_device_gets_no_driver_and_its_confined_service_
             ..its_hardware(at, network)
         },
         holding_new_usb_devices,
+        Target::Vm,
     );
 
     let (stick_at_power_on, interface) = held_at_power_on(&desktop);
@@ -612,6 +614,7 @@ fn a_machine_that_starts_from_usb_finds_its_system_there_and_holds_every_other_d
             ..its_hardware(at, network)
         },
         holding_new_usb_devices,
+        Target::Vm,
     );
     println!("{}", pid_1_s_lines(&desktop));
     let admitted = pid_1_said(&desktop, "is admitted to look for the system on");
