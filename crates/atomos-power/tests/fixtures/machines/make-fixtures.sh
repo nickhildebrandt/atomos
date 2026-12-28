@@ -45,7 +45,12 @@ for file in \
     firmware/acpi/platform_profile \
     firmware/acpi/platform_profile_choices \
     devices/platform/thinkpad_acpi/dytc_lapmode \
-    class/power_supply/*/uevent; do
+    class/power_supply/*/uevent \
+    class/power_supply/*/charge_control_start_threshold \
+    class/power_supply/*/charge_control_end_threshold \
+    class/power_supply/*/charge_behaviour \
+    class/power_supply/*/charge_types \
+    class/power_supply/*/charge_type; do
     [ -f "$file" ] || continue
     mkdir -p "$out/$(dirname "$file")"
     cat "$file" >"$out/$file"

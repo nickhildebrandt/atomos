@@ -1733,7 +1733,9 @@ the shell's or Settings' block before it lands, in the kind named.)*
     battery warning, which says power-saver is on (M22.19), not a second
     one of the shell's.
   - Battery: charge, state and time left in the top bar and Settings from
-    UPower; warnings at low and critical levels; the critical action is
+    atomos's power service, the time left counted down to the machine's
+    power-off (*amended 2026-12-28*: decision 0202, roadmap M22.704, in
+    place of UPower); warnings at low and critical levels; the critical action is
     UPower's; the charge limit where the firmware offers one.
   - Idle: the screen dims, blanks and the session suspends after the
     delays Settings shows; a held idle inhibitor (a video, a presentation)

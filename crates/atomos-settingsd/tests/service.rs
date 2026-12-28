@@ -127,6 +127,7 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         patience: Timeout::Answer.duration(),
         hold: Timeout::Answer.duration(),
         again: Timeout::Answer.duration(),
+        distrust: Duration::ZERO,
     };
     let service = std::thread::spawn(move || {
         let mut journal = Vec::new();

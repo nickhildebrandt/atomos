@@ -12,7 +12,9 @@
 //!   of `thinkpad_acpi` (its lap sensor) -- whole, so that this
 //!   capture names none of the settings' files `atomos-power` alone names
 //!   (decision 0202), and its `make-fixtures.sh` picks from the tree what
-//!   it reads -- and the power supplies;
+//!   it reads -- and the power supplies, each one's `uevent` and the files
+//!   of its charge control beside it ([`CONTROL`]), which its fuel gauge
+//!   reads (`atomos_power::gauge`);
 //! - the thermal zones with their trips, and the cooling devices;
 //! - RAPL's power zones and their limits (`/sys/class/powercap`);
 //! - the backlights.
@@ -51,6 +53,17 @@ pub const BACKLIGHT: [&str; 5] = [
     "brightness",
     "actual_brightness",
     "scale",
+];
+
+/// A power supply's files of its charge control
+/// (`Documentation/ABI/testing/sysfs-class-power`): no line of its
+/// `uevent` where a firmware driver adds them to the battery.
+pub const CONTROL: [&str; 5] = [
+    "charge_control_start_threshold",
+    "charge_control_end_threshold",
+    "charge_behaviour",
+    "charge_types",
+    "charge_type",
 ];
 
 /// A power supply's `uevent` line that says its serial number.
@@ -93,6 +106,11 @@ pub fn captured(machine: &Machine) -> Captured {
             }
             archive.put(path.trim_start_matches('/'), kept.into_bytes());
         }
+        archive.copied_all(
+            machine,
+            &format!("/sys/class/power_supply/{supply}"),
+            &CONTROL,
+        );
     }
     let mut zones = 0;
     for zone in machine.names("/sys/class/thermal") {
@@ -203,6 +221,14 @@ mod tests {
                 "/sys/class/power_supply/BAT0/serial_number",
                 "41167 2023/05/04\n",
             ),
+            (
+                "/sys/class/power_supply/BAT0/charge_control_end_threshold",
+                "80\n",
+            ),
+            (
+                "/sys/class/power_supply/BAT0/charge_behaviour",
+                "[auto] inhibit-charge force-discharge\n",
+            ),
             ("/sys/class/thermal/thermal_zone0/type", "x86_pkg_temp\n"),
             (
                 "/sys/class/thermal/thermal_zone0/trip_point_0_temp",
@@ -233,6 +259,8 @@ mod tests {
             names,
             [
                 "sys/class/backlight/intel_backlight/max_brightness",
+                "sys/class/power_supply/BAT0/charge_behaviour",
+                "sys/class/power_supply/BAT0/charge_control_end_threshold",
                 "sys/class/power_supply/BAT0/uevent",
                 "sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw",
                 "sys/class/powercap/intel-rapl:0/name",

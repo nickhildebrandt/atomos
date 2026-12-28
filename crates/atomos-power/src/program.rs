@@ -6,8 +6,9 @@
 //! (M5.27's processor part) --
 //! and then a loop that waits for the kernel's announcement of a power
 //! supply's change, a call on its socket, the firmware's switch of its
-//! platform profile, systemd's word to stop, or, on battery, a minute; and
-//! that tells systemd's watchdog it is alive each round.
+//! platform profile, systemd's word to stop, or, while a battery charges
+//! or discharges, a minute; and that tells systemd's watchdog it is alive
+//! each round.
 //!
 //! **Its socket is systemd's** (roadmap M12.50): `atomos-power.socket`
 //! listens on [`SOCKET`] from `sockets.target` on and hands it to the
@@ -32,7 +33,7 @@
 //! says so meanwhile (`poweringOff`), for the session's warning.
 //!
 //! **Its time is the boot clock's**, which counts the time the machine was
-//! suspended: the look on battery and the write again are moments of it,
+//! suspended: the look and the write again are moments of it,
 //! and every wait a timer of it (`CLOCK_BOOTTIME`), so that a machine that
 //! wakes from a suspend reads its supplies at once where a wait ran out
 //! while it slept -- a battery emptied in its sleep announces nothing when
@@ -48,10 +49,14 @@
 //! on mains whose settings all took is woken by nothing else but the
 //! kernel's announcements and marks and its callers -- once a minute, with
 //! the unit's two minutes -- and reads its supplies again only for an
-//! announcement of a power supply's; on battery they are read again each
-//! [`Pace::look`] too, since not every battery's firmware announces every
-//! percent. Each wakeup decides the profile, and writes its row only where
-//! it differs from the row in force, each value read back.
+//! announcement of a power supply's; while a battery charges or discharges
+//! they are read again each [`Pace::look`] too, since not every battery's
+//! firmware announces every percent, and once more as the fuel gauge
+//! trusts the rate again after a discontinuity ([`crate::gauge`]), so that
+//! the time left is said within [`Pace::distrust`] of a plug, an unplug or
+//! a wake rather than a minute after. Each wakeup decides the profile, and
+//! writes its row only where it differs from the row in force, each value
+//! read back.
 //!
 //! **A machine's defaults stand until someone acts.** Where no profile was
 //! kept, no program holds one and the machine runs on mains -- with a
@@ -98,6 +103,7 @@ use atomos_syscall_process::process::Signal;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::critical::{self, Critical, Moment};
+use crate::gauge::{self, Flow, Gauge, Gauged, Reading};
 use crate::interface::State;
 use crate::machine::{self, Machine};
 use crate::policy::{Battery, Policy, Turn};
@@ -118,7 +124,8 @@ pub const REMEMBERED: &str = "/var/lib/atomos-power/profile";
 /// How the service paces what it does again by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pace {
-    /// How often the supplies are read again on battery.
+    /// How often the supplies are read again while a battery charges or
+    /// discharges.
     pub look: Duration,
     /// How long after a setting did not read back as written it is
     /// written again, the first time.
@@ -132,19 +139,23 @@ pub struct Pace {
     /// How long after the power-off was asked it is asked again, while the
     /// battery stays empty.
     pub again: Duration,
+    /// How long after a discontinuity the fuel gauge trusts no rate.
+    pub distrust: Duration,
 }
 
 impl Pace {
-    /// A machine's pace: a minute's look on battery, a write again after a
-    /// second, then two, four, up to an hour; an empty battery held
-    /// [`critical::HOLD`], the power-off asked again after
-    /// [`critical::AGAIN`].
+    /// A machine's pace: a minute's look while a battery charges or
+    /// discharges, a write again after a second, then two, four, up to an
+    /// hour; an empty battery held [`critical::HOLD`], the power-off asked
+    /// again after [`critical::AGAIN`]; the rate distrusted
+    /// [`gauge::DISTRUST`].
     pub const MACHINE: Self = Self {
         look: Duration::from_mins(1),
         retry: Duration::from_secs(1),
         patience: Duration::from_hours(1),
         hold: critical::HOLD,
         again: critical::AGAIN,
+        distrust: gauge::DISTRUST,
     };
 }
 
@@ -437,13 +448,23 @@ fn remember(file: &Path, profile: Profile) -> Result<(), io::Error> {
     )
 }
 
-/// The supply `sysfs` says, every supply passed over said.
-fn supplied(sysfs: &Path, journal: &mut dyn atomos_journal::Journal) -> Supply {
+/// The supply `sysfs` says and its batteries' gauge read, every supply
+/// or part of one passed over said -- once while it stays so: `passed`
+/// holds what the last reading passed over, and is replaced by this
+/// reading's, so that a file that cannot be read is said again only after
+/// it was read once.
+fn supplied(
+    sysfs: &Path,
+    passed: &mut Vec<String>,
+    journal: &mut dyn atomos_journal::Journal,
+) -> (Supply, Reading) {
     let (sources, unread) = supply::listed(sysfs);
-    for unread in unread {
-        say(journal, Priority::Warning, said(&unread));
+    let unread: Vec<String> = unread.iter().map(|unread| said(unread)).collect();
+    for text in unread.iter().filter(|text| !passed.contains(text)) {
+        say(journal, Priority::Warning, text);
     }
-    Supply::of(&sources)
+    *passed = unread;
+    (Supply::of(&sources), Reading::of(&sources))
 }
 
 /// What the row in force is, and what came of it.
@@ -610,8 +631,8 @@ struct Service<'a> {
     chose: bool,
     /// The firmware's platform profile, followed.
     platform: Option<Platform>,
-    /// When the supplies are looked at again on battery, on the boot
-    /// clock.
+    /// When the supplies are looked at again while a battery charges or
+    /// discharges, on the boot clock.
     look: Duration,
     /// How long the last wait before writing again was, and when the row
     /// is written again: while a setting does not read back as written.
@@ -624,6 +645,14 @@ struct Service<'a> {
     /// How long the machine had been suspended at the last round: more
     /// since is a wake, after which the supplies are read at once.
     asleep: Duration,
+    /// The batteries' fuel gauge.
+    gauge: Gauge,
+    /// What it said at the last reading.
+    gauged: Gauged,
+    /// Which way the batteries' charge flowed at the last reading.
+    flow: Flow,
+    /// What the last reading of the supplies passed over, as said.
+    passed: Vec<String>,
 }
 
 impl<'a> Service<'a> {
@@ -634,7 +663,10 @@ impl<'a> Service<'a> {
         let own = row::own(&places.sysfs, &machine);
         let platform = Platform::opened(&places.sysfs, &machine);
         let kept = remembered(&places.remembered, journal);
-        let supply = supplied(&places.sysfs, journal);
+        let mut passed = Vec::new();
+        let (supply, reading) = supplied(&places.sysfs, &mut passed, journal);
+        let mut gauge = Gauge::new(pace.distrust);
+        let gauged = gauge.read(&reading, moment());
         let policy = Policy::new(
             kept.unwrap_or(Profile::Balanced),
             row::offered(&machine),
@@ -658,6 +690,10 @@ impl<'a> Service<'a> {
             critical: Critical::new(pace.hold, pace.again),
             answered: None,
             asleep: moment().asleep(),
+            gauge,
+            gauged,
+            flow: reading.flow,
+            passed,
         };
         service.emptied(supply, moment(), journal);
         service.enforce(journal);
@@ -683,21 +719,36 @@ impl<'a> Service<'a> {
                 .map_or(&[][..], |written| written.applied.as_slice()),
             !self.acting(),
             self.critical.powering_off(),
+            &self.gauged,
         )
     }
 
-    /// The supplies read again, where the kernel announced a change or
-    /// the look on battery is due.
+    /// Whether a battery charges or discharges at the last reading, or the
+    /// machine runs on its batteries, so that the supplies are looked at
+    /// each [`Pace::look`].
+    fn flowing(&self) -> bool {
+        self.flow != Flow::Neither || self.policy.supply().on_battery()
+    }
+
+    /// The supplies read again, where the kernel announced a change, the
+    /// look while a battery charges or discharges is due, or the gauge
+    /// trusts the rate again.
     fn looked(&mut self, announced: bool, journal: &mut dyn atomos_journal::Journal) {
         let now = moment();
-        let due = self.policy.supply().on_battery() && now.boot >= self.look;
+        let due = self.flowing() && now.boot >= self.look;
+        let trusted = self
+            .gauge
+            .trusted()
+            .is_some_and(|trusted| now.boot >= trusted);
         let woke = now.asleep() >= self.asleep.saturating_add(critical::SLEEP);
         self.asleep = now.asleep();
-        if !(announced || due || woke || self.critical.due(now)) {
+        if !(announced || due || trusted || woke || self.critical.due(now)) {
             return;
         }
         self.look = now.boot + self.pace.look;
-        let supply = supplied(&self.places.sysfs, journal);
+        let (supply, reading) = supplied(&self.places.sysfs, &mut self.passed, journal);
+        self.gauged = self.gauge.read(&reading, now);
+        self.flow = reading.flow;
         let turn = self.policy.supplied(supply);
         turned(turn, supply, journal);
         self.emptied(supply, now, journal);
@@ -876,18 +927,20 @@ impl<'a> Service<'a> {
         self.written = Some(Written { row, applied });
     }
 
-    /// How long the next wait may last: until the look on battery, the
-    /// next write again or the end of an empty battery's hold or pause,
-    /// whichever comes first; on mains with every setting taken, nothing.
+    /// How long the next wait may last: until the look while a battery
+    /// charges or discharges, the gauge's trust in the rate, the next
+    /// write again or the end of an empty battery's hold or pause,
+    /// whichever comes first; with every battery at rest and every setting
+    /// taken, nothing.
     fn longest(&self) -> Option<Duration> {
         let now = moment();
-        let look = self
-            .policy
-            .supply()
-            .on_battery()
-            .then(|| self.look.saturating_sub(now.boot));
+        let look = self.flowing().then(|| self.look.saturating_sub(now.boot));
+        let trusted = self
+            .gauge
+            .trusted()
+            .map(|trusted| trusted.saturating_sub(now.boot));
         let retry = self.retry.map(|(_, at)| at.saturating_sub(now.boot));
-        [look, retry, self.critical.left(now)]
+        [look, trusted, retry, self.critical.left(now)]
             .into_iter()
             .flatten()
             .min()
