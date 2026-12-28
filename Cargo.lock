@@ -1104,6 +1104,7 @@ dependencies = [
  "atomos-recovery",
  "atomos-replication",
  "atomos-ruleset",
+ "atomos-secret",
  "atomos-secret-patterns",
  "atomos-security-documents",
  "atomos-settings",
