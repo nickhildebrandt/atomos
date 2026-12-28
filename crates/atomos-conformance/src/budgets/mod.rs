@@ -38,8 +38,9 @@
 //!   grant, a question settled on the base; for wall time, a measurement
 //!   record the change brings. A shift the bench is to accept for one
 //!   release beside the row's own is `accepted: +<n> % for <commit>`, the
-//!   release before named in full, and takes the same justification; the
-//!   bench uses it for that release alone and refuses it once `main` has
+//!   bench's base named in full -- `main`'s, or the one `ci/bench-base.tsv`
+//!   pins ([`crate::bench_base`]) -- and takes the same justification; the
+//!   bench uses it for that base alone and refuses it once the base has
 //!   moved on. A gate is retired by making it a measurement, with its
 //!   justification, before its row goes.
 //!
@@ -495,7 +496,8 @@ pub struct Budget {
 pub struct Accepted {
     /// The shift, looser than the row's own.
     pub shift: Bound,
-    /// The commit of the release before it is accepted for, in full.
+    /// The commit of the bench's base it is accepted for, in full:
+    /// `main`'s, or the one `ci/bench-base.tsv` pins.
     pub base: String,
 }
 
@@ -700,7 +702,7 @@ pub enum Misread {
     /// An accepted shift out of its form.
     #[error(
         "{id}: `accepted: {written}` is no accepted shift: accepted: +<n> % for <the commit of \
-         main in full, forty hexadecimal digits>"
+         the bench's base in full, forty hexadecimal digits>"
     )]
     Acceptance {
         /// The row's id.
