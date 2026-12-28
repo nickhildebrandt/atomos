@@ -2166,7 +2166,6 @@ mod tests {
                 multicast: true,
                 promote_secondaries: None,
                 port: None,
-                permanent: None,
                 address: None,
                 permanent_address: None,
                 bond_address: None,
