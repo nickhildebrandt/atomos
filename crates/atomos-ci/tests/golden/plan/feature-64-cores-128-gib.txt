@@ -61,7 +61,7 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
   29  coverage/legacy        1 core, 16 GiB, the tests' turn, builds in target/llvm-cov-target; the feature tier runs it
                              bash ci/legacy.sh coverage
   30  flakes/rounds          64 cores, 128 GiB, the tests' turn, builds in target; the feature tier runs it
-                             the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --quiet --collect --property=Delegate=yes -- cargo xtask job flakes/rounds
+                             the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- cargo xtask job flakes/rounds
   31  mutation/mutants       48 cores, 96 GiB, the tests' turn; the feature tier runs it
                              cargo mutants over the core -- its lines each commit of the block changed in stage 2, two commits side by side, a verdict the gate's record holds taken while its key holds, all of it in stage 3 -- each mutant given its crate's tests, the driver's own program: cargo xtask job mutation/mutants
 
