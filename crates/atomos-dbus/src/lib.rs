@@ -9,8 +9,10 @@
 //! --, a bus's service files, which make a name activatable ([`service`]),
 //! and a synchronous client ([`connection`]) for every
 //! atomos program that links no GLib, with its connection to a peer
-//! without a bus ([`peer_to_peer`]) and its one follower of a name's owner
-//! ([`owner`]).
+//! without a bus ([`peer_to_peer`]), its one follower of a name's owner
+//! ([`owner`]), and its wait for a bus's socket to listen, for a program
+//! that starts before its bus -- sd-bus's "watch bind", by inotify(7)
+//! (`listening`).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -29,8 +31,9 @@
 //! ([decision
 //! 0319](../../../docs/decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md));
 //! the codec itself
-//! is pure -- no process, no file, no clock -- and only [`connection`]
-//! and [`peer_to_peer`] make a system call.
+//! is pure -- no process, no file, no clock -- and only [`connection`],
+//! the wait it opens a bus with (`listening`) and [`peer_to_peer`] make a
+//! system call.
 //!
 //! ## The standard
 //!
@@ -47,6 +50,7 @@ pub mod authentication;
 pub mod availability;
 pub mod connection;
 pub mod errors;
+mod listening;
 pub mod marshalling;
 pub mod matching;
 pub mod message;
