@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! The TPM's minimum and the record of the last proven version on the
 //! machine of a test: seeded before its first start, read, counted, taken
 //! away and written elsewhere, as the slots' scenarios break them.
