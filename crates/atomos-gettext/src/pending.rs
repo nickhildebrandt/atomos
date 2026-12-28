@@ -10,9 +10,12 @@
 //!
 //! A row is three columns separated by tabs, the message's context (empty
 //! for none), its identifier, and why it is listed -- the release it must be
-//! translated by -- a tab, a line feed and a backslash in the first two
-//! written `\t`, `\n` and `\\`. A line that begins with `#` is a comment, and
-//! an empty line is none.
+//! translated by -- the first two written in the one escape of a table's
+//! column (`atomos_tsv::escape`): a tab, a line feed, a carriage return and
+//! a backslash as `\t`, `\n`, `\r` and `\\`. A line that begins with `#` is a
+//! comment, and an empty line is none.
+
+use std::borrow::Cow;
 
 /// A row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +47,7 @@ pub enum Error {
     },
     /// A backslash is no escape of the list's.
     #[error(
-        "line {line}: a backslash before {following} is no escape of the list, which writes \\t, \\n and \\\\"
+        "line {line}: a backslash before {following} is no escape of the list, which writes \\t, \\n, \\r and \\\\"
     )]
     Escape {
         /// The line.
@@ -87,31 +90,18 @@ pub fn rows(text: &str) -> Result<Vec<Row>, Error> {
     Ok(rows)
 }
 
-/// A column of line `line` with its escapes undone.
+/// A column of line `line` with its escapes undone: the one escape of a
+/// table's column (`atomos_tsv::unescape`).
 fn unescaped(written: &str, line: usize) -> Result<String, Error> {
-    let mut text = String::with_capacity(written.len());
-    let mut characters = written.chars();
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            text.push(character);
-            continue;
-        }
-        match characters.next() {
-            Some('t') => text.push('\t'),
-            Some('n') => text.push('\n'),
-            Some('\\') => text.push('\\'),
-            other => {
-                return Err(Error::Escape {
-                    line,
-                    following: other.map_or_else(
-                        || String::from("the column's end"),
-                        |character| format!("{character:?}"),
-                    ),
-                });
-            }
-        }
-    }
-    Ok(text)
+    atomos_tsv::unescape(written)
+        .map(Cow::into_owned)
+        .map_err(|unknown| Error::Escape {
+            line,
+            following: unknown.following.map_or_else(
+                || String::from("the column's end"),
+                |character| format!("{character:?}"),
+            ),
+        })
 }
 
 #[cfg(test)]
@@ -187,11 +177,7 @@ mod tests {
         fn an_identifier_written_with_the_list_s_escapes_reads_back(
             identifier in "[^\\x00]{1,30}"
         ) {
-            let written = identifier
-                .replace('\\', "\\\\")
-                .replace('\t', "\\t")
-                .replace('\n', "\\n");
-            prop_assume!(!written.contains('\r'));
+            let written = atomos_tsv::escape(&identifier);
             let read = rows(&format!("\t{written}\twhy\n"));
             prop_assert_eq!(read.map(|rows| rows[0].identifier.clone()), Ok(identifier));
         }
