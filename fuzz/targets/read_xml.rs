@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A document read by `atomos-xml`, atomos's one XML reader, from anyone
-//! -- a scanner's answer, a project file's layer stack or drawing (§7:
-//! every parser boundary): its bounds, its namespaces, its references and
-//! its characters. The reading ends in a tree or a refusal, never in a
-//! panic; a document read is UTF-8 throughout, a tree read holds no
-//! element, attribute, text or comment beyond the bounds it was read
-//! under, and every element and every refusal is placed within the text,
-//! by a line and a column from one.
+//! A document read by `atomos-xml`, atomos's one XML reader, from anyone --
+//! a scanner's answer, a project file's layer stack or drawing (§7: every
+//! parser boundary): its bounds, its namespaces, its references and its
+//! characters, through the tokeniser adopted from quick-xml; and again as a
+//! document that may declare its type, as polkit's policies do. The reading
+//! ends in a tree or a refusal, never in a panic; a document read is UTF-8
+//! throughout, a tree read holds no element, attribute, text or comment
+//! beyond the bounds it was read under, and every element and every refusal
+//! is placed within the text, by a line and a column from one.
 //!
 //! Checksums: none.
 
-use atomos_xml::{Bounds, Element, Spaces};
 use atomos_text_location::Location;
+use atomos_xml::{Bounds, Element, Spaces};
 
 /// The namespaces the target tells apart: one it knows, any other and
 /// none, as every reader of the crate does.
@@ -75,10 +76,20 @@ fn placed(element: &Element<Space>, data: &[u8]) -> bool {
         && element.children.iter().all(|child| placed(child, data))
 }
 
-/// One run: the bytes read, a tree read held to its bounds and its places,
-/// a refusal to its place.
+/// The document type the second reading takes, so that a declaration of
+/// it is read rather than refused.
+const TAKEN: &str = "a";
+
+/// One run: the bytes read, as a document that declares no type and as
+/// one that may declare its type `a`; a tree read held to its bounds and
+/// its places, a refusal to its place.
 fn exercise(data: &[u8]) {
-    let read: Result<Element<Space>, _> = atomos_xml::read(data, &BOUNDS);
+    held(data, atomos_xml::read(data, &BOUNDS));
+    held(data, atomos_xml::read_declared(data, &BOUNDS, TAKEN));
+}
+
+/// What reading `data` ended in, held to what every reading holds.
+fn held(data: &[u8], read: Result<Element<Space>, atomos_xml::Error>) {
     match read {
         Ok(root) => {
             assert!(

@@ -5,7 +5,9 @@ the owner's narrowing of 2026-12-18 ~18:15: eSCL over the network and over
 IPP-USB only, no device drivers before 1.0; DQ-14 as decided by the
 coordinator's disposition of 2026-12-20, Q-616) · **Paragraphs:** §4, §5,
 §7, §12 · **Amends:** nothing · **Amended by:** [0248](0248-the-project-file-is-openraster-with-atomos-s-namespace.md),
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
+D-20261227-1953-2 (the owner, 2026-12-27 19:53: quick-xml replaced by
+atomos's own XML reader)
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -81,6 +83,10 @@ and sane-airscan checks no TLS certificate at all.
   that file now reads through `atomos-xml`, the one XML reader the project
   file shares, on which `atomos-escl` depends; its item 8 lists what it
   refuses beyond the reader before.)
+  (Amended 2026-12-28 by the owner's decision D-20261227-1953-2, block
+  ownxml: quick-xml is gone; `atomos-xml` is atomos's own reader, its
+  tokeniser adopted from quick-xml 0.43.0 and held to every
+  well-formedness rule of XML 1.0 and Namespaces in XML 1.0.)
   Written from
   devices' observed behaviour, sane-airscan's and ipp-usb's, and the
   owner's LiDE 400's recorded capabilities -- not from the Mopria text,
