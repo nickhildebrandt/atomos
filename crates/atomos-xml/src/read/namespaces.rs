@@ -129,6 +129,21 @@ impl<'a> Namespaces<'a> {
         Ok(())
     }
 
+    /// The declarations the element at `depth` makes, innermost in scope,
+    /// in the order it makes them: each prefix, none for the default
+    /// namespace, and its namespace, empty where the default is taken
+    /// away.
+    pub(crate) fn made(&self, depth: usize) -> impl Iterator<Item = (Option<&'a str>, &str)> {
+        let first = self
+            .bindings
+            .iter()
+            .rposition(|binding| binding.depth < depth)
+            .map_or(0, |last| last + 1);
+        self.bindings[first..]
+            .iter()
+            .map(|binding| (binding.prefix, binding.namespace.as_ref()))
+    }
+
     /// The declarations of the elements at `depth` and deeper out of
     /// scope.
     pub(crate) fn ended(&mut self, depth: usize) {
@@ -249,6 +264,33 @@ mod tests {
             namespaces.element(Some("xmlns")),
             Err(Invalid::Reserved(_))
         ));
+    }
+
+    #[test]
+    fn an_element_s_declarations_are_the_bindings_its_depth_made() {
+        let mut namespaces = Namespaces::default();
+        namespaces
+            .bind(Some("p"), Cow::Borrowed("urn:1"), 1)
+            .expect("bound");
+        assert_eq!(namespaces.made(2).count(), 0);
+        namespaces
+            .bind(None, Cow::Borrowed("urn:d"), 2)
+            .expect("bound");
+        namespaces
+            .bind(Some("xml"), Cow::Borrowed(XML), 2)
+            .expect("bound");
+        namespaces
+            .bind(Some("q"), Cow::Borrowed("urn:2"), 2)
+            .expect("bound");
+        assert_eq!(
+            namespaces.made(2).collect::<Vec<_>>(),
+            [(None, "urn:d"), (Some("q"), "urn:2")]
+        );
+        namespaces.ended(2);
+        assert_eq!(
+            namespaces.made(1).collect::<Vec<_>>(),
+            [(Some("p"), "urn:1")]
+        );
     }
 
     #[test]

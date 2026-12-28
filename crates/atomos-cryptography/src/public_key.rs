@@ -15,10 +15,8 @@
 use atomos_openssl::bn::BigNumContext;
 use atomos_openssl::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
 use atomos_openssl::ecdsa::EcdsaSig;
-use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
-use atomos_openssl::sign::Verifier;
 
 use crate::{Refused, der};
 
@@ -70,13 +68,8 @@ impl Curve {
         self.digest_length()
     }
 
-    /// The digest OpenSSL computes of a message signed on it.
-    fn message_digest(self) -> MessageDigest {
-        self.sha2().message_digest()
-    }
-
     /// The SHA-2 of its strength, which ECDSA signs on it.
-    fn sha2(self) -> crate::digest::Sha2 {
+    pub(crate) fn sha2(self) -> crate::digest::Sha2 {
         match self {
             Self::P256 => crate::digest::Sha2::Sha256,
             Self::P384 => crate::digest::Sha2::Sha384,
@@ -84,7 +77,7 @@ impl Curve {
     }
 
     /// OpenSSL's identifier.
-    fn nid(self) -> Nid {
+    pub(crate) fn nid(self) -> Nid {
         match self {
             Self::P256 => Nid::X9_62_PRIME256V1,
             Self::P384 => Nid::SECP384R1,
@@ -203,7 +196,9 @@ pub fn ecdsa_integers(signature: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Refused> {
 
 /// Whether `signature`, DER, is an ECDSA signature of `message` by the key
 /// `public`, a `SubjectPublicKeyInfo` in DER on `curve`, over the curve's
-/// digest.
+/// digest: the key read, and the signature verified by
+/// [`PublicKey::verifies_on`](crate::key::PublicKey::verifies_on), the one
+/// verification of a named algorithm's.
 ///
 /// # Errors
 ///
@@ -214,14 +209,10 @@ pub fn ecdsa_verified(
     message: &[u8],
     signature: &[u8],
 ) -> Result<bool, Refused> {
-    let key = PKey::public_key_from_der(public)?;
-    if key.ec_key()?.group().curve_name() != Some(curve.nid()) {
-        return Err(Refused::policy("the key is not on the curve named"));
+    crate::key::PublicKey {
+        key: PKey::public_key_from_der(public)?,
     }
-    let mut verifier = Verifier::new(curve.message_digest(), &key)?;
-    // OpenSSL answers an error for a signature it cannot read as DER: that
-    // is no signature of the message's, never a refusal of the key.
-    Ok(verifier.verify_oneshot(signature, message).unwrap_or(false))
+    .verifies_on(curve, message, signature)
 }
 
 /// An RSA public key, as a TPM is told it and a signed PCR policy names it.
@@ -394,7 +385,7 @@ mod tests {
             let public = ecc_subject_public_key_info(curve, &x, &y).expect("a key");
             assert_eq!(public, key.public_key_to_der().expect("DER"), "{curve}");
             let message = b"atomos journal boot start v1\0";
-            let made = Signer::new(curve.message_digest(), &key)
+            let made = Signer::new(curve.sha2().message_digest(), &key)
                 .expect("a signer")
                 .sign_oneshot_to_vec(message)
                 .expect("signed");
@@ -504,7 +495,8 @@ mod tests {
             let (mut short, mut first_bit) = (0, 0);
             for number in 0..count {
                 let message = format!("atomos {number}");
-                let mut signer = Signer::new(curve.message_digest(), &key).expect("a signer");
+                let mut signer =
+                    Signer::new(curve.sha2().message_digest(), &key).expect("a signer");
                 signer
                     .set_nonce_type(NonceType::DETERMINISTIC_K)
                     .expect("RFC 6979's nonce");

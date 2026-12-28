@@ -4,7 +4,10 @@
 //! each holding its attributes, its text and its children, every name
 //! resolved by its namespace -- by the namespace's URI, never by the
 //! prefix a writer chose -- into the namespaces the caller tells apart
-//! ([`Spaces`]); and the escaping a document is written with.
+//! ([`Spaces`]); the document as it was written ([`document`]), read by
+//! the same walk, and its Exclusive XML Canonicalization 1.0
+//! ([`canonical`]), what an XML signature is computed over (decision
+//! 0321); and the escaping a document is written with.
 //!
 //! A document comes from anyone: a scanner on the network, a project file
 //! from a message. So the reader is bounded before it is anything else,
@@ -40,11 +43,12 @@
 //! (section 2.8), a processing instruction's target `xml` in another case,
 //! a reserved prefix or namespace declared, a prefix bound to no namespace.
 //! The tokeniser that cuts a document into its constructs is adopted from
-//! quick-xml (`ATTRIBUTION.md`). Processing instructions are passed over. A
-//! comment is kept only as the comment of the element it stands before
-//! ([`Element::comment`]), the one place a format gives a comment a meaning
-//! -- `xgettext`'s translator notes in a source -- and every other reader
-//! passes over it.
+//! quick-xml (`ATTRIBUTION.md`). Processing instructions are passed over in
+//! the resolved tree, and kept in the document as written, counted among
+//! the elements its bounds allow. A comment is kept only as the comment of
+//! the element it stands before ([`Element::comment`]), the one place a
+//! format gives a comment a meaning -- `xgettext`'s translator notes in a
+//! source -- and every other reader passes over it.
 //!
 //! Every refusal says where in the document it was met, by its line and
 //! its column ([`Location`], the one place type of every text format atomos
@@ -96,7 +100,9 @@
 
 #![forbid(unsafe_code)]
 
+pub mod canonical;
 mod characters;
+pub mod document;
 mod error;
 mod read;
 
@@ -120,7 +126,8 @@ pub struct Bounds {
     pub bytes: usize,
     /// The deepest its elements may nest: the root element is at depth 1.
     pub depth: usize,
-    /// The most elements it may hold.
+    /// The most elements it may hold; a document as written
+    /// ([`document`]) counts its processing instructions among them.
     pub elements: usize,
     /// The most attributes an element may have, its namespace
     /// declarations among them.
@@ -213,5 +220,39 @@ impl<S: Spaces> Element<S> {
     #[must_use]
     pub fn text_of(&self, space: S, name: &str) -> Option<&str> {
         self.child(space, name).map(|child| child.text.trim())
+    }
+}
+
+/// The root element of `document`, its names resolved into `S`: the tree
+/// [`read()`] gives of the document's text, without reading it again.
+#[must_use]
+pub fn resolved<S: Spaces>(document: &document::Document) -> Element<S> {
+    let space = |namespace: Option<document::Namespace>| {
+        S::named(namespace.map(|namespace| document.uri(namespace).as_bytes()))
+    };
+    resolve(&document.root, &space)
+}
+
+/// `node` and everything inside it, its names resolved by `space`.
+fn resolve<S: Spaces>(
+    node: &document::ElementNode,
+    space: &dyn Fn(Option<document::Namespace>) -> S,
+) -> Element<S> {
+    Element {
+        space: space(node.namespace),
+        name: node.name.clone(),
+        at: node.at,
+        attributes: node
+            .attributes
+            .iter()
+            .map(|attribute| Attribute {
+                space: space(attribute.namespace),
+                name: attribute.name.clone(),
+                value: attribute.value.clone(),
+            })
+            .collect(),
+        text: node.text(),
+        children: node.elements().map(|child| resolve(child, space)).collect(),
+        comment: node.comment.clone(),
     }
 }

@@ -289,6 +289,20 @@ Added for atomos:
   passwords, salts, lanes and passes, the lanes on a thread each against
   one after another; the pool's limit lifted and read back, and its two
   answers (`raw::kdf::tests`, `raw::thread::tests`).
+- For a signature someone else made -- the EU's trusted lists' XAdES
+  signatures (decision 0321) and, by the owner's D-20261224-1413-3, every
+  algorithm in common use for a foreign signature -- taken on 2026-12-28:
+  `Nid::{SECP521R1, COUNTRYNAME}` and `Id::RSA_PSS` as rust-openssl
+  declares them. Changed from upstream: in place of its three setters of
+  a verifier's PSS (`set_rsa_padding` with `PKCS1_PSS`, `set_rsa_mgf1_md`,
+  `set_rsa_pss_saltlen`), atomos's own `Verifier::set_rsa_pss` sets the
+  three at once, the salt's length a `u16`; `Signer` has none, and
+  `Padding` keeps PKCS #1 v1.5 alone. That PSS and P-521 are verified and
+  never made is held by `atomos-cryptography`, whose keys sign only by the
+  kinds its policy names, never by the binding alone.
+  Their tests: a PSS signature of the `openssl` command verified under its
+  own digest, mask and salt alone, a key restricted to PSS told by its
+  kind (`raw::sign::tests`), and the identifiers' names (`raw::nid::tests`).
 - The tests of the binding itself: `bindings.list` and `ffi.rs` name the
   same symbols, the list is sorted, a version before 3.5 is refused, and
   the test program's own ELF image needs libcrypto's `OPENSSL_3.5.0`

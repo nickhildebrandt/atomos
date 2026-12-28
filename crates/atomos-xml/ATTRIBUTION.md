@@ -92,6 +92,13 @@ and what is atomos's own.
   prefixed `xmlns`; each declaration's namespace is its normalised value,
   references resolved. The declarations in scope are bound by the depth of
   the element that makes them and end with it.
+- **One walk, two builds.** The walk through the tokeniser builds either
+  the resolved tree or the document as written (`src/document.rs`, decision
+  0321): each element with the prefix it was written under and the
+  declarations it makes, and each processing instruction with its target
+  and its data, which the tokeniser hands on rather than passing over --
+  what Exclusive XML Canonicalization renders. Both are held to the same
+  bounds and refusals.
 - **The tree's own bounds.** The resolver's own bound of declarations is
   gone: the reader's [`Bounds`] count them in scope.
 - **Trimmed to what the reader uses** (CONTRIBUTING §5d rule 47): the
@@ -194,5 +201,7 @@ grammar or a diagram, which run nothing. Counted per file at 0.43.0:
 - `quick-xml:src/reader/slice_reader.rs` -> `src/read/tokens.rs` -- text up to the next `<` or `&`, a reference up to its `;`, over the document's text in memory
 - `quick-xml:src/reader/state.rs` -> `src/read/tokens.rs` -- an end tag held to the element open, an empty element's tag
 - `quick-xml:src/utils.rs` -> `src/characters.rs` -- XML's whitespace
-- own -> `src/lib.rs` -- the crate's description, its bounds, namespaces, elements and attributes
-- own -> `src/read/mod.rs` -- the tree built within the caller's bounds, each element and refusal at its line and column
+- own -> `src/canonical.rs` -- Exclusive XML Canonicalization 1.0 of a document as written (decision 0321)
+- own -> `src/document.rs` -- the document as written, the second build of the reader's walk (decision 0321)
+- own -> `src/lib.rs` -- the crate's description, its bounds, namespaces, elements and attributes, and the resolved tree of a document as written
+- own -> `src/read/mod.rs` -- the tree built within the caller's bounds, each element and refusal at its line and column, by either build of the one walk
