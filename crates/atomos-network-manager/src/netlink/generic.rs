@@ -11,11 +11,15 @@
 //!
 //! What the reconciler's offloads and regulatory domain (roadmap M21.3),
 //! the ways out's `WireGuard` writer (M21.10) and the laptop's hotspot ask
-//! of ethtool, nl80211 and `wireguard` goes through [`Generic`]; nothing in
-//! the service asks it yet.
+//! of ethtool, nl80211 and `wireguard` is to go through [`Generic`]: a
+//! `WireGuard` device read whole ([`Generic::wireguard`]) and set in as
+//! many requests as its setting takes ([`Generic::set_wireguard`]). Nothing
+//! in the service asks it yet: only the tests do, until the writer of the
+//! plan's tunnels lands (M21.10's `Left:`).
 
 use atomos_netlink::generic::controller::{self, Controller, Families, NOTIFY, Resolved};
 use atomos_netlink::generic::{Command, Family, Generic as Message};
+use atomos_netlink::wireguard::{self, Device, Interface, Part, Setting, Whole};
 use atomos_syscall::net::netlink::GENERIC;
 use netlink_packet_core::NLM_F_ACK;
 
@@ -176,6 +180,55 @@ impl Generic {
                 .map(|message| message.message)
                 .collect())
         })
+    }
+}
+
+impl Generic {
+    /// The `WireGuard` device `interface` as the kernel holds it, its dump's
+    /// parts made whole; the socket's buffer wiped after it, as the dump
+    /// says the device's private key.
+    ///
+    /// # Errors
+    ///
+    /// What [`Generic::dump`] fails with -- `ENODEV` for no such device,
+    /// `EOPNOTSUPP` for a device of another kind --, and
+    /// [`Error::Incoherent`] for parts that make no device within the
+    /// bounds.
+    pub fn wireguard(&mut self, interface: Interface<'_>) -> Result<Device, Error> {
+        let command = wireguard::device(interface)?;
+        // Each part taken in as it is read, the bounds held as it comes:
+        // never every part of a device past them at once.
+        let dumped = self.renumbered::<Part, _>(|socket, number| {
+            socket.folded(
+                &command.clone().to(number),
+                "the dump of a WireGuard device",
+                Whole::default,
+                |whole, part: Message<Part>| whole.take(part.message),
+            )
+        });
+        self.socket.wipe();
+        Ok(dumped?.device()?)
+    }
+
+    /// `setting` written to the kernel, request after request, each
+    /// acknowledged before the next is sent; the first the kernel refuses
+    /// ends it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unwritable`] for a setting past the bounds or with a name
+    /// no attribute says, and what [`Generic::ask`] fails with.
+    pub fn set_wireguard(&mut self, setting: &Setting<'_>) -> Result<(), Error> {
+        let commands = setting.commands()?;
+        for command in &commands {
+            let asked = self.ask::<Part>(command, "the setting of a WireGuard device");
+            // What the kernel answered a request that carried a key: its
+            // acknowledgement alone (`NETLINK_CAP_ACK`), and wiped all the
+            // same.
+            self.socket.wipe();
+            asked?;
+        }
+        Ok(())
     }
 }
 
