@@ -6,10 +6,11 @@
 //! content -- a length, chunks with their extensions and trailers, a
 //! response read to the connection's close ([`Framing`], [`Decoder`],
 //! [`Encoder`]); the request's authority ([`Authority`]); a field value's
-//! parameters and the challenges an authentication field lists
-//! ([`parameters`], [`challenges`]); and the two
-//! parties' state machines, the [`server`]'s and the [`client`]'s, with an
-//! intermediary's rules ([`forwarding`]), adopted from ureq-proto (its
+//! parameters, a media type and the challenges an authentication field
+//! lists ([`parameters`], [`MediaType`], [`challenges`]); a
+//! `multipart/form-data` body read over a stream ([`multipart`]); and the
+//! two parties' state machines, the [`server`]'s and the [`client`]'s, with
+//! an intermediary's rules ([`forwarding`]), adopted from ureq-proto (its
 //! `ATTRIBUTION.md`). The one reader of HTTP/1.1 in atomos (decisions 0336
 //! and 0395): every client, server and proxy reads and writes by it.
 //!
@@ -52,6 +53,7 @@ mod content;
 pub mod forwarding;
 mod framing;
 mod grammar;
+pub mod multipart;
 mod parameter;
 mod request;
 mod response;
@@ -63,7 +65,8 @@ pub use authority::{Authority, Hostless, Scheme, Target};
 pub use content::{Decoder, Encoder, Malformed, Piece, Unwritten};
 pub use framing::{Delimitation, Framing, Unframed};
 pub use parameter::{
-    Challenge, Parameter, Unreadable, challenge_list, challenges, parameter_list, parameters, quote,
+    Challenge, MediaType, Parameter, Unreadable, challenge_list, challenges, parameter_list,
+    parameters, quote,
 };
 pub use request::{Request, RequestLine};
 pub use response::{Response, StatusLine};

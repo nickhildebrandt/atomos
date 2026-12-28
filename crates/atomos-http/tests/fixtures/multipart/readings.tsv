@@ -1,0 +1,265 @@
+case	reader	reading
+mp-chromium	werkzeug	read	6e6f746573:-:6c696e65206f6e650d0a6c696e652074776f	6f7074696f6e616c::	7469746c65:-:52c3a973756dc3a92026202271756f74657322	75706c6f6164:7265706f7274202266696e616c222e706466:255044462d312e370d0a00ff2d2d0d0a2d
+mp-chromium	python-multipart	read	6e6f746573:-:6c696e65206f6e650d0a6c696e652074776f	6f7074696f6e616c::	7469746c65:-:52c3a973756dc3a92026202271756f74657322	75706c6f6164:7265706f72742025323266696e616c2532322e706466:255044462d312e370d0a00ff2d2d0d0a2d
+mp-chromium	starlette	read	6e6f746573:-:6c696e65206f6e650d0a6c696e652074776f	6f7074696f6e616c::	7469746c65:-:52c3a973756dc3a92026202271756f74657322	75706c6f6164:7265706f72742025323266696e616c2532322e706466:255044462d312e370d0a00ff2d2d0d0a2d
+mp-chromium	go	read	6e6f746573:-:6c696e65206f6e650d0a6c696e652074776f	6f7074696f6e616c:-:	7469746c65:-:52c3a973756dc3a92026202271756f74657322	75706c6f6164:7265706f72742025323266696e616c2532322e706466:255044462d312e370d0a00ff2d2d0d0a2d
+mp-chromium	php	read	6e6f746573:-:6c696e65206f6e650d0a6c696e652074776f	6f7074696f6e616c::	7469746c65:-:52c3a973756dc3a92026202271756f74657322	75706c6f6164:7265706f72742025323266696e616c2532322e706466:255044462d312e370d0a00ff2d2d0d0a2d
+mp-chromium	busboy	read	6e6f746573:-:6c696e65206f6e650d0a6c696e652074776f	6f7074696f6e616c::	7469746c65:-:52c3a973756dc3a92026202271756f74657322	75706c6f6164:7265706f72742025323266696e616c2532322e706466:255044462d312e370d0a00ff2d2d0d0a2d
+mp-curl	werkzeug	read	61:-:31	62:782e62696e:0102
+mp-curl	python-multipart	read	61:-:31	62:782e62696e:0102
+mp-curl	starlette	read	61:-:31	62:782e62696e:0102
+mp-curl	go	read	61:-:31	62:782e62696e:0102
+mp-curl	php	read	61:-:31	62:782e62696e:0102
+mp-curl	busboy	read	61:-:31	62:782e62696e:0102
+mp-close-without-line-end	werkzeug	read	61:-:31
+mp-close-without-line-end	python-multipart	read	61:-:31
+mp-close-without-line-end	starlette	read	61:-:31
+mp-close-without-line-end	go	read	61:-:31
+mp-close-without-line-end	php	read	61:-:31
+mp-close-without-line-end	busboy	read	61:-:31
+mp-empty-form	werkzeug	read
+mp-empty-form	python-multipart	read
+mp-empty-form	starlette	read
+mp-empty-form	go	read
+mp-empty-form	php	read
+mp-empty-form	busboy	read
+mp-preamble	werkzeug	read	61:-:31
+mp-preamble	python-multipart	refused
+mp-preamble	starlette	refused
+mp-preamble	go	read	61:-:31
+mp-preamble	php	read	61:-:31
+mp-preamble	busboy	read	61:-:31
+mp-padding-after-delimiter	werkzeug	read	61:-:31
+mp-padding-after-delimiter	python-multipart	refused
+mp-padding-after-delimiter	starlette	refused
+mp-padding-after-delimiter	go	read	61:-:31
+mp-padding-after-delimiter	php	read
+mp-padding-after-delimiter	busboy	read
+mp-epilogue	werkzeug	read	61:-:31
+mp-epilogue	python-multipart	read	61:-:31
+mp-epilogue	starlette	read	61:-:31
+mp-epilogue	go	read	61:-:31
+mp-epilogue	php	read	61:-:31
+mp-epilogue	busboy	read	61:-:31
+mp-unclosed	werkzeug	refused
+mp-unclosed	python-multipart	read
+mp-unclosed	starlette	read
+mp-unclosed	go	refused
+mp-unclosed	php	read	61:-:31
+mp-unclosed	busboy	refused
+mp-line-feed-delimiter	werkzeug	read	61:-:31
+mp-line-feed-delimiter	python-multipart	refused
+mp-line-feed-delimiter	starlette	refused
+mp-line-feed-delimiter	go	read	61:-:31
+mp-line-feed-delimiter	php	read	61:-:31
+mp-line-feed-delimiter	busboy	refused
+mp-delimiter-after-line-feed	werkzeug	read	61:-:31	63:-:32
+mp-delimiter-after-line-feed	python-multipart	read	61:-:310a2d2d620d0a436f6e74656e742d446973706f736974696f6e3a20666f726d2d646174613b206e616d653d2263220d0a0d0a32
+mp-delimiter-after-line-feed	starlette	read	61:-:310a2d2d620d0a436f6e74656e742d446973706f736974696f6e3a20666f726d2d646174613b206e616d653d2263220d0a0d0a32
+mp-delimiter-after-line-feed	go	read	61:-:310a2d2d620d0a436f6e74656e742d446973706f736974696f6e3a20666f726d2d646174613b206e616d653d2263220d0a0d0a32
+mp-delimiter-after-line-feed	php	read	61:-:31	63:-:32
+mp-delimiter-after-line-feed	busboy	read	61:-:310a2d2d620d0a436f6e74656e742d446973706f736974696f6e3a20666f726d2d646174613b206e616d653d2263220d0a0d0a32
+mp-boundary-run-on	werkzeug	read	61:-:310d0a2d2d62780d0a436f6e74656e742d446973706f736974696f6e3a20666f726d2d646174613b206e616d653d2263220d0a0d0a32
+mp-boundary-run-on	python-multipart	read	61:-:310d0a2d2d62780d0a436f6e74656e742d446973706f736974696f6e3a20666f726d2d646174613b206e616d653d2263220d0a0d0a32
+mp-boundary-run-on	starlette	read	61:-:310d0a2d2d62780d0a436f6e74656e742d446973706f736974696f6e3a20666f726d2d646174613b206e616d653d2263220d0a0d0a32
+mp-boundary-run-on	go	read	61:-:310d0a2d2d62780d0a436f6e74656e742d446973706f736974696f6e3a20666f726d2d646174613b206e616d653d2263220d0a0d0a32
+mp-boundary-run-on	php	read	61:-:31
+mp-boundary-run-on	busboy	read	61:-:31
+mp-boundary-in-filename	werkzeug	read	61:2d2d62:31
+mp-boundary-in-filename	python-multipart	read	61:2d2d62:31
+mp-boundary-in-filename	starlette	read	61:2d2d62:31
+mp-boundary-in-filename	go	read	61:2d2d62:31
+mp-boundary-in-filename	php	read	61:2d2d62:31
+mp-boundary-in-filename	busboy	read	61:2d2d62:31
+mp-head-line-feed	werkzeug	read	61:-:31
+mp-head-line-feed	python-multipart	read	2261220a582d413a2079:-:31
+mp-head-line-feed	starlette	read	2261220a582d413a2079:-:31
+mp-head-line-feed	go	read	61:-:31
+mp-head-line-feed	php	read	61:-:31
+mp-head-line-feed	busboy	refused
+mp-head-folded	werkzeug	read	61:-:31
+mp-head-folded	python-multipart	refused
+mp-head-folded	starlette	refused
+mp-head-folded	go	read	61:-:31
+mp-head-folded	php	read	61:-:31
+mp-head-folded	busboy	read	61:-:31
+mp-head-space-before-colon	werkzeug	read	61:-:31
+mp-head-space-before-colon	python-multipart	refused
+mp-head-space-before-colon	starlette	refused
+mp-head-space-before-colon	go	read
+mp-head-space-before-colon	php	read
+mp-head-space-before-colon	busboy	refused
+mp-disposition-twice	werkzeug	read	61:-:31
+mp-disposition-twice	python-multipart	read	62:-:31
+mp-disposition-twice	starlette	read	62:-:31
+mp-disposition-twice	go	read	61:-:31
+mp-disposition-twice	php	read	61:-:31
+mp-disposition-twice	busboy	read	61:-:31
+mp-disposition-attachment	werkzeug	read	61:-:31
+mp-disposition-attachment	python-multipart	read	61:-:31
+mp-disposition-attachment	starlette	read	61:-:31
+mp-disposition-attachment	go	read
+mp-disposition-attachment	php	read	61:-:31
+mp-disposition-attachment	busboy	read
+mp-type-twice	werkzeug	read	61:-:31
+mp-type-twice	python-multipart	read	61:-:31
+mp-type-twice	starlette	read	61:-:31
+mp-type-twice	go	read	61:-:31
+mp-type-twice	php	read	61:-:31
+mp-type-twice	busboy	read	61:-:31
+mp-transfer-encoding	werkzeug	read	61:-:4d513d3d
+mp-transfer-encoding	python-multipart	read	61:-:31
+mp-transfer-encoding	starlette	read	61:-:4d513d3d
+mp-transfer-encoding	go	read	61:-:4d513d3d
+mp-transfer-encoding	php	read	61:-:4d513d3d
+mp-transfer-encoding	busboy	read	61:-:4d513d3d
+mp-other-field	werkzeug	read	61:-:31
+mp-other-field	python-multipart	read	61:-:31
+mp-other-field	starlette	read	61:-:31
+mp-other-field	go	read	61:-:31
+mp-other-field	php	read	61:-:31
+mp-other-field	busboy	read	61:-:31
+mp-name-twice	werkzeug	read	62:-:31
+mp-name-twice	python-multipart	read	62:-:31
+mp-name-twice	starlette	read	62:-:31
+mp-name-twice	go	read
+mp-name-twice	php	read	62:-:31
+mp-name-twice	busboy	read	61:-:31
+mp-name-escaped-quote	werkzeug	read	612262:-:31
+mp-name-escaped-quote	python-multipart	read	612262:-:31
+mp-name-escaped-quote	starlette	read	612262:-:31
+mp-name-escaped-quote	go	read	612262:-:31
+mp-name-escaped-quote	php	read	612262:-:31
+mp-name-escaped-quote	busboy	read	612262:-:31
+mp-filename-star	werkzeug	read	61:612e706870:31
+mp-filename-star	python-multipart	read	61:612e706870:31
+mp-filename-star	starlette	read	61:612e706870:31
+mp-filename-star	go	read	61:612e706870:31
+mp-filename-star	php	read	61:612e747874:31
+mp-filename-star	busboy	read	61:612e706870:31
+mp-unnamed	werkzeug	read	:-:31
+mp-unnamed	python-multipart	read	:-:31
+mp-unnamed	starlette	refused
+mp-unnamed	go	read
+mp-unnamed	php	read
+mp-unnamed	busboy	read	:-:31
+mp-name-empty	werkzeug	read	:-:31
+mp-name-empty	python-multipart	read	:-:31
+mp-name-empty	starlette	read	:-:31
+mp-name-empty	go	read
+mp-name-empty	php	read
+mp-name-empty	busboy	read	:-:31
+mp-name-unquoted	werkzeug	read	61:-:31
+mp-name-unquoted	python-multipart	read	61:-:31
+mp-name-unquoted	starlette	read	61:-:31
+mp-name-unquoted	go	read	61:-:31
+mp-name-unquoted	php	read	61:-:31
+mp-name-unquoted	busboy	read	61:-:31
+mp-filename-path	werkzeug	read	61:2e2e2f612e706870:31
+mp-filename-path	python-multipart	read	61:2e2e2f612e706870:31
+mp-filename-path	starlette	read	61:2e2e2f612e706870:31
+mp-filename-path	go	read	61:612e706870:31
+mp-filename-path	php	read	61:612e706870:31
+mp-filename-path	busboy	read	61:612e706870:31
+mp-filename-trailing-dot	werkzeug	read	61:612e7068702e:31
+mp-filename-trailing-dot	python-multipart	read	61:612e7068702e:31
+mp-filename-trailing-dot	starlette	read	61:612e7068702e:31
+mp-filename-trailing-dot	go	read	61:612e7068702e:31
+mp-filename-trailing-dot	php	read	61:612e7068702e:31
+mp-filename-trailing-dot	busboy	read	61:612e7068702e:31
+mp-filename-stream	werkzeug	read	61:612e6173703a3a2444415441:31
+mp-filename-stream	python-multipart	read	61:612e6173703a3a2444415441:31
+mp-filename-stream	starlette	read	61:612e6173703a3a2444415441:31
+mp-filename-stream	go	read	61:612e6173703a3a2444415441:31
+mp-filename-stream	php	read	61:612e6173703a3a2444415441:31
+mp-filename-stream	busboy	read	61:612e6173703a3a2444415441:31
+mp-filename-empty-with-content	werkzeug	read	61::7061796c6f6164
+mp-filename-empty-with-content	python-multipart	read	61::7061796c6f6164
+mp-filename-empty-with-content	starlette	read	61::7061796c6f6164
+mp-filename-empty-with-content	go	read	61:-:7061796c6f6164
+mp-filename-empty-with-content	php	read	61::
+mp-filename-empty-with-content	busboy	read	61:-:7061796c6f6164
+mp-nested	werkzeug	read	61:-:2d2d630d0a436f6e74656e742d446973706f736974696f6e3a2066696c653b2066696c656e616d653d2278220d0a0d0a310d0a2d2d632d2d
+mp-nested	python-multipart	read	61:-:2d2d630d0a436f6e74656e742d446973706f736974696f6e3a2066696c653b2066696c656e616d653d2278220d0a0d0a310d0a2d2d632d2d
+mp-nested	starlette	read	61:-:2d2d630d0a436f6e74656e742d446973706f736974696f6e3a2066696c653b2066696c656e616d653d2278220d0a0d0a310d0a2d2d632d2d
+mp-nested	go	read	61:-:2d2d630d0a436f6e74656e742d446973706f736974696f6e3a2066696c653b2066696c656e616d653d2278220d0a0d0a310d0a2d2d632d2d
+mp-nested	php	read	61:-:2d2d630d0a436f6e74656e742d446973706f736974696f6e3a2066696c653b2066696c656e616d653d2278220d0a0d0a310d0a2d2d632d2d
+mp-nested	busboy	read	61:-:2d2d630d0a436f6e74656e742d446973706f736974696f6e3a2066696c653b2066696c656e616d653d2278220d0a0d0a310d0a2d2d632d2d
+mp-part-charset	werkzeug	read	61:-:efbfbdefbfbd
+mp-part-charset	python-multipart	read	61:-:8182
+mp-part-charset	starlette	read	61:-:c281c282
+mp-part-charset	go	read	61:-:8182
+mp-part-charset	php	read	61:-:8182
+mp-part-charset	busboy	read	61:-:
+mp-charset-field	werkzeug	read	5f636861727365745f:-:69626d303337	61:-:efbfbdefbfbd
+mp-charset-field	python-multipart	read	5f636861727365745f:-:69626d303337	61:-:8182
+mp-charset-field	starlette	read	5f636861727365745f:-:69626d303337	61:-:c281c282
+mp-charset-field	go	read	5f636861727365745f:-:69626d303337	61:-:8182
+mp-charset-field	php	read	5f636861727365745f:-:69626d303337	61:-:8182
+mp-charset-field	busboy	read	5f636861727365745f:-:69626d303337	61:-:efbfbdefbfbd
+mp-value-zero	werkzeug	read	61:-:780079
+mp-value-zero	python-multipart	read	61:-:780079
+mp-value-zero	starlette	read	61:-:780079
+mp-value-zero	go	read	61:-:780079
+mp-value-zero	php	read	61:-:780079
+mp-value-zero	busboy	read	61:-:780079
+mp-value-not-utf8	werkzeug	read	61:-:efbfbdefbfbd
+mp-value-not-utf8	python-multipart	read	61:-:c0af
+mp-value-not-utf8	starlette	read	61:-:c380c2af
+mp-value-not-utf8	go	read	61:-:c0af
+mp-value-not-utf8	php	read	61:-:c0af
+mp-value-not-utf8	busboy	read	61:-:efbfbdefbfbd
+mp-boundary-twice	werkzeug	read	61:-:31
+mp-boundary-twice	python-multipart	read	61:-:31
+mp-boundary-twice	starlette	read	61:-:31
+mp-boundary-twice	go	refused
+mp-boundary-twice	php	read
+mp-boundary-twice	busboy	refused
+mp-boundary-space	werkzeug	read	61:-:31
+mp-boundary-space	python-multipart	read	61:-:31
+mp-boundary-space	starlette	read	61:-:31
+mp-boundary-space	go	read	61:-:31
+mp-boundary-space	php	read	61:-:31
+mp-boundary-space	busboy	read	61:-:31
+mp-body-charset	werkzeug	read	61:-:31
+mp-body-charset	python-multipart	read	61:-:31
+mp-body-charset	starlette	read	61:-:31
+mp-body-charset	go	read	61:-:31
+mp-body-charset	php	read	61:-:31
+mp-body-charset	busboy	read	61:-:31
+mp-boundary-case	werkzeug	read	61:-:31
+mp-boundary-case	python-multipart	read	61:-:31
+mp-boundary-case	starlette	read	61:-:31
+mp-boundary-case	go	read	61:-:31
+mp-boundary-case	php	read	61:-:31
+mp-boundary-case	busboy	read	61:-:31
+mp-charset-utf8	werkzeug	read	5f636861727365745f:-:5554462d38	61:-:c3a9
+mp-charset-utf8	python-multipart	read	5f636861727365745f:-:5554462d38	61:-:c3a9
+mp-charset-utf8	starlette	read	5f636861727365745f:-:5554462d38	61:-:c3a9
+mp-charset-utf8	go	read	5f636861727365745f:-:5554462d38	61:-:c3a9
+mp-charset-utf8	php	read	5f636861727365745f:-:5554462d38	61:-:c3a9
+mp-charset-utf8	busboy	read	5f636861727365745f:-:5554462d38	61:-:c3a9
+mp-disposition-empty-parameter	werkzeug	read	61:-:31
+mp-disposition-empty-parameter	python-multipart	read	61:-:31
+mp-disposition-empty-parameter	starlette	read	61:-:31
+mp-disposition-empty-parameter	go	read
+mp-disposition-empty-parameter	php	read	61:-:31
+mp-disposition-empty-parameter	busboy	read
+mp-disposition-trailing-semicolon	werkzeug	read	61:-:31
+mp-disposition-trailing-semicolon	python-multipart	read	61:-:31
+mp-disposition-trailing-semicolon	starlette	read	61:-:31
+mp-disposition-trailing-semicolon	go	read	61:-:31
+mp-disposition-trailing-semicolon	php	read	61:-:31
+mp-disposition-trailing-semicolon	busboy	read
+mp-type-empty-parameter	werkzeug	read	61:-:31
+mp-type-empty-parameter	python-multipart	read	61:-:31
+mp-type-empty-parameter	starlette	read	61:-:31
+mp-type-empty-parameter	go	refused
+mp-type-empty-parameter	php	read	61:-:31
+mp-type-empty-parameter	busboy	refused
+mp-type-trailing-semicolon	werkzeug	read	61:-:31
+mp-type-trailing-semicolon	python-multipart	read	61:-:31
+mp-type-trailing-semicolon	starlette	read	61:-:31
+mp-type-trailing-semicolon	go	read	61:-:31
+mp-type-trailing-semicolon	php	read	61:-:31
+mp-type-trailing-semicolon	busboy	refused

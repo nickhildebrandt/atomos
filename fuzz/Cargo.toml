@@ -1236,6 +1236,10 @@ name = "read_http_trailers"
 path = "targets/read_http_trailers.rs"
 
 [[bin]]
+name = "read_multipart_form_data"
+path = "targets/read_multipart_form_data.rs"
+
+[[bin]]
 name = "read_tcp_segment"
 path = "targets/read_tcp_segment.rs"
 
@@ -3209,6 +3213,10 @@ path = "targets/read_isolation_settings.rs"
 [[bin]]
 name = "read_percent"
 path = "targets/read_percent.rs"
+
+[[bin]]
+name = "read_form_urlencoded"
+path = "targets/read_form_urlencoded.rs"
 
 [[bin]]
 name = "read_file_uri"

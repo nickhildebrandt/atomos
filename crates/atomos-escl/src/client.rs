@@ -49,6 +49,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_http::MediaType;
 use atomos_http_agent::policy::Steps;
 use atomos_http_agent::{Answer, Bound, Failure, Request, Step, Unread};
 
@@ -491,10 +492,11 @@ fn retried<T>(
 fn copied(response: Answer, sink: &mut dyn Write) -> Result<Page, Error> {
     let format = response
         .header("content-type")
-        .and_then(|value| value.split(';').next())
-        .map(|media| media.trim().to_ascii_lowercase())
-        .filter(|media| !media.is_empty())
-        .unwrap_or_else(|| "application/octet-stream".to_owned());
+        .and_then(|value| MediaType::read(value).ok())
+        .map_or_else(
+            || "application/octet-stream".to_owned(),
+            |media| format!("{}/{}", media.top_level(), media.subtype()).to_ascii_lowercase(),
+        );
     let mut reader = response.reader();
     let mut buffer = vec![0; COPIED];
     let mut bytes = 0;

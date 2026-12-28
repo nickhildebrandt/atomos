@@ -4,8 +4,9 @@
 //! is written back as itself and reads as the same reference again, and
 //! whatever is resolved against a base is a URI without dot segments;
 //! whatever is percent-encoded or written as a `file` URI reads back as
-//! itself, whatever set leaves its bytes bare; every refusal names the
-//! byte it stands at; and no text makes a reader panic.
+//! itself, whatever set leaves its bytes bare; whatever fields are written
+//! as a form reads back as those fields; every refusal names the byte it
+//! stands at; and no text makes a reader panic.
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
@@ -13,6 +14,7 @@ use std::path::Path;
 
 use atomos_uri::Reference;
 use atomos_uri::file::{self, Host};
+use atomos_uri::form::{self, Field, Limits};
 use atomos_uri::percent::{self, Bare};
 use proptest::prelude::*;
 
@@ -262,6 +264,76 @@ proptest! {
             if let Ok(uri) = file::read(&text) {
                 prop_assert!(uri.path.as_os_str().as_bytes().starts_with(b"/"));
                 prop_assert!(!uri.path.as_os_str().as_bytes().contains(&0));
+            }
+        }
+    }
+}
+
+/// Room for every form the properties write.
+const FORM_ROOM: Limits = Limits {
+    fields: 64,
+    name: 256,
+    value: 256,
+};
+
+/// The form `fields` are written as, as a browser writes one: each name
+/// and value percent-encoded over the unreserved characters, a space as
+/// `+`.
+fn form_written(fields: &[Field]) -> String {
+    let encoded =
+        |text: &str| percent::write(text.as_bytes(), percent::UNRESERVED).replace("%20", "+");
+    fields
+        .iter()
+        .map(|field| format!("{}={}", encoded(&field.name), encoded(&field.value)))
+        .collect::<Vec<String>>()
+        .join("&")
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-FORMAT-271. Technique: property, any fields written
+    /// as a browser writes them. Oracle: relation, the fields read are
+    /// the fields written.
+    #[test]
+    fn any_fields_written_as_a_form_read_back_as_themselves(
+        fields in proptest::collection::vec(("[^\\u{0}]{1,12}", "[^\\u{0}]{0,12}"), 0..8),
+    ) {
+        let fields: Vec<Field> = fields
+            .into_iter()
+            .map(|(name, value)| Field { name, value })
+            .collect();
+        prop_assert_eq!(form::read(form_written(&fields).as_bytes(), &FORM_ROOM), Ok(fields));
+    }
+
+    /// Verifies: REQ-FORMAT-272. Technique: property, any bytes and any
+    /// bytes of a form's own characters. Oracle: invariant, read or
+    /// refused at a byte of the input that is the refusal's, never a
+    /// panic.
+    #[test]
+    fn any_bytes_are_a_form_or_refused_at_the_byte_that_fails(
+        bytes in proptest::collection::vec(any::<u8>(), 0..64),
+        text in proptest::collection::vec(
+            proptest::sample::select(b"a=&+;%09AFafu\0\xff".to_vec()),
+            0..40,
+        ),
+    ) {
+        for input in [bytes, text] {
+            match form::read(&input, &FORM_ROOM) {
+                Ok(fields) => prop_assert!(fields.iter().all(|field| !field.name.is_empty())),
+                Err(form::Error::Escape { offset }) => prop_assert_eq!(input.get(offset), Some(&b'%')),
+                Err(form::Error::Semicolon { offset }) => prop_assert_eq!(input.get(offset), Some(&b';')),
+                Err(form::Error::Zero { offset }) => {
+                    prop_assert!(matches!(input.get(offset), Some(&0 | &b'%')));
+                }
+                Err(form::Error::Unnamed { offset } | form::Error::Utf8 { offset }) => {
+                    prop_assert!(offset <= input.len());
+                }
+                Err(
+                    form::Error::Fields { most }
+                    | form::Error::Name { most, .. }
+                    | form::Error::Value { most, .. },
+                ) => prop_assert!(input.len() > most),
             }
         }
     }
