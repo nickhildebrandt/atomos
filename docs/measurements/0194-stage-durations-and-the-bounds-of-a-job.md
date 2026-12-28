@@ -202,7 +202,10 @@ affected only, to 1.88 (atomos-build2, 3 833 s against the floor's
   week where never measured, so that the core's rounds in the history
   never end one. None of the three has a run in the histories read; the
   bounds of every file's mutants are an estimate from measurement 0062
-  and the router VM's loop until a round is measured.
+  and the router VM's loop until a round is measured. *Amended
+  2026-12-23 (M0.220):* `ATOMOS_MUTATION_SCOPE` is gone; every crate's
+  mutants are the continuous job's, a part a run, in no stage, and the
+  mutation stage's bounds are two and thirteen hours, behind its own.
 - The stage's deadline is the backstop; the first line is the deadline
   each test holds inside the stage, which names it. A test that started
   late in its stage -- an acceptance test whose slot was freed after the
