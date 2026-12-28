@@ -195,7 +195,7 @@ pub(crate) fn plan(
 /// - **Where a machine beside runs it**, that machine is its router and the
 ///   prober one of its clients: it takes an address from it where it hands
 ///   them out -- whatever address the machine under test has there -- and
-///   stands beside the machine at a fixed address of its own where it hands
+///   stands beside the machine at a static address of its own where it hands
 ///   out none, the highest free that is neither the machine's, nor the
 ///   router's, nor one another machine beside is written with there. It
 ///   never stands at the router's address, which the router then could not
@@ -232,8 +232,8 @@ fn stood(
 
 /// The networks another machine of the project runs, as `atomos test` hands
 /// them, a line each: the network; the name the machine under test is
-/// answered by there -- or, for a class's device, its card's hardware
-/// address there; the card of another device of its class beside it, or
+/// answered by there -- or, for a class's machine, its card's hardware
+/// address there; the card of another machine of its class beside it, or
 /// `-`; the address of the machine that runs it, with its prefix length; the
 /// first and the last address it hands out there, or `-` where it hands out
 /// none; and the addresses the project's other machines beside are written
@@ -251,7 +251,7 @@ pub(crate) fn provided(text: &str) -> Result<Vec<Provided>, String> {
             let [network, found_by, another, router, handed_out, others] = &fields[..] else {
                 return Err(format!(
                     "provided, line {}: {} field(s), and a network another machine runs is \
-                     six: the network, a name or a card, another device's card or -, its \
+                     six: the network, a name or a card, another machine's card or -, its \
                      router's address, the range it hands out or -, and the other machines' \
                      addresses there or -",
                     index + 1,
@@ -556,7 +556,7 @@ mod tests {
     #[test]
     fn at_a_fixed_public_address_the_prober_stands_at_the_router_it_leaves_through() {
         // Q-275: the world, where the machine sends what is for anywhere
-        // else -- and only on a way out at a fixed address nobody booted
+        // else -- and only on a way out at a static address nobody booted
         // beside runs.
         let networks = networks(
             "uplink\tconsumer\t198.51.100.20/24\t-\texposed\t-\t-\t-\t-\t-\n\
@@ -636,7 +636,7 @@ mod tests {
         );
         let alone = plan(&networks, &[wire("uplink")], &[], &[]).expect("planned");
         assert!(matches!(alone[0].stand, Stand::Server { .. }));
-        // A class's device, by its card, with another beside it.
+        // A class's machine, by its card, with another beside it.
         let class = super::provided(
             "lan\t52:54:00:7a:10:02\t52:54:00:7a:10:03\t192.168.10.1/24\t\
              192.168.10.100-192.168.10.200\t-\n",

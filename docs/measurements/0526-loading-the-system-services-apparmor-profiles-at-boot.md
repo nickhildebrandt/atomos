@@ -6,7 +6,7 @@ services' AppArmor profiles and load them, as root, with AppArmor's own
 parser inside it -- the way the coordinator's ruling of 2026-12-29 leaves,
 where no parser runs at build or on a host (the review of block apparmor1,
 finding 4)? [Measurement 0510](0510-compiling-the-system-services-apparmor-profiles.md)
-timed the compilation alone, on a build machine.
+timed the compilation alone, on a build host.
 **Answer:** **Half a second to over two seconds per boot for a router's 42
 profiles, a sixth to half a second for a desktop's 21, compiled and loaded
 each.** The pinned parser (`apparmor` 4.1.0-1), run as root by the test
@@ -16,7 +16,7 @@ mode in 426 and 1,681 ms on one virtual processor, and with the first trace
 checked in (577 rows) in 911 and 2,105 ms; the desktop's 21 in 309 and
 164 ms, with the trace in 211 and 516 ms, on two. Before every unit, that
 is on the boot's critical path; the spread between runs of the same image
-is the build machine's load, which a guest shares. Three runs of each are
+is the build host's load, which a guest shares. Three runs of each are
 no distribution: a dated record of the order of the cost, which no test
 holds as a bound.
 
@@ -40,7 +40,7 @@ with the first trace's 577 rows in the last --, as laid under
 
 ## Hardware
 
-QEMU/KVM guests on build machines of the project (Azure, AMD EPYC 9V45,
+QEMU/KVM guests on build hosts of the project (Azure, AMD EPYC 9V45,
 Debian 13): the router with one virtual processor and 2 GiB, the desktop
 with two and the desktop's memory; the guest's kernel linux 7.3.10 of the
 image, its LSMs `landlock,lockdown,yama,apparmor,bpf`. The router's first
@@ -82,7 +82,7 @@ held the names to the files the image lays.
 
 - At boot the cost is the compilation's, paid every start, and the load's,
   which a compilation at build would leave alone; about 10 to 40 ms a
-  profile on one guest processor, against 1.5 ms on a build machine's
+  profile on one guest processor, against 1.5 ms on a build host's
   processor (0510) -- the guest's processor is the host's, shared with the
   host's load, and a cold start reads the parser and every profile first.
 - The router's second run took three times the first's to load: the build

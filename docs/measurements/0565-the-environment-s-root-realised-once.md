@@ -44,7 +44,7 @@ is never in the repository.
 atomos-build2, an Azure build VM: 64 processors of an AMD EPYC 9V45,
 257,728 MiB of memory (195 GiB of it page cache as the run began), Linux
 6.12.122+deb13-amd64, the work directory on XFS over an md RAID
-(`/dev/md127`, 74 % full). A shared build machine: other lanes' runs went
+(`/dev/md127`, 74 % full). A shared build host: other lanes' runs went
 on beside it.
 
 ## Command lines

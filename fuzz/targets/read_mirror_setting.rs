@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A build machine's word on its mirrors of Debian's archives,
+//! A build host's word on its mirrors of Debian's archives,
 //! `ATOMOS_MIRROR`, as every build reads it (§7: every parser boundary;
 //! decision 0357): words of `<archive>=<address>` between white space.
 //!

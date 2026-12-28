@@ -94,7 +94,7 @@ run by `vm-run.sh` on the build VMs, in the release profile (`opt-level
 
 atomos-build19 and atomos-build14, Azure Standard_D64ads_v7: 64 vCPUs of
 an AMD EPYC 9V45, 251 GiB, Debian 13, Linux 6.12.122+deb13-amd64. Shared
-build machines: the load is said beside each run.
+build hosts: the load is said beside each run.
 
 ## The raw numbers
 

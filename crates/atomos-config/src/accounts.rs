@@ -6,7 +6,7 @@
 //! although nothing in the file creates either: every Debian image has them.
 //! Which names those are is known here, from two lists copied into this crate
 //! -- the check step reaches no file at run time, and never the build
-//! machine's, which is somebody else's Debian or no Debian at all:
+//! host's, which is somebody else's Debian or no Debian at all:
 //!
 //! - **base-passwd's**, whole: the accounts every Debian image starts with,
 //!   each with the id it always has (`www-data` is 33, `_apt` 42). An oracle

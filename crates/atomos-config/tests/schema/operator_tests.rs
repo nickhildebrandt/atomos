@@ -553,7 +553,7 @@ fn a_field_of_the_new_forms_is_refused_beside_a_kind_that_does_not_take_it() {
 /// Requirement M3.150, a request's refusals by partition and boundary: a
 /// method of RFC 9110's grammar in capitals, 32 letters at most; a body
 /// only with a method whose request carries content (RFC 9110, section
-/// 9.3) and only as a path on the build machine; a JSONPath query RFC 9535
+/// 9.3) and only as a path on the build host; a JSONPath query RFC 9535
 /// reads, never beside `contains`; nothing of an answer's content beside
 /// `HEAD`.
 #[test]

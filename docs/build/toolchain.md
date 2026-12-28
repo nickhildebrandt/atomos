@@ -71,7 +71,7 @@ built the GNU part's eight; [measurement 0508](../measurements/0508-glibc-by-deb
 `because` says what the line would lack without it.
 
 - **glibc is built natively, once.** Its configure is told no other
-  machine (`--build`, `--host`, `--target` are not passed), `CC=gcc` and
+  host (`--build`, `--host`, `--target` are not passed), `CC=gcc` and
   `BUILD_CC=gcc` (the recipe's compiler, from the environment), and the
   root's headers (`--with-headers=/destination/usr/include`), and it is
   configured, made and installed into the root with the line's compile
@@ -421,12 +421,12 @@ its programs by LLVM's own names, so `gcc`, `as` and `ld` are the
 environment's -- `SOURCE_DATE_EPOCH` and glibc's heap step, as every
 recipe's build but a cargo build's (`GLIBC_TUNABLES`, [the
 recipes](recipes.md)). The programs glibc's build runs on the build
-machine while it builds, its generators, are compiled by the same GCC
+host while it builds, its generators, are compiled by the same GCC
 (`BUILD_CC=gcc`, `configure.ac:54-56`).
 One program built for the line runs in a pass: glibc's `localedef`,
 which compiles C.UTF-8 into the root by that build's own loader (above,
 "The root carries C.UTF-8"); as the probe's programs, it needs a build
-machine that runs the line's processor level and a kernel the line's
+host that runs the line's processor level and a kernel the line's
 glibc takes.
 
 ## Caveats

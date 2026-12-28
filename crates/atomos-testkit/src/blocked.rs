@@ -25,7 +25,7 @@
 //! lock, and the caller goes to sleep for its answer only after that
 //! (`kernel/seccomp.c:1184-1203@v7.3.10`): a caller set aside between the
 //! two was `running` to a listener that looked once, in 6 runs of 1,000 on
-//! an unloaded build machine and 29 under load ([measurement 0545]).
+//! an unloaded build host and 29 under load ([measurement 0545]).
 //! [`Task::until`] and [`all_until`] look again until the kernel says what
 //! the test waits for, within the test's bound.
 //!
@@ -41,7 +41,7 @@
 //! longer than they do. A thread asleep already is seen at the first look,
 //! with no yield.
 //!
-//! **A thread on its way out.** On the build machines' Linux 6.12.122, a
+//! **A thread on its way out.** On the build hosts' Linux 6.12.122, a
 //! thread's files become root's once it has let go of its memory, and its
 //! `syscall`, which only its owner may read, is then refused. So a refused
 //! look is read as the thread's end where its `stat` says it has begun to
@@ -226,7 +226,7 @@ impl Task {
 
     /// What the kernel says of its call now: [`Call::Ended`] where it lists
     /// the thread no more, or where it refuses the look of a thread that has
-    /// begun to end -- as the build machines' kernel does once the thread
+    /// begun to end -- as the build hosts' kernel does once the thread
     /// has let go of its memory (the module's words).
     ///
     /// # Panics
