@@ -209,7 +209,7 @@ pub fn read<S: PartialEq>(text: &str, stages: Stages<'_, S>) -> Result<Vec<Tool<
     let mut tools: Vec<Tool<S>> = Vec::new();
     for row in FORM.rows(text) {
         let row = row.map_err(|refused| Malformed {
-            line: refused.line,
+            line: refused.line(),
             why: atomos_error::said(&refused.misfit),
         })?;
         let wrong = |why: String| Malformed {
