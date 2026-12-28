@@ -790,7 +790,7 @@ pub(crate) fn build(
     };
     let lock = crate::lock::updated(&route, steps.locking, built.lock.as_ref())?;
     let earlier = placed_with_record(
-        &route,
+        (&route, &leg.spending()),
         (steps.recording, steps.placing),
         (placing, &cache),
         (&named, &mut built.manifest, &built.system),
@@ -901,9 +901,9 @@ struct Done<'a> {
 /// record's bytes before the record is put in place: a build killed between
 /// the two leaves the record before it, and its root, as they were. The
 /// record is laid with the [`durations`] of every step `route` ended before
-/// it.
+/// it, and what each of the engine's stages among them `spent`.
 fn placed_with_record(
-    route: &Route,
+    (route, spent): (&Route, &Spending),
     (recording, placing_step): (usize, usize),
     (mut placing, cache): (placing::Placing, &Caching),
     (named, manifest, system): (
@@ -912,7 +912,7 @@ fn placed_with_record(
         &atomos_engine::build::System,
     ),
 ) -> Result<Option<atomos_engine::recorded::Recorded>, Error> {
-    manifest.durations = durations(route);
+    manifest.durations = durations(route, spent);
     let earlier = std::fs::read_to_string(named.record())
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
@@ -929,8 +929,8 @@ fn placed_with_record(
 
 /// How long each step of `route` that ended took, as the record keeps it
 /// (docs/build/manifest.md): the times the steps' lines said, measured once,
-/// in the route's order.
-fn durations(route: &Route) -> Vec<atomos_engine::manifest::Timing> {
+/// in the route's order, and for a stage of the engine's what it `spent`.
+fn durations(route: &Route, spent: &Spending) -> Vec<atomos_engine::manifest::Timing> {
     route
         .timings()
         .into_iter()
@@ -940,6 +940,7 @@ fn durations(route: &Route) -> Vec<atomos_engine::manifest::Timing> {
             module: timing.timed.module,
             // A step of more than half a million years is no step.
             microseconds: u64::try_from(timing.took.as_micros()).unwrap_or(u64::MAX),
+            spent: spent.get(&timing.place).copied(),
             step: timing.name,
         })
         .collect()
@@ -1052,7 +1053,13 @@ struct Leg<'a> {
     /// Stages that began and have not ended: the one a build fails in is one
     /// of them.
     running: Mutex<Vec<usize>>,
+    /// What each stage that ended spent, by its place on the route: what
+    /// the record keeps of it.
+    spent: Mutex<Spending>,
 }
+
+/// What each of the engine's stages spent, by its place on the route.
+type Spending = std::collections::BTreeMap<usize, atomos_engine::manifest::Spent>;
 
 impl<'a> Leg<'a> {
     /// The stages on `route`, the first of them its step `first`: none
@@ -1062,6 +1069,7 @@ impl<'a> Leg<'a> {
             route,
             first,
             running: Mutex::new(Vec::new()),
+            spent: Mutex::new(Spending::new()),
         }
     }
 
@@ -1084,6 +1092,14 @@ impl<'a> Leg<'a> {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// What each stage that ended spent, by its place on the route.
+    fn spending(&self) -> Spending {
+        self.spent
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     /// The build failed: in every stage still running.
     fn failed(&self) {
         for stage in std::mem::take(&mut *self.running()) {
@@ -1096,6 +1112,13 @@ impl Progress for Leg<'_> {
     fn began(&self, stage: usize) {
         self.running().push(stage);
         self.route.begin(self.first + stage);
+    }
+
+    fn spent(&self, stage: usize, spent: &atomos_engine::spent::Spent) {
+        self.spent
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(self.first + stage, spent.into());
     }
 
     fn ended(&self, stage: usize, how: Ended) {
@@ -2348,7 +2371,7 @@ mod tests {
         );
         let mut built = built();
         let earlier = super::placed_with_record(
-            &route,
+            (&route, &super::Spending::new()),
             steps,
             (placing::Placing::default(), &caching),
             (&named, &mut built.manifest, &built.system),
@@ -2388,7 +2411,17 @@ mod tests {
         route.end(installed, Ended::Cached);
         route.begin(recording);
 
-        let durations = super::durations(&route);
+        // What the engine's stage spent, heard by its place on the route:
+        // the engine's first stage is the route's step of the packages.
+        let engine = atomos_engine::spent::Spent {
+            wall: std::time::Duration::from_millis(5),
+            user: std::time::Duration::from_millis(3),
+            ..atomos_engine::spent::Spent::default()
+        };
+        let leg = super::Leg::from(&route, installed);
+        atomos_engine::progress::Progress::spent(&leg, 0, &engine);
+        let spent = atomos_engine::manifest::Spent::from(&engine);
+        let durations = super::durations(&route, &leg.spending());
         let said = route.timings();
         assert_eq!(
             durations
@@ -2397,12 +2430,19 @@ mod tests {
                     timing.step.as_str(),
                     timing.phase,
                     timing.module,
-                    timing.outcome
+                    timing.outcome,
+                    timing.spent
                 ))
                 .collect::<Vec<_>>(),
             [
-                ("Read configuration", "check", None, "ran"),
-                ("Install packages: vim", "step", Some("packages"), "cached"),
+                ("Read configuration", "check", None, "ran", None),
+                (
+                    "Install packages: vim",
+                    "step",
+                    Some("packages"),
+                    "cached",
+                    Some(spent)
+                ),
             ],
             "the record's own step, still running, is not among them"
         );
@@ -2444,7 +2484,7 @@ mod tests {
             route.begin(read);
             route.end(read, atomos_output::Ended::Done);
             super::placed_with_record(
-                &route,
+                (&route, &super::Spending::new()),
                 steps,
                 (placing::Placing::default(), &caching),
                 (&named, &mut built.manifest, &built.system),

@@ -18,7 +18,11 @@
 //! the kernel's randomness it names its files by ([`random`]) and the
 //! temporary directory ([`temporary`]) -- beneath atomos-syscall, so that
 //! the CI's driver replaces as every program does (decision 0200, its
-//! amendment of 2026-12-24).
+//! amendment of 2026-12-24). And what the
+//! kernel counts of a process's work and its waits ([`accounting`]): its
+//! processor time, each thread's wait for a processor, and its control
+//! group's pressure -- read here, once, for the build's stages, a test's
+//! bounds and the bench alike.
 //!
 //! It is the part of atomos-syscall that the CI's driver and atomos-output
 //! link, moved here with its raw module and SAFETY comments unchanged, so
@@ -35,6 +39,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod accounting;
 mod errno;
 pub mod file;
 pub mod locked;

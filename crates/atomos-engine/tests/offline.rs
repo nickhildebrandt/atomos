@@ -515,7 +515,7 @@ fn the_log_said(logged: &[String], built: &Built) {
         "{logged:#?}"
     );
     assert!(
-        line(&format!("wrote uki of {} bytes in ", built.bytes)),
+        line(&format!("wrote uki of {} bytes", built.bytes)),
         "{logged:#?}"
     );
 }

@@ -156,14 +156,11 @@ impl Pressure {
     /// and `loadavg`.
     #[must_use]
     pub fn now(proc: &Path) -> Self {
-        let stalled = std::fs::read_to_string(proc.join("pressure/cpu"))
-            .ok()
-            .and_then(|said| {
-                said.lines()
-                    .find_map(|line| line.strip_prefix("some avg10="))
-                    .and_then(|rest| rest.split_whitespace().next())
-                    .and_then(|share| share.parse().ok())
-            });
+        // The share of the last ten seconds, as the one reader of a
+        // pressure file reads it.
+        let stalled =
+            atomos_syscall_process::accounting::Pressure::read(&proc.join("pressure/cpu"))
+                .map(|pressure| pressure.some.ten);
         let load = std::fs::read_to_string(proc.join("loadavg"))
             .ok()
             .and_then(|said| said.split_whitespace().next()?.parse().ok());

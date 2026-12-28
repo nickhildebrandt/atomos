@@ -146,6 +146,11 @@ fn nothing_is_left_behind_in_staging() {
         .flatten()
         .collect();
     assert!(staging.is_empty(), "{staging:?}");
+    // Nor beside the entry, in its key's folder, where it was written.
+    assert_eq!(
+        entries(workspace.path()),
+        [workspace.path().join(&KEY[..2]).join(&KEY[2..])]
+    );
 }
 
 #[test]
@@ -192,6 +197,13 @@ fn a_write_that_fails_halfway_leaves_nothing_in_staging() {
         .flatten()
         .collect();
     assert!(staging.is_empty(), "{staging:?}");
+    // Nor beside it, in its key's folder: the directory alone.
+    let beside: Vec<_> = fs::read_dir(workspace.path().join(head))
+        .expect("the key's folder")
+        .flatten()
+        .map(|entry| entry.file_name())
+        .collect();
+    assert_eq!(beside, [std::ffi::OsString::from(rest)]);
 }
 
 // --- everything else is a miss -----------------------------------------
@@ -309,18 +321,18 @@ fn an_entry_that_claims_to_be_enormous_is_a_miss_rather_than_an_allocation() {
 
 #[test]
 fn an_entry_that_cannot_be_written_says_which_cache() {
-    // The staging directory is where an entry is whole before it is named.
-    // A cache that cannot write there can read but not keep, and that is
-    // reported rather than silently doing nothing.
+    // An entry is written in its key's folder, made in the store as it is
+    // first needed. A cache that cannot make it can read but not keep, and
+    // that is reported rather than silently doing nothing.
     use std::os::unix::fs::PermissionsExt as _;
 
     let workspace = Workspace::new("unwritable");
     let store = workspace.store();
-    let staging = workspace.path().join("staging");
-    fs::set_permissions(&staging, fs::Permissions::from_mode(0o500)).expect("close it");
+    let root = workspace.path();
+    fs::set_permissions(root, fs::Permissions::from_mode(0o500)).expect("close it");
 
     let result = store.put(KEY, b"a layer");
-    fs::set_permissions(&staging, fs::Permissions::from_mode(0o755)).expect("open it again");
+    fs::set_permissions(root, fs::Permissions::from_mode(0o755)).expect("open it again");
 
     let Err(Error::Unusable { path, .. }) = result else {
         panic!("a cache that cannot be written says so");
@@ -410,7 +422,19 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
     // A folder of entries a link: nothing written there, nothing read.
     let store = workspace.store();
     symlink(&elsewhere, workspace.path().join(&KEY[..2])).expect("a link");
-    assert!(store.put(KEY, b"through the link").is_err(), "not written");
+    let refused = store
+        .put(KEY, b"through the link")
+        .expect_err("not written");
+    assert!(
+        atomos_error::said(&refused).contains("is a link, and a store writes nothing through one"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    assert_eq!(
+        fs::read_dir(&elsewhere).expect("listed").count(),
+        1,
+        "nothing made there"
+    );
     assert_eq!(store.get(KEY).expect("asked"), None);
     // An entry a link: a miss.
     fs::create_dir_all(workspace.path().join(&OTHER[..2])).expect("a folder of entries");
@@ -448,12 +472,15 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
         .expect("every read answered, none waiting on the FIFO");
     assert_eq!(answers, (None, true, None, true));
 
-    // Its staging folder made a link once it is open: nothing written
-    // through it.
+    // Its staging folder made a link once it is open, and a key's folder
+    // one: nothing written through either -- a feed through the one, an
+    // entry under a key through the other.
     let turned = Workspace::new("turned");
     let opened = turned.store();
     fs::remove_dir(turned.path().join("staging")).expect("emptied");
     symlink(&elsewhere, turned.path().join("staging")).expect("a link");
+    assert!(opened.writing().is_err(), "no feed written through it");
+    symlink(&elsewhere, turned.path().join("ee")).expect("a link");
     opened
         .put(&"e".repeat(64), b"through it")
         .expect_err("not written");

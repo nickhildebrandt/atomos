@@ -787,6 +787,15 @@ fn what_a_crash_left_half_written_goes_once_it_is_a_day_old() {
         fs::write(path, b"half a layer").expect("written");
     }
     aged(&abandoned, long_ago(0));
+    // A replacement's name of its own beside the entry it was to replace,
+    // a day old, and one being renamed now.
+    let entry = cache.step(&key(2), 10, SystemTime::now());
+    let shard = entry.parent().expect("its key's folder").to_owned();
+    let (replacing, left) = (shard.join("writing-4242"), shard.join("writing-4343"));
+    for path in [&replacing, &left] {
+        fs::write(path, b"a whole layer").expect("written");
+    }
+    aged(&left, long_ago(0));
     let fetched = cache.file("packages/pool", ".4242.0.aa.deb.atomos", 10, long_ago(0));
     let fetching = cache.file(
         "packages/pool",
@@ -807,10 +816,13 @@ fn what_a_crash_left_half_written_goes_once_it_is_a_day_old() {
         .collect(&Policy::reached(None))
         .expect("collected");
     assert!(
-        !abandoned.exists() && !fetched.exists(),
+        !abandoned.exists() && !fetched.exists() && !left.exists(),
         "a crash's leftovers"
     );
-    assert!(writing.exists() && fetching.exists(), "writes in progress");
+    assert!(
+        writing.exists() && fetching.exists() && replacing.exists(),
+        "writes in progress"
+    );
     assert!(resumed.exists() && holder.held(), "held by a build");
 }
 

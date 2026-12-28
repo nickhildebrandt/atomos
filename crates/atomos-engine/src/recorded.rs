@@ -1023,6 +1023,7 @@ mod tests {
                 module: Some("packages"),
                 outcome: "ran",
                 microseconds: 1_250_000,
+                spent: None,
             }],
             packages: record.packages,
             initramfs: record.initramfs,

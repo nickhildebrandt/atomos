@@ -10,10 +10,20 @@
 # kind: data
 # columns:	path	the literal	why
 crates/atomos-engine/src/manifest.rs	Duration::from_secs(1_796_779_859)	a moment, 2026-12-09T01:30:59Z, which a build is dated and versioned by
+crates/atomos-engine/src/manifest.rs	Duration::from_secs(30)	the clock a stage spent, as the record's test sets it: a value written in microseconds
+crates/atomos-engine/src/manifest.rs	Duration::from_millis(380)	the user time a stage spent: a value written in microseconds
+crates/atomos-engine/src/manifest.rs	Duration::from_millis(20)	the system time a stage spent: a value written in microseconds
+crates/atomos-engine/src/manifest.rs	Duration::from_millis(28_700)	the wait for a processor a stage spent, added over its threads: a value written in microseconds
+crates/atomos-engine/src/manifest.rs	Duration::from_millis(300)	the time a stage's own thread spent on a processor: a value written in microseconds
+crates/atomos-engine/src/manifest.rs	Duration::from_millis(27_500)	the time a stage's own thread waited for a processor: a value written in microseconds
+crates/atomos-engine/src/manifest.rs	Duration::from_secs(18)	the wait of the build's control group for the processors during a stage: a value written in microseconds
+crates/atomos-engine/src/manifest.rs	Duration::from_millis(1_250)	the time the programs a stage ran spent on a processor: a value written in microseconds
 crates/atomos-cache/src/lease.rs	Duration::from_hours(48)	a lease's age, set as its modification time
 crates/atomos-cache/tests/collection.rs	Duration::from_hours(48)	an entry's age, set as its modification time
 crates/atomos-cache/tests/store.rs	Duration::from_hours(48)	a file's age, set as its modification time
 crates/atomos-cli/src/scan.rs	Duration::from_hours(48)	a feed's age, set as its modification time
+crates/atomos-cli/src/build.rs	Duration::from_millis(5)	the clock a stage of the engine spent, as the record's test sets it: a value the record keeps
+crates/atomos-cli/src/build.rs	Duration::from_millis(3)	the user time a stage of the engine spent: a value the record keeps
 crates/atomos-calculator-model/tests/number_paths.rs	Duration::from_secs(2)	the claim: a million digits are read within it of the test's own time
 crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_hours(500_000)	a moment, 2027-01-15T08:00:00Z, the time now a certificate's time left and a backup's age are judged at
 crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_secs(1)	a second: a certificate's end just passed, and input stalled for a tenth of its window
@@ -90,6 +100,14 @@ crates/atomos-engine/src/watchdog.rs	Duration::from_millis(1500)	until: 2027-01-
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(259_000 + 657_600)	a value the code under test answers
 crates/atomos-engine/src/watchdog.rs	Duration::from_secs(1)	a limit handed to the code under test, and the claim that it was waited
 crates/atomos-engine/src/watchdog.rs	Duration::from_secs(20)	until: 2027-01-31	row: M0.162	the claim: an overrun is stopped within it
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(30)	the clock a stage that overran had spent, and the limit a stretched one's bound is a multiple of, as a report's tests set them: values the report says
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(380)	the user time a stage that overran had spent: a value the report says
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(20)	the system time a stage that overran had spent: a value the report says
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(28_700)	the wait for a processor a stage that overran had spent: a value the report says
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(18)	the wait of the build's control group for the processors while a stage overran: a value the report says
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(900)	the least of its second's limit a stage's own thread is counted at, on its schedstat, once it met that limit
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(3)	how long a stage waits on the clock for a program it started, computing nothing: the case's subject, and the claim that it was waited
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(2)	the bound on the clock handed to the code under test, twice the stage's limit, and the claim that it was waited
 crates/atomos-engine/tests/facility.rs	Duration::from_hours(498_984)	a time computed with: a day after the release whose signature is read was signed
 crates/atomos-engine/tests/index.rs	Duration::from_hours(48)	an index's age, set as its modification time
 crates/atomos-engine/tests/manifest.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
@@ -409,12 +427,10 @@ crates/atomos-node/src/shipping.rs	Duration::from_secs(6)	an HTTP date six secon
 crates/atomos-node/src/shipping.rs	Duration::from_secs(4)	the backoff's third wait, doubled twice from its first
 crates/atomos-node/src/watching.rs	Duration::from_millis(10)	until: 2027-01-31	row: M0.162	a window in which nothing is written, whose end the test expects
 crates/atomos-testkit/src/run.rs	Duration::from_secs(2)	until: 2027-01-31	row: M0.162	the bound of its own time handed to the waiting under test, which a program that never ends is to pass
-crates/atomos-testkit/src/run.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
 crates/atomos-testkit/src/run.rs	Duration::from_millis(2500)	a wait for block I/O, read from a stat line in hundredths of a second
 crates/atomos-testkit/src/run.rs	Duration::from_millis(100)	the bound handed to the watchdog under test, which a child that never stops is to pass, and the least the wait then lasted
 crates/atomos-testkit/src/said_lines.rs	Duration::from_millis(100)	the deadline of the search under test, which lines that keep coming and do not match are not to stretch; its verdict is only that the search ended while the sender still sent
 crates/atomos-testkit/src/changed.rs	Duration::from_millis(100)	the deadline of the wait under test, which no change is told within; its verdict is only that the wait ended there and said what it waited for
-crates/atomos-testkit/src/run.rs	Duration::from_millis(1250)	a thread's time on a processor, read from a schedstat line
 crates/atomos-testkit/src/run.rs	Duration::from_millis(3000)	the bound of its own time a program asleep on its starved band is to meet, which its clock passes by the band's wait and its own
 crates/atomos-testkit/src/run.rs	Duration::from_millis(2000)	how long the starved band waits for its processor, counted by its own schedstat: the case's subject, less than the bound so that the band ends before a look of the bound's whole length
 crates/atomos-testkit/src/run.rs	Duration::from_secs(1)	the bound handed to the code under test at set moments, the clock set at its ceiling
@@ -646,6 +662,17 @@ crates/atomos-ci/src/task/tests.rs	Duration::from_mins(4)	how long a run took on
 crates/atomos-ci/src/run.rs	Duration::from_millis(100)	the processor time a job of work spends at least: the subject of the test
 crates/atomos-ci/src/process.rs	Duration::from_millis(100)	the processor time a program's work spends at least and its waiting stays below: the subject of the test
 crates/atomos-syscall-process/src/process.rs	Duration::from_millis(100)	the processor time a child's work spends at least and its waiting stays below: the subject of the test
+crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(1250)	a thread's time on a processor, read from a schedstat line
+crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
+crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(2500)	a process's user time read from a stat line in hundredths of a second, and a thread's wait for a processor a capture says
+crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(750)	a process's system time, read from a stat line in hundredths of a second
+crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(30)	the user time of a process's ended children, read from a stat line in hundredths of a second
+crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(3250)	a process's processor time, the four times of a stat line added
+crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(500)	the user time a process spent between two stat lines
+crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(10)	the system time of a process's ended children between two stat lines, one tick, and a thread's time on a processor a capture says
+crates/atomos-syscall-process/src/accounting.rs	Duration::from_micros(123_456)	a control group's total stall, read from a pressure file in microseconds
+crates/atomos-syscall-process/src/accounting.rs	Duration::from_micros(4567)	a control group's total full stall, read from a pressure file in microseconds
+crates/atomos-syscall-process/src/accounting.rs	Duration::from_secs(30)	Timeout::Answer's half minute, which this crate cannot name: atomos-testkit is built on atomos-syscall, which is built on it, so its tests bound their own thread's work and a thread of their own by hand
 crates/atomos-ci/src/times.rs	Duration::from_secs(60)	the oracle: decision 12.2's bound of stage 1's processor time
 crates/atomos-ci/src/times.rs	Duration::from_mins(10)	how long a run took on the clock, which the bound's note says
 crates/atomos-ci/src/times.rs	Duration::from_secs(30)	how long a run took on the clock, which the bound's note says

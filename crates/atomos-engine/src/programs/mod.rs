@@ -429,10 +429,7 @@ pub enum Error {
 pub fn build(inputs: &Inputs<'_>, means: &Means<'_>) -> Result<Built, Error> {
     let bounds: Vec<Bound> = STAGES
         .iter()
-        .map(|(name, limit)| Bound {
-            what: format!("stage {name:?}"),
-            limit: *limit,
-        })
+        .map(|(name, limit)| Bound::clock(format!("stage {name:?}"), *limit))
         .collect();
     let (built, overran) =
         crate::watchdog::within(&bounds, (means.progress, means.sandbox), None, |watching| {

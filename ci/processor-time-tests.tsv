@@ -5,6 +5,7 @@
 crates/atomos-compositor/tests/program.rs	kept-bound	a client paced by the compositor's processor time, a quarter of its dispatch quota at a time, so that the quota the compositor keeps is not what the test meets
 crates/atomos-graphics/tests/renderer.rs	measurement	what deleting a client's textures costs on softpipe, its thread's processor time beside the clock, in a test ignored as a measurement and run again when that cost is measured (roadmap M22.442)
 crates/atomos-image-viewer-model/tests/measurements.rs	measurement	the render's processor time per thread, in tests ignored as measurements and run on a quiet machine when a kernel changes
+crates/atomos-syscall-process/src/accounting.rs	subject	the reader of a process's and a thread's processor time and waits is the code under test: its tests lay made-up stat and schedstat lines, and hold that this process's own counts grow with its work
 crates/atomos-syscall/src/event/epoll.rs	kept-bound	a wait's time less what its thread waited for a processor, so that the timeout epoll keeps below a millisecond is judged without the run queue
 crates/atomos-syscall/src/time.rs	subject	the clocks of a process and a thread are the code under test: that each counts work, stands still in a sleep, and is gone with its owner
 crates/atomos-testd/src/read_cost.rs	subject	the read cost's processor time is the code under test: its tests lay a made-up schedstat and hold what it reads

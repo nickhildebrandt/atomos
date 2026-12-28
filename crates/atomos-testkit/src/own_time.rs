@@ -24,7 +24,9 @@
 
 use std::time::{Duration, Instant};
 
-use crate::run::{ceiling, waited_for_a_processor};
+use atomos_syscall_process::accounting::Scheduled;
+
+use crate::run::ceiling;
 
 /// What `work` returned, and its own time on the calling thread: the
 /// clock's span less what the thread waited for a processor meanwhile.
@@ -115,11 +117,7 @@ fn reached(bound: Duration, took: Duration, own: Duration) -> bool {
 
 /// What the calling thread has waited for a processor since it began.
 pub(crate) fn queued() -> Duration {
-    counted(
-        std::fs::read_to_string("/proc/thread-self/schedstat")
-            .ok()
-            .as_deref(),
-    )
+    counted(Scheduled::calling_thread())
 }
 
 /// What each thread of the process has waited for a processor so far, by
@@ -134,16 +132,9 @@ type Threads = Vec<(u32, Duration)>;
 /// Where the kernel lists no threads of the process, or keeps no
 /// `schedstat` for the thread that reads them (see [`own_time`]).
 fn threads_queued() -> Threads {
-    let listed = std::fs::read_dir("/proc/self/task").ok();
-    let threads: Threads = listed
+    let threads: Threads = Scheduled::own_threads()
         .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter_map(|task| {
-            let id = task.file_name().to_str()?.parse().ok()?;
-            let schedstat = std::fs::read_to_string(task.path().join("schedstat")).ok()?;
-            Some((id, waited_for_a_processor(&schedstat)?))
-        })
+        .map(|(id, counts)| (id, counts.waited))
         .collect();
     assert!(
         !threads.is_empty(),
@@ -169,8 +160,8 @@ fn waited_since(before: &[(u32, Duration)], after: &[(u32, Duration)]) -> Durati
 }
 
 /// The run queue's wait a thread's `schedstat` says, where it was read.
-fn counted(schedstat: Option<&str>) -> Duration {
-    let waited = schedstat.and_then(waited_for_a_processor);
+fn counted(counts: Option<Scheduled>) -> Duration {
+    let waited = counts.map(|counts| counts.waited);
     waited.expect(
         "the kernel says nothing of what this thread waited for a processor \
          (/proc/thread-self/schedstat): its own time cannot be counted",
@@ -187,7 +178,9 @@ fn own(took: Duration, before: Duration, after: Duration) -> Duration {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::{Within, counted, own, own_time, queued, reached, threads_queued, waited_since};
+    use super::{
+        Scheduled, Within, counted, own, own_time, queued, reached, threads_queued, waited_since,
+    };
     use crate::run::ceiling;
 
     /// The unit the tests' spans are counted in.
@@ -218,7 +211,7 @@ mod tests {
     #[should_panic(expected = "its own time cannot be counted")]
     fn a_thread_whose_wait_the_kernel_does_not_say_is_refused() {
         // A kernel without CONFIG_SCHED_INFO: no file, or none readable.
-        assert_eq!(counted(Some("1 2 3\n")).as_nanos(), 2);
+        assert_eq!(counted(Scheduled::said("1 2 3\n")).as_nanos(), 2);
         let _ = counted(None);
     }
 

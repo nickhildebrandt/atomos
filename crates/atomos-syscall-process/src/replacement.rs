@@ -667,6 +667,186 @@ fn moved_with(
     .map_err(io::Error::from)
 }
 
+/// A file made to be named once it is whole, by nobody read before: what a
+/// cache entry is. A move, as [`moved`] is, and as unsynced (rule 52):
+/// every reader of a cache holds what it reads to its length and its hash.
+///
+/// Never renamed from one directory into another: such a rename takes the
+/// file system's one lock of them, which every writer on it waits for in
+/// turn -- six builds' packs, a block's entry each, queued on it by the
+/// hundreds (measurement 0459). Two ways, by where its name is known:
+///
+/// - **Beside its name** ([`Staged::beside`]), where the name is known
+///   before it is written -- an entry under a key: under a name of its own
+///   in the name's directory, `prefix` and 64 bits of the kernel's
+///   randomness, and renamed within it (`renameat2(2)`), which locks that
+///   one directory alone. Not `O_TMPFILE`: on XFS an unnamed file is put on
+///   its allocation group's list of unlinked files as it is made and taken
+///   off as it is linked, under the group's one lock, and 64 threads
+///   writing a directory's unnamed files queued on it (measurement 0459).
+/// - **Elsewhere** ([`Staged::in_directory`]), where the name is known only
+///   once the file is written -- a feed's digest: made `O_TMPFILE` where
+///   the file system has unnamed files, and named by `linkat(2)`, which
+///   locks the one directory the name is made in; a name taken already is
+///   replaced, where it is to be, by a name of its own beside the target
+///   renamed within that directory. Where the file system has no unnamed
+///   file, under a name of its own and moved as [`moved`] moves.
+///
+/// A name of its own a killed writer left its caller sweeps by `prefix`.
+/// Dropped before it is named, it is gone.
+#[derive(Debug)]
+pub struct Staged {
+    /// The directory it was made in.
+    directory: File,
+    /// Its content.
+    file: File,
+    /// What it asks of the kernel.
+    kernel: Kernel,
+    /// How it is reached until it is named.
+    staging: Staging,
+    /// How a name of its own begins.
+    prefix: String,
+}
+
+impl Staged {
+    /// A new file in `directory`, made with `mode` less the umask, to be
+    /// named once it is whole, there or in another directory.
+    ///
+    /// # Errors
+    ///
+    /// The directory cannot be opened or written in.
+    pub fn in_directory(directory: &Path, mode: u32, prefix: &str) -> Result<Self, io::Error> {
+        Self::made(directory, mode, (KERNEL, prefix))
+    }
+
+    /// A new file under a name of its own in `directory`, made with `mode`
+    /// less the umask, to be given a name of that directory once it is
+    /// whole. A `directory` that is itself a link is refused, never
+    /// followed -- as no directory, `ENOTDIR` --: its caller need not look
+    /// at it first.
+    ///
+    /// # Errors
+    ///
+    /// The directory is a link, or cannot be opened or written in.
+    pub fn beside(directory: &Path, mode: u32, prefix: &str) -> Result<Self, io::Error> {
+        let opened = File::from(openat(
+            At::WorkingDirectory,
+            &c(directory.as_os_str())?,
+            flags(libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC),
+            0,
+        )?);
+        let (file, staging) = made_named(&opened, (mode, prefix))?;
+        Ok(Self {
+            directory: opened,
+            file,
+            kernel: KERNEL,
+            staging,
+            prefix: prefix.to_owned(),
+        })
+    }
+
+    /// [`in_directory`](Self::in_directory), the kernel asked as `kernel`
+    /// does.
+    fn made(
+        directory: &Path,
+        mode: u32,
+        (kernel, prefix): (Kernel, &str),
+    ) -> Result<Self, io::Error> {
+        let directory = File::from(openat(
+            At::WorkingDirectory,
+            &c(directory.as_os_str())?,
+            flags(libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC),
+            0,
+        )?);
+        let (file, staging) = staged_in(&directory, kernel, (mode, prefix))?;
+        Ok(Self {
+            directory,
+            file,
+            kernel,
+            staging,
+            prefix: prefix.to_owned(),
+        })
+    }
+
+    /// Its content's file, open for reading and writing at its start.
+    #[must_use]
+    pub fn file(&self) -> &File {
+        &self.file
+    }
+
+    /// Given the name `to`: over a file there where `existing` is
+    /// [`Existing::Replaced`], never where it is [`Existing::Refused`].
+    /// Not synced.
+    ///
+    /// # Errors
+    ///
+    /// [`io::ErrorKind::AlreadyExists`] where the name is taken and
+    /// nothing may be replaced, or what the kernel answered: `to` as it was,
+    /// and the file gone either way.
+    pub fn named(mut self, to: &Path, existing: Existing) -> Result<(), io::Error> {
+        let target = c(to.as_os_str())?;
+        match std::mem::replace(&mut self.staging, Staging::Settled) {
+            Staging::Named(own) => {
+                // Removed with it where the move fails.
+                self.staging = Staging::Named(own.clone());
+                moved_with(
+                    self.kernel,
+                    Name::in_directory(self.directory.as_fd(), &own),
+                    Name::path(to),
+                    existing,
+                )?;
+                self.staging = Staging::Settled;
+                Ok(())
+            }
+            // Settled it never is here: naming it takes it whole.
+            Staging::Unnamed | Staging::Settled => match self.linked(&target) {
+                Ok(()) => Ok(()),
+                Err(Errno::EXIST) if existing == Existing::Replaced => self.replacing(to, &target),
+                Err(errno) => Err(errno.into()),
+            },
+        }
+    }
+
+    /// The unnamed file linked under `name`, through its descriptor's name
+    /// in `/proc`, as [`Replacement`]'s is.
+    fn linked(&self, name: &CStr) -> Result<(), Errno> {
+        linkat(
+            At::WorkingDirectory,
+            &descriptor_path(self.kernel.descriptors, &self.file),
+            At::WorkingDirectory,
+            name,
+            flags(libc::AT_SYMLINK_FOLLOW),
+        )
+    }
+
+    /// The file at `to`, `target`, replaced: the unnamed file linked under
+    /// a name of its own beside it, and that renamed over it within their
+    /// one directory; the name of its own taken away where the rename
+    /// fails.
+    fn replacing(&self, to: &Path, target: &CStr) -> Result<(), io::Error> {
+        let own = c(directory_of(to).join(own_name(&self.prefix)?).as_os_str())?;
+        self.linked(&own)?;
+        (self.kernel.renamed)(At::WorkingDirectory, &own, At::WorkingDirectory, target, 0).map_err(
+            |errno| {
+                let _ = unlinkat(At::WorkingDirectory, &own, 0);
+                io::Error::from(errno)
+            },
+        )
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        // The unnamed file goes with its descriptor; one of a name of its
+        // own is removed, as a replacement's is.
+        if let Staging::Named(name) = &self.staging
+            && let Ok(name) = c(name)
+        {
+            let _ = unlinkat(At::Directory(self.directory.as_fd()), &name, 0);
+        }
+    }
+}
+
 /// What a name holds, as a move tells it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -861,6 +1041,12 @@ fn staged_in(
         Err(errno) if without_unnamed_files(errno) => {}
         Err(errno) => return Err(errno.into()),
     }
+    made_named(directory, (mode, prefix))
+}
+
+/// A file under a name of its own in `directory`, `prefix` and 64 random
+/// bits, made with `mode`.
+fn made_named(directory: &File, (mode, prefix): (u32, &str)) -> Result<(File, Staging), io::Error> {
     let name = own_name(prefix)?;
     let file = openat(
         At::Directory(directory.as_fd()),
@@ -978,7 +1164,7 @@ mod tests {
 
     use super::{
         Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, Name, Observer, Owner,
-        Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted, Unowned,
+        Permissions, Replacement, STAGING_PREFIX, Staged, Staging, Step, Uncommitted, Unowned,
         directory_of, exchanged, moved, moved_with, replace, staged_in, without_unnamed_files,
     };
     use crate::Errno;
@@ -2171,5 +2357,192 @@ mod tests {
             }
             assert_eq!(names(directory.path()), ["sequence"]);
         }
+    }
+
+    /// The names in `directory`, in order.
+    fn named_in(directory: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(directory)
+            .expect("listed")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// A directory to make unnamed files in, and one to name them in.
+    fn two_directories() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+        let top = tempfile::tempdir().expect("a directory of the test's own");
+        let (made, kept) = (top.path().join("staging"), top.path().join("ab"));
+        fs::create_dir_all(&made).expect("made");
+        fs::create_dir_all(&kept).expect("made");
+        (top, made, kept)
+    }
+
+    /// Verifies: REQ-FILE-7. Technique: partition -- a kernel that makes
+    /// unnamed files and one that does not. Oracle: specification -- the
+    /// file made in one directory is the one named in the other, whole,
+    /// and nothing else is left in either.
+    #[test]
+    fn an_unnamed_file_is_named_in_another_directory_whole_and_leaves_nothing_behind() {
+        for (kernel, unnamed) in [(KERNEL, true), (WITHOUT_UNNAMED_FILES, false)] {
+            let (_top, made, kept) = two_directories();
+            let made_file = Staged::made(&made, 0o644, (kernel, "writing-")).expect("made");
+            let inode = made_file.file().metadata().expect("its file").ino();
+            let staged = named_in(&made);
+            made_file.file().write_all(b"whole").expect("written");
+            let target = kept.join("abcd");
+            made_file.named(&target, Existing::Replaced).expect("named");
+            assert_eq!(fs::read(&target).expect("read"), b"whole");
+            assert_eq!(
+                fs::metadata(&target).expect("there").ino(),
+                inode,
+                "the file written"
+            );
+            assert_eq!(
+                named_in(&made),
+                Vec::<String>::new(),
+                "nothing left where it was made"
+            );
+            assert_eq!(named_in(&kept), ["abcd"]);
+            // Unnamed where the file system has unnamed files; else under a
+            // name of its own, its caller's prefix first.
+            assert_eq!(
+                staged
+                    .iter()
+                    .map(|name| name.starts_with("writing-"))
+                    .collect::<Vec<_>>(),
+                if unnamed { Vec::new() } else { vec![true] }
+            );
+        }
+    }
+
+    /// Verifies: REQ-FILE-7, REQ-FILE-6. Technique: partition,
+    /// decision-table -- both stagings, a name taken, replaced or refused. Oracle:
+    /// specification -- the target holds the new content or, refused, its
+    /// old, and no name of the file's own is left.
+    #[test]
+    fn a_name_taken_is_replaced_within_its_directory_or_refused() {
+        for kernel in STAGINGS {
+            let (_top, made, kept) = two_directories();
+            let target = kept.join("abcd");
+            fs::write(&target, b"cut sh").expect("a file a crash left");
+            let unnamed = Staged::made(&made, 0o644, (kernel, "writing-")).expect("made");
+            unnamed.file().write_all(b"refused").expect("written");
+            let refused = unnamed
+                .named(&target, Existing::Refused)
+                .expect_err("taken");
+            assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
+            assert_eq!(fs::read(&target).expect("read"), b"cut sh");
+            let unnamed = Staged::made(&made, 0o644, (kernel, "writing-")).expect("made");
+            unnamed.file().write_all(b"whole").expect("written");
+            unnamed
+                .named(&target, Existing::Replaced)
+                .expect("replaced");
+            assert_eq!(fs::read(&target).expect("read"), b"whole");
+            assert_eq!(
+                named_in(&kept),
+                ["abcd"],
+                "no name of its own left beside it"
+            );
+            assert_eq!(named_in(&made), Vec::<String>::new());
+        }
+    }
+
+    /// Verifies: REQ-FILE-7. Technique: partition, decision-table -- a
+    /// file made beside its name, the name free, taken and replaced, taken
+    /// and refused, and dropped. Oracle: specification -- the name holds
+    /// the whole file or, refused, what it held, and no name of the
+    /// file's own is left in the directory.
+    #[test]
+    fn a_file_made_beside_its_name_is_renamed_within_its_directory() {
+        let (_top, _made, kept) = two_directories();
+        let target = kept.join("abcd");
+        let beside = Staged::beside(&kept, 0o644, "writing-").expect("made");
+        assert_eq!(named_in(&kept).len(), 1, "under a name of its own");
+        assert!(named_in(&kept)[0].starts_with("writing-"));
+        beside.file().write_all(b"whole").expect("written");
+        beside.named(&target, Existing::Refused).expect("named");
+        assert_eq!(fs::read(&target).expect("read"), b"whole");
+        assert_eq!(named_in(&kept), ["abcd"]);
+        let refused = Staged::beside(&kept, 0o644, "writing-").expect("made");
+        refused.file().write_all(b"other").expect("written");
+        let error = refused
+            .named(&target, Existing::Refused)
+            .expect_err("taken");
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&target).expect("read"), b"whole");
+        assert_eq!(named_in(&kept), ["abcd"], "its own name taken away");
+        let replacing = Staged::beside(&kept, 0o644, "writing-").expect("made");
+        replacing.file().write_all(b"again").expect("written");
+        replacing
+            .named(&target, Existing::Replaced)
+            .expect("replaced");
+        assert_eq!(fs::read(&target).expect("read"), b"again");
+        assert_eq!(named_in(&kept), ["abcd"]);
+        drop(Staged::beside(&kept, 0o644, "writing-").expect("made"));
+        assert_eq!(named_in(&kept), ["abcd"], "dropped, and gone");
+        let error = Staged::beside(&kept.join("none"), 0o644, "writing-")
+            .expect_err("made in no directory");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    }
+
+    /// Verifies: REQ-FILE-7. Technique: partition -- the directory a link
+    /// to another. Oracle: specification -- nothing is made through it, so
+    /// that a caller that refuses links need not look first.
+    #[test]
+    fn a_file_is_never_made_beside_its_name_through_a_linked_directory() {
+        let (top, _made, kept) = two_directories();
+        let linked = top.path().join("linked");
+        std::os::unix::fs::symlink(&kept, &linked).expect("a link");
+        let error = Staged::beside(&linked, 0o644, "writing-").expect_err("made through a link");
+        // The kernel refuses a link where a directory alone is asked for
+        // before it would refuse it as a link (do_open: O_DIRECTORY).
+        assert_eq!(error.raw_os_error(), Some(libc::ENOTDIR));
+        assert_eq!(named_in(&kept), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-FILE-7. Technique: partition -- both stagings, the
+    /// file dropped unnamed. Oracle: specification -- nothing is left.
+    #[test]
+    fn an_unnamed_file_dropped_before_it_is_named_is_gone() {
+        for kernel in STAGINGS {
+            let (_top, made, _kept) = two_directories();
+            let unnamed = Staged::made(&made, 0o644, (kernel, "writing-")).expect("made");
+            unnamed.file().write_all(b"half").expect("written");
+            drop(unnamed);
+            assert_eq!(named_in(&made), Vec::<String>::new());
+        }
+    }
+
+    /// Verifies: REQ-FILE-7. Technique: fault injection -- the rename over
+    /// a name taken fails. Oracle: specification -- the target as it was,
+    /// and the file's own name taken away.
+    #[test]
+    fn a_replacement_that_fails_takes_its_own_name_away_and_leaves_the_target() {
+        let (_top, made, kept) = two_directories();
+        let target = kept.join("abcd");
+        fs::write(&target, b"old").expect("there");
+        let failing = Kernel {
+            renamed: |_, _, _, _, _| Err(Errno::IO),
+            ..KERNEL
+        };
+        let unnamed = Staged::made(&made, 0o644, (failing, "writing-")).expect("made");
+        unnamed.file().write_all(b"new").expect("written");
+        let failed = unnamed
+            .named(&target, Existing::Replaced)
+            .expect_err("the rename fails");
+        assert_eq!(failed.raw_os_error(), Some(libc::EIO));
+        assert_eq!(fs::read(&target).expect("read"), b"old");
+        assert_eq!(named_in(&kept), ["abcd"]);
+        assert!(
+            Staged::in_directory(&made.join("nowhere"), 0o644, "writing-").is_err(),
+            "no directory to make it in"
+        );
     }
 }

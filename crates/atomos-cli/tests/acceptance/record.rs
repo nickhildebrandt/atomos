@@ -772,6 +772,45 @@ fn each_step_took_what_its_line_said(
             "{name}: {microseconds} microseconds, its line said {time}"
         );
     }
+    // What each of the engine's stages spent besides its time, where it
+    // ran: the processor time of the build's process at least -- carried
+    // from the engine's watch to the place on the route it says -- and no
+    // such figure on a step of the command's own, before the engine's
+    // first stage or after its last.
+    //
+    // The engine's stages lie together: from its first fetch to its last
+    // that writes (`output`, the unified kernel image's) -- the command's
+    // own that writes, moving the outputs into place, comes after the
+    // record's line, which the times end before.
+    let of = |phases: &'static [&'static str]| {
+        move |timing: &serde_json::Value| phases.contains(&timing["phase"].as_str().unwrap_or(""))
+    };
+    let first = durations
+        .iter()
+        .position(of(&["fetch"]))
+        .expect("the engine's stages");
+    let last = durations
+        .iter()
+        .rposition(of(&["fetch", "step", "assemble", "pack", "boot", "output"]))
+        .expect("the engine's stages");
+    for (place, timing) in durations.iter().enumerate() {
+        let name = &timing["step"];
+        let spent = &timing["spent"];
+        if !(first..=last).contains(&place) {
+            assert!(spent.is_null(), "{name}, the command's own, spent {spent}");
+        } else if timing["outcome"] == "ran" {
+            for figure in [
+                "user_microseconds",
+                "system_microseconds",
+                "programs_microseconds",
+            ] {
+                assert!(
+                    spent[figure].is_u64(),
+                    "{name} ran, and spent {spent}: no {figure}"
+                );
+            }
+        }
+    }
     let planned: Vec<_> = durations
         .iter()
         .filter(|timing| timing["phase"] == "step")

@@ -33,7 +33,7 @@ use atomos_confinement::system_calls::{AllowList, Entry};
 use atomos_confinement::trace;
 use atomos_syscall::process::{ChildStatus, Resource};
 use atomos_syscall::seccomp::SystemCall;
-use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_syscall::time::{ClockId, clock_elapsed, clock_gettime};
 use atomos_syscall_process::process::{Pid, Signal};
 use atomos_testkit::budget::held::{self, Count};
 use atomos_testkit::budget::{Absolute, Statistic};
@@ -304,10 +304,7 @@ fn parent(layers: &[String]) -> ! {
 /// thread's, as `confine` refuses a probe with another.
 fn processor_time(pid: Option<Pid>) -> Option<u128> {
     let pid = pid.or_else(|| atomos_syscall::process::getpid().ok())?;
-    let time = clock_gettime(ClockId::ProcessCpuTime(pid)).ok()?;
-    let seconds = u128::try_from(time.tv_sec).ok()?;
-    let nanoseconds = u128::try_from(time.tv_nsec).ok()?;
-    Some(seconds * 1_000_000_000 + nanoseconds)
+    Some(clock_elapsed(ClockId::ProcessCpuTime(pid)).ok()?.as_nanos())
 }
 
 /// The switches the process `pid` -- the probe's own where `None` -- made

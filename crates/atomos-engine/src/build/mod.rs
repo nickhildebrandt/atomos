@@ -774,7 +774,6 @@ fn held(
     progress::stage(watching, at.audit, || fit_to_ship(config, &assembled))?;
 
     // What else is needed of the tree, taken before it is packed and let go.
-    let packing = std::time::Instant::now();
     let (ingredients, release, packages, laid) = progress::stage(watching, at.inventory, || {
         inventory(config, &assembled, &kernel, delivery)
     })?;
@@ -828,18 +827,17 @@ fn held(
         // (Q-137, decision 0061).
         signed(delivery, bootable)
     })?;
+    // Each stage's time is its route's line, and what it spent the
+    // watchdog's (crate::spent): this says what was made.
     tracing::info!(
-        "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes, in \
-         {:.1?}",
+        "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes",
         root,
         bootable.len(),
-        packing.elapsed()
     );
     within_the_workload_s_tasks(config, delivery.file, &tasking, &bootable)?;
 
     // The UKI, of every target: a virtual machine's disk is the
     // installer's (decision 0141).
-    let written = std::time::Instant::now();
     let mut files = vec![crate::outputs::write(
         &bootable,
         outputs,
@@ -848,11 +846,7 @@ fn held(
             to: watching,
         },
     )?];
-    tracing::info!(
-        "wrote {} in {:.1?}",
-        what_was_written(&files),
-        written.elapsed()
-    );
+    tracing::info!("wrote {}", what_was_written(&files));
     // The system for a slot is recorded beside them; the caller writes it.
     files.extend(system.recorded());
 

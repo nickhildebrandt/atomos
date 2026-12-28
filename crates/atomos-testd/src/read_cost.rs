@@ -335,12 +335,13 @@ impl Machine {
     }
 
     /// The processor time the calling thread has spent, in nanoseconds:
-    /// the first field of its `schedstat`.
+    /// its `schedstat`, as the shared reader of it reads it.
     fn processor_time(&self) -> Result<u64, String> {
         let path = self.proc.join("thread-self/schedstat");
         std::fs::read_to_string(&path)
             .ok()
-            .and_then(|text| text.split_whitespace().next()?.parse().ok())
+            .and_then(|text| atomos_syscall_process::accounting::Scheduled::said(&text))
+            .and_then(|scheduled| u64::try_from(scheduled.ran.as_nanos()).ok())
             .ok_or_else(|| format!("{} says no processor time", path.display()))
     }
 

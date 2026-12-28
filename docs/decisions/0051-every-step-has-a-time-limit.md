@@ -87,3 +87,53 @@ the owner, 2026-12-23), so the plugin manifest's limit and the field the
 plugin interface was to gain fall. A module someone adds to atomos's
 code makes its steps through `Step::new` like every module, and the
 compiler is the check for it as well.
+
+## Amended 2026-12-27: what a limit counts, and why a stage overran
+
+Six desktop builds at once on one build machine ended "Remove package
+tooling", a stage that works in memory and waits for nothing, at its 30
+seconds on the clock; nothing said why (02-stagewait, [measurement
+0459](../measurements/0459-a-stage-under-six-builds-at-once.md)). A limit
+on the clock judged the host, not the stage. So:
+
+- **A limit counts what the stage's work is.** Each of the build's own
+  phases says in the one list that names them (`progress::Stages`) whether
+  its limit counts the clock -- a phase that waits on what is outside the
+  build's process: a sandbox's programs, the network, a file written out;
+  or one that works on every processor, the audit and the inventory --
+  or the processor time of the thread that runs it -- a phase that works
+  in memory on that one thread: the kernel taken out, the programs and the
+  vault laid in, the package tooling taken out (`watchdog::Counted`). A
+  host full of other work stretches the second kind on the clock, never
+  in its work; another build in the same process, or the build's other
+  threads, count in none of it. A step of the plan keeps the clock.
+- **The clock stays the far outer bound.** A stage held to processor time
+  is held besides to `watchdog::STRETCH` times its limit on the clock,
+  twenty: what a stage that hangs, and so computes nothing, meets. The
+  most such a stage was seen stretched is a hundredfold, the package
+  tooling's half second past 30 seconds; twenty times the limit holds
+  that stretch of work as long as a fifth of the limit, and ends a hang
+  of a 30-second limit at ten minutes.
+- **Measured at the source.** The watchdog reads, as each stage begins and
+  ends, the build's user and system time (`/proc/self/stat`), that of the
+  programs it ran -- reaped, and still running under it, each counted once
+  --, its threads' waits for a processor (`schedstat`, each thread's, an ended thread's
+  added as it ends), for a stage on a thread of its own that thread's time
+  on a processor and wait for one, and its control group's pressure stall
+  information for the processors, the disks and memory -- through the
+  shared reader of those counts, `atomos_syscall_process::accounting` --
+  and the build's record keeps each stage's figures beside its time on
+  the clock.
+- **The report says which it was.** A stage past its limit says, in one
+  sentence with those figures, whether it computed -- its programs'
+  processor time counted with its own, so that a stage whose sandbox
+  computed is never said to have computed nothing --, waited for a
+  processor, waited for the disks, or none of them most of its time; a
+  stage that waits on a sandbox keeps its limit on the clock until each
+  sandbox run is counted in a control group of its own (02-sandboxspent);
+  and every thread
+  of the build's process is captured in the log, with its state and the
+  kernel's function it waits in.
+
+The limits themselves are not raised: a limit of processor time is sized
+as every limit is, five times the slowest measured, never under 30 seconds.

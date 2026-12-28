@@ -41,6 +41,7 @@ License's section 4(b) asks.
 - `rustix:src/termios/tc.rs` -> `src/termios.rs`
 - `rustix:src/termios/types.rs` -> `src/termios.rs`
 - `rustix:src/thread/setns.rs` -> `src/thread.rs` -- `unshare` safe, as no flag unshares the descriptor table: atomos's own
+- own -> `src/accounting.rs` -- what the kernel counts of a process's work and waits, read from `/proc` and the control groups' files
 - own -> `src/lib.rs`
 - own -> `src/locked.rs` -- a lock on a file by `flock(2)`, let go by `LOCK_UN`; the standard library's calls
 - own -> `src/raw/file.rs` -- `openat2(2)` through `syscall(2)`, as `rustix:src/backend/libc/fs/syscalls.rs` makes it, which atomos-syscall lists for its `src/raw/fs.rs`

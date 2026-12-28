@@ -4,9 +4,9 @@
 //! machine's, `/proc/stat`'s first line, and a process's,
 //! `/proc/<pid>/stat`. The driver's one reader of both -- the bench's share
 //! of the machine and the `budgets` stage's wait for a quiet machine read
-//! the same fields the same way -- of the standard library alone, so that
-//! it moves unchanged into the crate that holds the machine's accounts for
-//! every program.
+//! the same fields the same way. A process's fields are read through the
+//! reader every program shares, `atomos_syscall_process::accounting`; the
+//! machine's line is read here, the one reader of it.
 //!
 //! The counts are ticks of `USER_HZ`; what a tick is in seconds is the
 //! caller's. A sum past `u64` is no account the kernel writes, and reads as
@@ -69,21 +69,12 @@ pub fn process(stat: &str) -> Option<Process> {
     let opened = stat.find('(')?;
     let closed = stat.rfind(')')?;
     let name = stat.get(opened + 1..closed)?.to_owned();
-    // After the name the state is the 3rd field, so `utime` is the 12th word.
-    let ticks: Vec<u64> = stat
-        .get(closed + 1..)?
-        .split_whitespace()
-        .skip(11)
-        .take(4)
-        .map(|word| word.parse().ok())
-        .collect::<Option<_>>()?;
-    let [user, system, children_user, children_system] = ticks[..] else {
-        return None;
-    };
+    // The four fields, as the one reader of a `stat` line reads them.
+    let ticks = |field| atomos_syscall_process::accounting::stat_number(stat, field);
     Some(Process {
         name,
-        own: user.checked_add(system)?,
-        children: children_user.checked_add(children_system)?,
+        own: ticks(14)?.checked_add(ticks(15)?)?,
+        children: ticks(16)?.checked_add(ticks(17)?)?,
     })
 }
 

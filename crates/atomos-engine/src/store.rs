@@ -847,6 +847,10 @@ impl std::fmt::Debug for Remembering<'_> {
 
 impl Compressor for Remembering<'_> {
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Uncompressed> {
+        // The image writer's threads are its own, started and ended within
+        // the pack stage: what each waited for a processor is the build's
+        // still once it ended (crate::spent).
+        atomos_syscall_process::accounting::Scheduled::kept_past_its_end();
         let Some(store) = self.store else {
             return self.inner.compress(data);
         };

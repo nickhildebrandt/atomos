@@ -110,6 +110,8 @@ pub enum Ended {
 /// [`Route::timings`] answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Timing {
+    /// Its place on the route, as [`Route::add`] answered it.
+    pub place: usize,
     /// What it is called, as it was given: not escaped for a terminal.
     pub name: String,
     /// Its phase and module, as the timeline names them.
@@ -417,8 +419,10 @@ impl Route {
             .state()
             .steps
             .iter()
-            .filter_map(|step| match step.phase {
+            .enumerate()
+            .filter_map(|(place, step)| match step.phase {
                 Phase::Done { took, cached } => Some(Timing {
+                    place,
                     name: step.given.clone(),
                     timed: step.timed,
                     took,
@@ -527,11 +531,24 @@ mod tests {
         assert_eq!(
             finished
                 .iter()
-                .map(|done| (done.name.as_str(), done.timed, done.how, done.outcome()))
+                .map(|done| (
+                    done.place,
+                    done.name.as_str(),
+                    done.timed,
+                    done.how,
+                    done.outcome()
+                ))
                 .collect::<Vec<_>>(),
             [
-                ("Install packages: chromium\tvim", step, Ended::Done, "ran"),
                 (
+                    ran,
+                    "Install packages: chromium\tvim",
+                    step,
+                    Ended::Done,
+                    "ran"
+                ),
+                (
+                    cached,
                     "Compress root filesystem",
                     Timed::phase("pack"),
                     Ended::Cached,
