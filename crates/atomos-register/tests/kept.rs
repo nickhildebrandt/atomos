@@ -499,3 +499,79 @@ fn a_register_that_is_no_directory_is_said_where_it_is() {
     let refused = Kept::open(&file, signer(1), PROJECT).expect_err("a file");
     assert!(matches!(refused, Error::Store { .. }));
 }
+
+/// Verifies: D-20261225-0413-3. Technique: partition. Oracle:
+/// specification.
+///
+/// No log -- no directory, or one that holds no head -- is read as no
+/// register, never as an empty one; a keeper that knows a register was
+/// begun reopens it and begins none where none is, making nothing in it,
+/// not even its writer's lock; where
+/// one is, it reads it whole and writes on.
+#[test]
+fn where_no_log_is_nothing_is_read_and_a_reopening_begins_none() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("register");
+    let absent = |refused: Error| {
+        assert!(
+            matches!(&refused, Error::Absent { path } if *path == root.display().to_string()),
+            "{refused:?}"
+        );
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!("the register's store at {} holds no log", root.display())
+        );
+    };
+    absent(kept::read(&root, PROJECT, &[verifier(1)]).expect_err("no directory"));
+    absent(Kept::reopen(&root, signer(1), PROJECT).expect_err("no directory"));
+    assert!(!root.exists());
+
+    std::fs::create_dir(&root).expect("made");
+    absent(kept::read(&root, PROJECT, &[verifier(1)]).expect_err("no head"));
+    absent(Kept::reopen(&root, signer(1), PROJECT).expect_err("no head"));
+    // Nothing made in it: no head, nor the writer's lock or staging.
+    assert_eq!(std::fs::read_dir(&root).expect("listed").count(), 0);
+
+    // A head that cannot be read is no head that is not there.
+    std::fs::create_dir(root.join("checkpoint")).expect("in the way");
+    let refused = kept::read(&root, PROJECT, &[verifier(1)]).expect_err("unread");
+    assert!(matches!(refused, Error::Store { .. }), "{refused:?}");
+    std::fs::remove_dir(root.join("checkpoint")).expect("out of the way");
+
+    let (anna, recovery) = (key(), key());
+    drop(begun(&root, &anna, &recovery));
+    // A store its writer cannot take: said where it is.
+    let mode = |bits| std::os::unix::fs::PermissionsExt::from_mode(bits);
+    std::fs::set_permissions(&root, mode(0o555)).expect("read-only");
+    let refused = Kept::reopen(&root, signer(1), PROJECT).expect_err("not writable");
+    std::fs::set_permissions(&root, mode(0o755)).expect("writable");
+    assert!(matches!(refused, Error::Store { .. }), "{refused:?}");
+    let mut reopened = Kept::reopen(&root, signer(1), PROJECT).expect("reopened");
+    assert_eq!(reopened.read().checkpoint.size, 4);
+    let laptop = reopened
+        .register()
+        .named("laptop-1", &[Subject::Device])
+        .map(|(id, _)| *id)
+        .expect("admitted");
+    reopened
+        .offer(
+            signed(bare(Kind::Lock, Subject::Device, laptop), &[&anna]),
+            NOW,
+            &Limits::default(),
+        )
+        .expect("logged");
+    assert_eq!(
+        kept::read(&root, PROJECT, &[verifier(1)])
+            .expect("it reads")
+            .checkpoint
+            .size,
+        5
+    );
+    // Let go; another key's: refused as the head is not its, as an
+    // opening is.
+    drop(reopened);
+    assert!(matches!(
+        Kept::reopen(&root, signer(2), PROJECT),
+        Err(Error::Log(_))
+    ));
+}

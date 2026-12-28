@@ -535,9 +535,36 @@ retire administrator` keeps that key until it has. The log's
 checkpoint is signed by a key made from a seed the project's vault keeps,
 `register_checkpoint`, made by the first write and never printed; its
 verifier is kept as `atomos.project.register/verifier`, so that a push
-reads the register without opening the vault. Whoever can write the
-project's directory can replace the register with its verifier, as they
-can take it away.
+reads the register without opening the vault.
+
+The seed is the record that a register was begun (D-20261225-0413-3). A
+vault keeps the names of its entries in the clear, so a push reads it too:
+where the vault keeps `register_checkpoint` and the register's directory,
+its verifier or its log is not there, the register is lost, never read as
+none. Every push -- to any machine -- and every act of the register is
+refused until it is put back, with exit 1 and the error naming the
+directory, the vault, and the way back: put `atomos.project.register` back
+whole from the newest copy the project keeps, its version control or
+another copy of its directory. Each command that may log in the register
+reads it before it asks for anything: `atomos device` and its rehearsals,
+`atomos admin set|remove` and `atomos key rotate administrator` before the
+passphrase, `atomos key create|rotate recovery` before it, and before any
+word of the new key is shown. An older copy undoes the acts logged after
+it, and nothing tells it apart: a push reads the register by its verifier,
+and the next act holds it to the key the vault's seed makes. A machine the
+register locked, wiped or revoked stays so: nothing reads a lost register
+as admitting anything, and no command begins a new register in its place.
+A register is begun only where the vault keeps no seed, under the vault's
+lock, in an order a command cut short leaves for the next to finish: the
+seed kept as `register_checkpoint_begun`, the directory and its first head
+made and the verifier kept, then the seed named `register_checkpoint` --
+and only then is any act logged, so that a first write cut short is never
+taken for a loss. A register directory the vault keeps no seed for -- a
+vault put back from before it -- is read by a push and written by nobody
+until the vault that keeps its seed is back: each of those commands
+refuses it as it refuses a register lost, before it asks for anything.
+Whoever can write the project's directory can still replace the register
+with its verifier, and with the vault's file take both away.
 
 ## `atomos validate [config]`
 
@@ -3895,6 +3922,11 @@ project and the machine it says it is -- nothing is pushed to one that says
 otherwise -- the version it runs, as its signed image says it, and whether
 it is on trial. A machine on trial is waited for. The manifest is signed
 for the machine's name besides, and its writer refuses one for another.
+Before it, the project's [admission register](#atomos-device-verb--p-path--n-machine)
+is read: nothing is pushed to a machine it locked, wiped or revoked, and
+nothing to any machine where the register is lost -- its directory, verifier
+or log not there while the project's vault keeps its seed
+(D-20261225-0413-3).
 
 **Hop by hop.** A version's generation is its Debian release, as its
 build's record names it. The first version published of each release is
@@ -4300,9 +4332,12 @@ command reads it and writes nothing.
 Every entry is verified where it stands before anything is said, against
 the project's admission register beside its file ([decision
 0379](decisions/0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)),
-which alone says who may sign. A ledger put back under the checkpoint the
-replica verified last, a fork of it, or an entry that does not hold is said
-as the refusal it is, and nothing of it is listed. Where the register held
+which alone says who may sign: the empty register where the project keeps
+none, and a refusal where it is lost -- its directory, verifier or log not
+there while the project's vault keeps its seed (D-20261225-0413-3). A ledger
+put back under the checkpoint the replica verified last, a fork of it, or an
+entry that does not hold is said as the refusal it is, and nothing of it is
+listed. Where the register held
 here lags behind the ledger -- an entry names a register head it does not
 hold yet -- the entries before it are listed and the lag is said: no verdict
 on the rest until the register here holds that head (decision 0379 item 8).
@@ -4343,8 +4378,10 @@ checkpoint it verified last ([decision
 0349](decisions/0349-the-project-ledger.md), as amended 2026-12-27): one
 that holds is said with its checkpoint, the register's head its last entry
 was judged against and the version published; one that does not is
-said as the refusal it is, a verdict of its own. A project that keeps no
-ledger yet has no verdict, and neither has a ledger whose entries name a
+said as the refusal it is, a verdict of its own. A register lost -- its
+directory, verifier or log not there while the project's vault keeps its
+seed (D-20261225-0413-3) -- judges nothing, and is refused as an error. A
+project that keeps no ledger yet has no verdict, and neither has a ledger whose entries name a
 register head the register here does not hold yet: the entries before the
 first such are verified and the lag is said (decision 0379 item 8). This is
 the ledger's one verb of verification; [`atomos ledger

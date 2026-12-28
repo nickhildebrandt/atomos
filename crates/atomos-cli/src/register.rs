@@ -54,8 +54,20 @@
 //! project's vault keeps, [`SEED`], made on the register's first write and
 //! never printed; its public half, the verifier, is kept in the register's
 //! directory, so that a push reads the register without the vault.
-//! Whoever can write the project's directory can replace the register and
-//! its verifier together, as they can take it away: said, not hidden.
+//!
+//! The seed is the record that a register was begun (D-20261225-0413-3):
+//! where the vault keeps it -- its entry's name, which a vault keeps in the
+//! clear, so that a push reads it without the vault's key -- a directory,
+//! verifier or log not there is a register lost ([`Lost`]), never one the
+//! project does not keep. Every push and every act is refused until it is
+//! put back, and nothing begins a register in its place: a machine it
+//! locked, wiped or revoked stays so. A register is begun only where the
+//! vault keeps no seed, in an order a run cut short finishes ([`opened`]).
+//! Whoever can write the project's directory can still replace the
+//! register and its verifier together -- a copy older than the register,
+//! put back, undoes the acts logged after it, and the seed does not tell
+//! it apart -- and whoever can write the vault's file as well can take both
+//! away, an entry's name with them: said, not hidden.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -77,8 +89,17 @@ use crate::vault::{self, Asking};
 
 /// The entry of the project's vault that keeps the seed of the register's
 /// checkpoint key: one of the names atomos keeps itself, with an
-/// underscore.
+/// underscore. Where the vault keeps it, a register was begun, and a
+/// directory, verifier or log not there is a register lost ([`Lost`]),
+/// never one the project does not keep (D-20261225-0413-3).
 pub(crate) const SEED: &str = "register_checkpoint";
+
+/// The entry of the project's vault that keeps the seed of a register
+/// being begun: put before the register's directory is made, and named
+/// [`SEED`] once its first head is signed and its verifier kept -- before
+/// any act is logged. A register begun under it holds no act, so that a
+/// first write cut short is finished from it, never taken for a loss.
+pub(crate) const BEGUN: &str = "register_checkpoint_begun";
 
 /// The file of the register's directory that keeps its verifier key.
 pub(crate) const VERIFIER: &str = "verifier";
@@ -207,30 +228,180 @@ impl Project {
     }
 }
 
-/// The seed of the register's checkpoint key, from the project's vault --
-/// made there, and the vault written, where it keeps none.
+/// What the project's vault says of the project's register: whether one
+/// was begun.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Seeded {
+    /// It keeps no seed: no register was begun, unless with another vault.
+    Unbegun,
+    /// It keeps the seed of one being begun, [`BEGUN`]: nothing logged yet.
+    Begun,
+    /// It keeps the seed, [`SEED`]: a register was begun.
+    Kept,
+}
+
+/// What the vault beside the project's file `project` says of its
+/// register, read from the names of its entries, which a vault keeps in
+/// the clear -- so that a push, which opens no vault, reads it too.
+/// [`SEED`] wins over [`BEGUN`]: once a register was begun, it was.
 ///
 /// # Errors
 ///
-/// A vault that does not open or cannot be written, randomness the machine
-/// cannot produce, or an entry that is no seed.
-fn seed(project: &Path, key: &PrivateKey) -> Result<atomos_secret::Key, Error> {
+/// A vault whose presence cannot be told, or that is there and does not
+/// read: never taken for one that keeps no seed.
+fn seeded(project: &Path) -> Result<Seeded, Error> {
     let path = vault::beside(project);
-    let mut opened = vault::opened_with(project, key)?;
-    if !opened.holds(SEED) {
-        let mut made = SecretBox::new(Box::new(vec![0; KEY]));
-        atomos_cryptography::random::private(made.expose_secret_mut())
-            .context("making the register's checkpoint key")?;
-        opened
-            .put_generated(SEED, &made)
-            .context("putting the register's checkpoint key in")?;
-        vault::write_project(&path, &opened)
-            .with_context(|| format!("keeping {SEED} in {}", path.display()))?;
+    if !path
+        .try_exists()
+        .with_context(|| format!("looking for {}, the project's vault", path.display()))?
+    {
+        return Ok(Seeded::Unbegun);
     }
-    let held = opened.get(SEED)?;
+    let names = vault::names(&path)?;
+    let holds = |name: &str| names.iter().any(|held| held == name);
+    Ok(if holds(SEED) {
+        Seeded::Kept
+    } else if holds(BEGUN) {
+        Seeded::Begun
+    } else {
+        Seeded::Unbegun
+    })
+}
+
+/// That the register's directory of the project whose file is `project`,
+/// whose vault keeps no seed, is not there: one that is was begun with
+/// another vault, and is written by nobody until that vault is back.
+///
+/// # Errors
+///
+/// A directory there, and one whose presence cannot be told.
+fn unseeded(project: &Path) -> Result<(), Error> {
+    let root = directory(project);
+    anyhow::ensure!(
+        !there(&root)?,
+        "{} holds a register the project's vault {} keeps no {SEED} for: it was begun with \
+         another vault, and no act is logged in it until the vault that keeps its {SEED} is put \
+         back. Nothing was written",
+        root.display(),
+        vault::beside(project).display()
+    );
+    Ok(())
+}
+
+/// The register of the project whose file is `project`, read as its
+/// writer will open it -- before anything is asked or made for an act --
+/// as [`read`] reads it: refused besides where its directory is there and
+/// the vault keeps no seed for it ([`unseeded`]), which no act is logged
+/// in.
+///
+/// # Errors
+///
+/// As [`read`] and [`unseeded`].
+fn to_write(project: &Path, read: &Project) -> Result<Option<kept::Read>, Error> {
+    if seeded(project)? == Seeded::Unbegun {
+        unseeded(project)?;
+    }
+    self::read(project, read)
+}
+
+/// That the register of the project whose file is `project` takes an act
+/// now, as far as it can be told before anything is asked: it is not lost
+/// ([`Lost`]), and no directory is there that the vault keeps no seed for
+/// ([`unseeded`]) -- what every command that may log in it holds to before
+/// it asks for a passphrase or shows a word: `atomos key rotate
+/// administrator`, `atomos key create|rotate recovery` and `atomos admin
+/// set|remove`.
+///
+/// # Errors
+///
+/// A project's file that does not read, and as [`to_write`].
+pub(crate) fn writable(project: &Path) -> Result<(), Error> {
+    let read = Project::read(project)?;
+    to_write(project, &read).map(|_| ())
+}
+
+/// What of a register the project's vault proves begun is not there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Missing {
+    /// Its directory.
+    Directory,
+    /// Its verifier, [`VERIFIER`].
+    Verifier,
+    /// Its log: no head in its directory.
+    Log,
+}
+
+/// A register the project's vault proves was begun -- it keeps [`SEED`] --
+/// whose directory, verifier or log is not there: never read as none and
+/// never begun again (D-20261225-0413-3, the coordinator's ruling of
+/// 2026-12-27 13:35). Every push and every act of the register is refused
+/// until it is put back, so that a machine it locked, wiped or revoked
+/// stays so.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the admission register of {project} is lost: {what}, and the project's vault {kept_in} \
+     keeps {seed}, so a register was begun (D-20261225-0413-3). Until it is put back, nothing is \
+     pushed to any machine and no act of the register is logged, and a machine it locked, wiped \
+     or revoked stays so. Put {at} back whole, its {verifier} and its log, from the newest copy \
+     the project keeps -- its version control, or another copy of its directory: an older copy \
+     undoes the acts logged after it, and nothing tells it apart. A push reads it by its \
+     {verifier}; the next act holds it to the key the vault's {seed} makes. No command begins a \
+     new register in its place",
+    what = .missing.said(.directory),
+    kept_in = .vault.display(),
+    at = .directory.display(),
+    seed = SEED,
+    verifier = VERIFIER
+)]
+pub(crate) struct Lost {
+    /// The project's name.
+    pub(crate) project: String,
+    /// The register's directory.
+    pub(crate) directory: PathBuf,
+    /// The project's vault, which keeps [`SEED`].
+    pub(crate) vault: PathBuf,
+    /// What is not there.
+    pub(crate) missing: Missing,
+}
+
+impl Lost {
+    /// The register of `project`, whose file is `file`, lost by `missing`.
+    fn of(file: &Path, project: &str, missing: Missing) -> Self {
+        Self {
+            project: project.to_owned(),
+            directory: directory(file),
+            vault: vault::beside(file),
+            missing,
+        }
+    }
+}
+
+impl Missing {
+    /// What is not there of the register in `directory`, said.
+    fn said(self, directory: &Path) -> String {
+        let directory = directory.display();
+        match self {
+            Self::Directory => format!("{directory} is not there"),
+            Self::Verifier => format!("{directory} holds no {VERIFIER}"),
+            Self::Log => format!("{directory} holds no log"),
+        }
+    }
+}
+
+/// The seed the project's vault `opened`, at `path`, keeps as `name`.
+///
+/// # Errors
+///
+/// An entry that does not open, or is no seed.
+fn seed_of(
+    opened: &atomos_vault::project::Vault,
+    name: &str,
+    path: &Path,
+) -> Result<atomos_secret::Key, Error> {
+    let held = opened.get(name)?;
     anyhow::ensure!(
         held.expose_secret().len() == KEY,
-        "{SEED} in {} is no seed of {KEY} bytes, and the register's checkpoint key is made from \
+        "{name} in {} is no seed of {KEY} bytes, and the register's checkpoint key is made from \
          one",
         path.display()
     );
@@ -239,61 +410,176 @@ fn seed(project: &Path, key: &PrivateKey) -> Result<atomos_secret::Key, Error> {
     }))
 }
 
-/// The register in `root` of the project `name`, opened by its writer with
-/// the checkpoint key `seed` makes, and that key's verifier, written.
+/// The register's checkpoint key of the project `name`, made from `seed`,
+/// and its verifier, written.
 ///
 /// # Errors
 ///
-/// [`kept::Error`].
-fn kept_with(
-    root: &Path,
-    name: &str,
-    seed: &atomos_secret::Key,
-) -> Result<(Kept<Composite>, String), Error> {
-    // A project's name names a log, and a seed of its length makes a key:
-    // what fails here is no input a person gave.
+/// None a person's input causes: a project's name names a log, and a seed
+/// of its length makes a key.
+fn signer(name: &str, seed: &atomos_secret::Key) -> Result<(Composite, String), Error> {
     let signer =
         Composite::new(&origin(name), seed).context("making the register's checkpoint key")?;
     let verifier = Verifier::of(&signer)
         .context("the register's checkpoint key's verifier")?
         .write();
-    let kept = Kept::open(root, signer, name)
-        .with_context(|| format!("opening the register in {}", root.display()))?;
-    Ok((kept, verifier))
+    Ok((signer, verifier))
 }
 
-/// The register of `project`, opened by its writer with the key `key`
-/// opens the vault with: its checkpoint key made from the vault's seed, its
-/// verifier kept beside its log -- written where it is not, and held to the
-/// key where it is -- and the seed.
+/// The register of the project whose file is `project`, named `name`, kept
+/// in `root` and begun with the checkpoint key `seed` makes, opened by its
+/// writer: never begun ([`Kept::reopen`]), its verifier there and that
+/// key's.
 ///
 /// # Errors
 ///
-/// The vault's, a verifier kept that is not the checkpoint key's, and
-/// [`kept::Error`].
+/// [`Lost`] where its directory, verifier or log is not there, a verifier
+/// that is not the key's, and [`kept::Error`].
+fn reopened(
+    project: &Path,
+    name: &str,
+    seed: &atomos_secret::Key,
+) -> Result<Kept<Composite>, Error> {
+    let root = directory(project);
+    let lost = |missing| Err(Error::from(Lost::of(project, name, missing)));
+    let (signer, verifier) = signer(name, seed)?;
+    // In the order the reader looks: the directory, its verifier, its log.
+    if !there(&root)? {
+        return lost(Missing::Directory);
+    }
+    if !verifier_kept(&root, &verifier, SEED)? {
+        return lost(Missing::Verifier);
+    }
+    match Kept::reopen(&root, signer, name) {
+        Err(kept::Error::Absent { .. }) => lost(Missing::Log),
+        opened => opened.with_context(|| format!("opening the register in {}", root.display())),
+    }
+}
+
+/// Whether the register's directory `root` is there.
+///
+/// # Errors
+///
+/// Where that cannot be told: never taken for its absence.
+fn there(root: &Path) -> Result<bool, Error> {
+    root.try_exists()
+        .with_context(|| format!("looking for {}, the register's directory", root.display()))
+}
+
+/// Whether the register's directory `root` keeps its verifier, held to
+/// `verifier`, that of the checkpoint key the vault's entry `entry` makes.
+///
+/// # Errors
+///
+/// A verifier that cannot be read, or is another key's.
+fn verifier_kept(root: &Path, verifier: &str, entry: &str) -> Result<bool, Error> {
+    let file = root.join(VERIFIER);
+    let written = match std::fs::read_to_string(&file) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        written => written
+            .with_context(|| format!("reading {}, the register's verifier", file.display()))?,
+    };
+    anyhow::ensure!(
+        written.trim_end() == verifier,
+        "{} is not the verifier of the checkpoint key the vault's {entry} makes: the register is \
+         read with the key it was written with",
+        file.display()
+    );
+    Ok(true)
+}
+
+/// The register of `project`, opened by its writer with the key `key`
+/// opens the vault with, and the seed of its checkpoint key.
+///
+/// Where the vault keeps [`SEED`], the register was begun, and is opened
+/// as it is ([`reopened`]): never begun again, a register lost refused
+/// ([`Lost`]). Elsewhere it is begun, in one order a run cut short at any
+/// step finishes: the seed put in the vault as [`BEGUN`] and the vault
+/// written; the register's directory and its first head, signed by the
+/// seed's key, made, and its verifier kept; the seed named [`SEED`] and the
+/// vault written again -- and only then is any act logged. A directory the
+/// vault keeps no seed for is begun by no one: it was begun with another
+/// vault, which is put back.
+///
+/// # Errors
+///
+/// The vault's, its lock held by another command past
+/// [`vault::LOCK_WAIT`], randomness the machine cannot produce, [`Lost`], a
+/// directory begun with another vault, a verifier kept that is not the
+/// checkpoint key's, and [`kept::Error`].
 fn opened(
     project: &Path,
     read: &Project,
     key: &PrivateKey,
+    output: &Output,
 ) -> Result<(Kept<Composite>, atomos_secret::Key), Error> {
     let root = directory(project);
-    let seed = seed(project, key)?;
-    let (kept, verifier) = kept_with(&root, &read.name, &seed)?;
-    let file = root.join(VERIFIER);
-    // Every caller read the register first ([`read`]), by this verifier
-    // where its directory was there, and refused it where it did not read:
-    // a verifier kept is held to the key, and one is written where the
-    // register is begun.
-    match std::fs::read_to_string(&file).ok() {
-        Some(written) => anyhow::ensure!(
-            written.trim_end() == verifier,
-            "{} is not the verifier of the checkpoint key the vault's {SEED} makes: the register \
-             is read with the key it was written with",
-            file.display()
-        ),
-        None => crate::material::replace_file(&root, VERIFIER, &format!("{verifier}\n"), 0o644)?,
+    let path = vault::beside(project);
+    let opened = vault::opened_with(project, key)?;
+    // A register is begun under the vault's lock, its two writes of the
+    // vault and the directory's making between them, so that no other
+    // writer of the vault -- a build, an administrator's change -- writes
+    // the seed away meanwhile; the vault is read again under it. A begun
+    // register is opened without it: a renewal, which holds the lock,
+    // logs only in a register that lists its key, which was begun. A
+    // directory the vault keeps neither seed for is refused before the
+    // lock is asked for, as no register is begun beside it.
+    let (_lock, mut opened) = if opened.holds(SEED) {
+        (None, opened)
+    } else {
+        if !opened.holds(BEGUN) {
+            unseeded(project)?;
+        }
+        let lock = vault::locked(&path, vault::LOCK_WAIT)?;
+        (Some(lock), vault::opened_with(project, key)?)
+    };
+    if opened.holds(SEED) {
+        let seed = seed_of(&opened, SEED, &path)?;
+        return Ok((reopened(project, &read.name, &seed)?, seed));
     }
+    if opened.holds(BEGUN) {
+        output.note(&format!(
+            "the register of {} a run cut short began is begun now, with the seed {} keeps as \
+             {BEGUN}",
+            read.name,
+            path.display()
+        ));
+    } else {
+        unseeded(project)?;
+        let mut made = SecretBox::new(Box::new(vec![0; KEY]));
+        atomos_cryptography::random::private(made.expose_secret_mut())
+            .context("making the register's checkpoint key")?;
+        opened
+            .put_generated(BEGUN, &made)
+            .context("putting the register's checkpoint key in")?;
+        kept_in(&path, &opened, BEGUN)?;
+    }
+    let seed = seed_of(&opened, BEGUN, &path)?;
+    let (signer, verifier) = signer(&read.name, &seed)?;
+    let kept = Kept::open(&root, signer, &read.name)
+        .with_context(|| format!("beginning the register in {}", root.display()))?;
+    if !verifier_kept(&root, &verifier, BEGUN)? {
+        crate::material::replace_file(&root, VERIFIER, &format!("{verifier}\n"), 0o644)?;
+    }
+    let held = opened.get(BEGUN)?;
+    opened
+        .put_generated(SEED, &held)
+        .context("putting the register's checkpoint key in")?;
+    opened.remove(BEGUN);
+    kept_in(&path, &opened, SEED)?;
     Ok((kept, seed))
+}
+
+/// `opened`, the project's vault, written to `path`, keeping the seed as
+/// `entry`: each step of a register's begin that writes the vault.
+///
+/// # Errors
+///
+/// A vault that cannot be sealed or written, saying which entry it was to
+/// keep.
+fn kept_in(path: &Path, opened: &atomos_vault::project::Vault, entry: &str) -> Result<(), Error> {
+    vault::write_project(path, opened)
+        .with_context(|| format!("keeping {entry} in {}", path.display()))
 }
 
 /// The register of `project` opened by its writer, as every command that
@@ -309,32 +595,57 @@ fn writer(
     key: &PrivateKey,
     output: &Output,
 ) -> Result<(Kept<Composite>, atomos_secret::Key), Error> {
-    let (mut kept, seed) = opened(project, read, key)?;
+    let (mut kept, seed) = opened(project, read, key, output)?;
     finished(project, read, &mut kept, output)?;
     Ok((kept, seed))
 }
 
 /// The register of the project whose file is `project` read, as a push
-/// reads it: none where it keeps none.
+/// reads it, by the verifier beside its log and without the vault's key:
+/// none where the project keeps none -- its vault keeps no seed and its
+/// directory is not there -- or where its first write was cut short
+/// before any act was logged ([`BEGUN`]).
+///
+/// What the project holds tells a first use from a loss, never the
+/// directory's absence alone: where the vault keeps [`SEED`], a directory,
+/// verifier or log not there is [`Lost`].
 ///
 /// # Errors
 ///
-/// A verifier that does not read, a log whose head the verifier did not
-/// sign, or an entry the register's rule refuses: a register that does not
-/// read is never taken for one that restricts nothing.
+/// [`Lost`], a vault that does not read, a verifier that does not read, a
+/// log whose head the verifier did not sign, or an entry the register's
+/// rule refuses: a register that does not read is never taken for one that
+/// restricts nothing.
 fn read(project: &Path, read: &Project) -> Result<Option<kept::Read>, Error> {
     let root = directory(project);
-    if !root.exists() {
-        return Ok(None);
+    let seeded = seeded(project)?;
+    let lost = |missing| Lost::of(project, &read.name, missing);
+    // Each state that holds no register read: none where nothing was
+    // begun or nothing logged yet, lost where the vault proves one begun,
+    // and the directory's own refusal where it is there without a seed.
+    let absent = |missing: Missing| match seeded {
+        Seeded::Kept => Err(Error::from(lost(missing))),
+        Seeded::Begun | Seeded::Unbegun => Ok(None),
+    };
+    if !there(&root)? {
+        return absent(Missing::Directory);
     }
     let file = root.join(VERIFIER);
-    let written = std::fs::read_to_string(&file)
-        .with_context(|| format!("reading {}, the register's verifier", file.display()))?;
+    let written = match std::fs::read_to_string(&file) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && seeded != Seeded::Unbegun => {
+            return absent(Missing::Verifier);
+        }
+        written => written
+            .with_context(|| format!("reading {}, the register's verifier", file.display()))?,
+    };
     let verifier = key::read(written.trim_end())
         .with_context(|| format!("{} is no verifier key", file.display()))?;
-    kept::read(&root, &read.name, &[verifier])
-        .map(Some)
-        .with_context(|| format!("reading the register in {}", root.display()))
+    match kept::read(&root, &read.name, &[verifier]) {
+        Err(kept::Error::Absent { .. }) if seeded != Seeded::Unbegun => absent(Missing::Log),
+        known => known
+            .map(Some)
+            .with_context(|| format!("reading the register in {}", root.display())),
+    }
 }
 
 /// The founding acts of `register` where it holds no administrator yet,
@@ -415,18 +726,20 @@ fn founded(name: &str, fingerprint: &str, founding: &[Signed], is: bool) -> Stri
 /// before anything is made for it: a refused one leaves the vault, the
 /// register's directory and its log as they were.
 ///
+/// `known` is the register as read ([`read`]), before anything was asked
+/// for the act.
+///
 /// # Errors
 ///
-/// A register that does not read, a founding by a key that is no owner's,
-/// and what the register's rule refuses.
+/// A founding by a key that is no owner's, and what the register's rule
+/// refuses.
 fn judged(
     project: &Path,
-    read: &Project,
+    (read, known): (&Project, Option<kept::Read>),
     (key, signed): (&PrivateKey, &Signed),
     machine: &str,
 ) -> Result<(Register, Vec<Signed>), Error> {
-    let mut register = self::read(project, read)?
-        .map_or_else(|| Register::new(&read.name), |known| known.register);
+    let mut register = known.map_or_else(|| Register::new(&read.name), |known| known.register);
     let founding = founding(project, read, &register, key)?;
     for act in &founding {
         register.apply(act).context("the register's founding")?;
@@ -446,15 +759,15 @@ fn judged(
 ///
 /// # Errors
 ///
-/// A register that does not read, and what its rule refuses.
+/// What its rule refuses.
 fn said_rehearsed(
     project: &Path,
-    read: &Project,
+    (read, known): (&Project, Option<kept::Read>),
     (key, signed): (&PrivateKey, Signed),
     machine: &str,
     output: &Output,
 ) -> Result<(), Error> {
-    let (register, founding) = judged(project, read, (key, &signed), machine)?;
+    let (register, founding) = judged(project, (read, known), (key, &signed), machine)?;
     if !founding.is_empty() {
         let fingerprint = key.public()?.fingerprint();
         output.note(&founded(&read.name, &fingerprint, &founding, false));
@@ -595,6 +908,8 @@ pub(crate) fn admit(
     let read = Project::without_plane(project)?;
     let admission = admission(machine, &read, admitting)?;
     let about = Id::of(&read.name, admitting.subject, &admission.identity);
+    // Read before anything is asked: a register lost refuses the act there.
+    let known = to_write(project, &read)?;
     vault::asked_for_opening(project, asking)?;
     let key = vault::administrator_key(asking)?;
     let act = Act {
@@ -607,9 +922,9 @@ pub(crate) fn admit(
     };
     let signed = (&key, act.signed(&key)?);
     if rehearsed {
-        return said_rehearsed(project, &read, signed, machine, output);
+        return said_rehearsed(project, (&read, known), signed, machine, output);
     }
-    written(project, &read, signed, machine, output)
+    written(project, (&read, known), signed, machine, output)
 }
 
 /// `atomos device lock|unlock|revoke|lift|wipe`: `kind` decided of
@@ -631,8 +946,8 @@ pub(crate) fn decide(
     output: &Output,
 ) -> Result<(), Error> {
     let read = Project::without_plane(project)?;
-    let known = self::read(project, &read)?;
-    let (known, about, held) = known
+    let register = to_write(project, &read)?;
+    let (known, about, held) = register
         .as_ref()
         .and_then(|known| {
             known
@@ -669,9 +984,9 @@ pub(crate) fn decide(
     };
     let signed = (&key, act.signed(&key)?);
     if rehearsed {
-        return said_rehearsed(project, &read, signed, machine, output);
+        return said_rehearsed(project, (&read, register), signed, machine, output);
     }
-    written(project, &read, signed, machine, output)
+    written(project, (&read, register), signed, machine, output)
 }
 
 /// The lock of the infrastructure machine `machine`, `held`, confirmed --
@@ -751,12 +1066,12 @@ fn confirmed(
 /// The vault's, and what the register refuses.
 fn written(
     project: &Path,
-    read: &Project,
+    (read, known): (&Project, Option<kept::Read>),
     (key, signed): (&PrivateKey, Signed),
     machine: &str,
     output: &Output,
 ) -> Result<(), Error> {
-    let (_, founding) = judged(project, read, (key, &signed), machine)?;
+    let (_, founding) = judged(project, (read, known), (key, &signed), machine)?;
     let limits = crate::brake::project_limits(project)?;
     let at = now()?;
     let (mut kept, _) = writer(project, read, key, output)?;
@@ -831,11 +1146,13 @@ fn said_alarms(alarms: &[Alarm], output: &Output) {
 /// The register of the project whose file is `project`, read whole as a
 /// push reads it -- the empty register where it keeps none, which names
 /// nobody who may sign: what the project ledger's entries are judged
-/// against (decision 0349 as amended on 2026-12-27).
+/// against (decision 0349 as amended on 2026-12-27). A register lost is
+/// none of these.
 ///
 /// # Errors
 ///
-/// A project's file that does not read, and a register that does not read.
+/// A project's file that does not read, a register that does not read,
+/// and [`Lost`].
 pub(crate) fn held(project: &Path) -> Result<kept::Read, Error> {
     let project_read = Project::read(project)?;
     Ok(read(project, &project_read)?.unwrap_or_else(|| kept::Read::empty(&project_read.name)))
@@ -847,7 +1164,8 @@ pub(crate) fn held(project: &Path) -> Result<kept::Read, Error> {
 ///
 /// # Errors
 ///
-/// A register that does not read, or one that locked, wiped or revoked the
+/// A register that does not read, [`Lost`] -- to every machine, as what
+/// it said of any is not known -- or one that locked, wiped or revoked the
 /// machine.
 pub(crate) fn pushable(project: &Path, machine: &str) -> Result<(), Error> {
     let read = Project::read(project)?;
@@ -1137,14 +1455,11 @@ pub(crate) fn listed(
     pending: Option<Pending>,
     output: &Output,
 ) -> Result<(), Error> {
-    let Some(Pending {
-        root, seed, name, ..
-    }) = pending
-    else {
+    let Some(Pending { seed, name, .. }) = pending else {
         return Ok(());
     };
     let read = Project::read(project)?;
-    let (mut kept, _) = kept_with(&root, &name, &seed)?;
+    let mut kept = reopened(project, &name, &seed)?;
     finished(project, &read, &mut kept, output)
 }
 
@@ -1220,4 +1535,134 @@ fn finished(
         }
     }
     crate::admin::taken_away(&file)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_register::kept::Kept;
+
+    use super::{Lost, Missing, VERIFIER, directory, reopened, signer};
+
+    /// The seed of the tests' checkpoint key.
+    fn seed(byte: u8) -> atomos_secret::Key {
+        atomos_secret::Key::new(Box::new([byte; 32]))
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// The writer of a register its vault proves begun -- what every
+    /// command that logs opens once the register was read -- begins none
+    /// where its directory, verifier or log went in the meantime, each
+    /// looked for in the reader's order: the register lost, and nothing
+    /// made; a verifier of another key is refused; the register as it was,
+    /// opened.
+    #[test]
+    fn the_writer_of_a_begun_register_begins_none_where_a_part_is_gone() {
+        let at = tempfile::tempdir().expect("a directory");
+        let project = at.path().join("atomos.project.yaml");
+        let root = directory(&project);
+        let lost = |missing| {
+            let refused = reopened(&project, "office", &seed(7)).expect_err("lost");
+            let lost = refused.downcast_ref::<Lost>().expect("lost");
+            assert_eq!(lost.missing, missing);
+            assert_eq!(lost.directory, root);
+        };
+        lost(Missing::Directory);
+        assert!(!root.exists());
+        std::fs::create_dir(&root).expect("made");
+        lost(Missing::Verifier);
+        let (key, verifier) = signer("office", &seed(7)).expect("the key");
+        std::fs::write(root.join(VERIFIER), format!("{verifier}\n")).expect("written");
+        lost(Missing::Log);
+        // Nothing made in the register lost: its verifier alone, as it was.
+        let held: Vec<_> = std::fs::read_dir(&root)
+            .expect("listed")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        assert_eq!(held, [VERIFIER]);
+
+        drop(Kept::open(&root, key, "office").expect("begun"));
+        let (_, others) = signer("office", &seed(9)).expect("another key");
+        std::fs::write(root.join(VERIFIER), format!("{others}\n")).expect("written");
+        let said = atomos_error::said(
+            reopened(&project, "office", &seed(7))
+                .expect_err("another's")
+                .as_ref(),
+        );
+        assert!(
+            said.ends_with(
+                "is not the verifier of the checkpoint key the vault's register_checkpoint \
+                 makes: the register is read with the key it was written with"
+            ),
+            "{said}"
+        );
+        std::fs::write(root.join(VERIFIER), format!("{verifier}\n")).expect("written");
+        let kept = reopened(&project, "office", &seed(7)).expect("opened");
+        assert_eq!(kept.read().checkpoint.size, 0);
+        drop(kept);
+
+        // A verifier that cannot be read is no verifier that is not there.
+        std::fs::remove_file(root.join(VERIFIER)).expect("taken away");
+        std::fs::create_dir(root.join(VERIFIER)).expect("in the way");
+        let refused = reopened(&project, "office", &seed(7)).expect_err("unread");
+        assert!(refused.downcast_ref::<Lost>().is_none());
+        assert!(
+            atomos_error::said(refused.as_ref()).starts_with(&format!(
+                "reading {}, the register's verifier",
+                root.join(VERIFIER).display()
+            )),
+            "{refused:?}"
+        );
+    }
+
+    /// A project of two machines at one site, without a plane, in `at`.
+    fn project(at: &std::path::Path) -> std::path::PathBuf {
+        let file = at.join("atomos.project.yaml");
+        std::fs::write(
+            &file,
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
+             - name: gw\n    instances: one\n  - name: laptop\n    instances: one\n",
+        )
+        .expect("a project");
+        for machine in ["gw", "laptop"] {
+            std::fs::write(
+                at.join(format!("{machine}.atomos.yaml")),
+                format!("# {machine}, with nothing to build\n"),
+            )
+            .expect("a machine");
+        }
+        atomos_config::recommended::write(at).expect("its choices written");
+        file
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// Where whether the vault or the register's directory is there cannot
+    /// be told -- a link to itself in its place -- the register is refused
+    /// to a push and to the ledger, saying which, never read as none.
+    #[test]
+    fn a_vault_or_register_whose_presence_cannot_be_told_is_refused() {
+        let at = tempfile::tempdir().expect("a directory");
+        let file = project(at.path());
+        for (place, said) in [
+            (crate::vault::beside(&file), "the project's vault"),
+            (directory(&file), "the register's directory"),
+        ] {
+            std::os::unix::fs::symlink(&place, &place).expect("a loop");
+            for refused in [
+                super::pushable(&file, "gw").expect_err("refused"),
+                super::held(&file).expect_err("refused"),
+            ] {
+                let text = atomos_error::said(refused.as_ref());
+                assert!(
+                    text.starts_with(&format!("looking for {}, {said}", place.display())),
+                    "{text}"
+                );
+            }
+            std::fs::remove_file(&place).expect("taken away");
+        }
+        super::pushable(&file, "gw").expect("no register: pushed");
+    }
 }
