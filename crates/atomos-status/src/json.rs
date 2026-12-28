@@ -7,9 +7,20 @@
 //! verdict, and its value only where the tier sees it; an item whose value
 //! is above the tier says so, `"value_for": "root"`, so that a program
 //! knows what it lacks rather than missing it silently.
+//!
+//! The result is one format wherever a status is said (Q-473): the agent's
+//! answer on the status socket is it, and the attested report's body is
+//! root's ([`crate::wire`]). Its types are written once, here, and read
+//! back by the same types: every member a caller does not know refuses the
+//! answer rather than being passed over.
+//!
+//! A fact's value is written in the base unit its kind names, exactly: a
+//! share as its part and its whole, a span of time as whole seconds and
+//! nanoseconds, a moment in RFC 3339 -- so that what is read back is what
+//! was written.
 
 use atomos_catalogue::status::Verdict;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::item::{Dependents, Item, Tier};
 use crate::reading::{Assessment, Cause, Unreadable};
@@ -18,179 +29,210 @@ use crate::text::identifier;
 use crate::value::{Fact, Value};
 
 /// The result `atomos status --json` answers with.
-#[derive(Serialize)]
-struct Answer<'a> {
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Answer {
     /// The machine that answered.
-    machine: &'a str,
+    pub(crate) machine: String,
     /// The atomos version it runs.
-    version: &'a str,
+    pub(crate) version: String,
     /// From where it answered.
-    via: ViaView<'a>,
+    pub(crate) via: ViaView,
     /// The caller's tier.
-    tier: &'static str,
+    pub(crate) tier: String,
     /// When it was read (RFC 3339).
-    read_at: String,
+    pub(crate) read_at: String,
     /// Whether the agent answered, and since when it has not.
-    agent: AgentView,
+    pub(crate) agent: AgentView,
     /// What it comes to.
-    summary: SummaryView,
+    pub(crate) summary: SummaryView,
     /// Every item, in the table's order.
-    items: Vec<ItemView<'a>>,
+    pub(crate) items: Vec<ItemView>,
 }
 
 /// From where the machine answered, as the JSON says it.
-#[derive(Serialize)]
-struct ViaView<'a> {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ViaView {
     /// `here` or `report`.
-    answered: &'static str,
+    pub(crate) answered: String,
     /// The computer that received the report.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    received_on: Option<&'a str>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) received_on: Option<String>,
 }
 
 /// The agent, as the JSON says it.
-#[derive(Serialize)]
-struct AgentView {
-    answered: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    silent_since: Option<String>,
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AgentView {
+    pub(crate) answered: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) silent_since: Option<String>,
 }
 
 /// The summary, as the JSON says it.
-#[derive(Serialize)]
-struct SummaryView {
-    all_well: bool,
-    exit_code: u8,
-    faults: usize,
-    warnings: usize,
-    unknown: usize,
-    unknown_for_the_agent: usize,
-    notices: usize,
-    absent: usize,
-    withheld: usize,
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SummaryView {
+    pub(crate) all_well: bool,
+    pub(crate) exit_code: u8,
+    pub(crate) faults: usize,
+    pub(crate) warnings: usize,
+    pub(crate) unknown: usize,
+    pub(crate) unknown_for_the_agent: usize,
+    pub(crate) notices: usize,
+    pub(crate) absent: usize,
+    pub(crate) withheld: usize,
 }
 
-/// One item, as the JSON says it to a tier.
-#[derive(Serialize)]
-struct ItemView<'a> {
-    /// Its identifier; without its subject's name where the tier does not
-    /// see its value.
-    id: String,
-    category: &'static str,
-    title: &'static str,
-    /// Its verdict's word: null for what the machine cannot know.
-    verdict: Option<&'static str>,
-    /// The tier its value is for, where the caller's is below it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    value_for: Option<&'static str>,
-    /// What it says, where the tier sees it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    facts: Option<Vec<FactView>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    read_at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    as_of: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    unknown: Option<UnknownView>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    absent: Option<AbsentView<'a>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    remedy: Option<&'static str>,
-    /// The command the remedy names to run, apart from its text: a line to
-    /// copy (decision 0028, 2026-12-28).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    remedy_command: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    entry: Option<&'static str>,
-    /// Its details the tier sees, where it sees the item.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    details: Option<Vec<FactView>>,
-    /// How many of its details are for a tier above the caller's, where
-    /// the caller sees the item: of one they do not, not even that.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    details_withheld: Option<usize>,
-    /// What stops when it fails, for root.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    dependents: Option<Vec<String>>,
-    /// How many things stop when it fails, for a caller below root who sees
-    /// the item.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    dependents_withheld: Option<usize>,
-}
-
-/// Why an item is unknown, as the JSON says it.
-#[derive(Serialize)]
-struct UnknownView {
-    /// `unreadable`, `agent`, `stale`, `ahead`, `expired` or `undated`.
-    cause: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    why: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    at: Option<String>,
-}
-
-/// What the machine cannot know, as the JSON says it.
-#[derive(Serialize)]
-struct AbsentView<'a> {
-    because: &'static str,
-    look: &'a str,
-}
-
-/// One fact, as the JSON says it: its value in the base unit it names.
-#[derive(Serialize)]
-struct FactView {
-    term: &'static str,
-    value: atomos_json::Value,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    unit: Option<&'static str>,
-}
-
-impl FactView {
-    fn of(fact: &Fact) -> Self {
-        let (value, unit) = match &fact.value {
-            Value::Count(count) => (atomos_json::Value::from(*count), None),
-            Value::Bytes(bytes) => (atomos_json::Value::from(*bytes), Some("bytes")),
-            Value::BytesPerSecond(rate) => {
-                (atomos_json::Value::from(*rate), Some("bytes_per_second"))
-            }
-            Value::Ratio { part, whole } => (
-                atomos_json::json!({"part": part, "whole": whole}),
-                Some("ratio"),
-            ),
-            Value::Duration(span) => (
-                atomos_json::Value::from(span.as_secs_f64()),
-                Some("seconds"),
-            ),
-            Value::Moment(moment) => (atomos_json::Value::from(moment.to_string()), None),
-            Value::Word(word) => (atomos_json::Value::from(*word), None),
-            Value::Name(name) => (atomos_json::Value::from(name.as_str()), None),
-            Value::Finding(kind) => (atomos_json::Value::from(kind.word()), Some("finding")),
-        };
+impl SummaryView {
+    /// A summary as the JSON says it.
+    pub(crate) fn of(summary: Summary) -> Self {
         Self {
-            term: fact.term,
-            value,
-            unit,
+            all_well: summary.all_well(),
+            exit_code: summary.exit_code(),
+            faults: summary.faults,
+            warnings: summary.warnings,
+            unknown: summary.unknown,
+            unknown_for_the_agent: summary.unknown_for_the_agent,
+            notices: summary.notices,
+            absent: summary.absent,
+            withheld: summary.withheld,
         }
     }
 }
 
-impl<'a> ItemView<'a> {
-    fn of(item: &'a Item, tier: Tier) -> Self {
+/// One item, as the JSON says it to a tier.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ItemView {
+    /// Its identifier; without its subject's name where the tier does not
+    /// see its value.
+    pub(crate) id: String,
+    pub(crate) category: String,
+    pub(crate) title: String,
+    /// Its verdict's word: null for what the machine cannot know.
+    pub(crate) verdict: Option<String>,
+    /// The tier its value is for, where the caller's is below it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) value_for: Option<String>,
+    /// What it says, where the tier sees it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) facts: Option<Vec<FactView>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) read_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) as_of: Option<String>,
+    /// The source's word for the state it was read in, where its check
+    /// judges states and the tier sees it: what its text of what to do is
+    /// chosen by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) state: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) unknown: Option<UnknownView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) absent: Option<AbsentView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) remedy: Option<String>,
+    /// The command the remedy names to run, apart from its text: a line to
+    /// copy (decision 0028, 2026-12-28).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) remedy_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) entry: Option<String>,
+    /// Its details the tier sees, where it sees the item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) details: Option<Vec<FactView>>,
+    /// How many of its details are for a tier above the caller's, where
+    /// the caller sees the item: of one they do not, not even that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) details_withheld: Option<usize>,
+    /// What stops when it fails, for root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) dependents: Option<Vec<String>>,
+    /// How many things stop when it fails, for a caller below root who sees
+    /// the item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) dependents_withheld: Option<usize>,
+}
+
+/// Why an item is unknown, as the JSON says it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct UnknownView {
+    /// `unreadable`, `agent`, `stale`, `ahead`, `expired` or `undated`.
+    pub(crate) cause: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) why: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) at: Option<String>,
+}
+
+/// What the machine cannot know, as the JSON says it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AbsentView {
+    pub(crate) because: String,
+    pub(crate) look: String,
+}
+
+/// One fact, as the JSON says it: its term, the kind of its value -- the
+/// base unit it is in, where it has one -- and the value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FactView {
+    pub(crate) term: String,
+    /// `count`, `bytes`, `bytes_per_second`, `ratio`, `duration`,
+    /// `moment`, `word`, `name` or `finding`.
+    pub(crate) kind: String,
+    pub(crate) value: atomos_json::Value,
+}
+
+impl FactView {
+    fn of(fact: &Fact) -> Self {
+        let (kind, value) = match &fact.value {
+            Value::Count(count) => ("count", atomos_json::Value::from(*count)),
+            Value::Bytes(bytes) => ("bytes", atomos_json::Value::from(*bytes)),
+            Value::BytesPerSecond(rate) => ("bytes_per_second", atomos_json::Value::from(*rate)),
+            Value::Ratio { part, whole } => {
+                ("ratio", atomos_json::json!({"part": part, "whole": whole}))
+            }
+            Value::Duration(span) => (
+                "duration",
+                atomos_json::json!({"seconds": span.as_secs(), "nanoseconds": span.subsec_nanos()}),
+            ),
+            Value::Moment(moment) => ("moment", atomos_json::Value::from(moment.to_string())),
+            Value::Word(word) => ("word", atomos_json::Value::from(word.as_ref())),
+            Value::Name(name) => ("name", atomos_json::Value::from(name.as_str())),
+            Value::Finding(kind) => ("finding", atomos_json::Value::from(kind.word())),
+        };
+        Self {
+            term: fact.term.to_string(),
+            kind: kind.to_owned(),
+            value,
+        }
+    }
+}
+
+impl ItemView {
+    /// An item as a tier is told it.
+    pub(crate) fn of(item: &Item, tier: Tier) -> Self {
         let seen = item.seen_by(tier);
         let mut view = Self {
             id: identifier(item.id(), tier),
-            category: item.category().word(),
-            title: item.id().spec().title,
-            verdict: item.verdict().map(Verdict::word),
-            value_for: (!seen).then(|| item.tier().word()),
+            category: item.category().word().to_owned(),
+            title: item.id().spec().title.to_owned(),
+            verdict: item.verdict().map(|verdict| verdict.word().to_owned()),
+            value_for: (!seen).then(|| item.tier().word().to_owned()),
             facts: None,
             read_at: None,
             as_of: None,
+            state: None,
             unknown: None,
             absent: None,
             remedy: None,
             remedy_command: None,
-            entry: item.judged().entry().map(|entry| entry.id),
+            entry: item.judged().entry().map(|entry| entry.id.to_owned()),
             details: None,
             details_withheld: None,
             dependents: None,
@@ -218,11 +260,19 @@ impl<'a> ItemView<'a> {
             None => {}
         }
         if !seen {
+            // That the agent's absence is why it is unknown is no value of
+            // the item's: every tier is told it, as the summary counts it.
+            if let Assessment::Unknown(Cause::Unreadable(Unreadable::Agent)) =
+                item.judged().assessment()
+            {
+                view.unknown = Some(UnknownView::of(&Cause::Unreadable(Unreadable::Agent)));
+            }
             return view;
         }
         let remedy = item.judged().remedy();
-        view.remedy = remedy.map(|action| action.text);
-        view.remedy_command = remedy.and_then(|action| action.run);
+        view.remedy = remedy.map(|action| action.text.to_owned());
+        view.remedy_command = remedy.and_then(|action| action.run).map(str::to_owned);
+        view.state = item.judged().state().map(str::to_owned);
         match item.judged().assessment() {
             Assessment::Judged {
                 facts, at, as_of, ..
@@ -234,10 +284,12 @@ impl<'a> ItemView<'a> {
             Assessment::Unknown(cause) => view.unknown = Some(UnknownView::of(cause)),
             Assessment::Absent(absence) => {
                 view.absent = Some(AbsentView {
-                    because: absence.because,
-                    look: &absence.look,
+                    because: absence.because.to_string(),
+                    look: absence.look.clone(),
                 });
             }
+            // Only its verdict was told: there is nothing more to say.
+            Assessment::Withheld(_) => {}
         }
         view
     }
@@ -256,9 +308,42 @@ impl UnknownView {
             Cause::Ahead { at } => ("ahead", None, Some(at)),
         };
         Self {
-            cause,
+            cause: cause.to_owned(),
             why,
             at: at.map(ToString::to_string),
+        }
+    }
+}
+
+impl Answer {
+    /// The result a status is said with, to its tier.
+    pub(crate) fn of(status: &Status) -> Self {
+        let (answered, received_on) = match &status.via {
+            Via::Here => ("here", None),
+            Via::Report { on } => ("report", Some(on.clone())),
+        };
+        Self {
+            machine: status.machine.clone(),
+            version: status.version.clone(),
+            via: ViaView {
+                answered: answered.to_owned(),
+                received_on,
+            },
+            tier: status.tier.word().to_owned(),
+            read_at: status.at.to_string(),
+            agent: AgentView {
+                answered: status.agent == Agent::Answered,
+                silent_since: match status.agent {
+                    Agent::Silent { since } => since.map(|since| since.to_string()),
+                    Agent::Answered => None,
+                },
+            },
+            summary: SummaryView::of(Summary::of(status)),
+            items: status
+                .items
+                .iter()
+                .map(|item| ItemView::of(item, status.tier))
+                .collect(),
         }
     }
 }
@@ -270,45 +355,12 @@ impl UnknownView {
 /// [`atomos_json::Error`] where the answer cannot be written: said, never an
 /// empty document (§6a).
 pub fn json(status: &Status) -> Result<String, atomos_json::Error> {
-    let summary = Summary::of(status);
-    let answer = Answer {
-        machine: &status.machine,
-        version: &status.version,
-        via: match &status.via {
-            Via::Here => ViaView {
-                answered: "here",
-                received_on: None,
-            },
-            Via::Report { on } => ViaView {
-                answered: "report",
-                received_on: Some(on),
-            },
-        },
-        tier: status.tier.word(),
-        read_at: status.at.to_string(),
-        agent: AgentView {
-            answered: status.agent == Agent::Answered,
-            silent_since: match status.agent {
-                Agent::Silent { since } => since.map(|since| since.to_string()),
-                Agent::Answered => None,
-            },
-        },
-        summary: SummaryView {
-            all_well: summary.all_well(),
-            exit_code: summary.exit_code(),
-            faults: summary.faults,
-            warnings: summary.warnings,
-            unknown: summary.unknown,
-            unknown_for_the_agent: summary.unknown_for_the_agent,
-            notices: summary.notices,
-            absent: summary.absent,
-            withheld: summary.withheld,
-        },
-        items: status
-            .items
-            .iter()
-            .map(|item| ItemView::of(item, status.tier))
-            .collect(),
-    };
-    atomos_output::envelope::written(&answer, &[])
+    atomos_output::envelope::written(&Answer::of(status), &[])
+}
+
+/// A verdict's word: the verdict, where it is one.
+pub(crate) fn verdict(word: &str) -> Option<Verdict> {
+    Verdict::ALL
+        .into_iter()
+        .find(|verdict| verdict.word() == word)
 }
