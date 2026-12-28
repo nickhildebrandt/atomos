@@ -33,6 +33,7 @@ use std::os::fd::AsFd;
 use atomos_syscall_process::Errno;
 
 use super::message::{ALIGNMENT, HEADER, each_message, space};
+use super::packet::Tag;
 use super::{LONGEST, SocketAddrAny, SocketAddress};
 use crate::raw;
 use crate::raw::net::Told;
@@ -42,9 +43,14 @@ pub const MOST: usize = raw::net::MOST_MESSAGES;
 
 /// The control data a datagram received makes room for: one `int`'s
 /// message each of the segment size and the traffic class, with a third's
-/// room to spare, which the kernel cuts (`MSG_CTRUNC`) rather than
-/// overruns.
-const CONTROL_ROOM: usize = 3 * space(std::mem::size_of::<libc::c_int>());
+/// room to spare -- or, on a packet socket, the kernel's auxiliary data of
+/// a frame, which is longer --, cut by the kernel (`MSG_CTRUNC`) rather
+/// than overrun.
+const CONTROL_ROOM: usize = {
+    let datagram = 3 * space(std::mem::size_of::<libc::c_int>());
+    let frame = space(super::packet::AUXILIARY);
+    if datagram > frame { datagram } else { frame }
+};
 
 /// The control data one datagram sent carries at the most: its segment
 /// size, a `u16`, and its traffic class, an `int`.
@@ -141,6 +147,7 @@ impl Room {
                         .then(|| SocketAddrAny::written(*address, told.address)),
                     segment: said.segment,
                     ecn: said.ecn,
+                    tag: said.tag,
                     cut: told.cut(),
                 }
             })
@@ -161,6 +168,10 @@ pub struct Datagram<'a> {
     /// Its ECN codepoint, where the socket asked for its traffic class;
     /// [`Ecn::NotCapable`] where it did not.
     pub ecn: Ecn,
+    /// The 802.1Q tag the card or the kernel took off a frame a packet
+    /// socket received, where the socket asked for its auxiliary data
+    /// ([`super::packet::set_packet_auxdata`]) and the frame had one.
+    pub tag: Option<Tag>,
     /// Whether it was longer than its slot, and cut (`MSG_TRUNC`).
     pub cut: bool,
 }
@@ -170,12 +181,14 @@ pub struct Datagram<'a> {
 struct Said {
     segment: Option<usize>,
     ecn: Ecn,
+    tag: Option<Tag>,
 }
 
 impl Said {
     /// One control message taken in: the segment size of `UDP_GRO`, the
-    /// type of service of `IP_TOS` (a byte) or the traffic class of
-    /// `IPV6_TCLASS` (an `int`); any other passed over.
+    /// type of service of `IP_TOS` (a byte), the traffic class of
+    /// `IPV6_TCLASS` (an `int`) or a frame's 802.1Q tag in the auxiliary
+    /// data of `PACKET_AUXDATA`; any other passed over.
     fn read(&mut self, level: libc::c_int, kind: libc::c_int, data: &[u8]) {
         match (level, kind) {
             (libc::SOL_UDP, libc::UDP_GRO) => {
@@ -186,6 +199,9 @@ impl Said {
             }
             (libc::IPPROTO_IPV6, libc::IPV6_TCLASS) => {
                 self.ecn = integer(data).map_or(self.ecn, |class| Ecn::of(class.to_ne_bytes()[0]));
+            }
+            (libc::SOL_PACKET, libc::PACKET_AUXDATA) => {
+                self.tag = super::packet::auxiliary_tag(data);
             }
             _ => {}
         }
