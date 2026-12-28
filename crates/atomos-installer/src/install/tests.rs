@@ -51,6 +51,7 @@ fn target(member: u32) -> Target {
         device: false,
         numbers: (0, 0),
         said: String::new(),
+        holds: crate::contents::Holds::Nothing,
     }
 }
 
@@ -974,7 +975,8 @@ fn a_disk_no_serial_identifies_is_said_so_where_it_is_reported() {
         sector: Size::Bytes512,
         device: true,
         numbers: (254, 16 * member),
-        said: format!("vd{member}: 1.0 GiB, not removable"),
+        said: format!("vd{member}: 1.0 GiB"),
+        holds: crate::contents::Holds::Nothing,
     };
     let targets = [
         target(1, Identification::BySerial),

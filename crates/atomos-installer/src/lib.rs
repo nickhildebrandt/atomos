@@ -59,6 +59,7 @@
 
 pub mod admission;
 pub mod attached;
+pub mod contents;
 pub mod declared;
 pub mod device;
 mod error;

@@ -1179,7 +1179,7 @@ fn written(programs: &[&'static atomos_programs::Program]) -> Vec<Place> {
         .collect();
     places.extend(units(programs).iter().flat_map(person::written_by));
     places.extend(systemd::written_by(&consoles()));
-    places.extend(RESCUE_UNITS.iter().map(|unit| {
+    places.extend(consoles_first().iter().map(|unit| {
         Place::path(format!(
             "{}/{unit}.d/{CONSOLES_DROP_IN}.conf",
             systemd::DIRECTORY
@@ -1188,8 +1188,24 @@ fn written(programs: &[&'static atomos_programs::Program]) -> Vec<Place> {
     places
 }
 
-/// The drop-in over each of [`RESCUE_UNITS`], without `.conf`.
+/// The drop-in over each unit the consoles' unit is started before --
+/// [`RESCUE_UNITS`] and atomos Setup's -- without `.conf`.
 pub const CONSOLES_DROP_IN: &str = "20-atomos-consoles";
+
+/// The units [`consoles`]'s unit is started before, by the drop-in
+/// [`CONSOLES_DROP_IN`] over each, so that every word they say is read on
+/// the screen (decision 0269 point 3): emergency and rescue mode's shells
+/// ([`RESCUE_UNITS`]), and atomos Setup's install program's service, which
+/// is no failure, and whose every line -- each disk it writes over, why it
+/// stops and the way out -- would otherwise go to no screen (the point as
+/// amended 2026-12-28, the coordinator's ruling C27-b).
+fn consoles_first() -> Vec<String> {
+    RESCUE_UNITS
+        .iter()
+        .map(|unit| (*unit).to_owned())
+        .chain([format!("{}.service", crate::setup::SERVICE)])
+        .collect()
+}
 
 /// The unit that puts every console back on the screen of a desktop
 /// machine, whose kernel line keeps them off it until the compositor shows
@@ -1198,8 +1214,9 @@ pub const CONSOLES_DROP_IN: &str = "20-atomos-consoles";
 /// ([`Root::Consoles`]), what it says on the console as well, and none of
 /// systemd's default dependencies -- emergency mode, which runs where the
 /// boot's own units failed, starts it all the same. What starts it is a
-/// failure: emergency and rescue mode ([`RESCUE_UNITS`]) and the session
-/// once it failed for good.
+/// failure -- emergency and rescue mode ([`RESCUE_UNITS`]) and the session
+/// once it failed for good -- and atomos Setup's start, by the drop-in
+/// [`CONSOLES_DROP_IN`].
 #[must_use]
 pub fn consoles() -> Service {
     let mut service = Service::declared(ProgramManifest {
@@ -1218,12 +1235,12 @@ pub fn consoles() -> Service {
     service
 }
 
-/// [`consoles`]'s unit, and over each of [`RESCUE_UNITS`] the drop-in that
-/// starts it before their shell, so that the shell's prompt and every word
-/// before it are read on the screen.
+/// [`consoles`]'s unit, and over each of [`consoles_first`] the drop-in
+/// that starts it before them, so that a shell's prompt and every word
+/// before it, and every line atomos Setup says, are read on the screen.
 fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
     systemd::install(image, ID, &consoles())?;
-    for unit in RESCUE_UNITS {
+    for unit in &consoles_first() {
         systemd::change(
             image,
             &systemd::Changed {
@@ -1231,8 +1248,8 @@ fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
                 slice: None,
                 name: CONSOLES_DROP_IN,
                 because: &[
-                    "The consoles on the screen first (decision 0269): the shell's prompt,",
-                    "and every word before it, are read there.",
+                    "The consoles on the screen first (decision 0269): every word said",
+                    "here -- a shell's prompt, atomos Setup's lines -- is read there.",
                 ],
                 description: None,
                 requires: &[],

@@ -992,7 +992,11 @@ says why ([atomos-init](../boot/atomos-init.md)), and so does every
 failure after it: emergency and rescue mode, by a drop-in that starts
 `atomos-consoles.service` before their shell, and a session that cannot
 start -- its compositor's restarts past systemd's start limit -- by the
-session's `OnFailure=`. The unit runs `atomos-init
+session's `OnFailure=`. atomos Setup, which is no failure, puts them there
+too, by the same drop-in over its install program's
+`atomos-setup.service`: every disk it writes over, why it stops and the
+way out are read on the screen (decision 0269 point 3 as amended
+2026-12-28). The unit runs `atomos-init
 consoles-onto-the-screen`, which the build lays in the image's root for
 it. The compositor reads
 the logo from the firmware's table (`/sys/firmware/acpi/bgrt`), draws it

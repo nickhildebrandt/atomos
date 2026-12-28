@@ -78,7 +78,7 @@ pub fn installed_disk<'a>(
     let data = vec![member_partition(&pool.name, member, rest, partition)];
     Ok(disk::Layout {
         sector,
-        guid: named.guid("disk"),
+        guid: disk_guid(machine, serial),
         esp: named.guid("esp"),
         uki,
         beside,
@@ -88,6 +88,16 @@ pub fn installed_disk<'a>(
         // for it there: a real disk is seldom whole mebibytes.
         whole: Some(bytes / one),
     })
+}
+
+/// The GUID of the partition table atomos writes on the disk the settings
+/// name by `serial` for the machine called `machine` ([`installed_disk`]):
+/// derived from the two, never drawn, so that a disk tells whose
+/// installation it holds -- the machine's own disk is the one whose table
+/// bears it, any other atomos table another machine's (roadmap M8.50).
+#[must_use]
+pub fn disk_guid(machine: &str, serial: &str) -> atomos_image::gpt::Guid {
+    Named(vec![machine.to_owned(), serial.to_owned()]).guid("disk")
 }
 
 /// A virtual machine's pools as the partitions of its disk, `partitions` --
@@ -367,6 +377,12 @@ mod tests {
         .expect("laid out");
         assert_eq!(other.data[0].name, "data:2", "the second member");
         assert_ne!(disk.guid, other.guid);
+        // The table's GUID tells whose disk it is (roadmap M8.50): the one
+        // drawn from the machine and the serial, and another machine's on
+        // the same disk another.
+        assert_eq!(disk.guid, super::disk_guid("gw", "S1"));
+        assert_eq!(other.guid, super::disk_guid("gw", "S2"));
+        assert_ne!(super::disk_guid("box", "S1"), disk.guid);
         assert_ne!(disk.data[0].guid, other.data[0].guid);
         // Too small: refused.
         assert!(matches!(

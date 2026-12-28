@@ -67,6 +67,21 @@ CLI](../../manual/src/concepts/how-a-machine-is-installed.md#the-installer-mediu
 > which the admission (`WholeDiskExclusive`) does not read; it is a dated
 > row of roadmap M8.24.
 
+> **Amended 2026-12-28** (the coordinator's note on the review of
+> setupconsent, item 3 (a); roadmap M8.50): a disk is said to a person by
+> the one description of a disk (`atomos_installer::device::said`), the
+> same in `atomos installer write`'s question, `atomos install`'s and
+> atomos Setup's list: its name as the kernel gives it, its maker in words
+> where a reading names one (a SCSI device's T10 vendor word, never SAT's
+> `ATA` nor a bus's number) and its model, as the machine's hardware record
+> reads them, its size by the one writer of sizes, and the serial the
+> record identifies it by -- `sdc: SanDisk Cruzer Blade, 28.7 GiB, serial
+> 4C530001`. Whether it comes out, and the serial of a USB device above it,
+> are no longer said: the word for how a disk is attached is the storage
+> dialogue's (05-setupfindings), and until it lands a disk that can be
+> taken out is not said to be one -- a gap roadmap M8.50 names under its
+> Waits. The paragraph below says so in place.
+
 ## Context
 
 A disk answers the kernel in a logical sector size: 512 bytes for nearly
@@ -230,8 +245,11 @@ is.
 **Confirmed by the device's name.** The disk is said by its name as the
 kernel gives it, `sdc`, with its maker, model, size, serial -- the disk's
 own, its controller's or the USB device's above it, as the kernel shows it
--- and whether it comes out, and writing over it is confirmed by typing that
-name. Under `--yes` the name is `--yes`'s value, `--yes=sdc`: given for
+-- and whether it comes out (*amended 2026-12-28*, above: by the one
+description of a disk -- maker and model as the hardware record reads
+them, size, the serial the record identifies it by; whether it comes out
+waits for the attachment word), and writing over it is confirmed by typing
+that name. Under `--yes` the name is `--yes`'s value, `--yes=sdc`: given for
 another disk, or not given, nothing is written; given where a file is
 written, which has no name to confirm, or given empty, it is refused; every
 other command refuses `--yes` given a name, which it would not read. The

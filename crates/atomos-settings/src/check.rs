@@ -268,7 +268,7 @@ fn printable(value: &str) -> bool {
 /// One label, not a fully qualified name -- one the kernel and DNS both take:
 /// the domain is the image's business and the same for a fleet, while this
 /// is the one word that differs per machine.
-fn hostname(name: &str) -> Result<(), Error> {
+pub(crate) fn hostname(name: &str) -> Result<(), Error> {
     if named_by_an_image(name, 63) {
         return Ok(());
     }
