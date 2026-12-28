@@ -474,6 +474,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-kernel-modules",
  "atomos-objects",
+ "atomos-program-manifest",
  "atomos-text-location",
  "atomos-unit-file",
  "serde",

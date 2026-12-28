@@ -4659,9 +4659,13 @@ inherited from the workspace, each by the crate it is:
   edges from, on `atomos-objects`, the owned objects and the words its
   declarations are keyed in, on `atomos-elf`, whose `.note.dlopen`
   priority a library's edge is drawn with, on `atomos-hexadecimal`, in
-  which a digest is written and read, and, as a build dependency only, on
-  `atomos-epoch`, which works out each kind's realiser's epoch from the code
-  its module reaches (§5d rule 8), and on nothing else of this project. It is the vocabulary of
+  which a digest is written and read, on `atomos-program-manifest`, for
+  the forms the systemd every image ships reads a unit's directives in,
+  by which a unit's and a drop-in's claims are judged, and the directives
+  a program's compiled walls say, which a unit claims as its own (roadmap
+  M3.142), and, as a build dependency only, on `atomos-epoch`, which works
+  out each kind's realiser's epoch from the code its module reaches (§5d
+  rule 8), and on nothing else of this project. It is the vocabulary of
   what an image is made of -- artefacts, roots of intent, components,
   interfaces, owned objects and files, why each edge is drawn, and the
   record they are kept in -- and of what a module declares ([decision
