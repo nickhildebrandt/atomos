@@ -6,8 +6,9 @@ one module (the owner's answer Q2), the read-only rules into stage 1 (Q1),
 stages 1 and 2 offline against an advisory snapshot (Q3), the one-step
 setup and the preflight, the hardware-adaptive ledger and the portability
 to any Debian 13 (the owner's additions of the same evening); the crate
-cut, the names, the `tooling` profile, the history's place, nextest, a
-stage 2 across VMs and sccache not taken, and the order of the slices, the
+cut, the names, the `tooling` profile, the history's place, nextest, ~~a
+stage 2 across VMs~~ (amended 2026-12-28 by [0424](0424-how-a-change-lands.md): the feature tier in
+parts, proven by the landing's verdict) and sccache not taken, and the order of the slices, the
 coordinator's, as consequences of the owner's decision. Built: slices CI-1
 and CI-2 and the setup (M0.79 to M0.81); CI-3 to CI-8 planned ·
 **Supersedes:** Q-005's "one staged script", roadmap M0.38 and M3.94, the
@@ -22,7 +23,12 @@ driver links); [0271](0271-dns-s-wire-format-read-once.md), 2026-12-24
 (`atomos-dns` among the driver's leaves);
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-23 (the
 driver's allotment, not its ledger); [0358](0358-what-stops-a-landing.md), 2026-12-25
-(a time fails only above twice its level in a second run of one tree)
+(~~a time fails only above twice its level in a second run of one tree~~
+a slowness is a time above twice its level in two runs of one tree; it
+stops no landing by itself, D-20261226-1633 and 0424);
+[0424](0424-how-a-change-lands.md), 2026-12-28 (a stage 2 across VMs: the feature tier in parts,
+each run's events bound to its tree, the parts proven by the landing's
+verdict; a skip's exit code of its own, 4)
 
 > **Amended 2026-12-23** ([decision 0307](0307-atomos-ledger-the-one-log-engine.md)):
 > "ledger" names the one log engine's logs alone, so the driver's record of
@@ -452,9 +458,18 @@ run as parallel lanes.
   targets fall outside its model, and it would be a second runner beside
   cargo's. Its per-program deadlines and its portable list of programs are
   taken into CI-6 anyway.
-- **Stage 2 across VMs**: its CPU fits one 64-core VM in about three
+- ~~**Stage 2 across VMs**: its CPU fits one 64-core VM in about three
   minutes; syncing a tree took 63 to 357 s. The VMs serve more blocks
-  instead; stage 3's acceptance tests are where several VMs pay.
+  instead; stage 3's acceptance tests are where several VMs pay.~~
+  **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md)
+  point 1 and its Consequences): taken where it keeps the feature tier
+  under the QEMU stage beside it -- the tier's `affected` job became the
+  last to end in 97 % of green runs (measurement
+  [0471](../measurements/0471-the-forensics-of-atomos-s-own-testing-and-landing.md)).
+  The parts are `--tier feature <stages>`, never named by hand: every
+  run's events open and close on its tree, and `cargo xtask ci
+  land-verdict` holds their union to the tier's own plan (roadmap
+  M0.539; the division by measured times is 01-tierparts').
 - **sccache**: builds are 4 % of a warm stage 2, and §13 would first ask
   for proof that it changes no output.
 - **The driver linking the product**, as `atomos-xtask` did: every product

@@ -1,6 +1,6 @@
-# 0358 -- What stops a landing: the change's own lines, a slowness seen twice, a chance red on a list with an end
+# 0358 -- What stops a landing: the change's own lines, ~~a slowness seen twice~~ a slowness the change brings, a chance red on a list with an end
 
-**Date:** 2026-12-25 · **Status:** accepted: the three rules the owner's
+**Date:** 2026-12-25 · **Status:** amended; accepted: the three rules the owner's
 decisions of 2026-12-25 (04:39, D-20261225-0439, D-20261225-0439-2,
 D-20261225-0439-3); a fourth -- new work waits while blocks wait to land --
 declined by the same answer, new work goes on however many blocks wait;
@@ -14,7 +14,30 @@ minute, which no longer fail a run),
 [0259](0259-the-test-strategy-requirements-traced-designed-judged.md) §9 (the quarantine's
 proof and its bound) · **Paragraphs:** §7, §7a rule 15, §10 ·
 [`docs/ci.md`](../ci.md#what-stops-a-landing) · requirements REQ-CI-778
-to REQ-CI-781
+to REQ-CI-781 · **Amended by:** [0424](0424-how-a-change-lands.md), 2026-12-28 (rule 3's
+consequence, rule 4's past-day stop narrowed, the list honoured through
+the landing's verdict, point 2's daily coverage in the tier after the
+landing)
+
+> **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md),
+> the coordinator's under the owner's D-20261227-1953-6; the coordinator's
+> D-20261226-1633): **what stops a landing is one verdict over the
+> landing's runs.** The title's "a slowness seen twice" and rule 3's
+> consequence are ended by D-20261226-1633 and made a rule by 0424 point
+> 4: rule 3's *definition* of a slowness stands (more than twice its level
+> in two runs of one tree); a red by time alone lands with a row of kind
+> `time` on `ci/quarantine.tsv` only where develop's own record shows the
+> test slow as well, and a slowdown the change alone brings is a red by
+> function of that change (01-redcourse builds the record and the kinds).
+> Rule 4's list is the one list a landing tolerates, honoured through the
+> landing's verdict (`cargo xtask ci land-verdict`, roadmap M0.539): a run
+> whose every failure its run classified exits 2, and lands; past its last
+> day a row holds only the landings that change the test program's own
+> crate -- never its owner's mend, never a revert -- and is never
+> extended (0424 point 5; 01-redcourse). Point 2's daily run of the whole
+> tree's coverage moves into the tier after the landing, `landed`, which
+> runs at every move of develop (02-posttier), not a timer on the release
+> VM.
 
 > **Amended 2026-12-25** (the coordinator's brief timejudges, roadmap
 > M0.436; train F's report of the same day): **below a second, a margin in
@@ -141,7 +164,11 @@ do:
    row short by fewer than it allows is a gain, said there and lowered
    from that run's measure by the coordinator, never a failure -- else
    every landing that covered a line would turn the daily run red.
-3. **Slowness stops a landing only when seen twice** (D-20261225-0439-2).
+3. ~~**Slowness stops a landing only when seen twice** (D-20261225-0439-2).~~
+   **Amended 2026-12-28** (D-20261226-1633; [decision 0424](0424-how-a-change-lands.md)
+   point 4): what follows defines a slowness; whether it stops a landing
+   is 0424's -- never by itself, a red by function where the change alone
+   brings it.
    A test more than twice its level (its time above `2 x level`, by the
    logarithm, never at it, whatever its spread) is said, `slow`; a second
    run **of the same tree** above twice its level fails, `slow-again` --
@@ -172,8 +199,11 @@ do:
    outcome), its owner, the day it entered and its last day -- exactly
    seven days later. A listed test that fails is run again, five times
    in all, and named: its job is quarantined and the run exits 2, never
-   0, so that it is never counted silently green. Past its last day the
-   row stops landings again (C-LISTS-1's debt). **A test of a security
+   0, so that it is never counted silently green. ~~Past its last day the
+   row stops landings again (C-LISTS-1's debt).~~ **Amended 2026-12-28**
+   ([decision 0424](0424-how-a-change-lands.md) point 5): past its last
+   day the row holds the landings that change the test program's own
+   crate, never its owner's mend nor a revert, and no others. **A test of a security
    property can never be on it**: its registry class refuses it -- a
    guarded crate's, program's or module's (C-QUARANTINE-2's closed set)
    unless its trace names only requirements outside security, and any
@@ -223,8 +253,12 @@ candidates for the list, it is not one.
 - A chance red is named and bounded, never silent: the list says who
   mends it by when, the run that met it exits 2, and on its eighth day it
   fails every gate.
-- QA's landing refuses a run that exits 2 and every row of the quarantine
-  today; the coordinator decides whether it honours this list.
+- ~~QA's landing refuses a run that exits 2 and every row of the quarantine
+  today; the coordinator decides whether it honours this list.~~
+  **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md);
+  the coordinator's LP-1 and LP-2 of 2026-12-27 under D-20261227-1953-6):
+  the landing honours the list, through the one verdict it moves develop
+  by -- a run that exits 2, every failure classified by its run, lands.
 
 ## Alternatives not taken
 
