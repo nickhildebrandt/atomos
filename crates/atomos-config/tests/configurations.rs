@@ -220,6 +220,115 @@ const BY_STICK_ALONE: &[(&str, &str)] = &[
     ("office", "files.atomos.yaml"),
 ];
 
+/// A project whose one server speaks to the internet what has no business
+/// there -- its web console, an administration interface -- so that
+/// validating it is held until that is acknowledged (Q-336): the listing
+/// the review of clarity round 6 measured the acknowledgement's shape by.
+const PUBLIC: &str = "\
+name: public
+domain: public.example.org
+
+sites:
+  - name: office
+    timezone: UTC
+    people: 10
+
+proprietary: true
+retention:
+  security_evidence: 90d
+
+networks:
+  - name: uplink
+    internet: exposed
+
+machines:
+  - name: web
+    instances: one
+plane: web
+
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]
+
+organisation: Example Office
+title: A web server that offers too much to the internet
+language: en
+";
+
+/// [`PUBLIC`]'s one server: its pages an ordinary public service, its web
+/// console on 9090 an administration interface wherever it listens.
+const PUBLIC_WEB: &str = "\
+keyboard: us
+locale: C.UTF-8
+target: installation
+
+networks:
+  - network: uplink
+
+services:
+  - name: pages
+    package: nginx
+    command: [/usr/sbin/nginx, -g, \"daemon off;\"]
+    speaks: [http, https, http3]
+    reachable_from: [uplink]
+  - name: console
+    command: [/usr/bin/console, --listen, \"0.0.0.0:9090\"]
+    speaks: [administration/9090]
+    reachable_from: [uplink]
+";
+
+/// The acknowledgement a held finding's refusal tells a person to paste,
+/// laid out at forty, eighty and a hundred and twenty columns and in a log,
+/// read back as YAML: one structure at every width, and the one the
+/// finding asks for -- its identifier, subject, digest and a reason
+/// (the clarity review's round 6, item 1: a terminal had re-indented it
+/// into another). Oracle: the YAML structure, by atomos-yaml.
+#[test]
+fn the_acknowledgement_a_refusal_shows_is_the_same_yaml_at_every_width() {
+    type Acknowledgements =
+        std::collections::BTreeMap<String, Vec<std::collections::BTreeMap<String, String>>>;
+    let at = tempfile::tempdir().expect("a directory for the project");
+    std::fs::write(at.path().join("atomos.project.yaml"), PUBLIC).expect("written");
+    std::fs::write(at.path().join("web.atomos.yaml"), PUBLIC_WEB).expect("written");
+    let shown = "public/atomos.project.yaml";
+    let path = at.path().join("atomos.project.yaml");
+    let Err(atomos_config::error::Error::Unacknowledged(stopped)) = project(&path, shown) else {
+        panic!("{shown} is held until it is acknowledged");
+    };
+    // The finding whose acknowledgement carries a subject and a digest:
+    // the most a block to copy holds.
+    let held = stopped
+        .findings
+        .iter()
+        .find(|stop| stop.warning.entry.id == "reached-from-the-internet")
+        .unwrap_or_else(|| panic!("the console held: {stopped:?}"));
+    let diagnostic = held.diagnostic().rendered(&|_: &str| None);
+    // The block is the diagnostic's last lines, from `acknowledge:` on, a
+    // step in from the text before it.
+    let pasted = |width: Option<usize>| -> Acknowledgements {
+        let lines = diagnostic.laid_out(width);
+        let at = lines
+            .iter()
+            .rposition(|line| line.trim() == "acknowledge:")
+            .unwrap_or_else(|| panic!("the block at {width:?}: {lines:#?}"));
+        let indent = lines[at].len() - "acknowledge:".len();
+        let text: String = lines[at..]
+            .iter()
+            .flat_map(|line| [line.get(indent..).unwrap_or_default(), "\n"])
+            .collect();
+        atomos_yaml::read(&text)
+            .unwrap_or_else(|error| panic!("{text}\n{}", atomos_error::said(&error)))
+    };
+    let logged = pasted(None);
+    let item = &logged["acknowledge"][0];
+    assert_eq!(item["warning"], "reached-from-the-internet");
+    assert_eq!(item["subject"], "service console");
+    assert_eq!(Some(item["digest"].clone()), held.warning.digest());
+    assert_eq!(item["because"], "<why it is right anyway>");
+    for width in [40, 80, 120] {
+        assert_eq!(pasted(Some(width)), logged, "at {width} columns");
+    }
+}
+
 /// Every example as a person takes it up. As shipped it holds (above). Once
 /// its project admits an administrator -- `atomos init` admits the person,
 /// and a vault is made by one -- what applies from the admission on is

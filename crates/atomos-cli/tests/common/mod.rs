@@ -334,6 +334,17 @@ pub(crate) fn says_whole(said: &str, phrase: &str) -> bool {
     bare(said).contains(&bare(phrase))
 }
 
+/// Whether `said` holds `command` as a summary's block (decision 0028,
+/// 2026-12-28): a line of the frame of its own, the command alone on it a
+/// step in -- whole, to be copied, never wrapped into a sentence.
+pub(crate) fn commanded(said: &str, command: &str) -> bool {
+    said.lines().any(|line| {
+        line.strip_prefix("\u{2502}   ")
+            .and_then(|rest| rest.strip_suffix('\u{2502}'))
+            .is_some_and(|rest| rest.trim_end() == command)
+    })
+}
+
 /// The value of `property` in what `systemctl show -p` printed.
 pub(crate) fn shown_property<'a>(shown: &'a str, property: &str) -> &'a str {
     shown

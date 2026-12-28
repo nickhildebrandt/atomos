@@ -31,7 +31,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_output::{Output, Summary};
+use atomos_output::{Output, Summary, Verbatim};
 
 use crate::command_line::arguments::{Created, Keys, RecoveryWriting, Rehearsal, Retired, Rotated};
 use crate::derived;
@@ -503,23 +503,23 @@ fn rotated(
     ]);
     if authority {
         summary.section("The SSH host authority");
-        summary.row([
-            "atomos ssh trust",
-            "on every administrator's computer: its client trusts the new authority",
-        ]);
-        summary.row(if at_once {
-            [
+        summary.line(
+            "Run on every administrator's computer, so that its client trusts the new authority:",
+        );
+        summary.block(&Verbatim::new("atomos ssh trust"));
+        if at_once {
+            summary.row([
                 "Trusted no longer",
                 "the one it replaced, by the next build of each machine and by `atomos ssh \
                  trust`: a machine not built again since is refused",
-            ]
+            ]);
         } else {
-            [
-                "atomos key retire ssh-host-authority",
-                "once every machine is built again: until then the one it replaced is trusted \
-                 beside it",
-            ]
-        });
+            summary.line(
+                "Once every machine is built again -- until then the one it replaced is trusted \
+                 beside it:",
+            );
+            summary.block(&Verbatim::new("atomos key retire ssh-host-authority"));
+        }
     }
     output.summary(&summary);
     Ok(())

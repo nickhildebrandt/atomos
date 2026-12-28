@@ -188,8 +188,12 @@ impl fmt::Display for Unwritten {
     }
 }
 
-impl fmt::Display for Missing {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Missing {
+    /// The diagnostic it is: where the choice goes, the lines to write
+    /// there as they would stand, why, and the command that writes it, a
+    /// block to copy.
+    #[must_use]
+    pub fn diagnostic(&self) -> crate::diagnostic::Diagnostic {
         let after = if let Some(last) = self.replaces.filter(|last| *last > self.after) {
             format!("in place of lines {} to {last}", self.after)
         } else if self.replaces.is_some() {
@@ -199,32 +203,35 @@ impl fmt::Display for Missing {
         } else {
             format!("after line {}", self.after)
         };
-        writeln!(formatter, "{}: `{}` is not written", self.path, self.field)?;
-        writeln!(formatter, "  --> {}, {after}", self.path)?;
-        writeln!(formatter, "   |")?;
-        for line in self.text.lines() {
-            writeln!(formatter, "   | {line}")?;
-        }
-        writeln!(formatter, "   |")?;
-        match &self.recommended {
-            Some(value) => writeln!(
-                formatter,
-                "   = every choice is written where it applies (rules.md, D7); {value} is \
-                 recommended: {}",
-                self.why
-            )?,
-            None => writeln!(
-                formatter,
-                "   = every choice is written where it applies (rules.md, D7); nothing is \
-                 recommended here: {}",
-                self.why
-            )?,
-        }
-        write!(
-            formatter,
-            "   = or run, once the assistant is built (M3.61): {}",
-            self.command
-        )
+        let mut said = crate::diagnostic::Diagnostic::new(
+            &crate::warnings::CHOICE_NOT_WRITTEN,
+            format!("{}: `{}` is not written", self.path, self.field),
+        );
+        said.at = Some(format!("{}, {after}", self.path));
+        said.inserted = Some(atomos_output::Verbatim::new(&self.text));
+        said.notes = vec![
+            match &self.recommended {
+                Some(value) => format!(
+                    "every choice is written where it applies (rules.md, D7); {value} is \
+                     recommended: {}",
+                    self.why
+                ),
+                None => format!(
+                    "every choice is written where it applies (rules.md, D7); nothing is \
+                     recommended here: {}",
+                    self.why
+                ),
+            },
+            "or run, once the assistant is built (M3.61):".to_owned(),
+        ];
+        said.block = Some(atomos_output::Verbatim::new(&self.command));
+        said
+    }
+}
+
+impl fmt::Display for Missing {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}", self.diagnostic().rendered(&|_: &str| None))
     }
 }
 

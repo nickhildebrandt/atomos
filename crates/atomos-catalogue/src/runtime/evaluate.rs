@@ -449,7 +449,7 @@ mod tests {
             panic!("temperature is judged by its marks");
         };
         let absent = check.remedy(&Observed::Marked(unmarked(false, None)));
-        assert_eq!(absent, Some(marks.unmarked));
+        assert_eq!(absent, Some(crate::runtime::Action::said(marks.unmarked)));
         assert_ne!(absent, Some(check.unreadable));
         assert_eq!(check.remedy(&Observed::Unreadable), Some(check.unreadable));
     }
@@ -538,12 +538,12 @@ mod tests {
         let said = |state: &str| pool_health("tank", Some(state)).remedy;
         let suspended = said("SUSPENDED");
         let faulted = said("FAULTED");
-        assert!(suspended.is_some_and(|text| text.contains("restart the machine")));
+        assert!(suspended.is_some_and(|action| action.text.contains("restart the machine")));
         assert!(faulted.is_some());
         assert_ne!(suspended, faulted);
         assert_eq!(said("ONLINE"), None);
         let unlisted = said("online");
-        assert!(unlisted.is_some_and(|text| text.contains("does not know")));
+        assert!(unlisted.is_some_and(|action| action.text.contains("does not know")));
         assert_ne!(unlisted, pool_health("tank", None).remedy);
         assert_eq!(battery_low(Some(3), false).remedy, None);
         assert!(battery_low(Some(3), true).remedy.is_some());

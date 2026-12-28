@@ -570,6 +570,38 @@ fn answered(
     envelope::written(&result, &findings).context("writing the answer as JSON")
 }
 
+/// A machine's hardware held until the configuration acknowledges what it
+/// raises, as a diagnostic: what the refusal says, and the lines that
+/// acknowledge it as a block to copy into the machine's file -- laid out
+/// as they are written, never wrapped into the sentence (CONTRIBUTING.md
+/// section 6b, "A message keeps its shape"). None for a refusal no
+/// acknowledgement answers, which is said whole.
+pub(crate) fn unacknowledged(
+    held: &atomos_hardware::judged::Unmet,
+) -> Option<atomos_output::Diagnostic> {
+    let ids = held.unacknowledged();
+    if ids.is_empty() {
+        return None;
+    }
+    let items: String = ids
+        .iter()
+        .flat_map(|id| {
+            [
+                "  - warning: ",
+                id,
+                "\n    because: <why this machine is right anyway>\n",
+            ]
+        })
+        .collect();
+    let mut diagnostic = atomos_output::Diagnostic::new(held.to_string());
+    diagnostic
+        .said("in the machine's file, each with its reason:")
+        .block(atomos_output::Verbatim::new(
+            &["acknowledge:\n", &items].concat(),
+        ));
+    Some(diagnostic)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use std::path::{Path, PathBuf};
@@ -1402,5 +1434,67 @@ pub(crate) mod tests {
         // A build whose record does not read is not the one that runs.
         std::fs::write(&at, "not JSON").expect("written");
         assert_eq!(running(&root, &uki), Running::Another);
+    }
+
+    /// Verifies: the review of outputforms, finding 1 (CONTRIBUTING.md
+    /// section 6b, "A message keeps its shape"). Technique: boundary -- a
+    /// terminal of forty, eighty and a hundred and twenty columns -- and
+    /// partition: a hold an acknowledgement answers, a refusal none does.
+    /// Oracle: the acknowledgement as a machine's file writes it, its lines
+    /// whole in a block of their own, and the refusal's text without them.
+    #[test]
+    fn a_hardware_hold_says_its_acknowledgement_as_a_block_never_inside_its_text() {
+        use atomos_hardware::judged::{Dimension, Shortfall, Unmet};
+        use atomos_hardware::requirements::Bound;
+
+        let held = Unmet::Unacknowledged {
+            shortfalls: vec![Shortfall {
+                dimension: Dimension::Capabilities,
+                bound: Bound::Recommended,
+                needed: "AES instructions".to_owned(),
+                found: "none".to_owned(),
+            }],
+            findings: Vec::new(),
+        };
+        let block = [
+            "acknowledge:",
+            "  - warning: below-recommended-capabilities",
+            "    because: <why this machine is right anyway>",
+        ];
+        let diagnostic = super::unacknowledged(&held).expect("a hold to acknowledge");
+        assert!(!diagnostic.header().contains("warning:"), "{diagnostic:?}");
+        for width in [40, 80, 120] {
+            let lines = diagnostic.laid_out(Some(width));
+            let at = lines
+                .iter()
+                .position(|line| line.trim() == "acknowledge:")
+                .expect("the block");
+            let indent = lines[at].len() - block[0].len();
+            assert_eq!(
+                lines[at..]
+                    .iter()
+                    .map(|line| line.get(indent..).unwrap_or_default())
+                    .collect::<Vec<_>>(),
+                block,
+                "{width} columns: {lines:#?}"
+            );
+            assert!(
+                lines[..at].iter().all(|line| line.len() <= width),
+                "{width} columns: {lines:#?}"
+            );
+        }
+        // A refusal no acknowledgement answers is said whole.
+        assert_eq!(
+            super::unacknowledged(&Unmet::Minimum("memory".to_owned())),
+            None
+        );
+        // Through the command's last word: the hold, a context above it,
+        // and an error with neither.
+        let output = atomos_output::Output::new(false);
+        crate::reading::failed(
+            &output,
+            &anyhow::Error::new(held).context("this machine does not carry the image"),
+        );
+        crate::reading::failed(&output, &anyhow::anyhow!("nothing held"));
     }
 }

@@ -1275,8 +1275,12 @@ impl Stopped {
     }
 }
 
-impl fmt::Display for Stopped {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Stopped {
+    /// The diagnostic it is: what it holds, where it is raised, what it
+    /// says and weighs, and the acknowledgement that answers it, a block
+    /// to copy into the file it names.
+    #[must_use]
+    pub fn diagnostic(&self) -> crate::diagnostic::Diagnostic {
         let Self {
             path,
             warning,
@@ -1287,7 +1291,7 @@ impl fmt::Display for Stopped {
         let refused = warning.entry.kind == Kind::Refused;
         // Its label, `error[<id>]`, is the entry's (`Stopped::entry`), said
         // where the command says it.
-        let said = if refused {
+        let header = if refused {
             format!("{path}: {}", warning.entry.title)
         } else {
             // What it holds: the build, or -- a finding of the finished
@@ -1300,49 +1304,46 @@ impl fmt::Display for Stopped {
             };
             format!("{path}: warning[{id}] holds {held} until it is acknowledged")
         };
-        writeln!(formatter, "{said}")?;
+        let mut said = crate::diagnostic::Diagnostic::new(self.entry(), header);
         let (file, its) = if *in_the_project {
             ("the project's file", "the project's file")
         } else {
             (path.as_str(), "the machine's file")
         };
-        match &warning.at {
-            Some((field, location)) => {
-                writeln!(formatter, "  --> {file}, line {}, {field}", location.line)?;
-            }
-            None => writeln!(formatter, "  --> {file}")?,
-        }
-        write!(formatter, "   = {}", warning.text)?;
+        said.at = Some(match &warning.at {
+            Some((field, location)) => format!("{file}, line {}, {field}", location.line),
+            None => file.to_owned(),
+        });
+        said.notes.push(warning.text.clone());
         if refused {
-            return Ok(());
+            return said;
         }
-        writeln!(formatter)?;
         if let Some(severity) = warning.severity {
-            writeln!(
-                formatter,
-                "   = severity: {severity} -- what is at stake on the machine, against its \
-                 project's scale"
-            )?;
+            said.notes.push(format!(
+                "severity: {severity} -- what is at stake on the machine, against its project's \
+                 scale"
+            ));
         }
         if let Some(lapse) = lapsed {
-            writeln!(
-                formatter,
-                "   = its acknowledgement answers it no more: {lapse}"
-            )?;
+            said.notes
+                .push(format!("its acknowledgement answers it no more: {lapse}"));
         }
-        let mend = format!(
-            "   = mend it -- docs/warnings/{id}.md says how -- or acknowledge it in {its}, with why \
+        said.notes.push(format!(
+            "mend it -- docs/warnings/{id}.md says how -- or acknowledge it in {its}, with why \
              it is right anyway:"
-        );
-        writeln!(formatter, "{mend}")?;
-        write!(formatter, "       acknowledge:")?;
-        for line in warning
-            .acknowledgement_item("<why it is right anyway>")
-            .lines()
-        {
-            write!(formatter, "\n         {line}")?;
-        }
-        Ok(())
+        ));
+        let item = warning.acknowledgement_item("<why it is right anyway>");
+        let indented: String = item.lines().flat_map(|line| ["  ", line, "\n"]).collect();
+        said.block = Some(atomos_output::Verbatim::new(&format!(
+            "acknowledge:\n{indented}"
+        )));
+        said
+    }
+}
+
+impl fmt::Display for Stopped {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}", self.diagnostic().rendered(&|_: &str| None))
     }
 }
 
@@ -1611,10 +1612,9 @@ mod tests {
         };
         let whole = stopped.to_string();
         assert!(
-            whole.contains("   = severity: high -- ")
+            whole.contains("\n  = severity: high -- ")
                 && whole.contains(
-                    "   = its acknowledgement answers it no more: it expired on \
-                                   2026-01-31"
+                    "\n  = its acknowledgement answers it no more: it expired on 2026-01-31"
                 ),
             "{whole}"
         );
@@ -1646,10 +1646,10 @@ mod tests {
         assert_eq!(
             unweighed.to_string(),
             "gw.atomos.yaml: warning[below-recommended-memory] holds the build until it is \
-             acknowledged\n  --> gw.atomos.yaml\n   = 4 GiB, and 8 recommended\n   = mend it -- \
+             acknowledged\n --> gw.atomos.yaml\n  = 4 GiB, and 8 recommended\n  = mend it -- \
              docs/warnings/below-recommended-memory.md says how -- or acknowledge it in the \
-             machine's file, with why it is right anyway:\n       acknowledge:\n         - \
-             warning: below-recommended-memory\n           because: <why it is right anyway>"
+             machine's file, with why it is right anyway:\n      acknowledge:\n        - \
+             warning: below-recommended-memory\n          because: <why it is right anyway>"
         );
         assert_eq!(unweighed.entry().id, "finding-not-acknowledged");
         let refused = Stopped {

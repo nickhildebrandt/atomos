@@ -1526,29 +1526,30 @@ pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
         });
         summary.row([done.what.done(), came.join("; ")]);
     }
-    let mut section = |title: &str, rows: &dyn Fn(&Disturbed) -> Vec<[String; 3]>| {
+    let mut section = |title: &str, why: &str, rows: &dyn Fn(&Disturbed) -> Vec<[String; 3]>| {
         let rows: Vec<[String; 3]> = disturbed.iter().flat_map(rows).collect();
         if !rows.is_empty() {
             summary.section(title);
+            let mut table = summary.table(["Claim", "Derived from", why]);
             for row in rows {
-                summary.row(row);
+                table.row(row);
             }
         }
     };
-    section("Not held meanwhile", &|done| {
+    section("Not held meanwhile", "Disturbance", &|done| {
         done.meanwhile
             .iter()
             .flat_map(|meanwhile| &meanwhile.lost)
             .map(|(id, origin)| [id.clone(), origin.clone(), done.what.done()])
             .collect()
     });
-    section("Not held again", &|done| {
+    section("Not held again", "Disturbance", &|done| {
         done.lost
             .iter()
             .map(|(id, origin)| [id.clone(), origin.clone(), done.what.done()])
             .collect()
     });
-    section("Not to hold on a degraded link", &|done| {
+    section("Not to hold on a degraded link", "Why", &|done| {
         done.meanwhile
             .iter()
             .flat_map(|meanwhile| &meanwhile.beyond)

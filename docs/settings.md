@@ -71,12 +71,15 @@ Check gw01.settings.yaml · 1 step
 │ Hostname  gw01                                                                                   │
 │ Layout    0e5c1d2b9a7f4e63                                                                       │
 ├─ Bonds ──────────────────────────────────────────────────────────────────────────────────────────┤
+│ Bond    Mode            Sockets                                                                  │
 │ uplink  lacp (802.3ad)  a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03                                     │
 ├─ Networks ───────────────────────────────────────────────────────────────────────────────────────┤
+│ Network  Socket             How                                                                  │
 │ wan      uplink             untagged, and the bond's device has this name                        │
 │ private  a4:bb:6d:00:1f:02  untagged, and the socket answers to this name                        │
 │ guests   a4:bb:6d:00:1f:02  tagged, on top of private                                            │
 ├─ Pools ──────────────────────────────────────────────────────────────────────────────────────────┤
+│ Pool  How                      Disks                                                             │
 │ data  2 disk(s), created here  S3Z8NB0KA12345, S3Z8NB0KA67890                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```

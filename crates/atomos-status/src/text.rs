@@ -14,7 +14,7 @@
 use std::fmt::Write as _;
 
 use atomos_catalogue::status::{Category, Verdict};
-use atomos_terminal_text::{Foreign, width};
+use atomos_terminal_text::{Foreign, Margins, width, wrap};
 
 use crate::item::{Dependents, Item, Tier};
 use crate::reading::{Assessment, Cause, Unreadable};
@@ -193,26 +193,53 @@ fn spread(left: &str, right: &str, columns: usize) -> String {
     if used < columns {
         format!("{left}{}{right}", " ".repeat(columns - used))
     } else {
-        format!("{}{right}", wrap(left, "", columns))
+        format!("{}{right}", wrapped(left, 0, columns))
     }
 }
 
-/// A text wrapped at its spaces to `columns`, each line after `indent`; a
-/// word wider than a line stands whole on its own.
-fn wrap(text: &str, indent: &str, columns: usize) -> String {
-    let mut out = String::new();
-    let mut line = String::new();
-    for word in text.split(' ') {
-        if !line.is_empty() && width(indent) + width(&line) + 1 + width(word) > columns {
-            let _ = writeln!(out, "{indent}{line}");
-            line.clear();
-        }
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        line.push_str(word);
+/// A text wrapped by the one wrap to `columns`, every line of it `indent`
+/// in and ended: a word wider than a line stands whole on its own.
+fn wrapped(text: &str, indent: usize, columns: usize) -> String {
+    let margins = Margins {
+        first: indent,
+        indent,
+        hang: 0,
+    };
+    let mut out = " ".repeat(indent);
+    for line in wrap(text, columns, margins) {
+        out.push_str(&line);
+        out.push('\n');
     }
-    let _ = writeln!(out, "{indent}{line}");
+    out
+}
+
+/// What to do about `item`, a problem the tier sees, under its heading:
+/// the text wrapped, and the command it names, a line to copy -- a step in
+/// under the text, never wrapped, a line wider than the terminal past its
+/// edge whole (decision 0028, 2026-12-28). Where the command names the item
+/// by its check's pattern -- `storage.pool.<pool>` -- it names this one, `id`:
+/// a placeholder pasted into a shell is a redirection. Nothing where the
+/// catalogue says nothing to do.
+fn what_to_do(item: &Item, id: &ItemId, tier: Tier, columns: usize) -> String {
+    let Some(remedy) = item.judged().remedy() else {
+        return String::new();
+    };
+    let mut out = String::from("\nWhat to do:\n");
+    out.push_str(&wrapped(remedy.text, 4, columns));
+    if let Some(command) = remedy.run {
+        let pattern = item
+            .judged()
+            .entry()
+            .and_then(|entry| entry.check)
+            .map(|check| check.item);
+        let command = match pattern {
+            Some(pattern) if command.contains(pattern) => {
+                command.replace(pattern, &escaped_identifier(id, tier))
+            }
+            _ => command.to_owned(),
+        };
+        let _ = writeln!(out, "      {command}");
+    }
     out
 }
 
@@ -271,9 +298,9 @@ fn header(status: &Status, columns: usize) -> String {
             1 => ": 1 item waits for it".to_owned(),
             count => format!(": {count} items wait for it"),
         };
-        out.push_str(&wrap(
+        out.push_str(&wrapped(
             &format!("atomos-node is not answering{since}{waiting}"),
-            "",
+            0,
             columns,
         ));
     }
@@ -338,9 +365,9 @@ pub fn first_page(status: &Status, columns: usize) -> String {
         )
     });
     let header = header(status, columns);
-    let more = wrap(
+    let more = wrapped(
         "More: atomos status <category>, atomos status <item>, --find <words>",
-        "",
+        0,
         columns,
     );
     // What is said in fewer lines where all would not fit: the pointer to
@@ -421,7 +448,7 @@ pub fn item_page(status: &Status, id: &ItemId, columns: usize) -> Option<String>
             id.spec().tier.word(),
             escaped_identifier(id, id.spec().tier)
         );
-        out.push_str(&wrap(&said, "", columns));
+        out.push_str(&wrapped(&said, 0, columns));
         return Some(out);
     }
     let item = status.items.iter().find(|item| item.id() == id)?;
@@ -432,7 +459,7 @@ pub fn item_page(status: &Status, id: &ItemId, columns: usize) -> Option<String>
         mark(item.verdict()),
         statement(item, tier, true).whole()
     );
-    out.push_str(&wrap(&first, "", columns));
+    out.push_str(&wrapped(&first, 0, columns));
     let (details, withheld) = item.details_for(tier).unwrap_or_default();
     let mut rows: Vec<(String, String)> = details
         .iter()
@@ -452,12 +479,16 @@ pub fn item_page(status: &Status, id: &ItemId, columns: usize) -> Option<String>
     }
     let key = rows.iter().map(|(term, _)| width(term)).max().unwrap_or(0);
     for (term, value) in &rows {
-        let indent = format!("    {term:<key$}  ");
-        let text = wrap(value, "", columns.saturating_sub(width(&indent)).max(1));
-        let continued = " ".repeat(width(&indent));
-        for (number, line) in text.lines().enumerate() {
-            let before = if number == 0 { &indent } else { &continued };
-            let _ = writeln!(out, "{before}{line}");
+        // The value beside its term, its later lines under its first.
+        let term = format!("    {term:<key$}  ");
+        let under = Margins {
+            first: width(&term),
+            indent: width(&term),
+            hang: 0,
+        };
+        out.push_str(&term);
+        for line in wrap(value, columns, under) {
+            let _ = writeln!(out, "{line}");
         }
     }
     if withheld > 0 {
@@ -467,13 +498,8 @@ pub fn item_page(status: &Status, id: &ItemId, columns: usize) -> Option<String>
             escaped_identifier(id, tier)
         );
     }
-    if let (Some(remedy), true, true) = (
-        item.judged().remedy(),
-        item.verdict().is_some_and(Verdict::is_problem),
-        item.seen_by(tier),
-    ) {
-        out.push_str("\nWhat to do:\n");
-        out.push_str(&wrap(remedy, "    ", columns));
+    if item.verdict().is_some_and(Verdict::is_problem) && item.seen_by(tier) {
+        out.push_str(&what_to_do(item, id, tier, columns));
     }
     match item.dependents_for(tier) {
         Some(Dependents::Named(named)) if !named.is_empty() => {
@@ -482,16 +508,16 @@ pub fn item_page(status: &Status, id: &ItemId, columns: usize) -> Option<String>
                 .map(|dependent| escaped_identifier(dependent, tier))
                 .collect();
             out.push_str("\nDepends on it:\n");
-            out.push_str(&wrap(&dependents.join(", "), "    ", columns));
+            out.push_str(&wrapped(&dependents.join(", "), 4, columns));
         }
         Some(Dependents::Counted(count)) if count > 0 => {
             out.push('\n');
-            out.push_str(&wrap(
+            out.push_str(&wrapped(
                 &format!(
                     "Depends on it: {count}, for root: run0 atomos status {}",
                     escaped_identifier(id, tier)
                 ),
-                "",
+                0,
                 columns,
             ));
         }
