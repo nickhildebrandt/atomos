@@ -979,6 +979,15 @@ atomos-pdf-image = { path = "../crates/atomos-pdf-image" }
 # (`decode_jpeg`).
 atomos-jpeg = { path = "../crates/atomos-jpeg" }
 
+# The browser's model (roadmap M22.702): each file of its own -- the
+# session, the history's log, the bookmarks, the sites' settings, the
+# downloads and the search engines (`read_web_session`, `read_web_history`,
+# `read_web_bookmarks`, `read_web_sites`, `read_web_downloads`,
+# `read_web_search_engines`) --, a Netscape bookmark file
+# (`read_netscape_bookmarks`), and a GNOME Web profile's bookmarks and
+# history (`read_gnome_web_bookmarks`, `read_gnome_web_history`).
+atomos-web-model = { path = "../crates/atomos-web-model" }
+
 [[bin]]
 name = "check_machine"
 path = "targets/check_machine.rs"
@@ -3488,3 +3497,39 @@ path = "targets/read_cddl.rs"
 [[bin]]
 name = "decode_web_protocol"
 path = "targets/decode_web_protocol.rs"
+
+[[bin]]
+name = "read_web_session"
+path = "targets/read_web_session.rs"
+
+[[bin]]
+name = "read_web_history"
+path = "targets/read_web_history.rs"
+
+[[bin]]
+name = "read_web_bookmarks"
+path = "targets/read_web_bookmarks.rs"
+
+[[bin]]
+name = "read_web_sites"
+path = "targets/read_web_sites.rs"
+
+[[bin]]
+name = "read_web_downloads"
+path = "targets/read_web_downloads.rs"
+
+[[bin]]
+name = "read_web_search_engines"
+path = "targets/read_web_search_engines.rs"
+
+[[bin]]
+name = "read_netscape_bookmarks"
+path = "targets/read_netscape_bookmarks.rs"
+
+[[bin]]
+name = "read_gnome_web_bookmarks"
+path = "targets/read_gnome_web_bookmarks.rs"
+
+[[bin]]
+name = "read_gnome_web_history"
+path = "targets/read_gnome_web_history.rs"

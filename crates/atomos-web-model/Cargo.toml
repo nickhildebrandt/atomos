@@ -1,0 +1,57 @@
+[package]
+name = "atomos-web-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The browser's model, without an engine or a window: windows and tabs with their entries and page states, restored lazily and reopened, the policy that freezes and discards, the history as an append-only CBOR log with its index, bookmarks and their tags, downloads, each site's permissions and exceptions, the search engines, the address field's ranking and most visited, and the import of a Netscape bookmark file and a GNOME Web profile"
+
+[package.metadata.atomos]
+domain = "desktop/apps/web"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+# A clear on a full file system: a tmpfs of the test's own, in a user and
+# mount namespace `main` enters before any thread is made, which a libtest
+# harness, starting its threads first, could not.
+[[test]]
+harness = false
+name = "full_disk"
+
+[dependencies]
+# The history's log appended, read and torn in the one append form of a
+# program's state (§5d rule 52).
+atomos-append = { workspace = true }
+# Every file of the model is CBOR, read and written by the one codec
+# (decision 0322).
+atomos-cbor = { workspace = true }
+# What a person types matched as every list and search of the desktop
+# matches it (decision 0205).
+atomos-matching = { workspace = true }
+# A site is the registrable domain of a host, by the one reader of the
+# Public Suffix List.
+atomos-publicsuffix = { workspace = true }
+# A whole file replaced one way (§5d rule 52).
+atomos-syscall-process = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What a test's failure says of an error: all of it.
+atomos-error = { workspace = true }
+# The full disk's tmpfs, mounted in the test's own mount namespace.
+atomos-syscall = { workspace = true }
+# The tests the `harness = false` target lists and runs, with libtest's
+# options, on the main thread its namespaces are entered by (decision 0104).
+atomos-test-harness = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# A test's directory (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
