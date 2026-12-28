@@ -389,12 +389,13 @@ impl Dropped {
             | Self::Overran { pid, .. }
             | Self::Hogged { pid, .. }
             | Self::Objects { pid, .. }
+            | Self::Backlogged { pid }
             | Self::Refused { pid, .. } => *pid,
         }
     }
 
     /// The bound it passed, as a word: `failure`, `dispatch`, `window`,
-    /// `objects`, or `protocol-error` where it was ended with
+    /// `objects`, `backlog`, or `protocol-error` where it was ended with
     /// `wl_display.error`.
     #[must_use]
     pub const fn word(&self) -> &'static str {
@@ -403,6 +404,7 @@ impl Dropped {
             Self::Overran { .. } => "dispatch",
             Self::Hogged { .. } => "window",
             Self::Objects { .. } => "objects",
+            Self::Backlogged { .. } => "backlog",
             Self::Refused { .. } => "protocol-error",
         }
     }
