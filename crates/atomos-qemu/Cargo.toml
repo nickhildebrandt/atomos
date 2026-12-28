@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests"
+description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, QMP, the protocol it is asked over, and the share a measured run gives each machine, a sparse copy of the run's blank, for `atomos test` and the acceptance tests"
 
 [package.metadata.atomos]
 domain = "test"
@@ -32,8 +32,13 @@ atomos-hexadecimal = { workspace = true }
 # from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
 # What else a wait on a running QEMU listens to, read away as it said
-# something: a read of a descriptor that is set not to block.
+# something: a read of a descriptor that is set not to block; and the
+# kernel's word on a measured machine's share, copied from its run's
+# blank, its holes found by lseek(2).
 atomos-syscall = { workspace = true }
+# The error number a call fails with -- ENXIO among them, the end of a
+# blank's data told from a file system that cannot say where its data is.
+atomos-syscall-process = { workspace = true }
 # The one calendar (decision 0107): a machine's clock is set to a moment
 # of a day it has, with no month table here.
 jiff = { workspace = true }

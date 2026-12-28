@@ -71,6 +71,8 @@ use crate::program::{Inputs, Wanted, Where, cache_root};
 /// What this machine is as a test machine, which `atomos doctor`'s test
 /// role judges as `atomos test` does.
 pub(crate) use self::needed::host;
+/// The launcher every run of `atomos test` starts its machines by.
+pub(crate) use self::qemu::Qemu;
 /// The kept runs of failed tests that expired, taken away at the end of a
 /// build ([`building::expired`]).
 pub(crate) use building::expired;
@@ -176,9 +178,6 @@ pub(crate) struct Asked<'a> {
     /// a machine of a project's own vault -- knows it, rather than asking.
     pub(crate) opened: Option<&'a SecretBox<str>>,
     pub(crate) asking: &'a crate::vault::Asking,
-    /// Whether the image is booted once more, once every claim held, to break
-    /// each and ask it again (Q-239): unless `--leave-out breaking` says not.
-    pub(crate) breaking: bool,
     /// What is left out of what is done to the machine once every claim held
     /// (Q-187): nothing, unless told.
     pub(crate) left_out: &'a [LeftOut],
@@ -223,6 +222,17 @@ pub(crate) struct Asked<'a> {
     /// configuration its build read says: none for an image tested as it
     /// is, which a coverage run refuses, and in any other run.
     pub(crate) measured: Option<&'a measuring::Measured>,
+    /// How its machines are started: under QEMU ([`Qemu`]), and in the
+    /// harness's own tests by machines standing in on their lines.
+    pub(crate) launcher: &'a dyn qemu::Launcher,
+}
+
+impl Asked<'_> {
+    /// Whether the image is booted once more, once every claim held, to break
+    /// each and ask it again (Q-239): unless `--leave-out breaking` says not.
+    pub(crate) fn breaking(&self) -> bool {
+        !self.left_out.contains(&LeftOut::Breaking)
+    }
 }
 
 /// Where a machine tested was described: its own file and its project's.
@@ -1323,7 +1333,7 @@ fn needed(
     let disturbances =
         disturbing::Disturbance::chosen(asked.left_out, carried.world_beside(neighbours)?);
     let count = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
-    let breaking = u64::from(asked.breaking && !carried.fitted);
+    let breaking = u64::from(asked.breaking() && !carried.fitted);
     let rounds = 1 + 2 * count(disturbances.len()) + breaking;
     Ok(concurrency::Need::of(
         (machines.into_iter())
@@ -1457,6 +1467,8 @@ struct Boot<'a> {
     unbroken: &'a BTreeMap<String, String>,
     /// What the run keeps across the image's boots.
     kept: Kept,
+    /// How its machines are started ([`Asked::launcher`]).
+    launcher: &'a dyn qemu::Launcher,
 }
 
 /// A wire's two ends: what the image's card on it is plugged into, and what

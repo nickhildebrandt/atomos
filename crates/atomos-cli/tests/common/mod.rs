@@ -201,6 +201,9 @@ pub(crate) fn value_of<'a>(said: &'a str, name: &str) -> &'a str {
 /// ([`atomos_testkit::run::NO_STATE`]) unless its test names one, and
 /// atomos refuses there what it would keep (roadmap M0.144).
 pub(crate) fn atomos() -> Run {
+    // In a measured run, its blank share laid first: `atomos test` copies it
+    // for each machine it starts, and makes none (roadmap M0.496).
+    atomos_testkit::measured::blank();
     Run::new(released::alone()).env(atomos_testkit::run::STATE_HOME, state())
 }
 

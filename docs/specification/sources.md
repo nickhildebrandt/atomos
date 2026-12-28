@@ -474,7 +474,7 @@ entered by the block that adds it.
 | Q-167 | amended 2026-12-20 | superseded by Q-314 | REQ-BUILD-354, REQ-MODULE-63, REQ-MODULE-85 |
 | Q-168 | amended 2026-12-20 | superseded by Q-314 | REQ-DEP-67, REQ-DEP-68, REQ-MODULE-62, REQ-SIGN-139 |
 | Q-169 | - | in force | REQ-IDENTITY-66, REQ-TEST-211, REQ-TEST-242, REQ-TESTIMAGE-4 |
-| Q-170 | - | in force | REQ-TEST-202, REQ-TEST-238, REQ-TEST-241, REQ-TEST-243, REQ-TESTIMAGE-6, REQ-VAULT-238 |
+| Q-170 | - | in force | REQ-TEST-202, REQ-TEST-238, REQ-TEST-241, REQ-TEST-243, REQ-TEST-872, REQ-TESTIMAGE-6, REQ-VAULT-238 |
 | Q-171 | amended 2026-12-16 | superseded by M5.29 | REQ-DATABASE-80, REQ-DATABASE-96 |
 | Q-172 | amended 2026-12-16 | superseded by M5.9 | REQ-CONFIG-255, REQ-DATABASE-81, REQ-DATABASE-121, REQ-MODULE-54 |
 | Q-173 | - | in force | REQ-MODULE-56 |
@@ -490,8 +490,8 @@ entered by the block that adds it.
 | Q-183 | - | in force in part; superseded in part by Q-336 | REQ-CRYPTO-9, REQ-FIREWALL-166, REQ-IDENTITY-1, REQ-NET-395, REQ-NET-449 |
 | Q-184 | - | in force | REQ-BOOT-123, REQ-BOOT-125, REQ-BOOT-254, REQ-TEST-142, REQ-TEST-203, REQ-TEST-204, REQ-TEST-244, REQ-TESTIMAGE-1, REQ-TESTIMAGE-2, REQ-TESTIMAGE-3, REQ-TESTIMAGE-12, REQ-TESTIMAGE-13, REQ-TESTIMAGE-14, REQ-TESTIMAGE-15 |
 | Q-185 | - | in force | REQ-CLI-85, REQ-CLI-86, REQ-CLI-87, REQ-TEST-204, REQ-TEST-205, REQ-TEST-245, REQ-TESTIMAGE-1 |
-| Q-186 | - | in force | REQ-CONFIG-313, REQ-TEST-138, REQ-TEST-206, REQ-TEST-246, REQ-TEST-247, REQ-TEST-248 |
-| Q-187 | - | in force | REQ-TEST-231, REQ-TEST-232, REQ-TEST-234, REQ-TEST-235 |
+| Q-186 | - | in force | REQ-CONFIG-313, REQ-TEST-138, REQ-TEST-206, REQ-TEST-246, REQ-TEST-247, REQ-TEST-248, REQ-TEST-870 |
+| Q-187 | - | in force | REQ-TEST-231, REQ-TEST-232, REQ-TEST-234, REQ-TEST-235, REQ-TEST-874 |
 | Q-188 | - | in force in part; superseded in part by Q-266, Q-316 | REQ-CI-395, REQ-CI-396, REQ-CI-401, REQ-CI-490, REQ-CI-491, REQ-CI-494, REQ-TEST-208, REQ-TEST-209, REQ-TEST-237, REQ-TEST-249 |
 | Q-189 | - | in force | REQ-CI-444, REQ-CI-518, REQ-TEST-210 |
 | Q-190 | - | in force in part; superseded in part by Q-263, M21.14, M21.22 | REQ-NET-397, REQ-NET-450, REQ-NET-451, REQ-NET-452, REQ-NET-453, REQ-TIME-66 |
@@ -543,7 +543,7 @@ entered by the block that adds it.
 | Q-236 | amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-CRYPTO-3, REQ-CRYPTO-114, REQ-DEP-182, REQ-VAULT-19, REQ-VAULT-35, REQ-VAULT-36 |
 | Q-237 | - | in force | REQ-CRYPTO-19, REQ-CRYPTO-23, REQ-CRYPTO-28, REQ-CRYPTO-115, REQ-DEP-43, REQ-DEP-174, REQ-DEP-175, REQ-PRINT-61 |
 | Q-238 | amended 2026-12-16 | in force in part; superseded in part by [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | REQ-BOOT-147, REQ-DEP-162, REQ-DEP-171, REQ-DEP-176, REQ-DEP-177, REQ-OBSERVE-146 |
-| Q-239 | - | in force in part; superseded in part by [0059](../decisions/0059-the-test-strategy.md) | REQ-CLI-104, REQ-CLI-105, REQ-MODULE-100, REQ-TEST-213, REQ-TEST-251, REQ-TEST-252 |
+| Q-239 | - | in force in part; superseded in part by [0059](../decisions/0059-the-test-strategy.md) | REQ-CLI-104, REQ-CLI-105, REQ-MODULE-100, REQ-TEST-213, REQ-TEST-251, REQ-TEST-252, REQ-TEST-870, REQ-TEST-871 |
 | Q-240 | - | in force | REQ-CONFIG-274, REQ-MODULE-92, REQ-STORAGE-97, REQ-STORAGE-98 |
 | Q-241 | - | in force | REQ-PERIPHERAL-69, REQ-PERM-55 |
 | Q-242 | - | in force | REQ-NET-398, REQ-NET-439, REQ-NET-455, REQ-NET-463 |
@@ -577,7 +577,7 @@ entered by the block that adds it.
 | Q-270 | - | in force | REQ-CONFIG-45, REQ-CONFIG-240, REQ-CONFIG-241, REQ-CONFIG-338, REQ-CONFIG-339, REQ-CONFIG-516, REQ-CONFIG-563, REQ-DOCS-44, REQ-DOCS-45 |
 | Q-271 | - | in force in part; superseded in part by Q-491 | REQ-CLI-106, REQ-CLI-107, REQ-CLI-185, REQ-CLI-210, REQ-CONFIG-324, REQ-CONFIG-534 |
 | Q-272 | - | in force | REQ-CLUSTER-54, REQ-FIREWALL-63, REQ-FIREWALL-92, REQ-NET-470, REQ-NET-471, REQ-NET-572, REQ-NET-573 |
-| Q-273 | amended 2026-12-12 | in force in part; superseded in part by Q-380 | REQ-BOOT-78, REQ-CONFIG-340, REQ-CONFIG-526, REQ-CONFIG-716, REQ-NET-472 |
+| Q-273 | amended 2026-12-12 | in force in part; superseded in part by Q-380 | REQ-BOOT-78, REQ-CONFIG-340, REQ-CONFIG-526, REQ-CONFIG-716, REQ-NET-472, REQ-TEST-872 |
 | Q-274 | - | in force | REQ-CLUSTER-55, REQ-FIREWALL-3, REQ-NET-473, REQ-NET-575, REQ-NET-576, REQ-NET-577, REQ-NET-844 |
 | Q-275 | - | in force | REQ-CONFIG-341, REQ-CONFIG-342, REQ-NET-474 |
 | Q-276 | amended 2026-12-16 | in force | none: moot since Q-314 removed the component it names |
@@ -634,7 +634,7 @@ entered by the block that adds it.
 | Q-327 | - | superseded by [0059](../decisions/0059-the-test-strategy.md) | REQ-CI-521 |
 | Q-328 | amended by Q-372 | in force | REQ-BUILD-59, REQ-BUILD-180, REQ-BUILD-207, REQ-BUILD-290, REQ-BUILD-387, REQ-BUILD-388, REQ-BUILD-389, REQ-BUILD-390, REQ-BUILD-391, REQ-BUILD-618, REQ-BUILD-619, REQ-BUILD-621, REQ-BUILD-623, REQ-BUILD-707, REQ-BUILD-708, REQ-BUILD-709, REQ-BUILD-710, REQ-BUILD-717, REQ-CI-337, REQ-RELEASE-25 |
 | Q-329 | - | in force | none: wording and layout of the agents' documents |
-| Q-330 | - | in force in part; superseded in part by Q-452 | REQ-CONFIG-346, REQ-CONFIG-347, REQ-CONFIG-348, REQ-CONFIG-528, REQ-CONFIG-529, REQ-CONFIG-694, REQ-FIREWALL-4, REQ-FIREWALL-39, REQ-NET-475, REQ-NET-740, REQ-NET-741 |
+| Q-330 | - | in force in part; superseded in part by Q-452 | REQ-CONFIG-346, REQ-CONFIG-347, REQ-CONFIG-348, REQ-CONFIG-528, REQ-CONFIG-529, REQ-CONFIG-694, REQ-FIREWALL-4, REQ-FIREWALL-39, REQ-NET-475, REQ-NET-740, REQ-NET-741, REQ-TEST-872 |
 | Q-331 | amended 2026-12-14 | in force in part; superseded in part by Q-452 | REQ-CLI-201, REQ-CONFIG-83, REQ-CONFIG-223, REQ-CONFIG-348, REQ-CONFIG-349, REQ-CONFIG-350, REQ-CONFIG-351, REQ-CONFIG-352, REQ-CONFIG-357, REQ-CONFIG-530, REQ-CONFIG-531, REQ-CONFIG-532, REQ-CONFIG-534, REQ-CONFIG-536, REQ-CONFIG-548, REQ-SERVICES-3, REQ-SERVICES-11, REQ-SERVICES-17 |
 | Q-332 | - | in force | REQ-SIGN-136 |
 | Q-333 | - | in force | REQ-CI-415, REQ-TEST-267, REQ-TEST-268, REQ-TEST-269, REQ-TEST-287 |
@@ -1066,7 +1066,7 @@ entered by the block that adds it.
 | M0.94 | 2026-12-20 | superseded by [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | REQ-BOOT-23, REQ-BOOT-24 |
 | M0.103 | 2026-12-22 | in force | REQ-CI-362, REQ-CI-745, REQ-TEST-333, REQ-TEST-334, REQ-TEST-493 |
 | M0.102 | - | in force | none: fixes of single tests' clocks and waits, the products' musts it touches (atomos-wake's leaving by `shutdown(2)`) are PERM's, see Findings |
-| M0.101 | - | in force | REQ-CI-419, REQ-CI-421, REQ-CI-620, REQ-CI-621 |
+| M0.101 | - | in force | REQ-CI-419, REQ-CI-421, REQ-CI-620, REQ-CI-621, REQ-TEST-873 |
 | M0.111 | - | in force | REQ-CI-504, REQ-DOCS-58 |
 | M0.112 | - | in force | REQ-OBSERVE-87, REQ-OBSERVE-89, REQ-TEST-338 |
 | M0.100 | - | in force | REQ-CI-446, REQ-CI-447, REQ-CI-448, REQ-TEST-332, REQ-TEST-337 |

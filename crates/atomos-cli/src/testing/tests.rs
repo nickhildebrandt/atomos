@@ -227,8 +227,7 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
     // of its own; neither disturbed nor broken, one round.
     let on_a_wire = wired("", "a:1\n", vec![wire("52:54:00:00:00:02", "lan")]);
     let asked = super::Asked {
-        breaking: false,
-        left_out: &[LeftOut::Disturbing],
+        left_out: &[LeftOut::Disturbing, LeftOut::Breaking],
         ..asked_plainly(&asking)
     };
     let need = super::needed(&on_a_wire, beside, &asked).expect("its networks read");
@@ -468,6 +467,7 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
             since: Ok(super::admission::Spent::default()),
             images: super::kept::MadeOnce::default(),
         },
+        launcher: &super::Qemu,
     };
     let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let pulled = |boot: &super::Boot<'_>| {
@@ -1086,7 +1086,6 @@ pub(super) fn asked_plainly(asking: &crate::vault::Asking) -> super::Asked<'_> {
         vault: None,
         opened: None,
         asking,
-        breaking: true,
         left_out: &[],
         unbroken: &[],
         borrowed: &[],
@@ -1099,6 +1098,7 @@ pub(super) fn asked_plainly(asking: &crate::vault::Asking) -> super::Asked<'_> {
         declared: super::Declared::default(),
         coverage: false,
         measured: None,
+        launcher: &super::Qemu,
     }
 }
 
@@ -1489,7 +1489,7 @@ fn a_build_s_test_reads_its_requests_beside_the_configuration_first() {
     let configuration = directory.path().join("gw.atomos.yaml");
     let asking = crate::vault::Asking::new(true);
     let asked = super::Asked {
-        breaking: false,
+        left_out: &[crate::command_line::arguments::LeftOut::Breaking],
         ..asked_plainly(&asking)
     };
     let Err(refused) = super::after_a_build(
