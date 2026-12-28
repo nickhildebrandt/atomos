@@ -5926,6 +5926,29 @@ other reader, review: until M0.2 (01-standardsregistry).
     named for something its app says, said, told or warned of, where the
     app says it to the journal, asserts that entry (the block saidtests).
 
+    **A debug line is the facade's too** ([decision
+    0352](docs/decisions/0352-one-switch-for-a-machine-s-diagnostic-detail.md)):
+    `atomos_journal::debug(message, || fields)`, its message a `'static`
+    text and its values fields made by the closure, which runs only where
+    the process's detail is raised -- never a text with values formatted
+    into it. It is the one line that is no message of the catalogue: its
+    constant text and its fields are what whoever looks for a fault reads
+    in the record, never at the normal detail, and a test reads it by that
+    text. Every field of an entry is typed by its class
+    (`atomos_journal::field::FieldValue`): a number, a duration, a time as
+    it is, `Technical` text, and `Personal` over what names a person's
+    things -- an application a person ran, and a dataset's name, which may
+    carry a person's (a pool's is the machine's configuration); the class
+    goes by the field, never
+    one class for a whole record; a secret, a key or a text a person typed implements nothing
+    and is no field. A priority's number is the facade's alone --
+    `Priority` has no `Display` -- so a program never writes a `<N>`
+    prefix, not even to the kernel's log (`Entry::kernel_record`). A thread
+    that must never wait on journald, a frame's or a realtime service's,
+    takes its own `System::unwaiting()`, which sends every priority to
+    journald without waiting and counts what it could not send; where no
+    journald listens it writes to its stream, as every journal does.
+
     **Enforcement** of the window tests' entries: the lint stage's
     repository rule (`atomos-conformance`, decision 0200), C-TESTCODE-7
     (§5d rule 27 said). It reads every Rust file of a test target the desktop's harness
@@ -14787,6 +14810,24 @@ It follows that:
 - **Each person reads the entries of their own programs** (Q-557):
   `SplitMode=uid`, systemd's standard, said in the journal module; the rest
   of the journal is for administrators, through the group `adm`.
+
+**Detail is raised by the image, never by hand** ([decision
+0352](docs/decisions/0352-one-switch-for-a-machine-s-diagnostic-detail.md)).
+Every program carries every level, and no debug build exists; a debug line
+whose level is off costs a byte's load and a branch. What raises it is the
+image file's `diagnostics` block -- `debug: [everything]` or a list of the
+components by their sections and `system`, until a day at most 90 days
+after the build's -- which the `journal` module writes into each raised
+service as systemd's own signal, `DEBUG_INVOCATION=1`; `atomos-journal`
+reads it once. No switch at run time changes a machine's detail (D-20261224-1421).
+Debug entries are sent without waiting, dropped and counted where journald
+is behind, into the diagnostic record -- journald's namespace
+`atomos-record`, beside the journal at a tenth of its largest room, never shipped;
+the kernel's and systemd's own debug go to the journal, which a namespace
+cannot take. A raised image says so in every command
+(`diagnostic-detail-raised`), and one past its day is refused by every
+command; the machine itself is to say so, a finding still to be built. A secret, a keystroke or a document's
+contents is never in the record: what holds one is no field (§5d rule 27).
 
 **An entry is structured, identified and limited** ([decision
 0256](docs/decisions/0256-one-standard-of-logging-and-diagnosis.md)).

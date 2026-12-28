@@ -359,6 +359,74 @@
       ],
       "additionalProperties": false
     },
+    "Diagnostics": {
+      "type": "object",
+      "description": "The components whose detail the image raises, and until when (decision 0352): their programs say their debug entries, into the diagnostic record.",
+      "properties": {
+        "debug": {
+          "description": "Whose detail is raised, a list: `[everything]`, or the components, each by the section that configures it, and `system` for the service manager, the kernel's core and every program of atomos's no section configures.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "everything",
+              "backup",
+              "desktop",
+              "dns",
+              "dyndns",
+              "firewall",
+              "kiosk",
+              "networks",
+              "pools",
+              "services",
+              "ssh",
+              "system",
+              "telemetry",
+              "threats",
+              "time",
+              "updates",
+              "vault",
+              "workloads"
+            ],
+            "x-atomos-words": {
+              "everything": "Every component, `system` among them: written alone.",
+              "backup": "The backups, as `backup` configures them.",
+              "desktop": "The desktop and its sessions, as `desktop` configures them.",
+              "dns": "The name service, as `dns` configures it.",
+              "dyndns": "The dynamic DNS updates, as `dyndns` configures them.",
+              "firewall": "The firewall, as `firewall` configures it.",
+              "kiosk": "The kiosk, as `kiosk` configures it.",
+              "networks": "The networks and their addresses, as `networks` configures them.",
+              "pools": "The pools and their datasets, as `pools` configures them.",
+              "services": "The services, as `services` configures them.",
+              "ssh": "The SSH server, as `ssh` configures it.",
+              "system": "The service manager, the kernel's core and every program of atomos's no section configures.",
+              "telemetry": "What the machine ships, as `telemetry` configures it.",
+              "threats": "The threat detection, as `threats` configures it.",
+              "time": "The clock, as `time` configures it.",
+              "updates": "The updates, as `updates` configures them.",
+              "vault": "The vault and its secrets, as `vault` configures them.",
+              "workloads": "The workloads, as `workloads` configures them."
+            },
+            "x-atomos-value": "word"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: whose detail is raised -- `[everything]`, or the components by the sections that configure them and `system`; atomos cannot know where somebody looks for a fault"
+        },
+        "expires": {
+          "description": "The day the raised detail ends, `YYYY-MM-DD`: after the build's, and at most 90 days on. A build after it is refused.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the day the raised detail ends, after the build's and at most 90 days on; debug detail is personal detail, and ends"
+        }
+      },
+      "required": [
+        "debug",
+        "expires"
+      ],
+      "additionalProperties": false
+    },
     "Dns": {
       "type": "object",
       "description": "Where queries go that this machine cannot answer itself.",
@@ -770,6 +838,16 @@
           ],
           "x-atomos-kind": "feature",
           "x-atomos-absent": "none, and SSH off"
+        },
+        "diagnostics": {
+          "description": "The components whose detail the image raises, and until when (decision 0352).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Diagnostics"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "none: nothing debugs, the standard (CONTRIBUTING §12d, decision 0352): every program says what somebody needs the morning after"
         },
         "dyndns": {
           "description": "The instance's domain kept pointing at the machine (Q-135).",

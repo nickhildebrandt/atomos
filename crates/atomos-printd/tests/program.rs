@@ -196,8 +196,8 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     let (priority, message, text) = first.expect("the first failure said");
     assert_eq!(message, &CONNECTION_NOT_ACCEPTED);
     assert_eq!(
-        seen(&|_| true),
-        format!("<{}>[{}] {text}", priority.level(), message.name)
+        format!("{}\n", seen(&|_| true)),
+        atomos_journal::entry::Entry::new(priority, message, &text).text()
     );
     // Then at the second and the fourth failure.
     let failed = format!("<3>[{}] ", CONNECTION_NOT_ACCEPTED.name);

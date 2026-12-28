@@ -1329,7 +1329,7 @@ mod tests {
                 let heard = log.said();
                 assert!(
                     heard.iter().any(|line| line.is(message)
-                        && line.priority == atomos_journal::Priority::Debug
+                        && matches!(line.priority, atomos_journal::Priority::Debug(_))
                         && line.text.starts_with(start)
                         && line.text.contains("Permission denied")),
                     "{start}: {heard:?}"

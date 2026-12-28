@@ -122,6 +122,16 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_device_vault_s() {
     );
     // A plain first pool has no early key.
     assert_eq!(early("passphrase", false), Vec::<String>::new());
+    // Raised detail's record listens from the start, as the journal does:
+    // its dataset is the early key's too (decision 0352).
+    let raised = alone(
+        "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
+         encrypted: true\n    datasets:\n      - name: srv\n        \
+         path: /srv\ndiagnostics:\n  debug: [everything]\n  expires: 2027-01-31\n",
+    )
+    .expect("should parse")
+    .early_datasets();
+    assert_eq!(&raised[..2], ["data/atomos-journal", "data/atomos-record"]);
 }
 
 #[test]

@@ -234,38 +234,6 @@ messages! {
         finding: None,
     };
 
-    /// The compositor's frames of an interval, each attributed to what wanted
-    /// it (roadmap M22.426): the first message of debug priority, said only
-    /// for an interval in which a frame was dispatched or a surface committed.
-    FRAMES_ATTRIBUTED = Message {
-        id: 0x996d_9470_1898_4783_ae23_9a1c_3580_746d,
-        name: "frames-attributed",
-        subject: "The compositor's frames, and whom they were for",
-        explanation: "The compositor counted the frames its monitors drew, and \
-                      those it found to change nothing, over an interval, and \
-                      attributed each to what wanted it: a client's surface by \
-                      its damage or by a frame callback it asked for, or the \
-                      compositor's own pointer, animation or scene. \
-                      ATOMOS_INTERVAL_US is the interval's length, \
-                      ATOMOS_FRAMES_DRAWN and ATOMOS_FRAMES_UNCHANGED the \
-                      frames, each ATOMOS_COMPOSITOR_ field the compositor's own \
-                      frames of one cause, and each ATOMOS_FRAME_SOURCE one \
-                      surface: the surface, whether it was seen, its commits and \
-                      its frames by cause and outcome, and last its client by who \
-                      named it -- role= and the role the compositor granted a part \
-                      of the shell, app= and the id a sandbox gave an app, or \
-                      claimed= and the id an app's own window claims, each name \
-                      an app or a sandbox gave quoted whole. No \
-                      title and nothing a client shows is said. A desktop at rest \
-                      says none.",
-        remedy: "Nothing while a person works at the machine. Where frames are \
-                 drawn with nobody at it, the surface with the most frames is \
-                 the one that draws: a client asking for a frame callback at \
-                 every refresh without changing anything animates something \
-                 nobody sees.",
-        finding: None,
-    };
-
     /// The compositor was asked to stop, and stops.
     COMPOSITOR_STOPPING = Message {
         id: 0xaa2f_8407_f1e3_4deb_89e1_85df_2f51_b501,
@@ -1267,44 +1235,6 @@ messages! {
         finding: None,
     };
 
-    /// The overview opened: whether its component's picture was ready, or
-    /// how long the opening awaited it.
-    COMPOSITOR_OVERVIEW_OPENED = Message {
-        id: 0x959e_0592_1ca4_4650_854e_d86c_d897_fa73,
-        name: "compositor-overview-opened",
-        subject: "The overview opened",
-        explanation: "The overview's search, dock and workspaces are drawn \
-                      by a part of the shell that is held ready, drawn \
-                      unseen, so that the overview opens with them in its \
-                      first frame. Said at debug priority while the \
-                      compositor's debug detail is on: whether the part's \
-                      picture was ready as the overview was asked for, or \
-                      how many microseconds the opening awaited its first \
-                      picture.",
-        remedy: "Nothing. An opening that awaited the part right after the \
-                 session started, or after the part was started again, is \
-                 expected; one that awaited it at any other time is a \
-                 defect of the shell: report it.",
-        finding: None,
-    };
-
-    /// The overview's component drew its first picture unseen.
-    COMPOSITOR_OVERVIEW_READY = Message {
-        id: 0x11db_b7f5_1312_4867_9f1b_6979_3b1c_8e8b,
-        name: "compositor-overview-ready",
-        subject: "The overview is held ready",
-        explanation: "The part of the shell that draws the overview's \
-                      search, dock and workspaces showed its first picture \
-                      while the overview was left: it is drawn unseen and \
-                      held ready, so that the overview opens with it in its \
-                      first frame. Said at debug priority while the \
-                      compositor's debug detail is on; the time from the \
-                      part's connection to this entry is what its start \
-                      cost.",
-        remedy: "Nothing.",
-        finding: None,
-    };
-
     /// The overview opened without its component's picture.
     COMPOSITOR_OVERVIEW_LATE = Message {
         id: 0x259f_2c3d_1065_4921_bdcd_fe12_53a6_a798,
@@ -1320,30 +1250,26 @@ messages! {
         finding: None,
     };
 
-    /// What was given as the overview opened was handed on to its
-    /// component, or dropped.
+    /// What was given as the overview opened was dropped, never handed on
+    /// to its component.
     COMPOSITOR_OVERVIEW_HELD = Message {
         id: 0xc02f_dae0_6d8a_4b86_b433_948e_1c16_74ce,
         name: "compositor-overview-held",
-        subject: "What was typed and pressed as the overview opened",
+        subject: "What was typed and pressed as the overview opened was dropped",
         explanation: "From the opening of the overview by Super until a frame has read the \
                       picture of the part of the shell that draws the \
                       overview's search, dock and workspaces, the keys typed \
                       and the buttons pressed are held for it in their \
-                      order, and handed on to it once that frame shows it: \
-                      a key to its search, or to the input method that takes \
-                      keys for it, a press to what is under the pointer \
-                      there. Said at debug priority, while the compositor's \
-                      debug detail is on, as they are handed on: where they \
-                      went, and whether presses were made where the part has \
-                      no surface, which reach no one. Said as a notice or a \
-                      warning where they were dropped, never handed on to \
-                      another, and why -- the keyboard went to another first \
-                      (a question, the lock screen, a menu, the windows as \
-                      the overview was left, nobody while the session was \
-                      away), no frame read the part's picture within the \
-                      bound, its window went, or more was given than is \
-                      held. No entry names a key or says how many were \
+                      order, and handed on to it once that frame shows it. \
+                      They were dropped, never handed on to another, for \
+                      the reason the entry says: said as a notice where the \
+                      keyboard went to another first (a question, the lock \
+                      screen, a menu, the windows as the overview was left, \
+                      nobody while the session was away), as a warning where \
+                      no frame read the part's picture within the bound, its \
+                      window went, or more was given than is held. Where \
+                      they went as they were handed on is a debug line of \
+                      no message. No entry names a key or says how many were \
                       held, which could tell a password's length.",
         remedy: "Nothing, where the keyboard went to another first: what \
                  was typed for the overview is never given to anyone else. \
@@ -1570,74 +1496,18 @@ messages! {
         name: "compositor-diagnosis",
         subject: "The compositor's debug detail was switched on or off",
         explanation: "The compositor's debug detail was switched on or off, \
-                      as the entry says: on at its start where its command \
-                      line asks for it (--frame-records), off as it gives \
-                      its screen up; no signal switches it while it runs. \
+                      as the entry says: on at its start where its detail is \
+                      debug -- the image's diagnostics block raises the \
+                      desktop (decision 0352) --, off as it gives its screen \
+                      up; no signal switches it while it runs. \
                       While it is on, each frame's record, each client whose \
                       connection ended, the surfaces showing a picture \
                       destroyed with it, every frame drawn -- its time, the \
                       pixels damaged and drawn, its elements -- and whom the \
                       frames are for are said at the debug level. None of it \
                       holds a window's title or anything a client drew.",
-        remedy: "Nothing; it is a test's or a developer's tool, and a \
-                 compositor started without the argument says none of it.",
-        finding: None,
-    };
-
-    /// A client's connection ended, said while the diagnosis is on.
-    COMPOSITOR_CLIENT_CONNECTION_ENDED = Message {
-        id: 0xdd3a_004a_781f_45a5_bbcd_144e_473f_2a1a,
-        name: "compositor-client-connection-ended",
-        subject: "A client's connection ended",
-        explanation: "While the diagnosis is on, the compositor says each \
-                      client whose connection ended, by its process, as the \
-                      entry names it.",
-        remedy: "Nothing.",
-        finding: None,
-    };
-
-    /// Surfaces showing a picture were destroyed, said while the diagnosis
-    /// is on.
-    COMPOSITOR_PICTURES_DESTROYED = Message {
-        id: 0xaa8b_76d0_65ea_4ca7_8de5_90bc_8a12_c711,
-        name: "compositor-pictures-destroyed",
-        subject: "Surfaces showing a picture were destroyed",
-        explanation: "While the diagnosis is on, the compositor says how many \
-                      surfaces that showed a picture were destroyed as \
-                      clients' connections ended: each damages the desktop, \
-                      and the next frame's own entry follows.",
-        remedy: "Nothing.",
-        finding: None,
-    };
-
-    /// A frame was drawn, said while the diagnosis is on.
-    COMPOSITOR_FRAME_DIAGNOSED = Message {
-        id: 0x1ac0_f991_39c5_43f6_b6c7_8e76_2f97_18cd,
-        name: "compositor-frame-diagnosed",
-        subject: "A frame was drawn",
-        explanation: "While the diagnosis is on, the compositor says each \
-                      frame it drew on the monitor the entry names: how long \
-                      it took, the pixels damaged and drawn, and how many \
-                      elements it held.",
-        remedy: "Nothing.",
-        finding: None,
-    };
-
-    /// The records of frames settled, said while the debug detail is on.
-    COMPOSITOR_FRAME_RECORDS = Message {
-        id: 0xf5c0_99a7_f8b3_4bed_b99b_dcab_0418_c9dd,
-        name: "compositor-frame-records",
-        subject: "The records of the frames drawn",
-        explanation: "While its debug detail is on, the compositor keeps the \
-                      record of every frame it draws -- what waited for it, \
-                      when its drawing began, when it was committed and \
-                      shown, or that its showing was not reported -- and \
-                      says the records kept, a line each, once enough are \
-                      kept, as the detail is switched off and as the \
-                      compositor ends. None is kept while the session is \
-                      locked or a greeter holds the screen: the times \
-                      between the keys of a password are a secret.",
-        remedy: "Nothing: it is a record a test or a developer reads.",
+        remedy: "Nothing while somebody looks for a fault on purpose; a \
+                 compositor whose detail is not raised says none of it.",
         finding: None,
     };
 
@@ -1651,8 +1521,9 @@ messages! {
                       pointer, animation or scene -- was switched on or off \
                       with its debug detail, as the entry says. While it is \
                       on, the frames of each interval in which something was \
-                      drawn are said as frames-attributed entries; switched \
-                      off, what it counted last is said first.",
+                      drawn are said at the debug level, each interval's an \
+                      entry; switched off, what it counted last is said \
+                      first.",
         remedy: "Nothing.",
         finding: None,
     };
