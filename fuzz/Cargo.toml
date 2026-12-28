@@ -818,8 +818,8 @@ atomos-s3 = { path = "../crates/atomos-s3" }
 # as the workspace takes it.
 http = { version = "1.5.0", default-features = false, features = ["std"] }
 # What Kubernetes' API server answers, read by the one client of it: its
-# objects and lists, and its refusals (`read_kubernetes_object`,
-# `read_kubernetes_status`, decision 0389).
+# objects and lists, its Secrets and its refusals (`read_kubernetes_object`,
+# `read_kubernetes_secret`, `read_kubernetes_status`, decision 0389).
 atomos-kubernetes = { path = "../crates/atomos-kubernetes" }
 
 # The PDF engine's syntax and the budget it draws on (decision 0254): a
@@ -3040,6 +3040,10 @@ path = "targets/read_weekly_time.rs"
 [[bin]]
 name = "read_kubernetes_object"
 path = "targets/read_kubernetes_object.rs"
+
+[[bin]]
+name = "read_kubernetes_secret"
+path = "targets/read_kubernetes_secret.rs"
 
 [[bin]]
 name = "read_kubernetes_status"
