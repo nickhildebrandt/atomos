@@ -118,6 +118,7 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_files_model::command_line::COMMAND_LINE,
 };
 
 /// What the launch knows: the settings opened before the application

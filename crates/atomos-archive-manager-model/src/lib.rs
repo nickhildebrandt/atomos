@@ -31,10 +31,14 @@
 //! [`control::Limits`] bound what an archive may make the engine hold. The
 //! engine translates nothing and touches no widget: its outcomes are typed,
 //! and the program words them (the rulebook, R4.1).
+//!
+//! What the program is started with -- the archives to open, or a batch
+//! that adds or extracts -- is declared by its [`command_line`]'s tree.
 
 #![forbid(unsafe_code)]
 
 pub mod codec;
+pub mod command_line;
 pub mod control;
 pub mod destination;
 pub mod entry;

@@ -25,7 +25,9 @@
 //!   PipeWire's `PulseAudio` server, spoken to by `atomos_pulseaudio`;
 //! - [`users`]: the person's picture and name, from accountsservice;
 //! - [`waiting`]: the page of a panel that waits;
-//! - [`text`] and [`view`]: what a page says and shows.
+//! - [`text`] and [`view`]: what a page says and shows;
+//! - [`command_line`]: what the program is started with -- the panel to
+//!   show, a search, or the panels' words listed.
 //!
 //! [`messages`] lists every message the crate can return, which the
 //! program's translation template is made from.
@@ -33,6 +35,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bluetooth;
+pub mod command_line;
 pub mod datetime;
 pub mod keyboard;
 pub mod network;

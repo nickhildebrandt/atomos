@@ -84,6 +84,7 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_sound_recorder_model::command_line::COMMAND_LINE,
 };
 
 /// The settings, opened before the application starts.

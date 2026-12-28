@@ -58,6 +58,7 @@ pub static PROGRAM: Program = Program {
     close: keys::CLOSE_TAB,
     keys: &keys::TABLE,
     keyboard: Keyboard::Terminal,
+    command_line: &atomos_console_model::command_line::COMMAND_LINE,
 };
 
 /// The action its desktop entry's file action names: folders, by their

@@ -25,6 +25,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
+use atomos_system_monitor_model::command_line::PAGES;
 use atomos_system_monitor_model::reader::Reader;
 use atomos_system_monitor_model::sample::Source;
 
@@ -71,6 +72,7 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_system_monitor_model::command_line::COMMAND_LINE,
 };
 
 /// The settings, opened before the application starts.
@@ -182,18 +184,15 @@ fn commanded(
     glib::ExitCode::SUCCESS
 }
 
-/// The page the options name, as upstream reads them: Processes before
-/// Resources before File Systems.
+/// The page the options name, as upstream reads them: the first of the
+/// model's [`PAGES`] -- Processes before Resources before File Systems --
+/// whose switch they hold.
 #[must_use]
 pub fn page(options: &glib::VariantDict) -> Option<&'static str> {
-    [
-        ("show-processes-tab", "processes"),
-        ("show-resources-tab", "resources"),
-        ("show-file-systems-tab", "disks"),
-    ]
-    .into_iter()
-    .find(|(option, _)| options.contains(option))
-    .map(|(_, name)| name)
+    PAGES
+        .iter()
+        .find(|(flag, _)| flag.long.is_some_and(|long| options.contains(long)))
+        .map(|(_, name)| *name)
 }
 
 /// The window, shown again where it is open; made in the size it last

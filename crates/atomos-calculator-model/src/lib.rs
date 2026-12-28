@@ -29,7 +29,9 @@
 //!   its views, and the worksheet it is written as;
 //! - [`algebra`] is what is asked of the computer algebra system, Giac, in
 //!   a helper process (decision 0204), and how its answers are read and
-//!   checked.
+//!   checked;
+//! - [`command_line`] is what the program is started with: a view and an
+//!   equation for a tab, or an equation to answer without a window.
 //!
 //! The upstream files each module ports are named in its documentation and
 //! in `ATTRIBUTION.md` beside the manifest.
@@ -38,6 +40,7 @@
 
 pub mod algebra;
 pub mod budget;
+pub mod command_line;
 pub mod constants;
 pub mod editor;
 pub mod equation;

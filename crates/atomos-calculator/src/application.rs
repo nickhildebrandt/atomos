@@ -75,6 +75,7 @@ pub static PROGRAM: Program = Program {
     close: "win.close-tab",
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_calculator_model::command_line::COMMAND_LINE,
 };
 
 /// The libraries the Calculator links beyond the toolkit, as its program's
