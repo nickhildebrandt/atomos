@@ -5,10 +5,10 @@
 //! block commented out; its first administrator, the person running it,
 //! with their key (decision 0057); the project's one recovery key (Q-384),
 //! its words shown once -- or written to the file named -- and kept nowhere else; the
-//! project's vault beside it, encrypted to both; the keys directory, with the
-//! machine's Secure Boot db key and certificate in it (Q-405) and its PCR
-//! policy key (decision 0065), and the line `.gitignore` needs so that the
-//! keys are not.
+//! project's vault beside it, encrypted to both; the project's keys
+//! directory, with its one Secure Boot db key and certificate in it (Q-405,
+//! D-20261213-0062), and the machine's own below it, with its PCR policy key
+//! (decision 0065); and the line `.gitignore` needs so that the keys are not.
 //! A single machine is a project of one: a second joins without anything of
 //! the first rewritten.
 //!
@@ -117,7 +117,7 @@ pub(crate) fn init(
     }
     let keys = crate::material::beside(&project);
     keys_directory(&keys)?;
-    let secure_boot = secure_boot_keys(&keys.join(&name), &name)?;
+    let secure_boot = secure_boot_keys(&keys, &name)?;
     let policy = policy_key(&keys.join(&name))?;
     let ignored = keys_ignored(&project)?;
     let agents = agents_written(&agents_file, agents_planned(&agents_file)?)?;
@@ -272,11 +272,12 @@ fn keys_directory(keys: &Path) -> Result<(), Error> {
         .with_context(|| format!("making {}", keys.display()))
 }
 
-/// The machine's Secure Boot db key and its certificate in `keys`, its own
-/// keys directory, made for the project `project` (Q-405): every build signs
-/// with them, and none is built without them. The key the builder's alone,
-/// beside its certificate, each written whole or not at all; a pair there
-/// already is kept. What was done, as the summary says it.
+/// The project's Secure Boot db key and its certificate in `keys`, the
+/// project's keys directory, above its machines' own, made for the project
+/// `project` (Q-405): every build of every machine of it signs with them,
+/// and none is built without them. The key the builder's alone, beside its
+/// certificate, each written whole or not at all; a pair there already is
+/// kept. What was done, as the summary says it.
 ///
 /// # Errors
 ///
@@ -293,8 +294,8 @@ fn secure_boot_keys(keys: &Path, project: &str) -> Result<String, Error> {
 
 /// The machine's PCR policy key in `keys`, its own keys directory (decision
 /// 0065): the key its images sign the PCR policy with, which the machine
-/// seals its secrets to -- never the db key, which the project's machines
-/// share. One there already is kept. What was done, as the summary says it.
+/// seals its secrets to -- never the db key, which is the project's, above
+/// it. One there already is kept. What was done, as the summary says it.
 ///
 /// # Errors
 ///
@@ -1015,29 +1016,33 @@ mod tests {
         assert_eq!(said, format!("making {}", keys.display()));
         // A pair there already is kept.
         let held = root.join("held");
-        for half in ["secure-boot-db.key", "secure-boot-db.crt"] {
-            std::fs::create_dir_all(held.join(half)).unwrap();
-        }
-        std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o700)).unwrap();
+        keys_directory(&held).unwrap();
+        assert_eq!(
+            secure_boot_keys(&held, "office").unwrap(),
+            format!("db key and certificate made in {}", held.display())
+        );
         assert_eq!(
             secure_boot_keys(&held, "office").unwrap(),
             format!("kept in {}", held.display()),
-            "a pair there already is kept, whatever it is"
+            "a pair there already is kept"
         );
         // Half of one is neither kept nor made whole: no build signs with
         // it, and the half there may be the one a machine trusts.
-        std::fs::remove_dir(held.join("secure-boot-db.crt")).unwrap();
-        let said = secure_boot_keys(&held, "office").unwrap_err().to_string();
+        std::fs::remove_file(held.join("secure-boot-db.crt")).unwrap();
+        let said = format!("{:#}", secure_boot_keys(&held, "office").unwrap_err());
         assert_eq!(
             said,
             format!(
-                "{} is there and {} is not: half of a Secure Boot db key pair, which no build \
-                 signs with. Put the other half back, or remove this one and a new pair is made",
-                held.join("secure-boot-db.key").display(),
-                held.join("secure-boot-db.crt").display()
+                "{key} is there and {certificate} is not: half of a Secure Boot db key pair, \
+                 which no build signs with, and which atomos neither makes whole nor makes a \
+                 new pair over. If nothing has been signed with it yet -- a first `atomos init` \
+                 stopped before it ended -- delete {key} and run the command again; otherwise \
+                 restore {certificate} from your backup",
+                key = held.join("secure-boot-db.key").display(),
+                certificate = held.join("secure-boot-db.crt").display()
             )
         );
-        std::fs::remove_dir(held.join("secure-boot-db.key")).unwrap();
+        std::fs::remove_file(held.join("secure-boot-db.key")).unwrap();
         std::fs::create_dir(held.join("secure-boot-db.crt")).unwrap();
         let said = secure_boot_keys(&held, "office").unwrap_err().to_string();
         assert!(
@@ -1055,10 +1060,11 @@ mod tests {
         std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o500)).unwrap();
         let said = format!("{:#}", secure_boot_keys(&unwritable, "office").unwrap_err());
         std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        // The lock the pair is made under is the first file it writes.
         assert!(
             said.starts_with(&format!(
-                "writing {}",
-                unwritable.join("secure-boot-db.key").display()
+                "opening {}",
+                unwritable.join("secure-boot-db.lock").display()
             )),
             "{said}"
         );

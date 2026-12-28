@@ -151,6 +151,7 @@ fn a_build_ends_with_the_hardware_its_image_needs() {
             read: (&read, &claimed),
             built: &built,
             kept_in: std::path::Path::new("keys"),
+            signed_in: std::path::Path::new("atomos.project.keys"),
             derived: &[],
             written: &[],
             why: None,
@@ -916,7 +917,7 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
             &named,
             (&read, &claimed),
             &built(),
-            std::path::Path::new("keys"),
+            std::path::Path::new("atomos.project.keys"),
             &route,
         )
     );
@@ -926,7 +927,7 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
         "1 run, 1 from the cache",
         "at least 0.0 s: the steps one after another took 0.0 s; their programs' processor \
              time is not known: a test of the summary",
-        "signed with the db key in keys",
+        "signed with the db key in atomos.project.keys",
         "http://ftp.de.debian.org/debian, the first of 2 candidates whose answer held",
         "Files",
     ] {
@@ -943,7 +944,7 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
                 mirror: None,
                 ..built()
             },
-            std::path::Path::new("keys"),
+            std::path::Path::new("atomos.project.keys"),
             &route,
         )
     );

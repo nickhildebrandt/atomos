@@ -269,15 +269,6 @@ enum CheckoutStep {
         /// Whether it asks the passphrase of the administrator's key.
         typed: bool,
     },
-    /// The project's Secure Boot db key and its certificate copied from
-    /// the keys of the machine `from` into those of the machine `to`: a
-    /// project has one, made once (REQ-SIGN-62).
-    Copied {
-        /// The machine whose keys hold the project's.
-        from: String,
-        /// The machine whose keys take a copy.
-        to: String,
-    },
 }
 
 impl CheckoutStep {
@@ -294,9 +285,6 @@ impl CheckoutStep {
         match self {
             Self::Admitted => format!("atomos admin init {} --mail {}", PERSON.0, PERSON.1),
             Self::Atomos { words, .. } => format!("atomos {}", words.join(" ")),
-            Self::Copied { from, to } => {
-                format!("cp {KEYS}/{from}/{DB_KEY} {KEYS}/{from}/{DB_CERTIFICATE} {KEYS}/{to}/")
-            }
         }
     }
 
@@ -331,27 +319,9 @@ impl CheckoutStep {
                     String::from_utf8_lossy(&out.stderr)
                 );
             }
-            Self::Copied { from, to } => {
-                for file in [DB_KEY, DB_CERTIFICATE] {
-                    std::fs::copy(
-                        at.join(KEYS).join(from).join(file),
-                        at.join(KEYS).join(to).join(file),
-                    )
-                    .unwrap_or_else(|error| {
-                        panic!("{}: {file}: {}", at.display(), atomos_error::said(&error))
-                    });
-                }
-            }
         }
     }
 }
-
-/// The project's Secure Boot db key, and its certificate, in a machine's
-/// keys (`atomos key create secure-boot-db`).
-const DB_KEY: &str = "secure-boot-db.key";
-
-/// See [`DB_KEY`].
-const DB_CERTIFICATE: &str = "secure-boot-db.crt";
 
 /// One step a README shows: a command typed, or a write made in a machine's
 /// file.
@@ -428,28 +398,20 @@ fn steps_its_test_takes(example: Example, source: &Path, answers: &[Answer]) -> 
     shown
 }
 
-/// The steps that give its keys to each machine that the build of
-/// `example`, whose files are at `source`, builds -- as a checkout holds
-/// none: its PCR policy key, and the project's one Secure Boot db key,
-/// made for the first machine and copied for every other.
+/// The steps that give the build of `example`, whose files are at
+/// `source`, its keys -- as a checkout holds none: the project's one Secure
+/// Boot db key, made once in its keys (REQ-SIGN-62), and the PCR policy key
+/// of each machine it builds.
 fn keys_made(example: Example, source: &Path) -> Vec<CheckoutStep> {
-    let mut steps = Vec::new();
-    let machines = built_machines(example, source);
-    for (index, (machine, _)) in machines.iter().enumerate() {
+    let mut steps = vec![CheckoutStep::atomos(
+        &["key", "create", "secure-boot-db"],
+        false,
+    )];
+    for (machine, _) in built_machines(example, source) {
         steps.push(CheckoutStep::atomos(
-            &["key", "create", "pcr-policy", "--machine", machine],
+            &["key", "create", "pcr-policy", "--machine", &machine],
             false,
         ));
-        steps.push(match machines.first() {
-            Some((first, _)) if index > 0 => CheckoutStep::Copied {
-                from: first.clone(),
-                to: machine.clone(),
-            },
-            _ => CheckoutStep::atomos(
-                &["key", "create", "secure-boot-db", "--machine", machine],
-                false,
-            ),
-        });
     }
     steps
 }
@@ -577,23 +539,23 @@ fn built_once(at: &Path, example: Example) -> FirstBuild {
 
 /// Every machine the build of the checkout at `project` wrote a record of
 /// -- `<machine>.manifest.json` beside its file -- joined to the other
-/// images of the run, signed with the db key the project keeps for it
+/// images of the run, signed with the db key the project keeps in its keys
 /// ([`KEYS`]): every example machine built from the release's programs is
 /// one build of what it shares with them (decision 0318).
 fn every_machine_joined(project: &Path) {
     let mut joined = 0;
     for entry in std::fs::read_dir(project).expect("the checkout") {
         let path = entry.expect("an entry").path();
-        let Some(machine) = path
+        if !path
             .file_name()
             .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_suffix(".manifest.json"))
-        else {
+            .is_some_and(|name| name.ends_with(".manifest.json"))
+        {
             continue;
-        };
+        }
         crate::acceptance::concordance::joined_to_its_run(
             project,
-            &project.join(KEYS).join(machine),
+            &project.join(KEYS),
             &std::fs::read_to_string(&path).expect("the record"),
         );
         joined += 1;

@@ -190,7 +190,11 @@ fn a_machine_with_a_pool_is_told_its_filesystem_is_zfs_and_one_without_is_told_n
     let said = about(&pooled, "filesystem");
     assert_eq!(said.decided, "ZFS, OpenZFS built for this image's kernel");
     assert!(said.because.contains("decision 0054"), "{said:?}");
-    assert!(said.because.contains("Secure Boot db key"), "{said:?}");
+    // One db key, the project's, signs every machine's (REQ-SIGN-62).
+    assert!(
+        said.because.contains("the project's Secure Boot db key"),
+        "{said:?}"
+    );
     assert!(
         decided("")
             .iter()

@@ -24,7 +24,7 @@ exit: 0
 │                                               /var/lib/systemd/timers                            │
 │ filesystem   ZFS, OpenZFS built for this      a pool is ZFS (decision 0054): the build compiles  │
 │              image's kernel                   the OpenZFS release this atomos pins, once per     │
-│                                               kernel, and signs its module with the machine's    │
+│                                               kernel, and signs its module with the project's    │
 │                                               Secure Boot db key                                 │
 │ redundancy   the pool fast survives 1 of its  `survives` is atomos's standard where it is not    │
 │              2 disk(s): a 2-way mirror        written (Q-509, decision 0100): the table says 1   │

@@ -157,8 +157,6 @@ pub(crate) struct Described {
     pub(crate) image: Held,
     /// Its verity partition, opened.
     pub(crate) verity: Held,
-    /// The db certificate the UKI was held to, where there is one.
-    pub(crate) certificate: Option<Vec<u8>>,
 }
 
 impl Described {
@@ -219,7 +217,6 @@ pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
         loader: built.loader,
         image: built.image,
         verity: built.verity,
-        certificate: built.certificate,
     })
 }
 
@@ -441,7 +438,6 @@ pub(crate) mod tests {
             record: record.to_owned(),
             image: Held::opened(&root).expect("opened"),
             verity: Held::opened(&verity).expect("opened"),
-            certificate: None,
         };
         let refused = |built: Build| format!("{:#}", described(&path, built).expect_err("refused"));
         // A UKI whose line names no slot; no UKI at all; a record that

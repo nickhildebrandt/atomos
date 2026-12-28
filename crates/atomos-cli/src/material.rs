@@ -96,17 +96,21 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
     Ok(found)
 }
 
-/// What the Secure Boot db key is kept as, in a machine's keys directory.
+/// What the Secure Boot db key is kept as, in the project's keys directory.
 pub(crate) const SECURE_BOOT_KEY: &str = "secure-boot-db.key";
 
 /// And its certificate, beside it.
 pub(crate) const SECURE_BOOT_CERTIFICATE: &str = "secure-boot-db.crt";
 
-/// The Secure Boot db key and its certificate (Q-137): `secure-boot-db.key`
-/// read as every private key here is, `secure-boot-db.crt` beside it. Every
-/// project has them, and nothing is built or started without them (Q-405,
-/// decision 0063): where the key is not there, `made_by` says what makes
-/// it -- for a build, [`crate::key::secure_boot_db_made_by`].
+/// The project's Secure Boot db key and its certificate (Q-137), in its
+/// keys directory `directory` -- `atomos.project.keys/`, above its
+/// machines' own (`crate::reading::Place::shared_keys`): `secure-boot-db.key`
+/// read as every private key here is, `secure-boot-db.crt` beside it. A
+/// project has one, for all its machines (Q-405, decision 0063), kept in
+/// this one place and read nowhere else: no machine's directory holds a
+/// copy. `atomos init` makes it, and nothing is built or started without
+/// it: where the key is not there, `made_by` says what makes it -- for a
+/// build, [`crate::key::secure_boot_db_made_by`].
 ///
 /// # Errors
 ///
@@ -120,113 +124,249 @@ pub(crate) fn secure_boot(
         directory.join(SECURE_BOOT_CERTIFICATE),
     );
     let Some(contents) = private(&key)? else {
+        if std::fs::symlink_metadata(&certificate).is_ok() {
+            return Err(half_a_pair(&certificate, &key));
+        }
+        let left = left_in_machines(directory)?;
+        if !left.is_empty() {
+            bail!(
+                "no Secure Boot db key in {}, the project's keys, and {}",
+                directory.display(),
+                moved_up(&left, directory)
+            );
+        }
         bail!(
-            "no Secure Boot db key in {}: every machine starts under Secure Boot, and nothing \
-             is built unsigned (Q-405, decision 0063), so `{SECURE_BOOT_KEY}` and \
-             `{SECURE_BOOT_CERTIFICATE}` belong there. {}",
+            "no Secure Boot db key in {}, the project's keys: every machine starts under Secure \
+             Boot, and nothing is built unsigned (Q-405, decision 0063), so `{SECURE_BOOT_KEY}` \
+             and `{SECURE_BOOT_CERTIFICATE}` belong there. {}",
             directory.display(),
             made_by()
         );
     };
-    let certificate = std::fs::read_to_string(&certificate).with_context(|| {
-        format!(
-            "reading {}, the certificate of the db key beside it",
-            certificate.display()
-        )
-    })?;
-    Ok((contents, certificate))
+    let read = match std::fs::read_to_string(&certificate) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(half_a_pair(&key, &certificate));
+        }
+        read => read.with_context(|| {
+            format!(
+                "reading {}, the certificate of the db key beside it",
+                certificate.display()
+            )
+        })?,
+    };
+    Ok((contents, read))
 }
 
-/// A Secure Boot db key and its certificate made in `directory` for the
-/// project `project` (Q-405), where neither is there: the key the
-/// builder's alone, beside its certificate, each written whole or not at
-/// all and never over one that is there -- one another command kept
-/// meanwhile is kept, and a key that is not its certificate's stops the
-/// first build that reads them. Whether they were made. The directory is
-/// held to what every directory of keys is ([`given`]) before a key is
-/// written into it, not after.
+/// Half of the project's Secure Boot db key pair, `there` without
+/// `missing`, refused with the way out: what a stop between the pair's two
+/// writes leaves, and what a file lost leaves. Which half it is, and
+/// whether anything was signed with it, the person knows and atomos does
+/// not, so atomos neither makes the pair whole nor makes a new one over it,
+/// and removes nothing.
+fn half_a_pair(there: &Path, missing: &Path) -> Error {
+    anyhow::anyhow!(
+        "{there} is there and {missing} is not: half of a Secure Boot db key pair, which no \
+         build signs with, and which atomos neither makes whole nor makes a new pair over. If \
+         nothing has been signed with it yet -- a first `atomos init` stopped before it ended \
+         -- delete {there} and run the command again; otherwise restore {missing} from your \
+         backup",
+        there = there.display(),
+        missing = missing.display()
+    )
+}
+
+/// The lock file in the project's keys directory under which its Secure
+/// Boot db key pair is looked for and made: the pair is two files, and two
+/// commands at once that each found neither would otherwise each lay one
+/// half of its own.
+pub(crate) const SECURE_BOOT_LOCK: &str = "secure-boot-db.lock";
+
+/// The project's Secure Boot db key and its certificate made in its keys
+/// directory `directory` for the project `project` (Q-405), where neither
+/// is there: the key the builder's alone, beside its certificate, each
+/// written whole or not at all and never over one that is there. Whether
+/// they were made (`secure_boot_laid`, beneath it).
 ///
 /// # Errors
 ///
-/// A directory somebody else could write to; one half of the pair there
-/// without the other, which no build signs with and which is not made
-/// whole here, as the half that is there may be the one a machine trusts;
-/// a directory or a file that cannot be made or written, or a key OpenSSL
-/// could not make.
+/// As `secure_boot_laid` says, and a key OpenSSL could not make.
 pub(crate) fn secure_boot_made(directory: &Path, project: &str) -> Result<bool, Error> {
+    secure_boot_laid(directory, || {
+        atomos_engine::secure_boot::made_for_a_project(project)
+            .context("making the Secure Boot db key")
+    })
+}
+
+/// The pair `made` makes laid as the project's Secure Boot db key in its
+/// keys directory `directory`, where neither half is there: looked for and
+/// laid under [`SECURE_BOOT_LOCK`], held while it is, so that the pair is
+/// one: two commands at once -- two `atomos init`s, an `atomos key create
+/// secure-boot-db` beside one -- lay one pair, and the one that finds it
+/// laid reads both halves and holds them to each other, never one of each.
+/// Each half is laid by rule 52's one way ([`replace`],
+/// [`Existing::Refused`]): never over a file that is there. A stop between
+/// the two leaves half a pair, which the next command says
+/// ([`half_a_pair`]). Whether the pair was laid; `made` is called only
+/// where it is. The directory is held to what every directory of keys is
+/// ([`given`]) before a key is written into it, not after, and made, the
+/// builder's alone, where it is not there.
+///
+/// # Errors
+///
+/// A directory somebody else could write to, or whose lock cannot be taken;
+/// half a pair there; a pair there whose key is not its certificate's; a
+/// half that appeared while the lock was held, which something other than
+/// atomos wrote and which is not written over; a directory or a file that
+/// cannot be made or written.
+fn secure_boot_laid(
+    directory: &Path,
+    made: impl FnOnce() -> Result<(SecretString, String), Error>,
+) -> Result<bool, Error> {
     given(directory, &[])?;
+    make(directory)?;
+    let _lock = locked(
+        &directory.join(SECURE_BOOT_LOCK),
+        &format!("making the Secure Boot db key in {}", directory.display()),
+        crate::vault::LOCK_WAIT,
+        &atomos_monotonic::Monotonic,
+    )?;
     let (key, certificate) = (
         directory.join(SECURE_BOOT_KEY),
         directory.join(SECURE_BOOT_CERTIFICATE),
     );
     let there = |path: &Path| std::fs::symlink_metadata(path).is_ok();
-    let (there, missing) = match (there(&key), there(&certificate)) {
-        (true, true) => return Ok(false),
-        (false, false) => (None, &key),
-        (true, false) => (Some(&key), &certificate),
-        (false, true) => (Some(&certificate), &key),
-    };
-    if let Some(there) = there {
-        bail!(
-            "{} is there and {} is not: half of a Secure Boot db key pair, which no build \
-             signs with. Put the other half back, or remove this one and a new pair is made",
-            there.display(),
-            missing.display()
-        );
+    match (there(&key), there(&certificate)) {
+        (true, true) => {
+            let (private, public) = secure_boot(directory, String::new)?;
+            atomos_engine::secure_boot::Signer::new(private.expose_secret(), &public)
+                .with_context(|| {
+                    format!(
+                        "{} and {} are no pair a build signs with",
+                        key.display(),
+                        certificate.display()
+                    )
+                })?;
+            return Ok(false);
+        }
+        (false, false) => no_machine_s_copy(directory)?,
+        (true, false) => return Err(half_a_pair(&key, &certificate)),
+        (false, true) => return Err(half_a_pair(&certificate, &key)),
     }
-    let (private, public) = atomos_engine::secure_boot::made_for_a_project(project)
-        .context("making the Secure Boot db key")?;
+    let (private, public) = made()?;
     for (file, contents, mode) in [
         (SECURE_BOOT_KEY, private.expose_secret(), 0o600),
         (SECURE_BOOT_CERTIFICATE, public.as_str(), 0o644),
     ] {
-        keep_file(directory, file, contents, mode)?;
+        if !keep_file(directory, file, contents, mode)? {
+            bail!(
+                "{} appeared while this command made the Secure Boot db key, under {}, which \
+                 every atomos command that makes one holds: something else wrote it, and it is \
+                 not written over. Look at what wrote it, then run the command again",
+                directory.join(file).display(),
+                directory.join(SECURE_BOOT_LOCK).display()
+            );
+        }
     }
     Ok(true)
 }
 
-/// Refused where `directory` cannot hold a new Secure Boot db key: one that
-/// cannot be trusted, or one that holds either half of a pair, which is
-/// never made over -- a machine whose firmware trusts its certificate starts
-/// nothing signed with another (decision 0063).
+/// A new Secure Boot db key and its certificate in the project's keys
+/// directory `directory`, for the project `project` -- `atomos key create
+/// secure-boot-db`, as `atomos init` makes them: refused where either half
+/// is there, a link, whatever it names, counted -- a machine whose firmware
+/// trusts its certificate starts nothing signed with another (decision
+/// 0063) -- and where another command kept a pair meanwhile, that is the
+/// pair.
+///
+/// # Errors
+///
+/// A directory that cannot be trusted, a half there, or none could be made
+/// or kept.
+pub(crate) fn new_secure_boot_key(directory: &Path, project: &str) -> Result<(), Error> {
+    no_secure_boot_key(directory)?;
+    secure_boot_made(directory, project).map(drop)
+}
+
+/// Refused where the project's keys directory `directory` cannot hold a new
+/// Secure Boot db key: one that cannot be trusted, or one that holds either
+/// half of a pair, which is never made over.
 ///
 /// # Errors
 ///
 /// As said.
 pub(crate) fn no_secure_boot_key(directory: &Path) -> Result<(), Error> {
     given(directory, &[])?;
-    if let Some(there) = secure_boot_half(directory) {
-        bail!(
-            "{} is there, and a Secure Boot db key is never made over one: a machine whose \
-             firmware trusts its certificate starts nothing signed with another (decision 0063). \
-             Build with it",
-            there.display()
-        );
-    }
-    Ok(())
-}
-
-/// The first half of a Secure Boot db key pair that is in `directory`, the
-/// key or its certificate -- a link, whatever it names, counted -- where
-/// either is there.
-pub(crate) fn secure_boot_half(directory: &Path) -> Option<PathBuf> {
-    [SECURE_BOOT_KEY, SECURE_BOOT_CERTIFICATE]
+    if let Some(there) = [SECURE_BOOT_KEY, SECURE_BOOT_CERTIFICATE]
         .iter()
         .map(|file| directory.join(file))
         .find(|path| std::fs::symlink_metadata(path).is_ok())
+    {
+        bail!(
+            "{} is there: the project's Secure Boot db key, and a project has one. A db key \
+             is never made over it: a machine whose firmware trusts its certificate starts \
+             nothing signed with another (decision 0063). Build with it",
+            there.display()
+        );
+    }
+    no_machine_s_copy(directory)
 }
 
-/// A new Secure Boot db key and its certificate in `directory`, for the
-/// project `project` -- `atomos key create secure-boot-db`, as `atomos init`
-/// makes them: refused where either half is there, and where another command
-/// kept a pair meanwhile, that is the pair.
+/// Refused where a machine's directory of the project's keys `directory`
+/// holds a Secure Boot db key or its certificate ([`left_in_machines`]): a
+/// new key is never made while one lies there, as every machine whose
+/// firmware trusts its certificate would start nothing signed with the new
+/// one.
+fn no_machine_s_copy(directory: &Path) -> Result<(), Error> {
+    let left = left_in_machines(directory)?;
+    if left.is_empty() {
+        return Ok(());
+    }
+    bail!("no db key is made, as {}", moved_up(&left, directory))
+}
+
+/// The Secure Boot db key files in a machine's directory of the project's
+/// keys `directory` -- `secure-boot-db.key` and `secure-boot-db.crt`, found
+/// by their names in each directory below it and never read: where a
+/// project made before the key's one place (D-20261213-0062, roadmap M8.52)
+/// kept a copy in every machine's own. Detected and said, never moved
+/// (decision 0082).
 ///
 /// # Errors
 ///
-/// If a half is there, or none could be made or kept.
-pub(crate) fn new_secure_boot_key(directory: &Path, project: &str) -> Result<(), Error> {
-    no_secure_boot_key(directory)?;
-    secure_boot_made(directory, project).map(drop)
+/// A directory that is there and cannot be listed.
+fn left_in_machines(directory: &Path) -> Result<Vec<PathBuf>, Error> {
+    let listing = || format!("listing {}", directory.display());
+    let entries = match std::fs::read_dir(directory) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        listed => listed.with_context(listing)?,
+    };
+    let mut left = Vec::new();
+    for entry in entries {
+        let machine = entry.with_context(listing)?.path();
+        left.extend(
+            [SECURE_BOOT_KEY, SECURE_BOOT_CERTIFICATE]
+                .iter()
+                .map(|name| machine.join(name))
+                .filter(|path| machine.is_dir() && std::fs::symlink_metadata(path).is_ok()),
+        );
+    }
+    left.sort();
+    Ok(left)
+}
+
+/// What is said of the db key files `left` in machines' directories: that
+/// no build reads them, and to move them up into the project's keys
+/// `directory`.
+fn moved_up(left: &[PathBuf], directory: &Path) -> String {
+    let named: Vec<String> = left.iter().map(|path| path.display().to_string()).collect();
+    format!(
+        "{} lies in a machine's directory, where nothing reads it: a project's db key is kept \
+         once, in its keys, above its machines' own (D-20261213-0062). Move the pair the \
+         machines' firmware trusts up into {}, and remove every other copy -- a new key would \
+         start nothing on a machine that trusts the old one",
+        named.join(", "),
+        directory.display()
+    )
 }
 
 /// What a machine's PCR policy key is kept as, in its directory of its
@@ -689,7 +829,8 @@ pub(crate) mod tests {
     use atomos_monotonic::{Clock, Moved};
 
     use super::{
-        SECURE_BOOT_KEY, beside, forbidden_writers, given, keep, ready, secure_boot,
+        SECURE_BOOT_CERTIFICATE, SECURE_BOOT_KEY, beside, forbidden_writers, given, keep,
+        left_in_machines, new_secure_boot_key, no_secure_boot_key, ready, secure_boot,
         secure_boot_made,
     };
 
@@ -1182,19 +1323,21 @@ pub(crate) mod tests {
         assert_eq!(
             said,
             format!(
-                "no Secure Boot db key in {}: every machine starts under Secure Boot, and \
-                 nothing is built unsigned (Q-405, decision 0063), so `secure-boot-db.key` and \
-                 `secure-boot-db.crt` belong there. `atomos key create secure-boot-db` makes it",
+                "no Secure Boot db key in {}, the project's keys: every machine starts under \
+                 Secure Boot, and nothing is built unsigned (Q-405, decision 0063), so \
+                 `secure-boot-db.key` and `secure-boot-db.crt` belong there. `atomos key create \
+                 secure-boot-db` makes it",
                 directory.path.display()
             )
         );
-        // A certificate without its key signs nothing either.
+        // A certificate without its key signs nothing either: half a pair,
+        // said with the way out.
         std::fs::write(&certificate, "the certificate").expect("written");
         let said = format!(
             "{:#}",
             secure_boot(&directory.path, made_by).expect_err("half")
         );
-        assert!(said.starts_with("no Secure Boot db key in "), "{said}");
+        assert_eq!(said, half(&certificate, &key));
         std::fs::write(&key, "the key").expect("written");
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
         let (held, said_with) = secure_boot(&directory.path, unasked).expect("both");
@@ -1222,11 +1365,275 @@ pub(crate) mod tests {
             "{:#}",
             secure_boot(&directory.path, unasked).expect_err("no certificate")
         );
+        assert_eq!(said, half(&key, &certificate));
+        // A certificate that cannot be read is said as that.
+        std::fs::create_dir(&certificate).expect("a directory in its place");
+        let said = format!(
+            "{:#}",
+            secure_boot(&directory.path, unasked).expect_err("no file")
+        );
         assert!(
             said.starts_with(&format!(
                 "reading {}, the certificate of the db key beside it",
                 certificate.display()
             )),
+            "{said}"
+        );
+    }
+
+    /// The refusal of half a Secure Boot db key pair, `there` without
+    /// `missing`, word for word: which half is there and which is not, and
+    /// the way out, which the person takes and atomos never does.
+    fn half(there: &std::path::Path, missing: &std::path::Path) -> String {
+        format!(
+            "{there} is there and {missing} is not: half of a Secure Boot db key pair, which \
+             no build signs with, and which atomos neither makes whole nor makes a new pair \
+             over. If nothing has been signed with it yet -- a first `atomos init` stopped \
+             before it ended -- delete {there} and run the command again; otherwise restore \
+             {missing} from your backup",
+            there = there.display(),
+            missing = missing.display()
+        )
+    }
+
+    /// A pair a project's db key is, of the test's own.
+    fn a_pair() -> (atomos_secret::SecretString, String) {
+        atomos_engine::secure_boot::made_for_a_project("test").expect("a pair of the test's own")
+    }
+
+    #[test]
+    fn makers_at_once_lay_one_pair_and_every_one_reads_that_pair() {
+        // Two `atomos init`s at once, or a `key create` beside one: each
+        // has made a pair before it looks, and they look at one moment. One
+        // pair is laid, whole, one maker's own; every other finds it and
+        // reads both its halves -- each build after signs with the one pair.
+        // Without the lock, each finds nothing and lays its halves beside
+        // another's: more than one says it laid a pair, or one fails.
+        let directory = Directory::new("at-once");
+        private_dir(&directory);
+        let pairs: Vec<_> = (0..8).map(|_| a_pair()).collect();
+        let start = std::sync::Barrier::new(pairs.len());
+        let made: Vec<(bool, String)> = std::thread::scope(|all| {
+            let makers: Vec<_> = pairs
+                .iter()
+                .map(|(key, certificate)| {
+                    let (start, directory) = (&start, &directory.path);
+                    all.spawn(move || {
+                        start.wait();
+                        let laid = super::secure_boot_laid(directory, || {
+                            Ok((key.expose_secret().into(), certificate.clone()))
+                        })
+                        .unwrap_or_else(|error| {
+                            panic!("laid or found: {}", atomos_error::said(error.as_ref()))
+                        });
+                        (
+                            laid,
+                            secure_boot(directory, String::new).expect("the pair").1,
+                        )
+                    })
+                })
+                .collect();
+            makers
+                .into_iter()
+                .map(|maker| maker.join().expect("a maker"))
+                .collect()
+        });
+        assert_eq!(made.iter().filter(|(laid, _)| *laid).count(), 1, "{made:?}");
+        let (key, certificate) = secure_boot(&directory.path, String::new).expect("one pair");
+        atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
+            .expect("a pair a build signs with");
+        assert!(
+            pairs
+                .iter()
+                .any(|(own, its)| own.expose_secret() == key.expose_secret() && *its == certificate),
+            "one maker's own pair, whole"
+        );
+        assert!(
+            made.iter().all(|(_, read)| *read == certificate),
+            "{made:?}"
+        );
+    }
+
+    #[test]
+    fn a_pair_another_lays_meanwhile_is_never_written_over() {
+        // Something that takes no lock -- a copy, a person -- lays a pair
+        // while a maker holds it and makes its own: the maker's halves are
+        // not written over it, and that is said. A write that replaced
+        // would leave the maker's key where the other's was.
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = Directory::new("meanwhile");
+        private_dir(&directory);
+        let (key, certificate) = (
+            directory.path.join(SECURE_BOOT_KEY),
+            directory.path.join(SECURE_BOOT_CERTIFICATE),
+        );
+        let (theirs, own) = (a_pair(), a_pair());
+        let said = super::secure_boot_laid(&directory.path, || {
+            std::fs::write(&key, theirs.0.expose_secret()).expect("their key");
+            std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600))
+                .expect("its own");
+            std::fs::write(&certificate, &theirs.1).expect("their certificate");
+            Ok(own)
+        })
+        .map_err(|error| atomos_error::said(error.as_ref()))
+        .expect_err("laid meanwhile");
+        assert_eq!(
+            said,
+            format!(
+                "{} appeared while this command made the Secure Boot db key, under {}, which \
+                 every atomos command that makes one holds: something else wrote it, and it is \
+                 not written over. Look at what wrote it, then run the command again",
+                key.display(),
+                directory.path.join(super::SECURE_BOOT_LOCK).display()
+            )
+        );
+        let (kept, kept_with) = secure_boot(&directory.path, String::new).expect("theirs");
+        assert_eq!(
+            (kept.expose_secret(), kept_with.as_str()),
+            (theirs.0.expose_secret(), theirs.1.as_str()),
+            "their pair, as they laid it"
+        );
+    }
+
+    #[test]
+    fn half_a_pair_left_by_a_stop_is_said_with_the_way_out_and_never_made_whole() {
+        // A stop between the pair's two writes -- the key laid, the
+        // certificate not -- leaves half a pair. The next command that makes
+        // the pair, and the next build that reads it, say which half is
+        // there and the way out; neither makes it whole, nor a new pair over
+        // it, nor removes anything.
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = Directory::new("stopped");
+        private_dir(&directory);
+        let (key, certificate) = (
+            directory.path.join(SECURE_BOOT_KEY),
+            directory.path.join(SECURE_BOOT_CERTIFICATE),
+        );
+        let (laid, _) = a_pair();
+        std::fs::write(&key, laid.expose_secret()).expect("the key, laid first");
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
+        for said in [
+            secure_boot_made(&directory.path, "test").expect_err("half"),
+            secure_boot(&directory.path, String::new).expect_err("half"),
+        ] {
+            assert_eq!(format!("{said:#}"), half(&key, &certificate));
+        }
+        assert_eq!(
+            std::fs::read_to_string(&key).expect("still there"),
+            laid.expose_secret(),
+            "the half there, untouched"
+        );
+        assert!(!certificate.exists(), "nothing made whole");
+        // The other half alone, as a lost key leaves it.
+        std::fs::remove_file(&key).expect("removed");
+        std::fs::write(&certificate, "the certificate").expect("written");
+        for said in [
+            secure_boot_made(&directory.path, "test").expect_err("half"),
+            secure_boot(&directory.path, String::new).expect_err("half"),
+        ] {
+            assert_eq!(format!("{said:#}"), half(&certificate, &key));
+        }
+        assert!(!key.exists(), "no new key over it");
+        // A pair whose key is not its certificate's is not taken either.
+        let (other, _) = a_pair();
+        let (_, its) = a_pair();
+        std::fs::write(&key, other.expose_secret()).expect("a key");
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
+        std::fs::write(&certificate, its).expect("another's certificate");
+        let said = format!(
+            "{:#}",
+            secure_boot_made(&directory.path, "test").expect_err("mixed")
+        );
+        assert!(
+            said.starts_with(&format!(
+                "{} and {} are no pair a build signs with: ",
+                key.display(),
+                certificate.display()
+            )),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_db_key_left_in_a_machine_s_directory_is_named_and_no_new_one_is_made() {
+        // The review of projectdbkey, finding 1, as the coordinator ruled
+        // (b): a project laid out before the db key's one place (M8.52) has
+        // a copy in a machine's directory and none above. It is found by its
+        // name, never read, and said with where it goes; a new key is not
+        // made over it, as the machines' firmware trusts the old one.
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = Directory::new("left");
+        private_dir(&directory);
+        let machine = directory.path.join("gw");
+        std::fs::create_dir(&machine).expect("the machine's directory");
+        // Another machine's own key, and the project's root beside the
+        // machines' directories, are no db key.
+        std::fs::create_dir(directory.path.join("files")).expect("another machine's");
+        std::fs::write(directory.path.join("files/pcr-policy.key"), "its own").expect("written");
+        std::fs::write(directory.path.join("ca-root.crt"), "the root").expect("written");
+        // A key no one may read: named by its name alone.
+        std::fs::write(machine.join(SECURE_BOOT_KEY), "the key").expect("written");
+        std::fs::set_permissions(
+            machine.join(SECURE_BOOT_KEY),
+            std::fs::Permissions::from_mode(0o000),
+        )
+        .expect("unreadable");
+        std::fs::write(machine.join(SECURE_BOOT_CERTIFICATE), "its certificate").expect("written");
+        let both = format!(
+            "{}, {}",
+            machine.join(SECURE_BOOT_CERTIFICATE).display(),
+            machine.join(SECURE_BOOT_KEY).display()
+        );
+        let up = format!(
+            "Move the pair the machines' firmware trusts up into {}, and remove every other copy",
+            directory.path.display()
+        );
+        // The build's refusal names them and where they go.
+        let said = format!(
+            "{:#}",
+            secure_boot(&directory.path, String::new).expect_err("none above")
+        );
+        assert!(
+            said.starts_with(&format!(
+                "no Secure Boot db key in {}, the project's keys, and {both} lies in a machine's \
+                 directory, where nothing reads it",
+                directory.path.display()
+            )) && said.contains(&up),
+            "{said}"
+        );
+        // Neither `atomos key create secure-boot-db` nor `atomos init` makes
+        // a key over them.
+        for refused in [
+            no_secure_boot_key(&directory.path).expect_err("left"),
+            new_secure_boot_key(&directory.path, "test").expect_err("left"),
+            secure_boot_made(&directory.path, "test").expect_err("left"),
+        ] {
+            let said = format!("{refused:#}");
+            assert!(
+                said.starts_with(&format!("no db key is made, as {both} lies"))
+                    && said.contains(&up),
+                "{said}"
+            );
+        }
+        assert!(!directory.path.join(SECURE_BOOT_KEY).exists(), "no new key");
+        // Moved up, the copies gone: the project's key, which is kept.
+        for name in [SECURE_BOOT_KEY, SECURE_BOOT_CERTIFICATE] {
+            std::fs::remove_file(machine.join(name)).expect("moved");
+        }
+        assert!(secure_boot_made(&directory.path, "test").expect("made"));
+        // A keys directory not there yet holds no copy; one that cannot be
+        // listed is said, not passed over.
+        assert_eq!(
+            left_in_machines(&directory.path.join("none")).expect("not there"),
+            Vec::<std::path::PathBuf>::new()
+        );
+        let file = directory.path.join("ca-root.crt");
+        let said = format!("{:#}", left_in_machines(&file).expect_err("no directory"));
+        assert!(
+            said.starts_with(&format!("listing {}", file.display())),
             "{said}"
         );
     }
