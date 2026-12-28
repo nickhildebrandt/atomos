@@ -825,7 +825,9 @@ mod tests {
                         let _ = writeln!(text, "{name}{{{}}} {value}", fields(subject));
                     }
                 }
-                atomos_metrics::Points::Counter(_) => panic!("no counter: {family:?}"),
+                atomos_metrics::Points::Counter(_) | atomos_metrics::Points::Histogram(_) => {
+                    panic!("only gauges and strings: {family:?}")
+                }
             }
         }
         text

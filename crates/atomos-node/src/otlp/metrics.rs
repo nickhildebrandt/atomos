@@ -3,7 +3,8 @@
 //! OpenTelemetry's metrics as the shipper sends them: an
 //! `ExportMetricsServiceRequest` (`metrics_service.proto`) of resources,
 //! each with one scope and its metrics (`metrics.proto`), each metric a
-//! gauge or a cumulative sum of numbers. [`Request::written`] writes one,
+//! gauge or a cumulative sum of numbers, or a cumulative histogram of
+//! explicit buckets. [`Request::written`] writes one,
 //! the body of a `POST` to `/v1/metrics`; [`read`] reads one back, for a
 //! test's receiver and the round trip.
 //!
@@ -20,11 +21,14 @@
 //! requires, and merges a field of a message given twice as protobuf merges
 //! it: the last of a scalar, both of a repeated field, a member of a
 //! `oneof` given again merged into itself and the other member replacing
-//! it. It refuses what the shipper does not send: a resource's second
-//! scope's metrics, a histogram, an exponential histogram, a summary, a
-//! metric with neither a gauge nor a sum, a sum that is not cumulative, a
-//! data point without its number, and an attribute as the logs' reader
-//! refuses one.
+//! it. Of what the shipper does not send, it refuses a resource's second
+//! scope's metrics, an exponential histogram, a summary, a metric with
+//! neither a gauge, a sum nor a histogram, a sum or a histogram that is not
+//! cumulative, a data point without its number, and an attribute as the
+//! logs' reader refuses one. A histogram's data point is read as it is
+//! said: its bucket counts are held neither to its bounds nor to its count,
+//! and a sum not said is none -- the reader is a test's receiver, and what
+//! it reads is compared with what was written.
 
 use atomos_protobuf::Fields;
 
@@ -79,7 +83,7 @@ pub struct Metric {
 }
 
 /// A metric's data points and what they are (`Metric`'s `oneof data`): the
-/// two of its five members atomos sends.
+/// three of its five members atomos sends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Data {
     /// A value sampled at a moment, free to rise and fall (`gauge`, field
@@ -94,7 +98,54 @@ pub enum Data {
         /// Its data points (`Sum.data_points`, field 1).
         data_points: Vec<DataPoint>,
     },
+    /// Counts of observations in explicit buckets, each data point counted
+    /// from one start (`histogram`, field 9; `Histogram.data_points`, field
+    /// 1; `.aggregation_temporality`, field 2, cumulative).
+    Histogram(Vec<HistogramDataPoint>),
 }
+
+/// One sample of a histogram (`HistogramDataPoint` of `metrics.proto`).
+///
+/// Two are equal where their numbers are the same bits, as the wire
+/// carries them.
+#[derive(Debug, Clone)]
+pub struct HistogramDataPoint {
+    /// What tells it from the metric's other data points, in order
+    /// (`attributes`, field 9).
+    pub attributes: Vec<(String, Value)>,
+    /// When it was taken, in nanoseconds since the Unix epoch; 0 for
+    /// unknown (`time_unix_nano`, field 3, `fixed64`).
+    pub time_unix_nano: u64,
+    /// How many observations it counts (`count`, field 4, `fixed64`).
+    pub count: u64,
+    /// Their sum, where it is said (`sum`, field 5, an optional `double`).
+    pub sum: Option<f64>,
+    /// How many fell in each bucket, the last beyond every bound
+    /// (`bucket_counts`, field 6, packed `fixed64`).
+    pub bucket_counts: Vec<u64>,
+    /// The buckets' upper bounds, each inclusive, in order
+    /// (`explicit_bounds`, field 7, packed `double`).
+    pub explicit_bounds: Vec<f64>,
+}
+
+impl PartialEq for HistogramDataPoint {
+    fn eq(&self, other: &Self) -> bool {
+        let bits = |values: &[f64]| {
+            values
+                .iter()
+                .map(|value| value.to_bits())
+                .collect::<Vec<_>>()
+        };
+        self.attributes == other.attributes
+            && self.time_unix_nano == other.time_unix_nano
+            && self.count == other.count
+            && self.sum.map(f64::to_bits) == other.sum.map(f64::to_bits)
+            && self.bucket_counts == other.bucket_counts
+            && bits(&self.explicit_bounds) == bits(&other.explicit_bounds)
+    }
+}
+
+impl Eq for HistogramDataPoint {}
 
 /// One sample of a metric (`NumberDataPoint` of `metrics.proto`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -246,13 +297,24 @@ impl Data {
         match self {
             Self::Gauge(_) => 5,
             Self::Sum { .. } => 7,
+            Self::Histogram(_) => 9,
         }
     }
 
-    /// How many bytes the `Gauge` or the `Sum` takes, without its key and
-    /// length.
+    /// How many bytes the `Gauge`, the `Sum` or the `Histogram` takes,
+    /// without its key and length.
     fn len(&self) -> usize {
         match self {
+            // Histogram.data_points = 1; .aggregation_temporality = 2,
+            // cumulative.
+            Self::Histogram(data_points) => {
+                data_points
+                    .iter()
+                    .map(|data_point| atomos_protobuf::delimited_len(1, data_point.len()))
+                    .sum::<usize>()
+                    + atomos_protobuf::key_len(2)
+                    + atomos_protobuf::varint_len(CUMULATIVE)
+            }
             // Gauge.data_points = 1.
             Self::Gauge(data_points) => data_points_len(data_points),
             // Sum.data_points = 1; .aggregation_temporality = 2, cumulative;
@@ -274,10 +336,16 @@ impl Data {
         }
     }
 
-    /// The data appended as `gauge = 5` or `sum = 7`.
+    /// The data appended as `gauge = 5`, `sum = 7` or `histogram = 9`.
     fn put(&self, out: &mut Vec<u8>) {
         atomos_protobuf::put_delimited_head(out, self.number(), self.len());
         match self {
+            Self::Histogram(data_points) => {
+                for data_point in data_points {
+                    data_point.put(out);
+                }
+                atomos_protobuf::put_varint_field(out, 2, CUMULATIVE);
+            }
             Self::Gauge(data_points) => put_data_points(out, data_points),
             Self::Sum {
                 monotonic,
@@ -336,6 +404,42 @@ impl DataPoint {
     }
 }
 
+impl HistogramDataPoint {
+    /// How many bytes the `HistogramDataPoint` takes, without its key and
+    /// length.
+    fn len(&self) -> usize {
+        // .time_unix_nano = 3 and .count = 4, omitted when 0; .sum = 5, an
+        // optional double, written where it is said; .bucket_counts = 6 and
+        // .explicit_bounds = 7, packed, omitted when empty; .attributes = 9.
+        fixed64_len(3, self.time_unix_nano)
+            + fixed64_len(4, self.count)
+            + self.sum.map_or(0, |_| atomos_protobuf::key_len(5) + 8)
+            + atomos_protobuf::packed_fixed64_len(6, self.bucket_counts.len())
+            + atomos_protobuf::packed_fixed64_len(7, self.explicit_bounds.len())
+            + attributes_len(9, &self.attributes)
+    }
+
+    /// The data point appended as a `HistogramDataPoint`, its fields in the
+    /// order of their numbers.
+    fn put(&self, out: &mut Vec<u8>) {
+        // Histogram.data_points = 1.
+        atomos_protobuf::put_delimited_head(out, 1, self.len());
+        put_fixed64(out, 3, self.time_unix_nano);
+        put_fixed64(out, 4, self.count);
+        if let Some(sum) = self.sum {
+            atomos_protobuf::put_fixed64(out, 5, sum.to_bits());
+        }
+        atomos_protobuf::put_packed_fixed64(out, 6, &self.bucket_counts);
+        let bounds: Vec<u64> = self
+            .explicit_bounds
+            .iter()
+            .map(|bound| bound.to_bits())
+            .collect();
+        atomos_protobuf::put_packed_fixed64(out, 7, &bounds);
+        put_attributes(out, 9, &self.attributes);
+    }
+}
+
 /// The bytes as a request of metrics.
 ///
 /// # Errors
@@ -344,10 +448,10 @@ impl DataPoint {
 /// length past its message, a group, an undefined wire type, a field of the
 /// wrong wire type, a string not UTF-8 -- or a request other than the
 /// shipper writes: a resource's second scope's metrics, a metric with
-/// neither a gauge nor a sum or with a histogram, an exponential histogram
-/// or a summary, a sum that is not cumulative, a data point without its
-/// number, an attribute without a value or with one neither a string nor
-/// bytes.
+/// neither a gauge, a sum nor a histogram or with an exponential histogram
+/// or a summary, a sum or a histogram that is not cumulative, a data point
+/// without its number, an attribute without a value or with one neither a
+/// string nor bytes.
 pub fn read(bytes: &[u8]) -> Result<Request, Error> {
     let mut request = Request::default();
     let mut fields = Fields::of(bytes, "the request");
@@ -412,6 +516,20 @@ enum Reading {
     Gauge(Vec<DataPoint>),
     /// A sum.
     Sum(SumRead),
+    /// A histogram.
+    Histogram(HistogramRead),
+}
+
+/// A histogram as read so far.
+struct HistogramRead {
+    /// Its aggregation temporality: 0, unspecified, until the field is
+    /// read.
+    temporality: u64,
+    /// Where the temporality is said: its field, or the histogram where it
+    /// has none.
+    temporality_at: usize,
+    /// Its data points.
+    data_points: Vec<HistogramDataPoint>,
 }
 
 /// A sum as read so far.
@@ -448,7 +566,7 @@ fn read_metric(mut fields: Fields<'_>) -> Result<Metric, Error> {
             5 => {
                 let mut data_points = match data {
                     Reading::Gauge(data_points) => data_points,
-                    Reading::Nothing | Reading::Sum(_) => Vec::new(),
+                    Reading::Nothing | Reading::Sum(_) | Reading::Histogram(_) => Vec::new(),
                 };
                 read_gauge(field.message("a gauge")?, &mut data_points)?;
                 data = Reading::Gauge(data_points);
@@ -457,7 +575,7 @@ fn read_metric(mut fields: Fields<'_>) -> Result<Metric, Error> {
             7 => {
                 let mut sum = match data {
                     Reading::Sum(sum) => sum,
-                    Reading::Nothing | Reading::Gauge(_) => SumRead {
+                    Reading::Nothing | Reading::Gauge(_) | Reading::Histogram(_) => SumRead {
                         temporality: 0,
                         temporality_at: field.at(),
                         monotonic: false,
@@ -467,8 +585,20 @@ fn read_metric(mut fields: Fields<'_>) -> Result<Metric, Error> {
                 read_sum(field.message("a sum")?, &mut sum)?;
                 data = Reading::Sum(sum);
             }
+            // Metric.histogram = 9.
+            9 => {
+                let mut histogram = match data {
+                    Reading::Histogram(histogram) => histogram,
+                    Reading::Nothing | Reading::Gauge(_) | Reading::Sum(_) => HistogramRead {
+                        temporality: 0,
+                        temporality_at: field.at(),
+                        data_points: Vec::new(),
+                    },
+                };
+                read_histogram(field.message("a histogram")?, &mut histogram)?;
+                data = Reading::Histogram(histogram);
+            }
             // The other members of Metric's oneof.
-            9 => return Err(unheld_data(field.at(), "a histogram")),
             10 => return Err(unheld_data(field.at(), "an exponential histogram")),
             11 => return Err(unheld_data(field.at(), "a summary")),
             // Metric.metadata = 12.
@@ -485,8 +615,19 @@ fn read_metric(mut fields: Fields<'_>) -> Result<Metric, Error> {
         },
         Reading::Sum(sum) => {
             return Err(Error::UnheldTemporality {
+                of: "a sum",
                 at: sum.temporality_at,
                 number: sum.temporality,
+            });
+        }
+        Reading::Histogram(histogram) if histogram.temporality == CUMULATIVE => {
+            Data::Histogram(histogram.data_points)
+        }
+        Reading::Histogram(histogram) => {
+            return Err(Error::UnheldTemporality {
+                of: "a histogram",
+                at: histogram.temporality_at,
+                number: histogram.temporality,
             });
         }
     };
@@ -536,6 +677,57 @@ fn read_sum(mut fields: Fields<'_>, sum: &mut SumRead) -> Result<(), Error> {
     Ok(())
 }
 
+/// A `Histogram` read into `histogram`.
+fn read_histogram(mut fields: Fields<'_>, histogram: &mut HistogramRead) -> Result<(), Error> {
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
+            // Histogram.data_points = 1.
+            1 => histogram
+                .data_points
+                .push(read_histogram_data_point(field.message("a data point")?)?),
+            // Histogram.aggregation_temporality = 2, an enum as a varint.
+            2 => {
+                histogram.temporality = field.varint()?;
+                histogram.temporality_at = field.at();
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// A `HistogramDataPoint`: its repeated numbers packed or one a field.
+fn read_histogram_data_point(mut fields: Fields<'_>) -> Result<HistogramDataPoint, Error> {
+    let mut data_point = HistogramDataPoint {
+        attributes: Vec::new(),
+        time_unix_nano: 0,
+        count: 0,
+        sum: None,
+        bucket_counts: Vec::new(),
+        explicit_bounds: Vec::new(),
+    };
+    let mut bounds = Vec::new();
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
+            // HistogramDataPoint.time_unix_nano = 3, .count = 4, fixed64.
+            3 => data_point.time_unix_nano = field.fixed64()?,
+            4 => data_point.count = field.fixed64()?,
+            // HistogramDataPoint.sum = 5, an optional double.
+            5 => data_point.sum = Some(f64::from_bits(field.fixed64()?)),
+            // HistogramDataPoint.bucket_counts = 6, .explicit_bounds = 7.
+            6 => field.fixed64s(&mut data_point.bucket_counts)?,
+            7 => field.fixed64s(&mut bounds)?,
+            // HistogramDataPoint.attributes = 9.
+            9 => data_point
+                .attributes
+                .push(read_attribute(&field, "a data point's attribute")?),
+            _ => {}
+        }
+    }
+    data_point.explicit_bounds = bounds.into_iter().map(f64::from_bits).collect();
+    Ok(data_point)
+}
+
 /// A `NumberDataPoint`.
 fn read_data_point(mut fields: Fields<'_>) -> Result<DataPoint, Error> {
     let start = fields.start();
@@ -572,7 +764,7 @@ mod tests {
     use proptest::collection::vec;
     use proptest::prelude::{Just, Strategy, any, prop_oneof, proptest};
 
-    use super::{Data, DataPoint, Metric, Number, Request, Resource, read};
+    use super::{Data, DataPoint, HistogramDataPoint, Metric, Number, Request, Resource, read};
     use crate::otlp::{Error, Scope, Value};
 
     /// A length-delimited field: its key, its length, `inner`.
@@ -1019,18 +1211,33 @@ mod tests {
         );
         assert_eq!(
             refusal(&metric(&run(0x0a, b"m"))),
-            "a metric at byte 6 holds neither a gauge nor a sum"
+            "a metric at byte 6 holds neither a gauge, a sum nor a histogram"
         );
-        for (key, kind) in [
-            (0x4a, "a histogram"),
-            (0x52, "an exponential histogram"),
-            (0x5a, "a summary"),
-        ] {
+        for (key, kind) in [(0x52, "an exponential histogram"), (0x5a, "a summary")] {
             assert_eq!(
                 refusal(&metric(&[0x2a, 0x00, key, 0x00])),
-                format!("a metric at byte 8 is {kind}, where atomos sends a gauge or a sum")
+                format!(
+                    "a metric at byte 8 is {kind}, where atomos sends a gauge, a sum or a \
+                     histogram"
+                )
             );
         }
+        assert_eq!(
+            refusal(&metric(&[0x4a, 0x00])),
+            "a histogram has aggregation temporality 0 at byte 6, where atomos sends cumulative \
+             (2)"
+        );
+        // Cumulative, then delta: the later wins, and is refused.
+        assert_eq!(
+            read(&metric(
+                &[run(0x4a, &[0x10, 0x02]), run(0x4a, &[0x10, 0x01])].concat()
+            )),
+            Err(Error::UnheldTemporality {
+                of: "a histogram",
+                at: 12,
+                number: 1
+            })
+        );
         assert_eq!(
             refusal(&data_point(&[0x19, 1, 2, 3, 4, 5, 6, 7, 8])),
             "a data point at byte 10 holds no value"
@@ -1041,14 +1248,22 @@ mod tests {
         );
         assert_eq!(
             read(&metric(&run(0x3a, &[0x10, 0x01]))),
-            Err(Error::UnheldTemporality { at: 8, number: 1 })
+            Err(Error::UnheldTemporality {
+                of: "a sum",
+                at: 8,
+                number: 1
+            })
         );
         // Cumulative, then delta: the later wins, and is refused.
         assert_eq!(
             read(&metric(
                 &[run(0x3a, &[0x10, 0x02]), run(0x3a, &[0x10, 0x01])].concat()
             )),
-            Err(Error::UnheldTemporality { at: 12, number: 1 })
+            Err(Error::UnheldTemporality {
+                of: "a sum",
+                at: 12,
+                number: 1
+            })
         );
         assert_eq!(
             refusal(&data_point(&[
@@ -1059,6 +1274,88 @@ mod tests {
         assert_eq!(
             refusal(&metric(&[0x62, 0x04, 0x12, 0x02, 0x10, 0x00])),
             "an attribute's value at byte 10 is a bool, where atomos sends a string or bytes"
+        );
+    }
+
+    /// Verifies: REQ-OBSERVE-381. Technique: partition. Oracle:
+    /// specification -- `metrics.proto`'s `HistogramDataPoint`: its time and
+    /// count `fixed64`, its sum an optional `double` written where it is
+    /// said, even at 0, its bucket counts and bounds packed, its
+    /// attributes field 9; read back packed and one value a field alike.
+    #[test]
+    fn a_histogram_is_written_as_metrics_proto_says_and_read_back() {
+        let point = HistogramDataPoint {
+            attributes: vec![("k".to_owned(), Value::String("v".to_owned()))],
+            time_unix_nano: 1,
+            count: 3,
+            sum: Some(0.0),
+            bucket_counts: vec![1, 2],
+            explicit_bounds: vec![0.5],
+        };
+        let request = holding(vec![bare(Data::Histogram(vec![point.clone()]))]);
+        let written = request.written();
+        let fixed = |key: u8, value: u64| [&[key][..], &value.to_le_bytes()].concat();
+        let point_bytes = [
+            fixed(0x19, 1),
+            fixed(0x21, 3),
+            fixed(0x29, 0),
+            vec![0x32, 16],
+            1_u64.to_le_bytes().to_vec(),
+            2_u64.to_le_bytes().to_vec(),
+            vec![0x3a, 8],
+            0.5_f64.to_bits().to_le_bytes().to_vec(),
+            vec![0x4a, 0x08, 0x0a, 0x01, b'k', 0x12, 0x03, 0x0a, 0x01, b'v'],
+        ]
+        .concat();
+        let histogram = [run(0x0a, &point_bytes), vec![0x10, 0x02]].concat();
+        assert!(written.ends_with(&run(0x4a, &histogram)), "{written:02x?}");
+        assert_eq!(read(&written), Ok(request));
+        // Each repeated number one a field, as a writer may send them: the
+        // same point.
+        let unpacked = [
+            fixed(0x19, 1),
+            fixed(0x21, 3),
+            fixed(0x29, 0),
+            fixed(0x31, 1),
+            fixed(0x31, 2),
+            fixed(0x39, 0.5_f64.to_bits()),
+            vec![0x4a, 0x08, 0x0a, 0x01, b'k', 0x12, 0x03, 0x0a, 0x01, b'v'],
+            // flags = 10, which the shipper does not write, read past.
+            vec![0x50, 0x01],
+        ]
+        .concat();
+        // A field of the histogram the shipper does not write, read past.
+        let read_back = read(&metric(&run(
+            0x4a,
+            &[run(0x0a, &unpacked), vec![0x10, 0x02, 0x18, 0x01]].concat(),
+        )));
+        let Ok(Request { resources }) = read_back else {
+            panic!("{read_back:?}");
+        };
+        assert_eq!(
+            resources[0].metrics[0].data,
+            Data::Histogram(vec![point.clone()])
+        );
+        // A sum not said is not written, and none is read: a point of a
+        // count alone, its time, buckets and bounds omitted as empty.
+        let unsaid = HistogramDataPoint {
+            attributes: Vec::new(),
+            time_unix_nano: 0,
+            count: 3,
+            sum: None,
+            bucket_counts: Vec::new(),
+            explicit_bounds: Vec::new(),
+        };
+        assert_ne!(unsaid, point);
+        let request = holding(vec![bare(Data::Histogram(vec![unsaid]))]);
+        let written = request.written();
+        let histogram = [run(0x0a, &fixed(0x21, 3)), vec![0x10, 0x02]].concat();
+        assert!(written.ends_with(&run(0x4a, &histogram)), "{written:02x?}");
+        assert_eq!(read(&written), Ok(request));
+        // A packed run that ends inside a value.
+        assert_eq!(
+            refusal(&metric(&run(0x4a, &run(0x0a, &[0x32, 0x01, 0x00])))),
+            "a data point ends inside eight fixed bytes begun at byte 12"
         );
     }
 
@@ -1103,9 +1400,34 @@ mod tests {
             })
     }
 
-    /// Any metric: a gauge or a sum.
+    /// Any histogram's data point: doubles of any bits.
+    fn any_histogram_data_point() -> impl Strategy<Value = HistogramDataPoint> {
+        (
+            any_attributes(),
+            prop_oneof![Just(0), any::<u64>()],
+            prop_oneof![Just(0), any::<u64>()],
+            proptest::option::of(any::<u64>().prop_map(f64::from_bits)),
+            vec(any::<u64>(), 0..4),
+            vec(any::<u64>().prop_map(f64::from_bits), 0..4),
+        )
+            .prop_map(
+                |(attributes, time_unix_nano, count, sum, bucket_counts, explicit_bounds)| {
+                    HistogramDataPoint {
+                        attributes,
+                        time_unix_nano,
+                        count,
+                        sum,
+                        bucket_counts,
+                        explicit_bounds,
+                    }
+                },
+            )
+    }
+
+    /// Any metric: a gauge, a sum or a histogram.
     fn any_metric() -> impl Strategy<Value = Metric> {
         let data = prop_oneof![
+            vec(any_histogram_data_point(), 0..3).prop_map(Data::Histogram),
             vec(any_data_point(), 0..3).prop_map(Data::Gauge),
             (any::<bool>(), vec(any_data_point(), 0..3)).prop_map(|(monotonic, data_points)| {
                 Data::Sum {

@@ -10,16 +10,21 @@
 //! | --- | --- |
 //! | a family's name | the metric's name, unaltered |
 //! | its description | the metric's description |
-//! | its type | the metric's metadata [`TYPE`], and its kind: a counter a monotonic cumulative sum, a gauge a gauge, a string a gauge of 1 whose attribute [`VALUE`] is the text |
+//! | what its numbers measure, where the family says it | the metric's unit, as UCUM spells it ([`Measure::ucum`]) |
+//! | its type | the metric's metadata [`TYPE`], and its kind: a counter a monotonic cumulative sum, a gauge a gauge, a string a gauge of 1 whose attribute [`VALUE`] is the text, a histogram -- three counter families on the interface, read as one ([`atomos_metrics::wire`]) -- a cumulative histogram of its explicit bounds |
 //! | a metric's object | its data point's attribute [`OBJECT`] |
 //! | a metric's fields | its data point's attributes, but where a value is empty |
 //! | a metric | a data point at the moment of the reading -- the interface carries no time -- with no start time |
 //!
-//! The interface has no unit: a metric carries none. A string is carried
-//! as OpenTelemetry's Prometheus compatibility carries an info's or a state
-//! set's labels (<https://opentelemetry.io/docs/specs/otel/compatibility/prometheus_and_openmetrics/>),
-//! a gauge of 1 with the text an attribute. A family of the type `object`
-//! is no metric OTLP carries, and is not shipped.
+//! The interface has no unit: a family read from it says no measure, and
+//! its metric carries no unit until the one table of names (M7.57) gives
+//! each family its measure; a family of the node's own says its measure
+//! now. A string is carried as OpenTelemetry's Prometheus compatibility
+//! carries an info's or a state set's labels
+//! (<https://opentelemetry.io/docs/specs/otel/compatibility/prometheus_and_openmetrics/>),
+//! a gauge of 1 with the text an attribute, and with no unit, whatever its
+//! family measures. A family of the type `object` is no metric OTLP
+//! carries, and is not shipped.
 //!
 //! Each provider is a resource of its own, named by its interface as
 //! `service.name`; nothing in it names the machine or its site, which the
@@ -29,11 +34,13 @@
 
 use std::collections::BTreeMap;
 
+use atomos_catalogue::runtime::Measure;
+use atomos_metrics::histogram::Distribution;
 use atomos_metrics::{Family, LabelSet, Number as Value, Points, Subject, label_name, metric_name};
 
 use crate::otlp::Scope;
 use crate::otlp::Value as Attribute;
-use crate::otlp::metrics::{Data, DataPoint, Metric, Number, Resource};
+use crate::otlp::metrics::{Data, DataPoint, HistogramDataPoint, Metric, Number, Resource};
 use crate::records::SCOPE;
 
 /// The resource attribute naming the provider.
@@ -92,9 +99,9 @@ pub fn answered(answered: &BTreeMap<String, bool>) -> Vec<Family> {
     )]
 }
 
-/// A data point of `subject` at `now`: `extra` and the object before its
-/// fields, of which none is empty ([`atomos_metrics::LabelSet`]).
-fn point(subject: &Subject, extra: Option<(&str, &str)>, now: u64, value: Value) -> DataPoint {
+/// The attributes of `subject`'s data point: `extra` and the object before
+/// its fields, of which none is empty ([`atomos_metrics::LabelSet`]).
+fn attributes(subject: &Subject, extra: Option<(&str, &str)>) -> Vec<(String, Attribute)> {
     let mut attributes: Vec<(String, Attribute)> = Vec::new();
     if let Some((name, value)) = extra {
         attributes.push((name.to_owned(), Attribute::String(value.to_owned())));
@@ -108,13 +115,31 @@ fn point(subject: &Subject, extra: Option<(&str, &str)>, now: u64, value: Value)
             Attribute::String(value.to_owned()),
         )
     }));
+    attributes
+}
+
+/// A data point of `subject` at `now`, `extra` among its attributes.
+fn point(subject: &Subject, extra: Option<(&str, &str)>, now: u64, value: Value) -> DataPoint {
     DataPoint {
-        attributes,
+        attributes: attributes(subject, extra),
         time_unix_nano: now,
         value: match (value.integer(), value.float()) {
             (Some(integer), _) => Number::Int(integer),
             (None, float) => Number::Double(float.unwrap_or_default()),
         },
+    }
+}
+
+/// A histogram's data point of `subject` at `now`: its count, its sum, the
+/// count of each bucket and their bounds.
+fn distribution(subject: &Subject, now: u64, reading: &Distribution) -> HistogramDataPoint {
+    HistogramDataPoint {
+        attributes: attributes(subject, None),
+        time_unix_nano: now,
+        count: reading.count(),
+        sum: Some(reading.sum().number().nearest()),
+        bucket_counts: reading.counts().to_vec(),
+        explicit_bounds: reading.bounds().as_slice().to_vec(),
     }
 }
 
@@ -140,11 +165,18 @@ fn metric(family: &Family, now: u64) -> Metric {
                 .map(|(subject, text)| point(subject, Some((VALUE, text)), now, Value::from(true)))
                 .collect(),
         ),
+        Points::Histogram(readings) => Data::Histogram(
+            readings
+                .iter()
+                .map(|(subject, reading)| distribution(subject, now, reading))
+                .collect(),
+        ),
     };
     Metric {
         name: family.name().as_str().to_owned(),
         description: family.description().to_owned(),
-        unit: String::new(),
+        // A string's family keeps no measure (`Family::measured`).
+        unit: family.measure().map_or_default(Measure::ucum).to_owned(),
         data,
         metadata: vec![(
             TYPE.to_owned(),
@@ -157,13 +189,15 @@ fn metric(family: &Family, now: u64) -> Metric {
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_catalogue::runtime::{Bytes, Measure};
+    use atomos_metrics::histogram::{Distribution, Histogram};
     use atomos_metrics::{
         Family, LabelSet, Number as Value, Subject, Total, label_name, metric_name,
     };
 
     use super::{NODE, OBJECT, SERVICE, TYPE, VALUE, answered, resource};
     use crate::otlp::Value as Attribute;
-    use crate::otlp::metrics::{Data, DataPoint, Metric, Number};
+    use crate::otlp::metrics::{Data, DataPoint, HistogramDataPoint, Metric, Number};
 
     fn string(text: &str) -> Attribute {
         Attribute::String(text.to_owned())
@@ -255,6 +289,73 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// Verifies: REQ-OBSERVE-380, REQ-OBSERVE-381. Technique: partition.
+    /// Oracle: specification -- a family's measure its metric's unit in
+    /// UCUM, none for a string's; a histogram one OTLP histogram data point
+    /// a subject: its count, its sum, each bucket's count and the bounds.
+    #[test]
+    fn a_measure_is_the_unit_and_a_histogram_one_point_a_subject() {
+        static SPENT: Histogram = Histogram::constant(
+            metric_name!("Example", "Spent"),
+            Measure::Seconds,
+            &[0.5, 2.0],
+        );
+        let subject = Subject {
+            object: Some("a.service".to_owned()),
+            labels: LabelSet::new().with(label_name!("route"), "/"),
+        };
+        let reading =
+            Distribution::new(SPENT.bounds(), &[1, 0, 2], Total::count(7)).expect("a reading");
+        let families = [
+            SPENT.family("Time spent", BTreeMap::from([(subject.clone(), reading)])),
+            Family::gauge(
+                metric_name!("Example", "Held"),
+                "Memory held",
+                BTreeMap::from([(Subject::default(), Value::from(4_096_i64))]),
+            )
+            .measured(Measure::Bytes(Bytes::Memory)),
+            Family::text(
+                metric_name!("Example", "State"),
+                "A state",
+                BTreeMap::from([(Subject::default(), "on".to_owned())]),
+            )
+            .measured(Measure::Count),
+        ];
+        // A string's family refuses a measure: it keeps none to ship.
+        assert_eq!(families[2].measure(), None);
+        let resource = resource("de.ts13.atomos.Example", &families, 7);
+        assert_eq!(
+            resource
+                .metrics
+                .iter()
+                .map(|metric| (metric.unit.as_str(), metric.metadata.clone()))
+                .collect::<Vec<_>>(),
+            [
+                ("s", vec![(TYPE.to_owned(), string("histogram"))]),
+                ("By", vec![(TYPE.to_owned(), string("gauge"))]),
+                ("", vec![(TYPE.to_owned(), string("string"))]),
+            ]
+        );
+        assert_eq!(
+            resource.metrics[0].data,
+            Data::Histogram(vec![HistogramDataPoint {
+                attributes: vec![
+                    (OBJECT.to_owned(), string("a.service")),
+                    ("route".to_owned(), string("/")),
+                ],
+                time_unix_nano: 7,
+                count: 3,
+                sum: Some(7.0),
+                bucket_counts: vec![1, 0, 2],
+                explicit_bounds: vec![0.5, 2.0],
+            }])
+        );
+        // A yes or a no measures nothing: no unit.
+        let source = BTreeMap::from([("de.ts13.atomos.Brake".to_owned(), true)]);
+        let node = super::resource(NODE, &answered(&source), 7);
+        assert_eq!(node.metrics[0].unit, "");
     }
 
     /// The node's own family: one point a provider, 1 where it answered.

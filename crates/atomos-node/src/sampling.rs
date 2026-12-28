@@ -788,7 +788,9 @@ mod tests {
         let node = request.resources.last().expect("the node's");
         match &node.metrics[0].data {
             metrics::Data::Gauge(points) => points.iter().map(|point| point.value).collect(),
-            sum @ metrics::Data::Sum { .. } => panic!("a gauge: {sum:?}"),
+            other @ (metrics::Data::Sum { .. } | metrics::Data::Histogram(_)) => {
+                panic!("a gauge: {other:?}")
+            }
         }
     }
 
@@ -933,7 +935,9 @@ mod tests {
                 let request = metrics::read(body).expect("a request");
                 match &request.resources[0].metrics[0].data {
                     metrics::Data::Gauge(points) => points[0].value,
-                    sum @ metrics::Data::Sum { .. } => panic!("a gauge: {sum:?}"),
+                    other @ (metrics::Data::Sum { .. } | metrics::Data::Histogram(_)) => {
+                        panic!("a gauge: {other:?}")
+                    }
                 }
             })
             .collect();

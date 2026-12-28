@@ -53,7 +53,7 @@ mod threshold;
 use crate::Entry;
 use crate::status::Verdict;
 
-pub use exact::{Exact, Measure};
+pub use exact::{Bytes, Exact, Measure};
 pub use threshold::{
     Bound, Marked, Marks, Meant, State, States, Threshold, UNLISTED_MEANING, Worse,
 };

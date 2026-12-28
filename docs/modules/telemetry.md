@@ -93,10 +93,19 @@ roadmap M7.2):
   4 MiB in all, 16384 metrics; every name under its provider's interface
   and every field's name checked.
 - **The mapping**: a counter a cumulative monotonic sum, a gauge a gauge, a
-  string a gauge of 1 with the attribute `value`; the metric's object and
-  fields its attributes; each provider a resource named by its interface
-  (`service.name`), which carries neither the machine nor its site -- the
-  ingest sets them from the certificate.
+  string a gauge of 1 with the attribute `value`, a histogram -- three
+  counter families on the interface, `<name>.Bucket{le}`, `.Count` and
+  `.Sum`, read as one -- a cumulative histogram of its explicit bounds; the
+  metric's object and fields its attributes; its unit the UCUM spelling of
+  what the family measures, where that is known (the interface carries no
+  unit: a family read has none until the table of names, M7.57, gives it
+  one); each provider a resource named by its interface (`service.name`),
+  which carries neither the machine nor its site -- the ingest sets them
+  from the certificate. A program that runs in a pod, with no socket of
+  systemd's to answer at, renders the same families as Prometheus's text
+  through `atomos_metrics::text` for the plane's scraper, each family the
+  same series the mapping makes of it (decision 0324 as amended on
+  2026-12-27).
 - **The buffer.** A reading the receiver does not take is kept in
   `atomos-node-metrics.service`'s state directory,
   `/var/lib/atomos-node-metrics`, beside the journal's fate, up to 64 MiB;
