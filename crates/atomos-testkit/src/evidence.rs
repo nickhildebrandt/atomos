@@ -3355,6 +3355,8 @@ mod tests {
                 serial.display()
             )
         );
+    }
+
     /// The metadata events of `name` in `read`, each one's arguments.
     fn described(read: &[atomos_json::Value], name: &str) -> Vec<atomos_json::Value> {
         read.iter()
