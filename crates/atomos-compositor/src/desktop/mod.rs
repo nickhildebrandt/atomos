@@ -65,6 +65,7 @@ pub mod handover;
 mod input_method;
 mod liveness;
 mod lock;
+mod observed;
 mod occlusion;
 mod outputs;
 mod overview;

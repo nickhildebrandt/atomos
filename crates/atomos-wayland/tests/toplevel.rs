@@ -73,6 +73,8 @@ fn a_new_window_is_announced_and_tracked() {
     assert!(toplevel.is_alive());
     assert!(!toplevel.is_mapped());
     assert_eq!(toplevel.acknowledged(), None);
+    assert_eq!(toplevel.acknowledged_serial(), None);
+    assert!(!toplevel.awaits_acknowledgement());
     assert_eq!(
         (toplevel.title(), toplevel.app_id(), toplevel.parent()),
         (None, None, None)
@@ -109,8 +111,13 @@ fn a_configure_says_its_size_and_states_and_is_acknowledged() {
             .any(|event| matches!(event, Event::Configure(id, said) if *id == window.xdg_surface.id() && Serial::from(*said) == serial)),
         "{heard:?}"
     );
+    // Sent and not yet acknowledged, it is awaited (the session road's
+    // idle, D-20261227-1526-4); acknowledged, it is said by its serial.
+    assert!(toplevel.awaits_acknowledgement());
     world.acknowledge(&window.xdg_surface, serial.into());
     assert_eq!(toplevel.acknowledged(), Some(asked));
+    assert_eq!(toplevel.acknowledged_serial(), Some(serial));
+    assert!(!toplevel.awaits_acknowledgement());
     world.show(&window.surface);
     assert!(toplevel.is_mapped());
     world.assert_served();
