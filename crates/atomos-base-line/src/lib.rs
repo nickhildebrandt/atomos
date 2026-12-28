@@ -73,7 +73,7 @@ use std::path::Path;
 
 use atomos_graph::{Builder, Relation, Strength};
 use atomos_hardware::level::BASELINE;
-use atomos_recipe::list::{self, RecipeList};
+use atomos_recipe::list::{self, ModuleRecipe, RecipeList};
 use atomos_recipe::profile::PROFILE;
 use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::{self, Toolchain};
@@ -161,7 +161,11 @@ const LIST: &str = include_str!("../data/list.yaml");
 /// One more since the login daemon, atomos-login, ships as a program of
 /// its own (the greeter's block, the coordinator's ruling of 2026-12-27):
 /// it needs PAM's `libpam.so.0`, never counted before, and the number falls
-/// again when atomos's own login replaces PAM (D-20261227-1044).
+/// again when atomos's own login replaces PAM (D-20261227-1044). A
+/// library a module's recipe builds (the list's `module` entries:
+/// OpenZFS's, which atomos-pools links) does not count: the number is what
+/// still comes from Debian, and those are built today, from their pinned
+/// release.
 pub const UNBUILT: usize = 24;
 
 /// Every key the recipes name, by its file's name.
@@ -234,17 +238,34 @@ pub fn toolchain() -> Result<Toolchain, Refused> {
     toolchain::read(TOOLCHAIN, &toolchain_recipes()?)
 }
 
-/// The recipe list ([`mod@list`]), held to every recipe of the line: an
-/// image's and the toolchain's.
+/// The recipe list ([`mod@list`]), held to every recipe of the line -- an
+/// image's and the toolchain's -- and to every module's recipe the build
+/// registers ([`module_recipes`]).
 ///
 /// # Errors
 ///
-/// [`list::Refused`], where a recipe of the line is refused, the file is
-/// no list, or it contradicts the line.
+/// [`list::Refused`], where a recipe of the line or a module's is refused,
+/// the file is no list, or it contradicts the line.
 pub fn list() -> Result<RecipeList, list::Refused> {
     let mut recipes = recipes()?;
     recipes.extend(toolchain_recipes()?);
-    list::read(LIST, &recipes)
+    list::read(LIST, &recipes, &module_recipes()?)
+}
+
+/// The recipes of the build's modules a `module` entry of the list may
+/// name, each by its release's pin: OpenZFS's, which the `zfs` module
+/// builds in the build sandbox from the release atomos pins
+/// ([`atomos_zfs_model::pin`], decision 0054) and lays on every machine
+/// with a pool.
+///
+/// # Errors
+///
+/// [`atomos_recipe::value::Malformed`], where a name or a pin is none.
+pub fn module_recipes() -> Result<Vec<ModuleRecipe>, atomos_recipe::value::Malformed> {
+    Ok(vec![ModuleRecipe::new(
+        "openzfs",
+        atomos_zfs_model::pin::SHA256,
+    )?])
 }
 
 /// Every recipe of the line an image is built from, in the order of their

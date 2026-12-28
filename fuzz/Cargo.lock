@@ -194,6 +194,7 @@ dependencies = [
  "atomos-graph",
  "atomos-hardware",
  "atomos-recipe",
+ "atomos-zfs-model",
 ]
 
 [[package]]
