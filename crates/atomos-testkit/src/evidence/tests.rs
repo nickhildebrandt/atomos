@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! A test's record held to what it is for (roadmap M0.268): complete,
 //! its phases adding up to its time, the phase made slower the one that
 //! grew, held to its bounds, and with no secret in it.
