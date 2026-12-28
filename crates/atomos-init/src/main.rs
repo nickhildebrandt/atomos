@@ -22,8 +22,10 @@
 //! the image that failed.
 //!
 //! **As a program of the started system** -- any process but the
-//! machine's first ([`atomos_init::boot::as_a_program`]) -- it does what
-//! each of its words asks, alone: put every console back on the
+//! machine's first ([`atomos_init::boot::as_a_program`]) -- it reads its
+//! words by its tree ([`atomos_init::command_line`]), answering `--help`
+//! and `--version` and refusing any other line, and does what each of its
+//! commands asks, alone: put every console back on the
 //! screen of a machine whose kernel line keeps them off it (decision 0269,
 //! [`atomos_init::boot::CONSOLES_ONTO_THE_SCREEN`]), for the unit a failure
 //! starts; hold a compositor's session's console for the session's life
@@ -53,6 +55,7 @@ mod sys;
 
 use std::fmt::Display;
 use std::io::Write as _;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use atomos_image_names::{COMMAND_LINE, TEST_LAYER, WRITABLE_LAYER};
@@ -76,7 +79,7 @@ const MERGED: &str = "/mnt/merged";
 fn main() {
     let arguments: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if boot::as_a_program(std::process::id() == 1, &arguments) {
-        std::process::exit(answered(arguments.into_iter(), &mut std::io::stderr()));
+        std::process::exit(invoked(&mut std::io::stderr()));
     }
     #[cfg(coverage)]
     measured();
@@ -117,6 +120,31 @@ fn main() {
         }
         sys::halt();
     }
+}
+
+/// What `atomos-init` does as a program of the started system: its words
+/// read by its tree ([`atomos_init::command_line::COMMAND_LINE`]) before
+/// anything else -- `--help` and `--version` answered on standard output,
+/// any line it does not take refused in GNU's words, each line an entry of
+/// the catalogue's `command-line-refused` written to `said_to` at the
+/// information level, with the usage status, 2 -- and the command it names
+/// [`answered`]; its exit status.
+fn invoked(said_to: &mut impl std::io::Write) -> i32 {
+    let line = &atomos_init::command_line::COMMAND_LINE;
+    let version = atomos_version::Identity::of(line.root.name);
+    let invocation = match atomos_output::invoked_with_refusals(
+        line,
+        &version,
+        &mut atomos_journal::command_line_refusals(said_to, Priority::Info),
+    ) {
+        ControlFlow::Continue(invocation) => invocation,
+        ControlFlow::Break(status) => return i32::from(status),
+    };
+    // The tree has commands beneath its root alone, and a root with a
+    // command beneath it runs nothing itself: every invocation names one
+    // of its words.
+    let word = std::ffi::OsString::from(invocation.command().name);
+    answered(std::iter::once(word), said_to)
 }
 
 /// [`as_a_program`] asked by `arguments`, of the first framebuffer, what it
