@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "კვადრატი (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "კვადრატული ფესვი [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "კვადრატული ფესვი"
 
@@ -129,9 +126,6 @@ msgstr "ფაქტორიალი [!]"
 msgid "Factorial"
 msgstr "ფაქტორიალი"
 
-msgid "Pi [Ctrl+P]"
-msgstr "პი [Ctrl+P]"
-
 msgid "Pi"
 msgstr "პი"
 
@@ -141,8 +135,8 @@ msgstr "ეილერის რიცხვი"
 msgid "Imaginary Unit"
 msgstr "წარმოსახვითი ერთეული"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "მამრავლებად დაშლა [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2320,29 +2314,25 @@ msgstr "ჩაშენებული საკვანძო სიტყვ�
 msgid "Defined Variables"
 msgstr "აღწერილი ცვლადები"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "ახალ ფანჯრის გახსნა"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "ახალი ჩანართის გახსნა"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "დახურული ჩანართის თავიდან გახსნა"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "შემდეგ ჩანართზე გადართვა"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "წინა ჩანართზე გადართვა"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2413,14 +2403,6 @@ msgid "Keyboard Entry"
 msgstr "კლავიატურის ჩანაწერი"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "კვადრატული ფესვი (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "პი (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "გრადუსი (°)"
 
@@ -2440,19 +2422,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "შეიყვანეთ ზესკრიპტის გამოკლების ნიშანი"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "კოპირება"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "ჩასმა"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "დაბრუნება"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "გამეორება"
 

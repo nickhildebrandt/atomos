@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "مربّع (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "ریشهٔ مربّع [مهار+R]"
-
 msgid "Square Root"
 msgstr "ریشهٔ مربّع"
 
@@ -129,9 +126,6 @@ msgstr "فاکتوریل [!]"
 msgid "Factorial"
 msgstr "فاکتوریل"
 
-msgid "Pi [Ctrl+P]"
-msgstr "پی [مهار+P]"
-
 msgid "Pi"
 msgstr "پی"
 
@@ -141,8 +135,8 @@ msgstr "عدد اویلر"
 msgid "Imaginary Unit"
 msgstr "یکّهٔ موهومی"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "تجزیه [مهار+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2324,29 +2318,25 @@ msgstr "کلیدواژگان توکار"
 msgid "Defined Variables"
 msgstr "متغیّرهای تعریف‌شده"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "گشودن پنجرهٔ جدید"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "گشودن زبانهٔ جدید"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "گشودن دوبارهٔ زبانهٔ بسته شده"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "تعویض به زبانهٔ بعدی"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "تعویض به زبانهٔ پیشین"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2417,14 +2407,6 @@ msgid "Keyboard Entry"
 msgstr "ورودی صفحه‌کلید"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "ریشهٔ مربّع (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "پی (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "درجه (°)"
 
@@ -2444,19 +2426,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "ورود علامت منفی بالانویس"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "رونوشت"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "جایگذاری"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "برگردان"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "انجام دوباره"
 

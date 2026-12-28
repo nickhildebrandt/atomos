@@ -169,8 +169,8 @@ msgstr "_پویش"
 msgid "Main Menu"
 msgstr "فهرست اصلی"
 
-msgid "Export"
-msgstr "برون‌ریزی"
+msgid "Save As"
+msgstr "ذخیره به عنوان"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -545,9 +545,6 @@ msgstr "پویشِ یک صفحه"
 msgid "Scan Multiple Pages"
 msgstr "پویشِ چند صفحه"
 
-msgid "Save As"
-msgstr "ذخیره به عنوان"
-
 msgid "_Save"
 msgstr "_ذخیره"
 
@@ -569,8 +566,11 @@ msgstr "سند ذخیره شد"
 msgid "Save current document?"
 msgstr "ذخیره سند جاری؟"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "اگر پرونده را ذخیره نکنید تغییرات برای همیشه از بین میرود."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "ذخیره پرونده قبل از خروج؟"
@@ -585,7 +585,7 @@ msgstr "پرونده‌ای از پیش با نام «%s» ذخیره شده. م
 msgid "_Replace"
 msgstr "_جایگزینی"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_خروج بدون ذخیره‌سازی"
 
 msgid "_Cancel"
@@ -624,16 +624,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "ترتیب دوبارهٔ صفحه‌ها"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "ترکیبِ طرف‌ها"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "ترکیب دو طرف (معکوس)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "سر و ته کردن صفحه‌های فرد"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "سر و ته کردن صفحه‌های زوج"
 
 msgid "Reverse"
@@ -683,7 +683,7 @@ msgid "Scan a Single Page"
 msgstr "پویشِ یک صفحه"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "پویش تمامی صفحات از خوراک سند"
 
 msgctxt "shortcut window"
@@ -715,12 +715,8 @@ msgid "Delete Page"
 msgstr "حذف صفحه"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "آغاز سند جدید"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "ذخیرهٔ سند پویش شده"
+msgid "Save As"
+msgstr "ذخیره به عنوان"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

@@ -141,7 +141,7 @@ msgstr "_خرائط الذاكرة"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "الملفّات المفتوحة"
 
 msgid "P_ause"
 msgstr ""
@@ -232,13 +232,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "الموارد"
 
 msgid "_Processes"
-msgstr ""
+msgstr "العمليّات"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "أنظمة الملفات"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -429,7 +429,7 @@ msgid "Quit"
 msgstr "اخرج"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "التفضيلات"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -668,13 +668,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "العمليّات"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -682,17 +682,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "خرائط الذاكرة"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "الملفّات المفتوحة"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

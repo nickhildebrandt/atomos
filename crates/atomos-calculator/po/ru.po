@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Возвести в квадрат (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Квадратный корень [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Квадратный корень"
 
@@ -129,9 +126,6 @@ msgstr "Факториал [!]"
 msgid "Factorial"
 msgstr "Факториал"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Число Пи [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Пи"
 
@@ -141,8 +135,8 @@ msgstr "Число Эйлера"
 msgid "Imaginary Unit"
 msgstr "Мнимая единица"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Разложить на множители [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2330,29 +2324,25 @@ msgstr "Встроенные ключевые слова"
 msgid "Defined Variables"
 msgstr "Определенные переменные"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Открыть новое окно"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "Открыть новую вкладку"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "Снова открыть закрытую вкладку"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "Переключиться на следующую вкладку"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "Переключиться на предыдущую вкладку"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2423,14 +2413,6 @@ msgid "Keyboard Entry"
 msgstr "Ввод с клавиатуры"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Квадратный корень (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Пи (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Градусы (°)"
 
@@ -2450,19 +2432,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Ввод верхнего индекса со знаком минус"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Копировать"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Вставить"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Отменить"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Повторить"
 

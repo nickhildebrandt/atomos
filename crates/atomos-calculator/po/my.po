@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr ""
 
-msgid "Square Root [Ctrl+R]"
-msgstr ""
-
 msgid "Square Root"
 msgstr ""
 
@@ -126,9 +123,6 @@ msgstr "မြှောက်ဖော်ကိန်း[!]"
 msgid "Factorial"
 msgstr "မြှောက်ဖော်ကိန်း"
 
-msgid "Pi [Ctrl+P]"
-msgstr "ပိုင်[Ctrl+P]"
-
 msgid "Pi"
 msgstr ""
 
@@ -138,8 +132,8 @@ msgstr "Eular ကိန်း"
 msgid "Imaginary Unit"
 msgstr ""
 
-msgid "Factorize [Ctrl+F]"
-msgstr "ဆခွဲကိန်းခွဲပါ[Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2238,24 +2232,24 @@ msgstr ""
 msgid "Defined Variables"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
+msgctxt "shortcut window"
+msgid "New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2319,14 +2313,6 @@ msgid "Keyboard Entry"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr ""
 
@@ -2346,19 +2332,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "နောက်ပြန်"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr ""
 

@@ -14,6 +14,7 @@
 
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::{acts, finality};
 use atomos_document_scanner_model::text::Text;
 use atomos_gettext::Message;
 
@@ -60,9 +61,11 @@ pub const PNG_FILTER: Message = Message::new("PNG (lossless)");
 pub const SAVED: Message = Message::new("Document Saved");
 /// The question before a document with changes is dropped.
 pub const SAVE_CURRENT: Message = Message::new("Save current document?");
-/// Its warning.
-pub const CHANGES_LOST: Message =
-    Message::new("If you don’t save, changes will be permanently lost.");
+/// Its warning: what goes, before the desktop's one sentence of a final
+/// act.
+pub const CHANGES_LOST: Message = Message::new("Unsaved changes are lost.");
+/// The sentence of a final act, after it.
+pub const CANNOT_BE_UNDONE: Message = finality::CANNOT_BE_UNDONE;
 /// The question before the window with changes closes.
 pub const SAVE_BEFORE_QUITTING: Message = Message::new("Save document before quitting?");
 /// The button that drops the changes.
@@ -74,7 +77,7 @@ pub const REPLACE_HEADING: Message =
 /// Its button.
 pub const REPLACE: Label = Label::new("_Replace");
 /// The button that closes without saving.
-pub const QUIT_WITHOUT_SAVING: Label = Label::new("_Quit without Saving");
+pub const QUIT_WITHOUT_SAVING: Label = Label::new("_Quit Without Saving");
 /// A dialog's Cancel.
 pub const CANCEL: Label = Label::new("_Cancel");
 /// An alert's Close.
@@ -98,13 +101,13 @@ pub const FULL_DETAIL: Message = Message::new("Full detail");
 /// The reordering dialog's title (upstream's, in its context).
 pub const REORDER_TITLE: Message = Message::in_context("dialog title", "Reorder Pages");
 /// The fronts, then the backs, put together.
-pub const COMBINE_SIDES: Label = Label::new("Combine sides");
+pub const COMBINE_SIDES: Label = Label::new("Combine Sides");
 /// The fronts, then the backs reversed, put together.
-pub const COMBINE_SIDES_REVERSE: Label = Label::new("Combine sides (reverse)");
+pub const COMBINE_SIDES_REVERSE: Label = Label::new("Combine Sides (Reverse)");
 /// The odd pages turned.
-pub const FLIP_ODD: Label = Label::new("Flip odd pages upside-down");
+pub const FLIP_ODD: Label = Label::new("Flip Odd Pages Upside-Down");
 /// The even pages turned.
-pub const FLIP_EVEN: Label = Label::new("Flip even pages upside-down");
+pub const FLIP_EVEN: Label = Label::new("Flip Even Pages Upside-Down");
 /// The order reversed.
 pub const REVERSE: Label = Label::new("Reverse");
 
@@ -132,7 +135,7 @@ pub const SECTION_MANAGEMENT: Message = Message::in_context(SHORTCUTS, "Document
 pub const SHORTCUT_SCAN: Label = Label::in_context(SHORTCUTS, "Scan a Single Page");
 /// `win.scan::adf`.
 pub const SHORTCUT_SCAN_ALL: Label =
-    Label::in_context(SHORTCUTS, "Scan all Pages From Document Feeder");
+    Label::in_context(SHORTCUTS, "Scan All Pages From Document Feeder");
 /// `win.scan::batch`.
 pub const SHORTCUT_SCAN_BATCH: Label =
     Label::in_context(SHORTCUTS, "Scan Continuously From Flatbed Scanner");
@@ -150,10 +153,8 @@ pub const SHORTCUT_ROTATE_RIGHT: Label =
     Label::in_context(SHORTCUTS, "Rotate Page to the Right (Clockwise)");
 /// `win.delete-page`.
 pub const SHORTCUT_DELETE: Label = Label::in_context(SHORTCUTS, "Delete Page");
-/// `win.new-document`.
-pub const SHORTCUT_NEW: Label = Label::in_context(SHORTCUTS, "Start new Document");
 /// `win.save`.
-pub const SHORTCUT_SAVE: Label = Label::in_context(SHORTCUTS, "Save Scanned Document");
+pub const SHORTCUT_SAVE: Label = Label::name_of(acts::SAVE_AS);
 
 /// Every label of the program's own -- a button's, a dialog's response,
 /// a menu's entry, a toast's or a banner's button -- marked so in its
@@ -199,6 +200,7 @@ pub fn all() -> Vec<Message> {
         SAVED,
         SAVE_CURRENT,
         CHANGES_LOST,
+        CANNOT_BE_UNDONE,
         SAVE_BEFORE_QUITTING,
         DISCARD.message(),
         REPLACE_HEADING,
@@ -235,7 +237,6 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_ROTATE_LEFT.message(),
         SHORTCUT_ROTATE_RIGHT.message(),
         SHORTCUT_DELETE.message(),
-        SHORTCUT_NEW.message(),
         SHORTCUT_SAVE.message(),
     ]
 }

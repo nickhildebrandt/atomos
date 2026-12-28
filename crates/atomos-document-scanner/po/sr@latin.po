@@ -164,8 +164,8 @@ msgstr "_Skeniraj"
 msgid "Main Menu"
 msgstr "Glavni meni"
 
-msgid "Export"
-msgstr "Izvezi"
+msgid "Save As"
+msgstr "Sačuvaj kao"
 
 msgid "Scanner"
 msgstr ""
@@ -499,9 +499,6 @@ msgstr "Skeniraj jednu stranicu"
 msgid "Scan Multiple Pages"
 msgstr "Skeniranje više stranica"
 
-msgid "Save As"
-msgstr "Sačuvaj kao"
-
 msgid "_Save"
 msgstr "_Sačuvaj"
 
@@ -523,8 +520,11 @@ msgstr ""
 msgid "Save current document?"
 msgstr "Sačuvati trenutni dokument?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Ako ne sačuvate izmene će biti izgubljene zauvek."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Da sačuvam dokument pre nego što izađem?"
@@ -539,7 +539,7 @@ msgstr "Datoteka sa nazivom „%s“ već postoji.  Da li želite da je zamenite
 msgid "_Replace"
 msgstr "_Zameni"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Zatvori bez čuvanja"
 
 msgid "_Cancel"
@@ -577,16 +577,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Promena rasporeda stranica"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Kombinuj stranice"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Kombinuj stranice (unazad)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Izvrni neparne stranice naglavačke"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Izvrni parne stranice naglavačke"
 
 msgid "Reverse"
@@ -624,10 +624,10 @@ msgstr "Upravljanje dokumentima"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
-msgstr ""
+msgstr "Skeniraj jednu stranicu"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -659,12 +659,8 @@ msgid "Delete Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr ""
+msgid "Save As"
+msgstr "Sačuvaj kao"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

@@ -141,7 +141,7 @@ msgstr "Cartes de _memorie"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "Apertet files"
 
 msgid "P_ause"
 msgstr ""
@@ -232,13 +232,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "Ressurses"
 
 msgid "_Processes"
-msgstr ""
+msgstr "Processus"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "Sistemas de file"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -421,10 +421,10 @@ msgid "Quit"
 msgstr "Surtir"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "Preferenties"
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "Rapid-tastes"
 
 msgid "_Help"
 msgstr ""
@@ -661,13 +661,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Processus"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -675,17 +675,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Cartes de memorie"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Apertet files"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
@@ -778,7 +778,7 @@ msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s C
 msgstr ""
 
 msgid "Show memory in IEC"
-msgstr ""
+msgstr "Monstrar memorie in unités IEC"
 
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
 msgstr ""
@@ -838,7 +838,7 @@ msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart inste
 msgstr ""
 
 msgid "Show memory and swap in IEC"
-msgstr ""
+msgstr "Monstrar memorie e swap in unités IEC"
 
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
 msgstr ""

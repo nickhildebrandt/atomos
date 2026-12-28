@@ -46,9 +46,6 @@ msgstr ""
 msgid "No results"
 msgstr ""
 
-msgid "Dash"
-msgstr "ड्यास"
-
 msgid "Top Bar"
 msgstr "माथिल्लो पट्टी"
 
@@ -73,18 +70,6 @@ msgstr "पावर बन्द मेनु"
 msgctxt "title"
 msgid "Power Off"
 msgstr "पावर बन्द"
-
-msgid "Suspend"
-msgstr "निश्क्रिय गर्ने"
-
-msgid "Restart…"
-msgstr "पु:न सुरु गर्ने…"
-
-msgid "Power Off…"
-msgstr "पावर बन्द…"
-
-msgid "Log Out…"
-msgstr "लगआउट…"
 
 msgid "Volume"
 msgstr "भोल्युम"
@@ -289,6 +274,9 @@ msgstr "%s सुरु गर्न असफल"
 msgid "%d%%"
 msgstr ""
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr ""
@@ -299,7 +287,8 @@ msgstr ""
 msgid "Unmute"
 msgstr ""
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -309,3 +298,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "निश्क्रिय गर्ने"
+
+msgid "_Restart"
+msgstr "पु:न सुरु गर्ने"
+
+msgid "_Power Off"
+msgstr "पावर बन्द"
+
+msgid "_Log Out"
+msgstr "लगआउट"

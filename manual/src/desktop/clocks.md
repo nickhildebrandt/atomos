@@ -21,7 +21,7 @@ large and a line under it; then the row's own buttons; then a small round
 delete button. A section with nothing in it shows what is missing and one
 button that adds the first, **Add World Clock**, **Add Alarm**, **Add
 Stopwatch** or **Add Timer**. The **+** button at the left of the header
-bar, or Ctrl+N, does the same in any section.
+bar does the same in any section.
 
 {{#picture clocks-world-empty}}
 
@@ -83,7 +83,7 @@ there. Escape goes back to the list.
 
 ## Set an alarm
 
-In Alarms, press **+**, or **Add Alarm**, or Ctrl+N, and set:
+In Alarms, press **+**, or **Add Alarm**, and set:
 
 - The hour and the minute.
 - The days it repeats on; an alarm with no day rings once.
@@ -123,7 +123,7 @@ that a change could not be made.
 
 ## Measure with stopwatches
 
-Stopwatch lists your stopwatches, one at first. **+**, or Ctrl+N, opens a
+Stopwatch lists your stopwatches, one at first. **+** opens a
 dialog to name a new one and choose its colour, and **Add** adds it, up
 to 100; several run at once. Each row shows the stopwatch's name, or
 Stopwatch, its time and how many laps it took, with a **Lap** button and
@@ -132,7 +132,9 @@ a **Start** or **Pause** button.
 {{#picture clocks-stopwatch-list}}
 
 Select a row to open the stopwatch's page: its time large, and under it
-**Lap**, or **Reset** while it is paused, and **Start** or **Pause**. Each
+**Lap**, or **Reset** while it is paused, and **Start** or **Pause**.
+**Undo Reset** in the message that follows a Reset brings the time and
+the laps back, until the stopwatch is started or reset again. Each
 lap shows its time and its difference from the lap before, slower in red
 and faster in the accent colour; the newest is on top. From three laps
 on, the fastest lap is marked **Fastest**, and the slowest lap is marked
@@ -154,7 +156,7 @@ stopwatch keeps at most 10,000 laps. The menu of the page has:
 {{#picture clocks-stopwatch-laps}}
 
 On the list, Escape pauses every running stopwatch. On a stopwatch's page,
-Escape pauses it, then resets it, then goes back to the list.
+Escape pauses it, then goes back to the list; it never resets it.
 
 Clocks keeps your stopwatches when it quits, a running one still counting.
 It stores each one's state and laps in the file
@@ -171,7 +173,7 @@ your stopwatches change.
 
 ## Count down with a timer
 
-In Timer, press **+**, or **Add Timer**, or Ctrl+N. In the dialog, choose
+In Timer, press **+**, or **Add Timer**. In the dialog, choose
 a duration from **Quick Start**, from one minute to an hour, or set
 hours, minutes and seconds, up to 99 hours, 59 minutes and 59 seconds;
 give it a name and a colour if you like, and press **Start**. Several
@@ -222,9 +224,8 @@ location service, and you add the places you want.
 | Alt+2 | Goes to Alarms |
 | Alt+3 | Goes to Stopwatch |
 | Alt+4 | Goes to Timer |
-| Ctrl+N | Adds a world clock, an alarm, a stopwatch or a timer, in that section |
 | Ctrl+A | Selects every world clock, alarm, stopwatch or timer of the section |
 | Delete | Deletes the selected ones |
-| Escape | Ends a selection; else in Stopwatch, pauses every stopwatch, or on a stopwatch's page pauses, resets and goes back; in Timer, pauses every timer |
+| Escape | Ends a selection; else in Stopwatch, pauses every stopwatch, or on a stopwatch's page pauses it and goes back; in Timer, pauses every timer |
 
 Clocks has no settings of its own, and so no Preferences.

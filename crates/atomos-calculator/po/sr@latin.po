@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Stepen (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Kvadratni koren [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Kvadratni koren"
 
@@ -126,9 +123,6 @@ msgstr "Faktorijel [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ktrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -138,8 +132,8 @@ msgstr "Ojlerov broj"
 msgid "Imaginary Unit"
 msgstr "Imaginarni deo"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Faktorišite [Ktrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2259,24 +2253,24 @@ msgstr "Ugrađene ključne reči"
 msgid "Defined Variables"
 msgstr "Definisane promenljive"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Otvori novi prozor"
-
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2340,14 +2334,6 @@ msgid "Keyboard Entry"
 msgstr "Unos tastaturom"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Kvadratni koren (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Stepen (°)"
 
@@ -2367,19 +2353,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Unos znaka minus kao eksponent"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopiraj"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Ubaci"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Vrati"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Ponovi"
 

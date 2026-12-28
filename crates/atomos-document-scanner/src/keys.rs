@@ -13,78 +13,80 @@
 //! Upstream's keys of what the port does not have yet -- email, print,
 //! copying a page -- are not in the table: a key that does nothing is not
 //! offered.
+//!
+//! Three of upstream's keys gave way to the desktop's one key table (R23.9,
+//! `atomos_desktop_vocabulary::table`): the feeder's scan takes `Ctrl+2`
+//! beside the single page's `Ctrl+1`, as `Ctrl+F` finds; saving, which
+//! always asks for a place, is Save As on `Shift+Ctrl+S`; and a new
+//! document has no key, as `Ctrl+N` opens a new window.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_vocabulary::acts;
+use atomos_desktop_vocabulary::key::Key;
 
 use crate::messages;
 
 /// The Document Scanner's own keys, in the order of the shortcuts dialog,
 /// after the kit's common rows.
-pub static TABLE: [Shortcut; 11] = [
+pub static TABLE: [Shortcut; 10] = [
     Shortcut::action(
         messages::SECTION_SCANNING,
         messages::SHORTCUT_SCAN,
         "win.scan::single",
-        &["<Control>1"],
+        &[Key::named("1").control()],
     ),
     Shortcut::action(
         messages::SECTION_SCANNING,
         messages::SHORTCUT_SCAN_ALL,
         "win.scan::adf",
-        &["<Control>f"],
+        &[Key::named("2").control()],
     ),
     Shortcut::action(
         messages::SECTION_SCANNING,
         messages::SHORTCUT_SCAN_BATCH,
         "win.scan::batch",
-        &["<Control>m"],
+        &[Key::named("m").control()],
     ),
     Shortcut::action(
         messages::SECTION_SCANNING,
         messages::SHORTCUT_STOP,
         "win.stop",
-        &["Escape"],
+        &[Key::named("Escape")],
     ),
     Shortcut::action(
         messages::SECTION_MODIFICATION,
         messages::SHORTCUT_MOVE_LEFT,
         "win.move-left",
-        &["less"],
+        &[Key::named("less")],
     ),
     Shortcut::action(
         messages::SECTION_MODIFICATION,
         messages::SHORTCUT_MOVE_RIGHT,
         "win.move-right",
-        &["greater"],
+        &[Key::named("greater")],
     ),
     Shortcut::action(
         messages::SECTION_MODIFICATION,
         messages::SHORTCUT_ROTATE_LEFT,
         "win.rotate-left",
-        &["bracketleft"],
+        &[Key::named("bracketleft")],
     ),
     Shortcut::action(
         messages::SECTION_MODIFICATION,
         messages::SHORTCUT_ROTATE_RIGHT,
         "win.rotate-right",
-        &["bracketright"],
+        &[Key::named("bracketright")],
     ),
     Shortcut::action(
         messages::SECTION_MODIFICATION,
         messages::SHORTCUT_DELETE,
         "win.delete-page",
-        &["Delete"],
-    ),
-    Shortcut::action(
-        messages::SECTION_MANAGEMENT,
-        messages::SHORTCUT_NEW,
-        "win.new-document",
-        &["<Control>n"],
+        &[Key::named("Delete")],
     ),
     Shortcut::action(
         messages::SECTION_MANAGEMENT,
         messages::SHORTCUT_SAVE,
         "win.save",
-        &["<Control>s"],
+        acts::SAVE_AS.keys,
     ),
 ];

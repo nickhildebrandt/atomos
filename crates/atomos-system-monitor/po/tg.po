@@ -141,7 +141,7 @@ msgstr "_Харитаҳои хотира"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "Кушодани файлҳо"
 
 msgid "P_ause"
 msgstr ""
@@ -232,13 +232,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "Захираҳо"
 
 msgid "_Processes"
-msgstr ""
+msgstr "Равандҳо"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "Системаҳои файл"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -421,7 +421,7 @@ msgid "Quit"
 msgstr "Тарк кардан"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "Хусусиятҳо"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -658,13 +658,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Равандҳо"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -672,17 +672,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Харитаҳои хотира"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Кушодани файлҳо"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

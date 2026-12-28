@@ -143,7 +143,7 @@ msgstr "मेमोरी मैप (_M)"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "फाइलसभ खोलू"
 
 msgid "P_ause"
 msgstr ""
@@ -234,13 +234,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "संसाधन"
 
 msgid "_Processes"
-msgstr ""
+msgstr "प्रक्रिया"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "फाइल सिस्टम"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -660,13 +660,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "प्रक्रिया"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -674,17 +674,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "मेमोरी मैप"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "फाइलसभ खोलू"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

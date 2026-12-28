@@ -14,7 +14,7 @@ msgid "Only the first results are shown. Search a smaller folder to see every ma
 msgstr ""
 
 msgid "_Empty Trash"
-msgstr ""
+msgstr "Empty _Trash"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -53,7 +53,7 @@ msgid "_View Options"
 msgstr ""
 
 msgid "_List View"
-msgstr ""
+msgstr "List View"
 
 msgid "_Grid View"
 msgstr ""
@@ -368,7 +368,7 @@ msgid "New Filename"
 msgstr "Filename Kimi"
 
 msgid "_Rename"
-msgstr ""
+msgstr "Rena_me"
 
 msgid "Folder is Empty"
 msgstr "Folder ke angse"
@@ -531,6 +531,9 @@ msgstr[1] ""
 msgid "The others cannot be restored."
 msgstr ""
 
+msgid "This cannot be undone."
+msgstr ""
+
 msgid "_Delete"
 msgstr "_Delete"
 
@@ -540,7 +543,7 @@ msgstr "_Cancel"
 msgid "Empty Trash?"
 msgstr ""
 
-msgid "All items in the Trash will be permanently deleted"
+msgid "All items in the Trash will be permanently deleted."
 msgstr ""
 
 msgid "Emptying Trash"
@@ -728,7 +731,7 @@ msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr "Windows lapen Tabs"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
 msgstr "Kangpu"
 
@@ -736,35 +739,35 @@ msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr "Open Context Menu"
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr "Folder Semar"
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Folder Kimi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
 msgstr "Cut"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Copy"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Paste"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
 msgstr "Amen lkelar"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Undo"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Redo"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
 msgstr "Trash long kelo"
 
@@ -776,39 +779,39 @@ msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr "Grid View"
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
-msgstr "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr "Show/Hide Hidden Files"
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr "Show/Hide Sidebar"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr "Aphi kedam"
-
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr "Aphrang kedam"
-
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr "Athak kedam"
-
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Up"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Home"
+
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr "Enter Location"
 
@@ -820,11 +823,11 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr "Search Current Folder"
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Search"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
 msgstr "Window Kimi"
 
@@ -836,7 +839,7 @@ msgctxt "shortcuts dialog"
 msgid "Open in New Window"
 msgstr "Windows kimi long kangpu"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Tab Kimi"
 
@@ -844,17 +847,17 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr "Show All Tabs"
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
-msgstr "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
-msgstr "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Open Tab"

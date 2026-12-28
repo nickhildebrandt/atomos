@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Neliöjuuri (√)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Neliöjuuri [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Neliöjuuri"
 
@@ -129,9 +126,6 @@ msgstr "Kertoma [!]"
 msgid "Factorial"
 msgstr "Kertoma"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pii [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pii"
 
@@ -141,8 +135,8 @@ msgstr "Neperin luku"
 msgid "Imaginary Unit"
 msgstr "Imaginaariyksikkö"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Jaa tekijöihin [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2339,29 +2333,25 @@ msgstr "Sisäänrakennetut avainsanat"
 msgid "Defined Variables"
 msgstr "Määritetyt muuttujat"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Avaa uusi ikkuna"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "Avaa uusi välilehti"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "Avaa suljettu välilehti uudelleen"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "Siirry seuraavaan välilehteen"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "Siirry edelliseen välilehteen"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2432,14 +2422,6 @@ msgid "Keyboard Entry"
 msgstr "Näppäimistösyöte"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Neliöjuuri (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pii (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Aste (°)"
 
@@ -2459,19 +2441,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Kirjoita yläindeksin miinusmerkki"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopioi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Liitä"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Kumoa"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Tee uudelleen"
 

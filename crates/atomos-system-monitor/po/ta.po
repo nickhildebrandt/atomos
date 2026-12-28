@@ -142,7 +142,7 @@ msgstr "(_M)நினைவக வரைபடம்"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "கோப்புகளை திற"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "மூலங்கள்"
 
 msgid "_Processes"
-msgstr ""
+msgstr "செயல்கள்"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "கோப்பு அமைப்புகள்"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -422,7 +422,7 @@ msgid "Quit"
 msgstr "வெளியேறு"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "விருப்பங்கள்"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -659,13 +659,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "செயல்கள்"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -673,17 +673,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "நினைவக வரைபடம்"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "கோப்புகளை திற"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

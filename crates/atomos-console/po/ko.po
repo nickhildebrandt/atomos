@@ -426,16 +426,16 @@ msgid "Paste"
 msgstr "붙여넣기"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "텍스트 확대"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "텍스트 축소"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "크기 초기화"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

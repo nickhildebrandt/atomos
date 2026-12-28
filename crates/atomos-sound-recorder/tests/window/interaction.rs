@@ -358,7 +358,7 @@ fn recorder_keys() {
     assert!(pressed(&window, "Delete"));
     finished(&window);
     until("the empty page shows again", || window.page() == "empty");
-    undo_clicked(&window, "deleted");
+    undo_clicked(&window, "moved to trash");
     assert_eq!(names(&window), ["Recording 1"]);
     window.destroy();
 }

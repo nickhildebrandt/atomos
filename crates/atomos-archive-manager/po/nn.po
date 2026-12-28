@@ -447,6 +447,9 @@ msgstr "Legg til filene i «%s»"
 msgid "Deleting the files from “%s”"
 msgstr "Slettar filene frå «%s»"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Endrar namn på filene i «%s»"
@@ -469,8 +472,8 @@ msgstr "Hentar fillista"
 msgid "Extraction completed successfully"
 msgstr "Utpakkinga er fullført"
 
-msgid "_Show the Files"
-msgstr "_Vis filene"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -756,65 +759,70 @@ msgid "Archive"
 msgstr "Arkiv"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Lag nytt arkiv"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Opne eit arkiv"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Pakk ut filer frå arkivet"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Legg til filer i arkivet"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Lagre med eit anna namn"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Vis arkiveigenskapar"
+msgid "Properties"
+msgstr "Eigenskapar"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Endre namn på fil eller mappe i eit arkiv"
+msgid "Rename"
+msgstr "Endre namn"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Vis"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Vis trevisinga av mappene i sidepanelet"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Vis innhaldet i eit arkiv som ei filliste"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Vis innhaldet i eit arkiv som ein mappestruktur"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Vis eller skjul skjulte filer"
+msgid "Show Hidden Files"
+msgstr "Vis skulte filer"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Oppdater"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Fokuser på staden"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Tilbake"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Framover"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Opp"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Heim"
 
@@ -823,19 +831,19 @@ msgid "Common"
 msgstr "Felles"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "Finn"
+msgid "Search"
+msgstr "Søk"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Vel alle"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Vel bort alle"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Slett filer eller mapper frå eit arkiv"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

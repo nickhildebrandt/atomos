@@ -99,8 +99,8 @@ msgstr "Обриши снимак"
 msgid "Rename"
 msgstr "Преименуј"
 
-msgid "Delete"
-msgstr "Обриши"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Премотај уназад 10 сек."
@@ -114,8 +114,8 @@ msgstr "Застани"
 msgid "Seek 10s Forward"
 msgstr "Премотај унапред 10 сек."
 
-msgid "Export"
-msgstr "Извези"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
@@ -409,9 +409,9 @@ msgstr "Снимајте звук путем микрофона и пуштај�
 msgid "_About Sound Recorder"
 msgstr "_О Снимачу звука"
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "„%s“ је обрисан"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Поништи"
@@ -429,11 +429,8 @@ msgstr "Ниједан микрофон није повезан"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Ниједна звучна услуга није покренута, па се не може пронаћи ниједан микрофон"
 
-msgid "Export Recording"
-msgstr "Извоз снимака"
-
-msgid "_Export"
-msgstr "_Извези"
+msgid "_Save"
+msgstr "Сачувај"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -504,8 +501,8 @@ msgid "Rename"
 msgstr "Преименуј"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Извези"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgctxt "shortcut window"

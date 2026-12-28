@@ -167,8 +167,8 @@ msgstr "_სკანირება"
 msgid "Main Menu"
 msgstr "მთავარი მენიუ"
 
-msgid "Export"
-msgstr "გატანa"
+msgid "Save As"
+msgstr "შენახვა, როგორც"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -545,9 +545,6 @@ msgstr "ერთი გვერდის სკანირება"
 msgid "Scan Multiple Pages"
 msgstr "ერთზე მეტი გვერდის სკანირება"
 
-msgid "Save As"
-msgstr "შენახვა, როგორც"
-
 msgid "_Save"
 msgstr "_შენახვა"
 
@@ -569,8 +566,11 @@ msgstr "დოკუმენტი შენახულია"
 msgid "Save current document?"
 msgstr "შევინახო მიმდინარე დოკუმენტი?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "თუ არ შეინახავთ, ცვლილებები სამუდამოდ დაიკარგება."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "შევინახო დოკუმენტი გასვლამდე?"
@@ -585,7 +585,7 @@ msgstr "ფაილი %s უკვე არსებობს. გნებ�
 msgid "_Replace"
 msgstr "_შეცვლა"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_დახურვა შენახვის გარეშე"
 
 msgid "_Cancel"
@@ -624,16 +624,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "გვერდების გადალაგება"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "გვერდების შეტყუპება"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "გვერდების შეტყუპება (უკუღმა)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "კენტი გვერდების ამობრუნება"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "ლუწი გვერდების ამობრუნება"
 
 msgid "Reverse"
@@ -683,7 +683,7 @@ msgid "Scan a Single Page"
 msgstr "ერთი გვერდის სკანირება"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "დოკუმენტის მომწოდებელში ყველა გვერდის სკანირება"
 
 msgctxt "shortcut window"
@@ -715,12 +715,8 @@ msgid "Delete Page"
 msgstr "გვერდის წაშლა"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "ახალი დოკუმენტის დაწყება"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "სკანირებული დოკუმენტის შენახვა"
+msgid "Save As"
+msgstr "შენახვა, როგორც"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

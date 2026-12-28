@@ -48,9 +48,6 @@ msgstr "Resultats de recèrca de las aplicacions"
 msgid "No results"
 msgstr "Cap de resultat"
 
-msgid "Dash"
-msgstr "Dash"
-
 msgid "Top Bar"
 msgstr "Barra superiora"
 
@@ -76,18 +73,6 @@ msgstr "Menú d’extincion"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Atudar"
-
-msgid "Suspend"
-msgstr "Metre en velha"
-
-msgid "Restart…"
-msgstr "Reaviar…"
-
-msgid "Power Off…"
-msgstr "Atudar…"
-
-msgid "Log Out…"
-msgstr "Tampar la session…"
 
 msgid "Volume"
 msgstr "Volum"
@@ -294,6 +279,9 @@ msgstr "Impossible d'aviar « %s »"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "« %s » respond pas"
@@ -304,7 +292,8 @@ msgstr "Mut"
 msgid "Unmute"
 msgstr "Pas mut"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "Metre en velha"
+
+msgid "_Restart"
+msgstr "Reaviar"
+
+msgid "_Power Off"
+msgstr "Atudar"
+
+msgid "_Log Out"
+msgstr "Tampar la session"

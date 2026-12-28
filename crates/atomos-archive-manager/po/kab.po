@@ -442,6 +442,9 @@ msgstr "Timerna n yifuyla ɣer “%s”"
 msgid "Deleting the files from “%s”"
 msgstr "Tukksa n ifuyla seg “%s”"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Asenfel n yisem n yifuyla deg \"%s\""
@@ -464,8 +467,8 @@ msgstr "Aggay n tebdart n ifuyla"
 msgid "Extraction completed successfully"
 msgstr "Tussfa temmed akken iwata"
 
-msgid "_Show the Files"
-msgstr "_Sken-d ifuyla"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -751,65 +754,70 @@ msgid "Archive"
 msgstr "Aɣbar"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Rnu aɣbar tamaynut"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Ldi aɣbar"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Ssef ifuyla seg uɣbar"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Rnu ifuyla ɣer uɣbar"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Sekles s yisem niḍen"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Sken arraten n uɣbar"
+msgid "Properties"
+msgstr "Arraten"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Beddel isem n ufaylu neɣ n ukaram deg uɣbar"
+msgid "Rename"
+msgstr "Beddel isem"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Sken"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Sken taskant n useklu n yikaramen deg ugalas adisan"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Sken agbur n uɣbar am tebdart n yifuyla"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Sken agbur n uɣbar am tɣessa n ukaram"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Sken neɣ ffer ifuyla yeffren"
+msgid "Show Hidden Files"
+msgstr "Sken ifuyla yeffren"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Smiren"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Sdiken ɣef wadig"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Uɣal"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Welleh"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Asawen"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Agejdan"
 
@@ -818,19 +826,19 @@ msgid "Common"
 msgstr "Ucrik"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "Af-d"
+msgid "Search"
+msgstr "Anadi"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Fren-iten akk"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Kkes afran i meṛṛa"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Kkes ifuyla neɣ ikaramen seg uɣbar"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

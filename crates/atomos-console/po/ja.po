@@ -395,16 +395,16 @@ msgid "Paste"
 msgstr "貼り付け"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "文字を拡大する"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "文字を縮小する"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "サイズを元に戻す"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

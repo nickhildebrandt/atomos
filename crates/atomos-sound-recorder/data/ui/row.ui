@@ -140,10 +140,10 @@
                             <property name="halign">center</property>
                             <property name="receives-default">True</property>
                             <property name="action-name">recording.delete</property>
-                            <property name="tooltip-text" translatable="yes">Delete</property>
+                            <property name="tooltip-text" translatable="yes">Move to Trash</property>
                             <property name="icon-name">user-trash-symbolic</property>
                             <accessibility>
-                              <property name="label" translatable="yes">Delete</property>
+                              <property name="label" translatable="yes">Move to Trash</property>
                             </accessibility>
                             <style>
                               <class name="circular"/>
@@ -271,10 +271,10 @@
                                             <property name="halign">center</property>
                                             <property name="receives-default">True</property>
                                             <property name="action-name">recording.export</property>
-                                            <property name="tooltip-text" translatable="yes">Export</property>
+                                            <property name="tooltip-text" translatable="yes">Save As</property>
                                             <property name="icon-name">document-save-symbolic</property>
                                             <accessibility>
-                                              <property name="label" translatable="yes">Export</property>
+                                              <property name="label" translatable="yes">Save As</property>
                                             </accessibility>
                                             <style>
                                               <class name="circular"/>
@@ -367,7 +367,7 @@
       </item>
       <item>
         <attribute name="action">recording.export</attribute>
-        <attribute name="label" translatable="yes">Export</attribute>
+        <attribute name="label" translatable="yes">Save As</attribute>
       </item>
     </section>
   </menu>

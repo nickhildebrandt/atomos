@@ -142,7 +142,7 @@ msgstr "মেমৰি মানচিত্ৰসমূহ (_M)"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "ফাইলসমূহ খোলক"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "সম্পদসমূহ"
 
 msgid "_Processes"
-msgstr ""
+msgstr "প্ৰক্ৰিয়াসমূহ"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "ফাইল চিস্টেমসমূহ"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -422,7 +422,7 @@ msgid "Quit"
 msgstr "প্ৰস্থান কৰক"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "পছন্দসমূহ"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -659,13 +659,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "প্ৰক্ৰিয়াসমূহ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -673,17 +673,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "মেমৰি মানচিত্ৰসমূহ"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "ফাইলসমূহ খোলক"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

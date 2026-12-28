@@ -99,8 +99,8 @@ msgstr "Suprimeix l'enregistrament"
 msgid "Rename"
 msgstr "Canvia el nom"
 
-msgid "Delete"
-msgstr "Suprimeix"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Cerca 10s cap enrere"
@@ -114,8 +114,8 @@ msgstr "Fes una pausa"
 msgid "Seek 10s Forward"
 msgstr "Cerca endavant 10s"
 
-msgid "Export"
-msgstr "Exporta"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
@@ -390,9 +390,9 @@ msgstr "Enregistra un so mitjançant el micròfon i reprodueix-lo"
 msgid "_About Sound Recorder"
 msgstr "_Quant a l'Enregistrador de so"
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "«%s» esborrat"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Desfés"
@@ -410,11 +410,8 @@ msgstr "No hi ha cap micròfon connectat"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "No s'està executant cap servei de so, de manera que no es pot trobar cap micròfon"
 
-msgid "Export Recording"
-msgstr "Exporta l'enregistrament"
-
-msgid "_Export"
-msgstr "_Exporta"
+msgid "_Save"
+msgstr "Desa"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -485,8 +482,8 @@ msgid "Rename"
 msgstr "Canvia el nom"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Exporta"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"

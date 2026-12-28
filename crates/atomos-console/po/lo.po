@@ -390,16 +390,16 @@ msgid "Paste"
 msgstr "ວາງ"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "ຂະຫຍາຍຂໍ້ຄວາມ"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "ຫຍໍ້ຂໍ້ຄວາມ"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "ຄືນຄ່າຂະໜາດ"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

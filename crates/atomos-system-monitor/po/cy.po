@@ -142,7 +142,7 @@ msgstr "_Mapiau Cof"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "Ffeiliau Agored"
 
 msgid "P_ause"
 msgstr ""
@@ -233,10 +233,10 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "Adnoddau"
 
 msgid "_Processes"
-msgstr ""
+msgstr "Prosesau"
 
 msgid "_File Systems"
 msgstr ""
@@ -661,13 +661,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Prosesau"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -675,17 +675,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Mapiau Cof"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Ffeiliau Agored"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

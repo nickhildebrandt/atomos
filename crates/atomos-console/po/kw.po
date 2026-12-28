@@ -398,16 +398,16 @@ msgid "Paste"
 msgstr "Dasskrifa"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Moghhe Tekst"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Lehe Tekst"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Dasgorra Braster"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

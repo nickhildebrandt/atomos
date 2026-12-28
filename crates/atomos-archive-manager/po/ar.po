@@ -95,7 +95,7 @@ msgid "_Test Integrity"
 msgstr "ا_ختبر السلامة"
 
 msgid "_Properties"
-msgstr ""
+msgstr "الخصائص"
 
 msgid "Sort by _Name"
 msgstr ""
@@ -425,6 +425,9 @@ msgstr "يضيف الملفات إلى ”%s“"
 msgid "Deleting the files from “%s”"
 msgstr "يحذف الملفات من ”%s“"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "يغيّر أسماء الملفات في ”%s“"
@@ -447,8 +450,8 @@ msgstr "يجلب قائمة الملفات"
 msgid "Extraction completed successfully"
 msgstr "تم الاستخراج بنجاح"
 
-msgid "_Show the Files"
-msgstr "ا_عرض الملفات"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -720,54 +723,50 @@ msgstr "لم يُعثر الأرشيف"
 
 msgctxt "shortcut window"
 msgid "Archive"
+msgstr "أرشيف"
+
+msgctxt "shortcut window"
+msgid "Open"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Create new archive"
+msgid "Extract"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
+msgid "Add Files to the Archive"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
+msgid "Save As"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Add files to the archive"
-msgstr ""
+msgid "Properties"
+msgstr "الخصائص"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr ""
+msgid "Rename"
+msgstr "غيّر الاسم"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
+msgid "Show Hidden Files"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -775,12 +774,22 @@ msgid "Refresh"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Focus the location"
+msgid "Enter Location"
 msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr ""
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr ""
 
@@ -789,19 +798,19 @@ msgid "Common"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Deselect all"
+msgid "Select None"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

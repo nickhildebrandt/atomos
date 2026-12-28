@@ -94,10 +94,10 @@ msgid "Try a different search"
 msgstr ""
 
 msgid "_Stop"
-msgstr ""
+msgstr "Seḥbes"
 
 msgid "S_nooze"
-msgstr ""
+msgstr "Sgen"
 
 msgid "No Stopwatches"
 msgstr ""
@@ -115,7 +115,7 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "Kkes"
 
 msgid "Stopwatch Menu"
 msgstr ""
@@ -218,7 +218,7 @@ msgid "New Timer"
 msgstr "Amakud amaynut"
 
 msgid "_Start"
-msgstr ""
+msgstr "Bdu"
 
 msgid "Clocks"
 msgstr "Timrilin"
@@ -722,7 +722,7 @@ msgid "The sound could not be played"
 msgstr ""
 
 msgid "_Pause"
-msgstr ""
+msgstr "Seḥbes"
 
 msgid "_Lap"
 msgstr ""
@@ -752,6 +752,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -866,32 +872,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Timrilin n umaḍal"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Rnu tamrilt n umaḍal"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Tangedwit"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Rnu tangedwit"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Akrunumetr"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Wennez"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "Seḥbes"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -900,10 +886,6 @@ msgstr "Amakud"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Seḥbes kullec"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Amakud amaynut"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

@@ -600,7 +600,7 @@ section and title:
 
 - **Application**: accelerators on the application;
 - **Page** and **View**: widget-class bindings, active only where the page
-  or the view has focus (Escape, Ctrl+I, Ctrl+D, Ctrl+L, Shift+Ctrl+D and
+  or the view has focus (Escape, Ctrl+I, Ctrl+D, Shift+Ctrl+L, Shift+Ctrl+D and
   Ctrl+Alt+D, Ctrl+G and Ctrl+Shift+G);
 - **Built**: keys GtkSourceView, GtkTextView or `AdwTabView` bind
   themselves, listed so that the dialog shows them.
@@ -615,9 +615,19 @@ program names `win.close-page-or-window` as its close action
 (`application::PROGRAM`), and the kit gives it the key.
 
 Ctrl+Shift+A ("Increment number", item 80) is taken by GtkTextView's own
-select-none binding upstream; the port's view takes it first, in a key
-controller of the capture phase (`source_view::SourceView::key_pressed`),
-outside Vim mode and while the view is editable.
+select-none binding upstream. *Amended 2026-12-28 (actvocabulary, R23.9):*
+Shift+Ctrl+A is Select None across the desktop, so the view leaves it to
+GtkTextView, and the increment is Ctrl+Alt+A, which the view takes first,
+in a key controller of the capture phase
+(`source_view::SourceView::key_pressed`), outside Vim mode and while the
+view is editable. The decrement stays on Shift+Ctrl+X, GtkSourceView's own
+binding: no act of the desktop has that key, so nothing moves it, and a
+key the view took over beside it would leave GtkSourceView's in force too,
+two keys for one act; the pair no longer matches (Ctrl+Alt+A against
+Shift+Ctrl+X), which the shortcuts dialog shows as it is. Ctrl+L is the location across the desktop: Select Line
+is Shift+Ctrl+L; Shift+Ctrl+N, Files' New Folder across the desktop, no
+longer moves a tab to a new window, which its menu does; Ctrl+F is listed
+once, as Find.
 
 ## 6. Command line
 
@@ -1265,8 +1275,10 @@ departs from upstream.
     its label (`data/ui/page.ui`).
 79. **F** the custom-font switch has no accessible label. Port: named by
     its row's title (`preferences`).
-80. **F** #623 Ctrl+Shift+A is taken by GtkTextView. Port: the view takes
-    it first (`source_view::SourceView::key_pressed`; section 5).
+80. **F** #623 Ctrl+Shift+A is taken by GtkTextView. Port: the increment
+    is Ctrl+Alt+A, which the view takes first, and Shift+Ctrl+A stays
+    GtkTextView's Select None (`source_view::SourceView::key_pressed`;
+    section 5, amended 2026-12-28).
 81. **F** #840 the compose key does not work until focus returns. Port:
     **open**: nothing in the port addresses it; to be checked on the build
     VM.
@@ -1462,7 +1474,7 @@ release (R23.14).
 | Window layout (R23.1, R23.3) | `AdwTabBar` under the header; `AdwTabOverview` from the menu's "Show Open Tabs" | `AdwTabOverview` is the window's content, as libadwaita asks, and the toast overlay the root of what it shows closed; below the narrow width the tab bar gives way to `AdwTabButton`, which opens the overview; the overview's own new-tab button is off, a new document coming from the menu, the header and Ctrl+T | R23.1 names the toast overlay as the root; a tabbed app's root is the overview, written into R23.1 |
 | Primary menu (R23.2) | the style selector, the zoom row, New Window, Show Open Tabs, Save, Save As, Discard Changes, Find/Replace, Print, Fullscreen, then Preferences, Keyboard Shortcuts, About (no Help) | the zoom row; _New Window, New _Tab; _Save, Save _As, _Discard Changes, _Find/Replace, P_rint, F_ullscreen (no entry ends in an ellipsis, R23.6) (hidden in fullscreen, where the header's button leaves it); the file actions' _More Actions (filled as the menu opens); the kit's _Preferences, _Keyboard Shortcuts, _Help, A_bout Text Editor | The style selector is gone (R23.10). Show Open Tabs gives way to the tab button. The zoom row is a custom row the rulebook now names (R23.2). P_rint takes R, as the kit's _Preferences takes P in the same popover (R9.5: no two items of a menu, its sections together, share a key) |
 | Tab menu (R23.3) | Move Left, Move Right, Move to New Window, Close Other Tabs, Close | Move to New Window, Close Other Tabs, Close | Move Left and Right dropped: no "left" or "right" (R23.3); `AdwTabView`'s keys move a tab |
-| Keys (R7.3, R23.9) | an accelerator per action; F1 still opens help | the app's table (`keys::TABLE`), in the kit's `Shortcut` type, each row scoped (`shortcuts::Scope`): the application's accelerators, the keys the page and the editing view bind (`Shortcut::bound`) and GTK's own; F10 a capture-phase shortcut of the window, ahead of GtkWindow's own, so that it opens the primary menu over the tabs' overview too; the common keys with the kit's: Ctrl+N New Window, Ctrl+T a document, Ctrl+W the tab and the window with its last, F1 Help, Ctrl+, Preferences, F9 the folder pane and Alt+Return the properties (the HIG's side-pane and Properties keys, roadmap M12.22), Shift+Ctrl+O Open Folder, F11 fullscreen, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H find and replace | Ctrl+L keeps upstream's Select Line: the editor has no location to edit |
+| Keys (R7.3, R23.9) | an accelerator per action; F1 still opens help | the app's table (`keys::TABLE`), in the kit's `Shortcut` type, each row scoped (`shortcuts::Scope`): the application's accelerators, the keys the page and the editing view bind (`Shortcut::bound`) and GTK's own; F10 a capture-phase shortcut of the window, ahead of GtkWindow's own, so that it opens the primary menu over the tabs' overview too; the common keys with the kit's: Ctrl+N New Window, Ctrl+T a document, Ctrl+W the tab and the window with its last, F1 Help, Ctrl+, Preferences, F9 the folder pane and Alt+Return the properties (the HIG's side-pane and Properties keys, roadmap M12.22), Shift+Ctrl+O Open Folder, F11 fullscreen, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H find and replace | Ctrl+L, the location across the desktop (R23.9), is no key of the editor's; Select Line is Shift+Ctrl+L (amended 2026-12-28, actvocabulary) |
 | Breakpoints (R23.7) | narrow at 650sp: the properties in a bottom sheet; compact at 400sp | the desktop's widths (`atomos_layout::Breakpoint`): narrow at `600sp` (the tab button), compact at `400sp` (Open as an icon, New Tab and the properties' toggle out of the header); the folder and the properties are the kit's utility panes, laid out by the room they are given at the kit's widths by themselves: beside the text above the two-column width, over it below that, bottom sheets from the narrow width down (roadmap M22.184); the properties go by the room the folder leaves them, so from 721 to about 1000 px a shown folder moves them over the text, and both are 280 to 360 `sp` wide where the window's former split views gave the properties at least 350 and the folder 220 | Fixed. The kit's pane scrolls a hidden pane sideways where libadwaita lays it out narrower than itself while a breakpoint changes (R23.7) |
 | Smallest size (R23.7) | 360 by 294 | 360 by 294 with one document and with two and the search bar, nothing warned of; pictures at 360 by 294 and at 1280 by 800 (`tests/golden/one-document`, `two-documents`) | Fixed |
 | Search (R23.4) | a find and replace bar in the page | the same, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H | None |

@@ -448,6 +448,9 @@ msgstr "“%s” में फाइलें जोड़ी जा रही ह�
 msgid "Deleting the files from “%s”"
 msgstr "“%s” से फाइलें मिटाई जा रही है"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "“%s” में फाइलों का नाम बदला जा रहा है"
@@ -470,8 +473,8 @@ msgstr "फाइल सूची प्राप्त कर रहे है�
 msgid "Extraction completed successfully"
 msgstr "निष्कर्षण सफलतापूर्वक पूर्ण"
 
-msgid "_Show the Files"
-msgstr "फाइलें दिखाएं (_S)"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -757,65 +760,70 @@ msgid "Archive"
 msgstr "पुरालेख"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "नया पुरालेख बनाएं"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "पुरालेख खोलें"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "पुरालेख से फाइलें निकालें"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "पुरालेख में फाइलें जोड़ें"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "किसी अन्य नाम से सहेजें"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "पुरालेख गुण देखें"
+msgid "Properties"
+msgstr "गुण"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "किसी पुरालेख में फाइल या फोल्डर का नाम बदलें"
+msgid "Rename"
+msgstr "नाम बदलें"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "देखें"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "पार्श्व फलक में फोल्डरों का ट्री दृश्य प्रदर्शित करें"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "पुरालेख की सामग्री को फाइलों की सूची के रूप में देखें"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "पुरालेख की सामग्री को फोल्डर संरचना के रूप में देखें"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "छिपी हुई फाइलें दिखाएं या छुपाएं"
+msgid "Show Hidden Files"
+msgstr "छिपी हुई फाइलें दिखाएं"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "ताज़ा करें"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "स्थान पर केंद्रित करें"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "पीछे"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "आगे"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "ऊपर"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "गृह"
 
@@ -824,19 +832,19 @@ msgid "Common"
 msgstr "आम"
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr "खोजें"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "सभी चुनें"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "सभी अचयनित करें"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "किसी पुरालेख से फाइलें या फोल्डर मिटाएं"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

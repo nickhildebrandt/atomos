@@ -666,13 +666,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Procesi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
-msgstr ""
+msgstr "Meklēt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -680,17 +680,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Atmiņas kartes"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Atvērtās datnes"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

@@ -87,8 +87,8 @@ msgstr "ลบเสียงบันทึก"
 msgid "Rename"
 msgstr "เปลี่ยนชื่อ"
 
-msgid "Delete"
-msgstr "ลบ"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "กรอย้อนกลับ 10 วินาที"
@@ -102,8 +102,8 @@ msgstr "พัก"
 msgid "Seek 10s Forward"
 msgstr "กรอไปข้างหน้า 10 วินาที"
 
-msgid "Export"
-msgstr "ส่งออก"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -332,8 +332,8 @@ msgstr "บันทึกเสียงผ่านไมโครโฟนแ
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
 msgstr ""
 
 msgid "Undo"
@@ -349,11 +349,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "ส่งออกเสียงบันทึก"
-
-msgid "_Export"
-msgstr "_ส่งออก"
+msgid "_Save"
+msgstr "บันทึก"
 
 msgid "The recording failed"
 msgstr ""
@@ -415,8 +412,8 @@ msgid "Rename"
 msgstr "เปลี่ยนชื่อ"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "ส่งออก"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

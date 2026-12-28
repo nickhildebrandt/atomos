@@ -12,6 +12,8 @@
 	Recordings Folder	new in the port, step 4 of the desktop's unification (decision 0143): the preferences' row and the chooser's title of the folder
 	Reset to Default	new in the port, step 4 of the desktop's unification (decision 0143): the button that restores the default folder
 	Choose Folder	new in the port, step 4 of the desktop's unification (decision 0143): the button that chooses another folder
+	Move to Trash	new in the port: the desktop's word for the act (atomos_desktop_vocabulary::acts::MOVE_TO_TRASH), the row's button that puts the recording in the trash, for upstream's "Delete"
+	Save As	new in the port: the title of the dialog that saves a copy of a recording, upstream's Export (the rulebook's R23.6: an act that always asks for a place is Save As)
 	More Options	new in the port: the accessible name and tooltip of a narrow row's options menu, which upstream's button lacked
 	Main Menu	the primary menu's tooltip and accessible name as the HIG words it (the rulebook, R23.2); main's catalogues say "Open menu", 43.beta's have no "Main Menu"
 	Search	new in the port, step 4 of the desktop's unification (decision 0143): the search toggle (the rulebook, R23.4); upstream had no search
@@ -51,9 +53,11 @@ shortcut window	Close Tab	new in the port: the kit's one wording of a start-up o
 	_Back	new in the atomos Desktop's kit: the question's answer that leaves the window open (the rulebook, R23.5)
 	View Options	new in the atomos Desktop's kit: the View Options button's name (the rulebook, R23.4)
 	_About Sound Recorder	the primary menu's About with its access key (the rulebook, R23.2): upstream's "About Vocalis" and 43.beta's "About Sound Recorder" have none
+	“%s” moved to trash	new in the port: the toast of a recording put in the trash, as Files says it, in real quotation marks, for upstream's "%s" deleted
 	"%s" is not connected: recording from the default microphone	new in the port, step 4 of the desktop's unification (decision 0143): the toast where the chosen microphone is unplugged
 	No microphone is connected	new in the port: why Record is disabled, in the banner and its tooltip, where upstream recorded an empty file (#33)
 	No sound service is running, so no microphone can be found	new in the port: why Record is disabled where no sound server answers, in the banner and its tooltip (#33)
+	_Save	new in the port: the button of that dialog, the desktop's Save (atomos_desktop_vocabulary::acts)
 	The recording failed	new in the port: a failure said, where upstream said nothing
 	The recording could not be exported	new in the port: a failure said, where upstream said nothing
 	The recording could not be deleted	new in the port: a failure said, where upstream said nothing
@@ -63,6 +67,7 @@ shortcut window	Close Tab	new in the port: the kit's one wording of a start-up o
 	A recording is playing	new in the port: why the screen stays on and the machine awake while a recording plays, where upstream held nothing off (the rulebook, R23.15)
 	Playback position	new in the port: the waveform's accessible name, which upstream's waveform lacked
 	The recording could not be played	new in the port: a failure said, where upstream said nothing
+shortcut window	Save As	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
 shortcut window	Search	new in the port, step 4 of the desktop's unification (decision 0143): the shortcuts dialog's row of Ctrl+F (the rulebook, R7.3)
 	System Default	new in the port, step 4 of the desktop's unification (decision 0143): the microphone row's first item
 	%s (not connected)	new in the port, step 4 of the desktop's unification (decision 0143): a chosen microphone that is unplugged

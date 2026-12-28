@@ -627,6 +627,14 @@ msgstr "날씨;예보;일기;Weather;Forecast;"
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr "날씨 데이터는 MET Norway(노르웨이 기상 연구소)에서 제공하며, <a href=\"%s\">Creative Commons Attribution 4.0 International</a> 라이선스를 따릅니다."
 
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "새로 고침"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "검색"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr "예보 서비스가 실행 중이지 않아 예보를 표시할 수 없습니다"

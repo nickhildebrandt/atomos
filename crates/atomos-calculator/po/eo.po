@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Kvadrato (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Kvadrata radiko [Ktrl+R]"
-
 msgid "Square Root"
 msgstr "Kvadrata radiko"
 
@@ -126,9 +123,6 @@ msgstr "Faktorialo [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ktrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -138,8 +132,8 @@ msgstr "Eŭlera konstanto"
 msgid "Imaginary Unit"
 msgstr "Imaga unuo"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Faktorigi [Ktrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2249,24 +2243,24 @@ msgstr "Enkonstruitaj ŝlosilvortoj"
 msgid "Defined Variables"
 msgstr "Difinitaj variabloj"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Malfermi novan fenestron"
-
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2330,14 +2324,6 @@ msgid "Keyboard Entry"
 msgstr "Klavara enigo"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Kvadrata radiko (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Grado (°)"
 
@@ -2357,19 +2343,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Enigi superindician minus-signon"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopii"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Enmeti"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Malfari"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Refari"
 

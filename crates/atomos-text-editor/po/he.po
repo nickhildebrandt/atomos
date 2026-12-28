@@ -334,12 +334,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr "פתיחת מסמך"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "ניתן ליצור מסמך חדש (Ctrl+N), או לפתוח מסמך קיים (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_קובץ חדש ריק"
-
 msgid "_New Window"
 msgstr "חל_ון חדש"
 
@@ -594,6 +588,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr "לא ניתן להריץ את „%s”"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "השלכת השינויים בקובץ „%s”?"
@@ -614,9 +612,6 @@ msgstr "שמירת המסמך נכשלה"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "קובץ: %s"
-
-msgid "Fullscreen"
-msgstr "מסך מלא"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -744,8 +739,8 @@ msgstr "לא ניתן לשמור את השינויים שטרם נשמרו ב־�
 msgid "There are unsaved documents"
 msgstr "ישנם מסמכים שלא נשמרו"
 
-msgid "This action cannot be undone"
-msgstr "פעולת זו לא ניתנת לביטול"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -757,9 +752,6 @@ msgstr "הסרת רווחים בסוף השורות"
 
 msgid "Unix/Linux (LF)"
 msgstr "יוניקס/לינוקס (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "שינויים שלא נשמרו יאבדו לנצח."
 
 msgid "View and edit text files"
 msgstr "הצגת ועריכת קובצי טקסט"
@@ -813,16 +805,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "לא ניתן לשמור את „%s” אוטומטית, והשמירה האוטומטית תחודש לאחר שיישמר ידנית: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "פתיחת מסמך חדש"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "עיון לפתיחת תיקייה"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "העתקת הכל ללוח הגזירים"
 
 msgctxt "shortcut window"
@@ -830,35 +817,31 @@ msgid "Copy and Paste"
 msgstr "העתקה והדבקה"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "העתקה הטקסט הנבחר ללוח הגזירים"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "גזירת הטקסט הנבחר ללוח הגזירים"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "הקטנת המספר שתחת הסמן"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "מחיקה מהסמןעד לסוף הפסקה"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "מחיקה מהסמן עד לתחילת הפסקה"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "מחיקה מהסמן עד לסוף המילה"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "מחיקה מהסמן עד לתחילת המילה"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "מחיקת השורה הנוכחית"
 
 msgctxt "shortcut window"
@@ -869,9 +852,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "מסמכים"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "שכפול השורה הנוכחית או השורות הנבחרות"
 
 msgctxt "shortcut window"
@@ -879,64 +861,59 @@ msgid "Editing"
 msgstr "עריכה"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "חיפוש מסמך לפי שם"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "חיפוש והחלפה"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "מסך מלא"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "מעבר לשורה"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "הגדלת המספר שתחת הסמן"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "הכנסת רגשון למסמך"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "מעבר למטה מהשורה הנוכחית או הנבחרת"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "מעבר למעלה לשורה הנוכחית או הנבחרת"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "העברת מסמך לחלון חדש"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "מעבר לתחילת המסמך"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "מעבר לסוף המסמך"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "מעבר לסוף הפסקה הבאה"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "העברה ללשונית הבאה"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "העברה ללשונית הקודמת"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "מעבר לתחילת הפסקה הקודמת"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "מעבר ללשונית לפי מספרה"
 
 msgctxt "shortcut window"
@@ -944,20 +921,32 @@ msgid "Movements"
 msgstr "מעברים"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "מסמך חדש"
+msgid "New Tab"
+msgstr "לשונית חדשה"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "חלון חדש"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "פתיחת מאפייני מסמך"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "הדבקת טקסט מלוח הגזירים"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "פתיחת תיקיה"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
@@ -965,24 +954,28 @@ msgid "Print"
 msgstr "הדפסה"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "ביצוע חוזר של הפקודה האחרונה"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "סידור מחדש אחרי הלשונית הבאה"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "סידור מחדש אחרי הלשונית הקודמת"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "איפוס התקריב"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "שחזור הלשוניות האחרונה שנסגרה"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -993,49 +986,44 @@ msgid "Save As"
 msgstr "שמירה בשם"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "חיפוש והחלפה במסמך"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "חיפוש במסמך"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "בחירת הכול"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "בחירת השורה הנוכחית"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "בחירות"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "הצגה או הסתרה של חלונית התיקייה"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "מצב דריסה"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "שינוי מצב גלישת טקסט"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "הצגת הסמן"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "ביטול וביצוע חוזר"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "ביטול הפקודה האחרונה"
 
 msgctxt "shortcut window"
 msgid "Windows"

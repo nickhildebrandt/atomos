@@ -452,6 +452,9 @@ msgstr "Προσθήκη αρχείων στο «%s»"
 msgid "Deleting the files from “%s”"
 msgstr "Διαγραφή αρχείων από το «%s»"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Μετονομασία των αρχείων στο «%s»"
@@ -474,8 +477,8 @@ msgstr "Λήψη της λίστας αρχείου"
 msgid "Extraction completed successfully"
 msgstr "Η αποσυμπίεση ολοκληρώθηκε επιτυχώς"
 
-msgid "_Show the Files"
-msgstr "Προβολή των αρ_χείων"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -761,65 +764,70 @@ msgid "Archive"
 msgstr "Συμπιεσμένο αρχείο"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Δημιουργία νέου συμπιεσμένου αρχείου"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Άνοιγμα συμπιεσμένου αρχείου"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Αποσυμπίεση αρχείων από το συμπιεσμένο αρχείο"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Προσθήκη αρχείων στο συμπιεσμένο αρχείο"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Αποθήκευση με άλλο όνομα"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Προβολή ιδιοτήτων συμπιεσμένου αρχείου"
+msgid "Properties"
+msgstr "Ιδιότητες"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Μετονομασία αρχείου ή φακέλου σε ένα συμπιεσμένο αρχείο"
+msgid "Rename"
+msgstr "Μετονομασία"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Προβολή"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Εμφάνιση προβολής δέντρου των φακέλων μέσα στην πλευρική στήλη"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Προβολή του περιεχομένου ενός συμπιεσμένου αρχείου ως λίστα αρχείων"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Προβολή περιεχομένου ενός συμπιεσμένου αρχείου ως δομή φακέλου"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Εμφάνιση ή απόκρυψη κρυφών αρχείων"
+msgid "Show Hidden Files"
+msgstr "Εμφάνιση κρυφών αρχείων"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Ανανέωση"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Εστίαση στην τοποθεσία"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Πίσω"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Μπροστά"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Πάνω"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Προσωπικός φάκελος"
 
@@ -828,19 +836,19 @@ msgid "Common"
 msgstr "Κοινά"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "Εύρεση"
+msgid "Search"
+msgstr "Αναζήτηση"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Επιλογή όλων"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Αποεπιλογή όλων"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Διαγραφή αρχείων ή φακέλων από το συμπιεσμένο αρχείο"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

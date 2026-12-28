@@ -432,16 +432,16 @@ msgid "Paste"
 msgstr "Кірістіру"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Мәтінді үлкейту"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Мәтінді кішірейту"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Өлшемді тастау"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

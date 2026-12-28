@@ -142,7 +142,7 @@ msgstr "Sơ đồ _bộ nhớ"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "Mở tập tin"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "Tài nguyên"
 
 msgid "_Processes"
-msgstr ""
+msgstr "Tiến trình"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "Hệ thống tập tin"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -419,10 +419,10 @@ msgid "Quit"
 msgstr "Thoát"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "Tùy thích"
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "Phím tắt bàn phím"
 
 msgid "_Help"
 msgstr ""
@@ -654,13 +654,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Tiến trình"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -668,17 +668,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Sơ đồ bộ nhớ"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Mở tập tin"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

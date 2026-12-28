@@ -46,9 +46,6 @@ msgstr ""
 msgid "No results"
 msgstr ""
 
-msgid "Dash"
-msgstr "Dok"
-
 msgid "Top Bar"
 msgstr "Gornja traka"
 
@@ -73,18 +70,6 @@ msgstr "Meni gašenja"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Isključi"
-
-msgid "Suspend"
-msgstr "Obustavi"
-
-msgid "Restart…"
-msgstr "Ponovo pokreni…"
-
-msgid "Power Off…"
-msgstr "Isključi…"
-
-msgid "Log Out…"
-msgstr "Odjava…"
 
 msgid "Volume"
 msgstr "Jačina zvuka"
@@ -289,6 +274,9 @@ msgstr "Nisam uspeo da pokrenem „%s“"
 msgid "%d%%"
 msgstr ""
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr ""
@@ -299,7 +287,8 @@ msgstr "Utišaj"
 msgid "Unmute"
 msgstr "Uključi ton"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -309,3 +298,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "Obustavi"
+
+msgid "_Restart"
+msgstr "Ponovo pokreni"
+
+msgid "_Power Off"
+msgstr "Isključi"
+
+msgid "_Log Out"
+msgstr "Odjava"

@@ -436,16 +436,16 @@ msgid "Paste"
 msgstr "Επικόλληση"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Μεγέθυνση κειμένου"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Σμίκρυνση κειμένου"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Επαναφορά μεγέθους"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

@@ -719,11 +719,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "תהליכים"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "חיפוש"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "רענון"
 
@@ -731,7 +731,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "תלויות"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "מאפיינים"
 

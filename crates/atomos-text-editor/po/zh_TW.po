@@ -333,12 +333,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr "開啟文件"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "建立新文件 (Ctrl+N)，或開啟既有文件 (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "新建空白檔案(_N)"
-
 msgid "_New Window"
 msgstr "新視窗(_N)"
 
@@ -577,6 +571,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr "無法執行「%s」"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "要捨棄對「%s」所做的更動嗎？"
@@ -597,9 +595,6 @@ msgstr "無法儲存文件"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "檔案：%s"
-
-msgid "Fullscreen"
-msgstr "全螢幕"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -727,8 +722,8 @@ msgstr "無法保留「%s」尚未儲存的更動：%s"
 msgid "There are unsaved documents"
 msgstr "仍有文件尚未儲存"
 
-msgid "This action cannot be undone"
-msgstr "此動作無法取消"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -740,9 +735,6 @@ msgstr "移除列尾空白"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "尚未儲存的更動將永久遺失。"
 
 msgid "View and edit text files"
 msgstr "檢視與編輯文字檔"
@@ -797,16 +789,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "「%s」無法自動儲存，在您手動儲存後會再次自動儲存：%s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "瀏覽文件"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "瀏覽並開啟資料夾"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "將全部文字複製至剪貼簿"
 
 msgctxt "shortcut window"
@@ -814,35 +801,31 @@ msgid "Copy and Paste"
 msgstr "複製與貼上"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "將所選的文字複製至剪貼簿"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "將所選的文字剪下至剪貼簿"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "下減游標處的數字"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "刪除（從游標處至段落結尾）"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "刪除（從游標處至段落開頭）"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "刪除（從游標處至單詞末字）"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "刪除（從游標處至單詞首字）"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "刪除目前的列"
 
 msgctxt "shortcut window"
@@ -853,9 +836,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "文件"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "再製目前的列或選取的列"
 
 msgctxt "shortcut window"
@@ -863,64 +845,59 @@ msgid "Editing"
 msgstr "編輯"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "檢視近期文件"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "尋找與取代"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "全螢幕"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "前往列號"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "上加游標處的數字"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "在文件中插入表情圖示"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "下移目前的列或選取的列"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "上移目前的列或選取的列"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "將文件移至新視窗"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "移動至文件開頭"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "移動至文件結尾"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "移動至下個段落的結尾"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "移至下個分頁"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "移至上個分頁"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "移動至上個段落的開頭"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "依編號移至分頁"
 
 msgctxt "shortcut window"
@@ -928,20 +905,32 @@ msgid "Movements"
 msgstr "移動"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "新增文件"
+msgid "New Tab"
+msgstr "新分頁"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "新視窗"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "開啟文件屬性"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "將剪貼簿中的文字貼上"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "開啟資料夾"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # Taken from GNOME's gnome-photos catalogue (main, a7ecb56acffc).
 msgctxt "shortcut window"
@@ -949,24 +938,28 @@ msgid "Print"
 msgstr "列印"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "重做上個動作"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "向右移動分頁"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "向左移動分頁"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "重設縮放"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "還原之前關閉的分頁"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -977,49 +970,44 @@ msgid "Save As"
 msgstr "另存新檔"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "在文件中尋找與取代"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "在文件中尋找"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "全選"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "選取目前的列"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "選取"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "切換資料夾窗格"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "切換插入模式或取代模式"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "切換文字換行"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "顯示或隱藏游標"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "還原與重做"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "還原上個動作"
 
 msgctxt "shortcut window"
 msgid "Windows"

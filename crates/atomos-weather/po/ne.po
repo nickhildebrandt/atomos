@@ -633,6 +633,14 @@ msgstr "मौसम;पूर्वानुमान;"
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr "MET Norway (नर्वेली मौसमविज्ञान संस्थान) बाट मौसम डेटा, <a href=\"%s\">Creative Commons Attribution 4.0 International</a> इजाजतपत्र अन्तर्गत उपलब्ध।"
 
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "ताजा पार्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "खोजी गर्नुहोस्"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr "पूर्वानुमान सेवा चलिरहेको छैन, र कुनै पूर्वानुमान देखाउन सकिँदैन"

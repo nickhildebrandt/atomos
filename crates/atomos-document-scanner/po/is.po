@@ -167,8 +167,8 @@ msgstr "_Skanna"
 msgid "Main Menu"
 msgstr "Aðalvalmynd"
 
-msgid "Export"
-msgstr "Flytja út"
+msgid "Save As"
+msgstr "Vista sem"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -545,9 +545,6 @@ msgstr "Skanna eina síðu"
 msgid "Scan Multiple Pages"
 msgstr "Skanna margar síður"
 
-msgid "Save As"
-msgstr "Vista sem"
-
 msgid "_Save"
 msgstr "Vi_sta"
 
@@ -569,8 +566,11 @@ msgstr "Skjalið vistað"
 msgid "Save current document?"
 msgstr "Vista þetta skjal?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Ef þú vistar ekki munu allar breytingar glatast."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Vista breytingar á skjalinu áður en þú hættir?"
@@ -585,7 +585,7 @@ msgstr "Það er þegar til skrá sem heitir '%s'. Viltu skipta henni út?"
 msgid "_Replace"
 msgstr "Ski_pta út"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "Hætta án þess að _vista"
 
 msgid "_Cancel"
@@ -624,16 +624,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Endurraða síðum"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Sameina hliðar"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Sameina hliðar (öfugt)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Fletta oddatölusíðum á hvolf"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Fletta jafntölusíðum á hvolf"
 
 msgid "Reverse"
@@ -683,7 +683,7 @@ msgid "Scan a Single Page"
 msgstr "Skanna eina síðu"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Skanna allar síður úr síðumatara"
 
 msgctxt "shortcut window"
@@ -715,12 +715,8 @@ msgid "Delete Page"
 msgstr "Eyða síðu"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Byrja nýtt skjal"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Vista skannað skjal"
+msgid "Save As"
+msgstr "Vista sem"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

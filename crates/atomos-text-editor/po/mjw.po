@@ -316,12 +316,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr ""
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
-msgstr ""
-
 msgid "_New Window"
 msgstr ""
 
@@ -338,7 +332,7 @@ msgid "P_rint"
 msgstr ""
 
 msgid "F_ullscreen"
-msgstr ""
+msgstr "Fullscreen"
 
 msgid "_Move to New Window"
 msgstr ""
@@ -531,6 +525,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Discard Changes to “%s”?"
@@ -551,9 +549,6 @@ msgstr ""
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "File: %s"
-
-msgid "Fullscreen"
-msgstr "Fullscreen"
 
 msgid "Highlight Anyway"
 msgstr ""
@@ -665,7 +660,7 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr ""
 
-msgid "This action cannot be undone"
+msgid "This cannot be undone."
 msgstr ""
 
 msgid "Today"
@@ -676,9 +671,6 @@ msgstr ""
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr ""
 
 msgid "View and edit text files"
 msgstr ""
@@ -729,15 +721,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
+msgid "Copy"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -745,35 +733,31 @@ msgid "Copy and Paste"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
+msgid "Cut"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
+msgid "Decrement Number at Cursor"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Delete From Cursor to Paragraph End"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Word End"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word Start"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -785,7 +769,7 @@ msgid "Documents"
 msgstr "Documents"
 
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -793,63 +777,59 @@ msgid "Editing"
 msgstr "Editing"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
+msgid "Find Document by Name"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Find and Replace"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Fullscreen"
+msgstr "Fullscreen"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
+msgid "Increment Number at Cursor"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Insert Emoji"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Down"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
+msgid "Move Current or Selected Lines Up"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
+msgid "Move to Start of Previous Paragraph"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -857,19 +837,31 @@ msgid "Movements"
 msgstr "Movements"
 
 msgctxt "shortcut window"
-msgid "New document"
+msgid "New Tab"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open document properties"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -877,23 +869,27 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
+msgid "Properties"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder Before Previous Tab"
 msgstr ""
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -905,19 +901,15 @@ msgid "Save As"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
+msgid "Select All"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Search within the document"
+msgid "Select Current Line"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Select all"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select None"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -925,27 +917,27 @@ msgid "Selections"
 msgstr "Selections"
 
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Undo"
 msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
 msgstr ""
 
 msgctxt "shortcut window"

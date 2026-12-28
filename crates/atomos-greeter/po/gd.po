@@ -11,7 +11,7 @@ msgstr ""
 "Plural-Forms: nplurals=4; plural=(n==1 || n==11) ? 0 : (n==2 || n==12) ? 1 : (n > 2 && n < 20) ? 2 : 3;\n"
 
 #. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
-msgid "Not listed?"
+msgid "Not Listed?"
 msgstr "Nach eil d’ ainm air an liosta?"
 
 msgid "Username"

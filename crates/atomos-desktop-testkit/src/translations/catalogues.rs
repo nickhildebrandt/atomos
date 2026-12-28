@@ -844,8 +844,9 @@ fn differences(template: &Catalogue, catalogue: &Catalogue) -> Vec<String> {
 /// where it has one, said in a form at least -- marked fuzzy where its
 /// plural changed --, else upstream's translation of the message with the
 /// ellipsis the port dropped, without it
-/// ([`Catalogue::translations_without_ellipsis`]), and untranslated, in as
-/// many forms as the language has, where neither. A catalogue without a
+/// ([`Catalogue::translations_without_ellipsis`]), else the translation of
+/// the same words spelled otherwise ([`respelled`]), and untranslated, in
+/// as many forms as the language has, where none. A catalogue without a
 /// header takes the template's, its comments -- the template's mark --
 /// left out. A translation of a command's label, one of `commands`, is kept
 /// without an ellipsis ([`atomos_gettext::without_ellipsis`]).
@@ -887,6 +888,7 @@ fn merged(
         let derived = || {
             catalogue
                 .translations_without_ellipsis(wanted)
+                .or_else(|| respelled(catalogue, wanted))
                 .map_or_else(untranslated, |translations| {
                     (translations, false, Vec::new())
                 })
@@ -918,6 +920,80 @@ fn merged(
     Catalogue { entries }
 }
 
+/// The two contexts GNOME's apps give the name of a shortcut, the one of
+/// `GtkShortcutsWindow`'s and the one of `AdwShortcutsDialog`'s: a name in
+/// the one is the same name in the other.
+const SHORTCUT_CONTEXTS: [&str; 2] = ["shortcut window", "shortcuts dialog"];
+
+/// The translations of `wanted` taken from the catalogue's message of the
+/// same words spelled otherwise: its identifier and its plural `wanted`'s
+/// but for the case of ASCII letters -- the port's title case of a
+/// command's name (the rulebook, R23.6) --, the mnemonic's mark `wanted`
+/// adds, and the ellipsis a command's label dropped ([`plain`]); in
+/// `wanted`'s context, or, for the name of a shortcut, in the other context
+/// of a shortcut's name ([`SHORTCUT_CONTEXTS`]) or in none, a button's or a
+/// menu's words -- so that the desktop's one name of an act keeps the
+/// translations an app had for it. A message with a mnemonic gives none to
+/// `wanted` without one, whose translation would show the mark; and a
+/// message without one gives none to `wanted` with one but where it is a
+/// command's label that ended in an ellipsis: other words without a
+/// mnemonic -- a tooltip's -- would give a menu's entry a translation with
+/// no access key, which the catalogues' check of access keys refuses
+/// ([`Catalogues::access_key_findings`]); nor a message whose mark stands
+/// on another letter than `wanted`'s ([`marked_alike`]). Each form without
+/// an ellipsis;
+/// `None` where no complete translation is.
+fn respelled(catalogue: &Catalogue, wanted: &Entry) -> Option<Vec<String>> {
+    let shortcut =
+        |context: Option<&str>| context.is_some_and(|name| SHORTCUT_CONTEXTS.contains(&name));
+    let marked = |text: &str| text.contains('_');
+    catalogue
+        .entries
+        .iter()
+        .find(|message| {
+            !same(message, wanted)
+                && (message.context == wanted.context
+                    || (shortcut(wanted.context.as_deref())
+                        && (message.context.is_none() || shortcut(message.context.as_deref()))))
+                && plain(&message.identifier) == plain(&wanted.identifier)
+                && message.plural.as_deref().map(plain) == wanted.plural.as_deref().map(plain)
+                && (marked(&wanted.identifier) || !marked(&message.identifier))
+                && (!marked(&wanted.identifier)
+                    || marked(&message.identifier)
+                    || atomos_gettext::without_ellipsis(&message.identifier)
+                        != message.identifier.as_str())
+                && (!marked(&wanted.identifier)
+                    || !marked(&message.identifier)
+                    || marked_alike(&message.identifier, &wanted.identifier))
+                && message.translated()
+        })
+        .map(|message| {
+            message
+                .translations
+                .iter()
+                .map(|form| atomos_gettext::without_ellipsis(form).into_owned())
+                .collect()
+        })
+}
+
+/// Whether `one` and `other` mark the same letter of the same words: equal
+/// but for an ellipsis at their end and the case of ASCII letters. A
+/// translation of words whose mark stands on another word puts its access
+/// key there, where the menu may hold it already (the Text Editor's
+/// "_Open in Files" for its row menu's "Open in _Files" beside "_Open").
+fn marked_alike(one: &str, other: &str) -> bool {
+    atomos_gettext::without_ellipsis(one).to_ascii_lowercase()
+        == atomos_gettext::without_ellipsis(other).to_ascii_lowercase()
+}
+
+/// `text`'s words as [`respelled`] compares them: without an ellipsis at
+/// its end and without a mnemonic's mark, in ASCII lower case.
+fn plain(text: &str) -> String {
+    atomos_gettext::without_ellipsis(text)
+        .replace('_', "")
+        .to_ascii_lowercase()
+}
+
 /// The rows of the list `path` ([`pending::rows`]).
 fn rows(path: &Path) -> Result<Vec<Row>, Error> {
     let text = std::fs::read_to_string(path).map_err(unreadable(path))?;
@@ -946,15 +1022,15 @@ mod tests {
     use atomos_gettext::{Catalogue, Entry, Message};
     use tempfile::TempDir;
 
-    use super::{Catalogues, Mode, golden};
+    use super::{Catalogues, Mode, golden, merged};
     use crate::translations::{Error, Template};
 
     const OPEN: Message = Message::new("Open");
     const SAVE: Message = Message::new("Save");
     const FILES: Message = Message {
         context: None,
-        identifier: "%d file",
-        plural: Some("%d files"),
+        identifier: "%d File",
+        plural: Some("%d Files"),
     };
 
     /// The template of the tests: Open, with a note, Save, and a plural.
@@ -1013,8 +1089,8 @@ mod tests {
                     ("Open", None, &["\u{d6}ffnen"], false),
                     ("Save", None, &["Speichern"], false),
                     (
-                        "%d file",
-                        Some("%d files"),
+                        "%d File",
+                        Some("%d Files"),
                         &["%d Datei", "%d Dateien"],
                         false,
                     ),
@@ -1027,8 +1103,8 @@ mod tests {
                     ("Open", None, &["Ouvrir"], false),
                     ("Save", None, &[""], false),
                     (
-                        "%d file",
-                        Some("%d files"),
+                        "%d File",
+                        Some("%d Files"),
                         &["%d fichier", "%d fichiers"],
                         false,
                     ),
@@ -1041,7 +1117,7 @@ mod tests {
                 catalogue(&[
                     ("Open", None, &[""], false),
                     ("Save", None, &["Salva"], false),
-                    ("%d file", Some("%d files"), &["%d file", "%d file"], false),
+                    ("%d File", Some("%d Files"), &["%d File", "%d File"], false),
                 ]),
             ),
             (
@@ -1595,7 +1671,7 @@ mod tests {
             &catalogue(&[
                 ("Gone", None, &["Andato"], false),
                 ("Open", None, &["Apri"], false),
-                ("%d file", None, &["%d file"], false),
+                ("%d File", None, &["%d File"], false),
             ]),
         );
         written(directory.path(), "LINGUAS", b"it\n");
@@ -1623,7 +1699,7 @@ mod tests {
             [
                 ("Open", &["Apri".to_owned()][..], false),
                 ("Save", &[String::new()][..], false),
-                ("%d file", &[String::new(), String::new()][..], false),
+                ("%d File", &[String::new(), String::new()][..], false),
             ]
         );
         let listed = std::fs::read_to_string(directory.path().join("LINGUAS"))
@@ -1692,6 +1768,90 @@ mod tests {
     }
 
     #[test]
+    fn blessing_takes_the_translation_of_the_same_words_spelled_otherwise() {
+        let entry = |context: Option<&str>, identifier: &str, translation: &str| Entry {
+            context: context.map(str::to_owned),
+            identifier: identifier.to_owned(),
+            translations: vec![translation.to_owned()],
+            ..Entry::default()
+        };
+        let header = entry(None, "", "Plural-Forms: nplurals=2; plural=(n != 1);\n");
+        let template = Catalogue {
+            entries: vec![
+                header.clone(),
+                entry(Some("shortcut window"), "Find", ""),
+                entry(None, "Select All Lines", ""),
+                entry(Some("menu"), "Open", ""),
+                entry(Some("shortcut window"), "Reset", ""),
+                entry(Some("shortcut window"), "Refresh", ""),
+                entry(None, "_Restart", ""),
+                entry(Some("shortcut window"), "Paste", ""),
+                entry(None, "Open in _Files", ""),
+                entry(None, "_Close Tab", ""),
+                Entry {
+                    plural: Some("%d Files".to_owned()),
+                    ..entry(None, "%d File", "")
+                },
+            ],
+        };
+        let catalogue = Catalogue {
+            entries: vec![
+                header,
+                // A shortcut's name in the other context of shortcuts.
+                entry(Some("shortcuts dialog"), "Find", "Suchen"),
+                // The port's title case of upstream's words.
+                entry(None, "Select all lines", "Alle Zeilen ausw\u{e4}hlen"),
+                // Neither another context nor an untranslated message.
+                entry(Some("verb"), "Open", "\u{d6}ffnen"),
+                entry(Some("shortcuts dialog"), "reset", ""),
+                // A shortcut's name in a button's words, without a context.
+                entry(None, "Refresh", "Aktualisieren"),
+                // A command's label given its mnemonic, upstream's ellipsis
+                // dropped from the words and from the translation.
+                entry(None, "Restart\u{2026}", "Neustart \u{2026}"),
+                // A mnemonic's mark that the name of a shortcut would show.
+                entry(None, "_Paste", "_Einf\u{fc}gen"),
+                // Nor a mark on another word, whose access key the
+                // translation would put there too.
+                entry(None, "_Open in Files", "In _Dateien \u{f6}ffnen"),
+                // A mark on the same letter in another case.
+                entry(None, "_Close tab", "Reiter _schlie\u{df}en"),
+                // Nor a message whose plural differs.
+                Entry {
+                    plural: Some("%d folders".to_owned()),
+                    translations: vec!["%d Datei".to_owned(), "%d Dateien".to_owned()],
+                    ..entry(None, "%d file", "")
+                },
+            ],
+        };
+        let found: Vec<(String, Vec<String>)> = merged(&template, &catalogue, &[])
+            .entries
+            .into_iter()
+            .skip(1)
+            .map(|entry| (entry.identifier, entry.translations))
+            .collect();
+        let forms = |forms: &[&str]| forms.iter().map(|form| (*form).to_owned()).collect();
+        assert_eq!(
+            found,
+            [
+                ("Find".to_owned(), forms(&["Suchen"])),
+                (
+                    "Select All Lines".to_owned(),
+                    forms(&["Alle Zeilen ausw\u{e4}hlen"])
+                ),
+                ("Open".to_owned(), forms(&[""])),
+                ("Reset".to_owned(), forms(&[""])),
+                ("Refresh".to_owned(), forms(&["Aktualisieren"])),
+                ("_Restart".to_owned(), forms(&["Neustart"])),
+                ("Paste".to_owned(), forms(&[""])),
+                ("Open in _Files".to_owned(), forms(&[""])),
+                ("_Close Tab".to_owned(), forms(&["Reiter _schlie\u{df}en"])),
+                ("%d File".to_owned(), forms(&["", ""])),
+            ]
+        );
+    }
+
+    #[test]
     fn a_command_s_translation_ends_in_no_ellipsis_and_blessing_drops_one() {
         let directory = directory();
         // Open and the files are commands' labels, Quit one the template
@@ -1702,7 +1862,7 @@ mod tests {
                 "the tests",
                 [
                     Label::new("Open"),
-                    Label::counted("%d file", "%d files"),
+                    Label::counted("%d File", "%d Files"),
                     Label::new("_Quit"),
                 ],
             )
@@ -1715,7 +1875,7 @@ mod tests {
             .skip(1)
             .map(|entry| entry.identifier.clone())
             .collect();
-        assert_eq!(identifiers, ["Open", "Save", "%d file", "_Quit"]);
+        assert_eq!(identifiers, ["Open", "Save", "%d File", "_Quit"]);
         written(
             directory.path(),
             "it.po",
@@ -1723,9 +1883,9 @@ mod tests {
                 ("Open", None, &["Apri \u{2026}"], false),
                 ("Save", None, &["Salva..."], true),
                 (
-                    "%d file",
-                    Some("%d files"),
-                    &["%d file\u{2026}", "%d file"],
+                    "%d File",
+                    Some("%d Files"),
+                    &["%d File\u{2026}", "%d File"],
                     true,
                 ),
             ]),
@@ -1738,7 +1898,7 @@ mod tests {
             load(Mode::Compare).ellipsized_commands(),
             [
                 "it: the command \"Open\" is translated as \"Apri \u{2026}\", which ends in an ellipsis; drop it, as ATOMOS_BLESS=1 does",
-                "it: the command \"%d file\" is translated as \"%d file\u{2026}\", which ends in an ellipsis; drop it, as ATOMOS_BLESS=1 does",
+                "it: the command \"%d File\" is translated as \"%d File\u{2026}\", which ends in an ellipsis; drop it, as ATOMOS_BLESS=1 does",
             ]
         );
         assert_eq!(
@@ -1757,7 +1917,7 @@ mod tests {
             [
                 ("Open", &["Apri".to_owned()][..]),
                 ("Save", &["Salva...".to_owned()][..]),
-                ("%d file", &["%d file".to_owned(), "%d file".to_owned()][..]),
+                ("%d File", &["%d File".to_owned(), "%d File".to_owned()][..]),
                 ("_Quit", &[String::new()][..]),
             ]
         );
@@ -1770,9 +1930,9 @@ mod tests {
             directory.path(),
             "it.po",
             &catalogue(&[(
-                "%d file",
+                "%d File",
                 Some("%d old files"),
-                &["%d file", "%d file"],
+                &["%d File", "%d File"],
                 false,
             )]),
         );
@@ -1782,7 +1942,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let italian = String::from_utf8_lossy(&italian);
         assert!(
-            italian.contains("#, fuzzy\nmsgid \"%d file\"\nmsgid_plural \"%d files\""),
+            italian.contains("#, fuzzy\nmsgid \"%d File\"\nmsgid_plural \"%d Files\""),
             "{italian}"
         );
     }
@@ -1837,7 +1997,7 @@ mod tests {
                 &[
                     "the first entry is not the header",
                     "missing: \"Save\"",
-                    "missing: \"%d file\"",
+                    "missing: \"%d File\"",
                 ],
             ),
             (
@@ -1847,7 +2007,7 @@ mod tests {
                 ]),
                 &[
                     "missing: \"Save\"",
-                    "missing: \"%d file\"",
+                    "missing: \"%d File\"",
                     "not in the template: \"Extra\"",
                 ],
             ),
@@ -1855,7 +2015,7 @@ mod tests {
                 &catalogue(&[
                     ("Save", None, &["x"], false),
                     ("Open", None, &["x"], false),
-                    ("%d file", Some("%d files"), &["x", "y"], false),
+                    ("%d File", Some("%d Files"), &["x", "y"], false),
                 ]),
                 &[
                     "out of the template's order from message 1: \"Save\" where the template has \"Open\"",
@@ -1865,24 +2025,24 @@ mod tests {
                 &catalogue(&[
                     ("Open", None, &["x"], false),
                     ("Save", None, &["x"], false),
-                    ("%d file", Some("%d other files"), &["x", "y"], false),
+                    ("%d File", Some("%d Other Files"), &["x", "y"], false),
                 ]),
                 &[
-                    "\"%d file\": the plural is Some(\"%d other files\"), the template's Some(\"%d files\")",
+                    "\"%d File\": the plural is Some(\"%d Other Files\"), the template's Some(\"%d Files\")",
                 ],
             ),
             (
                 &catalogue(&[
                     ("Open", None, &["x"], false),
                     ("Save", None, &["x"], false),
-                    ("%d file", Some("%d files"), &["x", "y", "z"], false),
+                    ("%d File", Some("%d Files"), &["x", "y", "z"], false),
                 ]),
-                &["\"%d file\": 3 forms, where the language has 2"],
+                &["\"%d File\": 3 forms, where the language has 2"],
             ),
             (
                 b"msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n\
                   msgid \"Open\"\nmsgstr \"x\"\n\nmsgid \"Save\"\nmsgstr \"x\"\n\n\
-                  msgid \"%d file\"\nmsgid_plural \"%d files\"\nmsgstr[0] \"x\"\nmsgstr[1] \"y\"\n",
+                  msgid \"%d File\"\nmsgid_plural \"%d Files\"\nmsgstr[0] \"x\"\nmsgstr[1] \"y\"\n",
                 &["\"Open\": the notes are [], the template's [\"A verb.\"]"],
             ),
         ];
@@ -1930,7 +2090,7 @@ mod tests {
             directory.path(),
             "untranslated.tsv",
             b"\tSave\tnew\n\tOpen\tbefore Save\nmenu\tSave\tno such context\n\tSave\tafter Open\n\tSave\ttwice\n\
-              \t%d file\tlast\n",
+              \t%d File\tlast\n",
         );
         let misplaced = |line, name| {
             format!(
@@ -1989,7 +2149,7 @@ mod tests {
             &catalogue(&[
                 ("Open", None, &["\u{d6}ffnen %f"], false),
                 ("Save", None, &["Speichern %f"], true),
-                ("%d file", Some("%d files"), &["%d Datei", "Dateien"], false),
+                ("%d File", Some("%d Files"), &["%d Datei", "Dateien"], false),
                 (kit.identifier, None, &["_Weiterlaufen %f"], false),
             ]),
         );

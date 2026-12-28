@@ -94,10 +94,10 @@ msgid "Try a different search"
 msgstr ""
 
 msgid "_Stop"
-msgstr ""
+msgstr "Ferme"
 
 msgid "S_nooze"
-msgstr ""
+msgstr "Polse"
 
 msgid "No Stopwatches"
 msgstr ""
@@ -115,7 +115,7 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "Elimine"
 
 msgid "Stopwatch Menu"
 msgstr ""
@@ -218,7 +218,7 @@ msgid "New Timer"
 msgstr "Gnûf temporizadôr"
 
 msgid "_Start"
-msgstr ""
+msgstr "Tache"
 
 msgid "Clocks"
 msgstr "Orlois"
@@ -751,6 +751,12 @@ msgstr ""
 msgid "_Undo"
 msgstr ""
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
 msgid_plural "%s world clocks deleted"
@@ -863,32 +869,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Orlois mondiâi"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Zonte un orloi dal mont"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Svee"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Zonte une svee"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Cronometri"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Met a zero"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "Pause"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -897,10 +883,6 @@ msgstr "Temporizadôr"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Met in pause dut"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Gnûf temporizadôr"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

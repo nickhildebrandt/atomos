@@ -67,6 +67,9 @@ atomos-dbus = { workspace = true }
 # The translations, the journal's sayings and the kit's stylesheet every
 # process of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
+# The session's acts' words and the system menu's one noun (clarity round
+# 14).
+atomos-desktop-vocabulary = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The desktop's one message type, which the program names its messages by

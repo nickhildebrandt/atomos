@@ -447,6 +447,9 @@ msgstr "S'estan afegint els fitxers a «%s»"
 msgid "Deleting the files from “%s”"
 msgstr "S'estan suprimint els fitxers de «%s»"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "S'està canviant el nom dels fitxers a «%s»"
@@ -469,8 +472,8 @@ msgstr "S'està obtenint la llista de fitxers"
 msgid "Extraction completed successfully"
 msgstr "S'ha completat l'extracció correctament"
 
-msgid "_Show the Files"
-msgstr "_Mostra els fitxers"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -756,65 +759,70 @@ msgid "Archive"
 msgstr "Arxiva"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Crea un arxiu nou"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Obre un arxiu"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Extreu fitxers de l'arxiu"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Afegeix fitxers a l'arxiu"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Desa amb un altre nom"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Mostra les propietats de l'arxiu"
+msgid "Properties"
+msgstr "Propietats"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Canvia el nom d'un fitxer o carpeta en un arxiu"
+msgid "Rename"
+msgstr "Canvia el nom"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Visualitza"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Mostra la vista en arbre de les carpetes al plafó lateral"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Visualitza el contingut d'un arxiu com una llista de fitxers"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Visualitza el contingut d'un arxiu com a estructura de carpeta"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Mostra o amaga els fitxers ocults"
+msgid "Show Hidden Files"
+msgstr "Mostra els fitxers ocults"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Refresca"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Posa el focus a la ubicació"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Enrere"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Endavant"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Amunt"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Inici"
 
@@ -823,19 +831,19 @@ msgid "Common"
 msgstr "Comú"
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr "Cerca"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Selecciona-ho tot"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Desselecciona-ho tot"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Suprimeix fitxers o carpetes d'un arxiu"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

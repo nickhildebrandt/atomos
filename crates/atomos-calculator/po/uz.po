@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Kvadrat (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Kvadrat ildiz [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Kvadrat ildiz"
 
@@ -126,9 +123,6 @@ msgstr "Faktorial [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -138,8 +132,8 @@ msgstr "Eyler soni"
 msgid "Imaginary Unit"
 msgstr "Xayoliy birlik"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Koeffitsientlar [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2234,24 +2228,24 @@ msgstr "Ichki kalit soʻzlar"
 msgid "Defined Variables"
 msgstr "Aniqlangan oʻzgaruvchilar"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Yangi oyna ochish"
-
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2315,14 +2309,6 @@ msgid "Keyboard Entry"
 msgstr "Klaviatura yozuvi"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Kvadrat ildiz (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Daraja (°)"
 
@@ -2342,19 +2328,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Tagyozuv manfiy belgisini kiriting"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Nusxalash"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Qoʻyish"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Bekor qilish"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Qayta qiling"
 

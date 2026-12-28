@@ -710,11 +710,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Processer"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Søg"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Genopfrisk"
 
@@ -722,7 +722,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Afhængigheder"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Egenskaber"
 

@@ -87,7 +87,7 @@ fn holding(child: &impl IsA<gtk::Widget>) -> gtk::Window {
 )]
 fn three() -> (gtk::Window, adw::ViewStack, [gtk::Button; 3]) {
     let stack = adw::ViewStack::new();
-    let pages = [page("one"), page("two"), page("three")];
+    let pages = [page("One"), page("Two"), page("Three")];
     for (button, name) in pages.iter().zip(["one", "two", "three"]) {
         stack.add_named(button, Some(name));
     }
@@ -206,7 +206,7 @@ fn crossfade_back() {
 }
 
 fn reload() {
-    let view = page("files");
+    let view = page("Files");
     let window = holding(&view);
     let fade = Reload::new(&view);
     // Animations off, as the person may have them: shown at once.
@@ -237,7 +237,7 @@ fn popover_opening() {
     // Technique: state transition (shown, hidden, shown again; animations
     // off and on). Oracle: the kind's row -- from nothing on the frame it
     // is shown, whole after the duration, hidden at once.
-    let menu = page("menu");
+    let menu = page("Menu");
     let window = holding(&menu);
     motion::opening(&menu);
     // Animations off: shown whole at once.
@@ -258,7 +258,7 @@ fn popover_opening() {
     });
     // One that cannot be drawn yet -- in no window, as a popover before
     // its surface is mapped -- is whole, never left at nothing.
-    let unmapped = page("unmapped");
+    let unmapped = page("Unmapped");
     motion::opening(&unmapped);
     recording::animated(|| {
         unmapped.set_visible(false);
@@ -274,7 +274,7 @@ fn exactly(value: f64, expected: f64) -> bool {
 }
 
 fn fade_out() {
-    let flash = page("flash");
+    let flash = page("Flash");
     let window = holding(&flash);
     let fade = FadeOut::new(&flash);
     let ended = Rc::new(Cell::new(0));
@@ -318,7 +318,7 @@ fn fade_out() {
 }
 
 fn moved() {
-    let view = gtk::ScrolledWindow::builder().child(&page("hours")).build();
+    let view = gtk::ScrolledWindow::builder().child(&page("Hours")).build();
     let window = holding(&view);
     let adjustment = gtk::Adjustment::new(0.0, 0.0, 100.0, 1.0, 10.0, 0.0);
     let move_ = Move::new(&view, &adjustment, "value");
@@ -572,17 +572,17 @@ fn released() {
 fn told_once() {
     let stack = adw::ViewStack::new();
     motion::content(&stack);
-    stack.add_named(&page("one"), Some("one"));
+    stack.add_named(&page("One"), Some("one"));
     let window = holding(&stack);
-    stack.add_named(&page("two"), Some("two"));
+    stack.add_named(&page("Two"), Some("two"));
     stack.set_visible_child_name("two");
     let told = atomos_desktop_testkit::accessibility::tree(&window);
     assert_eq!(
-        told.matches("\"two\"").count(),
+        told.matches("\"Two\"").count(),
         2,
         "the button and its label, once:\n{told}"
     );
-    assert!(!told.contains("\"one\""));
+    assert!(!told.contains("\"One\""));
     window.destroy();
 }
 
@@ -643,8 +643,8 @@ fn frames() {
         window.destroy();
 
         let steps = gtk::Stack::new();
-        steps.add_named(&page("list"), Some("list"));
-        steps.add_named(&page("form"), Some("form"));
+        steps.add_named(&page("List"), Some("list"));
+        steps.add_named(&page("Form"), Some("form"));
         motion::steps(&steps);
         let window = holding(&steps);
         recorded_change(
@@ -655,7 +655,7 @@ fn frames() {
         );
         window.destroy();
 
-        let view = page("files");
+        let view = page("Files");
         let window = holding(&view);
         let fade = Reload::new(&view);
         recorded_change(

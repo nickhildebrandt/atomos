@@ -134,7 +134,8 @@ memory is upstream's "Memory": resident less shared. Memory in use is
   (Resources, Processes, File Systems, upstream's order and titles), the
   search toggle (`win.search`, Ctrl+F) on the Processes page, the kit's
   view options of the page shown, and the primary menu with **Refresh**
-  (`win.refresh`, Ctrl+R) and the kit's standard group, Preferences among
+  (`win.refresh`, F5 and Ctrl+R, Refresh's keys across the desktop, F5
+  added 2026-12-28, R23.9) and the kit's standard group, Preferences among
   it (`app.preferences`, Ctrl+,); an `AdwViewSwitcherBar` at the bottom
   below the desktop's narrow width (`atomos_layout::Breakpoint::Narrow`).
 - **Processes**: the columns upstream shows at first -- Name, CPU, ID,

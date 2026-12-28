@@ -167,8 +167,8 @@ msgstr "_Scan"
 msgid "Main Menu"
 msgstr "Main Menu"
 
-msgid "Export"
-msgstr "Export"
+msgid "Save As"
+msgstr "Save As"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -557,9 +557,6 @@ msgstr "Scan a Single Page"
 msgid "Scan Multiple Pages"
 msgstr "Scan Multiple Pages"
 
-msgid "Save As"
-msgstr "Save As"
-
 msgid "_Save"
 msgstr "_Save"
 
@@ -581,8 +578,11 @@ msgstr "Document Saved"
 msgid "Save current document?"
 msgstr "Save current document?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "If you don’t save, changes will be permanently lost."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Save document before quitting?"
@@ -597,7 +597,7 @@ msgstr "A file named “%s” already exists.  Do you want to replace it?"
 msgid "_Replace"
 msgstr "_Replace"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Quit without Saving"
 
 msgid "_Cancel"
@@ -636,16 +636,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Reorder Pages"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Combine sides"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Combine sides (reverse)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Flip odd pages upside-down"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Flip even pages upside-down"
 
 msgid "Reverse"
@@ -695,7 +695,7 @@ msgid "Scan a Single Page"
 msgstr "Scan a Single Page"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Scan all Pages From Document Feeder"
 
 msgctxt "shortcut window"
@@ -727,12 +727,8 @@ msgid "Delete Page"
 msgstr "Delete Page"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Start new Document"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Save Scanned Document"
+msgid "Save As"
+msgstr "Save As"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

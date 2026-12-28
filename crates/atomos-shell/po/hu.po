@@ -48,9 +48,6 @@ msgstr "Az alkalmazások keresési találatai"
 msgid "No results"
 msgstr "Nincs találat"
 
-msgid "Dash"
-msgstr "Dash"
-
 msgid "Top Bar"
 msgstr "Felső sáv"
 
@@ -76,18 +73,6 @@ msgstr "Kikapcsolás menü"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Kikapcsolás"
-
-msgid "Suspend"
-msgstr "Felfüggesztés"
-
-msgid "Restart…"
-msgstr "Újraindítás…"
-
-msgid "Power Off…"
-msgstr "Kikapcsolás…"
-
-msgid "Log Out…"
-msgstr "Kijelentkezés…"
 
 msgid "Volume"
 msgstr "Hangerő"
@@ -294,6 +279,9 @@ msgstr "„%s” indítása meghiúsult"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "A(z) „%s” nem válaszol"
@@ -304,7 +292,8 @@ msgstr "Némítás"
 msgid "Unmute"
 msgstr "Visszahangosítás"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "Felfüggesztés"
+
+msgid "_Restart"
+msgstr "Újraindítás"
+
+msgid "_Power Off"
+msgstr "Kikapcsolás"
+
+msgid "_Log Out"
+msgstr "Kijelentkezés"

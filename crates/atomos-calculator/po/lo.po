@@ -58,9 +58,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "ກຳລັງສອງ (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "ຮາກຂັ້ນສອງ [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "ຮາກຂັ້ນສອງ"
 
@@ -125,9 +122,6 @@ msgstr "ແຟກຕໍຣຽລ [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "ພາຍ [Ctrl+P]"
-
 msgid "Pi"
 msgstr "ພາຍ"
 
@@ -137,8 +131,8 @@ msgstr "ເລກຂອງອອຍເລີ"
 msgid "Imaginary Unit"
 msgstr "ຫົວໜ່ວຍສົມມຸດ"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "ແຍກຕົວປະກອບ [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2230,24 +2224,24 @@ msgstr "ຄຳສັບຫຼັກໃນຕົວ"
 msgid "Defined Variables"
 msgstr "ຕົວປ່ຽນທີ່ນິຍາມໄວ້"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "ເປີດໜ້າຕ່າງໃໝ່"
-
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2311,14 +2305,6 @@ msgid "Keyboard Entry"
 msgstr "ການປ້ອນດ້ວຍແປ້ນພິມ"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "ຮາກຂັ້ນສອງ (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "ພາຍ (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "ອົງສາ (°)"
 
@@ -2338,19 +2324,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "ປ້ອນເຄື່ອງໝາຍລົບຍົກກຳລັງ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "ສຳເນົາ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "ວາງ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "ຍົກເລີກ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "ເຮັດຄືນ"
 

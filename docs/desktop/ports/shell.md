@@ -181,7 +181,14 @@ the bus. gnome-shell's `g_app_info_launch` activates an entry that says
 
 The system area's button opens the quick settings menu, a popover of the
 top bar's window, as the date menu is: no role and no protocol of its
-own. Its button shows Do Not Disturb's icon while it is on, then keep
+own. Its one name is gnome-shell's accessible name, **System**
+(`atomos_desktop_vocabulary::nouns::SYSTEM`), which the manual calls the
+System menu and Keep Awake's reason names (amended 2026-12-28, clarity
+round 14); the power menu's Suspend, Restart, Power Off and Log Out are
+the desktop's session acts, set in code as command labels
+(`atomos_desktop_vocabulary::acts`), with no ellipsis, where gnome-shell's
+"Restart…", "Power Off…" and "Log Out…" promised the question each asks
+(R23.6, R23.8). Its button shows Do Not Disturb's icon while it is on, then keep
 awake's coffee cup while it is on (M12.41), then the battery's icon --
 the power icon where there is no battery -- and the charge where
 `org.gnome.desktop.interface show-battery-percentage` says so,

@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "ᱥᱠᱩᱣᱟᱨ (᱒)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "ᱥᱠᱩᱭᱟᱨ ᱨᱩᱴ [ᱠᱚᱱᱴᱨᱚᱞ+ᱟᱨ]"
-
 msgid "Square Root"
 msgstr "ᱥᱠᱩᱭᱟᱨ ᱨᱩᱴ"
 
@@ -129,9 +126,6 @@ msgstr "ᱯᱷᱮᱠᱴᱚᱨᱤᱭᱟᱞ [!]"
 msgid "Factorial"
 msgstr "ᱯᱷᱮᱠᱴᱚᱨᱤᱭᱟᱞ"
 
-msgid "Pi [Ctrl+P]"
-msgstr "ᱯᱟᱭ [ᱠᱚᱱᱴᱨᱚᱞ+ᱯᱤ]"
-
 msgid "Pi"
 msgstr "ᱯᱟᱭ"
 
@@ -141,8 +135,8 @@ msgstr "ᱤᱭᱩᱞᱟᱨ ᱟᱜ ᱮᱞ"
 msgid "Imaginary Unit"
 msgstr "ᱩᱭᱦᱟᱹᱨᱟᱱᱟᱜ ᱭᱩᱱᱤᱴ"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "ᱯᱷᱮᱠᱴᱚᱨᱟᱭᱤᱡᱽ [ᱠᱚᱱᱴᱨᱚᱞ+ᱮᱯᱷ]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2327,29 +2321,25 @@ msgstr "ᱵᱤᱞᱴ-ᱤᱱ ᱠᱤᱣᱟᱨᱰᱥ"
 msgid "Defined Variables"
 msgstr "ᱩᱱᱩᱫᱩᱜ ᱵᱷᱮᱨᱤᱭᱟᱵᱚᱞ ᱠᱚ"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "ᱢᱤᱫ ᱱᱟᱶᱟ ᱡᱷᱚᱨᱠᱟ ᱡᱷᱤᱡᱽ ᱢᱮ"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "ᱢᱤᱫ ᱱᱟᱶᱟ ᱴᱮᱵᱽ ᱡᱷᱤᱡᱽ ᱢᱮ"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "ᱵᱚᱱᱫᱚ ᱟᱠᱟᱱ ᱴᱮᱵᱽ ᱫᱚᱦᱲᱟ ᱡᱷᱤᱡᱽ ᱢᱮ"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "ᱫᱚᱥᱟᱨ ᱴᱮᱵᱽ ᱨᱮ ᱵᱚᱫᱚᱞ ᱢᱮ"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "ᱞᱟᱦᱟ ᱨᱮᱱᱟᱜ ᱴᱮᱵᱽ ᱨᱮ ᱵᱚᱫᱚᱞ ᱢᱮ"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2420,14 +2410,6 @@ msgid "Keyboard Entry"
 msgstr "ᱠᱤᱵᱚᱨᱰ ᱮᱱᱴᱨᱤ"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "ᱥᱠᱩᱭᱟᱨ ᱨᱩᱴ (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "ᱯᱟᱭ (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "ᱰᱤᱜᱽᱨᱤ (°)"
 
@@ -2447,19 +2429,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "ᱥᱩᱯᱟᱨᱥᱠᱨᱤᱯᱴ ᱢᱟᱭᱱᱟᱥ ᱥᱟᱦᱤ ᱮᱢ ᱢᱮ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "ᱱᱚᱠᱚᱞ ᱢᱮ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "ᱞᱟᱴᱷᱟ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "ᱩᱞᱴᱟᱹ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "ᱫᱚᱦᱲᱟ ᱠᱚᱨᱟᱣ"
 

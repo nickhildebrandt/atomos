@@ -142,7 +142,7 @@ msgstr "स्मृति मानचित्र"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "खुला फाइल"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "स्रोत"
 
 msgid "_Processes"
-msgstr ""
+msgstr "प्रक्रिया"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "फाइल प्रणाली"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -422,10 +422,10 @@ msgid "Quit"
 msgstr "अन्त्य गर्नुहोस्"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "प्राथमिकताहरू"
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "कुञ्जीपाटी सर्टकटहरू"
 
 msgid "_Help"
 msgstr ""
@@ -661,13 +661,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "प्रक्रिया"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -675,17 +675,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "स्मृति मानचित्र"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "खुला फाइल"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

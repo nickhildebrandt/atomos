@@ -431,16 +431,16 @@ msgid "Paste"
 msgstr "Beillesztés"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Szöveg növelése"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Szöveg csökkentése"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Méret visszaállítása"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

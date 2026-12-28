@@ -142,7 +142,7 @@ msgstr "_Мемориски мапи"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "Отвори датотеки"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "Ресурси"
 
 msgid "_Processes"
-msgstr ""
+msgstr "Процеси"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "Датотечни системи"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -661,13 +661,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Процеси"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -675,17 +675,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Мемориски мапи"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Отвори датотеки"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

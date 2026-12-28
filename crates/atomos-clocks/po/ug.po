@@ -114,7 +114,7 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "ئۆچۈر"
 
 msgid "Stopwatch Menu"
 msgstr ""
@@ -217,7 +217,7 @@ msgid "New Timer"
 msgstr "يېڭى ۋاقىت خاتىرىلىگۈچ"
 
 msgid "_Start"
-msgstr ""
+msgstr "باشلا"
 
 msgid "Clocks"
 msgstr "سائەت"
@@ -742,6 +742,12 @@ msgstr ""
 msgid "_Undo"
 msgstr ""
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
 msgid_plural "%s world clocks deleted"
@@ -849,32 +855,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "دۇنيا سائىتى"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "دۇنيا سائىتى قوش"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "قوڭغۇراق"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "قوڭغۇراق قوش"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "دەقىقە سائەت"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "ئەسلىگە قايتۇر"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "ۋاقىتلىق توختا"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -883,10 +869,6 @@ msgstr "ۋاقىت ئۆلچىگۈچ"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "ھەممىنى ۋاقىتلىق توختات"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "يېڭى ۋاقىت خاتىرىلىگۈچ"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

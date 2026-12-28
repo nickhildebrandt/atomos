@@ -821,6 +821,12 @@ msgstr "Najpomalší"
 msgid "_Undo"
 msgstr "_Späť"
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
@@ -958,33 +964,12 @@ msgid "Delete the Selected Items"
 msgstr "Odstrániť vybrané položky"
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Svetový čas"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Pridať svetový čas"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Budík"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Pridať budík"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Stopky"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Vynulovať"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr "Nové stopky"
+msgid "Pause"
+msgstr "Pozastaviť"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -993,10 +978,6 @@ msgstr "Časovač"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Pozastaviť všetko"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Nový časovač"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

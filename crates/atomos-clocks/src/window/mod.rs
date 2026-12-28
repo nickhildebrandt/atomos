@@ -568,8 +568,8 @@ impl Window {
             key.to_lower(),
             state & gtk::accelerator_get_default_mod_mask(),
         ));
-        let select_all = pressed == gtk::accelerator_parse(crate::keys::SELECT_ALL);
-        let delete = pressed == gtk::accelerator_parse(crate::keys::DELETE_SELECTED);
+        let select_all = pressed == gtk::accelerator_parse(crate::keys::SELECT_ALL.to_string());
+        let delete = pressed == gtk::accelerator_parse(crate::keys::DELETE_SELECTED.to_string());
         let editing = gtk::prelude::GtkWindowExt::focus(self)
             .is_some_and(|focus| focus.is::<gtk::Editable>());
         if !(select_all || delete) || editing || !self.lists() {

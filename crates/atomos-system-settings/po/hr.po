@@ -226,13 +226,13 @@ msgid "Connection failed"
 msgstr "Neuspješno povezivanje"
 
 msgid "_Date &amp; Time"
-msgstr ""
+msgstr "Datum i _vrijeme"
 
 msgid "_Users"
-msgstr ""
+msgstr "Korisnici"
 
 msgid "_About"
-msgstr ""
+msgstr "O sustavu"
 
 msgid "Software Information"
 msgstr ""
@@ -294,7 +294,7 @@ msgid "Output"
 msgstr "Izlaz"
 
 msgid "_Output Device"
-msgstr ""
+msgstr "Izlazni uređaj"
 
 msgid "_Configuration"
 msgstr ""
@@ -303,13 +303,13 @@ msgid "O_utput Volume"
 msgstr ""
 
 msgid "_Balance"
-msgstr ""
+msgstr "Uravnoteženje"
 
 msgid "Fad_e"
-msgstr ""
+msgstr "Izblijedi"
 
 msgid "_Subwoofer"
-msgstr ""
+msgstr "Dubokotonac"
 
 msgid "Balance"
 msgstr "Uravnoteženje"
@@ -339,7 +339,7 @@ msgid "Input"
 msgstr "Ulaz"
 
 msgid "_Input Device"
-msgstr ""
+msgstr "Ulazni uređaj"
 
 msgid "Con_figuration"
 msgstr ""
@@ -493,7 +493,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "Prečaci tipkovnice"
 
 msgid "_Help"
 msgstr ""
@@ -629,15 +629,19 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
+msgstr "Pretraga"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgid "Cancel Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Cancel search"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Pretraga"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

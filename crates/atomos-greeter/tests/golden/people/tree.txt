@@ -28,6 +28,6 @@ Window AtomosGreeterWindow [named]
                             Presentation AdwGizmo
                               Presentation GtkLabel "B"
                           Label GtkLabel "bob" [named]
-                Button GtkButton "Not listed?" [named]
-                  Label GtkLabel "Not listed?" [named]
+                Button GtkButton "Not Listed?" [named]
+                  Label GtkLabel "Not Listed?" [named]
             TabPanel AdwViewStackPage

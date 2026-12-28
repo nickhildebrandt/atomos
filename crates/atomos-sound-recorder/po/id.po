@@ -99,8 +99,8 @@ msgstr "Hapus Rekaman"
 msgid "Rename"
 msgstr "Ganti nama"
 
-msgid "Delete"
-msgstr "Hapus"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Cari 10s Mundur"
@@ -114,8 +114,8 @@ msgstr "Jeda"
 msgid "Seek 10s Forward"
 msgstr "Cari 10s Maju"
 
-msgid "Export"
-msgstr "Ekspor"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
@@ -385,9 +385,9 @@ msgstr "Rekam suara melalui mikrofon dan putar ulang"
 msgid "_About Sound Recorder"
 msgstr "Tent_ang Perekam Suara"
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "\"%s\" dihapus"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Tak jadi"
@@ -405,11 +405,8 @@ msgstr "Tidak ada mikrofon yang terhubung"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Tidak ada layanan suara yang berjalan, sehingga mikrofon tidak dapat ditemukan"
 
-msgid "Export Recording"
-msgstr "Ekspor Rekaman"
-
-msgid "_Export"
-msgstr "_Ekspor"
+msgid "_Save"
+msgstr "Simpan"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -480,8 +477,8 @@ msgid "Rename"
 msgstr "Ganti nama"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Ekspor"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"

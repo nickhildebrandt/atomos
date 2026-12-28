@@ -675,11 +675,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Procesy"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Hľadať"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Obnoviť"
 
@@ -687,7 +687,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Závislosti"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "_Vlastnosti"
 

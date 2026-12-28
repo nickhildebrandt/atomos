@@ -142,7 +142,7 @@ msgstr "ಮೆಮೊರಿ ನಕ್ಷೆಗಳು (_M)"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "ತೆರೆದ ಕಡತಗಳು"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "ಸಂಪನ್ಮೂಲಗಳು"
 
 msgid "_Processes"
-msgstr ""
+msgstr "ಪ್ರಕ್ರಿಯೆಗಳು"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "ಕಡತ ವ್ಯವಸ್ಥೆಗಳು"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -422,7 +422,7 @@ msgid "Quit"
 msgstr "ನಿರ್ಗಮಿಸು"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "ಆದ್ಯತೆಗಳು"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -659,13 +659,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "ಪ್ರಕ್ರಿಯೆಗಳು"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -673,17 +673,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "ಮೆಮೊರಿ ನಕ್ಷೆಗಳು"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "ತೆರೆದ ಕಡತಗಳು"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

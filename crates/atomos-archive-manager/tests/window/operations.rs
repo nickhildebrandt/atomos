@@ -34,9 +34,9 @@ use atomos_syscall_process::replacement::{self, Existing, moved};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    act, activate_row, alert, close_chooser, dialog, dialog_compared, dismissed, drained, enabled,
-    laid_out, made, made_of, names, opened, part, registered, respond, said, scratch, select,
-    toasted, until, until_telling, window,
+    act, activate_row, alert, close_chooser, descendants, dialog, dialog_compared, dismissed,
+    drained, enabled, laid_out, made, made_of, names, opened, part, registered, respond, said,
+    scratch, select, toasted, until, until_telling, window,
 };
 
 /// The tests of this module.
@@ -189,7 +189,7 @@ fn extracted() {
     asked.set_destination(&into);
     asked.chosen();
     idle(&window);
-    toast_answered(&window, "_Show the Files");
+    toast_answered(&window, "_Show in Files");
     toasted(&window, "could not be opened");
     let mut found: Vec<String> = std::fs::read_dir(&into)
         .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -495,6 +495,13 @@ fn deleted() {
     act(&window, "win.delete", None);
     let asked: DeleteDialog = dialog(&window);
     dialog_compared(&asked, "delete", root.path());
+    assert!(
+        descendants(asked.upcast_ref())
+            .iter()
+            .filter_map(|widget| widget.downcast_ref::<adw::PreferencesGroup>())
+            .any(|group| group.description().as_deref() == Some("This cannot be undone.")),
+        "the deletion is said to be final"
+    );
     assert_eq!(asked.choice(), Which::Selected);
     // The selection chosen: Enter deletes it.
     assert!(asked.default_widget().is_some());

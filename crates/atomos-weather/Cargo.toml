@@ -48,6 +48,9 @@ adw = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
+# The key every row of the app's key table is written in, and the words
+# and keys of the common acts it does (the desktop's rulebook, R23.9).
+atomos-desktop-vocabulary = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The forecast service's interface: its socket and its calls, by the one

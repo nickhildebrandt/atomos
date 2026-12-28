@@ -315,17 +315,11 @@ msgstr ""
 msgid "Open a Document"
 msgstr "Hujjatni oching"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Yangi hujjat yarating (Ctrl+N) yoki mavjud hujjatni oching (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Yangi bo'sh fayl"
-
 msgid "_New Window"
 msgstr "_Yangi oyna"
 
 msgid "New _Tab"
-msgstr ""
+msgstr "Yangi tab"
 
 msgid "_Discard Changes"
 msgstr "_Oʻzgarishlarni bekor qilish"
@@ -337,7 +331,7 @@ msgid "P_rint"
 msgstr "_Chop etish"
 
 msgid "F_ullscreen"
-msgstr ""
+msgstr "Toʻliq ekran"
 
 msgid "_Move to New Window"
 msgstr "_Yangi oynaga oʻtish"
@@ -530,6 +524,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "“%s”ga kiritilgan oʻzgartirishlar bekor qilinsinmi?"
@@ -550,9 +548,6 @@ msgstr "Hujjat saqlanmadi"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "Fayl: %s"
-
-msgid "Fullscreen"
-msgstr "Toʻliq ekran"
 
 msgid "Highlight Anyway"
 msgstr ""
@@ -664,8 +659,8 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "Saqlanmagan hujjatlar mavjud"
 
-msgid "This action cannot be undone"
-msgstr "Bu amalni ortga qaytarib bo‘lmaydi"
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Today"
 msgstr ""
@@ -675,9 +670,6 @@ msgstr ""
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "Saqlanmagan o'zgarishlar butunlay yo'qoladi."
 
 msgid "View and edit text files"
 msgstr "Matn fayllarini ko'rish va tahrirlash"
@@ -729,15 +721,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Browse to open document"
-
-msgctxt "shortcut window"
-msgid "Browse to open folder"
+msgid "Copy"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Hammasini vaqtinchalik xotiraga nusxalash"
 
 msgctxt "shortcut window"
@@ -745,35 +733,31 @@ msgid "Copy and Paste"
 msgstr "Nusxalash va joylashtirish"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Tanlangan matnni vaqtinchalik xotiraga nusxalash"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Tanlangan matnni vaqtinchalik xotiraga kesib oling"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Kursorda raqamni kamaytirish"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Kursordan paragraf oxirigacha o'chirish"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Kursordan paragraf boshiga o'chirish"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Kursordan so’z oxirigacha o’chirish"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Kursordan so’z boshiga o’chirish"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "Joriy qatorni o'chiring"
 
 msgctxt "shortcut window"
@@ -785,7 +769,7 @@ msgid "Documents"
 msgstr "Hujjatlar"
 
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -793,63 +777,59 @@ msgid "Editing"
 msgstr "Tahrirlash"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Hujjatni nomi bo’yicha toping"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Topish/almashtirish"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "Toʻliq ekran"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "Chiziqga o’ting"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "Kursorda raqamni oshirish"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Hujjatga emoji kiriting"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Joriy yoki tanlangan chiziqlarni pastga siljiting"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Joriy yoki tanlangan satrlarni yuqoriga siljiting"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Hujjatni yangi oynaga ko’chiring"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Hujjatning boshiga o’ting"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Hujjat oxiriga o’ting"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Keyingi paragrafning oxiriga o’ting"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Keyingi sahifaga o’ting"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Oldingi tabga o’tish"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Oldingi paragrafning boshiga o’ting"
 
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -857,44 +837,60 @@ msgid "Movements"
 msgstr "Harakatlar"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Yangi hujjat"
+msgid "New Tab"
+msgstr "Yangi tab"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "Yangi oyna"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "Hujjat xususiyatlarini oching"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Buferdan matnni joylashtiring"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Oldingi buyruqni takrorlang"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Keyingi varaqdan keyin tartibni o’zgartiring"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Oldingi yorliqdan oldin tartibni o’zgartiring"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Masshtabni tiklash"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Oldin yopilgan yorliqni tiklang"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -905,48 +901,44 @@ msgid "Save As"
 msgstr "Boshqacha saqlash"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Hujjat ichidan qidiring va almashtiring"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Hujjat ichidan qidirish"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Hammasini tanlang"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Joriy qatorni tanlang"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Tanlovlar"
 
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Qayta yozishni almashtirish"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "Matnni oʻrashni oʻzgartirish"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Qo’shish karetining ko’rinishini o’zgartirish"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Bekor qilish va takrorlash"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Oldingi buyruqni bekor qilish"
 
 msgctxt "shortcut window"
 msgid "Windows"

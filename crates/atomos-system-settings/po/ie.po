@@ -230,13 +230,13 @@ msgid "Connection failed"
 msgstr "Conexion ne successat"
 
 msgid "_Date &amp; Time"
-msgstr ""
+msgstr "Da_te e hora"
 
 msgid "_Users"
-msgstr ""
+msgstr "Usatores"
 
 msgid "_About"
-msgstr ""
+msgstr "Pri"
 
 msgid "Software Information"
 msgstr ""
@@ -301,7 +301,7 @@ msgid "Output"
 msgstr "Exeada"
 
 msgid "_Output Device"
-msgstr ""
+msgstr "Aparate de exeada"
 
 msgid "_Configuration"
 msgstr ""
@@ -310,13 +310,13 @@ msgid "O_utput Volume"
 msgstr ""
 
 msgid "_Balance"
-msgstr ""
+msgstr "Balancie"
 
 msgid "Fad_e"
-msgstr ""
+msgstr "Evanescer"
 
 msgid "_Subwoofer"
-msgstr ""
+msgstr "Subwoofer"
 
 msgid "Balance"
 msgstr "Balancie"
@@ -346,7 +346,7 @@ msgid "Input"
 msgstr "Intrada"
 
 msgid "_Input Device"
-msgstr ""
+msgstr "Aparate de intrada"
 
 msgid "Con_figuration"
 msgstr ""
@@ -501,7 +501,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "Rapid-tastes"
 
 msgid "_Help"
 msgstr ""
@@ -635,15 +635,19 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
+msgstr "Serchar"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgid "Cancel Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Cancel search"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Serchar"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 #, fuzzy

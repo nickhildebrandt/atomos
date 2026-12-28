@@ -12,7 +12,7 @@
 //! Every path of a login is driven the way a person drives it, through the
 //! window's widgets and keys: a person chosen, a password typed and
 //! confirmed, a failure, a wait, PAM's notes and prompts, going back,
-//! "Not listed?"; the breakers of the greeter's security claims; the top
+//! "Not Listed?"; the breakers of the greeter's security claims; the top
 //! bar; the window's pictures, its accessibility tree and a language; the
 //! program itself; and the greeter on the compositor it runs on, told it is
 //! suspended and back.

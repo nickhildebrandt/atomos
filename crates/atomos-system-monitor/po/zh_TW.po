@@ -700,11 +700,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "程序"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "搜尋"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "重新整理"
 
@@ -712,7 +712,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "依賴關係"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "屬性"
 

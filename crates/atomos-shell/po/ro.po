@@ -48,9 +48,6 @@ msgstr "Rezultatele căutării din aplicații"
 msgid "No results"
 msgstr "Niciun rezultat"
 
-msgid "Dash"
-msgstr "Preferate"
-
 msgid "Top Bar"
 msgstr "Bara de sus"
 
@@ -76,18 +73,6 @@ msgstr "Opțiuni oprire"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Oprește"
-
-msgid "Suspend"
-msgstr "Suspendă"
-
-msgid "Restart…"
-msgstr "Repornește…"
-
-msgid "Power Off…"
-msgstr "Oprește…"
-
-msgid "Log Out…"
-msgstr "Termină sesiunea…"
 
 msgid "Volume"
 msgstr "Volum"
@@ -294,6 +279,9 @@ msgstr "Nu s-a putut porni „%s”"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "„%s” nu răspunde"
@@ -304,7 +292,8 @@ msgstr "Mut"
 msgid "Unmute"
 msgstr "Cu sunet"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "Suspendă"
+
+msgid "_Restart"
+msgstr "Repornește"
+
+msgid "_Power Off"
+msgstr "Oprește"
+
+msgid "_Log Out"
+msgstr "Termină sesiunea"

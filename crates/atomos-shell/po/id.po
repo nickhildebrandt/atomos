@@ -48,9 +48,6 @@ msgstr "Hasil Pencarian dari Aplikasi"
 msgid "No results"
 msgstr "Tidak ada hasil"
 
-msgid "Dash"
-msgstr "Dash"
-
 msgid "Top Bar"
 msgstr "Bar Atas"
 
@@ -76,18 +73,6 @@ msgstr "Menu Matikan"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Matikan"
-
-msgid "Suspend"
-msgstr "Suspensi"
-
-msgid "Restart…"
-msgstr "Mulai ulang…"
-
-msgid "Power Off…"
-msgstr "Matikan…"
-
-msgid "Log Out…"
-msgstr "Keluar…"
 
 msgid "Volume"
 msgstr "Volume"
@@ -294,6 +279,9 @@ msgstr "Gagal meluncurkan \"%s\""
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "\"%s\" Tidak Merespon"
@@ -304,7 +292,8 @@ msgstr "Senyapkan"
 msgid "Unmute"
 msgstr "Bunyikan"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "Suspensi"
+
+msgid "_Restart"
+msgstr "Mulai ulang"
+
+msgid "_Power Off"
+msgstr "Matikan"
+
+msgid "_Log Out"
+msgstr "Keluar"

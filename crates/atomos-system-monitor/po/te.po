@@ -142,7 +142,7 @@ msgstr "జ్ఞాపకశక్తి పటాలు (_M)"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "దస్త్రాలను తెరువు"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "వనరులు"
 
 msgid "_Processes"
-msgstr ""
+msgstr "ప్రోసెస్లు"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "దస్త్ర వ్యవస్థలు"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -425,7 +425,7 @@ msgid "Quit"
 msgstr "నిష్క్రమించు"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "అభీష్టాలు"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -662,13 +662,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "ప్రోసెస్లు"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -676,17 +676,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "జ్ఞాపకశక్తి పటాలు"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "దస్త్రాలను తెరువు"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

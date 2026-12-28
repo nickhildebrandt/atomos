@@ -710,11 +710,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Процеси"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Търсене"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Опресняване"
 
@@ -722,7 +722,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Зависимости"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Свойства"
 

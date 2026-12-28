@@ -163,8 +163,8 @@ msgstr "_ສະແກນ"
 msgid "Main Menu"
 msgstr "ເມນູຫຼັກ"
 
-msgid "Export"
-msgstr "ສົ່ງອອກ"
+msgid "Save As"
+msgstr "ບັນທຶກເປັນ"
 
 msgid "Scanner"
 msgstr ""
@@ -473,9 +473,6 @@ msgstr "ສະແກນໜ້າດຽວ"
 msgid "Scan Multiple Pages"
 msgstr "ສະແກນຫຼາຍໜ້າ"
 
-msgid "Save As"
-msgstr "ບັນທຶກເປັນ"
-
 msgid "_Save"
 msgstr "_ບັນທຶກ"
 
@@ -497,8 +494,11 @@ msgstr ""
 msgid "Save current document?"
 msgstr "ບັນທຶກເອກະສານປັດຈຸບັນບໍ່?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "ຖ້າທ່ານບໍ່ບັນທຶກ, ການປ່ຽນແປງຈະສູນເສຍຢ່າງຖາວອນ."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "ບັນທຶກເອກະສານກ່ອນອອກບໍ່?"
@@ -513,7 +513,7 @@ msgstr "ມີໄຟລ໌ຊື່ “%s” ຢູ່ແລ້ວ. ທ່ານ
 msgid "_Replace"
 msgstr "_ຂຽນທັບ"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_ອອກໂດຍບໍ່ບັນທຶກ"
 
 msgid "_Cancel"
@@ -551,16 +551,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "ຈັດລຽງໜ້າໃໝ່"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "ລວມດ້ານ"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "ລວມດ້ານ (ປີ້ນກັບ)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "ປີ້ນໜ້າຄີກ"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "ປີ້ນໜ້າຄູ່"
 
 msgid "Reverse"
@@ -598,10 +598,10 @@ msgstr "ການຈັດການເອກະສານ"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
-msgstr ""
+msgstr "ສະແກນໜ້າດຽວ"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -633,12 +633,8 @@ msgid "Delete Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr ""
+msgid "Save As"
+msgstr "ບັນທຶກເປັນ"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

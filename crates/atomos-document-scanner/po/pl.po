@@ -167,8 +167,8 @@ msgstr "_Skanuj"
 msgid "Main Menu"
 msgstr "Menu główne"
 
-msgid "Export"
-msgstr "Eksportuj"
+msgid "Save As"
+msgstr "Zapisz jako"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -567,9 +567,6 @@ msgstr "Skanuj pojedynczą stronę"
 msgid "Scan Multiple Pages"
 msgstr "Skanuj wiele stron"
 
-msgid "Save As"
-msgstr "Zapisz jako"
-
 msgid "_Save"
 msgstr "_Zapisz"
 
@@ -591,8 +588,11 @@ msgstr "Zapisano dokument"
 msgid "Save current document?"
 msgstr "Zapisać bieżący dokument?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Zmiany zostaną bezpowrotnie utracone, jeśli nie zostaną zapisane."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Zapisać dokument przed zakończeniem działania?"
@@ -607,7 +607,7 @@ msgstr "Plik o nazwie „%s” już istnieje. Zastąpić go?"
 msgid "_Replace"
 msgstr "_Zastąp"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "Za_kończ bez zapisywania"
 
 msgid "_Cancel"
@@ -646,16 +646,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Zmiana kolejności stron"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Połącz strony"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Połącz strony (odwrotnie)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Odwróć nieparzyste strony do góry nogami"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Odwróć parzyste strony do góry nogami"
 
 msgid "Reverse"
@@ -705,7 +705,7 @@ msgid "Scan a Single Page"
 msgstr "Skanowanie pojedynczej strony"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Skanowanie wszystkich stron z podajnika dokumentów"
 
 msgctxt "shortcut window"
@@ -737,12 +737,8 @@ msgid "Delete Page"
 msgstr "Usunięcie strony"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Utworzenie nowego dokumentu"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Zapisanie zeskanowanego dokumentu"
+msgid "Save As"
+msgstr "Zapisz jako"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

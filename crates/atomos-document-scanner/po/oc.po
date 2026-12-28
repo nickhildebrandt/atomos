@@ -169,8 +169,8 @@ msgstr "_Numerizar"
 msgid "Main Menu"
 msgstr "Menú principal"
 
-msgid "Export"
-msgstr "Exportar"
+msgid "Save As"
+msgstr "Enregistrar jos"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -550,9 +550,6 @@ msgstr "Numerizar una sola pagina"
 msgid "Scan Multiple Pages"
 msgstr "Numerizar mantuna pagina"
 
-msgid "Save As"
-msgstr "Enregistrar jos"
-
 msgid "_Save"
 msgstr "_Enregistrar"
 
@@ -574,8 +571,11 @@ msgstr "Document salvat"
 msgid "Save current document?"
 msgstr "Enregistrar lo document actual ?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Se enregistratz pas, las modificacions seràn definitivament perdudas."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Enregistrar lo document abans de quitar ?"
@@ -590,7 +590,7 @@ msgstr "Un fichièr nomenat « %s » existís ja. Lo volètz remplaçar ?"
 msgid "_Replace"
 msgstr "_Remplaçar"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Quitar sens enregistrar"
 
 msgid "_Cancel"
@@ -629,16 +629,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Reorganizar las paginas"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Associar los costats"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Associar los costats (inversar)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Virar las paginas imparas cap amont"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Virar las paginas paras cap aval"
 
 msgid "Reverse"
@@ -688,7 +688,7 @@ msgid "Scan a Single Page"
 msgstr "Numerizar una sola pagina"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Numerizar totas las paginas lo nauc d’alimentacion del numerizador"
 
 msgctxt "shortcut window"
@@ -720,12 +720,8 @@ msgid "Delete Page"
 msgstr "Suprimir la pagina"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Crear un document novèl"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Salvar lo document numerizat"
+msgid "Save As"
+msgstr "Enregistrar jos"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

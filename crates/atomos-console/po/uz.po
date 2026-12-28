@@ -336,7 +336,7 @@ msgid "Process list"
 msgstr "Jarayonlar ro'yxati"
 
 msgid "C_lose"
-msgstr ""
+msgstr "_Yopish"
 
 msgid "No Font Set"
 msgstr "Shrift O'rnatilmagan"
@@ -397,16 +397,16 @@ msgid "Paste"
 msgstr "Qo'yish"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Mattni Kattalashtirish"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Matnni kichraytirish"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Oʻlchamni tiklash"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

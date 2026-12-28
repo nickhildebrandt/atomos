@@ -307,7 +307,7 @@ msgid "_Balance"
 msgstr "सन्तुलन"
 
 msgid "Fad_e"
-msgstr ""
+msgstr "फेड"
 
 msgid "_Subwoofer"
 msgstr "सबउफर"
@@ -343,7 +343,7 @@ msgid "_Input Device"
 msgstr "आगत उपकरण"
 
 msgid "Con_figuration"
-msgstr ""
+msgstr "कन्फिगरेसन"
 
 msgid "I_nput Volume"
 msgstr ""
@@ -626,15 +626,19 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
+msgstr "खोजी गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgid "Cancel Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Cancel search"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "खोजी गर्नुहोस्"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

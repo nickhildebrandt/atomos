@@ -811,6 +811,12 @@ msgstr "最慢"
 msgid "_Undo"
 msgstr "撤消(_U)"
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
@@ -938,33 +944,12 @@ msgid "Delete the Selected Items"
 msgstr "删除选中的项目"
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "世界时钟"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "添加世界时钟"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "闹钟"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "添加一个闹钟"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "秒表"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "重置"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr "新建秒表"
+msgid "Pause"
+msgstr "暂停"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -973,10 +958,6 @@ msgstr "定时"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "全部暂停"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "新建定时"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

@@ -53,7 +53,7 @@ msgid "_View Options"
 msgstr ""
 
 msgid "_List View"
-msgstr ""
+msgstr "Tiro Rārangi"
 
 msgid "_Grid View"
 msgstr ""
@@ -137,7 +137,7 @@ msgid "Select _All"
 msgstr "Tīpako _Tukupū"
 
 msgid "Empty _Trash"
-msgstr ""
+msgstr "Whakapiako I_pupara"
 
 msgid "_Move to New Window"
 msgstr ""
@@ -304,7 +304,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "Hoki"
 
 msgid "Search"
 msgstr "Rapu"
@@ -533,6 +533,9 @@ msgstr[1] ""
 msgid "The others cannot be restored."
 msgstr ""
 
+msgid "This cannot be undone."
+msgstr ""
+
 msgid "_Delete"
 msgstr "_Muku"
 
@@ -542,7 +545,7 @@ msgstr "_Whakakore"
 msgid "Empty Trash?"
 msgstr ""
 
-msgid "All items in the Trash will be permanently deleted"
+msgid "All items in the Trash will be permanently deleted."
 msgstr ""
 
 msgid "Emptying Trash"
@@ -730,7 +733,7 @@ msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
 msgstr "Whakatuwhera"
 
@@ -738,35 +741,35 @@ msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr "Waihanga Kōpaki"
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Kōpaki Hōu"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
 msgstr "Tapahi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Tārua"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Whakapiri"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
 msgstr "Whakaingoa Anō"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Wete"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Mahi anō"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
 msgstr ""
 
@@ -778,39 +781,39 @@ msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
 msgstr "Tīpako Tukupū"
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr "Hoki Whakamuri"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Hoki"
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr "Haere Whakamua"
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Whakamua"
 
-msgctxt "shortcuts dialog"
-msgid "Go Up"
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Kāinga"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -822,11 +825,11 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Rapu"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
 msgstr "Matapihi Hōu"
 
@@ -838,7 +841,7 @@ msgctxt "shortcuts dialog"
 msgid "Open in New Window"
 msgstr "Whakatuwhera ki te Matapihi Hōu"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Ripa Hōu"
 
@@ -846,16 +849,16 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"

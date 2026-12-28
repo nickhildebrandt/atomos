@@ -673,13 +673,17 @@ msgctxt "shortcuts dialog"
 msgid "Search"
 msgstr "Etsi"
 
-msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
-msgstr "Siirry takaisin edelliseen paneeliin"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Cancel search"
+msgid "Cancel Search"
 msgstr "Peru haku"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Haku"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

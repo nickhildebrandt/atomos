@@ -333,12 +333,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr "Otvoriť dokument"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Vytvorenie nového dokumentu (Ctrl+N), alebo otvorenie existujúceho (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Nový prázdny súbor"
-
 msgid "_New Window"
 msgstr "Nov_é okno"
 
@@ -589,6 +583,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr "Nepodarilo sa spustiť „%s“"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Zahodiť zmeny vykonané v dokumente „%s“?"
@@ -609,9 +607,6 @@ msgstr "Dokument sa nepodarilo uložiť"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "Súbor: %s"
-
-msgid "Fullscreen"
-msgstr "Režim na celú obrazovku"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -739,8 +734,8 @@ msgstr "Neuložené zmeny dokumentu „%s“ sa nepodarilo uchovať: %s"
 msgid "There are unsaved documents"
 msgstr "Nachádzajú sa tu neuložené dokumenty"
 
-msgid "This action cannot be undone"
-msgstr "Túto akciu nie je možné vrátiť späť"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -752,9 +747,6 @@ msgstr "Odstrániť medzery na konci riadkov"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "Neuložené zmeny budú natrvalo stratené."
 
 msgid "View and edit text files"
 msgstr "Zobrazuje a upravuje textové súbory"
@@ -809,16 +801,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "Dokument „%s“ sa nepodarilo automaticky uložiť; automatické ukladanie sa obnoví, keď ho uložíte ručne: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Prehliadať existujúce dokumenty"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "Prehliadať a otvoriť priečinok"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Kopírovať všetko do schránky"
 
 msgctxt "shortcut window"
@@ -826,35 +813,31 @@ msgid "Copy and Paste"
 msgstr "Kopírovanie a vkladanie"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Kopírovať vybraný text do schránky"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Vystrihnúť vybraný text do schránky"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Znížiť číslo pod kurzorom"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Odstrániť od kurzora po koniec odseku"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Odstrániť od kurzora po začiatok odseku"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Odstrániť od kurzora po koniec slova"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Odstrániť od kurzora po začiatok slova"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "Odstrániť aktuálny riadok"
 
 msgctxt "shortcut window"
@@ -865,9 +848,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Dokumenty"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "Duplikovať aktuálny alebo vybrané riadky"
 
 msgctxt "shortcut window"
@@ -875,64 +857,59 @@ msgid "Editing"
 msgstr "Úpravy"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Hľadať dokument podľa názvu"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Nájsť/Nahradiť"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "Režim na celú obrazovku"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "Prejsť na riadok"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "Zvýšiť číslo pod kurzorom"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Vložiť emotikonu do dokumentu"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Presunúť aktuálny alebo vybraný riadok nižšie"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Presunúť aktuálny alebo vybraný riadok vyššie"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Presunúť dokument do nového okna"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Prejsť na začiatok dokumentu"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Prejsť na koniec dokumentu"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Prejsť na koniec nasledujúceho odseku"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Presunúť na nasledujúcu kartu"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Presunúť na predchádzajúcu kartu"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Prejsť na začiatok predchádzajúceho odseku"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "Prejsť na kartu podľa jej čísla"
 
 msgctxt "shortcut window"
@@ -940,20 +917,32 @@ msgid "Movements"
 msgstr "Presuny"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Nový dokument"
+msgid "New Tab"
+msgstr "Nová karta"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "Nové okno"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "Otvorenie vlasností dokumentu"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Vložiť text zo schránky"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "Otvorenie priečinka"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
@@ -961,24 +950,28 @@ msgid "Print"
 msgstr "Tlač"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Zopakovať predchádzajúci príkaz"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Prehodiť za nasledujúcu kartu"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Prehodiť pred predchádzajúcu kartu"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Predvolené priblíženie"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Obnoviť už zatvorenú kartu"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -989,49 +982,44 @@ msgid "Save As"
 msgstr "Uložiť ako"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Hľadať a nahradzovať v dokumente"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Hľadať v dokumente"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Vybrať všetko"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Vybrať aktuálny riadok"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Výbery"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "Prepnúť panel priečinka"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Prepnúť vkladanie/prepis"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "Prepnutie zalamovania textu"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Prepnúť viditeľnosť vkladacieho kurzoru"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Späť a znovu"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Vrátiť späť predchádzajúci príkaz"
 
 msgctxt "shortcut window"
 msgid "Windows"

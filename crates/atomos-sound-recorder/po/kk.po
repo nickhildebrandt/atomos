@@ -88,8 +88,8 @@ msgstr "Жазуды өшіру"
 msgid "Rename"
 msgstr "Атын өзгерту"
 
-msgid "Delete"
-msgstr "Өшіру"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "10 сек артқа жылжу"
@@ -103,8 +103,8 @@ msgstr "Аялдату"
 msgid "Seek 10s Forward"
 msgstr "10 сек алға жылжу"
 
-msgid "Export"
-msgstr "Экспорттау"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -333,9 +333,9 @@ msgstr "Дыбыстарды микрофон көмегімен жазып ал
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "\"%s\" өшірілді"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Болдырмау"
@@ -350,11 +350,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Жазуды экспорттау"
-
-msgid "_Export"
-msgstr "_Экспорттау"
+msgid "_Save"
+msgstr "Сақтау"
 
 msgid "The recording failed"
 msgstr ""
@@ -416,8 +413,8 @@ msgid "Rename"
 msgstr "Атын өзгерту"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Экспорттау"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

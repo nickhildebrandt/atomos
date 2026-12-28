@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Kwadraat (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Vierkantswortel [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Vierkantswortel"
 
@@ -129,9 +126,6 @@ msgstr "Faculteit [!]"
 msgid "Factorial"
 msgstr "Faculteit"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -141,8 +135,8 @@ msgstr "Het getal van Euler"
 msgid "Imaginary Unit"
 msgstr "Imaginaire eenheid"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Ontbinden [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2361,29 +2355,25 @@ msgstr "Ingebouwde trefwoorden"
 msgid "Defined Variables"
 msgstr "Gedefinieerde variabelen"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Een nieuw venster openen"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "Nieuw tabblad openen"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "Gesloten tabblad heropenen"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "Omschakelen naar volgend tabblad"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "Omschakelen naar vorig tabblad"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2454,14 +2444,6 @@ msgid "Keyboard Entry"
 msgstr "Toetsenbordinvoer"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Vierkantswortel (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Graden (°)"
 
@@ -2481,19 +2463,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Min-teken invoeren in superscript"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopiëren"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Plakken"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Ongedaan maken"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Opnieuw uitvoeren"
 

@@ -99,8 +99,8 @@ msgstr "删除录音"
 msgid "Rename"
 msgstr "重命名"
 
-msgid "Delete"
-msgstr "删除"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "后退 10 秒"
@@ -114,8 +114,8 @@ msgstr "暂停"
 msgid "Seek 10s Forward"
 msgstr "前进 10 秒"
 
-msgid "Export"
-msgstr "导出"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
@@ -390,9 +390,9 @@ msgstr "通过麦克风录制声音并播放"
 msgid "_About Sound Recorder"
 msgstr "关于录音机(_A)"
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "\"%s\"已删除"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "撤消"
@@ -410,11 +410,8 @@ msgstr "未连接麦克风"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "没有正在运行的声音服务，因此找不到麦克风"
 
-msgid "Export Recording"
-msgstr "导出录音"
-
-msgid "_Export"
-msgstr "导出(_E)"
+msgid "_Save"
+msgstr "保存"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -485,8 +482,8 @@ msgid "Rename"
 msgstr "重命名"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "导出"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"

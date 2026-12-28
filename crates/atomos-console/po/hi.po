@@ -400,16 +400,16 @@ msgid "Paste"
 msgstr "पेस्ट करें"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "पाठ बङा करें"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "पाठ छोटा करें"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "आकार पहले जैसा करें"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

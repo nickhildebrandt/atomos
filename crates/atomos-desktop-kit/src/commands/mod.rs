@@ -36,6 +36,7 @@ pub mod search;
 use std::ops::Range;
 
 use adw::prelude::*;
+use atomos_desktop_vocabulary::key::Key;
 use atomos_journal::Priority;
 use atomos_journal::message::desktop::APP_COMMAND_LEFT_OUT;
 use atomos_matching::Pattern;
@@ -54,7 +55,7 @@ pub const ACTION: &str = "app.commands";
 /// `Shift`, a key no program in a terminal reads. The GNOME HIG's list
 /// gives it to Print Preview, which no app of atomos offers as a command:
 /// the key stands pending the owner's word (the desktop's rulebook, R7.5).
-pub const KEY: &str = "<Shift><Control>p";
+pub const KEY: Key = Key::named("p").control().shift();
 
 /// The attribute of a menu item that `GtkPopoverMenu` hides it by.
 const HIDDEN_WHEN: &str = "hidden-when";

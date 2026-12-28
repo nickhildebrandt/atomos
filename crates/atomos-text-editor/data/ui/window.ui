@@ -286,10 +286,11 @@
                                 <property name="child">
                                   <object class="AdwStatusPage" id="empty">
                                     <property name="title" translatable="yes">Open a Document</property>
-                                    <property name="description" translatable="yes">Create a new document (Ctrl+N), or open an existing one (Ctrl+O)</property>
+                                    <!-- The hint and the button's label are set by the
+                                         window: the hint names the keys the key table
+                                         has, the button the desktop's New Tab. -->
                                     <property name="child">
-                                      <object class="GtkButton">
-                                        <property name="label" translatable="yes">_New Empty File</property>
+                                      <object class="GtkButton" id="new_tab_button">
                                         <property name="use-underline">true</property>
                                         <property name="halign">center</property>
                                         <property name="action-name">session.new-draft</property>

@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "平方 (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "平方根 [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "平方根"
 
@@ -129,9 +126,6 @@ msgstr "阶乘 [!]"
 msgid "Factorial"
 msgstr "阶乘"
 
-msgid "Pi [Ctrl+P]"
-msgstr "圆周率 [Ctrl+P]"
-
 msgid "Pi"
 msgstr "派"
 
@@ -141,8 +135,8 @@ msgstr "欧拉数"
 msgid "Imaginary Unit"
 msgstr "虚数单位"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "质因数分解 [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2330,29 +2324,25 @@ msgstr "内置关键词"
 msgid "Defined Variables"
 msgstr "已定义变量"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "打开新窗口"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "打开新标签页"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "重新打开已关闭的标签页"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "切换到下一个标签页"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "切换到上一个标签页"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2423,14 +2413,6 @@ msgid "Keyboard Entry"
 msgstr "键盘输入"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "平方根 (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "派 (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "度 (°)"
 
@@ -2450,19 +2432,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "输入上标负号"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "复制"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "粘贴"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "撤消"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "重做"
 
