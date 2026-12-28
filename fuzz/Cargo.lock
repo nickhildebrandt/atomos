@@ -830,6 +830,7 @@ dependencies = [
 name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
+ "atomos-desktop-entry",
  "atomos-event-loop",
  "atomos-hexadecimal",
  "atomos-namespace",
@@ -3810,6 +3811,7 @@ name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-desktop-entry",
  "atomos-dns",
  "atomos-error",
  "atomos-hexadecimal",

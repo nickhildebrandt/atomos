@@ -20,6 +20,12 @@
 //! with and the broker, answering a refusal to a call that waits for a
 //! reply alone, does not (decision 0228).
 //!
+//! The service files the reference reads as it starts are held to the
+//! broker's reader of them too (`atomos_dbus::service::read`, the one key
+//! file reader in dbus-daemon's dialect, decision 0342): what it reads the
+//! reference makes activatable under the same name, and what it refuses
+//! the reference refuses or reads otherwise than GLib.
+//!
 //! The broker reads every message with `atomos-dbus`'s own codec, the
 //! client's: a fault the two share passes both. `dbus-daemon` parses with
 //! libdbus's, and so the values of every type in both byte orders,
@@ -975,6 +981,167 @@ fn a_relayed_error(conversation: &mut Conversation) {
         "{refused}"
     );
 }
+/// A service file of [`service_file_cases`]: its file's name
+/// (`<name>.service`) and its text; the name the broker's reader reads,
+/// none where its dialect refuses the file; and the name the reference
+/// makes activatable by it, none where it refuses it.
+type ServiceFileCase = (
+    &'static str,
+    String,
+    Option<&'static str>,
+    Option<&'static str>,
+);
+
+/// The service files held to the reference: read alike, refused by both,
+/// and read otherwise -- each of the daemon's `bus/desktop-file.c` 1.16.
+fn service_file_cases() -> Vec<ServiceFileCase> {
+    /// The tail every file's group ends with: the daemon wants an `Exec`,
+    /// the broker's reader a unit.
+    const TAIL: &str = "Exec=/bin/false\nSystemdService=a.service\n";
+    vec![
+        // Read alike: a group's name with a backslash, which neither
+        // unescapes (`parse_section_start`); blank lines of a carriage
+        // return or a form feed (`is_blank_line`); spaces around `=`.
+        (
+            "org.example.Escaped",
+            format!(
+                "[D-BUS\\sService]\nName=org.example.Evil\n{TAIL}[D-BUS Service]\n\
+                 Name=org.example.Escaped\n{TAIL}[G\\q]\nKey=a\n"
+            ),
+            Some("org.example.Escaped"),
+            Some("org.example.Escaped"),
+        ),
+        (
+            "org.example.Crlf",
+            "[D-BUS Service]\r\n\r\nName=org.example.Crlf\r\nExec=/bin/false\r\n\
+             SystemdService=a.service\r\n"
+                .to_owned(),
+            Some("org.example.Crlf"),
+            Some("org.example.Crlf"),
+        ),
+        (
+            "org.example.FormFeed",
+            format!("[D-BUS Service]\n\u{c}\n \t\u{c}\nName = org.example.FormFeed\n{TAIL}"),
+            Some("org.example.FormFeed"),
+            Some("org.example.FormFeed"),
+        ),
+        // Refused by both: a line that begins with a blank, a key with
+        // `_`, a tab before `=`, a value that does not unescape, anything
+        // after a group's `]`, a group's name not printable ASCII.
+        (
+            "org.example.Indented",
+            format!("[D-BUS Service]\n Name=org.example.Indented\n{TAIL}"),
+            None,
+            None,
+        ),
+        (
+            "org.example.Underscore",
+            format!("[D-BUS Service]\nName=org.example.Underscore\n{TAIL}X_Y=1\n"),
+            None,
+            None,
+        ),
+        (
+            "org.example.Tab",
+            format!("[D-BUS Service]\nName\t=org.example.Tab\n{TAIL}"),
+            None,
+            None,
+        ),
+        (
+            "org.example.Escape",
+            format!("[D-BUS Service]\nName=org.example.Escape\n{TAIL}User=a\\q\n"),
+            None,
+            None,
+        ),
+        (
+            "org.example.Tail",
+            format!("[D-BUS Service] \nName=org.example.Tail\n{TAIL}"),
+            None,
+            None,
+        ),
+        (
+            "org.example.Accent",
+            format!("[Gr\u{fc}\u{df}e]\nA=1\n[D-BUS Service]\nName=org.example.Accent\n{TAIL}"),
+            None,
+            None,
+        ),
+        // Read otherwise: the reference takes a key's first value and a
+        // group's first appearance, GLib the last and both.
+        (
+            "org.example.KeyFirst",
+            format!(
+                "[D-BUS Service]\nName=org.example.KeyFirst\nName=org.example.KeyLast\n\
+                 {TAIL}"
+            ),
+            None,
+            Some("org.example.KeyFirst"),
+        ),
+        (
+            "org.example.GroupFirst",
+            format!(
+                "[D-BUS Service]\nName=org.example.GroupFirst\n{TAIL}[D-BUS Service]\n\
+                 Name=org.example.GroupSecond\n"
+            ),
+            None,
+            Some("org.example.GroupFirst"),
+        ),
+    ]
+}
+
+/// Service files, each the reference reads as it starts and the broker's
+/// reader (`atomos_dbus::service::read`, the one key file reader in
+/// dbus-daemon's dialect) reads: a file the reader reads makes the same
+/// name activatable on the reference, and one it refuses as the daemon's
+/// dialect is one the reference refuses or reads to another name than
+/// GLib (REQ-SEC-249; decision 0342, amended 2026-12-27). The reference's
+/// reading is what it answers `ListActivatableNames`.
+fn service_files_are_read_as_the_reference_reads_them() {
+    let cases = service_file_cases();
+    let files: Vec<(String, &str)> = cases
+        .iter()
+        .map(|(name, text, _, _)| (format!("{name}.service"), text.as_str()))
+        .collect();
+    let named: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(file, text)| (file.as_str(), *text))
+        .collect();
+    let reference = Reference::serving(&named);
+    let mut connection = Connection::open(&reference.address, PATIENCE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let answer = connection
+        .call(&of_the_bus("ListActivatableNames", Vec::new()), PATIENCE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let listed: std::collections::BTreeSet<String> = match answer.body().expect("its body") {
+        [Value::Array(activatable)] => activatable
+            .items()
+            .iter()
+            .filter_map(Value::string)
+            .map(str::to_owned)
+            .collect(),
+        other => panic!("no list of names: {other:?}"),
+    };
+    let mut expected: std::collections::BTreeSet<String> =
+        std::iter::once("org.freedesktop.DBus".to_owned()).collect();
+    for (name, text, ours, theirs) in &cases {
+        let read = atomos_dbus::service::read(&format!("{name}.service"), text);
+        match ours {
+            Some(ours) => {
+                assert_eq!(
+                    read.map(|service| service.name).as_deref(),
+                    Ok(*ours),
+                    "{text:?}"
+                );
+                assert_eq!(Some(*ours), *theirs, "{text:?}");
+            }
+            None => assert!(
+                matches!(read, Err(atomos_dbus::service::Error::KeyFile(_))),
+                "refused in the daemon's dialect: {text:?}: {read:?}"
+            ),
+        }
+        expected.extend(theirs.map(str::to_owned));
+    }
+    assert_eq!(listed, expected, "the names the reference made activatable");
+}
+
 /// Held by each test of this binary while it runs, so that no test starts a
 /// program while another's party hangs up -- a program started holds every
 /// descriptor of the test's process until it runs, a party's among them,
@@ -983,9 +1150,9 @@ fn a_relayed_error(conversation: &mut Conversation) {
 /// later call).
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
-/// Every conversation, one after another, held to the reference: in one
-/// test, so that no party hangs up while another conversation starts a
-/// program ([`ONE_AT_A_TIME`]).
+/// Every conversation, one after another, held to the reference, and then
+/// the service files: in one test, so that no party hangs up while another
+/// conversation starts a program ([`ONE_AT_A_TIME`]).
 #[test]
 #[ignore = "an oracle: needs the pinned dbus-daemon and setpriv, and unshare, and the mechanism stage runs it"]
 fn every_conversation_goes_as_it_goes_on_the_reference() {
@@ -1005,6 +1172,7 @@ fn every_conversation_goes_as_it_goes_on_the_reference() {
     for (name, policies) in policies() {
         judged(name, &policies, under_a_policy);
     }
+    service_files_are_read_as_the_reference_reads_them();
 }
 
 /// A name the parties of a generated conversation ask for beside [`NAME`]
