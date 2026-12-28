@@ -47,6 +47,7 @@ use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_output::{Outcome, Output, Route};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
+use atomos_test_world::said;
 use atomos_test_world::steps::{Act, Step, Steps};
 
 use super::admission::{self, Need, Room};
@@ -876,9 +877,9 @@ fn marked_by(image: &mut dyn Asked) -> Result<(), Error> {
 /// settle; or refused, and why.
 fn restarted_by(image: &mut dyn Asked, unit: &str) -> Result<Done, Error> {
     let line = image.told(&format!("restart {unit}"), RESTARTING, &|line| {
-        report::done(line, "restarted", unit).is_some()
+        report::done(line, said::Act::Restarted, unit).is_some()
     })?;
-    Ok(match report::done(&line, "restarted", unit) {
+    Ok(match report::done(&line, said::Act::Restarted, unit) {
         Some(Err(why)) => Done::Refused(format!("{unit} was not restarted: {why}")),
         _ => Done::Acted { settled: false },
     })
@@ -908,13 +909,9 @@ fn disturbed_by(
 
 /// What the image's daemon said of marking its journal, where `line` is
 /// its answer, a line it said on its own line: `TESTD marked`, and after a
-/// tab why not.
+/// tab why not ([`atomos_test_world::said::Marked`]).
 fn marked(line: &str) -> Option<Result<(), String>> {
-    let rest = line.strip_prefix("TESTD marked")?;
-    if rest.is_empty() {
-        return Some(Ok(()));
-    }
-    rest.strip_prefix('\t').map(|why| Err(why.to_owned()))
+    atomos_test_world::said::Marked::read(line).map(|marked| marked.why.map_or(Ok(()), Err))
 }
 
 #[cfg(test)]

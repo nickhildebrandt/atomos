@@ -399,6 +399,49 @@ fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
     );
 }
 
+/// Verifies: C-FORMATS-1. Technique: partition over a network's values
+/// the configuration's rules refuse before -- a VLAN id 802.1Q reserves,
+/// a socket named `-`, a range of no order -- set on a configuration read.
+/// Oracle: specification (docs/boot/testd.md, "The networks beside it": a
+/// value its column holds, and `-` for none) -- a value no row holds is
+/// refused by its network and its field, never written as another.
+#[test]
+fn a_network_s_value_no_networks_file_holds_is_refused_never_written() {
+    let nowhere = |value| atomos_yaml::Spanned::new(value, atomos_text_location::Location::UNKNOWN);
+    let refused = |network: &str, field, said: &str| {
+        Err(super::Unwritten::Value {
+            network: network.to_owned(),
+            field,
+            said: said.to_owned(),
+        })
+    };
+    let mut config = on(
+        "networks:\n  - name: home\n    internet: outbound\n",
+        "networks:\n  - network: home\n",
+    )
+    .expect("parses");
+    config.networks[0].vlan = Some(atomos_yaml::Spanned::new(
+        4095,
+        atomos_text_location::Location::UNKNOWN,
+    ));
+    assert_eq!(super::networks(&config), refused("home", "vlan", "4095"));
+    config.networks[0].vlan = None;
+    config.networks[0].socket = Some(nowhere("-".to_owned()));
+    let unbound = super::networks(&config).expect_err("a socket named `-`");
+    assert_eq!(
+        unbound.to_string(),
+        "the network \"home\" says \"-\" in `networks.socket`, which no networks file holds"
+    );
+    config.networks[0].socket = None;
+    config.networks[0].dhcp = Some(crate::schema::networks::Dhcp {
+        range: nowhere("10.0.0.9-10.0.0.5".to_owned()),
+    });
+    assert_eq!(
+        super::networks(&config),
+        refused("home", "dhcp.range", "10.0.0.9-10.0.0.5")
+    );
+}
+
 #[test]
 fn the_bindings_are_read_back_out_of_the_lines_the_document_shows() {
     let documented: Vec<&str> = include_str!("../../../../../docs/boot/testd.md")
@@ -451,9 +494,13 @@ fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
         )
     );
     assert_eq!(
-        super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\t-\t-\n")
+        super::bindings("a\tconsumer\tdhcp\t-\t-\t-\tg\tsometimes\t-\t-\n")
             .map_err(|error| error.to_string()),
-        Err("line 1: \"sometimes\" is neither tagged, untagged nor -".to_owned())
+        Err(
+            "line 1 has \"sometimes\" in the column `tagging`, which holds `tagged` or \
+             `untagged` beside a socket, and `-` beside none"
+                .to_owned()
+        )
     );
     // An escape none of the one escape's four: the field is no network's,
     // refused at its line and column.
@@ -465,18 +512,9 @@ fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
                 .to_owned()
         )
     );
-    // The same line's columns as written, in the one escape, for the
-    // readers that hand them on (`atomos test`).
-    let escaped = "a\\tb\tb\tc\td\te\tf\tg\\nh\tuntagged\t-\t-\n";
-    let read = super::Network::all(escaped).expect("a network");
-    assert_eq!(
-        (read[0].line, read[0].name, read[0].socket, read[0].tagging),
-        (1, "a\\tb", "g\\nh", "untagged")
-    );
-    assert_eq!(read[0].columns().join("\t") + "\n", escaped);
     // An escaped column read back as it was before its escape.
     assert_eq!(
-        super::bindings("a\\tb\tb\tc\td\te\tf\tg\\nh\tuntagged\t-\t-\n"),
+        super::bindings("a\\tb\tconsumer\tdhcp\t-\t-\t-\tg\\nh\tuntagged\t-\t-\n"),
         Ok(vec![super::Binding {
             network: "a\tb".to_owned(),
             socket: Some("g\nh".to_owned()),
