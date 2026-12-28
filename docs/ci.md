@@ -817,6 +817,7 @@ stages, in execution order, and the tiers that run them:
   mechanism    release
   coverage     feature release
   flakes       feature release
+  counts       feature release
   fuzz         none: the router's VM runs it, by its name
   effect       release
   package      release
@@ -922,6 +923,86 @@ it: one run within the day on an older tree passes, as the record says
 nothing of the trees stage 3 ran on without the step, until the release
 build refuses a tree the record holds no whole run of the step for
 (roadmap M0.589).
+
+The `counts` stage gates a change's performance before it lands by what
+a shared build machine counts exactly ([CONTRIBUTING §5d rule
+45](../CONTRIBUTING.md#5d-code-structure-and-conventions), [decision
+0279](decisions/0279-the-rules-and-checks-of-the-test-strategy.md) section
+4 as amended 2026-12-28, roadmap M0.569). The build VMs' guests have no
+counters of the processor, and what runs beside a run moves its
+processor time by a twentieth and more; valgrind counts the same work
+the same on any load. Each counted scenario of
+[`ci/budgets.tsv`](#the-table-of-budgets) -- a count gate whose
+instrument is `callgrind`, its scope the test that is the scenario,
+`test:<crate>/<target>/<test>`, its bound a shift against the change's
+base -- whose crate the change reaches by `ci/affected.py`, the affected
+stage's own rule, read as the first answer reads it (`atomos_ci::affected`;
+every scenario in the release tier), is counted twice
+in one run on one machine: on the candidate, the tree as it stands, and
+on the change's base, which Git checks out beside the tree
+(`.<tree>.counts-base`, a shared clone) and the stage removes as it
+ends, however it ends -- a checkout that cannot be removed is said. The
+base builds into the tree's own target directory, under `counts-base`,
+warm from run to run where the base moved little and gone with the
+tree's target. Both trees build the scenarios' test programs in the
+profile `counted` -- the release profile's optimisation and overflow
+checks, the symbols kept, no link-time optimisation across crates --
+defined on cargo's command line, so that a base whose manifest predates
+it builds alike. Each test runs once under valgrind, held to one
+processor by `taskset` with every process it starts, as an absolute
+budget's run apart (`ATOMOS_BUDGET_RUN=1`, so that such a test measures
+its workload once): callgrind for instructions and the system calls it
+traces, dhat for allocations and their bytes.
+
+Counts are compared only under one key: the toolchain each tree pins
+(`rustc -vV` and `rust-toolchain.toml`'s channel); the test function's
+own item, as the rules' syntax reader reads it from the test program's
+file, its comments and attributes left out, so that a test added beside
+it moves nothing; and the files and directories its row names,
+`inputs: <path> <path>`, from the repository's root -- C-BUDGETS-1 holds
+that they name every file or directory the test opens by a string
+literal, read from its crate's directory, where cargo runs it, or from
+its file's, where `include_bytes!` reads. A toolchain, a test or an input
+the change moves is said not compared, its count the next change's base;
+where the change moves the pin, nothing is built. The processor's model
+is part of the key too, but both trees are counted in one run on one
+machine, so it is one by construction: the verdict refuses two models
+wherever two counts meet, a guard rather than a check the stage can
+fail today. A scenario the base lacks, its test program or its test, is
+counted on the candidate alone and said not compared; a scenario whose
+test does not run -- libtest's summary says no one test passed -- or
+whose program valgrind wrote no file of fails the stage.
+
+A count above its row's shift fails the stage on a line that begins with
+the row's place, followed by the functions whose instructions changed
+most, by `callgrind_annotate` of both sides. A row's cell,
+`accepted: +<n> %` with the owner's grant, lets a shift up to it pass for
+the change that writes it: it holds while the base's row lacks it,
+however often that change's base moves -- a rebase, a fold, the landing
+-- and is spent once it has landed, said in the red with the advice to
+take it out; a count that grows past the cell names the cell too. `+0 %`
+holds a count that may not grow at all, one the scenario's own inputs
+fix.
+
+The whole stage -- the base laid out, both trees built and every
+scenario counted -- ends within twenty minutes (`STEP`), the brief's
+budget for the landing run beside the QEMU stage: what is not done by
+then fails, said as the stage's time spent, never the bound raised; a
+closure that outgrows it is to be split across parts of the stage, which
+the first scenarios do not need (measurement 0498: five minutes cold,
+both builds included, six seconds warm). The landing run that is to
+carry it beside QEMU (01-landqueue) is not built; until it is, the stage
+runs in stage 2's feature tier and stage 3's release tier.
+
+One work is counted once. `atomos validate`'s gathering and deriving is
+counted by the bench's count over the schema's reference project,
+`validate-instructions-reference`, in the build a release ships (see
+"The candidate's own work, counted" below): an absolute bound, held in
+the release tier's `bench` stage and, until 1.0, counted by hand before
+every landing with the same command. No counted scenario counts it again
+over a smaller project, so stage 2 counts none of validate's work, and
+the plan `--plan` prints is counted by neither; both read callgrind's
+file by one reader (`atomos_ci::counts::readings`).
 
 ## The effect stage in parts
 

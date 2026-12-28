@@ -180,6 +180,11 @@ pub enum Work {
     /// a quiet machine reserved for it, by the driver's own program
     /// ([`crate::budgets`]).
     Budgets,
+    /// The counted scenarios of `ci/budgets.tsv` in the change's closure,
+    /// or every one in the release tier, each counted by valgrind on the
+    /// candidate and on its base, by the driver's own program
+    /// ([`crate::counts`]).
+    Counts,
     /// The candidate of Rust's next release installed in a toolchain home
     /// of its own, held to the toolchain snapshot's record of it, and the
     /// feature tier, or the one [`crate::candidate::TIER`] names, run under
@@ -469,6 +474,12 @@ impl Job {
                  reserved for it",
                 crate::budgets::LIST
             ),
+            Work::Counts => format!(
+                "the counted scenarios of {} the change reaches, counted by valgrind on the tree \
+                 and on its base, built in the profile {}",
+                crate::counts::LIST,
+                crate::counts::PROFILE
+            ),
             Work::Flakes => {
                 return format!(
                     "the test programs of its scope run in rounds under the conditions, the \
@@ -664,6 +675,19 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // own beside the tree, on its disk -- not inside it, as cargo merges
         // every .cargo/config.toml above where it builds (stage_bench).
         Stage::Effect | Stage::Measurements | Stage::Bench => whole,
+        // The counted scenarios: both trees' test programs built, the
+        // candidate's where the stages before built theirs and the base's
+        // in a target directory of its own beside the tree, and counted on
+        // a quarter of the machine's processors, each run held to one
+        // (crate::counts), on threads of the job's own as many as its
+        // cores; a count is exact whatever runs beside it.
+        Stage::Counts => Need {
+            cores: (machine.cores / 4).max(1),
+            memory: 16 * GIB,
+            tests: Tests::Threaded,
+            build: Some(TARGET),
+            ..light
+        },
         // The absolute budgets, last and alone: the machine's, and no job of
         // the run beside them, their test programs built where the
         // stages before built them.
@@ -981,6 +1005,8 @@ fn jobs_of(
         // The driver's alone: the absolute budgets on a machine reserved
         // for them.
         Stage::Budgets => vec![job("reserved", Work::Budgets, needed)],
+        // The driver's alone: the counted suite, the candidate's and base's.
+        Stage::Counts => vec![job("suite", Work::Counts, needed)],
         // The driver's alone: the candidate installed and held to its
         // record, and the tier run under it.
         Stage::Candidate => vec![job("tree", Work::Candidate, needed)],
@@ -1253,7 +1279,7 @@ mod tests {
         );
         assert!(planned.whole && !planned.strict);
         assert_eq!(planned.kept, Some(Tier::Commit));
-        assert_eq!(planned.left_out.len(), 19);
+        assert_eq!(planned.left_out.len(), 20);
         assert_eq!(planned.left_out.last(), Some(&Stage::Sanitizers));
     }
 

@@ -6849,6 +6849,58 @@ again to write it (`atomos_syscall_process::file::openat2`,
     budget: it runs in the build measured for coverage too, whose lines it
     covers. The bounds of 2026-12-21 and what became of each are
     measurement 0170's appendix.
+    **Before a landing, a scenario's cost is counted (2026-12-28, decision
+    0279 section 4 as amended that day, measurement 0498).** A shared build
+    machine cannot time a change: its guest has no counters of the
+    processor, and what runs beside a run moves its processor time by 4 to
+    9 % at a quarter to a half busy (study qualityconcept, section 7). But
+    valgrind counts what the code does: the instructions a program executes
+    do not depend on the load, and on three machines of one processor
+    model they spread by a fortieth of a per cent at the most where the
+    work does not move by itself (measurement 0498).
+    So the default gate of performance before a landing is a count gate
+    callgrind counts -- a row of `ci/budgets.tsv` whose instrument is
+    `callgrind`, whose scope is the test that is the scenario,
+    `test:<crate>/<target>/<test>`, and whose bound is a shift against the
+    change's base: `+1 %` of its instructions, `+0 %` for a count that may
+    not grow at all, one the scenario's own inputs fix -- in a unit
+    callgrind counts: instructions, system calls, or allocations and their
+    bytes by dhat. The `counts` stage (§10) counts each scenario of the
+    change's closure on the candidate and on its base, both built and
+    counted in one run on one machine, the whole stage within twenty
+    minutes, and compares counts of one key alone -- the toolchain each
+    tree pins, the test function's own text and the files and directories
+    the row names, `inputs: <path> ...`, which name every one the test
+    opens by a literal (C-BUDGETS-1); the processor's model is one by
+    construction, both trees counted in one run on one machine, and the
+    verdict refuses counts of two models wherever they meet. A scenario
+    the base lacks is counted on the candidate alone, and one whose test
+    does not run fails. Above the shift it fails, naming the functions
+    whose instructions grew, unless the row's cell, `accepted: +<n> %`,
+    accepts the shift: the cell holds for the change that writes it, while
+    the base's row lacks it, and is spent once it has landed; it is a
+    loosening, justified as every one by the owner's grant. A count is a
+    proxy
+    for time, exact where it runs: a change that trades instructions for
+    cache misses passes it and is found by time, which is measured on the
+    one laptop alone (D-20261228-0320-5), as an A/B against the release
+    before and as a trend; the owner's +2 % (F1 of the answers of
+    2026-12-22) stays that A/B, and the count does not claim to be it. A
+    scenario's count moves where its work does: with the order a hash map
+    of a random seed lays its allocations out in (the template engine's
+    matrix by half a per cent, all of it the C library's allocator), with
+    the frames a live pipeline converts before it stops, with a cache a
+    library fills on its first run. Such a scenario is held to a shift
+    above its measured spread, or not counted: none gates on a count that
+    moves by itself (measurement 0498). A program that confines its
+    helpers -- seccomp, Landlock, a lowered `RLIMIT_NOFILE`, a pidfd's
+    signal -- does not run under valgrind, and its workload is counted
+    in-process. One work is counted once: `atomos validate`'s gathering
+    and deriving by the bench's `validate-instructions-reference` alone
+    (below), over the whole reference project: an absolute bound, held in
+    the release tier's `bench` stage and, until 1.0, counted by hand
+    before every landing with the same command; no counted scenario counts
+    it again over a smaller project, so stage 2 counts none of its work.
     **A budget is a row of one table, `ci/budgets.tsv`** (decision 0279
     section 4, STD-PERF-03): its quantity, unit, scope, class -- a count
     gate, a cpu gate, an A/B regression or a measurement --, bound, noise,
@@ -6858,8 +6910,9 @@ again to write it (`atomos_syscall_process::file::openat2`,
     cache's store --, the synthetic heavy user project's growth, the
     instructions `atomos validate` executes over the schema's reference
     project, counted by Valgrind's callgrind (`cargo xtask bench
-    --count-validate`, judged in the `bench` stage), and the absolute
-    budgets. An absolute budget's row is a cpu gate whose
+    --count-validate`, judged in the `bench` stage), the absolute
+    budgets and the counted scenarios. An absolute budget's row is a
+    cpu gate whose
     instrument is the judgement,
     `crates/atomos-testkit/src/budget/mod.rs::judged_where`, and whose
     scope is its test, `test:<crate>/<target>/<test>` -- the target as
@@ -6873,8 +6926,14 @@ again to write it (`atomos_syscall_process::file::openat2`,
     the table's form, a unit its class does not admit -- the wall clock in
     a gate --, a bound not of its class, a measurement record
     `docs/measurements/` does not hold, an instrument or a breaker test
-    the crates do not hold, an id twice, and a scenario of the bench
-    without the one row of its shift fail. **C-BUDGETS-2** (class B, stage
+    the crates do not hold, an id twice, a scenario of the bench
+    without the one row of its shift, and a row of `callgrind` that is no
+    count gate held by a shift against its base in a unit callgrind counts
+    over a test -- or a count gate's shift that callgrind does not count --
+    fail; and of a counted scenario, a test its file does not define, an
+    input not in the tree, or a file or directory its test opens by a
+    literal -- read from its crate's directory or its file's -- that its
+    row's `inputs:` do not name. **C-BUDGETS-2** (class B, stage
     1) compares the table with the change's base, as C-LISTS-2 reads it
     (§10): a bound looser than the base's, another unit or instrument, a
     gate made a measurement, and a shift accepted for a release each stand
@@ -11416,6 +11475,7 @@ than after a QEMU boot, and the tiers that run each:
 | `mechanism` | every L1--L2 test, every target over the network among them -- the PDF corpus the parse-level gate reads laid before it by a job of the driver's own (`pdf-corpus lay`), every file of the gate in this tier (a sample of 300 in `affected`), each held to its SHA-256, the lay bounded by the bytes it fetches or the job's deadline of an hour and three quarters, whichever is the shorter, and its time written down unjudged, and the gate read offline in a network of its own (§5d rule 33); and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270) | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
 | `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: seven rounds, one a row, within 20 minutes, beside `affected`), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
+| `counts` | each counted scenario of `ci/budgets.tsv` -- a count gate whose instrument is `callgrind`, its scope the test that is the scenario -- of the crates the change reaches by `ci/affected.py` (stage 2), or every one (stage 3), counted once on the candidate and once on the change's base, both built in the profile `counted` (the release profile's optimisation, symbols kept) and counted in the same run on the same machine, each held to one processor under valgrind -- callgrind's instructions and the system calls it traces, dhat's allocations and bytes -- the base checked out beside the tree and removed as the stage ends, its builds in the tree's target directory: a count of the same key -- the toolchain each tree pins, the test function's own text, the files its row names as its `inputs:` -- above its row's shift against the base's fails the stage, naming the functions whose instructions changed most by `callgrind_annotate`, unless the row's cell, `accepted: +<n> %`, accepts the shift for the change that writes it, while the base's row lacks it; a moved toolchain, test or input is said not compared, counts of two processors' models -- one by construction in the run -- are refused by the verdict, and the whole stage, both builds included, ends within twenty minutes (§5d rule 45, decision 0279 section 4, [measurement 0498](docs/measurements/0498-the-counted-suite.md)) | feature, release |
 | `effect` | the acceptance tests, L3--L4, machines booted: the test targets gated on `qemu` | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's slots (§2) made twice by `ci/host-setup.sh --slots 2` and held to its promises (`ci/slots-install.sh`) | release |
