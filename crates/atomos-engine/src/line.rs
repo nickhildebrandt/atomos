@@ -606,7 +606,7 @@ pub fn run(
                     .collect();
                 let (ended, toolchain, compilers, woken) = (&ended, &toolchain, &compilers, &woken);
                 out += 1;
-                scope.spawn(atomos_journal::event::inherited(move || {
+                scope.spawn(crate::spent::accounted(move || {
                     let result = work.made(job, node, (toolchain, compilers), &made);
                     // Given back before the end is said, so that the token
                     // is free when the run hears of it.

@@ -604,6 +604,66 @@ pub struct Timing {
     pub outcome: &'static str,
     /// How long it took, in microseconds, as the timeline counts them.
     pub microseconds: u64,
+    /// What it spent besides, for a stage of the engine's, which its
+    /// watchdog measures ([`crate::spent`]): none for the command's own
+    /// steps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spent: Option<Spent>,
+}
+
+/// What a stage of the engine's spent besides its time on the clock, in
+/// microseconds: what tells a stage that computed from one a full host
+/// stretched (decision 0051, amended 2026-12-27). A figure the kernel did
+/// not say is left out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Spent {
+    /// On a processor in user mode: the build's own code.
+    pub user_microseconds: u64,
+    /// On a processor in system mode: the kernel, working for the build.
+    pub system_microseconds: u64,
+    /// On a processor, the programs the build ran meanwhile -- a
+    /// sandbox's, a step's maintainer scripts --, reaped or still running.
+    pub programs_microseconds: u64,
+    /// Its threads' waits for a processor, added over them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub queued_microseconds: Option<u64>,
+    /// For a stage held to its own thread's processor time: that thread's
+    /// time on a processor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread_microseconds: Option<u64>,
+    /// And that thread's wait for one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread_queued_microseconds: Option<u64>,
+    /// How long at least one task of the build's control group waited for
+    /// the processors.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stalled_on_processors_microseconds: Option<u64>,
+    /// For the disks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stalled_on_disks_microseconds: Option<u64>,
+    /// For memory.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stalled_on_memory_microseconds: Option<u64>,
+}
+
+impl From<&crate::spent::Spent> for Spent {
+    fn from(spent: &crate::spent::Spent) -> Self {
+        // A stage of more than half a million years is no stage.
+        let micro =
+            |length: std::time::Duration| u64::try_from(length.as_micros()).unwrap_or(u64::MAX);
+        let [processors, disks, memory] = spent.stalled.map(|stalled| stalled.map(micro));
+        Self {
+            user_microseconds: micro(spent.user),
+            system_microseconds: micro(spent.system),
+            programs_microseconds: micro(spent.programs),
+            queued_microseconds: spent.queued.map(micro),
+            thread_microseconds: spent.own.map(|own| micro(own.ran)),
+            thread_queued_microseconds: spent.own.map(|own| micro(own.waited)),
+            stalled_on_processors_microseconds: processors,
+            stalled_on_disks_microseconds: disks,
+            stalled_on_memory_microseconds: memory,
+        }
+    }
 }
 
 /// One installed package.
@@ -1753,6 +1813,7 @@ pub(crate) mod tests {
                     module: None,
                     outcome: "ran",
                     microseconds: 3_816_199,
+                    spent: None,
                 },
                 super::Timing {
                     step: "Install packages: vim".to_owned(),
@@ -1761,6 +1822,32 @@ pub(crate) mod tests {
                     module: Some("packages"),
                     outcome: "cached",
                     microseconds: 412,
+                    spent: None,
+                },
+                super::Timing {
+                    step: "Remove package tooling".to_owned(),
+                    key: None,
+                    phase: "assemble",
+                    module: None,
+                    outcome: "ran",
+                    microseconds: 30_000_000,
+                    spent: Some(super::Spent::from(&crate::spent::Spent {
+                        wall: std::time::Duration::from_secs(30),
+                        user: std::time::Duration::from_millis(380),
+                        system: std::time::Duration::from_millis(20),
+                        queued: Some(std::time::Duration::from_millis(28_700)),
+                        own: Some(atomos_syscall_process::accounting::Scheduled {
+                            ran: std::time::Duration::from_millis(300),
+                            waited: std::time::Duration::from_millis(27_500),
+                            turns: 900,
+                        }),
+                        programs: std::time::Duration::from_millis(1_250),
+                        stalled: [
+                            Some(std::time::Duration::from_secs(18)),
+                            None,
+                            Some(std::time::Duration::ZERO),
+                        ],
+                    })),
                 },
             ],
             ..a_record()
@@ -1773,6 +1860,15 @@ pub(crate) mod tests {
                  "microseconds": 3_816_199},
                 {"step": "Install packages: vim", "key": "5f1d", "phase": "step",
                  "module": "packages", "outcome": "cached", "microseconds": 412},
+                {"step": "Remove package tooling", "phase": "assemble", "outcome": "ran",
+                 "microseconds": 30_000_000,
+                 "spent": {"user_microseconds": 380_000, "system_microseconds": 20_000,
+                           "programs_microseconds": 1_250_000,
+                           "queued_microseconds": 28_700_000,
+                           "thread_microseconds": 300_000,
+                           "thread_queued_microseconds": 27_500_000,
+                           "stalled_on_processors_microseconds": 18_000_000,
+                           "stalled_on_memory_microseconds": 0}},
             ])
         );
         // Begun with none: the command that times the build lays them in.
