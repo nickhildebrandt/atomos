@@ -426,7 +426,7 @@ mod tests {
     /// Requirement: Q-499 and M7.34 -- the shut keyring's answering ends,
     /// said, once its socket is shut for reading, rather than turning
     /// without end. Technique: state transition, the socket shut before the
-    /// first wait. Oracle: atomos_serving::accepting's word of a shut
+    /// first wait. Oracle: `atomos_serving::accepting`'s word of a shut
     /// socket (`POLLRDHUP` with nothing to accept): `refuse` returns.
     #[test]
     fn a_shut_vault_s_socket_shut_for_reading_ends_its_answering() {
@@ -442,7 +442,7 @@ mod tests {
 
     /// Requirement: CONTRIBUTING §6a (every failure said). Technique:
     /// fault-injection, a descriptor epoll refuses: a regular file in place
-    /// of the socket. Oracle: epoll_ctl(2), `EPERM` for a file that does not
+    /// of the socket. Oracle: `epoll_ctl(2)`, `EPERM` for a file that does not
     /// support poll; the loop's error, and `refuse` returning once it said
     /// it.
     #[test]
