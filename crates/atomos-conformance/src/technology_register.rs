@@ -11,7 +11,8 @@
 //! ([`SOURCES`]): a program that cannot read a line's register fails that
 //! line's job until it is renewed, and a machine renews it when the line
 //! changed its own code. So the reader reaches no module of the crate but
-//! the page's reader and the day's, and a change elsewhere in the crate
+//! the page's reader and the day's, and the day's reaches the workspace's
+//! one reader of a day alone (`atomos_roadmap::day`), and a change elsewhere
 //! renews no machine's program.
 
 use pulldown_cmark::HeadingLevel;
@@ -21,8 +22,9 @@ use crate::markdown::{cells, read};
 
 /// The files of this reader, each by its path in the workspace and as the
 /// crate was built from it: this module, the page's reader and the day's,
-/// which together reach no other module of the crate.
-pub const SOURCES: [(&str, &[u8]); 3] = [
+/// and the workspace's one reader of a day the day's reads by, which
+/// together reach no other module.
+pub const SOURCES: [(&str, &[u8]); 4] = [
     (
         "crates/atomos-conformance/src/technology_register.rs",
         include_bytes!("technology_register.rs"),
@@ -34,6 +36,10 @@ pub const SOURCES: [(&str, &[u8]); 3] = [
     (
         "crates/atomos-conformance/src/day.rs",
         include_bytes!("day.rs"),
+    ),
+    (
+        "crates/atomos-roadmap/src/day.rs",
+        atomos_roadmap::day::SOURCE,
     ),
 ];
 

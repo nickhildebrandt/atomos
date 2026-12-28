@@ -14,10 +14,9 @@
 //! M3.158). None of them is asked in a round: the run asks and does them,
 //! one after the other, in the test's own world.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
-
-use crate::unescape;
 
 /// The kind of a test of steps' own claim.
 pub const STEPS: &str = "steps";
@@ -151,9 +150,14 @@ pub enum Refused {
 
 /// One line of the claims file, its fields unescaped: id, level, origin,
 /// kind and the kind's fields. None for a line of fewer than four fields,
-/// which is no claim (`docs/boot/testd.md`).
+/// or with a field whose escape is none of the one escape's four, which is
+/// no claim (`docs/boot/testd.md`).
 fn claim(line: &str) -> Option<(String, String, Vec<String>)> {
-    let fields: Vec<String> = line.split('\t').map(unescape).collect();
+    let fields: Vec<String> = line
+        .split('\t')
+        .map(|field| atomos_tsv::unescape(field).map(Cow::into_owned))
+        .collect::<Result<_, _>>()
+        .ok()?;
     let [id, _level, _origin, kind, rest @ ..] = &fields[..] else {
         return None;
     };
@@ -286,6 +290,12 @@ mod tests {
         assert_eq!(
             read("tests:plain\t3\ttests.unit:20:11\tcommand-succeeds\ttrue\n"),
             Ok(vec![])
+        );
+        // A line with an escape none of the one escape's four is no claim,
+        // and so no step: its test is left without it.
+        assert_eq!(
+            read("tests:a\t3\tf:1\tsteps\tcheck\ntests:a/1\t3\tf:2\thttp\tpl\\qant\n"),
+            Err(Refused::Missing("tests:a/1".to_owned()))
         );
     }
 
