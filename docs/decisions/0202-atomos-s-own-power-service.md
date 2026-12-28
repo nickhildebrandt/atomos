@@ -371,3 +371,48 @@ machine:
 - **Its claims are every machine's:** `power:answers` (until now
   `desktop:power/answers`), and the unit's ceiling,
   `hardening:confined/atomos-power.service`, on every image.
+
+## Amended 2026-12-28: the batteries' fuel gauge (roadmap M22.704)
+
+The rulebook's R21.4 asks for the battery's "charge, state and time left
+in the top bar and Settings ... the charge limit where the firmware offers
+one", and the service, which replaced `UPower`, said no time. Now:
+
+- **The time left is the service's.** `Battery` carries the seconds until
+  the batteries are empty while they discharge (`toEmpty`) and until full
+  while they charge (`toFull`), from the rate the hardware reports now
+  (`POWER_NOW`, or `CURRENT_NOW` where a battery counts charge), as
+  `UPower`'s master computes them: no time at 0.01 W or less, none above
+  300 W, none for 10 seconds after a discontinuity -- the first reading, a
+  plug or an unplug, a suspend -- and none where a battery that charges
+  or discharges reports no rate; one at rest that reports none adds
+  nought, as `UPower`'s composite device counts it. Where `UPower`
+  estimates a rate from the energy's steps, atomos waits for the
+  laptop's measurement (M22.704) before it builds one.
+- **Empty is the power-off, full the limit.** The time to empty is counted
+  to where the charge reads the 2 % at which the service powers the
+  machine off (M22.73 above) -- 2.5 % of full, as its percent rounds to
+  the nearest -- the time the machine still runs, not `UPower`'s time
+  to nought (the coordinator's ruling of 2026-12-28 03:48 on the
+  review's question: "the time the machine still runs, down to its
+  power-off. That is what the person asks"; the showing and the laptop's
+  measurement compare with that); the time to full to the charge limit
+  where the firmware stops the charging below 100 %
+  (`charge_control_end_threshold`), said with it (`limit`), each battery's
+  own way to its own limit summed, so that one held above its limit
+  hides nothing another still takes.
+- **Held at the limit is a state of its own** (`held`): the kernel says
+  `Not charging` for a battery held at its limit and for one not charged
+  for any other reason; the charge control's files beside its `uevent`
+  tell them apart (the end and start thresholds -- a percent below the
+  end where no start between nought and the end is offered, as
+  `thinkpad_acpi` says the firmware's own start as 0, as the firmware's percent and the
+  service's may differ by one --, `charge_behaviour` `auto`). A battery
+  that says its charge type (`charge_types`, `charge_type`) keeps its
+  thresholds in force only while it is `Custom`, as the kernel's ABI
+  says: a Dell's stored thresholds stand idle in its standard way.
+- **A charging battery is looked at too**: each minute while a battery
+  charges or discharges, and once more as the rate is trusted again; on
+  mains with every battery at rest, still by the kernel's announcements
+  alone. What a reading passes over is said once while it stays so, not
+  at every reading.
