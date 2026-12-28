@@ -30,11 +30,11 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_image_names::BREAK;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_test_world::answer::Takes;
+use atomos_test_world::breakers;
 use atomos_test_world::refusal::Provoked;
 
 use crate::answer::{self, Answer, Asking};
-use crate::claim::{Claim, fields};
+use crate::claim::Claim;
 use crate::denials::Unexcused;
 use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
@@ -43,7 +43,7 @@ use crate::systemd;
 mod network;
 
 /// Where the build puts how each claim is broken, where its kind does not say.
-pub(crate) const BREAKERS: &str = "/usr/lib/atomos/breakers";
+pub(crate) const BREAKERS: &str = breakers::FILE;
 
 /// How long a claim is asked again once broken, for a breaker whose effect
 /// takes a moment, and once mended, for a service that takes a moment to come
@@ -103,103 +103,58 @@ enum Module {
     },
 }
 
-/// The breakers file, by claim: `<id>\tcommands\t<breaks>\t<mends>`,
-/// `<id>\twireguard-peer-removed\t<device>\t<key>`,
-/// `<id>\tstopped\t<units>\t<breaks>\t<mends>` -- `stopped-alone` where
-/// the units that require them are left running, `stopped-by-script`
-/// where the script that breaks stops them; the units a space apart, at
-/// least one, a script empty where there is none -- each with `\tvoter`
-/// after it where the breaking takes this server's voter, the one word the
-/// build writes there, any other a line it does not write; /// `<id>\trefusing\t<breaks>\t<mends>\t<profile>\t<operation>\t<name>`; or
-/// `<id>\tunbreakable\t<why>`, a line each.
+/// The breakers file, by claim, each line read by the file's one form
+/// ([`atomos_test_world::breakers`]): a line that is no breaker the build
+/// writes is none, and its claim is broken as its kind is.
 fn declared(text: &str) -> BTreeMap<String, Declared> {
     text.split('\n')
-        .filter_map(|line| {
-            let fields = fields(line).ok()?;
-            match &fields[..] {
-                [id, kind, why] if kind == "unbreakable" => {
-                    Some((id.clone(), Declared::Unbreakable(why.clone())))
-                }
-                [id, kind, breaks, mends, profile, operation, name] if kind == "refusing" => {
-                    Some((
-                        id.clone(),
-                        Declared::Refusing {
-                            breaks: breaks.clone(),
-                            mends: mends.clone(),
-                            provoked: Provoked::of(profile, operation, name),
-                        },
-                    ))
-                }
-                [id, kind, fields @ ..] => {
-                    let (module, takes) = if kind == "wireguard-peer-removed" {
-                        let [device, key, takes @ ..] = fields else {
-                            return None;
-                        };
-                        let module = Module::WireguardPeer {
-                            device: device.clone(),
-                            key: key.clone(),
-                        };
-                        (module, takes)
-                    } else if kind == "commands" {
-                        let [breaks, mends, takes @ ..] = fields else {
-                            return None;
-                        };
-                        let module = Module::Commands {
-                            breaks: breaks.clone(),
-                            mends: mends.clone(),
-                        };
-                        (module, takes)
-                    } else {
-                        let stop = stop_of(kind)?;
-                        let [units, breaks, mends, takes @ ..] = fields else {
-                            return None;
-                        };
-                        let units = distinct(units);
-                        if units.is_empty() {
-                            return None;
+        .filter_map(|line| breakers::Line::read(line).ok())
+        .map(|line| {
+            let declared = match line.breaker {
+                breakers::Breaker::Unbreakable(why) => Declared::Unbreakable(why),
+                breakers::Breaker::Refusing {
+                    breaks,
+                    mends,
+                    provoked,
+                } => Declared::Refusing {
+                    breaks,
+                    mends,
+                    provoked,
+                },
+                breakers::Breaker::Module { module, voter } => Declared::Module {
+                    module: match module {
+                        breakers::Module::Commands { breaks, mends } => {
+                            Module::Commands { breaks, mends }
                         }
-                        let script = |script: &String| (!script.is_empty()).then(|| script.clone());
-                        let module = Module::Stopped {
-                            stopped: Stopped { units, stop },
-                            breaks: script(breaks),
-                            mends: script(mends),
-                        };
-                        (module, takes)
-                    };
-                    let voter = match takes {
-                        [] => false,
-                        [takes] if takes == Takes::Voter.word() => true,
-                        _ => return None,
-                    };
-                    Some((id.clone(), Declared::Module { module, voter }))
-                }
-                _ => None,
-            }
+                        breakers::Module::WireguardPeer { device, key } => {
+                            Module::WireguardPeer { device, key }
+                        }
+                        breakers::Module::Stopped {
+                            stop,
+                            units,
+                            breaks,
+                            mends,
+                        } => Module::Stopped {
+                            stopped: Stopped {
+                                units,
+                                stop: match stop {
+                                    breakers::Stop::WithWhatRequiresThem => {
+                                        Stop::WithWhatRequiresThem
+                                    }
+                                    breakers::Stop::Alone => Stop::Alone,
+                                    breakers::Stop::ByTheScript => Stop::ByTheScript,
+                                },
+                            },
+                            breaks,
+                            mends,
+                        },
+                    },
+                    voter,
+                },
+            };
+            (line.id, declared)
         })
         .collect()
-}
-
-/// The units of a breakers line, each once, in the order it names them:
-/// none where it names none, a line no breaker is read from.
-fn distinct(units: &str) -> Vec<String> {
-    let mut each: Vec<String> = Vec::new();
-    for unit in units.split_whitespace() {
-        if !each.iter().any(|named| named == unit) {
-            each.push(unit.to_owned());
-        }
-    }
-    each
-}
-
-/// How a breaker's units are stopped, as its kind of line says: none for
-/// another kind.
-fn stop_of(kind: &str) -> Option<Stop> {
-    match kind {
-        "stopped" => Some(Stop::WithWhatRequiresThem),
-        "stopped-alone" => Some(Stop::Alone),
-        "stopped-by-script" => Some(Stop::ByTheScript),
-        _ => None,
-    }
 }
 
 /// What putting a broken thing back takes.
@@ -866,34 +821,35 @@ enum Broken {
 }
 
 impl Broken {
-    fn word(&self) -> &'static str {
+    /// How it came out, as the line says it.
+    fn outcome(&self) -> atomos_test_world::said::Outcome {
         match self {
-            Self::Failed(_) => "failed",
-            Self::Held(_) => "held",
-            Self::Unmended(_) => "unmended",
-            Self::None(_) => "none",
+            Self::Failed(_) => atomos_test_world::said::Outcome::Failed,
+            Self::Held(_) => atomos_test_world::said::Outcome::Held,
+            Self::Unmended(_) => atomos_test_world::said::Outcome::Unmended,
+            Self::None(_) => atomos_test_world::said::Outcome::None,
         }
     }
 
     /// The line the breaking run says of `claim` -- its id and its origin
     /// -- as it came out, having taken `took` milliseconds, `at`, in
-    /// milliseconds since the Unix epoch: `TESTD broken <word> <id>
-    /// [<origin>]`, after a tab why -- empty where there is nothing to say,
-    /// escaped as a field is, so that every line of it reaches the run (a
-    /// command's why is a script and what it said, over many lines), on the
-    /// one line of the claim -- after another `took=` and how long
-    /// breaking, asking, mending and asking again took, and after a third
-    /// `at=` and when, so that the run's record of the claim says when its
-    /// breaking was judged (roadmap M0.268).
-    fn line(&self, claim: &Claim, (took, at): (u128, u64)) -> String {
+    /// milliseconds since the Unix epoch ([`atomos_test_world::said::Broken`]):
+    /// why escaped as a field is, so that every line of it reaches the run
+    /// (a command's why is a script and what it said, over many lines), on
+    /// the one line of the claim, and `at=` and when after `took=`, so that
+    /// the run's record of the claim says when its breaking was judged
+    /// (roadmap M0.268).
+    fn line(&self, claim: &Claim, (took, at): (u64, u64)) -> String {
         let (Self::Failed(why) | Self::Held(why) | Self::Unmended(why) | Self::None(why)) = self;
-        format!(
-            "TESTD broken {} {} [{}]\t{}\ttook={took}\tat={at}",
-            self.word(),
-            claim.id,
-            claim.origin,
-            atomos_tsv::escape(why)
-        )
+        atomos_test_world::said::Broken {
+            outcome: self.outcome(),
+            id: claim.id.clone(),
+            origin: claim.origin.clone(),
+            why: why.clone(),
+            took,
+            at: Some(at),
+        }
+        .written()
     }
 }
 
@@ -1067,7 +1023,8 @@ pub(crate) fn run_over(
             (machine, crate::quorum::kept),
             &crate::fixtures::asked,
         );
-        let took = began.elapsed().as_millis();
+        // Milliseconds past u64's are half a billion years.
+        let took = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
         match &came {
             Broken::Failed(_) => failed += 1,
             Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
@@ -1075,10 +1032,12 @@ pub(crate) fn run_over(
         }
         transcript.say(&came.line(claim, (took, crate::answer::now())));
     }
-    transcript.say(&format!(
-        "TESTD broken summary {failed} failed as they should, {wrong} did not, {none} without a \
-         breaker"
-    ));
+    let summary = atomos_test_world::said::BrokenSummary {
+        failed,
+        wrong,
+        none,
+    };
+    transcript.say(&summary.written());
     crate::evidence::said("the breaking run", &|line: &str| transcript.say(line));
     crate::sockets::said("the breaking run", claims);
     wrong == 0
@@ -2307,7 +2266,7 @@ mod tests {
             none,
             Broken::None("the daemon's own environment".to_owned())
         );
-        assert_eq!(none.word(), "none");
+        assert_eq!(none.outcome(), atomos_test_world::said::Outcome::None);
         // Broken and mended by scripts that change nothing, the claim
         // asked as `answers` answers it, every time.
         let nothing = Declared::Module {
@@ -2331,7 +2290,10 @@ mod tests {
             elsewhere,
             Broken::Unmended("it is asked elsewhere now: the prober's".to_owned())
         );
-        assert_eq!(elsewhere.word(), "unmended");
+        assert_eq!(
+            elsewhere.outcome(),
+            atomos_test_world::said::Outcome::Unmended
+        );
         assert_eq!(
             asked(|_| Answer::Failed("it says other".to_owned())),
             Broken::Unmended("it does not hold again: it says other".to_owned())

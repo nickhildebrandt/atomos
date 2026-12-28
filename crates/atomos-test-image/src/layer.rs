@@ -82,7 +82,7 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 
 /// And the networks the configuration declares, which the prober on the other
 /// end of the wires reads (Q-144).
-const NETWORKS: &str = "/usr/lib/atomos/networks";
+const NETWORKS: &str = atomos_test_world::networks::FILE;
 
 /// And what it expects of the world beyond its way out, which the
 /// prober stands for there -- and the files its operator's tests place,
@@ -90,7 +90,7 @@ const NETWORKS: &str = "/usr/lib/atomos/networks";
 const WORLD: &str = atomos_test_world::WORLD;
 
 /// And how each claim is broken where its kind does not say (Q-230).
-const BREAKERS: &str = "/usr/lib/atomos/breakers";
+const BREAKERS: &str = atomos_test_world::breakers::FILE;
 
 /// And the drop-in the daemon holds each unit a claim's breaker stops with
 /// while the claim is asked (docs/boot/testd.md, "How each claim is

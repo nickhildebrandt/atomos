@@ -1889,7 +1889,10 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     );
     let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
     let installed = crate::acceptance::slots::days_before(
-        &atomos_engine::manifest::version(&record).expect("a record that names its version"),
+        &atomos_engine::recorded::Head::read(&record)
+            .ok()
+            .and_then(|head| head.version().map(str::to_owned))
+            .expect("a record that names its version"),
         2,
     );
     installed_with(&at, &configuration, &installed);
@@ -2036,8 +2039,11 @@ fn built_on_trial(at: &Path, configuration: &Path, (desktop, before): (bool, boo
         built_answering(at, &source, (true, None), &[PASSPHRASE]);
     }
     let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
-    let version =
-        atomos_engine::manifest::version(&record).expect("a record that names its version");
+    let version = atomos_engine::recorded::Head::read(&record)
+        .expect("a build's record")
+        .version()
+        .expect("a record that names its version")
+        .to_owned();
     let earlier = crate::acceptance::slots::days_before(&version, 2);
     installed_with(at, configuration, &earlier);
     let mut named = vec![(version.as_str(), "+3")];

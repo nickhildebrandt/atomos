@@ -9,8 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Error, anyhow, bail};
-use atomos_config::expectations::wire::{NETWORKS, Network};
-use atomos_config::schema::networks::Addressing;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_qemu::reservation::Reservation;
@@ -19,6 +17,7 @@ use atomos_test_image::fitting::{
     Aired, Provisioning, StandIns, TestFitting, stands_in_for_setup, takes_updates,
 };
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::networks::{Address, Internet, Network, Role};
 
 use super::building::{fitted_for_a_test, keeps_what_testd_links};
 use super::connections::Windows;
@@ -140,22 +139,13 @@ fn beside_worlds<'a>(own: &str, theirs: impl Iterator<Item = &'a str>) -> (Strin
 /// A line of `networks` that is no network, or one its form cannot write
 /// again.
 fn way_out(networks: &str, network: &str) -> Result<Option<String>, Error> {
-    let found = Network::all(networks)?.into_iter().find(|it| {
-        matches!(
-            it,
-            Network {
-                name,
-                role: "consumer",
-                address,
-                internet: "exposed" | "outbound",
-                ..
-            } if *name == network && address.parse() != Ok(Addressing::Pppoe)
-        )
+    let found = Network::read(networks)?.into_iter().find(|it| {
+        it.name == network
+            && it.role == Role::Consumer
+            && it.internet != Internet::None
+            && it.address != Address::Pppoe
     });
-    // Its columns as written, already in the one escape: written again as
-    // they are, by the form beneath the escaping one.
-    let written = found.map(|it| NETWORKS.form().write(it.columns()));
-    Ok(written.transpose()?)
+    Ok(found.map(|it| it.row()).transpose()?)
 }
 
 /// What a booted image's test is handed beside the machines: the providers
@@ -194,15 +184,15 @@ pub(super) fn members_of<'n>(
 ///
 /// A neighbour's networks file with a line that is no network, said with
 /// the neighbour's name and the line's number.
-pub(super) fn run_beside(neighbours: &[Neighbour]) -> Result<BTreeSet<&str>, Error> {
+pub(super) fn run_beside(neighbours: &[Neighbour]) -> Result<BTreeSet<String>, Error> {
     let mut run = BTreeSet::new();
     for neighbour in neighbours {
-        let networks = Network::all(&neighbour.carried.networks)
+        let networks = Network::read(&neighbour.carried.networks)
             .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
         run.extend(
             networks
                 .into_iter()
-                .filter(|it| it.role == "provider")
+                .filter(|it| it.role == Role::Provider)
                 .map(|it| it.name),
         );
     }
@@ -277,11 +267,15 @@ impl Boot<'_> {
                 .with_context(|| format!("starting the switch on {}", segment.name))?;
             if let Some(line) = world {
                 let _ = writeln!(besides.world_networks, "{line}");
-                let _ = writeln!(
-                    besides.world_wires,
-                    "{}\t{}\tuntagged",
-                    segment.name, segment.prober
-                );
+                besides
+                    .world_wires
+                    .push_str(&atomos_test_world::wires::written(&[
+                        atomos_test_world::wires::Wire {
+                            network: segment.name.clone(),
+                            card: segment.prober.clone(),
+                            tagged: false,
+                        },
+                    ])?);
                 besides.world_cards.push(Card {
                     address: address(&segment.prober)?,
                     slot: None,
@@ -1174,8 +1168,8 @@ impl Again {
                 display,
                 "the summary of its answers",
                 answering,
-                "TESTD ",
-                |said| report::summed_up(said, "TESTD "),
+                Speaker::Machine,
+                |said| report::summed_up(said, Speaker::Machine),
             )
         })?;
         let prober_said = match (self.probing, prober_running.as_mut()) {
@@ -1185,8 +1179,8 @@ impl Again {
                     "the prober",
                     "the summary of what it asked",
                     PROBING,
-                    "TESTD probed ",
-                    |said| report::summed_up(said, "TESTD probed "),
+                    Speaker::Prober,
+                    |said| report::summed_up(said, Speaker::Prober),
                 )
             })?,
             _ => String::new(),
@@ -1289,8 +1283,8 @@ fn standing_prober<S: Starts>(prober: &S, run: &Path) -> Result<S::Running, Erro
         "the prober",
         "standing on its wires",
         STANDING,
-        "TESTD probed ",
-        |said| said.contains("TESTD probing"),
+        Speaker::Prober,
+        report::standing,
     )?;
     Ok(running)
 }
@@ -1370,10 +1364,10 @@ pub(super) fn asked_by_both(
             display,
             "the summary of its answers",
             carried.answering(),
-            "TESTD ",
+            Speaker::Machine,
             |said| {
                 telling.heard(said);
-                report::summed_up(said, "TESTD ")
+                report::summed_up(said, Speaker::Machine)
             },
         )
     })?;
@@ -1385,10 +1379,10 @@ pub(super) fn asked_by_both(
                 "the prober",
                 "the summary of what it asked",
                 PROBING,
-                "TESTD probed ",
+                Speaker::Prober,
                 |said| {
                     telling.heard(said, &mut running);
-                    report::summed_up(said, "TESTD probed ")
+                    report::summed_up(said, Speaker::Prober)
                 },
             )
         })?,
@@ -1738,11 +1732,12 @@ mod tests {
         assert!(out("lte").is_some());
         assert_eq!(out("dsl"), None);
         assert_eq!(out("lan"), None);
-        // A column in the one escape is handed on as written, never
-        // escaped twice (the review of tsvkinded1, finding 5).
-        let escaped = "a\\\\b\tconsumer\t192.0.2.2/24\t-\texposed\t-\tpci\\t0\t-\t-\t-\n";
+        // A column in the one escape is read as it was before its escape,
+        // and handed on as written, never escaped twice (the review of
+        // tsvkinded1, finding 5).
+        let escaped = "a\\\\b\tconsumer\t192.0.2.2/24\t-\texposed\t-\tpci\\t0\tuntagged\t-\t-\n";
         assert_eq!(
-            super::way_out(escaped, "a\\\\b")
+            super::way_out(escaped, "a\\b")
                 .expect("networks")
                 .as_deref(),
             Some(escaped.trim_end())
@@ -2521,7 +2516,7 @@ mod tests {
             .to_owned();
         assert_eq!(
             super::run_beside(std::slice::from_ref(&neighbour)).expect("read"),
-            std::collections::BTreeSet::from(["lan"])
+            std::collections::BTreeSet::from(["lan".to_owned()])
         );
         neighbour.carried.networks.push_str("lte\tconsumer\tdhcp\n");
         let refused =
@@ -2932,8 +2927,8 @@ mod tests {
         let run = Path::new("/run/steps/t");
         let image = Saying::new("TESTD ok a:one [a:1]\nTESTD summary 1 answered, 0 failed\n");
         let prober = Saying::new(
-            "TESTD probing on 1 wire\nTESTD probed ok b:two [b:2]\nTESTD probed summary 1 \
-             answered, 0 failed\n",
+            "TESTD probing: on every wire, waiting for the machine\nTESTD probed ok b:two \
+             [b:2]\nTESTD probed summary 1 answered, 0 failed\n",
         );
         let route = output.route("Take tests:t in a world of its own");
         let again = super::Again::planned(&route, ("gw", 1), true);

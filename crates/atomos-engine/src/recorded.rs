@@ -36,11 +36,21 @@
 //! Wherever an input cannot be had as recorded, the build is refused, naming
 //! the input ([`Refusal`]): it is a build of other inputs, which is a new
 //! build, not this one again.
+//!
+//! What every other reader takes of a record -- its version, its
+//! declaration, its packages and what it keeps of them, what its image needs
+//! of a machine and what its configuration acknowledges of that -- is its
+//! [`Head`], read in the same one form of a record as a build from it reads
+//! it, never by a reading of its own.
 
 use std::collections::BTreeMap;
 use std::time::SystemTime;
 
+use atomos_config::requirements::Acknowledged;
 use atomos_config::warnings::{self, Warning};
+use atomos_hardware::requirements::Requirements;
+use atomos_modulekit::migration::Component;
+use atomos_modulekit::migration::vector::{Unreadable, Vector};
 use atomos_modulekit::packages::Built;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
@@ -48,7 +58,7 @@ use atomos_oci::fetch::Wanted;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
-use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
+use crate::manifest::{Archive, Builder, Package, Toolchain, Tooling, Unread, Variable};
 use crate::mirror::{Mirrors, PassedOver};
 use crate::plan::Plan;
 use crate::snapshot::{Patience, Snapshot};
@@ -89,8 +99,9 @@ pub struct Recorded {
 
 /// A record as the build writes it ([`crate::manifest::Manifest`]): every
 /// field it has named, and a field it has not refused -- no record of
-/// another form is read (decision 0082). What a build from it does not take
-/// is only held to be there.
+/// another form is read (decision 0082). The one form both readers of a
+/// record read it in, [`Recorded`] and [`Head`]: what neither takes is only
+/// held to be there.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Whole {
@@ -110,20 +121,19 @@ struct Whole {
     tree_bytes: Option<u64>,
     packages: Vec<Package>,
     durations: Vec<Took>,
+    version: String,
+    declaration: String,
+    tooling: Tooling,
+    requirements: Requirements,
+    hardware_warnings: Acknowledged,
     #[serde(rename = "built")]
     _built: IgnoredAny,
-    #[serde(rename = "version")]
-    _version: IgnoredAny,
-    #[serde(rename = "declaration")]
-    _declaration: IgnoredAny,
     #[serde(rename = "image")]
     _image: IgnoredAny,
     #[serde(rename = "outputs")]
     _outputs: IgnoredAny,
     #[serde(rename = "release")]
     _release: IgnoredAny,
-    #[serde(rename = "tooling")]
-    _tooling: IgnoredAny,
     #[serde(rename = "laid")]
     _laid: IgnoredAny,
     #[serde(rename = "accounts")]
@@ -134,14 +144,9 @@ struct Whole {
     _documents: IgnoredAny,
     #[serde(rename = "warnings")]
     _warnings: IgnoredAny,
-    #[serde(rename = "requirements")]
-    _requirements: IgnoredAny,
-    #[serde(rename = "hardware_warnings")]
-    _hardware_warnings: IgnoredAny,
     #[serde(rename = "services")]
     _services: IgnoredAny,
-    #[serde(rename = "hardware_configuration")]
-    _hardware_configuration: IgnoredAny,
+    hardware_configuration: atomos_hardware::fitness::Configuration,
 }
 
 /// A step as the record writes it: the step, whether its result came from
@@ -221,6 +226,156 @@ impl From<Whole> for Recorded {
             packages: whole.packages,
             expected,
         }
+    }
+}
+
+/// What is read of a build's record beside the inputs a build from it
+/// takes, its head: the version its image is named by, the configuration
+/// it is the image of and what that says the hardware's rules apply by,
+/// what the image declares, the packages it installed and keeps, what it needs of a
+/// machine's hardware and what its configuration acknowledges of that --
+/// what `atomos publish`, `atomos install`, `atomos test` and `atomos
+/// doctor` read of a record. Read as [`Recorded`] is, in the record's one
+/// form: a text that is no whole record is refused (decision 0082).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Head {
+    /// The version, as the record writes it ([`crate::manifest::Manifest::version`]).
+    version: String,
+    /// The configuration the image is of, its `IMAGE_ID`, empty where it
+    /// names none ([`crate::manifest::Manifest::configuration`]).
+    configuration: String,
+    /// What the configuration says the hardware's rules apply by
+    /// ([`crate::manifest::Manifest::hardware_configuration`]).
+    hardware_configuration: atomos_hardware::fitness::Configuration,
+    /// What the image declares, empty where it declares nothing
+    /// ([`crate::manifest::Manifest::declaration`]).
+    declaration: String,
+    /// Every package installed in the image.
+    packages: Vec<Package>,
+    /// The packages the removal of the package tooling took out, by name
+    /// ([`Tooling::removed`]), which `packages` still names.
+    removed: Vec<String>,
+    /// What the image needs of a machine's hardware.
+    requirements: Requirements,
+    /// Each shortfall below the recommended level the configuration
+    /// acknowledges, with its reason.
+    acknowledged: Acknowledged,
+}
+
+impl From<Whole> for Head {
+    fn from(whole: Whole) -> Self {
+        Self {
+            version: whole.version,
+            configuration: whole.configuration,
+            hardware_configuration: whole.hardware_configuration,
+            declaration: whole.declaration,
+            packages: whole.packages,
+            removed: whole.tooling.removed,
+            requirements: whole.requirements,
+            acknowledged: whole.hardware_warnings,
+        }
+    }
+}
+
+impl Head {
+    /// The record a build wrote, `text`, read for its head -- whichever
+    /// atomos wrote it, as [`Recorded::earlier`] reads it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`] for a text that is no record of a build in the form the
+    /// build writes it.
+    pub fn read(text: &str) -> Result<Self, Unread> {
+        atomos_json::from_str::<Whole>(text)
+            .map(Self::from)
+            .map_err(|error| Unread {
+                why: atomos_error::said(&error),
+            })
+    }
+
+    /// The version the record names (Q-325), as the names of a slot and of
+    /// a UKI carry it: what `atomos install` and `atomos test` name the
+    /// system they write into slot A with. None where it is no version a
+    /// slot's name can carry.
+    #[must_use]
+    pub fn version(&self) -> Option<&str> {
+        atomos_image::disk::version_of(&atomos_image::disk::version_name(&self.version))
+            .is_some()
+            .then_some(self.version.as_str())
+    }
+
+    /// The configuration the record names its image by, the `IMAGE_ID` the
+    /// image says of itself ([`crate::manifest::Manifest::configuration`]):
+    /// none where it names none.
+    #[must_use]
+    pub fn configuration(&self) -> Option<&str> {
+        (!self.configuration.is_empty()).then_some(self.configuration.as_str())
+    }
+
+    /// What the configuration says that the hardware's rules apply by
+    /// ([`crate::manifest::Manifest::hardware_configuration`]): what `atomos
+    /// doctor` judges a machine by, as the installer does, never a role.
+    #[must_use]
+    pub fn hardware_configuration(&self) -> atomos_hardware::fitness::Configuration {
+        self.hardware_configuration
+    }
+
+    /// What the image declares of whom its machine trusts and how it
+    /// brakes, as its build recorded it
+    /// ([`crate::manifest::Manifest::declaration`]): none for a machine
+    /// that takes no updates, which declares nothing.
+    #[must_use]
+    pub fn declaration(&self) -> Option<&str> {
+        (!self.declaration.is_empty()).then_some(self.declaration.as_str())
+    }
+
+    /// The generation vector of the build: the generation of each of
+    /// `components` that its packages carry, each read by the component's
+    /// carrier ([`Vector::carried`], roadmap M16.2) -- what `atomos publish`
+    /// chains a machine's versions by (decision 0098) and the migrations'
+    /// planner plans from.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable`], where a carrier is installed at a version no
+    /// generation can be read from.
+    pub fn generations<'a>(
+        &self,
+        components: impl IntoIterator<Item = &'a Component>,
+    ) -> Result<Vector, Unreadable> {
+        let packages: std::collections::BTreeMap<&str, &str> = self
+            .packages
+            .iter()
+            .map(|package| (package.name.as_str(), package.version.as_str()))
+            .collect();
+        Vector::carried(components, |name| packages.get(name).copied())
+    }
+
+    /// The packages the image keeps, by name: every one installed but those
+    /// the removal of its package tooling took out.
+    #[must_use]
+    pub fn kept(&self) -> std::collections::BTreeSet<String> {
+        self.packages
+            .iter()
+            .filter(|package| !self.removed.contains(&package.name))
+            .map(|package| package.name.clone())
+            .collect()
+    }
+
+    /// What the image needs of a machine's hardware, at its minimum and its
+    /// recommended level ([`crate::manifest::Manifest::requirements`]).
+    #[must_use]
+    pub fn requirements(&self) -> &Requirements {
+        &self.requirements
+    }
+
+    /// Each shortfall below the recommended level the configuration
+    /// acknowledges, with its reason
+    /// ([`crate::manifest::Manifest::hardware_warnings`]): what `atomos
+    /// doctor` and the installer hold a machine to.
+    #[must_use]
+    pub fn acknowledged(&self) -> &Acknowledged {
+        &self.acknowledged
     }
 }
 
@@ -827,9 +982,9 @@ mod tests {
     use atomos_modulekit::step::Step as Planned;
     use atomos_oci::fetch::Wanted;
 
-    use super::{ATOMOS, Origin, Recorded, Refusal, Step, Taken, unhex, warning};
+    use super::{ATOMOS, Head, Origin, Recorded, Refusal, Step, Taken, unhex, warning};
     use crate::keys::Key;
-    use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
+    use crate::manifest::{Archive, Builder, Package, Toolchain, Tooling, Variable};
     use crate::mirror::Mirrors;
     use crate::plan::{self, Plan};
     use crate::upstream::{Named, ReleaseFile, Unfetched, state_of};
@@ -1182,6 +1337,308 @@ mod tests {
             crate::actions::UNKNOWN,
             "another module's"
         );
+    }
+
+    /// The record of a build of `gw` as the build writes it, begun as a
+    /// build begins it, after `change` changed what its head is read from.
+    fn headed(change: impl FnOnce(&mut crate::manifest::Manifest)) -> String {
+        let mut record = crate::manifest::tests::a_record();
+        change(&mut record);
+        record.json()
+    }
+
+    /// A package of `name` at `version`, as the record of a build names it.
+    fn installed(name: &str, version: &str) -> Package {
+        Package {
+            version: version.to_owned(),
+            ..package(name, "1")
+        }
+    }
+
+    /// What an image needs of a machine: `memory` and `cores` at both
+    /// levels.
+    fn needing(memory: u64, cores: u32) -> atomos_hardware::requirements::Requirements {
+        let level = atomos_hardware::requirements::Level {
+            memory,
+            cores,
+            ..atomos_hardware::requirements::Level::default()
+        };
+        atomos_hardware::requirements::Requirements::new(&level, &level)
+    }
+
+    /// Verifies: C-FORMATS-1 (one reader of the build record) and decision
+    /// 0082. Technique: partition -- a whole record that declares, whose
+    /// tooling's removal names an installed package and one not installed;
+    /// one that declares nothing and removed nothing; and one whose version
+    /// no slot's name can carry, empty, of a space or of hyphens. Oracle:
+    /// the record's writer, `Manifest`, and what each part of the head
+    /// means -- the version as a slot's name carries it, a declaration only
+    /// where one is made, the packages kept those installed but the ones
+    /// taken out.
+    #[test]
+    fn a_record_s_head_is_read_as_its_writer_wrote_it() {
+        let acknowledged = atomos_config::requirements::Acknowledged {
+            reasons: [("below-recommended-memory".to_owned(), "a lab".to_owned())].into(),
+        };
+        let text = headed(|record| {
+            record.declaration = "brake 1\n".to_owned();
+            record.packages = vec![
+                installed("dpkg", "1.22.21"),
+                installed("libzstd1", "1.5.7"),
+                installed("vim", "2:9.1"),
+            ];
+            record.tooling = Tooling {
+                removed: vec!["dpkg".to_owned(), "apt".to_owned()],
+                kept: vec![crate::manifest::Kept {
+                    package: "perl".to_owned(),
+                    because: "git depends on perl".to_owned(),
+                }],
+            };
+            record.requirements = needing(1 << 30, 2);
+            record.hardware_warnings = acknowledged.clone();
+            record.hardware_configuration =
+                atomos_hardware::fitness::Configuration { microcode: true };
+        });
+        let head = Head::read(&text).unwrap_or_else(|unread| panic!("{}", unread.why));
+        assert_eq!(head.version(), Some("20261209t0130z"));
+        assert_eq!(
+            head.configuration(),
+            Some(crate::manifest::tests::a_record().configuration.as_str())
+        );
+        assert_eq!(
+            head.hardware_configuration(),
+            atomos_hardware::fitness::Configuration { microcode: true }
+        );
+        assert_eq!(head.declaration(), Some("brake 1\n"));
+        assert_eq!(
+            head.kept(),
+            ["libzstd1".to_owned(), "vim".to_owned()].into()
+        );
+        assert_eq!(head.requirements(), &needing(1 << 30, 2));
+        assert_eq!(head.acknowledged(), &acknowledged);
+        // Declaring nothing, and keeping every package it installed.
+        let text = headed(|record| record.packages = vec![installed("dpkg", "1.22.21")]);
+        let plain = Head::read(&text).unwrap_or_else(|unread| panic!("{}", unread.why));
+        assert_eq!(plain.declaration(), None);
+        assert_eq!(plain.kept(), ["dpkg".to_owned()].into());
+        // An image the record names by no configuration.
+        let text = headed(|record| record.configuration = String::new());
+        let unnamed = Head::read(&text).unwrap_or_else(|unread| panic!("{}", unread.why));
+        assert_eq!(unnamed.configuration(), None);
+        for unnamed in ["", "a b", "2026-12-09"] {
+            let text = headed(|record| unnamed.clone_into(&mut record.version));
+            let head = Head::read(&text).unwrap_or_else(|unread| panic!("{}", unread.why));
+            assert_eq!(head.version(), None, "{unnamed}");
+        }
+    }
+
+    /// Verifies: decision 0082. Technique: boundary -- a record without its
+    /// version, without its requirements, with its version written twice,
+    /// with a field no record has, and a text that is no JSON. Oracle:
+    /// `Whole`, the record's one form -- each refused saying why, never read
+    /// as a head that names nothing, and the reader of the build before
+    /// refusing it as well.
+    #[test]
+    fn a_text_that_is_no_whole_record_has_no_head() {
+        let whole = headed(|_| ());
+        let without = |key: &str| {
+            let mut value: atomos_json::Value = atomos_json::from_str(&whole).expect("JSON");
+            value.as_object_mut().expect("an object").remove(key);
+            value.to_string()
+        };
+        let mut unknown: atomos_json::Value = atomos_json::from_str(&whole).expect("JSON");
+        unknown["base"] = "debian:trixie".into();
+        for (text, why) in [
+            (without("version"), "missing field `version`"),
+            (without("requirements"), "missing field `requirements`"),
+            (
+                whole.replacen('{', "{\"version\": \"20261209t0130z\", ", 1),
+                "duplicate field `version`",
+            ),
+            (unknown.to_string(), "unknown field `base`"),
+            ("not JSON".to_owned(), ""),
+        ] {
+            let unread = Head::read(&text).expect_err("no whole record");
+            assert!(
+                unread
+                    .to_string()
+                    .starts_with("it is not the record of a build: ")
+                    && unread.why.contains(why),
+                "{}",
+                atomos_error::said(&unread)
+            );
+            assert_eq!(Recorded::earlier(&text), None, "{why}");
+        }
+        assert!(
+            Head::read(&whole).is_ok(),
+            "the whole record it was made from"
+        );
+    }
+
+    /// Verifies: REQ-MIGRATIONS-55. Technique: partition -- a record
+    /// carrying both components, one carrying one, one carrying a carrier
+    /// at a version that says no generation. Oracle: specification.
+    #[test]
+    fn a_record_s_generations_are_its_carried_components_at_their_packages_versions() {
+        use atomos_modulekit::migration::Component;
+        use atomos_modulekit::migration::names::{Generation, Name};
+        use atomos_modulekit::migration::rules::Compatibility;
+        use atomos_modulekit::migration::vector::{Carrier, Granularity, Vector};
+        let release =
+            Component::new(Name::new("release"), Compatibility::OWN).carried_by(Carrier::Package {
+                name: "base-files",
+                granularity: Granularity::Major,
+            });
+        let pools =
+            Component::new(Name::new("pools"), Compatibility::OWN).carried_by(Carrier::Package {
+                name: "atomos-openzfs",
+                granularity: Granularity::Minor,
+            });
+        let components = [release, pools];
+        let generations = |packages: Vec<Package>| {
+            Head::read(&headed(|record| record.packages = packages))
+                .expect("a record")
+                .generations(&components)
+        };
+        assert_eq!(
+            generations(vec![
+                installed("atomos-openzfs", "1:2.4.5-1"),
+                installed("base-files", "13.8"),
+                installed("bash", "5.2.37-2"),
+            ]),
+            Ok(Vector::new()
+                .with(Name::new("pools"), Generation::of(&[2, 4]))
+                .with(Name::new("release"), Generation::of(&[13])))
+        );
+        assert_eq!(
+            generations(vec![installed("base-files", "14.1")]),
+            Ok(Vector::new().with(Name::new("release"), Generation::of(&[14])))
+        );
+        assert!(matches!(
+            generations(vec![installed("base-files", "unstable")]),
+            Err(unreadable) if unreadable.version == "unstable"
+        ));
+    }
+
+    /// Verifies: C-FORMATS-1 (one reader of the build record). Technique:
+    /// differential, over every record the repository keeps -- the fuzz
+    /// target `read_build_record`'s seeds. Oracle: `Recorded::earlier`, the
+    /// reader of the build before -- the same records read and the same
+    /// packages -- and the record's writer, `Manifest`, whose begun record
+    /// each seed is written from: the version, the declaration, the
+    /// requirements and the acknowledgements it wrote. The seed
+    /// `summary.json` is no record but a summary of an image, which
+    /// `crate::carried`'s tests hold to its writer and reader; the
+    /// continuous campaign's finds, named by their day, are no records
+    /// either.
+    #[test]
+    fn every_record_the_repository_keeps_has_the_head_its_writer_and_the_earlier_reader_say() {
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fuzz/corpus/read_build_record");
+        let begun = crate::manifest::tests::a_record();
+        let mut read = 0;
+        for entry in std::fs::read_dir(&corpus).expect("the seeds") {
+            let path = entry.expect("an entry").path();
+            // The records written by hand, `.json`; the campaign's finds
+            // beside them are inputs, no records the writer wrote.
+            if path.extension().is_none_or(|extension| extension != "json")
+                || path.file_name().is_some_and(|name| name == "summary.json")
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("a seed");
+            let reading = Head::read(&text);
+            let head =
+                reading.unwrap_or_else(|unread| panic!("{}: {}", path.display(), unread.why));
+            let earlier = Recorded::earlier(&text).expect("read by the earlier reader");
+            assert_eq!(head.packages, earlier.packages, "{}", path.display());
+            assert_eq!(
+                (
+                    head.version(),
+                    head.declaration(),
+                    head.requirements(),
+                    head.acknowledged()
+                ),
+                (
+                    Some(begun.version.as_str()),
+                    None,
+                    &begun.requirements,
+                    &begun.hardware_warnings
+                ),
+                "{}",
+                path.display()
+            );
+            read += 1;
+        }
+        assert_eq!(read, seeds("").len(), "every seed read");
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: C-FORMATS-1 (one reader of the build record).
+        /// Technique: differential, over generated records -- any version,
+        /// declaration, packages, tooling's removal, requirements and
+        /// acknowledgements. Oracle: `Recorded::earlier` -- the same
+        /// packages -- and the record's writer, `Manifest`: the head is
+        /// what it wrote, the version where a slot's name carries it (one as
+        /// a build writes it, `atomos_init::esp::is_version`), the
+        /// declaration where one is made, and the
+        /// packages kept those installed but the ones taken out.
+        #[test]
+        fn a_generated_record_s_head_is_what_its_writer_wrote_and_the_earlier_reader_reads(
+            version in "[0-9]{8}t[0-9]{4}z|[0-9]{8}T[0-9]{4}Z|[0-9A-Za-z]{1,16}|[0-9A-Za-z -]{0,16}",
+            declaration in "[ -~\n]{0,40}",
+            packages in proptest::collection::btree_map(
+                "[a-z0-9][a-z0-9.+-]{0,12}",
+                "[0-9][0-9a-z.:~+-]{0,10}",
+                0..6,
+            ),
+            removing in proptest::collection::vec(proptest::bool::ANY, 6),
+            gone in proptest::option::of("[a-z]{1,8}"),
+            (memory, cores) in (0u64..(64 << 30), 1u32..256),
+            reasons in proptest::collection::btree_map(
+                "below-recommended-[a-z]{1,10}",
+                "[ -~]{0,20}",
+                0..3,
+            ),
+        ) {
+            let removed: Vec<String> = packages
+                .keys()
+                .zip(&removing)
+                .filter(|(_, removing)| **removing)
+                .map(|(name, _)| name.clone())
+                .chain(gone)
+                .collect();
+            let acknowledged = atomos_config::requirements::Acknowledged { reasons };
+            let text = headed(|record| {
+                record.version.clone_from(&version);
+                record.declaration.clone_from(&declaration);
+                record.packages = packages
+                    .iter()
+                    .map(|(name, version)| installed(name, version))
+                    .collect();
+                record.tooling = Tooling { removed: removed.clone(), kept: Vec::new() };
+                record.requirements = needing(memory, cores);
+                record.hardware_warnings = acknowledged.clone();
+            });
+            let head = Head::read(&text).expect("a record its writer wrote");
+            let earlier = Recorded::earlier(&text).expect("read by the earlier reader");
+            proptest::prop_assert_eq!(&head.packages, &earlier.packages);
+            let carried = atomos_init::esp::is_version(&version);
+            proptest::prop_assert_eq!(head.version(), carried.then_some(version.as_str()));
+            proptest::prop_assert_eq!(
+                head.declaration(),
+                (!declaration.is_empty()).then_some(declaration.as_str())
+            );
+            proptest::prop_assert_eq!(head.requirements(), &needing(memory, cores));
+            proptest::prop_assert_eq!(head.acknowledged(), &acknowledged);
+            let kept: std::collections::BTreeSet<String> = packages
+                .keys()
+                .filter(|name| !removed.contains(name))
+                .cloned()
+                .collect();
+            proptest::prop_assert_eq!(head.kept(), kept);
+        }
     }
 
     /// The record of [`recorded`]'s build as the build writes it, as JSON,

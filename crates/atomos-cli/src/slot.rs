@@ -106,15 +106,32 @@ fn beside_the_system(path: &Path) -> Result<(Vec<u8>, String), Error> {
         read_beside(path, &path.with_extension("loader.efi"))?,
         read_beside(path, &path.with_extension("manifest.json"))?,
     );
-    let version =
-        atomos_engine::manifest::version(&String::from_utf8_lossy(&record)).ok_or_else(|| {
-            anyhow!(
-                "{}: the record beside it names no version, as a build of atomos writes one \
-                 (Q-325)",
-                path.with_extension("manifest.json").display()
-            )
-        })?;
+    let version = version_of(path, &String::from_utf8_lossy(&record))?;
     Ok((loader, version))
+}
+
+/// The version the record `record`, beside the UKI at `path`, names, as
+/// the name of a slot carries it ([`atomos_engine::recorded::Head::version`]).
+///
+/// # Errors
+///
+/// A record that is no record of a build, or names no version.
+fn version_of(path: &Path, record: &str) -> Result<String, Error> {
+    let at = path.with_extension("manifest.json");
+    let head = atomos_engine::recorded::Head::read(record).with_context(|| {
+        format!(
+            "{}: the record beside it is none this atomos reads -- build the machine again with \
+             this atomos",
+            at.display()
+        )
+    })?;
+    let version = head.version().with_context(|| {
+        format!(
+            "{}: the record beside it names no version, as a build of atomos writes one (Q-325)",
+            at.display()
+        )
+    })?;
+    Ok(version.to_owned())
 }
 
 /// A finished build's machine as an installer medium carries it: its UKI,
@@ -189,12 +206,7 @@ pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
     {
         return Err(no_slot(path));
     }
-    let version = atomos_engine::manifest::version(&built.record).ok_or_else(|| {
-        anyhow!(
-            "{}: the record beside it names no version, as a build of atomos writes one (Q-325)",
-            path.with_extension("manifest.json").display()
-        )
-    })?;
+    let version = version_of(path, &built.record)?;
     Ok(Described {
         uki: built.uki,
         version,
@@ -318,12 +330,22 @@ pub(crate) mod tests {
             "{}",
             atomos_error::said(missing.as_ref())
         );
-        for unversioned in [&b"{}"[..], b"not JSON", br#"{"version": "a b"}"#] {
+        // No record, and a record whose version no slot's name carries.
+        let spaced = atomos_engine::manifest::Manifest {
+            version: "a b".to_owned(),
+            ..a_record_of("gw")
+        }
+        .json();
+        for (unversioned, why) in [
+            (&b"{}"[..], "is none this atomos reads"),
+            (b"not JSON", "is none this atomos reads"),
+            (spaced.as_bytes(), "names no version"),
+        ] {
             std::fs::write(directory.path().join("gw.manifest.json"), unversioned)
                 .expect("written");
             let unnamed = beside(&path, &line).expect_err("no version");
             assert!(
-                atomos_error::said(unnamed.as_ref()).contains("names no version"),
+                atomos_error::said(unnamed.as_ref()).contains(why),
                 "{}",
                 atomos_error::said(unnamed.as_ref())
             );
@@ -446,12 +468,17 @@ pub(crate) mod tests {
         let refused = |built: Build| {
             atomos_error::said(described(&path, built).expect_err("refused").as_ref())
         };
-        // A UKI whose line names no slot; no UKI at all; a record that
-        // names no version.
+        // A UKI whose line names no slot; no UKI at all; a text that is no
+        // record; a record that names no version.
         let said = refused(built(a_uki_of(Section::Cmdline, "quiet"), &record));
         assert!(said.contains("names no slot"), "{said}");
         let said = refused(built(b"not a UKI".to_vec(), &record));
         assert!(said.contains("reading the command line of"), "{said}");
+        let said = refused(built(uki.clone(), "{}"));
+        assert!(
+            said.contains("the record beside it is none this atomos reads"),
+            "{said}"
+        );
         let unversioned = atomos_engine::manifest::Manifest {
             version: "a b".to_owned(),
             ..a_record_of("gw")

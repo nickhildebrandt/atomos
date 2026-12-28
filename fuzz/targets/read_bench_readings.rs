@@ -8,13 +8,15 @@
 //! reader answers readings or refuses; what it answers holds a processor
 //! time at its start, and, of the readings said alone, a readiness no
 //! earlier than the start by the clock and as many units as there are
-//! `memory` lines, a count of them among the lines.
+//! `memory` lines, a count of them among the lines -- each line read by
+//! the test daemon's one definition of it, `atomos_test_world::measured`.
 //!
 //! Verifies: REQ-CI-802. Technique: fuzz. Oracle: invariant.
 //!
 //! Checksums: none.
 
-use atomos_ci::bench::readings::{MARK, read};
+use atomos_ci::bench::readings::read;
+use atomos_test_world::measured::Measured;
 
 /// One run: the input read as a console.
 fn exercise(data: &[u8]) {
@@ -22,9 +24,10 @@ fn exercise(data: &[u8]) {
     let Ok(readings) = read(&text) else {
         return;
     };
-    let said: Vec<&str> = text
+    let said: Vec<Measured> = text
         .lines()
-        .filter_map(|line| line.find(MARK).map(|at| &line[at + MARK.len()..]))
+        .filter_map(Measured::read)
+        .filter_map(Result::ok)
         .collect();
     assert!(
         readings.started.processor > 0,
@@ -38,12 +41,13 @@ fn exercise(data: &[u8]) {
     }
     if let Ok(memory) = &readings.memory {
         assert!(
-            said.iter().any(|rest| rest.starts_with("units ")),
+            said.iter()
+                .any(|reading| matches!(reading, Measured::Units(_))),
             "memory with no count of its units"
         );
         let lines = said
             .iter()
-            .filter(|rest| rest.starts_with("memory "))
+            .filter(|reading| matches!(reading, Measured::Memory { .. }))
             .count();
         assert_eq!(
             memory.len(),

@@ -936,6 +936,42 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     );
 }
 
+/// Verifies: decision 0432 point 2 and REQ-VAULT-134. Technique: partition
+/// -- a tunnel beside a wire named with a space, a `WireGuard` network of
+/// its own named with a tab. Oracle: specification -- the secret table's
+/// writer, held to the keyring's reader: the profiles are refused at the
+/// build with the keyring's own refusal, said whole, at the table's line
+/// of that tunnel, where the keyring would refuse the whole table at boot.
+#[test]
+fn a_tunnel_named_with_white_space_is_refused_with_the_keyring_s_refusal() {
+    let mut spaced = joined();
+    if let Some(tunnel) = spaced[0].joined.as_mut() {
+        tunnel.interface = "private wg".to_owned();
+    }
+    let mut tabbed = tunnelled();
+    if let Some(Address::Tunnel(tunnel)) = tabbed.last_mut().map(|network| &mut network.address) {
+        tunnel.interface = "v\tpn".to_owned();
+    }
+    for (declared, said) in [
+        (
+            spaced,
+            "the networks' secrets make a table the keyring would refuse: the keyring would \
+             refuse the secret table: line 3 of /etc/atomos/secrets is not one the profiles are \
+             made with: a network's name second",
+        ),
+        (
+            tabbed,
+            "the networks' secrets make a table the keyring would refuse: the keyring would \
+             refuse the secret table: line 4 of /etc/atomos/secrets is not one the profiles are \
+             made with: five fields, apart by tabs",
+        ),
+    ] {
+        let refused = profiles(&declared, &settings("gw01")).expect_err("refused");
+        assert!(matches!(refused, Unbound::Unlisted { .. }), "{refused:?}");
+        assert_eq!(atomos_error::said(&refused), said);
+    }
+}
+
 /// The uuid a profile says it is.
 fn uuid_of(profile: &File) -> &str {
     profile

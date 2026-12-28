@@ -121,20 +121,20 @@ mod crossing;
 mod proof;
 mod reach;
 mod resolver;
+mod table;
 mod tunnels;
 
 use std::fmt::Write as _;
 
-use atomos_composition::{Resource, ResourceKind};
 use atomos_config::filtering::{self, WINDOW_SCALE};
 use atomos_config::ipv6;
 use atomos_config::layers::Layer;
 use atomos_config::openings::{self, Counting, ECHO, Limit, Of, Source};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
-    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Protocol, Route, TABLE_PROGRAM,
-    TABLE_UNIT, Way, network_concurrent_set, network_limit, network_new_set, nft_named_limit,
-    peer_attempts_set, route_limit,
+    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Protocol, Route, Way,
+    network_concurrent_set, network_limit, network_new_set, nft_named_limit, peer_attempts_set,
+    route_limit,
 };
 use atomos_config::schema::networks::Network;
 use atomos_config::schema::units::Rate;
@@ -142,16 +142,16 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{Kind, ProgramManifest, Restart, Root, User};
 use atomos_yaml::Spanned;
 
 use crate::apt::{self, Request};
 use crate::networkmanager;
-use crate::systemd::{self, Changed, Stage};
+use crate::systemd::{self, Changed};
 use crate::systemfile::{self, SystemFile};
 use boundary::{ipv6_boundary, ipv6_links, neighbours};
 use crossing::{forwarding, translation};
 use reach::Reach;
+use table::{FIXED, sized};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("firewall");
@@ -468,140 +468,11 @@ fn browse(runs: bool) -> Browse {
 /// the suffix every set of IPv6 has.
 const BROWSE_SET: &str = "scans.asked";
 
-/// The file of `sysctl.d` the image sizes the connection table in and
-/// says how long it keeps what (measurements 0051 and 0097).
-const TABLE_SETTINGS: &str = "80-atomos-connections";
-
-/// And the file of `modules-load.d` it has the table's module loaded by
-/// before the settings are applied: a setting of a module not loaded yet is
-/// no setting, and the ruleset would load it only later.
-const TABLE_MODULE: &str = "atomos-conntrack";
-
 /// The file of `sysctl.d` the size such a machine's table has is written
 /// to for `systemd-sysctl` ([`atomos_objects::KernelDirectory::file`]): by the build for the
-/// least table, and again by [`TABLE_UNIT`] at every start for the table it
+/// least table, and again by [`TABLE_UNIT`](atomos_config::schema::firewall::TABLE_UNIT) at every start for the table it
 /// sizes (`atomos_connection_table::SETTINGS` names its path).
 pub const TABLE_SIZED: &str = "81-atomos-connection-table";
-
-/// How long sizing the table may take: two files written.
-const TABLE_LIMIT: &str = "30s";
-
-/// What a step says of a table whose size is fixed: a machine that carries
-/// no other machine's connections.
-const FIXED: &str = "fixed";
-
-/// The connection table, sized by the image: on a machine that carries other
-/// machines' connections a share of its memory, which [`TABLE_UNIT`] works
-/// out at every start ([`table_sized`]), and elsewhere the fixed size every
-/// client's ceiling is a sixteenth of (Q-156, Q-196, measurements 0051 and
-/// 0097) -- followed by what the tracker is told beside it, `tracking`
-/// ([`tracking`]), each parameter and its value.
-fn sized(build: &mut Build<'_>, connections: &str, tracking: &[(&str, &str)]) -> Result<(), Error> {
-    systemfile::install_kernel(
-        build.image,
-        ID,
-        (ResourceKind::KernelModule, TABLE_MODULE),
-        "the connection table is the image's to size, before anything is connected",
-        &[systemfile::loaded(ID, "nf_conntrack")?],
-    )?;
-    let mut settings = Vec::new();
-    if connections == FIXED {
-        settings.extend(least_table()?);
-    } else {
-        let share: u8 = connections.parse().map_err(|_| Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step whose connection table is {connections:?}: neither fixed nor a share of \
-                 the memory in per cent"
-            ),
-        })?;
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: atomos_connection_table::SHARE.to_owned(),
-                contents: format!(
-                    "# The share of the memory, in per cent, the connection table may take,\n\
-                     # which atomos-connection-table sizes it by at every start (measurement\n\
-                     # 0097).\n\
-                     {share}\n"
-                ),
-                because: "this machine carries other machines' connections, and how much \
-                          memory it has only the machine knows"
-                    .to_owned(),
-            },
-        )?;
-        table_sized(build)?;
-    }
-    for &(key, value) in tracking {
-        settings.push(systemfile::parameter(ID, key, value)?);
-    }
-    systemfile::install_kernel(
-        build.image,
-        ID,
-        (ResourceKind::Sysctl, TABLE_SETTINGS),
-        "the connection table's size, which every client's ceiling is a share of, how the SYN \
-         proxy has it track (measurements 0051 and 0097), and what it counts of each connection \
-         for a PPPoE session's renewal (roadmap M21.33)",
-        &settings,
-    )
-}
-
-/// The least connection table: the fixed size every client's ceiling is a
-/// sixteenth of, in entries and in buckets.
-fn least_table() -> Result<[Resource; 2], Error> {
-    let size = CONNECTION_TABLE.to_string();
-    Ok([
-        systemfile::parameter(ID, "net.netfilter.nf_conntrack_max", &size)?,
-        systemfile::parameter(ID, "net.netfilter.nf_conntrack_buckets", &size)?,
-    ])
-}
-
-/// A machine's table sized at every start by a unit of its own,
-/// [`TABLE_UNIT`], of the share the image carries and the memory the
-/// kernel counts: written to [`atomos_connection_table::SETTINGS`] before `systemd-sysctl` applies
-/// it, and the SYN proxy's thresholds of it to the file the ruleset includes
-/// ([`atomos_connection_table::HANDSHAKES`]) before the ruleset loads -- each a file
-/// the build writes for the least table, which the machine keeps where the
-/// unit fails. Root's ([`atomos_program_manifest::Root::Sizing`]): both files are root's,
-/// written in place, the two paths it may write, and it asks no capability
-/// and no network. The kernel's tables are `systemd-sysctl`'s to set, as
-/// every other of the image's settings are, and never a program's that sees
-/// `/proc/sys`: `ProcSubset=pid` shows the unit none of it.
-fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
-    systemfile::install_kernel(
-        build.image,
-        ID,
-        (ResourceKind::Sysctl, TABLE_SIZED),
-        "the connection table's least size, which atomos-connection-table writes again at \
-         every start for the table this machine's memory holds (measurement 0097)",
-        &least_table()?,
-    )?;
-    let mut program = ProgramManifest::new(
-        TABLE_UNIT.trim_end_matches(".service"),
-        "Size the connection table for the machine's memory",
-    )
-    .running(&[TABLE_PROGRAM]);
-    program.kind = Kind::Standing;
-    program.restart = Restart::Never;
-    program.user = User::Root(Root::Sizing);
-    // The thresholds where the image proxies a port: `-`, as one that
-    // proxies none carries none.
-    program.writable = vec![
-        atomos_connection_table::SETTINGS.to_owned(),
-        format!("-{}", atomos_connection_table::HANDSHAKES),
-    ];
-    program.limits.time = Some(TABLE_LIMIT.to_owned());
-    let mut service = systemd::Service::declared(program)
-        .in_layer(Layer::Network)
-        .at_boot(
-            Stage::SystemInitialisation,
-            "the connection table is sized for this machine's memory before the kernel's settings \
-             and the ruleset load",
-        );
-    service.ordering = systemd::Ordering::Early;
-    service.before = vec!["systemd-sysctl.service".to_owned(), UNIT.to_owned()];
-    systemd::install(build.image, ID, &service)
-}
 
 /// The sets the ceilings count in: each client's forwarded connections, and
 /// its new ones a second -- everyone's, and each network's that says its own.
@@ -1919,7 +1790,7 @@ fn objects(config: &Config) -> String {
 
 /// The SYN proxy's thresholds, as the image carries them in
 /// [`atomos_connection_table::HANDSHAKES`] (`handshakes` in the step): for the least
-/// table, which [`TABLE_UNIT`] writes again for the table it sizes -- empty
+/// table, which [`TABLE_UNIT`](atomos_config::schema::firewall::TABLE_UNIT) writes again for the table it sizes -- empty
 /// where no port is proxied.
 fn handshakes(config: &Config) -> String {
     let limits: Vec<String> = filtering::proxied(config)

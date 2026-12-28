@@ -7,10 +7,10 @@
 //! by whatever loads the ruleset.
 //!
 //! The build carries the share of the memory the table may take were every
-//! entry used, at [`SHARE`]; how much memory that is, only the machine
-//! knows. So the program works the size out of the memory the kernel says
-//! the machine has (`atomos_hardware::memory`): the share of the memory in
-//! bytes, divided by what one entry takes, [`ENTRY`] bytes -- never below
+//! entry used, at [`CONNECTION_SHARE`]; how much memory that is, only the
+//! machine knows. So the program works the size out of the memory the kernel
+//! says the machine has (`atomos_hardware::memory`): the share of the memory
+//! in bytes, divided by what one entry takes, [`ENTRY`] bytes -- never below
 //! [`LEAST`], the size every client's ceiling is a sixteenth of, nor above
 //! [`MOST`]. Any size will do as `nf_conntrack_max`: the kernel spreads
 //! entries over its buckets by `reciprocal_scale`, not by masking bits. The
@@ -18,12 +18,12 @@
 //! [`BUCKETS_PER_PAGE`], which is what the kernel allocates whatever it is
 //! asked (`nf_ct_alloc_hashtable`), so that the file says what the kernel
 //! then holds. It writes both into [`SETTINGS`], which `systemd-sysctl`
-//! applies, and the SYN proxy's thresholds again for the table it sizes
-//! into [`HANDSHAKES`], which the ruleset includes -- each a file of the
-//! image's, written for the least table by the build, in place
-//! ([`sized`]). The claims `firewall:connection_table` and
-//! `firewall:handshake_thresholds` work both out the same way on the
-//! machine, and a test holds these numbers to `atomos_config::filtering`'s.
+//! applies, and the SYN proxy's thresholds again for the table it sizes into
+//! [`HANDSHAKES`], which the ruleset includes -- each a file of the image's,
+//! written for the least table by the build, in place ([`sized`]). The
+//! claims `firewall:connection_table` and `firewall:handshake_thresholds`
+//! work both out the same way on the machine, and a test holds these numbers
+//! to `atomos_config::filtering`'s.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -41,13 +41,9 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_hardware::memory::{Share, Unshared};
+use atomos_hardware::memory::{CONNECTION_SHARE, Share, Unshared};
 use atomos_journal::message::connection_table::CONNECTION_TABLE_LEAST;
 use atomos_journal::{Journal, Priority};
-
-/// Where the image carries the table's share of the memory: a line of
-/// comment or a number from 1 to 100, the one number the file holds.
-pub const SHARE: &str = "/etc/atomos/connection-share";
 
 /// Where the size is written for `systemd-sysctl`: after the image's own
 /// `80-atomos-connections.conf`, which says nothing of the size where the
@@ -169,10 +165,11 @@ impl Table {
 }
 
 /// Where the program reads the share and writes the size and the
-/// thresholds: [`SHARE`], [`SETTINGS`] and [`HANDSHAKES`] on a machine.
+/// thresholds: [`CONNECTION_SHARE`], [`SETTINGS`] and [`HANDSHAKES`] on a
+/// machine.
 #[derive(Debug, Clone)]
 pub struct Places {
-    /// [`SHARE`].
+    /// [`CONNECTION_SHARE`].
     pub share: PathBuf,
     /// [`SETTINGS`].
     pub settings: PathBuf,
@@ -185,7 +182,7 @@ impl Places {
     #[must_use]
     pub fn this() -> Self {
         Self {
-            share: PathBuf::from(SHARE),
+            share: PathBuf::from(CONNECTION_SHARE),
             settings: PathBuf::from(SETTINGS),
             handshakes: PathBuf::from(HANDSHAKES),
         }

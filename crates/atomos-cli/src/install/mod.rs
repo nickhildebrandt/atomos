@@ -1179,8 +1179,9 @@ mod tests {
             crate::slot::tests::RECORDED,
         );
         let onto = || (vec![format!("S1={}", disk.display())], None);
-        // A build whose record says nothing of what it needs of a machine:
-        // refused before the disk is written.
+        // A build whose record says nothing of what it needs of a machine,
+        // a record of another form: refused before the disk is written,
+        // naming what it lacks.
         let record = gw.with_extension("manifest.json");
         let kept = std::fs::read_to_string(&record).expect("the record");
         let mut without: atomos_json::Value = atomos_json::from_str(&kept).expect("JSON");
@@ -1189,10 +1190,7 @@ mod tests {
         }
         std::fs::write(&record, without.to_string()).expect("written");
         let why = installed("gw", gw.clone(), onto()).expect_err("no requirements");
-        assert!(
-            why.contains("says nothing of what the image needs"),
-            "{why}"
-        );
+        assert!(why.contains("missing field `requirements`"), "{why}");
         std::fs::write(&record, kept).expect("restored");
         installed("gw", gw, onto()).expect("installed onto its disk");
         assert_eq!(atomos_image::read::image(&disk).expect("read").uki, uki);

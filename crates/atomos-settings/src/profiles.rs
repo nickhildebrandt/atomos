@@ -54,6 +54,7 @@ use std::fmt::Write as _;
 use atomos_ip_address::Prefix;
 use atomos_network_plan::{Authentication, Renewal};
 
+use crate::secrets::{self, Left, Row};
 use crate::{Bond, Mode, Settings};
 
 /// A network as the image declares it: what it is, without where it is.
@@ -431,14 +432,18 @@ pub enum Unbound {
          rule of their own, asked before main, and no more"
     )]
     Untabled(String),
+    /// The profiles leave secrets to an agent that the secret table cannot
+    /// list as the keyring reads it: a network's or a tunnel's name with
+    /// white space in it, an entry's name the vault cannot hold.
+    #[error("the networks' secrets make a table the keyring would refuse: {why}")]
+    Unlisted {
+        /// Why, in the table's writer's words.
+        why: String,
+    },
 }
 
 /// Where the keyfiles go.
 const KEYFILES: &str = "etc/NetworkManager/system-connections";
-
-/// Where the table of which secret is which vault entry goes: where the
-/// keyring reads it (`atomos-keyring`'s `secrets::TABLE`).
-const SECRETS: &str = "etc/atomos/secrets";
 
 /// Where the `.link` files go: read by `systemd-udevd` at every boot, before
 /// anything looks for a network by name.
@@ -450,7 +455,8 @@ const LINKS: &str = "etc/systemd/network";
 /// # Errors
 ///
 /// [`Unbound`], naming the network: one the settings leave out or invent, one
-/// tagged without an id, or one whose profile is not built yet.
+/// tagged without an id, or one whose profile is not built yet; and
+/// [`Unbound::Unlisted`] for secrets the keyring could not read listed.
 pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>, Unbound> {
     let machine = named(declared, settings)?;
     let mut files = Vec::new();
@@ -533,7 +539,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             .iter()
             .map(|routed| tunnelled(machine, routed)),
     );
-    files.extend(secrets(machine, declared));
+    files.extend(secret_table(machine, declared)?);
     files.extend(sessions_only_profiles(declared, settings, machine));
     files.sort_by(|one, other| one.path.cmp(&other.path));
     Ok(files)
@@ -1081,52 +1087,65 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
 /// Which of the profiles' secrets are which vault entries, for the vault's
 /// agent to answer NetworkManager with (decision 0032): a line for each, the
 /// profile's uuid, the network, the setting and key NetworkManager asks by,
-/// and the entry, apart by tabs. Names, never a secret -- and root's alone all
-/// the same, as the profiles are. Nothing where no profile leaves a secret to
-/// an agent.
-fn secrets(machine: &str, declared: &[Declared]) -> Option<File> {
-    let line = |profile: &str, setting: &str, key: &str, entry: &str| {
-        format!(
-            "{}\t{profile}\t{setting}\t{key}\t{entry}\n",
-            network_uuid(machine, profile)
-        )
-    };
-    let lines: String = declared
+/// and the entry, as the table's one writer writes them ([`secrets::written`]).
+/// Names, never a secret -- and root's alone all the same, as the profiles
+/// are. Nothing where no profile leaves a secret to an agent.
+///
+/// # Errors
+///
+/// [`Unbound::Unlisted`] for a table the writer refuses, the keyring's
+/// reader refusing it: refused at the build, not at the machine's boot.
+fn secret_table(machine: &str, declared: &[Declared]) -> Result<Option<File>, Unbound> {
+    let listed: Vec<(String, Left, &str, &str)> = declared
         .iter()
         .flat_map(|network| {
             let own = match (&network.address, &network.wlan) {
                 (Address::Pppoe { entry, .. }, _) => {
-                    Some(line(&network.name, "pppoe", "password", entry))
+                    Some((Left::PppoePassword, network.name.as_str(), entry.as_str()))
                 }
-                (Address::Tunnel(tunnel), _) => Some(line(
-                    &tunnel.interface,
-                    "wireguard",
-                    "private-key",
-                    &tunnel.entry,
+                (Address::Tunnel(tunnel), _) => Some((
+                    Left::WireguardKey,
+                    tunnel.interface.as_str(),
+                    tunnel.entry.as_str(),
                 )),
-                (_, Some(wlan)) => Some(line(
-                    &network.name,
-                    "802-11-wireless-security",
-                    "psk",
-                    &wlan.entry,
+                (_, Some(wlan)) => Some((
+                    Left::WirelessPassphrase,
+                    network.name.as_str(),
+                    wlan.entry.as_str(),
                 )),
                 _ => None,
             };
-            let beside = network
-                .joined
-                .as_ref()
-                .map(|tunnel| line(&tunnel.interface, "wireguard", "private-key", &tunnel.entry));
+            let beside = network.joined.as_ref().map(|tunnel| {
+                (
+                    Left::WireguardKey,
+                    tunnel.interface.as_str(),
+                    tunnel.entry.as_str(),
+                )
+            });
             own.into_iter().chain(beside)
         })
+        .map(|(left, profile, entry)| (network_uuid(machine, profile), left, profile, entry))
         .collect();
-    (!lines.is_empty()).then(|| File {
-        path: SECRETS.to_owned(),
+    let rows: Vec<Row<'_>> = listed
+        .iter()
+        .map(|(uuid, left, network, entry)| Row {
+            uuid,
+            left: *left,
+            network,
+            entry,
+        })
+        .collect();
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let contents = secrets::written(machine, &rows).map_err(|unwritable| Unbound::Unlisted {
+        why: atomos_error::said(&unwritable),
+    })?;
+    Ok(Some(File {
+        path: secrets::TABLE.trim_start_matches('/').to_owned(),
         mode: 0o600,
-        contents: format!(
-            "# Written by atomos for {machine}: which vault entry each secret its\n\
-             # profiles leave to an agent is.\n{lines}"
-        ),
-    })
+        contents,
+    }))
 }
 
 /// The keyfile of a `WireGuard` tunnel: its interface, with the machine's
