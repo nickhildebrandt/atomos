@@ -35,7 +35,7 @@ name: llvm-runtimes
 version: 23.1.8
 tag: llvmorg-23.1.8
 # The signature's own time (llvm-project-23.1.8.src.tar.xz.sig).
-released: 2026-12-15T11:46:11Z
+released: "2026-12-15T11:46:11Z"
 licence:
   expression: Apache-2.0 WITH LLVM-exception AND (NCSA OR MIT)
   verified_in:

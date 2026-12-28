@@ -17,7 +17,7 @@ tag: v1.37.4+k3s1
 # Unsigned: nothing of k3s's dates the release but its tag's commit, whose
 # time every member of GitHub's archive of the tag carries (the source's
 # date, held to the archive whenever it is fetched).
-released: 2026-12-10T20:42:59Z
+released: "2026-12-10T20:42:59Z"
 licence:
   expression: Apache-2.0
   verified_in: [LICENSE:1-177]
