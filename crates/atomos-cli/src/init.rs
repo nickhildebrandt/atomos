@@ -83,11 +83,8 @@ pub(crate) fn init(
         &crate::vault::key_file()?,
         asking,
     ));
-    let destination = crate::admin::recovery::ready_to_make(
-        writing,
-        &[&passphrase],
-        (asking.sources(), output),
-    )?;
+    let destination =
+        crate::admin::recovery::ready_to_make(writing, &[&passphrase], (asking.sources(), output))?;
     let machine = directory.join(format!("{name}.atomos.yaml"));
     // The project's consent, asked before anything is written: no answer, no
     // project (Q-521).

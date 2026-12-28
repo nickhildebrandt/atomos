@@ -697,7 +697,10 @@ mod tests {
         )
         .expect("within a line");
         assert_eq!(zone.view().as_str(), "lan");
-        assert_eq!(presentation::text(zone.zone()), "printer\\032one.club.example");
+        assert_eq!(
+            presentation::text(zone.zone()),
+            "printer\\032one.club.example"
+        );
         assert_eq!(
             request(&Command::ViewLocalZone(
                 zone.clone(),
