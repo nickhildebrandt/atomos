@@ -112,6 +112,10 @@ pub enum Suite {
     /// crate's library or programs: `cargo test -p <crate> --features
     /// <features> --lib --bins`, beside the ordinary tests.
     FeatureGated,
+    /// A crate's loom models, which only a build with `--cfg loom` compiles
+    /// (CONTRIBUTING §7a rule 13): the library tests of the crates
+    /// [`crate::plan::LOOM_CRATES`] names, by the `loom` jobs.
+    Interleavings,
 }
 
 /// The suites the stages of the shell script ask the driver for.
@@ -153,8 +157,9 @@ impl Suite {
                 (Tier::Release, Stage::Flakes),
             ],
             // The tests a feature turns on run beside the ordinary ones of
-            // the crates a block changed, and of every crate in stage 3.
-            Self::Network => &[
+            // the crates a block changed, and of every crate in stage 3; the
+            // loom models beside them, every crate's in both.
+            Self::Network | Self::Interleavings => &[
                 (Tier::Feature, Stage::Affected),
                 (Tier::Release, Stage::Mechanism),
             ],
@@ -193,6 +198,7 @@ impl Suite {
             Self::Documentation => "documentation",
             Self::Corpus => "corpus",
             Self::FeatureGated => "feature-gated",
+            Self::Interleavings => "loom",
         }
     }
 
@@ -346,6 +352,7 @@ impl Inventory {
         source: Source<'_>,
         measuring: Measuring<'_>,
     ) {
+        self.models_of(package);
         let mut gating = BTreeSet::new();
         // Each test target gated on something: its name, its gates and its
         // root.
@@ -493,6 +500,55 @@ impl Inventory {
         }
         self.measured
             .insert(package.name.clone(), Measured { features, targets });
+    }
+
+    /// The unit of the member `package`'s loom models, where it takes loom
+    /// to write them with, and a finding where it takes loom any other
+    /// way, which would build it without them.
+    fn models_of(&mut self, package: &metadata::Package) {
+        for declaration in &package.dependencies {
+            if declaration.name == "loom" && !models_with_loom(declaration) {
+                self.findings.push(format!(
+                    "{} takes `loom` otherwise than as a development dependency under \
+                     `cfg(loom)`, the one way decision 0435 lets a crate take it: move it to \
+                     [target.'cfg(loom)'.dev-dependencies]",
+                    package.name
+                ));
+            }
+        }
+        if package.dependencies.iter().any(models_with_loom) {
+            self.units.push(Unit {
+                package: package.name.clone(),
+                name: MODELS.to_owned(),
+                what: "loom",
+                gates: BTreeSet::new(),
+                suite: Suite::Interleavings,
+            });
+        }
+    }
+
+    /// The crates the loom jobs run, `modelled` ([`crate::plan::LOOM_CRATES`]),
+    /// held to the crates whose loom models it read: one that holds models
+    /// the jobs do not run is a finding. A crate the jobs name that holds
+    /// none is cargo's to refuse where it is no crate of the workspace, and
+    /// fails the jobs themselves where it is one ([`crate::loom`]).
+    pub fn held_to(&mut self, modelled: &[&str]) {
+        let unrun: Vec<String> = self
+            .units
+            .iter()
+            .filter(|unit| {
+                unit.suite == Suite::Interleavings && !modelled.contains(&unit.package.as_str())
+            })
+            .map(|unit| {
+                format!(
+                    "{} holds loom models -- it takes `loom` as a development dependency under \
+                     `cfg(loom)` -- that no stage runs: name it in atomos-ci's \
+                     plan::LOOM_CRATES (CONTRIBUTING \u{a7}7a rule 13)",
+                    unit.package
+                )
+            })
+            .collect();
+        self.findings.extend(unrun);
     }
 
     /// The units of the test functions of `package`'s library and programs
@@ -721,6 +777,19 @@ impl Inventory {
     }
 }
 
+/// The name a crate's loom models are a unit by: the module each crate's
+/// models are written in, which the `loom` jobs run alone.
+pub const MODELS: &str = "interleavings";
+
+/// Whether `declaration` is of loom, the model checker of interleavings, as
+/// a crate takes it to write its models with: a development dependency
+/// under `cfg(loom)` (CONTRIBUTING §7a rule 13).
+fn models_with_loom(declaration: &metadata::Declaration) -> bool {
+    declaration.name == "loom"
+        && declaration.kind.as_deref() == Some("dev")
+        && declaration.target.as_deref() == Some("cfg(loom)")
+}
+
 /// The word a unit's kind is written with.
 fn kind_word(kind: Kind) -> &'static str {
     match kind {
@@ -785,9 +854,9 @@ pub fn asked(root: &Path, cargo: &Program, crates: &Tree) -> Result<Inventory, E
     let within = atomos_conformance::target_gates::within_targets(crates);
     let measuring =
         |target: &str| atomos_conformance::target_gates::holding(crates, target, MEASURED);
-    Ok(Inventory::read(
-        &workspace, &fuzz, root, &source, &within, &measuring,
-    ))
+    let mut inventory = Inventory::read(&workspace, &fuzz, root, &source, &within, &measuring);
+    inventory.held_to(&crate::plan::LOOM_CRATES);
+    Ok(inventory)
 }
 
 /// The contract stage's job: every test of the repository at `root` in a
@@ -835,7 +904,8 @@ fn judged(inventory: &Inventory) -> (Vec<String>, Outcome) {
         };
         let mut lines = vec![format!(
             "  ok    every test in its stages: {} units -- {} ordinary, {} feature-gated, {} over \
-             the network, {} acceptance, {} measured, {} documented, {} fuzzed, {} by hand",
+             the network, {} acceptance, {} measured, {} documented, {} fuzzed, {} modelled by \
+             loom, {} by hand",
             inventory.units.len(),
             count(Suite::Ordinary),
             count(Suite::FeatureGated),
@@ -844,6 +914,7 @@ fn judged(inventory: &Inventory) -> (Vec<String>, Outcome) {
             count(Suite::Measurements),
             count(Suite::Documentation),
             count(Suite::Corpus),
+            count(Suite::Interleavings),
             count(Suite::ByHand),
         )];
         for unit in inventory
@@ -886,7 +957,7 @@ mod tests {
     use std::path::Path;
 
     use super::{Inventory, Suite, Within, judged};
-    use crate::deps::metadata::{Metadata, Package, Resolve, Target};
+    use crate::deps::metadata::{Declaration, Metadata, Package, Resolve, Target};
     use crate::model::{Stage, Tier};
     use crate::run::Outcome;
 
@@ -1006,6 +1077,93 @@ mod tests {
         )])
     }
 
+    /// Verifies: REQ-CI-6142, REQ-DEP-277. Technique: partition (by how a
+    /// crate takes loom). Oracle: specification -- loom a development
+    /// dependency under `cfg(loom)` makes a crate's models a unit the
+    /// `loom` jobs of `affected` and `mechanism` run, and loom taken any
+    /// other way is none and a finding; a crate with models the jobs do
+    /// not name is a finding.
+    #[test]
+    fn a_crate_that_takes_loom_for_its_models_alone_holds_models_the_loom_jobs_run() {
+        let taking = |name: &str, kind: Option<&str>, condition: Option<&str>| {
+            let mut taking = package(
+                name,
+                vec![target(
+                    name,
+                    "lib",
+                    &format!("crates/{name}/src/lib.rs"),
+                    &[],
+                )],
+                &[],
+            );
+            taking.dependencies = vec![Declaration {
+                name: "loom".to_owned(),
+                rename: None,
+                features: Vec::new(),
+                req: "^0.7.3".to_owned(),
+                kind: kind.map(str::to_owned),
+                optional: false,
+                target: condition.map(str::to_owned),
+            }];
+            taking
+        };
+        let read = || {
+            planted(
+                &workspace(vec![
+                    taking("modelled", Some("dev"), Some("cfg(loom)")),
+                    taking("unconditional", Some("dev"), None),
+                    taking("linked", None, Some("cfg(loom)")),
+                    taking("building", Some("build"), Some("cfg(loom)")),
+                ]),
+                &fuzz(),
+                &[],
+                &Within::new(),
+            )
+        };
+        let mut named = read();
+        let taken_otherwise = |name: &str| {
+            format!(
+                "{name} takes `loom` otherwise than as a development dependency under \
+                 `cfg(loom)`, the one way decision 0435 lets a crate take it: move it to \
+                 [target.'cfg(loom)'.dev-dependencies]"
+            )
+        };
+        // In the order the workspace lists its crates.
+        let otherwise = [
+            taken_otherwise("unconditional"),
+            taken_otherwise("linked"),
+            taken_otherwise("building"),
+        ];
+        assert_eq!(named.findings, otherwise);
+        let models: Vec<(&str, &str, &str)> = named
+            .units
+            .iter()
+            .filter(|unit| unit.suite == Suite::Interleavings)
+            .map(|unit| (unit.package.as_str(), unit.name.as_str(), unit.what))
+            .collect();
+        assert_eq!(models, [("modelled", "interleavings", "loom")]);
+        assert_eq!(Suite::Interleavings.word(), "loom");
+        assert_eq!(
+            Suite::Interleavings.runs(),
+            [
+                (Tier::Feature, Stage::Affected),
+                (Tier::Release, Stage::Mechanism)
+            ]
+        );
+        named.held_to(&["modelled"]);
+        assert_eq!(named.findings, otherwise);
+        let mut unnamed = read();
+        unnamed.held_to(&["unconditional"]);
+        let mut unrun = otherwise.to_vec();
+        unrun.push(
+            "modelled holds loom models -- it takes `loom` as a development dependency under \
+             `cfg(loom)` -- that no stage runs: name it in atomos-ci's plan::LOOM_CRATES \
+             (CONTRIBUTING \u{a7}7a rule 13)"
+                .to_owned(),
+        );
+        assert_eq!(unnamed.findings, unrun);
+    }
+
     /// Verifies: REQ-CI-587. Technique: decision-table. Oracle: specification.
     #[test]
     fn each_set_of_gates_is_the_suite_rule_33_gives_it() {
@@ -1044,6 +1202,7 @@ mod tests {
             Suite::Documentation,
             Suite::Corpus,
             Suite::FeatureGated,
+            Suite::Interleavings,
         ] {
             assert!(
                 suite.runs().iter().any(|(tier, _)| *tier == Tier::Release),

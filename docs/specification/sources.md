@@ -287,6 +287,7 @@ entered by the block that adds it.
 | [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md) | - | in force | REQ-CLUSTER-125, REQ-IDENTITY-36, REQ-IDENTITY-129, REQ-LOGIN-123, REQ-OBSERVE-206, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-102, REQ-UPDATE-113, REQ-UPDATE-226, REQ-VAULT-214 |
 | [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | - | in force | REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829 |
 | [0440](../decisions/0440-one-reader-and-writer-of-a-packet-s-headers.md) | - | in force | REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-NET-763, REQ-NET-830, REQ-NET-831, REQ-NET-832, REQ-NET-833, REQ-NET-834, REQ-NET-835, REQ-NET-836, REQ-NET-837, REQ-NET-838, REQ-NET-839, REQ-NET-840, REQ-NET-841, REQ-NET-842 |
+| [0435](../decisions/0435-loom-the-model-checker-of-interleavings.md) | - | in force | REQ-CI-6142, REQ-DEP-277 |
 | [0443](../decisions/0443-which-memory-gets-huge-pages-what-a-program-asks-for.md) | - | in force | REQ-MODULE-257 |
 
 ## Settled questions
@@ -1142,6 +1143,7 @@ entered by the block that adds it.
 | M0.562 | - | in force | REQ-CI-6136, REQ-CI-6137 |
 | M0.596 | - | in force | REQ-CI-381 |
 | M0.553 | - | in force | REQ-DOCS-273, REQ-OBSERVE-88, REQ-OBSERVE-380 |
+| M0.568 | - | in force | REQ-CI-6142 |
 | M0.635 | - | in force | REQ-CI-6189, REQ-TIME-263 |
 | M0.637 | - | in force | REQ-CI-6193, REQ-SIMULATION-9 |
 | M0.674 | - | in force | REQ-CI-6201, REQ-CI-6204, REQ-TEST-366 |

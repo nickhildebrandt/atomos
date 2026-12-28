@@ -55,7 +55,11 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+// The telling's atomic is loom's where its model runs (CONTRIBUTING §7a
+// rule 13), the standard library's everywhere else.
+#[cfg(not(all(test, loom)))]
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -70,6 +74,8 @@ use atomos_json::{Map, Value, json};
 use atomos_mdns::browse::Instance;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_varlink::message::Reply;
+#[cfg(all(test, loom))]
+use loom::sync::atomic::AtomicBool;
 
 use crate::found::{self, Scanner};
 use crate::interface::{self, Asked};
@@ -483,8 +489,35 @@ struct Job<'a> {
     device: &'a client::Scanner,
     posted: &'a client::Job,
     scanner: &'a str,
-    stopped: AtomicBool,
+    stopped: Told,
     claim: Mutex<Option<Claim>>,
+}
+
+/// Whether a job was told to stop: told by the first of those that tell
+/// it, and stopped by that one alone, however many tell it at once.
+///
+/// The swap alone makes one telling the first. The flag publishes nothing
+/// but itself: the reader of pages learns of a stop through the scanner,
+/// whose connection the stop ends, and its model passes with both of the
+/// flag's orderings made `Relaxed` (decision 0435).
+#[derive(Debug)]
+struct Told(AtomicBool);
+
+impl Told {
+    /// A job not told yet.
+    fn not_yet() -> Self {
+        Self(AtomicBool::new(false))
+    }
+
+    /// Tells the job to stop: whether this is the first telling.
+    fn first(&self) -> bool {
+        !self.0.swap(true, Ordering::AcqRel)
+    }
+
+    /// Whether the job was told to stop.
+    fn is(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
 }
 
 /// A claim on a scanner, let go when it is dropped: by the scan, or by the
@@ -941,7 +974,7 @@ impl<D: Discovery> Service<D> {
             device: &device,
             posted: &job,
             scanner: &asked.scanner,
-            stopped: AtomicBool::new(false),
+            stopped: Told::not_yet(),
             claim: Mutex::new(Some(claim)),
         };
         // The app's going is watched beside the pages: a scanner that holds
@@ -1009,7 +1042,7 @@ impl<D: Discovery> Service<D> {
                         "lossy": lossy,
                     }))));
                 }
-                Err(_) if job.stopped.load(Ordering::Acquire) => Refusal::Cancelled,
+                Err(_) if job.stopped.is() => Refusal::Cancelled,
                 Err(_) if stalled => Refusal::ReaderStalled,
                 Err(error) => self.refusal(job.scanner, &error),
             };
@@ -1028,7 +1061,7 @@ impl<D: Discovery> Service<D> {
     /// which then waits, so that the service's threads stay within
     /// `serving::MOST_THREADS`.
     fn stop(&self, job: &Job<'_>) {
-        if job.stopped.swap(true, Ordering::AcqRel) {
+        if !job.stopped.first() {
             return;
         }
         let claim = locked(&job.claim).take();
@@ -1617,6 +1650,70 @@ mod tests {
             (Unsupported::Format, "format"),
         ] {
             assert_eq!(super::setting(unsupported), word);
+        }
+    }
+
+    /// A job's telling to stop under every interleaving loom explores of
+    /// two threads that tell it -- the app's going and a page that failed
+    /// -- and the reader of pages, which the first teller ends by stopping
+    /// the scanner (CONTRIBUTING §7a rule 13): compiled with `--cfg loom`
+    /// alone, and run by the `loom` jobs of the `affected` and `mechanism`
+    /// stages. The scanner is a loom mutex, standing in for the order its
+    /// connection keeps through the kernel: it, not the telling's
+    /// orderings, lets the reader see the telling.
+    #[cfg(loom)]
+    mod interleavings {
+        use std::sync::PoisonError;
+
+        use loom::sync::{Arc, Mutex};
+
+        use super::super::Told;
+
+        /// Verifies: REQ-PRINT-16. Technique: exhaustive. Oracle: invariant.
+        #[test]
+        fn a_job_told_twice_at_once_is_stopped_once_and_its_reader_says_cancelled() {
+            loom::model(|| {
+                let told = Arc::new(Told::not_yet());
+                // The scanner, which the first teller stops: what ends the
+                // reader's page.
+                let stopped = Arc::new(Mutex::new(false));
+                let tellers: Vec<_> = (0..2)
+                    .map(|_| {
+                        let (told, stopped) = (Arc::clone(&told), Arc::clone(&stopped));
+                        loom::thread::spawn(move || {
+                            let first = told.first();
+                            if first {
+                                *stopped.lock().unwrap_or_else(PoisonError::into_inner) = true;
+                            }
+                            usize::from(first)
+                        })
+                    })
+                    .collect();
+                let reader = {
+                    let (told, stopped) = (Arc::clone(&told), Arc::clone(&stopped));
+                    loom::thread::spawn(move || {
+                        let ended = *stopped.lock().unwrap_or_else(PoisonError::into_inner);
+                        // A page the stop ended is answered `Cancelled`.
+                        assert!(
+                            !ended || told.is(),
+                            "a page the stop ended was not seen told"
+                        );
+                    })
+                };
+                let stops: usize = tellers
+                    .into_iter()
+                    .map(|teller| {
+                        teller
+                            .join()
+                            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                    })
+                    .sum();
+                reader
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+                assert_eq!(stops, 1, "the scanner was stopped {stops} times");
+                assert!(told.is(), "a job told twice is not told");
+            });
         }
     }
 }

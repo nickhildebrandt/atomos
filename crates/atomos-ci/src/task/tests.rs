@@ -1008,6 +1008,35 @@ fn the_driver_s_own_program_runs_the_lists_job() {
     );
 }
 
+// Requirement: REQ-CI-6142 -- the driver's own program runs the job of the
+// loom models. Technique: the one partition that needs no build, a
+// repository without a workspace. Oracle: the job's own failure, naming
+// the crates whose models it builds.
+#[test]
+fn the_driver_s_own_program_runs_the_loom_models_job() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let log = std::fs::File::create(directory.path().join("log")).expect("made");
+    let within = super::Within {
+        tier: Tier::Feature,
+        strict: false,
+        run: directory.path().join("run"),
+        history: directory.path().join("history"),
+        driver: directory.path().join("driver"),
+        base: None,
+        cores: None,
+        record: None,
+    };
+    let outcome = super::ran(&plan::Work::Loom, directory.path(), log, &within);
+    assert!(
+        matches!(&outcome, (Outcome::Failed(why), None)
+        if why.starts_with(&format!(
+            "the loom models of {} did not pass clippy: cargo ended with status 101",
+            plan::LOOM_CRATES.join(", ")
+        ))),
+        "{outcome:?}"
+    );
+}
+
 fn read(words: &[&str]) -> Result<Command, Misused> {
     read_command(
         &words

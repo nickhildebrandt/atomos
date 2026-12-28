@@ -66,9 +66,15 @@ use std::error::Error;
 use std::num::NonZero;
 use std::ops::{Range, RangeInclusive};
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::{AtomicUsize, Ordering};
+// The earliest failure's atomic is loom's where its model runs
+// (CONTRIBUTING §7a rule 13), the standard library's everywhere else.
+#[cfg(not(all(test, loom)))]
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+#[cfg(all(test, loom))]
+use loom::sync::atomic::AtomicUsize;
 use proptest::prelude::RngExt;
 use proptest::test_runner::{RngAlgorithm, TestRng};
 
@@ -753,34 +759,57 @@ where
         for (thread, outcome) in outcomes.iter_mut().enumerate() {
             let (check, earliest) = (&check, &earliest);
             scope.spawn(move || {
-                let mut counted = 0;
-                // A case past one found failing is no longer the first.
-                let unsettled = cases
-                    .iter()
-                    .enumerate()
-                    .skip(thread)
-                    .step_by(threads)
-                    .take_while(|(index, _)| *index < earliest.load(Ordering::Relaxed));
-                for (index, case) in unsettled {
-                    let failed = match std::panic::catch_unwind(AssertUnwindSafe(|| check(case))) {
-                        Ok(Ok(count)) => {
-                            counted += count;
-                            continue;
-                        }
-                        Ok(Err(error)) => Failed::Error(error),
-                        Err(panic) => Failed::Panic(panic),
-                    };
-                    earliest.fetch_min(index, Ordering::Relaxed);
-                    *outcome = Some(Err((index, failed)));
-                    return;
-                }
-                *outcome = Some(Ok(counted));
+                *outcome = Some(walked(cases, (thread, threads), check, earliest));
             });
         }
     });
+    match joined(outcomes.into_iter().flatten()) {
+        Ok(counted) => Ok(counted),
+        Err((index, Failed::Error(error))) => Err((index, error)),
+        Err((_, Failed::Panic(panic))) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// What thread `thread` of `threads` finds of `cases` for
+/// [`first_failure`]: the cases at its places -- `thread`, `thread +
+/// threads` and on -- checked in turn, until one fails, which it lowers
+/// `earliest` to, or a case at or past `earliest` is reached.
+fn walked<T, E>(
+    cases: &[T],
+    (thread, threads): (usize, usize),
+    check: &impl Fn(&T) -> Result<usize, E>,
+    earliest: &AtomicUsize,
+) -> Outcome<E> {
+    let mut counted = 0;
+    // A case past one found failing is no longer the first.
+    let unsettled = cases
+        .iter()
+        .enumerate()
+        .skip(thread)
+        .step_by(threads)
+        .take_while(|(index, _)| *index < earliest.load(Ordering::Relaxed));
+    for (index, case) in unsettled {
+        let failed = match std::panic::catch_unwind(AssertUnwindSafe(|| check(case))) {
+            Ok(Ok(count)) => {
+                counted += count;
+                continue;
+            }
+            Ok(Err(error)) => Failed::Error(error),
+            Err(panic) => Failed::Panic(panic),
+        };
+        earliest.fetch_min(index, Ordering::Relaxed);
+        return Err((index, failed));
+    }
+    Ok(counted)
+}
+
+/// The verdict of [`first_failure`]'s threads' outcomes: the sum of what
+/// they counted, or the least index among the cases they found failing,
+/// and how it failed.
+fn joined<E>(outcomes: impl IntoIterator<Item = Outcome<E>>) -> Result<usize, (usize, Failed<E>)> {
     let mut counted = 0;
     let mut first: Option<(usize, Failed<E>)> = None;
-    for outcome in outcomes.into_iter().flatten() {
+    for outcome in outcomes {
         match outcome {
             Ok(count) => counted += count,
             Err((index, failed)) => {
@@ -790,11 +819,7 @@ where
             }
         }
     }
-    match first {
-        None => Ok(counted),
-        Some((index, Failed::Error(error))) => Err((index, error)),
-        Some((_, Failed::Panic(panic))) => std::panic::resume_unwind(panic),
-    }
+    first.map_or(Ok(counted), Err)
 }
 
 /// What a panic said: its message, where it was text.
@@ -1640,5 +1665,71 @@ mod tests {
             .to_string(),
             "ATOMOS_SIMULATION_SEED is \"x\", which names no seed: a seed is a decimal number below 2^64"
         );
+    }
+
+    /// The earliest failing case found under every interleaving loom
+    /// explores of two threads checking four cases (CONTRIBUTING §7a rule
+    /// 13): compiled with `--cfg loom` alone, and run by the `loom` jobs of
+    /// the `affected` and `mechanism` stages.
+    #[cfg(loom)]
+    mod interleavings {
+        use loom::sync::Arc;
+        use loom::sync::atomic::AtomicUsize;
+
+        use super::super::{Failed, joined, walked};
+
+        /// The cases: four, each its own index.
+        const CASES: [usize; 4] = [0, 1, 2, 3];
+
+        /// Two threads checking [`CASES`], those in `failing` failing: the
+        /// verdict is the least failing case, as one thread checking them in
+        /// order finds it, or the count of every case where none fails.
+        fn explored(failing: &'static [usize]) {
+            loom::model(move || {
+                let earliest = Arc::new(AtomicUsize::new(usize::MAX));
+                let threads: Vec<_> = (0..2)
+                    .map(|thread| {
+                        let earliest = Arc::clone(&earliest);
+                        loom::thread::spawn(move || {
+                            let check = |case: &usize| {
+                                if failing.contains(case) {
+                                    Err(*case)
+                                } else {
+                                    Ok(1)
+                                }
+                            };
+                            walked(&CASES, (thread, 2), &check, &earliest)
+                        })
+                    })
+                    .collect();
+                let outcomes = threads.into_iter().map(|thread| {
+                    thread
+                        .join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                });
+                let verdict = match joined(outcomes) {
+                    Ok(counted) => Ok(counted),
+                    Err((index, Failed::Error(error))) => Err((index, error)),
+                    Err((_, Failed::Panic(panic))) => std::panic::resume_unwind(panic),
+                };
+                let one_thread = CASES
+                    .iter()
+                    .find(|case| failing.contains(case))
+                    .map_or(Ok(CASES.len()), |&case| Err((case, case)));
+                assert_eq!(verdict, one_thread, "two threads found otherwise than one");
+            });
+        }
+
+        /// Verifies: REQ-SIMULATION-4. Technique: exhaustive. Oracle: specification.
+        #[test]
+        fn two_threads_count_every_case_where_none_fails() {
+            explored(&[]);
+        }
+
+        /// Verifies: REQ-SIMULATION-4. Technique: exhaustive. Oracle: specification.
+        #[test]
+        fn two_threads_find_the_first_failure_though_the_other_finds_a_later_one_first() {
+            explored(&[2, 3]);
+        }
     }
 }
