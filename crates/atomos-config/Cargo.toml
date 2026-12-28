@@ -206,14 +206,14 @@ atomos-replication = { workspace = true }
 # second spelling of it. Nothing else of the proof is reached (decision
 # 0309).
 atomos-ruleset = { workspace = true }
-# Whether a text holds a private key, by the one judgement both sides of
-# the workspace share: a key pasted where a public key's line belongs is
-# called out by its kind.
-atomos-secret-patterns = { workspace = true }
 # The default a credential is handed where its source gave nothing, which
 # the claim that reads the updater's units' credentials names: one sentence
 # for the units that hand it and the readers that judge it (decision 0337).
 atomos-secret = { workspace = true }
+# Whether a text holds a private key, by the one judgement both sides of
+# the workspace share: a key pasted where a public key's line belongs is
+# called out by its kind.
+atomos-secret-patterns = { workspace = true }
 # A copy's security documents read by their one reader, recognised by
 # content and held to the bytes copied (decision 0281, R3): a pure leaf.
 atomos-security-documents = { workspace = true }

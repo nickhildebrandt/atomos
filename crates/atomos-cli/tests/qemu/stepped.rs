@@ -144,6 +144,7 @@ fn seconds_said(said: &str) -> Option<(f64, &str)> {
 /// once: those of the first wave, read from when each world began and how
 /// long it took, not from its start being the first's.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are \
               no tool's output (CONTRIBUTING.md §6b)"
