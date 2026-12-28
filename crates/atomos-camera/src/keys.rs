@@ -28,6 +28,7 @@
 //! ([`crate::window::Window::shutter_released`]).
 
 use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_vocabulary::key::Key;
 
 use crate::messages;
 
@@ -36,7 +37,7 @@ use crate::messages;
 pub const SHUTTER: Shortcut = Shortcut::focused(
     messages::SECTION_CAMERA,
     messages::SHORTCUT_SHUTTER,
-    &["t", "space"],
+    &[Key::named("t"), Key::named("space")],
 );
 
 /// The Camera's own keys, in the order of the shortcuts dialog, after the
@@ -46,25 +47,25 @@ pub static TABLE: [Shortcut; 5] = [
         messages::SECTION_CAMERA,
         messages::SHORTCUT_PICTURE_MODE,
         "win.mode::picture",
-        &["p"],
+        &[Key::named("p")],
     ),
     Shortcut::action(
         messages::SECTION_CAMERA,
         messages::SHORTCUT_RECORDING_MODE,
         "win.mode::video",
-        &["r"],
+        &[Key::named("r")],
     ),
     SHUTTER,
     Shortcut::action(
         messages::SECTION_CAMERA,
         messages::SHORTCUT_GUIDELINES,
         "win.show-composition-guidelines",
-        &["c"],
+        &[Key::named("c")],
     ),
     Shortcut::action(
         messages::SECTION_GALLERY,
         messages::SHORTCUT_GALLERY,
         "win.gallery",
-        &["<Control>g"],
+        &[Key::named("g").control()],
     ),
 ];

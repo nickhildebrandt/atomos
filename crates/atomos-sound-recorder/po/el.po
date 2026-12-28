@@ -101,8 +101,8 @@ msgstr "Διαγραφή εγγραφής"
 msgid "Rename"
 msgstr "Μετονομασία"
 
-msgid "Delete"
-msgstr "Διαγραφή"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Αναζήτηση 10δ προς τα πίσω"
@@ -116,8 +116,8 @@ msgstr "Παύση"
 msgid "Seek 10s Forward"
 msgstr "Αναζήτηση 10δ προς τα εμπρός"
 
-msgid "Export"
-msgstr "Εισαγωγή"
+msgid "Save As"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "More Options"
@@ -399,9 +399,9 @@ msgstr "Εγγραφή ήχου μέσα από το μικρόφωνο και �
 msgid "_About Sound Recorder"
 msgstr "Π_ερί Εγγραφής ήχου"
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "«%s» διαγράφηκε"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Aναίρεση"
@@ -419,11 +419,8 @@ msgstr "Δεν είναι συνδεδεμένο κανένα μικρόφωνο
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Δεν εκτελείται υπηρεσία ήχου, οπότε δεν μπορεί να βρεθεί μικρόφωνο"
 
-msgid "Export Recording"
-msgstr "Εξαγωγή εγγραφής"
-
-msgid "_Export"
-msgstr "_Εξαγωγή"
+msgid "_Save"
+msgstr "Αποθήκευση"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -501,10 +498,9 @@ msgctxt "shortcut window"
 msgid "Rename"
 msgstr "Μετονομασία"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Εξαγωγή"
+msgid "Save As"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"

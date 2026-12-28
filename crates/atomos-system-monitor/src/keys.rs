@@ -16,6 +16,8 @@
 //! table: a key that does nothing is not offered.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_vocabulary::acts;
+use atomos_desktop_vocabulary::key::Key;
 
 use crate::messages;
 
@@ -26,43 +28,43 @@ pub static TABLE: [Shortcut; 13] = [
         messages::SECTION_PROCESSES,
         messages::SHORTCUT_SEARCH,
         "win.search",
-        &["<Control>f"],
+        acts::SEARCH.keys,
     ),
     Shortcut::action(
         messages::SECTION_PROCESSES,
         messages::SHORTCUT_REFRESH,
         "win.refresh",
-        &["<Control>r"],
+        acts::REFRESH.keys,
     ),
     Shortcut::action(
         messages::SECTION_PROCESSES,
         messages::SHORTCUT_DEPENDENCIES,
         "win.show-dependencies",
-        &["<Control>d"],
+        &[Key::named("d").control()],
     ),
     Shortcut::action(
         messages::SECTION_PROCESSES,
         messages::SHORTCUT_PROPERTIES,
         "win.process-properties",
-        &["<Alt>Return"],
+        acts::PROPERTIES.keys,
     ),
     Shortcut::action(
         messages::SECTION_PROCESSES,
         messages::SHORTCUT_MEMORY_MAPS,
         "win.memory-maps",
-        &["<Control>m"],
+        &[Key::named("m").control()],
     ),
     Shortcut::action(
         messages::SECTION_PROCESSES,
         messages::SHORTCUT_OPEN_FILES,
         "win.open-files",
-        &["<Control>o"],
+        &[Key::named("o").control()],
     ),
     Shortcut::action(
         messages::SECTION_PROCESSES,
         messages::SHORTCUT_STOP,
         "win.send-signal::pause",
-        &["<Control>s"],
+        &[Key::named("s").control()],
     ),
     // Upstream's key for Resume, which is copy everywhere text is
     // selected: it is no application accelerator -- GTK runs those in the
@@ -73,36 +75,36 @@ pub static TABLE: [Shortcut; 13] = [
     Shortcut::focused(
         messages::SECTION_PROCESSES,
         messages::SHORTCUT_CONTINUE,
-        &["<Control>c"],
+        &[Key::named("c").control()],
     ),
     Shortcut::action(
         messages::SECTION_PROCESSES,
         messages::SHORTCUT_TERMINATE,
         "win.send-signal::end",
-        &["<Control>t"],
+        &[Key::named("t").control()],
     ),
     Shortcut::action(
         messages::SECTION_PROCESSES,
         messages::SHORTCUT_KILL,
         "win.send-signal::force-stop",
-        &["<Control>k"],
+        &[Key::named("k").control()],
     ),
     Shortcut::action(
         messages::SECTION_VIEWS,
         messages::SHORTCUT_RESOURCES,
         "win.show-page::resources",
-        &["<Alt>1"],
+        &[Key::named("1").alt()],
     ),
     Shortcut::action(
         messages::SECTION_VIEWS,
         messages::SHORTCUT_PROCESSES,
         "win.show-page::processes",
-        &["<Alt>2"],
+        &[Key::named("2").alt()],
     ),
     Shortcut::action(
         messages::SECTION_VIEWS,
         messages::SHORTCUT_FILE_SYSTEMS,
         "win.show-page::disks",
-        &["<Alt>3"],
+        &[Key::named("3").alt()],
     ),
 ];

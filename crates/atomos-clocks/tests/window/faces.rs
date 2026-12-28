@@ -233,7 +233,7 @@ fn faces_switched() {
         faces,
         keys::FACES
             .iter()
-            .map(|(key, face)| (Some((*key).to_owned()), Some((*face).to_owned())))
+            .map(|(key, face)| (Some(key.to_string()), Some((*face).to_owned())))
             .collect::<Vec<_>>()
     );
     assert_eq!(window.panel(), Panel::Timer, "Alt+4 shows the timers last");
@@ -505,7 +505,9 @@ fn german() {
 
 /// The shortcuts dialog shows every key of the whole table -- the kit's
 /// common rows and the Clocks' own -- each action's keys the
-/// application's.
+/// application's, in three sections: the general one, the stopwatch's and
+/// the timers' Escape (the world clocks and the alarms have no key of
+/// their own since Ctrl+N is New Window across the desktop, R23.9).
 fn shortcuts() {
     let application = registered();
     let window = window("world");
@@ -526,15 +528,12 @@ fn shortcuts() {
                     .iter()
                     .map(ToString::to_string)
                     .collect::<Vec<_>>(),
-                row.keys
-                    .iter()
-                    .map(|key| (*key).to_owned())
-                    .collect::<Vec<_>>(),
+                atomos_desktop_kit::shortcuts::accelerators(row.keys),
                 "{action}"
             );
         }
     }
-    assert_eq!(shortcuts::sections(DOMAIN, &whole).len(), 5);
+    assert_eq!(shortcuts::sections(DOMAIN, &whole).len(), 3);
     dialog.force_close();
     window.destroy();
 }

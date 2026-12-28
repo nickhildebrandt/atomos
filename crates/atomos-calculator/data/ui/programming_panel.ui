@@ -2132,7 +2132,7 @@
                 <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
                 <property name="label">√</property>
                 <property name="focus-on-click">false</property>
-                <property name="tooltip-text" translatable="yes">Square Root [Ctrl+R]</property>
+                <property name="tooltip-text" translatable="yes">Square Root</property>
                 <property name="action-name">cal.insert-symbol-before</property>
                 <property name="action-target">'√'</property>
                 <accessibility>

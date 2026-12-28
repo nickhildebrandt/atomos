@@ -463,6 +463,9 @@ msgstr "Aggiunta dei file a «%s»"
 msgid "Deleting the files from “%s”"
 msgstr "Eliminazione dei file da «%s»"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Rinomina dei file in «%s»"
@@ -485,8 +488,8 @@ msgstr "Recupero dell'elenco di file"
 msgid "Extraction completed successfully"
 msgstr "Estrazione completata con successo"
 
-msgid "_Show the Files"
-msgstr "_Mostra i file"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -773,70 +776,70 @@ msgid "Archive"
 msgstr "Archivio"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Crea un nuovo archivio"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Apre un archivio"
+msgid "Extract"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Estrae i file dall'archivio"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Aggiunge file all'archivio"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Salva con altro nome"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Visualizza proprietà archivio"
+msgid "Properties"
+msgstr "Proprietà"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Rinomina file o cartella nell'archivio"
+msgid "Rename"
+msgstr "Rinomina"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Visualizzazione"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Mostra la vista ad albero delle cartelle nel riquadro laterale"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Visualizza i contenuti dell'archivio come un elenco di file"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Visualizza i contenuti dell'archivio come una struttura di directory"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Mostra o nasconde i file nascosti"
+msgid "Show Hidden Files"
+msgstr "Mostra i file nascosti"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Aggiorna"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Porta il focus sulla posizione"
+msgid "Enter Location"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Indietro"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Avanti"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Su"
 
-# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Home"
 
@@ -845,19 +848,19 @@ msgid "Common"
 msgstr "Comune"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "Trova"
+msgid "Search"
+msgstr "Cerca"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Seleziona tutto"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Deseleziona tutto"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Elimina file o cartelle da un archivio"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
