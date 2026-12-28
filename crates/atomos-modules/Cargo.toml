@@ -310,6 +310,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-archive-manager-model = { workspace = true }
 # A laid environment's tars read back by the one reader of them (decision
 # 0135).
 atomos-archive-read = { workspace = true }
@@ -320,17 +323,47 @@ atomos-base-line = { workspace = true }
 # What a file of the package pool ends with, which a test finds the file
 # the build pooled by: the one table of the cache's places.
 atomos-cache = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-calculator-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-camera-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-clocks-alarms = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-clocks-model = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-console-host = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-console-model = { workspace = true }
 # The client the bus policies the modules write are held to on a running
 # bus with: each call a policy grants made, and refused to an account
 # outside it; and the messages a test asks the compiled bus policy about,
 # built by the bus's one codec.
 atomos-dbus = { workspace = true }
+# The start line of the signer's unit, read by the signer's command line's
+# tree (src/signer.rs, D-20261223-0659-4).
+atomos-device-signer = { workspace = true }
 atomos-engine = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-files-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-greeter = { workspace = true }
 # The kiosk oracle's request head read by the one reader of HTTP/1.1's
 # heads (decision 0336).
 atomos-http = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-ingress = { workspace = true }
 # PID 1 and the generator's names for the drop-ins of a version on trial and
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
@@ -362,13 +395,32 @@ atomos-power = { workspace = true }
 # What a recipe installs, by its kinds -- a file, a link, a directory --
 # as the systemd recipe's outputs are read.
 atomos-recipe = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-search = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4): a
+# test's link alone, the build's none (decision 0205).
+atomos-search-feed = { workspace = true }
 # Where the feed of a home's changes listens, which the desktop's units
 # name: written again in the module and held equal to the feed's interface
 # here, so that the build links nothing of the feed's (decision 0205).
 atomos-search-feed-interface = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-secret-service = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-session-manager = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-shell = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-sound-recorder-model = { workspace = true }
 # The one definition of a median the measured layings of an environment
 # are said in (decision 0343).
 atomos-statistics = { workspace = true }
@@ -380,6 +432,12 @@ atomos-syscall = { workspace = true }
 # oracle's wires by their numbers, as the neighbour's packet socket names
 # the end it sends from.
 atomos-syscall-process = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-system-monitor-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-system-settings-model = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
 atomos-test-harness = { workspace = true }
@@ -392,6 +450,12 @@ atomos-testkit = { workspace = true }
 # The place a test's refusal names, its line and column, in the one place
 # type of every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-text-editor-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-wake = { workspace = true }
 # The OpenZFS recipe's key held to changing with every input, over inputs
 # no list of cases would think of.
 # Property tests of what the package facility takes back after an install,

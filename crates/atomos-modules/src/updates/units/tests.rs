@@ -216,66 +216,10 @@ fn values<'a>(text: &'a str, directive: &str) -> Vec<&'a str> {
 }
 
 /// The command lines of `directive` in `text`, each its prefixes and the
-/// words the program receives.
+/// words the program receives, as systemd.service(5) reads them.
 fn commands(text: &str, directive: &str) -> Vec<(String, Vec<String>)> {
-    values(text, directive)
-        .into_iter()
-        .map(command_line)
-        .collect()
-}
-
-/// A command line as systemd.service(5) reads one: its prefixes (`-`,
-/// `+`, `@`, `:`, `!`), then words split on spaces, a word in double or
-/// single quotes taken whole, C escapes resolved, and `%%` and `$$` read
-/// as one character each. A lone `%` or `$` -- a specifier or a variable
-/// systemd would replace -- is no word written as it is meant, and fails.
-fn command_line(line: &str) -> (String, Vec<String>) {
-    let rest = line.trim_start_matches(['-', '+', '@', ':', '!']);
-    let prefix = line[..line.len() - rest.len()].to_owned();
-    let mut chars = rest.chars().peekable();
-    let mut words = Vec::new();
-    loop {
-        while chars.next_if_eq(&' ').is_some() {}
-        let Some(first) = chars.peek().copied() else {
-            break;
-        };
-        let quote = matches!(first, '"' | '\'').then(|| {
-            chars.next();
-            first
-        });
-        let mut word = String::new();
-        loop {
-            match (chars.next(), quote) {
-                (None | Some(' '), None) => break,
-                (None, Some(_)) => panic!("a quote left open: {line}"),
-                (Some(c), Some(open)) if c == open => {
-                    assert!(
-                        chars.peek().is_none_or(|next| *next == ' '),
-                        "a word goes on past its quote: {line}"
-                    );
-                    break;
-                }
-                (Some('\\'), _) => word.push(unescaped(chars.next(), line)),
-                (Some(c @ ('$' | '%')), _) => {
-                    assert_eq!(chars.next(), Some(c), "a lone {c} systemd replaces: {line}");
-                    word.push(c);
-                }
-                (Some(c), _) => word.push(c),
-            }
-        }
-        words.push(word);
-    }
-    (prefix, words)
-}
-
-/// The character a C escape of systemd.service(5)'s names.
-fn unescaped(escaped: Option<char>, line: &str) -> char {
-    match escaped {
-        Some(c @ ('\\' | '"' | '\'' | ';')) => c,
-        Some('n') => '\n',
-        Some('t') => '\t',
-        other => panic!("an escape this reader does not resolve, {other:?}: {line}"),
-    }
+    atomos_testkit::command_line::unit_commands(text, directive)
+        .unwrap_or_else(|why| panic!("{why}"))
 }
 
 /// The words of a command, owned.
