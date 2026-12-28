@@ -34,6 +34,14 @@
 //! given none of the namespace's capabilities: the kernel clears them on
 //! `execve(2)`.
 //!
+//! The temporary directory (`TMPDIR`) and the seed of the delays of the
+//! program's buses of its own are variables it is given; its soft limit of
+//! open files is set by util-linux's `prlimit(1)`, which this process
+//! becomes and which becomes the program in turn, its hard limit left as it
+//! is -- as the fuzz corpora's replay bounds its targets ([`crate::replay`]),
+//! so that the driver makes no call of the limits' itself, whose one place
+//! is atomos-syscall (§5d rule 11).
+//!
 //! What cannot be set is said in the program's log, a line that begins
 //! with [`UNENTERED`], and the process ends with [`NOT_STARTED`], the
 //! program never started -- the one status of that meaning of every
@@ -53,7 +61,9 @@ use atomos_syscall_process::jobserver;
 use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags, set_interface_flags};
 use atomos_syscall_process::process::close_on_exec_from;
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
-use atomos_task_grammar::flakes::{ENTER, GROUP, Mask, UMASK, ZONE};
+use atomos_task_grammar::flakes::{
+    BUS_DELAYS, DESCRIPTORS, Descriptors, ENTER, GROUP, Mask, TEMPORARY, UMASK, ZONE,
+};
 use atomos_task_grammar::programs::Ports;
 
 use crate::process::Program;
@@ -212,6 +222,13 @@ pub struct Conditions {
     pub ports: Option<Ports>,
     /// The zone, `TZ`.
     pub zone: Option<String>,
+    /// The temporary directory, `TMPDIR`.
+    pub temporary: Option<PathBuf>,
+    /// The soft limit of open files.
+    pub descriptors: Option<u64>,
+    /// The seed its buses of its own draw their delays from
+    /// ([`super::conditions::BUS_DELAYS`]).
+    pub bus_delays: Option<String>,
 }
 
 impl Conditions {
@@ -241,6 +258,21 @@ impl Conditions {
         if let Some(zone) = &self.zone {
             words.extend([OsString::from("--zone"), OsString::from(zone)]);
         }
+        if let Some(temporary) = &self.temporary {
+            words.extend([
+                OsString::from("--temporary"),
+                temporary.clone().into_os_string(),
+            ]);
+        }
+        if let Some(descriptors) = self.descriptors {
+            words.extend([
+                OsString::from("--descriptors"),
+                descriptors.to_string().into(),
+            ]);
+        }
+        if let Some(seed) = &self.bus_delays {
+            words.extend([OsString::from("--bus-delays"), OsString::from(seed)]);
+        }
         words.push(OsString::from("--"));
         words
     }
@@ -262,6 +294,10 @@ impl Conditions {
             network,
             ports,
             zone: task::optional(invocation, &ZONE)?,
+            temporary: task::optional(invocation, &TEMPORARY)?,
+            descriptors: task::optional::<Descriptors>(invocation, &DESCRIPTORS)?
+                .map(|descriptors| descriptors.0),
+            bus_delays: task::optional(invocation, &BUS_DELAYS)?,
         };
         Ok(Some((
             conditions,
@@ -286,7 +322,7 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
         output.error(&format!("{UNENTERED}: {}", atomos_error::said(&error)));
         return Ok(ExitCode::from(NOT_STARTED));
     }
-    let mut becoming = Program::new(&file).args(&rest);
+    let (mut becoming, first) = becoming(&conditions, &file, &rest);
     // The run's jobserver, which a test program is never given (the
     // module's documentation says why).
     for name in jobserver::VARIABLES {
@@ -295,21 +331,54 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
     if let Some(zone) = &conditions.zone {
         becoming = becoming.env("TZ", zone);
     }
+    if let Some(temporary) = &conditions.temporary {
+        becoming = becoming.env("TMPDIR", temporary);
+    }
+    if let Some(seed) = &conditions.bus_delays {
+        becoming = becoming.env(super::conditions::BUS_DELAYS, seed);
+    }
     // What cargo tells a test program it runs, which a test reads, as the
     // runner handed it: the fixed environment takes cargo's variables, the
     // loader's path and the project's own -- what was placed, the
     // sysroot's among them -- off what the driver's own program was started
     // with.
     becoming = crate::admission::handed_on(becoming);
-    // The kernel's refusal names no file: the line names the program.
+    // The kernel's refusal names no file: the line names the program it
+    // is this process's to become first.
     let refused = becoming.replace_this_process();
     output.error(&format!(
         "{UNENTERED}: {} could not be run: {}",
-        file.display(),
+        first.display(),
         atomos_error::said(&refused)
     ));
     Ok(ExitCode::from(NOT_STARTED))
 }
+
+/// What this process becomes, with the program it becomes first: the
+/// program `file` with `rest`, or, where `conditions` lower its soft limit
+/// of open files, `prlimit(1)` setting it and becoming the program -- the
+/// hard limit left as it is (`<soft>:`).
+fn becoming<'a>(
+    conditions: &Conditions,
+    file: &'a std::path::Path,
+    rest: &[String],
+) -> (Program, &'a std::path::Path) {
+    match conditions.descriptors {
+        Some(descriptors) => (
+            Program::new(PRLIMIT)
+                .arg(format!("--nofile={descriptors}:"))
+                .arg("--")
+                .arg(file)
+                .args(rest),
+            std::path::Path::new(PRLIMIT),
+        ),
+        None => (Program::new(file).args(rest), file),
+    }
+}
+
+/// util-linux's program that sets a limit and becomes the program it is
+/// given (`ci/tools.tsv`'s util-linux).
+pub const PRLIMIT: &str = "prlimit";
 
 /// The conditions set on this process, which has one thread: its group,
 /// its mask, its network, and its descriptors above the standard streams
@@ -379,7 +448,7 @@ mod tests {
 
     use atomos_arguments::{Asked, Environment, Refusal};
 
-    use super::{Asked as Read, Conditions, Network, Ports, ids};
+    use super::{Asked as Read, Conditions, Network, PRLIMIT, Ports, becoming, ids};
     use crate::task::grammar::PROGRAM;
 
     /// The words after `cargo xtask` read by its tree, then as the
@@ -410,6 +479,9 @@ mod tests {
                 high: 41_023,
             }),
             zone: Some("Australia/Lord_Howe".to_owned()),
+            temporary: Some(PathBuf::from("/srv/flakes-xfs/f0123456789abcdef")),
+            descriptors: Some(1_024),
+            bus_delays: Some("seed/11.1/atomos-a test/a".to_owned()),
         };
         let mut words = conditions.words();
         assert_eq!(words[..2], ["__flakes", "enter"]);
@@ -478,6 +550,16 @@ mod tests {
         .to_vec();
         assert_eq!(read(&unpaired), Ok(None));
         assert!(matches!(refused(&["--zone"]), Refusal::Scan(_)));
+        assert!(matches!(refused(&["--temporary"]), Refusal::Scan(_)));
+        for count in ["0", "many", "-1"] {
+            assert!(
+                matches!(
+                    refused(&["--descriptors", count, "--", "/p"]),
+                    Refusal::InvalidArgument { of, .. } if of == "--descriptors"
+                ),
+                "{count}"
+            );
+        }
         assert!(matches!(
             refused(&["--speed", "1", "--", "/p"]),
             Refusal::Scan(_)
@@ -487,6 +569,29 @@ mod tests {
             refused(&["--umask", "022"]),
             Refusal::MissingOperand(_)
         ));
+    }
+
+    /// Verifies: REQ-CI-655. Technique: partition over the soft limit of
+    /// open files. Oracle: prlimit(1) -- `--nofile=<soft>:` sets the soft
+    /// limit alone and becomes the program after `--`; the program a
+    /// refusal names is the one this process becomes first.
+    #[test]
+    fn the_program_is_become_through_prlimit_where_its_row_lowers_the_limit() {
+        let rest = ["--nocapture".to_owned()];
+        let file = std::path::Path::new("/t/window-01");
+        let few = Conditions {
+            descriptors: Some(1_024),
+            ..Conditions::default()
+        };
+        let (program, first) = becoming(&few, file, &rest);
+        assert_eq!(
+            program.said(),
+            "prlimit --nofile=1024: -- /t/window-01 --nocapture"
+        );
+        assert_eq!(first, std::path::Path::new(PRLIMIT));
+        let (program, first) = becoming(&Conditions::default(), file, &rest);
+        assert_eq!(program.said(), "/t/window-01 --nocapture");
+        assert_eq!(first, file);
     }
 
     /// Verifies: REQ-CI-660. Technique: consistency with the kernel's own
