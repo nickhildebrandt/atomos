@@ -1298,12 +1298,29 @@ fn probed_lines(
 /// What became of a disturbance's `gone` or `back`: the word and the
 /// service, and after a tab why nothing was done.
 fn said_served(word: &str, service: Service, done: Result<usize, String>) {
+    crate::said::line(&served_said(word, service, done));
+}
+
+/// [`said_served`]'s line: `TESTD probed <word> <service>`, and after a tab
+/// why nothing was done -- the prober serves none of it, or what failed --
+/// where `done`, how many it took away or brought back, says so.
+fn served_said(word: &str, service: Service, done: Result<usize, String>) -> String {
     let service = service.word();
-    crate::said::line(&match done {
+    match done {
         Ok(0) => format!("TESTD probed {word} {service}\tthe prober serves none"),
         Ok(_) => format!("TESTD probed {word} {service}"),
         Err(why) => format!("TESTD probed {word} {service}\t{why}"),
-    });
+    }
+}
+
+/// What the prober says of its move to `address` on `network`: `TESTD
+/// probed at <network> <address>`, and after a tab why it did not move,
+/// where `done` says it did not.
+fn moved_said(network: &str, address: Ipv4Addr, done: Result<(), String>) -> String {
+    match done {
+        Ok(()) => format!("TESTD probed at {network} {address}"),
+        Err(why) => format!("TESTD probed at {network} {address}\t{why}"),
+    }
 }
 
 /// The claims handed, the claims file's `contents`: every one, which the
@@ -1379,10 +1396,8 @@ pub(crate) fn run_handed(handed: &Handed, line: Option<&std::fs::File>) -> bool 
                 return;
             }
             crate::asked::Command::At(network, address) => {
-                crate::said::line(&match prober.moved(&network, address) {
-                    Ok(()) => format!("TESTD probed at {network} {address}"),
-                    Err(why) => format!("TESTD probed at {network} {address}\t{why}"),
-                });
+                let done = prober.moved(&network, address);
+                crate::said::line(&moved_said(&network, address, done));
                 return;
             }
             crate::asked::Command::Gone(service) => {
@@ -1478,10 +1493,43 @@ mod tests {
 
     use super::layout::{networks, plan};
     use super::{
-        Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed, unasked_round,
+        Internet, Prober, Wire, asked_round, carried, dhcp, moved_said, port, read_handed,
+        served_said, unasked_round,
     };
     use crate::answer::Answer;
     use crate::settling::SETTLING;
+
+    /// Requirement: what the prober did on its line is said there, and why
+    /// it did nothing where it did nothing (docs/boot/testd.md, "Asked on
+    /// its line"). Technique: equivalence partitions of each answer -- a
+    /// disturbance that took something, one that found nothing to take,
+    /// one that failed; a move made and one refused. Oracle: the line
+    /// format of docs/boot/testd.md.
+    #[test]
+    fn what_the_prober_did_on_its_line_is_said_and_why_where_it_did_nothing() {
+        use crate::asked::Service;
+        assert_eq!(
+            served_said("gone", Service::Dhcp, Ok(2)),
+            "TESTD probed gone dhcp"
+        );
+        assert_eq!(
+            served_said("back", Service::Dns, Ok(0)),
+            "TESTD probed back dns\tthe prober serves none"
+        );
+        assert_eq!(
+            served_said("gone", Service::Dns, Err("no resolver stopped".to_owned())),
+            "TESTD probed gone dns\tno resolver stopped"
+        );
+        let address = Ipv4Addr::new(192, 0, 2, 7);
+        assert_eq!(
+            moved_said("lan", address, Ok(())),
+            "TESTD probed at lan 192.0.2.7"
+        );
+        assert_eq!(
+            moved_said("lan", address, Err("no side on lan".to_owned())),
+            "TESTD probed at lan 192.0.2.7\tno side on lan"
+        );
+    }
 
     /// Verifies: REQ-TEST-844. Technique: partition. Oracle: specification (a round begun and summed up, of none).
     #[test]

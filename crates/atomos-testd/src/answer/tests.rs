@@ -1414,6 +1414,7 @@ fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
         "tls-audited",
         "joined",
         "joined-out",
+        "wires-encrypted",
         "kept",
         "logs-in",
         "answers-for",

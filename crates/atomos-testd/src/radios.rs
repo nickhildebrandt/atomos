@@ -475,6 +475,22 @@ mod tests {
             stopped(&file, &seconds(1)),
             Err(format!("{} names no process: \"air\"", file.display()))
         );
+        // A number whose process has ended and been reaped: no pidfd names it.
+        let mut ended = atomos_testkit::run::command("true")
+            .spawn()
+            .expect("started");
+        let number = ended.id();
+        assert!(
+            atomos_testkit::run::reaped(&mut ended, atomos_testkit::timeout::Timeout::Answer)
+                .expect("reaped")
+                .success()
+        );
+        std::fs::write(&file, format!("{number}\n")).expect("written");
+        let why = stopped(&file, &seconds(1)).expect_err("no process");
+        assert!(
+            why.starts_with(&format!("{}: process {number}: ", file.display())),
+            "{why}"
+        );
         let gone = directory.path().join("air1.pid");
         let why = stopped(&gone, &seconds(1)).expect_err("no file");
         assert!(
