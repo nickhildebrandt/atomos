@@ -51,6 +51,9 @@ harness = false
 name = "greeter"
 
 [dependencies]
+# The matrix of sRGB onto a panel's primaries, the white adapted, by the
+# one colour crate's standards' arithmetic (decision 0430).
+atomos-colour = { workspace = true }
 # logind over the system bus, atomos's own client (decision 0150): the
 # session's control, its devices taken and given back, and a switch of the
 # virtual terminal, the descriptors logind hands over beside its answers;
