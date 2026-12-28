@@ -110,7 +110,8 @@ pub enum Unopened {
     },
 }
 
-/// Why the vault's master wrap beside a seal does not read, or does not open.
+/// Why a wrap a device keeps beside the seal's place -- its master wrap,
+/// or its key wrap -- does not read, or does not open.
 #[derive(Debug, thiserror::Error)]
 pub enum Unwrapped {
     /// The file could not be opened or read: what the file system said.
@@ -119,7 +120,7 @@ pub enum Unwrapped {
     /// Its bytes are not text.
     #[error("it is not text")]
     NotText,
-    /// Its text is no master wrap: what is wrong with it.
+    /// Its text is no such wrap: what is wrong with it.
     #[error(transparent)]
     Damaged(atomos_vault::Error),
     /// It reads, and does not open with the key the seal beside it opened
@@ -256,17 +257,24 @@ pub fn opened(device: Device, places: &Places) -> Result<Opened, Unopened> {
 /// a master wrap is long, and held to opening with `unlock`, the key that
 /// seal opened to.
 fn master_beside(seal: &Path, unlock: &UnlockKey) -> Result<MasterWrap, Unwrapped> {
-    use std::io::Read as _;
     let (place, _) = atomos_tpm::device::beside(seal);
-    let file = std::fs::File::open(&place).map_err(Unwrapped::Unread)?;
-    let mut bytes = Vec::new();
-    file.take(MasterWrap::LARGEST as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(Unwrapped::Unread)?;
-    let text = String::from_utf8(bytes).map_err(|_| Unwrapped::NotText)?;
+    let text = text(&place, MasterWrap::LARGEST)?;
     let master = MasterWrap::read(&text).map_err(Unwrapped::Damaged)?;
     master.opens_with(unlock).map_err(Unwrapped::Unopened)?;
     Ok(master)
+}
+
+/// The text of a wrap a device keeps at `place`, read no further than one
+/// byte past `largest`, so that a file longer than any wrap is read as
+/// none: the ESP is not signed, and whoever held the disk wrote it.
+pub(crate) fn text(place: &Path, largest: usize) -> Result<String, Unwrapped> {
+    use std::io::Read as _;
+    let file = std::fs::File::open(place).map_err(Unwrapped::Unread)?;
+    let mut bytes = Vec::new();
+    file.take(largest as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(Unwrapped::Unread)?;
+    String::from_utf8(bytes).map_err(|_| Unwrapped::NotText)
 }
 
 /// The vault's unlock key opened by this machine's TPM from its seal, at

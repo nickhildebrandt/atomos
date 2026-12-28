@@ -718,6 +718,18 @@ fn a_disk_of_another_machine_is_said_as_why_no_boot_entry_was_written_whatever_t
     );
 }
 
+/// Whether `said` refuses the machine `name` as one whose vault opens at
+/// boot with the device's own key, which atomos Setup does not make yet,
+/// naming what builds it and that the image's key goes on no device.
+fn says_setup_makes_no_key_yet(said: &str, name: &str) -> bool {
+    said.starts_with(&format!(
+        "{name}'s vault opens at boot with the device's own key"
+    )) && said.contains("installation bundle (05-setupbundle)")
+        && said.contains("only once 06-setupseals builds it")
+        && said.contains("is put on no device in its place")
+        && said.ends_with("nothing has been written (`unbuilt-tpm-staging`)")
+}
+
 #[test]
 fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() {
     // Requirement: the settings name this image's machine as it is named,
@@ -766,21 +778,17 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
         atomos_error::said(&said)
     };
     let single = crate::declared::tests::declared("gw", Vec::new());
-    // A vault its TPM opens, which nothing seals yet: refused before the
-    // settings are read (decision 0258, roadmap M8.30).
-    let sealed = refused(
+    // A vault that opens at boot, whose device's key nothing makes yet:
+    // refused before the settings are read (decision 0258,
+    // D-20261224-0120, roadmap M8.30).
+    let keyed = refused(
         &Declared {
-            sealed: true,
+            keyed: true,
             ..single.clone()
         },
         "hostname: gw\n",
     );
-    assert!(
-        sealed.starts_with("gw's vault is opened by its TPM")
-            && sealed.contains("does not seal yet (roadmap M8.30)")
-            && sealed.ends_with("nothing has been written (`unbuilt-tpm-staging`)"),
-        "{sealed}"
-    );
+    assert!(says_setup_makes_no_key_yet(&keyed, "gw"), "{keyed}");
     let unread = refused(&single, "hostname: [\n");
     assert!(unread.starts_with("/efi/settings.yml:1:"), "{unread}");
     // A disk named by what udev spells no serial as: a kernel's name the

@@ -323,6 +323,68 @@ fn an_acknowledgement_nothing_answers_is_refused_once_every_finding_is_known() {
     assert_eq!(said[1].warning.id(), "acknowledged-but-not-raised");
 }
 
+/// Verifies: REQ-CONFIG-194. Technique: partition -- the one entry held
+/// on one way and said alone on another, acknowledged on each. Oracle: the
+/// coordinator's ruling of 2026-12-28 and decision 0154 -- an
+/// acknowledgement answers a finding that holds the build, and one that
+/// answers nothing is refused, as it would silence the finding unread the
+/// day it holds again.
+#[test]
+fn an_acknowledgement_of_a_finding_said_without_holding_is_refused() {
+    let acknowledged = |unlock: &str| {
+        // The digest of the facts the held finding says.
+        let digest = Warning::held(
+            &warnings::UNBUILT_TPM_STAGING,
+            format!("vault: unlock: {unlock}"),
+            "said",
+        )
+        .digest()
+        .expect("a finding with facts");
+        // An encrypted pool, which the vault opens.
+        let config = alone(&format!(
+            "pools:\n  - name: data\n    disks: 1\n    encrypted: true\n    datasets:\n      - \
+             name: srv\n        path: /srv\nvault:\n  unlock: {unlock}\nacknowledge:\n  - \
+             warning: unbuilt-tpm-staging\n    digest: {digest}\n    because: the test stands \
+             in for atomos Setup\n"
+        ))
+        .expect("accepted");
+        let raised = warnings::of_the_configuration(&config);
+        warnings::said(&config, raised, Some(Known::Configuration))
+    };
+    // The TPM's way: held, and answered.
+    let said = acknowledged("tpm");
+    let staging = said
+        .iter()
+        .find(|said| said.warning.id() == "unbuilt-tpm-staging")
+        .expect("raised");
+    assert!(staging.because.is_some(), "{said:?}");
+    assert!(
+        said.iter()
+            .all(|said| said.warning.id() != "acknowledged-but-not-raised"),
+        "{said:?}"
+    );
+    // A passphrase's way: said, not held, and its acknowledgement refused.
+    let said = acknowledged("passphrase");
+    let staging = said
+        .iter()
+        .find(|said| said.warning.id() == "unbuilt-tpm-staging")
+        .expect("raised");
+    assert_eq!(staging.because, None, "{said:?}");
+    let refused: Vec<&warnings::Said> = said
+        .iter()
+        .filter(|said| said.warning.id() == "acknowledged-but-not-raised")
+        .collect();
+    assert_eq!(refused.len(), 1, "{said:?}");
+    let text = &refused[0].warning.text;
+    assert!(
+        text.contains("\"unbuilt-tpm-staging\" is acknowledged")
+            && text.contains("said without holding the build")
+            && text.contains("take the acknowledgement out"),
+        "{text}"
+    );
+    assert!(warnings::stops(refused[0]));
+}
+
 #[test]
 fn an_acknowledgement_is_refused_by_the_first_command_that_knows_its_entry() {
     let config = alone(

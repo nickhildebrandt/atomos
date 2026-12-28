@@ -233,24 +233,28 @@ fn a_network_addressed_by_pppoe_is_declared_a_session_and_no_other() {
     );
     let declared = atomos_modules::setup::declared(&config);
     assert_eq!(declared.sessions, ["external"]);
-    // A vault the passphrase opens is no vault Setup seals.
-    assert!(!declared.sealed);
+    // A vault the passphrase opens at boot opens with the device's own key
+    // too (D-20261224-0120), which atomos Setup makes as it installs.
+    assert!(declared.keyed);
 }
 
 #[test]
-fn a_vault_its_tpm_opens_is_declared_sealed_and_no_other() {
-    // Requirement: decision 0258, only atomos Setup seals a vault to the
-    // machine's TPM -- and until it does (roadmap M8.30), no installation
-    // writes such a machine's disks, Setup's no more than the build PC's.
-    // Technique: partition of the vault's unlock -- the TPM, none.
-    // Oracle: the configuration's `vault.unlock`.
-    let sealed = common::alone(
-        "target: installation\nvault:\n  unlock: tpm\npools:\n  - name: data\n    disks: \
-         1\n    encrypted: true\n    datasets:\n      - name: srv\n        \
-         path: /srv\n",
-    );
-    assert!(atomos_modules::setup::declared(&sealed).sealed);
-    assert!(!atomos_modules::setup::declared(&common::alone("")).sealed);
+fn a_vault_that_opens_at_boot_is_declared_keyed_and_no_other() {
+    // Requirement: decision 0258 as amended 2026-12-27, the vault opens at
+    // boot with the device's own key, which only atomos Setup makes as it
+    // installs -- and until it does (roadmap M8.30), no installation writes
+    // such a machine's disks, Setup's no more than the build PC's.
+    // Technique: partition of the vault's unlock -- the TPM, a passphrase,
+    // none. Oracle: the configuration's `vault.unlock`.
+    for unlock in ["tpm", "passphrase"] {
+        let keyed = common::alone(&format!(
+            "target: installation\nvault:\n  unlock: {unlock}\npools:\n  - name: data\n    \
+             disks: 1\n    encrypted: true\n    datasets:\n      - name: srv\n        \
+             path: /srv\n"
+        ));
+        assert!(atomos_modules::setup::declared(&keyed).keyed, "{unlock}");
+    }
+    assert!(!atomos_modules::setup::declared(&common::alone("")).keyed);
 }
 
 #[test]

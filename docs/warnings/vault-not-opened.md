@@ -20,6 +20,17 @@ journal -- `warning[vault-not-opened]: ...` -- with the cause:
   image's key, another TPM, one planted on the ESP), the image's PCR key or
   signature unfit, a TPM that did not answer, or a secret that is no unlock
   key;
+- **the device's own key not whole on its ESP**, where a passphrase opens
+  the vault: the passphrase is the image's, and no key wrap the boot set
+  keeps opens with it to the device's key its master wrap opens with
+  (D-20261224-0120) -- an installation cut short, or its files changed;
+- **no key wrap opens with the image's key**, where a passphrase opens the
+  vault: the passphrase is the image's, and none of the key wraps on the
+  device's ESPs opens with it. Two causes look alike here, and the line
+  names both, each with its way back: the vault was made anew since the
+  device was installed -- the version before opens it, and a version on
+  trial falls back to it -- or the key wraps on its ESPs were changed (the
+  review of 2026-12-28, decision 0258);
 - **a credential that does not open it**, a hypervisor's credential missing,
   nobody to ask, or a vault the image carries damaged.
 
@@ -91,7 +102,13 @@ Find the cause in the line, and in `journalctl -b -u atomos-keyring.service
 -u atomos-vault-opened.service`; the line ends with the way back its cause
 has.
 Where the passphrase was missing or wrong -- a hypervisor's credential, or
-one typed -- start the machine again with the right one. Where it was a
+one typed -- start the machine again with the right one. Where the
+device's own key is not whole on its ESP, install the machine again with
+atomos Setup, or recover its key from the escrow beside it. Where no key
+wrap opens with the image's key, start the version before where the vault
+was made anew -- this version's vault reaches the device by installing it
+again with atomos Setup (D-20261224-0123) -- and otherwise, its key wraps
+changed, install it again or recover its key from the escrow. Where it was a
 firmware or Secure Boot change
 you made, recover the vault through atomos Setup's `atomos machine
 recover-vault`, from the escrow ([roadmap M8.24](../planning/roadmap.md)),

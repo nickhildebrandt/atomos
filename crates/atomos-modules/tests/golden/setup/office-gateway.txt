@@ -129,7 +129,7 @@ AllowIsolate=yes
 machine gw01
 naming itself
 session external
-sealed
+keyed
 hardware-minimum boot 0 memory 892338176 cores 1 disks 20000000000,20000000000 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 hardware-recommended boot 0 memory 892338176 cores 1 disks 20000000000,20000000000 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 hardware-copies 3

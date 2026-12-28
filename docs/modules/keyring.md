@@ -67,8 +67,10 @@ group `tss` through the TPM role `VaultOpener` (`DeviceAllow=/dev/tpmrm0 rw`,
 A passphrase the hypervisor hands over is imported by systemd from its
 SMBIOS credentials (`ImportCredential=atomos.vault`), the early unit given a
 minute. Where the first pool is encrypted the early unit opens the vault
-with it and hands the keyring the unlock key it derived, so that a start
-stretches the passphrase once; the keyring opens with what it was handed,
+with it and hands the keyring the device's own key it reached -- the key
+wrap on the ESP opened with the image's unlock key the passphrase gives
+([atomos-keyring](../boot/atomos-keyring.md#where-a-passphrase-opens-the-vault)) --
+so that a start stretches the passphrase once; the keyring opens with what it was handed,
 and where that does not open the vault it says so and reads the credential
 itself, as the passphrase's way asks again. A person at the console is
 given as long as they take (`TimeoutStartSec=infinity`), and the keyring

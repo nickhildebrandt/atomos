@@ -26,8 +26,8 @@ use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
 use crate::acceptance::building::{
-    built_answering, created_on_its_member, enrolled_firmware, its_raw_disk, signing_keys,
-    started_from,
+    built_answering, created_on_its_member, enrolled_firmware, its_raw_disk, setup_credential,
+    signing_keys, started_from,
 };
 use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::logged_in_as;
@@ -91,7 +91,13 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                     memory: atomos_qemu::machine::mebibytes(2048),
                     disks: vec![booted_from(&started_from(&at))],
                     cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
-                    credentials: vec![credential("atomos.vault", &own)],
+                    // Beside its passphrase, the image's key the stand-in
+                    // for atomos Setup installs its vault with at the first
+                    // start (D-20261224-0120).
+                    credentials: vec![
+                        credential("atomos.vault", &own),
+                        setup_credential(&at, &own),
+                    ],
                     ..described(&workspace)
                 },
             )

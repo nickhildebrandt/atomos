@@ -196,8 +196,9 @@ messages! {
         id: 0x9ff9_d69b_4067_400b_964c_d6cd_e8e1_fd79,
         name: "keyring-device-key",
         subject: "The vault is opened with this device's own key",
-        explanation: "The TPM opened this device's own unlock key, made at random at \
-                      the installation, and the vault's master key wrapped under it, and \
+        explanation: "The TPM, or a passphrase through the key's wraps on the boot \
+                      set, opened this device's own unlock key, made at random at the \
+                      installation, and the vault's master key wrapped under it, and \
                       the vault is open (D-20261224-0120). The entry names the key by \
                       its fingerprint, which the key's escrow says the same and which \
                       tells nothing of the key: it names the installation.",
@@ -221,6 +222,37 @@ messages! {
         finding: None,
     };
 
+    /// A place of the boot set keeps no wraps of the device's key that read.
+    KEYRING_DEVICE_KEY_WRAP_LACKING = Message {
+        id: 0xbebe_0c50_f15a_46b4_a8bc_38ca_4b34_0e59,
+        name: "keyring-device-key-wrap-lacking",
+        subject: "An ESP of the boot set lacks the device key's wraps",
+        explanation: "The boot set keeps the wrap of this device's own key under the \
+                      passphrase, and the vault's master key wrapped under that key, on \
+                      each of its ESPs, and the one the entry names keeps none that \
+                      reads: the entry says why. A passphrase reaches the key from \
+                      another, so the machine starts as ever; were that one lost too, \
+                      the vault would open only through atomos Setup's recovery \
+                      (M8.24).",
+        remedy: "Read why the entry gives. Where the ESP's disk was replaced or its \
+                 file removed, recover the wraps through atomos Setup before the other \
+                 copy is lost.",
+        finding: None,
+    };
+
+    /// The device's key was opened from its wraps at a place of the boot set.
+    KEYRING_DEVICE_KEY_FROM_WRAPS = Message {
+        id: 0x548d_742c_f130_4182_b51f_3b07_5e1d_8405,
+        name: "keyring-device-key-from-wraps",
+        subject: "The device's key is opened from its wraps",
+        explanation: "A passphrase -- a person's, or the hypervisor's credential -- \
+                      opened this device's own key from its wrap at the place of the \
+                      boot set the entry names, and the vault's master key from the \
+                      wrap beside it (D-20261224-0120).",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
     /// A passphrase a person typed did not open the vault.
     KEYRING_PASSPHRASE_REFUSED = Message {
         id: 0x98f9_c972_89f3_40f3_8d79_4da6_6f4a_f6ed,
@@ -237,15 +269,15 @@ messages! {
     };
 
 
-    /// The unlock key the early unit was given does not open the vault.
+    /// The device's key the early unit reached opens no master wrap.
     KEYRING_HANDED_KEY_OPENS_NO_VAULT = Message {
         id: 0x05f0_963c_1e2b_472b_97fa_3447_0150_0c39,
         name: "keyring-handed-key-opens-no-vault",
-        subject: "The unlock key the early unit was given does not open the vault",
-        explanation: "The early unit derived the vault's unlock key from the passphrase \
-                      a person typed, or from the hypervisor's credential, and handed it \
-                      to the keyring so that the start derives it once; it does not open \
-                      the vault the keyring opens. The keyring opens it by its own way \
+        subject: "The device's key the early unit reached opens no master wrap",
+        explanation: "The early unit reached this device's own key with the passphrase \
+                      a person typed, or with the hypervisor's credential, and handed it \
+                      to the keyring so that the start derives it once; no master wrap \
+                      of the boot set opens with it. The keyring opens it by its own way \
                       instead, as the entry says: the passphrase is asked for again, or \
                       the credential read.",
         remedy: "Nothing where the vault opened after it. Where it recurs, the early \

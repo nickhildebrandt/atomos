@@ -236,7 +236,10 @@ fn machine_risk(
             },
             answer: match answering {
                 Some(given) => Answer::Acknowledged(acknowledged(given, administrators)?),
-                None => Answer::Unacknowledged(text(unanswered(entry.kind), "a reason")?),
+                None => Answer::Unacknowledged(text(
+                    unanswered(entry.kind, said.warning.holds()),
+                    "a reason",
+                )?),
             },
         });
     }
@@ -296,10 +299,15 @@ const IN_THE_ANNEX: &str = "in the names annex of an export (M14.33): a reason i
 /// Why a machine's findings are none.
 const NO_FINDING: &str = "its configuration raises no finding";
 
-/// Why a finding of `kind` stands unacknowledged.
-fn unanswered(kind: Kind) -> &'static str {
+/// Why a finding of `kind` stands unacknowledged: a held one, unless it
+/// `holds` nothing, said alone where the build goes on (`Warning::holds`,
+/// the coordinator's ruling of 2026-12-28 on `unbuilt-tpm-staging`).
+fn unanswered(kind: Kind, holds: bool) -> &'static str {
     match kind {
-        Kind::Held => "held until acknowledged: the build stops until the configuration answers it",
+        Kind::Held if holds => {
+            "held until acknowledged: the build stops until the configuration answers it"
+        }
+        Kind::Held => "said and not held: the build goes on, and no acknowledgement is asked for",
         Kind::Operational => "what an operation met, which is recorded and never acknowledged",
         Kind::Information => "information, which asks for no answer",
         Kind::Refused => "refused, which no acknowledgement answers",
@@ -762,12 +770,13 @@ machines:
             atomos_doc_model::Level::ALL
         );
         let reasons = [
-            Kind::Held,
-            Kind::Operational,
-            Kind::Information,
-            Kind::Refused,
+            (Kind::Held, true),
+            (Kind::Held, false),
+            (Kind::Operational, false),
+            (Kind::Information, false),
+            (Kind::Refused, false),
         ]
-        .map(unanswered);
+        .map(|(kind, holds)| unanswered(kind, holds));
         let mut distinct = reasons.to_vec();
         distinct.sort_unstable();
         distinct.dedup();

@@ -189,7 +189,7 @@ fn installed(
         &root.join(declared::FILE.trim_start_matches('/')),
         "what the image declares its installation is held to and lays out",
     )?)?;
-    installation::not_sealed_yet(&declared.machine, declared.sealed)?;
+    installation::not_keyed_yet(&declared.machine, declared.keyed)?;
     let efivars = root.join(atomos_init::esp::EFIVARS.trim_start_matches('/'));
     let (origin, entry) = started::Origin::read(&efivars, &declared.machine)?;
     let settings_at = origin.settings(&esp);
@@ -329,10 +329,10 @@ mod tests {
     #[test]
     fn a_machine_without_what_the_image_declares_is_refused_before_anything() {
         // Requirement: a file that does not read installs nothing (§7), and
-        // an image whose vault its TPM opens is refused before anything
-        // else (roadmap M8.30). Technique: partition -- the declaration
+        // an image whose vault opens at boot is refused before anything
+        // else (roadmap M8.30, D-20261224-0120). Technique: partition -- the declaration
         // absent, refused; present and not as written, refused at its line;
-        // read and sealed, refused with neither settings nor a started
+        // read and keyed, refused with neither settings nor a started
         // system there; read, the entry systemd-boot started next, which
         // says where the settings are, then the settings, then what the
         // machine started from. Oracle: the order of the steps above.
@@ -355,16 +355,15 @@ mod tests {
         );
         crate::started::tests::made(
             &file,
-            format!(
-                "machine box\nnaming itself\nsealed\n{HARDWARE}pool data 1 67108864 internal\n"
-            )
-            .as_bytes(),
+            format!("machine box\nnaming itself\nkeyed\n{HARDWARE}pool data 1 67108864 internal\n")
+                .as_bytes(),
         );
-        let sealed = said(run(root.path(), &BTreeMap::new()).expect_err("sealed"));
+        let keyed = said(run(root.path(), &BTreeMap::new()).expect_err("keyed"));
         assert!(
-            sealed.starts_with("box's vault is opened by its TPM")
-                && sealed.contains("does not seal yet (roadmap M8.30)"),
-            "{sealed}"
+            keyed.starts_with("box's vault opens at boot with the device's own key")
+                && keyed.contains("installation bundle (05-setupbundle)")
+                && keyed.contains("only once 06-setupseals builds it"),
+            "{keyed}"
         );
         crate::started::tests::made(
             &file,

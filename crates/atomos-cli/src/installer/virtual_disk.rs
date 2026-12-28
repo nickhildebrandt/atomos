@@ -77,7 +77,9 @@ fn descriptor_of(destination: &Path) -> PathBuf {
 /// `--yes` was given, a name the descriptor cannot call the file by, a
 /// descriptor's place that is the disk's own file or a link, a build its
 /// record or the db certificate does not hold, no randomness to draw its
-/// members' GUIDs from -- or what went wrong writing either file.
+/// members' GUIDs from, a vault that opens at boot, which every installer
+/// refuses ([`crate::install::keyed_by_setup_alone`]) -- or what went wrong
+/// writing either file.
 pub(super) fn write(
     (onto, destination): (Onto, &Path),
     machine: &Installed,
@@ -86,6 +88,7 @@ pub(super) fn write(
     output: &Output,
 ) -> Result<(), Error> {
     let image = images.join(format!("{}.efi", machine.name));
+    crate::install::keyed_by_setup_alone(&machine.name, &machine.config)?;
     not_the_build(&onto, destination, &image)?;
     let Some(named) = destination
         .file_name()
@@ -662,6 +665,44 @@ mod tests {
         let there =
             atomos_installer::device::IntoFile::There(std::fs::File::open(&empty).expect("opened"));
         super::no_other_file(&there, &empty, "empty.img").expect("taken");
+    }
+
+    /// Verifies: REQ-VAULT-347. Technique: decision table -- the ways a
+    /// vault opens at boot, and none. Oracle: the coordinator's rulings of
+    /// 2026-12-27 and 2026-12-28 on archreview-r91. A virtual machine whose
+    /// vault opens at boot -- by its TPM, its hypervisor or a passphrase --
+    /// is refused in the words every installer says, by the name of the
+    /// warning its build says (`unbuilt-tpm-staging`), nothing written,
+    /// whatever image it is written from; one with no vault is written.
+    #[test]
+    fn a_virtual_machine_whose_vault_opens_at_boot_is_refused_on_every_way() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        lab(at, ONE_POOL);
+        let runner = at.join("runner.atomos.yaml");
+        let plain = std::fs::read_to_string(&runner).expect("read");
+        let (file, descriptor) = (at.join("runner.img"), at.join("runner.vmdk"));
+        for way in ["tpm", "hypervisor", "passphrase"] {
+            // Its pool encrypted, which its vault opens.
+            let encrypted = plain.replace("    disks: 1\n", "    disks: 1\n    encrypted: true\n");
+            std::fs::write(&runner, format!("{encrypted}vault:\n  unlock: {way}\n"))
+                .expect("written");
+            built(at);
+            let said = refused(written(at, &file, None, (true, None)));
+            assert!(
+                said.starts_with("runner's vault opens at boot with the device's own key")
+                    && said.contains("05-setupbundle")
+                    && said.contains("06-setupseals")
+                    && said.contains("nothing has been written")
+                    && said.contains("`unbuilt-tpm-staging`"),
+                "{way}: {said}"
+            );
+            assert!(!file.exists() && !descriptor.exists(), "{way}");
+        }
+        // No vault: written from the image that ships.
+        std::fs::write(&runner, &plain).expect("written");
+        built(at);
+        written(at, &file, None, (true, None)).expect("written");
     }
 
     #[test]

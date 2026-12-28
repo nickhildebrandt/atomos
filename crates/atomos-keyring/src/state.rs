@@ -65,6 +65,13 @@ const BY_PASSPHRASE: &str = "start the machine again with the vault's passphrase
 const BY_RECOVERY: &str = "the image or the pool is damaged: recover the vault through atomos \
                            Setup, `atomos machine recover-vault` (M8.24)";
 
+/// The way back where the device's own key does not open from its key
+/// wrap with the right passphrase (D-20261224-0120): its installation is
+/// not whole, which no passphrase mends.
+const BY_RECOVERING_THE_KEY: &str = "the device's own key is not whole on its ESP: install the \
+                                     machine again with atomos Setup, or recover its key from the \
+                                     escrow beside it, `atomos machine recover-vault` (M8.24)";
+
 /// The way back where the version's vault is sealed under another master
 /// key than the device was installed with (D-20261224-0120): the version
 /// before opens it, and this one only on a device installed again.
@@ -72,6 +79,17 @@ const BY_INSTALLING: &str = "the version before opens the vault, and a version o
                              to it; this version's vault reaches the device by installing it again \
                              with atomos Setup, until a new master key is wrapped to each device \
                              (D-20261224-0123)";
+
+/// The way back where the image's passphrase opens none of the device's
+/// key wraps (D-20261224-0120): a vault made anew since the device was
+/// installed and key wraps that were changed look alike, and each has its
+/// own way back.
+const BY_EITHER: &str = "either the vault was made anew since the device was installed -- the \
+                         version before opens it, and a version on trial falls back to it; this \
+                         version's vault reaches the device by installing it again with atomos \
+                         Setup (D-20261224-0123) -- or the key wraps on its ESPs were changed -- \
+                         install the machine again with atomos Setup, or recover its key from the \
+                         escrow beside it, `atomos machine recover-vault` (M8.24)";
 
 /// What the vault's gate finds of the vault at this start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,6 +137,15 @@ pub enum Cause {
     /// unlock key -- said as it stands.
     #[error("the TPM opened no unlock key of the vault: {0}")]
     Unsealed(String),
+    /// The passphrase is the image's, and no key wrap the device keeps
+    /// opens with it to a key its master wrap opens with
+    /// (D-20261224-0120): the device's installation was cut short, or its
+    /// files were changed -- said as it stands.
+    #[error(
+        "the passphrase is this image's, and the device's own key it reaches on the ESP does \
+         not open: {0}"
+    )]
+    Unwrapped(String),
     /// The hypervisor handed over no passphrase (Q-123).
     #[error("the hypervisor handed over no passphrase as the credential atomos.vault")]
     NoCredential,
@@ -139,6 +166,15 @@ pub enum Cause {
          device keeps"
     )]
     AnotherMaster,
+    /// The image's passphrase, and none of the device's key wraps opens
+    /// with it: a vault made anew, or key wraps changed, which look alike
+    /// (D-20261224-0120).
+    #[error(
+        "the passphrase is this image's, and none of the key wraps on this device's ESPs opens \
+         with it: the vault was made anew since the device was installed, or the key wraps were \
+         changed"
+    )]
+    KeyWrapsUnopened,
 }
 
 impl Cause {
@@ -160,7 +196,9 @@ impl Cause {
             Self::MeasuredStateChanged(_) | Self::Unsealed(_) => BY_SETUP,
             Self::NoCredential | Self::PassphraseRefused | Self::NotAsked => BY_PASSPHRASE,
             Self::Unreadable(_) => BY_RECOVERY,
+            Self::Unwrapped(_) => BY_RECOVERING_THE_KEY,
             Self::AnotherMaster => BY_INSTALLING,
+            Self::KeyWrapsUnopened => BY_EITHER,
         }
     }
 }
@@ -205,8 +243,8 @@ pub fn alarm(held: Held, cause: &Cause) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        BY_INSTALLING, BY_PASSPHRASE, BY_RECOVERY, BY_SETUP, Cause, FINDING, Gate, Held, alarm,
-        gate,
+        BY_EITHER, BY_INSTALLING, BY_PASSPHRASE, BY_RECOVERING_THE_KEY, BY_RECOVERY, BY_SETUP,
+        Cause, FINDING, Gate, Held, alarm, gate,
     };
 
     #[test]
@@ -255,6 +293,7 @@ mod tests {
             Cause::PassphraseRefused,
             Cause::NotAsked,
             Cause::Unreadable("damaged".to_owned()),
+            Cause::Unwrapped("no key wrap".to_owned()),
         ] {
             assert!(!cause.is_measured_state_changed(), "{cause}");
         }
@@ -270,7 +309,12 @@ mod tests {
     /// atomos Setup where nothing on the machine can open it (Q-484), the
     /// right passphrase where it was missing or wrong, the version before
     /// where this one's vault is sealed under another master key than the
-    /// device keeps (D-20261224-0120). Technique: decision
+    /// device keeps (D-20261224-0120), a device whose own key does not
+    /// open from its key wrap is installed again or its key recovered, and
+    /// where the image's passphrase opens none of the key wraps both causes
+    /// with both ways back -- never the version before alone, which is no
+    /// way back from a changed wrap (the review of 2026-12-28, finding 2).
+    /// Technique: decision
     /// table over what did not open and every cause. Oracle: the finding's
     /// identifier, the cause's own words and its way back in each line.
     #[test]
@@ -292,6 +336,11 @@ mod tests {
                 BY_RECOVERY,
             ),
             (Cause::AnotherMaster, BY_INSTALLING),
+            (Cause::KeyWrapsUnopened, BY_EITHER),
+            (
+                Cause::Unwrapped("no key wrap of the boot set opens".to_owned()),
+                BY_RECOVERING_THE_KEY,
+            ),
         ];
         for held in [Held::Vault, Held::EarlyKey] {
             for (cause, way_back) in &causes {
@@ -299,6 +348,15 @@ mod tests {
                 assert!(said.contains(" did not open at this start: "), "{said}");
                 assert!(said.contains(&cause.to_string()), "{said}");
                 assert!(said.ends_with(way_back), "{said}");
+            }
+            let both = alarm(held, &Cause::KeyWrapsUnopened);
+            for part in [
+                "the vault was made anew since the device was installed",
+                "the version before opens it",
+                "the key wraps on its ESPs were changed",
+                "recover its key from the escrow",
+            ] {
+                assert!(both.contains(part), "{part:?}: {both}");
             }
         }
         assert!(alarm(Held::Vault, &Cause::NoCredential).contains("the LAN, DHCP, DNS"));
@@ -310,6 +368,7 @@ mod tests {
         for cause in [
             Cause::MeasuredStateChanged("why".to_owned()),
             Cause::Unsealed("why".to_owned()),
+            Cause::Unwrapped("why".to_owned()),
         ] {
             assert!(cause.to_string().ends_with(": why"), "{cause}");
         }

@@ -217,7 +217,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-hotplug | yes | yes | yes | no -- it reads no format of its own: the decision reads what the kernel made of a device, and logind's messages through atomos-dbus's reader, which is fuzzed |
 | atomos-terminal-text | yes | yes | yes | yes |
 | atomos-node-health | yes | yes | yes | yes |
-| atomos-test-setup | no -- each of its modes is run whole by its integration tests, against a software TPM | yes | no -- it reads its own words and files whole; the installation it makes is atomos-tpm's, and the files it writes atomos-tpm's and atomos-vault's, held by those crates' property tests, and the NV indices it defines are atomos-tpm's too, held by its software-TPM oracles | no -- what it writes is read by atomos-tpm and atomos-vault, which read_vault_seal, read_device_master_wrap and read_device_key_escrow fuzz |
+| atomos-test-setup | no -- each of its modes is run whole by its integration tests, against a software TPM | yes | no -- it reads its own words and files whole; the installation it makes is atomos-tpm's, and the files it writes atomos-tpm's and atomos-vault's, held by those crates' property tests, and the NV indices it defines are atomos-tpm's too, held by its software-TPM oracles | no -- what it writes is read by atomos-tpm and atomos-vault, which read_vault_seal, read_device_master_wrap, read_device_key_wrap and read_device_key_escrow fuzz |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-forecasts-interface | yes | yes | yes | yes |

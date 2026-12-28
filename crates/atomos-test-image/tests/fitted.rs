@@ -19,6 +19,7 @@ mod tunnels;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use atomos_config::schema::vault::Unlock;
 use atomos_engine::deliver;
 use atomos_image::initramfs::Content;
 use atomos_image::uki::{Section, carried, carried_in};
@@ -91,7 +92,7 @@ fn every_fitting() -> TestFitting<'static> {
         short_periods: true,
         vault: Some("atomos vault\nthe shadow\n"),
         aired: &AIRED,
-        setup: Some(b"the stand-in"),
+        setup: Some((b"the stand-in", Unlock::Tpm)),
         provisioning: None,
         updates_said: true,
         // The files a test stands in with change nothing else a test image
@@ -1651,18 +1652,21 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
     );
 }
 
-/// Verifies: REQ-TESTIMAGE-8. Technique: partition. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-8, REQ-VAULT-346. Technique: partition.
+/// Oracle: specification.
 #[test]
-fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
-    // Decision 0258 as amended 2026-12-23: the stand-in is a program of the
-    // test's layer that seals the credential the test hands it once,
-    // through atomos-tpm's one seal function, under the moment of the next
-    // start, where Setup puts it -- at the first start alone, before the
-    // keyring's units, after systemd's that measure into a PCR; wanted
-    // where sysinit.target is, and the machine started again after it.
-    // Technique: equivalence partitions (with a program, without). Oracle:
-    // the test layer itself, read as cpio(5) with each entry's mode.
-    use atomos_config::schema::vault::{EARLY_UNIT, KEYRING_UNIT, SEALED};
+fn a_test_stands_in_for_setup_wherever_the_vault_opens_at_boot_and_nowhere_else() {
+    // Decision 0258 as amended 2026-12-23 and D-20261224-0120: the stand-in
+    // is a program of the test's layer that installs the device's vault
+    // with the credential the test hands it once, through atomos-tpm's one
+    // way, where Setup puts it -- sealing the device's key under the moment
+    // of the next start where the TPM opens the vault, wrapping it under the
+    // image's key where a passphrase does -- at the first start alone,
+    // before the keyring's units, after systemd's that measure into a PCR;
+    // wanted where sysinit.target is, and the machine started again after
+    // it. Technique: equivalence partitions (each way, without a program).
+    // Oracle: the test layer itself, read as cpio(5) with each entry's mode.
+    use atomos_config::schema::vault::{EARLY_UNIT, KEYRING_UNIT, SEALED, WRAPPED};
     let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
     let layer = |setup| {
         let tested = atomos_test_image::tested(
@@ -1676,60 +1680,101 @@ fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
         moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
     };
-    let standing = layer(Some(&b"the stand-in"[..]));
     let laid = |path: &str| format!("{}{path}", deliver::TEST_LAYER);
-    assert!(
-        standing.contains(&(laid(SETUP_PROGRAM), 0o100_755, b"the stand-in".to_vec())),
-        "the program, as handed, executable: {:?}",
-        standing
-            .iter()
-            .map(|(name, mode, _)| (name, mode))
-            .collect::<Vec<_>>()
+    let (carried_vault, recovery) = (
+        atomos_config::schema::vault::CARRIED,
+        atomos_config::schema::update::RECOVERY,
     );
-    let unit = standing
-        .iter()
-        .find(|(name, _, _)| *name == laid("/etc/systemd/system/atomos-test-setup.service"))
-        .map(|(_, _, content)| String::from_utf8_lossy(content).into_owned())
-        .expect("the stand-in's unit");
-    for line in [
-        "DefaultDependencies=no".to_owned(),
-        format!("Before={KEYRING_UNIT} {EARLY_UNIT} sysinit.target"),
-        format!("ConditionPathExists=!{SEALED}"),
-        // Started again once it sealed, as Setup's installation ends.
-        "SuccessAction=reboot".to_owned(),
-        // In the test's slice, which the claims pass over: a unit of the
-        // test's own, never the machine's.
-        format!("Slice={}", atomos_test_world::TEST_SLICE),
-        format!("ImportCredential={SETUP_CREDENTIAL}"),
-        // The image's key, the vault the image carries, the recovery key it
-        // carries, its PCR public key and the seal's place (D-20261224-0120).
-        format!(
-            "ExecStart={SETUP_PROGRAM} ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {} {} \
-             /run/systemd/tpm2-pcr-public-key.pem {SEALED}",
-            atomos_config::schema::vault::CARRIED,
-            atomos_config::schema::update::RECOVERY,
+    for (way, ended, words) in [
+        (
+            Unlock::Tpm,
+            SEALED,
+            format!(
+                "tpm ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {carried_vault} {recovery} \
+                 /run/systemd/tpm2-pcr-public-key.pem {SEALED}"
+            ),
         ),
-        // Root's, in a PID namespace of its own (hardening:root_in_its_own_pids).
-        "PrivatePIDs=yes".to_owned(),
-        // And so stopped by SIGKILL, the one signal that reaches it there
-        // (the audit's rule of a stop, every_stop_reaches_its_service).
-        "KillSignal=SIGKILL".to_owned(),
-        "WantedBy=sysinit.target".to_owned(),
+        (
+            Unlock::Passphrase,
+            WRAPPED,
+            format!(
+                "passphrase ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {carried_vault} \
+                 {recovery} {SEALED}"
+            ),
+        ),
+        (
+            Unlock::Hypervisor,
+            WRAPPED,
+            format!(
+                "passphrase ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {carried_vault} \
+                 {recovery} {SEALED}"
+            ),
+        ),
     ] {
-        assert!(unit.contains(&format!("{line}\n")), "{line}\n{unit}");
+        let standing = layer(Some((&b"the stand-in"[..], way)));
+        assert!(
+            standing.contains(&(laid(SETUP_PROGRAM), 0o100_755, b"the stand-in".to_vec())),
+            "the program, as handed, executable: {:?}",
+            standing
+                .iter()
+                .map(|(name, mode, _)| (name, mode))
+                .collect::<Vec<_>>()
+        );
+        let unit = standing
+            .iter()
+            .find(|(name, _, _)| *name == laid("/etc/systemd/system/atomos-test-setup.service"))
+            .map(|(_, _, content)| String::from_utf8_lossy(content).into_owned())
+            .expect("the stand-in's unit");
+        for line in [
+            "DefaultDependencies=no".to_owned(),
+            format!("Before={KEYRING_UNIT} {EARLY_UNIT} sysinit.target"),
+            // Where the installation's last act is not there yet: the
+            // first start.
+            format!("ConditionPathExists=!{ended}"),
+            // In the test's slice, which the claims pass over: a unit of
+            // the test's own, never the machine's.
+            format!("Slice={}", atomos_test_world::TEST_SLICE),
+            format!("ImportCredential={SETUP_CREDENTIAL}"),
+            // The way, the image's key, the vault the image carries, the
+            // recovery key it carries, where the TPM opens it its PCR
+            // public key, and the seal's place (D-20261224-0120).
+            format!("ExecStart={SETUP_PROGRAM} {words}"),
+            // Root's, in a PID namespace of its own
+            // (hardening:root_in_its_own_pids).
+            "PrivatePIDs=yes".to_owned(),
+            // And so stopped by SIGKILL, the one signal that reaches it
+            // there (the audit's rule of a stop,
+            // every_stop_reaches_its_service).
+            "KillSignal=SIGKILL".to_owned(),
+            "WantedBy=sysinit.target".to_owned(),
+        ] {
+            assert!(
+                unit.contains(&format!("{line}\n")),
+                "{way:?}: {line}\n{unit}"
+            );
+        }
+        // Started again once it sealed, as Setup's installation ends, where
+        // the seal opens in the next start's moment alone; a key wrap binds
+        // to no start, and the start goes on.
+        assert_eq!(
+            unit.contains("\nSuccessAction=reboot\n"),
+            way == Unlock::Tpm,
+            "{way:?}: {unit}"
+        );
+        // One program, one ExecStart: nothing of a shell, and not left
+        // active, which would keep its success from starting the machine
+        // again.
+        assert_eq!(unit.matches("ExecStart=").count(), 1, "{unit}");
+        assert!(!unit.contains("RemainAfterExit"), "{unit}");
+        assert!(
+            standing.contains(&(
+                laid("/etc/systemd/system/sysinit.target.wants/atomos-test-setup.service"),
+                0o120_777,
+                b"/etc/systemd/system/atomos-test-setup.service".to_vec()
+            )),
+            "linked where sysinit.target wants it"
+        );
     }
-    // One program, one ExecStart: nothing of a shell, and not left active,
-    // which would keep its success from starting the machine again.
-    assert_eq!(unit.matches("ExecStart=").count(), 1, "{unit}");
-    assert!(!unit.contains("RemainAfterExit"), "{unit}");
-    assert!(
-        standing.contains(&(
-            laid("/etc/systemd/system/sysinit.target.wants/atomos-test-setup.service"),
-            0o120_777,
-            b"/etc/systemd/system/atomos-test-setup.service".to_vec()
-        )),
-        "linked where sysinit.target wants it"
-    );
     assert!(
         layer(None)
             .iter()
@@ -1803,7 +1848,7 @@ fn a_test_stands_in_for_setup_s_nv_indices_where_the_machine_takes_updates() {
         "no seal where none is asked for"
     );
     // Both: one program, each unit.
-    let both = layer(Some(&program[..]), Some((&program[..], 360)));
+    let both = layer(Some((&program[..], Unlock::Tpm)), Some((&program[..], 360)));
     assert_eq!(
         both.iter()
             .filter(|(entry, _, _)| *entry == laid(SETUP_PROGRAM))
@@ -1839,7 +1884,7 @@ fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() 
         ..TestFitting::alone(b"a daemon")
     };
     let directory = format!("{}{}", deliver::TEST_LAYER, atomos_test_world::FIXTURES);
-    for setup in [Some(&b"the stand-in"[..]), None] {
+    for setup in [Some((&b"the stand-in"[..], Unlock::Tpm)), None] {
         let tested = atomos_test_image::tested(
             &shipped,
             &TestFitting {
@@ -2276,7 +2321,7 @@ fn of_a_test_s_layer_s_units_only_setup_s_stand_in_and_the_journal_s_have_a_moun
         &shipped,
         &TestFitting {
             aired: &AIRED,
-            setup: Some(b"the stand-in"),
+            setup: Some((b"the stand-in", Unlock::Passphrase)),
             updates_said: true,
             ..TestFitting::alone(b"a daemon")
         },

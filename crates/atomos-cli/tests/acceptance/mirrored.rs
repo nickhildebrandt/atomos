@@ -42,7 +42,9 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{
     beside_its_own, every_claim_it_makes_about_itself, pool_disks, pool_listed, tail,
 };
-use super::building::{Starting, around, built_answering, enrolled_firmware, output, signing_keys};
+use super::building::{
+    Starting, around, built_answering, enrolled_firmware, output, setup_credential, signing_keys,
+};
 use super::kept::{said_times, vault_secret, with_ssh_forwarded};
 use super::pooled::{RESTARTING, as_root, started_between};
 use super::vaulted::{PASSPHRASE, admitted};
@@ -144,7 +146,7 @@ impl Start {
 ///
 /// Where its console never says `said`, or the reboot is not done.
 pub(crate) fn stopped_once_it_says(
-    (at, disk, _, physical): (&Path, &Path, &str, u32),
+    (at, disk, own, physical): (&Path, &Path, &str, u32),
     members: &[PathBuf],
     name: &str,
     said: &str,
@@ -159,6 +161,10 @@ pub(crate) fn stopped_once_it_says(
                 memory: machine::mebibytes(2048),
                 disks: beside_its_own(disk, (members, physical)),
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
+                // The image's key, which the stand-in for atomos Setup
+                // installs its vault with where this start is the disk's
+                // first (D-20261224-0120).
+                credentials: vec![setup_credential(at, own)],
                 ports: vec![asked(&workspace)],
                 ..atomos_testkit::qemu::described(&workspace)
             },
@@ -201,7 +207,13 @@ pub(crate) fn started(
                 memory: machine::mebibytes(2048),
                 disks: beside_its_own(disk, (members, physical)),
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
-                credentials: failing(failing_here).into_iter().collect(),
+                // Nothing that opens its vault, which it asks for: the
+                // image's key alone, which the stand-in for atomos Setup
+                // installs its vault with at the disk's first start
+                // (D-20261224-0120).
+                credentials: std::iter::once(setup_credential(at, own))
+                    .chain(failing(failing_here))
+                    .collect(),
                 ports: vec![asked(&workspace)],
                 ..atomos_testkit::qemu::described(&workspace)
             },
