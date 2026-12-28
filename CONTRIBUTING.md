@@ -2000,7 +2000,7 @@ can test.
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
 | `atomos-varlink` | Varlink (decision 0136): its messages read and written, a stream cut into them by one framer with no socket of its own -- pushed the bytes a reader took on its ordinary side, reading into secret memory through the reader it is handed on its secret side --, a synchronous connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
-| `atomos-metrics` | A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, and the record a program keeps between its runs |
+| `atomos-metrics` | A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, a histogram declared with its bounds and what a family measures, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, the record a program keeps between its runs, and the one text writer of a program in a pod |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged, and admitted by one typed rule each service gives as data -- the one way every service names and judges who connected -- and the users a process runs as, read from its status; and what the unit a program runs in held at most, which it says as it ends |
 | `atomos-tpm` | atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; the endorsement key and its certificate, the attestation key, credential activation, Certify and Quote, and the device's usage keys under their two approvals; over `atomos-cryptography`'s module `tpm`, the one binding |
@@ -2904,8 +2904,9 @@ inherited from the workspace, each by the crate it is:
   data -- so that what the build writes and what the program reads are one
   format. It depends on
   `atomos-metrics` and `atomos-varlink`, by which it reads the providers of
-  the machine's metrics, and on `atomos-power`, whose reader of the power
-  supplies doubles its interval on the battery.
+  the machine's metrics, on `atomos-catalogue`, whose measure of a family it
+  writes as its metric's unit, and on `atomos-power`, whose reader of the
+  power supplies doubles its interval on the battery.
 - `atomos-node-health`, the agent's health part (roadmap M7.16), depends on
   `atomos-hardware`, the one reader of the hardware monitors, the memory
   controllers and the kernel's announcements of its devices; on
@@ -2923,7 +2924,9 @@ inherited from the workspace, each by the crate it is:
   `metric_name!` builds the interface of every family atomos names and by
   whose standard `io.systemd` systemd's interface is named (decision
   0319); on `atomos-error`, whose `Sided` its server's error says on whose
-  side a connection's fault lies by (§6); and on `atomos-json`. Every program
+  side a connection's fault lies by (§6); on `atomos-catalogue`, whose
+  `Measure` is what a family's numbers measure, the one base unit of a
+  threshold, a reading and a family; and on `atomos-json`. Every program
   that is a provider -- `atomos-update` for the brake (`atomos-brake` writes
   the brake's families with it), `atomos-feeds` for the firewall's sets --
   and `atomos-node`, the one reader, depend on it; `atomos-modules` reads

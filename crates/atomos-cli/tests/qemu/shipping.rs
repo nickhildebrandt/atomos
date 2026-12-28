@@ -328,7 +328,7 @@ fn source_answered(request: &Request, interface: &str) -> Option<bool> {
                     Number::Int(whole) => whole == 1,
                     Number::Double(real) => real >= 1.0,
                 }),
-            Data::Sum { .. } => None,
+            Data::Sum { .. } | Data::Histogram(_) => None,
         })
 }
 
