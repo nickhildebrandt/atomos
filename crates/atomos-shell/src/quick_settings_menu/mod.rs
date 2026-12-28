@@ -11,7 +11,10 @@
 //! - **The grid** holds the items [`atomos_shell_model::quick_settings::rows`]
 //!   lays out of those shown, in the menu's order: an item is added by a
 //!   variant of [`Item`], which [`shown`] and the template's widget for it
-//!   take, never by a second menu.
+//!   take, never by a second menu. An item whose service no image lays is
+//!   not shown (the rulebook, R21.9) -- Do Not Disturb, until its daemon
+//!   is laid --, and a toggle alone in its row keeps its column beside an
+//!   empty half, as upstream's grid.
 //! - **A submenu** is one mechanism for every item that
 //!   [`Item::has_submenu`]: the button that opens it -- a
 //!   [`crate::quick_menu_toggle::QuickMenuToggle`]'s, a slider's arrow --
@@ -46,9 +49,11 @@
 //!   checked; an item chosen asks for its device (`.output-device`,
 //!   `.input-device`, the device's name) and closes the menu. The grid is
 //!   laid out again as a slider comes or goes. Upstream's "Sound Settings"
-//!   item under the devices waits for the Settings' action that opens one
-//!   of their panels, as the battery's button does, and its sound as the
-//!   volume changes waits for a sound player in the shell.
+//!   item under the devices, which asks the Settings' `app.show-panel` for
+//!   `sound`, comes with the quick settings' port onto the library
+//!   (roadmap M22.576), as the battery's button's Power page does (the
+//!   rulebook, R21.9), and its sound as the volume changes waits for a
+//!   sound player in the shell.
 
 mod imp;
 
@@ -293,6 +298,12 @@ impl QuickSettingsMenu {
                     for item in &row {
                         line.append(&self.widget_of(*item));
                     }
+                    // A toggle alone in its row takes its column, as in
+                    // upstream's grid, and an empty half the other.
+                    let taken: u8 = row.iter().map(|item| item.span().columns()).sum();
+                    for _ in taken..quick_settings::COLUMNS {
+                        line.append(&gtk::Box::new(gtk::Orientation::Horizontal, 0));
+                    }
                     line.upcast()
                 }
             };
@@ -530,12 +541,16 @@ impl QuickSettingsMenu {
 /// Whether `item` is shown, by what `model` knows: the one decision each
 /// item makes, so that a new item is laid out by adding its arm. The system
 /// row always is -- its parts show themselves -- the brightness where the
-/// panel has a backlight, Do Not Disturb always, as upstream's, and keep
-/// awake always: the person's own, which needs no owner to be there.
+/// panel has a backlight, and Do Not Disturb and keep awake wherever an
+/// image lays the service each acts through (`Item::laid`; the rulebook,
+/// R21.9): upstream shows Do Not Disturb always, as its shell is the
+/// notification daemon, and a toggle whose daemon no image lays would do
+/// nothing.
 #[must_use]
 pub fn shown(item: Item, model: &QuickSettings) -> bool {
     match item {
-        Item::System | Item::DoNotDisturb | Item::KeepAwake => true,
+        Item::System => true,
+        Item::DoNotDisturb | Item::KeepAwake => item.laid(),
         Item::Output => model.output_shown(),
         Item::Input => model.input_shown(),
         Item::Brightness => model.backlight(),

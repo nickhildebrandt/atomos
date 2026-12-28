@@ -2305,7 +2305,7 @@ entered by the block that adds it.
 | M22.9 | amended by [0341](../decisions/0341-every-set-of-monitors-remembered.md) | in force | REQ-SYSCALL-33, R22.17, R22.28, R22.29, R22.30, R22.31, R22.41, R22.44 |
 | M22.10 | amended 2026-12-22 | in force | REQ-BUS-107, REQ-PERM-98, R22.35, R22.37 |
 | M22.11 | amended 2026-12-23 | in force | REQ-LOGIN-73, REQ-LOGIN-74, REQ-PERIPHERAL-17, R18.6, R21.2, R22.36, R22.48 |
-| M22.12 | amended 2026-12-23 | in force | R21.1, R21.2, R21.3, R22.34, R22.38, REQ-PERM-99 |
+| M22.12 | amended 2026-12-23 | in force | R21.1, R21.2, R21.3, R21.9, R22.34, R22.38, REQ-PERM-99 |
 | M22.13 | amended 2026-12-23 | in force | REQ-LOGIN-75, R21.5, R22.20, R22.38 |
 | M22.14 | amended 2026-12-23 | in force | R22.37 |
 | M22.15 | amended 2026-12-22 | in force | REQ-CONFIG-156, REQ-LOGIN-133, REQ-MODULE-74 |
@@ -2453,6 +2453,7 @@ entered by the block that adds it.
 | M22.169 | amended 2026-12-22 | in force | REQ-PERIPHERAL-32, REQ-PERIPHERAL-33, REQ-PERIPHERAL-112 |
 | M22.448 | - | in force | REQ-SYSCALL-107 |
 | M22.616 | - | in force | REQ-COMPOSITOR-4 |
+| M22.719 | - | in force | R21.9 |
 | M22.183 | amended 2026-12-23 | in force | REQ-BUS-107, REQ-IMAGE-237, REQ-IMAGE-247 |
 | M22.622 | - | in force | REQ-WATCH-1, REQ-WATCH-2, REQ-WATCH-3, REQ-WATCH-4, REQ-WATCH-5, REQ-WATCH-6, REQ-WATCH-7, REQ-WATCH-8, REQ-WATCH-9, REQ-WATCH-10 |
 | M23.1 | amended 2026-12-20 | in force | REQ-DEP-217, REQ-DEP-218, REQ-DEP-219, REQ-STORAGE-213, REQ-STORAGE-214, REQ-STORAGE-215 |

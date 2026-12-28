@@ -129,37 +129,69 @@ pub(crate) fn quick_settings_tests() -> Vec<Test> {
             the_top_bar_starts_the_quick_settings,
         ),
         test(
-            "quick_settings::every_half_toggle_is_shown_whatever_its_owners_say_and_they_pair",
-            every_half_toggle_is_shown_whatever_its_owners_say_and_they_pair,
+            "quick_settings::a_toggle_is_shown_where_its_service_is_laid_and_alone_keeps_its_column",
+            a_toggle_is_shown_where_its_service_is_laid_and_alone_keeps_its_column,
         ),
     ]
 }
 
-fn every_half_toggle_is_shown_whatever_its_owners_say_and_they_pair() {
-    // Technique: invariant over the item set, at the boundary where no
-    // owner has said anything. Oracle: the menu's layout -- it lays every
-    // row across the whole width and has no empty half beside a toggle
-    // alone in its row (ports/shell.md 3b, the coordinator's ruling of
-    // 2026-12-25) -- which holds only while every half toggle is shown and
-    // they pair. A toggle shown only sometimes (the power profile, M12.51;
-    // Bluetooth, M22.20) turns this red: it brings the empty half back,
-    // with a test of the odd count, in place of this one.
+fn a_toggle_is_shown_where_its_service_is_laid_and_alone_keeps_its_column() {
+    // Technique: partition (a toggle whose service an image lays, one whose
+    // service none lays; an odd count of toggles shown). Oracle: the
+    // rulebook's R21.9 -- an item whose service no image lays is not shown
+    // -- and quickSettings.js's grid, which keeps a toggle alone in its
+    // row to its column, beside an empty half (ports/shell.md 3b, amended
+    // 2026-12-28).
     let model = QuickSettings::new();
-    let halves: Vec<Item> = Item::ALL
+    for item in Item::ALL
         .into_iter()
         .filter(|item| item.span() == Span::Half)
-        .collect();
-    for item in &halves {
-        assert!(
-            quick_settings_menu::shown(*item, &model),
-            "{item:?} is shown only sometimes: the menu needs its empty half again"
+    {
+        assert_eq!(
+            quick_settings_menu::shown(item, &model),
+            item.laid(),
+            "{item:?}"
         );
     }
+    // No image lays the notification daemon yet: Do Not Disturb is not
+    // shown, and keep awake, whose session manager every desktop lays, is
+    // alone in its row.
+    assert!(!Item::DoNotDisturb.laid() && Item::KeepAwake.laid());
+    let (state, _) = state();
+    let (window, menu) = quick_settings_window(&model, &state);
+    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::KeepAwake]]);
+    let toggle = control_of(&menu, KEEP_AWAKE);
+    let row =
+        gtk::prelude::WidgetExt::parent(&toggle).unwrap_or_else(|| panic!("keep awake in no row"));
+    assert!(row.has_css_class("quick-settings-row"));
+    let held = held_by(&row);
     assert_eq!(
-        halves.len() % usize::from(COLUMNS),
-        0,
-        "an odd count of toggles: the last one is alone in its row"
+        held.len(),
+        usize::from(COLUMNS),
+        "the toggle and an empty half"
     );
+    assert_eq!(held[0], toggle);
+    let half = &held[1];
+    assert!(half.first_child().is_none(), "the other half is empty");
+    assert!(toggle.width() > 0 && half.width() > 0);
+    assert!(
+        toggle.width() * 2 < row.width(),
+        "the toggle takes its column, not the row: {} of {}",
+        toggle.width(),
+        row.width()
+    );
+    window.destroy();
+}
+
+/// The widgets a row of the grid holds, in its order.
+fn held_by(row: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut held = Vec::new();
+    let mut child = row.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        held.push(widget);
+    }
+    held
 }
 
 /// What an owner answers a call: its reply's body, or the bus's error.
@@ -858,7 +890,7 @@ fn the_menu_shows_what_its_owners_say() {
             vec![Item::System],
             vec![Item::Output],
             vec![Item::Brightness],
-            vec![Item::DoNotDisturb, Item::KeepAwake]
+            vec![Item::KeepAwake]
         ]
     );
     assert!(
@@ -948,13 +980,7 @@ fn a_desktop_without_battery_or_backlight() {
     let (panel, _, _) = panel(&state);
     looks(&panel.quick_settings_button(), "panel-quick-settings");
     let (window, menu) = quick_settings_window(&model, &state);
-    assert_eq!(
-        menu.laid(),
-        [
-            vec![Item::System],
-            vec![Item::DoNotDisturb, Item::KeepAwake]
-        ]
-    );
+    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::KeepAwake]]);
     looks(&window, "quick-settings-desktop");
     window.destroy();
     panel.destroy();
@@ -1029,12 +1055,7 @@ fn the_brightness_is_the_settings_daemon_s() {
     until_undrained("no brightness", || model.brightness() == -1);
     assert_eq!(
         menu.laid(),
-        rows(&[
-            Item::System,
-            Item::Output,
-            Item::DoNotDisturb,
-            Item::KeepAwake
-        ])
+        rows(&[Item::System, Item::Output, Item::KeepAwake])
     );
     // The daemon gone: neither brightness nor battery.
     properties_changed(
@@ -1048,7 +1069,6 @@ fn the_brightness_is_the_settings_daemon_s() {
             Item::System,
             Item::Output,
             Item::Brightness,
-            Item::DoNotDisturb,
             Item::KeepAwake
         ])
     );
@@ -1289,13 +1309,7 @@ fn a_scroll_over_the_top_bar_moves_the_volume() {
         !model.output_shown() && !volume.is_visible()
     });
     assert_eq!(model.output_volume(), -1);
-    assert_eq!(
-        menu.laid(),
-        [
-            vec![Item::System],
-            vec![Item::DoNotDisturb, Item::KeepAwake]
-        ]
-    );
+    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::KeepAwake]]);
     model.scroll_volume(-1.0);
     window.destroy();
     panel.destroy();
@@ -1325,7 +1339,7 @@ fn the_input_shows_while_an_app_records() {
             vec![Item::Output],
             vec![Item::Input],
             vec![Item::Brightness],
-            vec![Item::DoNotDisturb, Item::KeepAwake]
+            vec![Item::KeepAwake]
         ]
     );
     assert!(at(&scale, 70.0));
@@ -1609,7 +1623,7 @@ fn do_not_disturb_follows_the_shell_s_name() {
     let owners = laptop();
     let (state, _) = state();
     let model = followed(&state);
-    let (window, menu) = quick_settings_window(&model, &state);
+    let (window, _) = quick_settings_window(&model, &state);
     // The shell's name lost, nothing is known; handed back by the bus, the
     // daemon is asked again.
     bus()
@@ -1628,18 +1642,13 @@ fn do_not_disturb_follows_the_shell_s_name() {
     until_undrained("the name lost", || !model.notifications_reached());
     quick_settings::own_shell_name(&bus());
     until_undrained("the name back", || model.notifications_reached());
-    // A word of another shape: Do Not Disturb not known, its toggle not
-    // to be used, until the daemon's next word.
-    let toggle = control_of(&menu, DO_NOT_DISTURB);
-    assert!(toggle.is_sensitive());
+    // A word of another shape: Do Not Disturb not known until the
+    // daemon's next word.
     state_changed(&owners.notifications.0, &(true,).to_variant());
     until_undrained("not known", || !model.notifications_reached());
-    assert!(!toggle.is_sensitive());
     assert!(!model.do_not_disturb());
     state_changed(&owners.notifications.0, &(false, 0_u32).to_variant());
-    until_undrained("known again", || {
-        model.notifications_reached() && toggle.is_sensitive()
-    });
+    until_undrained("known again", || model.notifications_reached());
     // Another connection asking for the name waits behind the shell's; a
     // closed one is refused. Both are said.
     let address = gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
@@ -1951,9 +1960,10 @@ fn the_menu_by_keyboard_alone() {
     let (window, menu) = quick_settings_window(&model, &state);
     let focused = || gtk::prelude::GtkWindowExt::focus(&window);
     // Tab walks the battery, the Settings, the power menu's toggle, the
-    // output's icon and slider, the brightness slider, Do Not Disturb and
-    // keep awake, in that order; the spacers, the closed menus and the
-    // output's arrow, hidden with one device, take nothing.
+    // output's icon and slider, the brightness slider and keep awake, in
+    // that order; the spacers, the closed menus, the output's arrow, hidden
+    // with one device, Do Not Disturb, whose daemon no image lays, and the
+    // empty half beside keep awake take nothing.
     let controls = descendants(menu.upcast_ref());
     let settings_buttons: Vec<gtk::Widget> = controls
         .iter()
@@ -1961,7 +1971,6 @@ fn the_menu_by_keyboard_alone() {
         .cloned()
         .collect();
     let opener = self::opener(&menu, Item::System);
-    let do_not_disturb = control_of(&menu, DO_NOT_DISTURB);
     let keep_awake = control_of(&menu, KEEP_AWAKE);
     let chain = [
         settings_buttons[0].clone(),
@@ -1970,7 +1979,6 @@ fn the_menu_by_keyboard_alone() {
         menu.mute_button(Direction::Output).upcast(),
         menu.volume_scale(Direction::Output).upcast(),
         menu.brightness_scale().upcast(),
-        do_not_disturb.clone(),
         keep_awake,
     ];
     assert!(chain[0].grab_focus());
@@ -2039,9 +2047,6 @@ fn the_menu_by_keyboard_alone() {
         ended(&owners.session, before) == ["Suspend()"]
     });
     until_undrained("the power menu closed", || menu.open_submenu().is_none());
-    // Do Not Disturb by its key.
-    assert!(do_not_disturb.activate());
-    until_undrained("Do Not Disturb on", || *owners.notifications.1.borrow());
     // Closing the power menu without the focus in the menu leaves the
     // focus where it is.
     menu.set_submenu(Item::System, true);
@@ -2187,13 +2192,7 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
     drained();
     assert!(!model.do_not_disturb(), "an asking with no bus is no state");
     assert_eq!(model.output_volume(), -1, "a volume with no bus is none");
-    assert_eq!(
-        menu.laid(),
-        [
-            vec![Item::System],
-            vec![Item::DoNotDisturb, Item::KeepAwake]
-        ]
-    );
+    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::KeepAwake]]);
     window.destroy();
     // The session bus without the session manager on it: no Suspend.
     session_manager(Ending::Unserved)

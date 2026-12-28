@@ -50,8 +50,5 @@ Window GtkWindow
         ToggleButton GtkToggleButton
           Generic GtkBox
             Img GtkImage
-            Label GtkLabel "Do Not Disturb" [named]
-        ToggleButton GtkToggleButton
-          Generic GtkBox
-            Img GtkImage
             Label GtkLabel "Keep Awake" [named]
+        Generic GtkBox
