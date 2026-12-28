@@ -1,23 +1,24 @@
 # 0247 -- The decode helper: a picture decoded, sized and colour-managed in a confined process of its own
 
-**Date:** 2026-12-21 · **Status:** amended; amended; accepted 2026-12-27 as
+**Date:** 2026-12-21 · **Status:** amended; accepted 2026-12-27 as
 amended by 0421 (the coordinator's intake of the study imagelibrary);
 accepted 2026-12-25 (the coordinator, on the review of M0.129: built, a
 detail of the implementation); proposed from 2026-12-21 (roadmap M22.112,
 the image editor research's E1; libjpeg-turbo stays out under decision
 0235, ruled 2026-12-22) ·
-**Amended by:** [0421](0421-one-picture-library-of-atomos-s-own.md) (its
-decoders and `moxcms` adopted, the protocol's raster, region and planes,
-the open point carried) · **Paragraphs:** §3, §4, §5, §7 · **Builds on:**
+**Amended by:**
+[0315](0315-a-file-s-metadata-is-kept-corrected-and-shown.md) (§5: the
+engine's record in its own encoding) ·
+[0421](0421-one-picture-library-of-atomos-s-own.md) (its decoders and
+`moxcms` adopted, the protocol's raster, region and planes, the open
+point carried) · **Paragraphs:** §3, §4, §5, §7 · **Builds on:**
 [0139](0139-the-desktop-s-helpers-confine-themselves.md) (the confined
 helper), [0233](0233-one-metadata-reader.md) (one metadata reader, run in
 the decode helper), [0235](0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md)
 (no C decoder reads an untrusted image) · **Amends:**
 [0139](0139-the-desktop-s-helpers-confine-themselves.md) (`clone` for a
 thread; SC-12's kinds, §9; 2026-12-23: `fcntl` with `F_GETFD` alone, §9,
-and a helper's last line, §3) · **Amended by:**
-[0315](0315-a-file-s-metadata-is-kept-corrected-and-shown.md) (§5: the
-engine's record in its own encoding)
+and a helper's last line, §3)
 
 > **Amended 2026-12-26** (block jpegowner; C-FORMATS-1, one crate owns a
 > format): the helper decodes a JPEG by atomos's one JPEG decoder,
@@ -428,6 +429,14 @@ loaders, adopted and started through the confinement helper.
   (decision 0235 as amended 2026-12-24); its decoding moves onto this helper
   as a request of it in a later block.
 
+### 2026-12-23: the engine's record handed over (decision [0315](0315-a-file-s-metadata-is-kept-corrected-and-shown.md))
+
+§5: the metadata the helper hands over is `atomos-metadata`'s record in
+the engine's own encoding (one writer and one reader of it, fuzzed as
+`read_metadata_record`), no longer a fresh EXIF block: the record now
+holds XMP, IPTC and the blocks the engine carries without reading them.
+An unreadable block reaches the client named, never as an empty record.
+
 ### 2026-12-27: accepted, as decision 0421 amends it
 
 Decision 0421 (the owner's words of 2026-12-27 19:53 and 20:12, read by
@@ -467,11 +476,3 @@ foreign crates:
 - Open, "`zune-jpeg`'s reduced decode on its fast loop ... for its authors
   or a later row": the later row is 04-jpegadopt (roadmap M22.690), whose
   target is a half-scale decode in at most half the whole decode's time.
-
-### 2026-12-23: the engine's record handed over (decision [0315](0315-a-file-s-metadata-is-kept-corrected-and-shown.md))
-
-§5: the metadata the helper hands over is `atomos-metadata`'s record in
-the engine's own encoding (one writer and one reader of it, fuzzed as
-`read_metadata_record`), no longer a fresh EXIF block: the record now
-holds XMP, IPTC and the blocks the engine carries without reading them.
-An unreadable block reaches the client named, never as an empty record.
