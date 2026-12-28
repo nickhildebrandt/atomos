@@ -15,7 +15,8 @@ use atomos_varlink::message::{self, Message};
 
 /// The reply's frame is one message, a reply, ended by its NUL.
 fn readable(reply: Reply) {
-    let frame = protocol::write(&reply);
+    let written = protocol::write(reply);
+    let frame = written.expose_secret();
     assert_eq!(frame.last(), Some(&0));
     assert!(matches!(
         message::read(&frame[..frame.len() - 1]),
@@ -48,7 +49,7 @@ fn exercise(data: &[u8]) {
             Method::Service(reply) => readable(Reply::Varlink(reply)),
             _ => {}
         },
-        Err(Unreadable::Refused(failure)) => readable(Reply::Varlink(failure.reply())),
+        Err(Unreadable::Refused(failure)) => readable(Reply::Varlink(failure.into_reply())),
         Err(Unreadable::Malformed) => {}
     }
 }

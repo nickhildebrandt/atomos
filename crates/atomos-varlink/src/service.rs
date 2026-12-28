@@ -182,16 +182,33 @@ impl Failure {
     /// The error as a reply.
     #[must_use]
     pub fn reply(&self) -> Reply {
-        let parameters = match self {
-            Self::InterfaceNotFound(interface) => json!({ "interface": interface }),
-            Self::MethodNotFound(method) | Self::MethodNotImplemented(method) => {
-                json!({ "method": method })
-            }
-            Self::InvalidParameter(parameter) => json!({ "parameter": parameter }),
-            Self::PermissionDenied | Self::ExpectedMore => json!({}),
-        };
-        Reply::failed(self.word(), object(parameters))
+        self.clone().into_reply()
     }
+
+    /// The error as a reply, the text it names moved into it, not copied:
+    /// a text a caller sent -- the interface it asked for, which may be a
+    /// password sent in its place -- is held once, by the reply, for the
+    /// reply's writer to wipe.
+    #[must_use]
+    pub fn into_reply(self) -> Reply {
+        let word = self.word();
+        let parameters = match self {
+            Self::InterfaceNotFound(interface) => one("interface", interface),
+            Self::MethodNotFound(method) | Self::MethodNotImplemented(method) => {
+                one("method", method)
+            }
+            Self::InvalidParameter(parameter) => one("parameter", parameter),
+            Self::PermissionDenied | Self::ExpectedMore => Map::new(),
+        };
+        Reply::failed(word, parameters)
+    }
+}
+
+/// An object of one member, `name`, holding `text`.
+fn one(name: &str, text: String) -> Map<String, Value> {
+    let mut parameters = Map::new();
+    parameters.insert(name.to_owned(), Value::String(text));
+    parameters
 }
 
 /// `value`'s fields, where it is an object.
@@ -248,12 +265,12 @@ impl Info {
                     .iter()
                     .find(|served| served.name == interface.as_str())
                     .map_or_else(
-                        || Failure::InterfaceNotFound(interface.clone()).reply(),
+                        || Failure::InterfaceNotFound(interface.clone()).into_reply(),
                         |served| Reply::new(object(json!({ "description": served.description }))),
                     ),
-                _ => Failure::InvalidParameter("interface".to_owned()).reply(),
+                _ => Failure::InvalidParameter("interface".to_owned()).into_reply(),
             },
-            _ => Failure::MethodNotFound(call.method.clone()).reply(),
+            _ => Failure::MethodNotFound(call.method.clone()).into_reply(),
         })
     }
 }
