@@ -8,7 +8,7 @@
 //! the test is there wherever the modules are, so that the contract cannot
 //! leave with a move of the file.
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-MODULES-1";
@@ -46,6 +46,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[MODULES],
+    reads: Reads::Text,
     check,
     breakers: &[Case {
         name: "the modules without their contract",

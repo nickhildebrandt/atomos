@@ -45,7 +45,7 @@ use syn::visit::Visit;
 use crate::lists::listed;
 use crate::manifests::toml_of;
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph the rule holds.
 const PARAGRAPH: &str = "\u{a7}7 outer layers";
@@ -97,6 +97,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[MANIFEST, "fuzz/targets/", DEBTS],
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

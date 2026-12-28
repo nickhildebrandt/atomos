@@ -37,7 +37,7 @@ use proc_macro2::{TokenStream, TokenTree};
 
 use crate::syntax::{self, is_punct, is_rust, lexed, place};
 use crate::unsafety::{streams, unread};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-NAMES-3";
@@ -69,6 +69,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {
