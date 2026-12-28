@@ -47,7 +47,7 @@ pub(crate) static ENTRY: Entry = Entry {
     subject: None,
     title: "The tests' check",
     impact: None,
-    check: Some(&CHECK),
+    explanation: atomos_catalogue::Explanation::Check(&CHECK),
 };
 
 /// The tests' check: [`REMEDY`] is what to do at a warning and a fault,
