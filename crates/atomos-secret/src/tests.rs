@@ -311,8 +311,9 @@ fn a_program_that_holds_no_secret_makes_no_secret_memory() {
 }
 
 /// A reader that gives its parts one read each, a signal's
-/// interruption before each, and then fails with what it is given.
-struct Parts<'a> {
+/// interruption before each, and then fails with what it is given:
+/// the stand-in for a file of every reader of this crate's.
+pub(crate) struct Parts<'a> {
     waiting: std::collections::VecDeque<&'a [u8]>,
     interrupted: bool,
     failure: Option<std::io::ErrorKind>,
@@ -335,7 +336,8 @@ impl std::io::Read for Parts<'_> {
     }
 }
 
-fn parts<'a>(parts: &[&'a [u8]], failure: Option<std::io::ErrorKind>) -> Parts<'a> {
+/// A reader of `parts`, failing with `failure` after them.
+pub(crate) fn parts<'a>(parts: &[&'a [u8]], failure: Option<std::io::ErrorKind>) -> Parts<'a> {
     Parts {
         waiting: parts.iter().copied().collect(),
         interrupted: false,
