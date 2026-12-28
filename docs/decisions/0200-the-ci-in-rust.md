@@ -1109,6 +1109,19 @@ the modules write every unit from, in one fixed order. It owns the format
 Desktop Entry's key file stays `atomos-desktop-entry`'s (decision 0342):
 another dialect, with no continued line and a key's locale.
 
+## Noted 2026-12-28: the image programs' build removed
+
+The pin's reader, `atomos-toolchain-file`, is linked by the driver and
+by the engine's reader of Rust's release manifests
+(`atomos_engine::programs::toolchain`, which the CI's toolchain snapshot
+believes a release by) -- no longer by "the image programs' build" this
+record names: `atomos_engine::programs::build` was removed on 2026-12-26
+(decision 0045's builder; its successor the base line's Cargo recipe,
+roadmap M2.2; the block onerelease, roadmap M2.36). Cargo's
+configuration, which the amendments above name the image programs' build
+reading in `atomos-cargo`, is read there by the `deps` stage and the
+repository's rule of the processor alone. The rest of this record stands.
+
 ## Amendment of 2026-12-29: the driver's SHA-256 is `atomos-cryptography`'s (M3.310, block checksumleaf)
 
 The owner ruled what the amendment of 2026-12-26 left to him (Nick,
