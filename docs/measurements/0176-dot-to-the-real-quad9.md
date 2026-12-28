@@ -126,8 +126,12 @@ client  card1  stream,server=off, .../built-router/wire1.sock
 
 The router's first round there: **278 answered, 1 failed**, the failure
 `networks:aggregated/private` (its bond's partner boots after it,
-`ROUTER_NOT_BUILT_YET`). Every DNS claim held, `dns:reaches/` for both
-addresses over TLS, `dns:validates` and `dns:refuses_forgeries` among them
+`ROUTER_NOT_BUILT_YET`; since 2026-12-28 the router's round is deferred
+until the client stands (roadmap M0.541), the claim holds in it, and the
+list is gone; the minute it cost each round is measured in
+[measurement 0499](0499-the-routed-round-and-a-guest-s-memory.md)).
+Every DNS claim held, `dns:reaches/` for both addresses over TLS,
+`dns:validates` and `dns:refuses_forgeries` among them
 -- which no resolver outside can make true, so the answers were the
 prober's; the feeds fetched and their zone and sets loaded
 (`dns:threats/fetched/feodo`, `firewall:blocked/feodo`,
