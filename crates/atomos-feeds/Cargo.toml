@@ -25,6 +25,9 @@ atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # A zone's serial, from the SHA-256 of its entries: the policy's (§4,
 # decision 0074); and Mozilla's content signature over a Remote Settings
 # changeset, with the root Firefox holds it to (roadmap M4.270).
@@ -59,6 +62,10 @@ atomos-namespace = { workspace = true }
 # netlink layer, the tracker's attributes walked by netlink's own iterator
 # (decision 0312).
 atomos-netlink = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # A feed's key, read as systemd hands it (the one credential reader) and
 # held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }
