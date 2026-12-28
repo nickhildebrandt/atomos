@@ -116,6 +116,36 @@ pub fn ioctl_vt_openqry(console: impl AsFd) -> Result<u32, Errno> {
     raw::fs::ioctl_int(console.as_fd(), raw::fs::IntRequest::FreeConsole)
 }
 
+/// `ioctl(VT_ACTIVATE)`: the virtual console `number`, numbered from 1,
+/// brought to the front, asked of a console. The kernel grants it to a
+/// process whose controlling terminal the console is, or one with
+/// `CAP_SYS_TTY_CONFIG`; atomos's consoles are switched by logind alone
+/// (decision 0293), and the call is the test kit's, which races for a
+/// console as a person's process would (`ci/owners.tsv`).
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a file no console;
+/// [`Errno::PERM`] for a caller the console is not the terminal of;
+/// [`Errno::NXIO`] for a console out of the kernel's range.
+pub fn ioctl_vt_activate(console: impl AsFd, number: u32) -> Result<(), Errno> {
+    raw::fs::ioctl_vt_activate(console.as_fd(), number.into())
+}
+
+/// `ioctl(TIOCNOTTY)`: the caller's controlling terminal given up, asked
+/// of that terminal. A session's leader that gives it up sends `SIGHUP`
+/// and `SIGCONT` to the terminal's foreground group, which its own group
+/// is where it reads the terminal. As [`ioctl_vt_activate`], the test
+/// kit's (`ci/owners.tsv`).
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a file that is not the
+/// caller's controlling terminal -- one no terminal at all among them.
+pub fn ioctl_tiocnotty(terminal: impl AsFd) -> Result<(), Errno> {
+    raw::fs::ioctl_tiocnotty(terminal.as_fd())
+}
+
 /// `lseek(2)`: the offset moved, and where it is now.
 ///
 /// # Errors
@@ -343,6 +373,27 @@ mod tests {
         assert_eq!(super::ioctl_vt_openqry(&file), Err(Errno::NOTTY));
         let (reader, _writer) = std::io::pipe().expect("a pipe");
         assert_eq!(super::ioctl_vt_openqry(&reader), Err(Errno::NOTTY));
+    }
+
+    #[test]
+    fn only_a_console_is_asked_to_switch_the_consoles() {
+        // Technique: partition -- a file, a pipe and a pseudo-terminal,
+        // none a virtual console. Oracle: specification, `vt_ioctl` is a
+        // console's alone: every other file answers ENOTTY. The switch a
+        // console grants or refuses is the QEMU test's, on a machine's
+        // console (atomos-testkit's `console_race`).
+        let (_directory, file) = temporary();
+        assert_eq!(super::ioctl_vt_activate(&file, 1), Err(Errno::NOTTY));
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(super::ioctl_vt_activate(&reader, 1), Err(Errno::NOTTY));
+        let terminal = crate::pseudo_terminal::open().expect("a pseudo-terminal");
+        let side = super::super::open(
+            terminal.path(),
+            OFlags::RDWR | OFlags::NOCTTY,
+            Mode::empty(),
+        )
+        .expect("its terminal side");
+        assert_eq!(super::ioctl_vt_activate(&side, 1), Err(Errno::NOTTY));
     }
 
     #[test]

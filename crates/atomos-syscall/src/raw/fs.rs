@@ -431,6 +431,29 @@ pub(crate) fn ioctl_int(file: BorrowedFd<'_>, request: IntRequest) -> Result<u32
     u32::try_from(answer).map_err(|_| Errno::INVAL)
 }
 
+/// `VT_ACTIVATE` of `linux/vt.h`, which the `libc` crate does not name.
+const VT_ACTIVATE: libc::Ioctl = 0x5606;
+
+/// `ioctl(VT_ACTIVATE)`: the virtual console `number` brought to the
+/// front, asked of a console.
+pub(crate) fn ioctl_vt_activate(
+    console: BorrowedFd<'_>,
+    number: libc::c_ulong,
+) -> Result<(), Errno> {
+    // SAFETY: SC-2; SC-7 -- `VT_ACTIVATE` is defined with the console's
+    // number as its argument, an integer the kernel reads as a value and
+    // never as an address (SC-16).
+    checked(unsafe { libc::ioctl(console.as_raw_fd(), VT_ACTIVATE, number) }).map(drop)
+}
+
+/// `ioctl(TIOCNOTTY)`: the caller's controlling terminal given up, asked
+/// of a terminal.
+pub(crate) fn ioctl_tiocnotty(terminal: BorrowedFd<'_>) -> Result<(), Errno> {
+    // SAFETY: SC-2; SC-7 -- `TIOCNOTTY` is defined with no argument, and
+    // the kernel reads none (SC-16).
+    checked(unsafe { libc::ioctl(terminal.as_raw_fd(), libc::TIOCNOTTY) }).map(drop)
+}
+
 /// `memfd_create(2)`.
 pub(crate) fn memfd_create(name: &CStr, flags: u32) -> Result<OwnedFd, Errno> {
     // SAFETY: SC-1, SC-5.
