@@ -134,8 +134,9 @@ built_from_a_checkout! {
         name: "lobby",
         invocation: Invocation::Machine {
             name: "kiosk01",
-            settings: "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: \
-                       52:54:00:00:10:01\n    tagged: false\n",
+            // Its name alone, as the installer writes it: the kiosk binds
+            // its one network itself, and one bound in both is refused.
+            settings: "hostname: kiosk01\n",
         },
     },
     /// Verifies: REQ-CI-671. Technique: scenario. Oracle: specification.
