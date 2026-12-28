@@ -421,3 +421,44 @@ write fences, on every machine. `raw.rs`' figure in
 which its row says; `gbm.rs`' was set to 8 on 2026-12-28, the release
 tier's record of 2026-12-23 less the refusal this amendment took away (the
 coordinator's ruling of that day).
+
+## Amendment of 2026-12-28: GR-22 to GR-24, OpenGL ES 3 and instancing
+
+Block uirenderer1 (roadmap M22.474), under the amendment of 2026-12-26 by
+decision 0393: the applications' renderer, `atomos-renderer`, draws
+instanced quads with OpenGL ES 3.0 (D-20261224-1343, the floor it draws
+on). Every context the crate makes is now asked for OpenGL ES 3.0, robust
+where the display offers `EGL_EXT_create_context_robustness`, and the
+public `Context` makes programs, instance arrays, texture targets and
+passes over the entry points below, each called by a function of its own
+as point 2 says. The Khronos numbers moved out of `raw.rs` into
+`src/khronos.rs`, a module of constants that holds no `unsafe`. Three
+preconditions are added, each held by tests that name it:
+
+- **GR-22** OpenGL ES 3.0's entry points (`gl3.h`) are called only in a
+  context made for OpenGL ES 3.0 or newer: every context is asked for 3.0
+  (`EGL_CONTEXT_MAJOR_VERSION` 3), which EGL refuses where the driver has
+  no 3.0, so a context made is one of 3.0 or newer. OpenGL ES 3.2's
+  `glGetGraphicsResetStatus` is called only in a context whose
+  `GL_VERSION` says 3.2 or newer. `glMapBufferRange` of a read back is one
+  of 3.0's, so the read backs no longer read the version themselves. Held
+  by `a_context_is_of_opengl_es_3_or_newer_and_says_what_it_is` and
+  `a_version_string_names_its_opengl_es`.
+- **GR-23** An instance array's attributes read from its own buffer, never
+  from the process's memory: each pointer is an offset into the buffer
+  bound when it is set and lies within one stride, checked when the array
+  is made; an instanced draw draws exactly the whole strides the bytes it
+  streamed hold, refused for none or more than GL counts. Held by
+  `instances_are_drawn_as_quads_each_under_the_draw_s_scissor_and_blend`
+  and `a_draw_of_no_instance_or_more_than_gl_counts_is_refused`, among
+  others.
+- **GR-24** A texture given immutable storage (`glTexStorage2D`) is one
+  the crate made and bound just before, given one level of RGBA8 of a size
+  within `GL_MAX_TEXTURE_SIZE` and of no side nought, checked before the
+  call; GL allocates the storage, which no pointer of the process names.
+  Held by `texture_storage_is_refused_a_side_gl_does_not_take_before_gl_is_called`
+  and `a_texture_target_is_drawn_into_and_then_sampled`.
+
+GR-21 is the number of the amendment of block headlessnode (roadmap
+M22.467), which lands apart from this one. The list is GR-1 to GR-20 and
+GR-22 to GR-24.

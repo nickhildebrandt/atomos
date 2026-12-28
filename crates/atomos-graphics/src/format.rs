@@ -65,7 +65,8 @@ impl Format {
 
     /// Whether the bytes are blue first, so that GL, which reads them as red
     /// first, has its red and blue exchanged when it samples them.
-    pub(crate) const fn is_blue_first(self) -> bool {
+    #[must_use]
+    pub const fn is_blue_first(self) -> bool {
         matches!(self, Self::Argb8888 | Self::Xrgb8888)
     }
 

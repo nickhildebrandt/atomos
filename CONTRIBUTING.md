@@ -392,9 +392,11 @@ PAM):
   of the callback Linux-PAM calls, no call of ours.
 - `atomos-graphics`, its `raw` module (`src/raw.rs`): the one place atomos
   talks to Mesa -- EGL, GLES and GBM -- which the atomos Desktop's
-  compositor draws through (the owner, 2026-12-18; decision 0113). Each of
-  its functions makes one foreign call and nothing else, and each `SAFETY:`
-  comment names the preconditions (GR-1 to GR-20) it relies on.
+  compositor draws through (the owner, 2026-12-18; decision 0113), and
+  its applications too, through `atomos-renderer` (the owner, 2026-12-26,
+  D-20261226-1651; decision 0393). Each of its functions makes one
+  foreign call and nothing else, and each `SAFETY:` comment names the
+  preconditions (GR-1 to GR-20 and GR-22 to GR-24) it relies on.
 - `atomos-textdomain`, its `raw` module (`src/raw.rs`): the C library's
   `bindtextdomain(3)` and `bind_textdomain_codeset(3)`, which bind an app
   of the atomos Desktop's message domain to its catalogues and to UTF-8
@@ -2053,6 +2055,7 @@ can test.
 | `atomos-resample` | The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by |
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
 | `atomos-scene` | The UI's drawing primitives as one closed, serialisable type |
+| `atomos-renderer` | Draws a scene into a buffer on GLES 3 |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256 -- the files a gate reads laid there by the stage before it, and read offline -- and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; and one generator of the hostile files of the engine's bounds; never shipped |
 | `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
 | `atomos-jpeg2000` | The one decoder of JPEG 2000 (decision 0254), adopted from hayro-jpeg2000: codestreams and JP2 files of ITU-T T.800 decoded to 8-bit samples, every plane reserved from a budget before it is allocated and every code-block fuelled, at a reduced resolution where less is drawn |
@@ -3538,6 +3541,13 @@ inherited from the workspace, each by the crate it is:
   confined drawing service could read it one day, each linking the scene
   and the scale's leaf alone. PDF's imaging model stays `atomos-paint`'s;
   a document reaches a window as textures.
+- `atomos-renderer` depends on `atomos-scene`, whose scene it draws, and
+  on `atomos-graphics`, which it draws through, and on nothing else of
+  this project: it knows no widget, and it brings its programs to the
+  graphics crate's OpenGL ES 3 context, which links none of the
+  compositor's (decision 0393; D-20261226-1651, D-20261226-1714: an
+  application draws on the graphics unit alone). It holds no `unsafe`;
+  every foreign call it needs is one of `atomos-graphics`' `raw` module.
 - `atomos-pdf-lab` depends on `atomos-oci`, whose one fetch scheduler
   fetches every corpus file, on `atomos-archive-read`, which reads a file
   out of the ZIP or tar archive that holds it, on `atomos-archive`, for a

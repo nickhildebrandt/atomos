@@ -84,8 +84,9 @@ pub enum Error {
         /// `eglGetError`'s code.
         code: i32,
     },
-    /// No config of the display draws into a GBM surface of XRGB8888.
-    #[error("no config of the display draws into a GBM surface of XRGB8888")]
+    /// No config of the display draws OpenGL ES, of 3 or of 2, into a GBM
+    /// surface of XRGB8888; one with 2 alone is [`Error::BelowFloor`].
+    #[error("no config of the display draws OpenGL ES into a GBM surface of XRGB8888")]
     NoConfig,
     /// The GLES context could not be made.
     #[error("the GLES context could not be made (EGL error {code:#x})")]
@@ -146,12 +147,24 @@ pub enum Error {
         /// `eglGetError`'s code.
         code: i32,
     },
-    /// The context is older than OpenGL ES 3.0, whose pixel pack buffers a
-    /// read back that does not wait needs.
-    #[error("the GL context is {version:?}, and reading back without waiting needs OpenGL ES 3.0")]
-    GlVersion {
-        /// What `GL_VERSION` says.
-        version: String,
+    /// The graphics unit lacks a part of atomos's floor (D-20261224-1343).
+    #[error("{0}")]
+    BelowFloor(crate::Shortfall),
+    /// An attribute of an instance array was refused before GL was told of
+    /// it: its location is beyond what a vertex shader reads, it has no
+    /// component or more than four, or it does not lie within one stride.
+    #[error("the instance attribute at location {location} lies beyond what GL reads")]
+    Attribute {
+        /// Its location.
+        location: u32,
+    },
+    /// The bytes handed to a draw are no whole number of instances.
+    #[error("{length} bytes are no whole number of instances of {stride} bytes")]
+    Instances {
+        /// How many bytes.
+        length: usize,
+        /// The bytes of one instance.
+        stride: usize,
     },
     /// The thread that waits for the read backs' fences, or the descriptor
     /// it tells by, could not be made.
@@ -320,9 +333,6 @@ mod tests {
     fn each_failure_of_a_read_back_says_what_failed() {
         let said: Vec<String> = [
             Error::Fence { code: 0x300c },
-            Error::GlVersion {
-                version: "OpenGL ES 2.0 Mesa 10.1".to_owned(),
-            },
             Error::Waiter(std::io::Error::from_raw_os_error(11)),
             Error::WaiterGone,
             Error::Late {
@@ -337,7 +347,6 @@ mod tests {
             said,
             [
                 "a fence could not be made or waited for (EGL error 0x300c)",
-                "the GL context is \"OpenGL ES 2.0 Mesa 10.1\", and reading back without waiting needs OpenGL ES 3.0",
                 "the read backs' waiting thread could not be started",
                 "the read backs' waiting thread has ended",
                 "the GPU did not finish a read back within 10 s",
@@ -390,6 +399,12 @@ mod tests {
             },
             Error::CursorPixels { size, bytes: 5 },
             Error::Dmabuf { code: 0x300c },
+            Error::BelowFloor(crate::Shortfall::Gles),
+            Error::Attribute { location: 16 },
+            Error::Instances {
+                length: 5,
+                stride: 4,
+            },
         ]
         .iter()
         .map(ToString::to_string)
@@ -403,7 +418,7 @@ mod tests {
                 "the GL context lacks GL_EXT_unpack_subimage",
                 "OpenGL ES could not be bound (EGL error 0x300c)",
                 "the display's configs could not be asked (EGL error 0x3005)",
-                "no config of the display draws into a GBM surface of XRGB8888",
+                "no config of the display draws OpenGL ES into a GBM surface of XRGB8888",
                 "the GLES context could not be made (EGL error 0x3006)",
                 "the GLES context could not be made current (EGL error 0x3009)",
                 "the file a GBM device was to be made on is no DRM node",
@@ -421,6 +436,9 @@ mod tests {
                 "a cursor buffer of 2x3 could not be made or written",
                 "5 bytes are no picture of 2x3 in ARGB8888",
                 "the dmabuf formats could not be asked (EGL error 0x300c)",
+                "the graphics unit offers OpenGL ES 3.0? no",
+                "the instance attribute at location 16 lies beyond what GL reads",
+                "5 bytes are no whole number of instances of 4 bytes",
             ]
         );
     }
