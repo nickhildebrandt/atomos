@@ -78,6 +78,7 @@ mod form;
 pub mod formats;
 pub mod generated;
 mod generated_code;
+pub mod generated_protocols;
 mod gtk;
 mod hardening;
 mod helpers;
@@ -646,6 +647,7 @@ pub const RULES: &[Rule] = &[
     binaries::RULE,
     macros::RULE,
     generated_code::RULE,
+    generated_protocols::RULE,
     protection_claims::RULE,
     attributes::SUPPRESSIONS,
     attributes::EXPLICIT,
@@ -1197,6 +1199,7 @@ mod tests {
         "C-BINARIES-1",
         "C-MACROS-1",
         "C-GENERATED-2",
+        "C-GENERATED-3",
         "C-PROTECTION-1",
         "C-LINTS-1",
         "C-FORM-5",
