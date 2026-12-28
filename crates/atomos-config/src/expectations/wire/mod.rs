@@ -21,8 +21,8 @@ use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
 
 pub use world::{
-    Fed, Fixture, Floor, Keeper, Members, Page, Partition, Provider, Pulling, Radio, Resolver,
-    Shown, StandIn, Tunnel, World, world_read,
+    Fed, Fixture, Floor, HomeOwner, Keeper, Members, Page, Partition, Provider, Pulling, Radio,
+    Resolver, Shown, StandIn, Tunnel, World, world_read,
 };
 
 mod world;
@@ -480,8 +480,11 @@ fn units_stopped(id: &str, stopped: &Stopped) -> Vec<String> {
 /// port, the path, the status and the text the body holds or nothing, which
 /// the prober serves so (M1.7) -- not one turned round, which nothing is to
 /// answer so; for each file system it mounts, `mount`, `label` or `uuid` --
-/// what it is found by -- the name, the subvolume or `-`, and the path,
-/// which a test stands a blank disk in for (M3.24); for each pool of a
+/// what it is found by -- the name, the subvolume or `-`, the path, and,
+/// where its top is a person's home, the person's id and their group's as
+/// `accounts` -- the image's `/etc/passwd` -- gives them, `<uid>:<gid>`, or
+/// `-`, which a test stands a blank disk in for, that home made the
+/// person's (M3.24, D-20261226-1659); for each pool of a
 /// machine that is not virtual, `pool`, its name, how many disks it is and
 /// the least bytes each member's partition is ([`Config::least_member`]),
 /// which a test stands a marked disk of that size in for each of (Q-370,
@@ -496,7 +499,7 @@ fn units_stopped(id: &str, stopped: &Stopped) -> Vec<String> {
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
 #[must_use]
-pub fn world(config: &Config) -> String {
+pub fn world(config: &Config, accounts: &str) -> String {
     let mut out = String::new();
     if let Some(dns) = config.forwards_to() {
         let proven = dns.value.proven_name();
@@ -567,6 +570,25 @@ pub fn world(config: &Config) -> String {
         }
     }
     placed_by_tests(&mut out, config);
+    mounts_found(&mut out, config, accounts);
+    pools_on_disks(&mut out, config);
+    held_to(&mut out, &crate::requirements::floor(config));
+    pages_asked(&mut out, config);
+    for shown in Shown::by(config) {
+        world_line(&mut out, Kind::Screen, &[shown.word()]);
+    }
+    if let Some(way) = config.vault.as_ref().map(|vault| vault.value.unlock.value) {
+        world_line(&mut out, Kind::Vault, &[way.word()]);
+    }
+    out
+}
+
+/// A `mount` line for each filesystem the machine mounts by what it is
+/// (M3.24), and for one whose top is a person's home, the ids the image's
+/// account database, `accounts`, gives the person and their group: the disk
+/// a test stands in is made theirs, as its maker makes it -- by those ids,
+/// which a maker reads too.
+fn mounts_found(out: &mut String, config: &Config, accounts: &str) {
     for (mount, found) in config
         .mounts
         .iter()
@@ -580,22 +602,22 @@ pub fn world(config: &Config) -> String {
             .subvolume
             .as_ref()
             .map_or("-", |subvolume| subvolume.value.as_str());
+        let home = config
+            .person_at(&mount.path.value)
+            .and_then(|user| {
+                atomos_accounts::passwd::entries(accounts)
+                    .find(|entry| entry.name == user.name.value)
+            })
+            .map_or_else(
+                || "-".to_owned(),
+                |entry| format!("{}:{}", entry.uid, entry.gid),
+            );
         world_line(
-            &mut out,
+            out,
             Kind::Mount,
-            &[by, name, subvolume, &mount.path.value],
+            &[by, name, subvolume, &mount.path.value, &home],
         );
     }
-    pools_on_disks(&mut out, config);
-    held_to(&mut out, &crate::requirements::floor(config));
-    pages_asked(&mut out, config);
-    for shown in Shown::by(config) {
-        world_line(&mut out, Kind::Screen, &[shown.word()]);
-    }
-    if let Some(way) = config.vault.as_ref().map(|vault| vault.value.unlock.value) {
-        world_line(&mut out, Kind::Vault, &[way.word()]);
-    }
-    out
 }
 
 /// A `pool` line for each pool of a machine that is not virtual (Q-370),

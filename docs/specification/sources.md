@@ -366,7 +366,7 @@ entered by the block that adds it.
 | Q-111 | - | superseded by [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | owed: INSTALL, CLI |
 | Q-112 | - | in force | REQ-FIREWALL-58; owed: NET |
 | Q-113 | - | in force | REQ-LOGIN-134, REQ-PERM-18; owed: MODULE, SEC |
-| Q-114 | amended 2026-12-20 | in force in part; superseded in part by [0054](../decisions/0054-zfs-the-one-filesystem.md), Q-370 | REQ-VAULT-58; owed: STORAGE, VM, CONFIG |
+| Q-114 | amended 2026-12-20 | in force in part; superseded in part by [0054](../decisions/0054-zfs-the-one-filesystem.md), Q-370 | REQ-PERM-276, REQ-VAULT-58; owed: STORAGE, VM, CONFIG |
 | Q-115 | - | in force | REQ-BOOT-127, REQ-BOOT-129, REQ-PERM-83, REQ-VAULT-41, REQ-VAULT-66, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-77, REQ-VAULT-81, REQ-VAULT-82, REQ-VAULT-87, REQ-VAULT-91, REQ-VAULT-128 |
 | Q-116 | - | in force | owed: NET |
 | Q-117 | - | in force | owed: BUILD |
@@ -377,7 +377,7 @@ entered by the block that adds it.
 | Q-122 | - | in force | REQ-VAULT-33, REQ-VAULT-248; owed: CONFIG, BUILD |
 | Q-123 | - | superseded by Q-405 | REQ-VAULT-87, REQ-VAULT-88, REQ-VAULT-89, REQ-VAULT-263; owed: CONFIG, VM |
 | Q-124 | amended 2026-12-16 | in force in part; superseded in part by M5.64 | REQ-FIREWALL-49, REQ-FIREWALL-66; owed: NET |
-| Q-125 | - | in force | REQ-PERM-9; owed: CONFIG |
+| Q-125 | - | in force | REQ-PERM-9, REQ-PERM-183, REQ-PERM-277; owed: CONFIG |
 | Q-126 | - | in force | none: carried by 0021, 0030 |
 | Q-127 | - | in force | none: carried by 0030 |
 | Q-128 | amended 2026-12-14 | in force | REQ-BOOT-73, REQ-LOGIN-101, REQ-LOGIN-102, REQ-LOGIN-103, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-55, REQ-VAULT-59, REQ-VAULT-73, REQ-VAULT-253; owed: STORAGE |
@@ -1129,7 +1129,7 @@ entered by the block that adds it.
 | M3.21 | 2026-12-22 | in force | owed: CLI |
 | M3.22 | 2026-12-22 | in force | REQ-PERM-53; owed: MODULE, SEC |
 | M3.23 | 2026-12-20 | in force | owed: CLI, DOCS, FLEET |
-| M3.24 | - | in force | owed: TEST |
+| M3.24 | - | in force | REQ-PERM-277; owed: TEST |
 | M3.25 | 2026-12-12 | superseded by Q-367 | owed: TEST |
 | M3.26 | 2026-12-20 | in force | owed: CONFIG, NET |
 | M3.27 | 2026-12-22 | in force | owed: CONFIG |
@@ -1544,6 +1544,8 @@ entered by the block that adds it.
 | M6.28 | - | in force | REQ-LOGIN-1, REQ-LOGIN-2, REQ-LOGIN-3, REQ-LOGIN-5, REQ-LOGIN-6, REQ-LOGIN-7, REQ-LOGIN-8, REQ-LOGIN-12, REQ-LOGIN-13, REQ-LOGIN-14, REQ-LOGIN-15, REQ-LOGIN-16, REQ-LOGIN-21, REQ-LOGIN-25, REQ-LOGIN-30, REQ-LOGIN-32, REQ-LOGIN-46; owed: IDENTITY |
 | M6.29 | - | in force | REQ-LOGIN-22, REQ-LOGIN-23, REQ-LOGIN-24, REQ-LOGIN-29, REQ-LOGIN-31, REQ-LOGIN-34, REQ-LOGIN-137 |
 | M6.30 | - | in force | REQ-CI-607, REQ-LOGIN-28; owed: CRYPTO |
+| M6.39 | - | in force | REQ-PERM-183, REQ-PERM-276 |
+| M6.41 | - | in force | REQ-PERM-183, REQ-PERM-276, REQ-PERM-277 |
 | M7.1 | amended 2026-12-20 | in force | owed: OBSERVE |
 | M7.2 | - | in force | owed: OBSERVE |
 | M7.3 | amended 2026-12-22 | in force | owed: OBSERVE |

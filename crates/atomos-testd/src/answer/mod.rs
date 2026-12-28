@@ -303,7 +303,7 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
         ("file-mode", [path, bits]) => match mode(path) {
             None => missing(path),
             Some(found) if format!("{found:o}") == *bits => Answer::Ok,
-            Some(found) => Answer::Failed(format!("{path} is {found:o}")),
+            Some(found) => Answer::Failed(format!("{path} is {found:o}, not {bits}")),
         },
 
         ("file-owner", [path, owner]) => match owner_of(path) {
@@ -878,9 +878,9 @@ impl Owner<'_> {
         };
         match name_among(database, contents, id) {
             Some(name) if name == wanted => Answer::Ok,
-            Some(name) => Answer::Failed(format!("{path} is {relation} {name:?}")),
+            Some(name) => Answer::Failed(format!("{path} is {relation} {name:?}, not {wanted:?}")),
             None => Answer::Failed(format!(
-                "{path} is {relation} {id}, which {file} does not name"
+                "{path} is {relation} {id}, not {wanted:?}: {file} does not name {id}"
             )),
         }
     }
@@ -1604,11 +1604,14 @@ mod tests {
         assert_eq!(judged(Some(passwd), "www-data"), Answer::Ok);
         assert_eq!(
             judged(Some(passwd), "root"),
-            Answer::Failed("/srv/www is owned by \"www-data\"".to_owned())
+            Answer::Failed("/srv/www is owned by \"www-data\", not \"root\"".to_owned())
         );
         assert_eq!(
             judged(Some("root:x:0:0:root:/root:/bin/sh\n"), "www-data"),
-            Answer::Failed("/srv/www is owned by 33, which /etc/passwd does not name".to_owned())
+            Answer::Failed(
+                "/srv/www is owned by 33, not \"www-data\": /etc/passwd does not name 33"
+                    .to_owned()
+            )
         );
         assert_eq!(
             judged(None, "www-data"),
@@ -2171,7 +2174,8 @@ mod tests {
         let Answer::Failed(why) = about(&claim("file-mode", &[&path, "644"])) else {
             panic!("it is not 644");
         };
-        assert!(why.ends_with("640"), "{why}");
+        // The path, what it is and what was wanted: a departure said whole.
+        assert_eq!(why, format!("{} is 640, not 644", &*path), "{why}");
     }
 
     #[test]
@@ -2188,6 +2192,8 @@ mod tests {
             why.contains("owned by") || why.contains("does not name"),
             "{why}"
         );
+        // And the owner that was wanted, beside the one found.
+        assert!(why.contains(", not \"definitely_not_a_user\""), "{why}");
     }
 
     #[test]

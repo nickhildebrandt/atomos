@@ -1298,6 +1298,7 @@ mod tests {
             name: "atomos-work".to_owned(),
             subvolume: None,
             path: "/srv/work".to_owned(),
+            home: None,
         }];
         carried.members = super::stand_in::drawn(
             &[atomos_config::expectations::wire::Members {

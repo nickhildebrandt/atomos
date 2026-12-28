@@ -133,8 +133,8 @@ const GROUP_SYSTEM: u64 = 2;
 const GROUP_METADATA: u64 = 4;
 const GROUP_DUP: u64 = 32;
 
-/// A directory, as its inode's mode says: `drwxr-xr-x`.
-const DIRECTORY: u32 = 0o040_755;
+/// A directory, as its inode's mode says its kind.
+const DIRECTORY: u32 = 0o040_000;
 
 /// The generation `mkfs.btrfs` ends in, and the ones each tree was last
 /// written in on the way there.
@@ -155,6 +155,8 @@ pub struct Filesystem<'a> {
     pub chunk_tree: [u8; 16],
     /// The top-level subvolume's UUID.
     pub top: [u8; 16],
+    /// Whose the top level's directory is.
+    pub owner: Owner,
     /// The subvolumes, in the order their ids are given: 256 and on.
     pub subvolumes: Vec<Subvolume<'a>>,
     /// The one time everything that carries a time is stamped with, in
@@ -169,6 +171,39 @@ pub struct Subvolume<'a> {
     pub name: &'a str,
     /// Its UUID.
     pub uuid: [u8; 16],
+    /// Whose its directory is.
+    pub owner: Owner,
+}
+
+/// Whose a directory is, as its inode says: its user's and its group's ids
+/// and its permission bits. The maker of a filesystem gives a person's home
+/// on it its person and the home's mode so, once, while it is empty
+/// (D-20261226-1659); every other directory is root's, as `mkfs.btrfs`
+/// makes one of a tree of root's ([`Owner::ROOT`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Owner {
+    /// The user's id.
+    pub uid: u32,
+    /// The group's id.
+    pub gid: u32,
+    /// The permission bits, `0o7777` at most: what lies above them is the
+    /// kind's, which the writer sets.
+    pub mode: u32,
+}
+
+impl Owner {
+    /// Root's and open to read, `0755`: every directory `mkfs.btrfs` makes
+    /// of a tree of root's.
+    pub const ROOT: Self = Self {
+        uid: 0,
+        gid: 0,
+        mode: 0o755,
+    };
+
+    /// Its inode's mode: a directory's kind and its permission bits.
+    const fn inode_mode(self) -> u32 {
+        DIRECTORY | self.mode
+    }
 }
 
 /// What is on the partition: the few pieces of it that hold anything, by
@@ -206,6 +241,12 @@ pub enum Error {
         /// The name.
         name: String,
     },
+    /// A directory's mode that is more than permission bits.
+    #[error("{mode:#o} is no directory's permission bits, which end at 0o7777")]
+    Mode {
+        /// The bits asked for.
+        mode: u32,
+    },
     /// More than a leaf of a tree holds.
     #[error(
         "{subvolumes} subvolume(s) with these names do not fit the one leaf the {tree} starts \
@@ -237,7 +278,8 @@ pub fn metadata_length(bytes: u64) -> u64 {
 /// # Errors
 ///
 /// [`Error`] for a partition too small, a label too long, a name no
-/// directory entry holds, or more than one leaf of a tree holds.
+/// directory entry holds, a directory's mode that is more than permission
+/// bits, or more than one leaf of a tree holds.
 pub fn write(filesystem: &Filesystem<'_>) -> Result<Written, Error> {
     if filesystem.bytes < SMALLEST {
         return Err(Error::TooSmall {
@@ -259,6 +301,18 @@ pub fn write(filesystem: &Filesystem<'_>) -> Result<Written, Error> {
         return Err(Error::Name {
             name: bad.name.to_owned(),
         });
+    }
+
+    if let Some(mode) = std::iter::once(filesystem.owner.mode)
+        .chain(
+            filesystem
+                .subvolumes
+                .iter()
+                .map(|subvolume| subvolume.owner.mode),
+        )
+        .find(|mode| *mode > 0o7777)
+    {
+        return Err(Error::Mode { mode });
     }
 
     let mut seen = std::collections::BTreeSet::new();
@@ -467,7 +521,7 @@ fn trees(filesystem: &Filesystem<'_>, layout: &Layout) -> Result<Vec<Leaf>, Erro
         data_reloc_tree(filesystem),
     ];
     let mut all = leaves;
-    for (i, _) in filesystem.subvolumes.iter().enumerate() {
+    for (i, subvolume) in filesystem.subvolumes.iter().enumerate() {
         all.push(Leaf {
             at: Layout::subvolume(i as u64),
             owner: FIRST_FREE + i as u64,
@@ -479,6 +533,7 @@ fn trees(filesystem: &Filesystem<'_>, layout: &Layout) -> Result<Vec<Leaf>, Erro
                         generation: 0,
                         size: 0,
                         nbytes: 0,
+                        owner: subvolume.owner,
                         times: [filesystem.time, filesystem.time, filesystem.time, 0],
                     }),
                 ),
@@ -502,6 +557,7 @@ struct Inode {
     generation: u64,
     size: u64,
     nbytes: u64,
+    owner: Owner,
     /// Access, change, modification and creation, in seconds; nought where
     /// `mkfs.btrfs` leaves nought.
     times: [u64; 4],
@@ -516,9 +572,9 @@ fn inode(inode: &Inode) -> Vec<u8> {
     out.extend_from_slice(&inode.nbytes.to_le_bytes());
     out.extend_from_slice(&0u64.to_le_bytes()); // block group
     out.extend_from_slice(&1u32.to_le_bytes()); // links
-    out.extend_from_slice(&0u32.to_le_bytes()); // uid
-    out.extend_from_slice(&0u32.to_le_bytes()); // gid
-    out.extend_from_slice(&DIRECTORY.to_le_bytes());
+    out.extend_from_slice(&inode.owner.uid.to_le_bytes());
+    out.extend_from_slice(&inode.owner.gid.to_le_bytes());
+    out.extend_from_slice(&inode.owner.inode_mode().to_le_bytes());
     out.extend_from_slice(&0u64.to_le_bytes()); // rdev
     out.extend_from_slice(&0u64.to_le_bytes()); // flags
     out.extend_from_slice(&0u64.to_le_bytes()); // sequence
@@ -528,6 +584,19 @@ fn inode(inode: &Inode) -> Vec<u8> {
         out.extend_from_slice(&0u32.to_le_bytes());
     }
     out
+}
+
+/// The inode of a tree's own directory, root's as every one `mkfs.btrfs`
+/// makes: the root tree's and the data relocation tree's, empty, a block
+/// counted, stamped `time` throughout, written in `generation`.
+fn tree_directory(generation: u64, time: u64) -> Vec<u8> {
+    inode(&Inode {
+        generation,
+        size: 0,
+        nbytes: BLOCK,
+        owner: Owner::ROOT,
+        times: [time; 4],
+    })
 }
 
 /// A reference to an inode from the directory it is in.
@@ -600,6 +669,7 @@ fn root_item(root: &Root) -> Vec<u8> {
                 generation: 1,
                 size: 3,
                 nbytes: BLOCK,
+                owner: Owner::ROOT,
                 times: [0; 4],
             });
             embedded[64..72].copy_from_slice(&flags.to_le_bytes());
@@ -675,15 +745,7 @@ fn root_tree(filesystem: &Filesystem<'_>, layout: &Layout) -> Leaf {
                 time,
             }),
         ),
-        (
-            key(ROOT_TREE_DIR, INODE_ITEM, 0),
-            inode(&Inode {
-                generation: 3,
-                size: 0,
-                nbytes: BLOCK,
-                times: [time; 4],
-            }),
-        ),
+        (key(ROOT_TREE_DIR, INODE_ITEM, 0), tree_directory(3, time)),
         (
             key(ROOT_TREE_DIR, INODE_REF, ROOT_TREE_DIR),
             inode_ref(0, ".."),
@@ -962,6 +1024,7 @@ fn fs_tree(filesystem: &Filesystem<'_>) -> Leaf {
                 generation: 0,
                 size,
                 nbytes: 0,
+                owner: filesystem.owner,
                 times: [time, time, time, 0],
             }),
         ),
@@ -1087,12 +1150,7 @@ fn data_reloc_tree(filesystem: &Filesystem<'_>) -> Leaf {
         items: vec![
             (
                 key(FIRST_FREE, INODE_ITEM, 0),
-                inode(&Inode {
-                    generation: 5,
-                    size: 0,
-                    nbytes: BLOCK,
-                    times: [filesystem.time; 4],
-                }),
+                tree_directory(5, filesystem.time),
             ),
             (key(FIRST_FREE, INODE_REF, FIRST_FREE), inode_ref(0, "..")),
         ],
@@ -1240,7 +1298,7 @@ mod tests {
 
     #[test]
     fn what_cannot_be_a_pool_is_refused() {
-        use super::{Error, Filesystem, SMALLEST, Subvolume, write};
+        use super::{Error, Filesystem, Owner, SMALLEST, Subvolume, write};
         let filesystem = |bytes: u64, label: &'static str, names: &[&'static str]| Filesystem {
             bytes,
             label,
@@ -1248,11 +1306,13 @@ mod tests {
             device: [2; 16],
             chunk_tree: [3; 16],
             top: [4; 16],
+            owner: Owner::ROOT,
             subvolumes: names
                 .iter()
                 .map(|name| Subvolume {
                     name,
                     uuid: [5; 16],
+                    owner: Owner::ROOT,
                 })
                 .collect(),
             time: 0,
@@ -1281,6 +1341,22 @@ mod tests {
             write(&filesystem(SMALLEST, "data", &["srv", "srv"])),
             Err(Error::Twice { .. })
         ));
+        // A mode past the permission bits, of the top level or a subvolume;
+        // the most permission bits there are, written.
+        for (top, subvolume) in [(0o10_000, 0o755), (0o755, 0o40_700)] {
+            let mut asked = filesystem(SMALLEST, "data", &["home"]);
+            asked.owner.mode = top;
+            asked.subvolumes[0].owner.mode = subvolume;
+            assert_eq!(
+                write(&asked),
+                Err(Error::Mode {
+                    mode: top.max(subvolume)
+                })
+            );
+        }
+        let mut widest = filesystem(SMALLEST, "data", &["home"]);
+        widest.subvolumes[0].owner.mode = 0o7777;
+        assert!(write(&widest).is_ok());
         // Past what one leaf of the root tree holds.
         let names: Vec<&'static str> = (0..40)
             .map(|i| &*Box::leak(format!("{i:0>64}").into_boxed_str()))
@@ -1289,6 +1365,38 @@ mod tests {
             write(&filesystem(SMALLEST, "data", &names)),
             Err(Error::Full { .. })
         ));
+    }
+
+    /// Verifies: REQ-PERM-277. Technique: boundary. Oracle: reference.
+    #[test]
+    fn a_directory_s_inode_holds_its_owner_its_group_and_its_mode() {
+        // Root's and open, a person's and closed, against btrfs's
+        // `btrfs_inode_item`: the user's id 44 bytes in, the group's at 48
+        // and the mode at 52, little-endian (the kernel's on-disk format,
+        // as `dump-tree` prints it).
+        use super::{Inode, Owner, inode};
+        let fields = |owner| {
+            let written = inode(&Inode {
+                generation: 0,
+                size: 0,
+                nbytes: 0,
+                owner,
+                times: [0; 4],
+            });
+            let at = |offset: usize| {
+                u32::from_le_bytes(written[offset..offset + 4].try_into().expect("four bytes"))
+            };
+            (at(44), at(48), at(52))
+        };
+        assert_eq!(fields(Owner::ROOT), (0, 0, 0o040_755));
+        assert_eq!(
+            fields(Owner {
+                uid: 36_398,
+                gid: 36_399,
+                mode: 0o700,
+            }),
+            (36_398, 36_399, 0o040_700)
+        );
     }
 
     #[test]

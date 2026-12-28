@@ -104,7 +104,7 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
         return Err("its claims are not the same twice".to_owned());
     }
     // And what the image carries of them, which a test reads back.
-    let world = atomos_config::expectations::wire::world(&config);
+    let world = atomos_config::expectations::wire::world(&config, "");
     atomos_config::expectations::wire::world_read(&world)
         .map_err(|why| format!("its world does not read back: {why}"))?;
     let networks = atomos_config::expectations::wire::networks(&config)

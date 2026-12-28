@@ -17,6 +17,7 @@ on the partition.
 | Trees | Root, chunk, extent, device, the top level, checksum, UUID, free space, data relocation, and one per subvolume — each one leaf |
 | Superblock | At 64 KiB, and copies at 64 MiB and 256 GiB where the partition reaches |
 | Subvolumes | Ids from 256 in the order the configuration declares them, each an empty directory under the top level, named as declared; on the first pool of a machine that keeps a device vault, `atomos-keyring` after them ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
+| Owners | Every directory root's, `0755`, as `mkfs.btrfs` makes them; the top level or a subvolume that is a person's home theirs and their group's, by the ids the image gives them, with the home's mode, `0700`, as its maker makes it; any other mode a directory is given is refused if it has bits above `07777` ([storage](../modules/storage.md#a-persons-home-is-given-its-owner-by-what-makes-it)) |
 | Identifiers | Every UUID derived from the build's name, the pool's and the subvolume's: the same configuration is the same filesystem, byte for byte (§13) |
 | Times | The epoch, as every file in the image |
 

@@ -11330,13 +11330,18 @@ from the one list the units bind them from (`atomos_programs::SHELL_HOME_PLACES`
 the coordinator's ruling (b) of 2026-12-23): `/etc/tmpfiles.d/atomos-session.conf`, the storage
 module's too, each place the person's, `0700`, only where it is not there.
 And a person's home a filesystem other than the image's holds -- a mount or
-a pool's dataset, at the home or above it, whose top is whoever made it --
-is given to its person, `0700`, at every start, from the one list
-`Config::held_homes`: `/etc/tmpfiles.d/atomos-homes.conf`, the storage
+a pool's dataset, at the home or above it -- is its person's, `0700`: a
+mount at the home given by whoever makes its filesystem, once, and by no
+start (D-20261223-0423-2); a home below a filesystem's top made by the
+start that finds it not there yet, from the one list `Config::homes_below`,
+and left as it is found where it is; a dataset at the home given at every
+start, from `Config::dataset_homes`, until roadmap M6.39's dataset homes
+are made the measured way: `/etc/tmpfiles.d/atomos-homes.conf`, the storage
 module's as well, never a right more for a unit of the person's session --
-save a dataset of an encrypted pool, mounted after those rules once the pool
-has its key, whose home stays root's until roadmap M6.39's open item: the
-held finding `unbuilt-encrypted-home`.
+save a dataset of an encrypted pool, mounted after those rules once the
+pool has its key, whose home stays root's until roadmap M6.39's open item:
+the held finding `unbuilt-encrypted-home`. The claims of each home say a
+departure by name.
 No module writes another `tmpfiles.d` rule (held by the modules' contract
 test `only_the_storage_module_writes_a_tmpfiles_rule`).
 
