@@ -50,7 +50,7 @@ pub const SAFE_METHODS: [&str; 4] = ["GET", "HEAD", "OPTIONS", "TRACE"];
 /// One step of a test's: a check, written as a test is but for the test's
 /// own name, machine and steps, or an act. Each field is a test's of the
 /// same name ([`Test`]), but the acts.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
     /// An act: the unit restarted, as `systemctl restart` restarts it.

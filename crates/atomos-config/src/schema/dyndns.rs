@@ -66,6 +66,13 @@ impl Protocol {
     }
 }
 
+/// The canonical form writes the protocol as the configuration does.
+impl serde::Serialize for Protocol {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.word())
+    }
+}
+
 /// Where an `https://` URL the block writes -- dyndns2's update, and
 /// `address_from` -- is reached, read by atomos-uri's one reader of URI
 /// references as the block's check reads it: its host, in lower case, its
@@ -95,7 +102,7 @@ fn host_and_port(written: &str, default: u16) -> Option<(String, u16)> {
 
 /// The instance's domain kept pointing at the machine's public address, by one
 /// of two protocols (Q-019, Q-135).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dyndns {
     /// The record kept by `dyndns2`, at this update URL:

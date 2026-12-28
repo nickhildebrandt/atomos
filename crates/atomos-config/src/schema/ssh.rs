@@ -24,7 +24,7 @@ use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The SSH service.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ssh {
     /// The networks the service answers on: an opening, so that absent,
@@ -80,7 +80,7 @@ impl Described for Ssh {
 }
 
 /// One account permitted to log in.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SshUser {
     /// The account, which must exist under `users` -- or root, which every

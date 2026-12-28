@@ -1070,6 +1070,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
+ "atomos-cbor",
  "atomos-composition",
  "atomos-config",
  "atomos-cryptography",

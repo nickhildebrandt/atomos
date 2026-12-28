@@ -1867,8 +1867,11 @@ mod tests {
             .expect("the name, the version, and the commit in brackets");
         match atomos_version::COMMIT {
             None => assert_eq!(inside, "unknown"),
-            Some(commit) => assert!(
-                inside.starts_with(&format!("{commit} ")) && inside.len() == commit.len() + 11,
+            // The commit and its time, as stated (decision 0068 as
+            // amended 2026-12-27).
+            Some(commit) => assert_eq!(
+                Some(inside.to_owned()),
+                atomos_version::COMMITTED.map(|committed| format!("{commit} {committed}")),
                 "{line}"
             ),
         }

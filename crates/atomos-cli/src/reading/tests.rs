@@ -837,6 +837,49 @@ fn backed_up_project() -> (tempfile::TempDir, PathBuf) {
     (temporary, project)
 }
 
+/// Verifies: REQ-UPDATE-194. Technique: state transition -- no
+/// restore order, then one; then what the image declares of whom it
+/// trusts and how it brakes. Oracle: roadmap M9.78 -- the configuration
+/// is locked by what its build takes of it, the restore orders beside
+/// its keys, which the image carries, and its declaration (M9.76)
+/// included: either changed is another configuration.
+#[test]
+fn a_restore_order_carried_is_part_of_the_configuration_the_lock_list_holds() {
+    let (_directory, project) = backed_up_project();
+    let keys = project.with_file_name("files-keys");
+    std::fs::create_dir_all(&keys).expect("a keys directory");
+    let registry = atomos_modules::registry().expect("the registry");
+    let sources = crate::program::sources_beside(&project);
+    let digest = |published: bool| {
+        let mut config = assembled(&project, "files");
+        restoring("files", &mut config, &keys).expect("carried");
+        config.published = published.then(|| atomos_config::schema::update::Published {
+            project: "office".to_owned(),
+            at: atomos_config::error::Location { line: 1, column: 1 },
+            administrators: Vec::new(),
+            brake: atomos_brake::limits::Limits::default(),
+            entries: atomos_brake::kept::Kept::default(),
+        });
+        let prepared = atomos_engine::build::prepare(
+            &config,
+            &registry,
+            &sources,
+            atomos_engine::material::Material::default(),
+        )
+        .expect("prepared");
+        crate::lock::configuration(&config, &prepared).expect("digested")
+    };
+    let none = digest(false);
+    assert_eq!(digest(false), none, "the same, read again");
+    assert_ne!(digest(true), none, "declared");
+    std::fs::write(
+        keys.join("restore.order"),
+        "restore data 20261215T103000Z 20261214T020000Z\n",
+    )
+    .expect("written");
+    assert_ne!(digest(false), none, "a restore order carried");
+}
+
 #[test]
 fn a_restore_order_beside_the_machine_s_keys_is_carried_and_one_that_cannot_be_refused() {
     let (_directory, project) = backed_up_project();

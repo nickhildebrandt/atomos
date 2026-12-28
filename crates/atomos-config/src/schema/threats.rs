@@ -47,7 +47,7 @@ use crate::error::{Error, Location};
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// One feed the project takes.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Threat {
     /// A feed of the catalogue, by its word: `feodo`, `urlhaus`,

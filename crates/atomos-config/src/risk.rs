@@ -77,7 +77,7 @@ impl Tier {
 /// sites -- each site's required headcount (decision 0154) -- and how many
 /// machines it has. Never in a file, taken from the project as each machine
 /// is assembled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
 pub struct Scale {
     /// The people of every site of the project, together.
     pub people: u64,

@@ -1,48 +1,48 @@
-# atomos.project.lock: every package the images of this project install, by
-# version and SHA-256, and the state of Debian's archive they were resolved
-# against. Written by atomos -- a build adds what it installs, `atomos lock
-# update` raises it to the archive as it is now -- and kept in the project's
-# repository. Not edited by hand.
+# atomos.project.lock: every input the images of this project are built from,
+# each locked at a moment -- their configuration, keys and vault, atomos, the
+# archive's state, their downloads -- and every package they install. Written
+# by atomos: a build adds what it takes, `atomos lock update` raises it to the
+# archive as it is now. Kept in the project's repository; not edited by hand.
 archive 0b01c7aa582afca7fb57b9f08bc7fa2b660c89d300085ffa83660444a9412632
-release debian/dists/trixie/InRelease 1795252544
+release debian/dists/trixie/InRelease 1795252544 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release debian/dists/trixie-updates/InRelease 1798640057
+release debian/dists/trixie-updates/InRelease 1798640057 1798640057
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release debian-security/dists/trixie-security/InRelease 1798633313
+release debian-security/dists/trixie-security/InRelease 1798633313 1798633313
 index main/binary-amd64/Packages f7a49e302ae013bd2eda7fa8d3d8f544fe5a8a6cf145f5bff35e2db93b76a699 2314362
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693
-download noto-sans-arabic https://github.com/notofonts/arabic/releases/download/NotoSansArabic-v2.013/NotoSansArabic-v2.013.zip 1301aceaea84c501cf2e6dcfb3182e2328c8eae5725817fcb239672bda7154f1 18777381 oracles
-download noto-sans-bengali https://github.com/notofonts/bengali/releases/download/NotoSansBengali-v3.011/NotoSansBengali-v3.011.zip 2aca24bf71665e66c32e14862ee58857dd8b8b07b6321ec7c96f3121ad6683b1 14185062 oracles
-download noto-sans-cjk https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/01_NotoSansCJK-OTF-VF.zip d5e33aebad9f8a0c0896a4a29199ef85ca966134db164426c74e83e6f13c43cd 259440949 oracles
-download noto-sans-devanagari https://github.com/notofonts/devanagari/releases/download/NotoSansDevanagari-v2.007/NotoSansDevanagari-v2.007.zip 820c7da45b1e63562cb41c0a8cac5d9a4202312043a3a040ed1325857ef469b1 18449254 oracles
-download noto-sans-ethiopic https://github.com/notofonts/ethiopic/releases/download/NotoSansEthiopic-v2.102/NotoSansEthiopic-v2.102.zip 4e3e53aa1586344ba842f310ab35c65281fa11e8cc2d259613ad06a9ae994d52 29992463 oracles
-download noto-sans-georgian https://github.com/notofonts/georgian/releases/download/NotoSansGeorgian-v2.002/NotoSansGeorgian-v2.002.zip ad322342b3382528193d3e3133f85bc634a585a1446ac6e7689fccafa4a675bd 8622208 oracles
-download noto-sans-gujarati https://github.com/notofonts/gujarati/releases/download/NotoSansGujarati-v2.104/NotoSansGujarati-v2.104.zip 3a03d082276468516c980fdccf693e037d2a28e57f181758226af5fa2b06d550 31700229 oracles
-download noto-sans-gurmukhi https://github.com/notofonts/gurmukhi/releases/download/NotoSansGurmukhi-v2.004/NotoSansGurmukhi-v2.004.zip a55ee5ee831ce3a4bb73bdc46bd0a02db6eb9445c370a0afbc529379ed8cea52 12566618 oracles
-download noto-sans-kannada https://github.com/notofonts/kannada/releases/download/NotoSansKannada-v2.006/NotoSansKannada-v2.006.zip 902b1b92018f7c96862d68d0a39ef03b978203cd4c3f55d6760f597657b51c44 27782627 oracles
-download noto-sans-khmer https://github.com/notofonts/khmer/releases/download/NotoSansKhmer-v2.003/NotoSansKhmer-v2.003.zip a4cd557fce13e1e7d65fad75282852360913331d952f87f3701e7a1bf519c2ca 8936208 oracles
-download noto-sans-malayalam https://github.com/notofonts/malayalam/releases/download/NotoSansMalayalam-v2.104/NotoSansMalayalam-v2.104.zip 2ebd31e79f2893025d659def7784e0ec3557e7ff9ac105adcc82d35782913bf2 21451358 oracles
-download noto-sans-myanmar https://github.com/notofonts/myanmar/releases/download/NotoSansMyanmar-v2.107/NotoSansMyanmar-v2.107.zip c4995ee97f1f267b46cf83734dbf18a3cfd431e387b6fe38e90279546f260c4b 19571621 oracles
-download noto-sans-ol-chiki https://github.com/notofonts/ol-chiki/releases/download/NotoSansOlChiki-v2.003/NotoSansOlChiki-v2.003.zip 2fa03cf0917cd560f75a23b49e3bd9ecaed596b7a8b48894d064828a972520e1 632111 oracles
-download noto-sans-oriya https://github.com/notofonts/oriya/releases/download/NotoSansOriya-v2.007/NotoSansOriya-v2.007.zip 025b637e2d391f422ae12f4eb365876ce3b195283025ababb74ecf6baae35442 5454788 oracles
-download noto-sans-shavian https://github.com/notofonts/shavian/releases/download/NotoSansShavian-v2.001/NotoSansShavian-v2.001.zip 09a0559f05135635e74f2cf1679a59c9907a3f3c6622986ea4155839426a072c 104841 oracles
-download noto-sans-sinhala https://github.com/notofonts/sinhala/releases/download/NotoSansSinhala-v3.000/NotoSansSinhala-v3.000.zip 25b2c787e0b34b82ccedce026e6519cc535394a6bd8520d5a1df45c233807d8a 4300849 oracles
-download noto-sans-tamil https://github.com/notofonts/tamil/releases/download/NotoSansTamil-v2.004/NotoSansTamil-v2.004.zip f8284e0f200a7f29a439b4ec88280d864b2b31f8479111c5b658ba6da38b3005 15229102 oracles
-download noto-sans-telugu https://github.com/notofonts/telugu/releases/download/NotoSansTelugu-v2.004/NotoSansTelugu-v2.004.zip cca2661eaecea556428c651c40b1ea078c4c7278a3c3dd84007e564fd1f669a1 34868239 oracles
-download noto-sans-thai https://github.com/notofonts/thai/releases/download/NotoSansThai-v2.001/NotoSansThai-v2.001.zip fe4bcdd9afadb1b76b55bbd8b6f3109f4728bbe2d4862f4d69e998e8518c0885 5778767 oracles
-download noto-serif-cjk https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/02_NotoSerifCJK-OTF-VF.zip 7898cfb54156cc0d8a2f2c00d5645c573ff367d03d29085bb495966d99d2529e 224945129 oracles
-download noto-serif-devanagari https://github.com/notofonts/devanagari/releases/download/NotoSerifDevanagari-v2.006/NotoSerifDevanagari-v2.006.zip b823456dfaf6ef8b438eeb906da42effe01927add1e3416ecc86c99c5f1cf098 22142117 oracles
-download noto-serif-hebrew https://github.com/notofonts/hebrew/releases/download/NotoSerifHebrew-v2.003/NotoSerifHebrew-v2.003.zip e45c149d6c29b38b8981401f875ab4304e73a366312783c41c082eb5366d3921 4539740 oracles
-download noto-serif-thai https://github.com/notofonts/thai/releases/download/NotoSerifThai-v2.001/NotoSerifThai-v2.001.zip 8ced81fd64412ac8ecadca656158ef092d26eb5ef7ce6c82749dc219f6a88fc2 5689612 oracles
-download noto-serif-tibetan https://github.com/notofonts/tibetan/releases/download/NotoSerifTibetan-v2.103/NotoSerifTibetan-v2.103.zip 4fba4a43cd61e68bc5b3a496f708ebce2c1937df02f2c8e81c4272b2b060a896 21771020 oracles
+download noto-sans-arabic https://github.com/notofonts/arabic/releases/download/NotoSansArabic-v2.013/NotoSansArabic-v2.013.zip 1301aceaea84c501cf2e6dcfb3182e2328c8eae5725817fcb239672bda7154f1 18777381 1798640057 oracles
+download noto-sans-bengali https://github.com/notofonts/bengali/releases/download/NotoSansBengali-v3.011/NotoSansBengali-v3.011.zip 2aca24bf71665e66c32e14862ee58857dd8b8b07b6321ec7c96f3121ad6683b1 14185062 1798640057 oracles
+download noto-sans-cjk https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/01_NotoSansCJK-OTF-VF.zip d5e33aebad9f8a0c0896a4a29199ef85ca966134db164426c74e83e6f13c43cd 259440949 1798640057 oracles
+download noto-sans-devanagari https://github.com/notofonts/devanagari/releases/download/NotoSansDevanagari-v2.007/NotoSansDevanagari-v2.007.zip 820c7da45b1e63562cb41c0a8cac5d9a4202312043a3a040ed1325857ef469b1 18449254 1798640057 oracles
+download noto-sans-ethiopic https://github.com/notofonts/ethiopic/releases/download/NotoSansEthiopic-v2.102/NotoSansEthiopic-v2.102.zip 4e3e53aa1586344ba842f310ab35c65281fa11e8cc2d259613ad06a9ae994d52 29992463 1798640057 oracles
+download noto-sans-georgian https://github.com/notofonts/georgian/releases/download/NotoSansGeorgian-v2.002/NotoSansGeorgian-v2.002.zip ad322342b3382528193d3e3133f85bc634a585a1446ac6e7689fccafa4a675bd 8622208 1798640057 oracles
+download noto-sans-gujarati https://github.com/notofonts/gujarati/releases/download/NotoSansGujarati-v2.104/NotoSansGujarati-v2.104.zip 3a03d082276468516c980fdccf693e037d2a28e57f181758226af5fa2b06d550 31700229 1798640057 oracles
+download noto-sans-gurmukhi https://github.com/notofonts/gurmukhi/releases/download/NotoSansGurmukhi-v2.004/NotoSansGurmukhi-v2.004.zip a55ee5ee831ce3a4bb73bdc46bd0a02db6eb9445c370a0afbc529379ed8cea52 12566618 1798640057 oracles
+download noto-sans-kannada https://github.com/notofonts/kannada/releases/download/NotoSansKannada-v2.006/NotoSansKannada-v2.006.zip 902b1b92018f7c96862d68d0a39ef03b978203cd4c3f55d6760f597657b51c44 27782627 1798640057 oracles
+download noto-sans-khmer https://github.com/notofonts/khmer/releases/download/NotoSansKhmer-v2.003/NotoSansKhmer-v2.003.zip a4cd557fce13e1e7d65fad75282852360913331d952f87f3701e7a1bf519c2ca 8936208 1798640057 oracles
+download noto-sans-malayalam https://github.com/notofonts/malayalam/releases/download/NotoSansMalayalam-v2.104/NotoSansMalayalam-v2.104.zip 2ebd31e79f2893025d659def7784e0ec3557e7ff9ac105adcc82d35782913bf2 21451358 1798640057 oracles
+download noto-sans-myanmar https://github.com/notofonts/myanmar/releases/download/NotoSansMyanmar-v2.107/NotoSansMyanmar-v2.107.zip c4995ee97f1f267b46cf83734dbf18a3cfd431e387b6fe38e90279546f260c4b 19571621 1798640057 oracles
+download noto-sans-ol-chiki https://github.com/notofonts/ol-chiki/releases/download/NotoSansOlChiki-v2.003/NotoSansOlChiki-v2.003.zip 2fa03cf0917cd560f75a23b49e3bd9ecaed596b7a8b48894d064828a972520e1 632111 1798640057 oracles
+download noto-sans-oriya https://github.com/notofonts/oriya/releases/download/NotoSansOriya-v2.007/NotoSansOriya-v2.007.zip 025b637e2d391f422ae12f4eb365876ce3b195283025ababb74ecf6baae35442 5454788 1798640057 oracles
+download noto-sans-shavian https://github.com/notofonts/shavian/releases/download/NotoSansShavian-v2.001/NotoSansShavian-v2.001.zip 09a0559f05135635e74f2cf1679a59c9907a3f3c6622986ea4155839426a072c 104841 1798640057 oracles
+download noto-sans-sinhala https://github.com/notofonts/sinhala/releases/download/NotoSansSinhala-v3.000/NotoSansSinhala-v3.000.zip 25b2c787e0b34b82ccedce026e6519cc535394a6bd8520d5a1df45c233807d8a 4300849 1798640057 oracles
+download noto-sans-tamil https://github.com/notofonts/tamil/releases/download/NotoSansTamil-v2.004/NotoSansTamil-v2.004.zip f8284e0f200a7f29a439b4ec88280d864b2b31f8479111c5b658ba6da38b3005 15229102 1798640057 oracles
+download noto-sans-telugu https://github.com/notofonts/telugu/releases/download/NotoSansTelugu-v2.004/NotoSansTelugu-v2.004.zip cca2661eaecea556428c651c40b1ea078c4c7278a3c3dd84007e564fd1f669a1 34868239 1798640057 oracles
+download noto-sans-thai https://github.com/notofonts/thai/releases/download/NotoSansThai-v2.001/NotoSansThai-v2.001.zip fe4bcdd9afadb1b76b55bbd8b6f3109f4728bbe2d4862f4d69e998e8518c0885 5778767 1798640057 oracles
+download noto-serif-cjk https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/02_NotoSerifCJK-OTF-VF.zip 7898cfb54156cc0d8a2f2c00d5645c573ff367d03d29085bb495966d99d2529e 224945129 1798640057 oracles
+download noto-serif-devanagari https://github.com/notofonts/devanagari/releases/download/NotoSerifDevanagari-v2.006/NotoSerifDevanagari-v2.006.zip b823456dfaf6ef8b438eeb906da42effe01927add1e3416ecc86c99c5f1cf098 22142117 1798640057 oracles
+download noto-serif-hebrew https://github.com/notofonts/hebrew/releases/download/NotoSerifHebrew-v2.003/NotoSerifHebrew-v2.003.zip e45c149d6c29b38b8981401f875ab4304e73a366312783c41c082eb5366d3921 4539740 1798640057 oracles
+download noto-serif-thai https://github.com/notofonts/thai/releases/download/NotoSerifThai-v2.001/NotoSerifThai-v2.001.zip 8ced81fd64412ac8ecadca656158ef092d26eb5ef7ce6c82749dc219f6a88fc2 5689612 1798640057 oracles
+download noto-serif-tibetan https://github.com/notofonts/tibetan/releases/download/NotoSerifTibetan-v2.103/NotoSerifTibetan-v2.103.zip 4fba4a43cd61e68bc5b3a496f708ebce2c1937df02f2c8e81c4272b2b060a896 21771020 1798640057 oracles
 package 7zip 25.01+dfsg-1~deb13u2 amd64 b2cb210bee3be6a10230b38b8645d71846d19364b157f44fd08e1a54cae1652f 1573700 debian/pool/main/7/7zip/7zip_25.01+dfsg-1~deb13u2_amd64.deb oracles
 package adduser 3.152 all e50984d2e1ef6300e3fd51303839842189a077b10cb5cadff1923df10c61c493 190932 debian/pool/main/a/adduser/adduser_3.152_all.deb oracles
 package adwaita-icon-theme 48.1-1 all f60b0577aee314d43d6908ca7f0b8f07dc48e2bb766e7e25035330817e0e827c 504356 debian/pool/main/a/adwaita-icon-theme/adwaita-icon-theme_48.1-1_all.deb oracles

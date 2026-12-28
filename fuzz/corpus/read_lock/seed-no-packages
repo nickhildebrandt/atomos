@@ -1,6 +1,8 @@
-# atomos.project.lock: every package the images of this project install, by
-# version and SHA-256, and the state of Debian's archive they were resolved
-# against. Written by atomos -- a build adds what it installs, `atomos lock
-# update` raises it to the archive as it is now -- and kept in the project's
-# repository. Not edited by hand.
-base sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+# atomos.project.lock: every input the images of this project are built from,
+# each locked at a moment -- their configuration, keys and vault, atomos, the
+# archive's state, their downloads -- and every package they install. Written
+# by atomos: a build adds what it takes, `atomos lock update` raises it to the
+# archive as it is now. Kept in the project's repository; not edited by hand.
+configuration gw cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc 1791400000
+configuration nas dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd 1791300060
+atomos eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee 1791244800

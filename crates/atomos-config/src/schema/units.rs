@@ -143,7 +143,7 @@ where
 /// `8G` and `8GB` are not sizes: one of them means a power of ten and the
 /// other might, and a disk seven per cent smaller than somebody thought fills
 /// up early.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Size {
     bytes: u64,
     written: String,
@@ -219,7 +219,7 @@ impl<'de> Deserialize<'de> for Size {
 ///
 /// `0.5` and `50` are not shares: one is a fraction a person converts, and
 /// the other a number whose unit the reader would have to guess.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Share {
     percent: u8,
 }
@@ -279,7 +279,7 @@ impl<'de> Deserialize<'de> for Share {
 ///
 /// One unit, so that a duration is read one way: `5m` could be minutes or
 /// months, and `1h30min` is `90min`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Duration {
     milliseconds: u64,
     written: String,
@@ -488,7 +488,7 @@ impl<'de> Deserialize<'de> for Limit {
 }
 
 /// The unit of time a rate is counted over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Per {
     /// A second.
     Second,
@@ -525,7 +525,7 @@ impl Per {
 }
 
 /// What a rate counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Counted {
     /// Packets, or requests: a count alone.
     Packets(u64),
@@ -535,7 +535,7 @@ pub enum Counted {
 
 /// How much may pass in a unit of time: a count, `100/s`, or a size,
 /// `10MiB/s`, over `s`, `min`, `h` or `d`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Rate {
     counted: Counted,
     per: Per,
@@ -655,7 +655,7 @@ impl<'de> Deserialize<'de> for Speed {
 /// A program to run: a list, the program by its absolute path first, then
 /// each argument, as it is handed to the program -- no shell reads it, so a
 /// space, a quote or a `|` in an argument is that character and nothing else.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Program(Vec<String>);
 
 impl Shaped for Program {

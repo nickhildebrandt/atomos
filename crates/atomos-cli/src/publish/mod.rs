@@ -371,7 +371,7 @@ pub(crate) fn published(
     let target = store.keep(&uki)?;
     // A run cut off after its last hop, run again: done once that settled
     // -- where the machine runs the system kept under the version, and
-    // not another image of the same inputs' moment.
+    // not another image of the same version.
     if report.version == target.version {
         store.runs_kept(name, &target.version, &report.root_hash)?;
         output.note(&format!(

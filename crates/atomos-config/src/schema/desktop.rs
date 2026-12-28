@@ -202,7 +202,7 @@ const SUMMARY: &str = include_str!("../../../../manual/src/SUMMARY.md");
 const PART: &str = "# The atomos Desktop";
 
 /// The desktop session.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Desktop {
     /// The people who sit at the machine: persons' accounts `users`
@@ -285,6 +285,13 @@ impl std::fmt::Debug for Application {
     /// By the name a configuration writes, which a refusal shows.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&name(self.0))
+    }
+}
+
+impl serde::Serialize for Application {
+    /// By the name a configuration writes ([`name`]), as it is read.
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&name(self.0))
     }
 }
 

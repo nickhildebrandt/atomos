@@ -1510,6 +1510,11 @@ pub(crate) fn pinned_in_its_project(
             .map(|pinned| atomos_engine::lock::Download {
                 name: pinned.name.to_owned(),
                 pin: pinned.pin.clone(),
+                // A download says no moment of its own: the newest of what
+                // this lock list holds that says one, none -- the epoch --
+                // which the build that takes it keeps while its file is the
+                // same (`Lock::advanced`).
+                moment: atomos_engine::lock::Lock::default().dated(),
                 images: images.iter().map(|&image| image.to_owned()).collect(),
             })
             .collect(),

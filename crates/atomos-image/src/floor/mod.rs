@@ -16,14 +16,14 @@
 //! (`atomos_tpm::nv::lay`); `atomos-update` reads it, held to its
 //! Name, and raises it, and nothing at run time defines it.
 //!
-//! **A day is counted, from [`EPOCH_DAY`]**: a count of 1 is that day, 2
-//! the day after. A version is its build's moment to the minute (Q-325); a
-//! counter adds one at a time, so a minute's count would take some 525,600
-//! increments a year and the first definition as many since the epoch.
-//! A day's takes 365, and the minimum is the day of the version marked
-//! good: a version of an earlier day is refused, one of the same day is
-//! held to the version that runs by the updater, as before (decision 0078,
-//! "The granularity").
+//! **A day is counted, from [`EPOCH_DAY`]**: a count of 1 is that day, 2 the
+//! day after. A version is the moment of its build's locked inputs, to the
+//! minute (Q-325 as amended); a counter adds one at a time, so a minute's count
+//! would take some 525,600 increments a year and the first definition as many
+//! since the epoch. A day's takes 365, and the minimum is the day of the
+//! version marked good: a version of an earlier day is refused, one of the same
+//! day is held to the version that runs by the updater, as before (decision
+//! 0078, "The granularity").
 //!
 //! **Beside it, the last version marked good** ([`proven`], decision
 //! 0094): what a version is held to at every start, and in the minimum's

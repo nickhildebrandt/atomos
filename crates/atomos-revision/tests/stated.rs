@@ -2,8 +2,8 @@
 
 //! What a revision stated makes the build script of atomos-version say
 //! (decision 0068): the statement read both or neither, the toolchain
-//! beside it (Q-328, roadmap M2.7), and the four lines it says to Cargo -- one line each, nothing in them but what was
-//! stated.
+//! beside it (Q-328, roadmap M2.7), and the five lines it says to Cargo --
+//! one line each, nothing in them but what was stated.
 
 use atomos_revision::{BuiltFrom, Error, Statement, stated};
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
@@ -14,6 +14,9 @@ const NAME: &str = "7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf";
 /// A toolchain as `rustc -vV` names it.
 const TOOLCHAIN: &str = "1.101.0 0123456789abcdef0123456789abcdef01234567";
 
+/// The time it was committed, as `ci/revision.py` states it.
+const TIME: &str = "2026-12-13T08:15:42Z";
+
 /// What a commit and its date state, and nothing else.
 fn revision<'a>(commit: Option<&'a str>, date: Option<&'a str>) -> Statement<'a> {
     Statement {
@@ -23,23 +26,31 @@ fn revision<'a>(commit: Option<&'a str>, date: Option<&'a str>) -> Statement<'a>
     }
 }
 
+/// Verifies: decision 0068 as amended 2026-12-27 -- the line says the
+/// commit and its time, whole, and the time is compiled in beside it.
+/// Technique: partition (a revision stated whole). Oracle: specification.
 #[test]
 fn a_revision_stated_whole_is_said_whole() {
-    let stated = stated(revision(Some(NAME), Some("2026-12-13"))).expect("a revision");
+    let stated = stated(revision(Some(NAME), Some(TIME))).expect("a revision");
     let built_from = &stated.built_from;
-    assert_eq!(built_from.to_string(), format!("{NAME} 2026-12-13"));
+    assert_eq!(built_from.to_string(), format!("{NAME} {TIME}"));
     assert_eq!(
         built_from.commit().map(ToString::to_string),
         Some(NAME.to_owned())
+    );
+    assert_eq!(
+        built_from.date().map(ToString::to_string),
+        Some(TIME.to_owned())
     );
     assert_eq!(stated.toolchain, None);
     assert_eq!(
         stated.directives("0.1.0"),
         [
-            format!("cargo:rustc-env=ATOMOS_VERSION_STATED=0.1.0 ({NAME} 2026-12-13)"),
+            format!("cargo:rustc-env=ATOMOS_VERSION_STATED=0.1.0 ({NAME} {TIME})"),
             format!("cargo:rustc-env=ATOMOS_VERSION_COMMIT={NAME}"),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_RELEASE=".to_owned(),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_COMMIT=".to_owned(),
+            format!("cargo:rustc-env=ATOMOS_VERSION_COMMITTED={TIME}"),
         ]
     );
 }
@@ -47,14 +58,14 @@ fn a_revision_stated_whole_is_said_whole() {
 #[test]
 fn a_dirty_tree_is_said_with_its_commit() {
     let dirty = format!("{NAME}-dirty");
-    let stated = stated(revision(Some(&dirty), Some("2026-12-13"))).expect("a revision");
+    let stated = stated(revision(Some(&dirty), Some(TIME))).expect("a revision");
     let built_from = &stated.built_from;
     assert!(
         built_from
             .commit()
             .is_some_and(atomos_revision::Commit::dirty)
     );
-    assert_eq!(built_from.to_string(), format!("{dirty} 2026-12-13"));
+    assert_eq!(built_from.to_string(), format!("{dirty} {TIME}"));
     assert_eq!(
         stated.directives("0.1.0")[1],
         format!("cargo:rustc-env=ATOMOS_VERSION_COMMIT={dirty}")
@@ -64,14 +75,14 @@ fn a_dirty_tree_is_said_with_its_commit() {
 /// Verifies: REQ-BUILD-707. Technique: equivalence partitioning over what
 /// is stated beside the compiler -- a dirty revision, nothing. Oracle:
 /// Q-328 and decision 0068 -- the compiler is a fact of its own, said to
-/// Cargo in two lines of its own beside the revision's two, and in no
+/// Cargo in two lines of its own beside the revision's three, and in no
 /// program's `--version`.
 #[test]
 fn the_toolchain_is_said_beside_the_revision_and_not_in_its_line() {
     let dirty = format!("{NAME}-dirty");
     let stated = stated(Statement {
         commit: Some(&dirty),
-        date: Some("2026-12-13"),
+        date: Some(TIME),
         toolchain: Some(TOOLCHAIN),
     })
     .expect("a revision and a toolchain");
@@ -84,11 +95,12 @@ fn the_toolchain_is_said_beside_the_revision_and_not_in_its_line() {
     assert_eq!(
         stated.directives("0.1.0"),
         [
-            format!("cargo:rustc-env=ATOMOS_VERSION_STATED=0.1.0 ({dirty} 2026-12-13)"),
+            format!("cargo:rustc-env=ATOMOS_VERSION_STATED=0.1.0 ({dirty} {TIME})"),
             format!("cargo:rustc-env=ATOMOS_VERSION_COMMIT={dirty}"),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_RELEASE=1.101.0".to_owned(),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_COMMIT=0123456789abcdef0123456789abcdef01234567"
                 .to_owned(),
+            format!("cargo:rustc-env=ATOMOS_VERSION_COMMITTED={TIME}"),
         ]
     );
     // A toolchain is a fact of its own: stated where no revision is.
@@ -157,6 +169,7 @@ fn nothing_stated_is_unknown_and_the_version_is_said_all_the_same() {
             "cargo:rustc-env=ATOMOS_VERSION_COMMIT=".to_owned(),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_RELEASE=".to_owned(),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_COMMIT=".to_owned(),
+            "cargo:rustc-env=ATOMOS_VERSION_COMMITTED=".to_owned(),
         ]
     );
 }
@@ -164,13 +177,13 @@ fn nothing_stated_is_unknown_and_the_version_is_said_all_the_same() {
 #[test]
 fn half_a_revision_or_one_written_otherwise_is_refused() {
     assert_eq!(stated(revision(Some(NAME), None)), Err(Error::Half));
-    assert_eq!(stated(revision(None, Some("2026-12-13"))), Err(Error::Half));
+    assert_eq!(stated(revision(None, Some(TIME))), Err(Error::Half));
     assert_eq!(
         Error::Half.to_string(),
         "ATOMOS_COMMIT and ATOMOS_COMMIT_DATE state a revision together: one is set without the \
          other"
     );
-    let refused = stated(revision(Some("HEAD"), Some("2026-12-13"))).expect_err("no commit");
+    let refused = stated(revision(Some("HEAD"), Some(TIME))).expect_err("no commit");
     assert_eq!(refused, Error::Commit("HEAD".to_owned()));
     assert_eq!(
         refused.to_string(),
@@ -181,7 +194,13 @@ fn half_a_revision_or_one_written_otherwise_is_refused() {
     assert_eq!(refused, Error::Date("13.12.2026".to_owned()));
     assert_eq!(
         refused.to_string(),
-        "\"13.12.2026\" is no date: YYYY-MM-DD, four digits, a hyphen, two, a hyphen, two"
+        "\"13.12.2026\" is no commit's time: YYYY-MM-DDTHH:MM:SSZ, at UTC to the second (RFC \
+         3339)"
+    );
+    // The commit's day alone is not its time.
+    assert_eq!(
+        stated(revision(Some(NAME), Some("2026-12-13"))),
+        Err(Error::Date("2026-12-13".to_owned()))
     );
     // The commit is read first: both wrong, the commit is said.
     assert_eq!(
@@ -219,8 +238,13 @@ proptest! {
                     &lines[0],
                     &format!("cargo:rustc-env=ATOMOS_VERSION_STATED={version} ({inside})")
                 );
+                let committed = date.clone().unwrap_or_default();
+                prop_assert_eq!(
+                    &lines[4],
+                    &format!("cargo:rustc-env=ATOMOS_VERSION_COMMITTED={committed}")
+                );
                 prop_assert!(
-                    inside.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"- ".contains(&byte)),
+                    inside.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"- :".contains(&byte)),
                     "{inside:?}"
                 );
             }
@@ -231,17 +255,24 @@ proptest! {
         }
     }
 
+    /// Verifies: decision 0068 as amended 2026-12-27. Technique: property
+    /// over every commit and every time of the form. Oracle: relation --
+    /// the time is taken as written, and the line says it whole.
     #[test]
     fn every_commit_and_date_of_the_form_is_taken_as_written(
         name in "[0-9a-f]{40}",
         dirty in any::<bool>(),
-        date in "[0-9]{4}-[0-9]{2}-[0-9]{2}",
+        date in "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z",
     ) {
         let commit = if dirty { format!("{name}-dirty") } else { name };
         let built_from = stated(revision(Some(&commit), Some(&date)));
         prop_assert_eq!(
-            built_from.map(|stated| stated.built_from.to_string()),
+            built_from.as_ref().map(|stated| stated.built_from.to_string()),
             Ok(format!("{commit} {date}"))
+        );
+        prop_assert_eq!(
+            built_from.map(|stated| stated.built_from.date().map(ToString::to_string)),
+            Ok(Some(date))
         );
     }
 }

@@ -39,7 +39,7 @@ pub fn is_this_release(said: &str) -> bool {
 }
 
 /// A day its support changes on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Day {
     /// The date, as Debian says it.
     pub date: &'static str,

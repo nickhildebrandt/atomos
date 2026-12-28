@@ -16,7 +16,7 @@ mod common;
 
 use std::path::Path;
 
-use atomos_engine::lock::Lock;
+use atomos_engine::lock::{Kind, Lock};
 use atomos_testkit::timeout::Timeout;
 
 use common::Workspace;
@@ -189,25 +189,21 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
     assert!(!alone.join("atomos.project.lock").exists(), "{said}");
 }
 
+/// Verifies: REQ-UPDATE-194. Technique: partition (a lock list holding no
+/// input of the build). Oracle: specification (refused before anything is
+/// fetched, naming the command that locks it; nothing written).
 #[test]
-fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothing() {
+fn a_build_held_to_a_lock_list_of_nothing_is_refused_before_it_fetches_and_writes_nothing() {
     let at = project_saying(
         "held",
         &["gw"],
         "users:\n  - name: nick\n    service: false\n",
     );
     common::signing_keys(&at.join("atomos.project.keys/gw"));
-    let programs = common::stand_ins(
-        &at,
-        &[
-            "atomos-init",
-            "atomos-time",
-            "atomos-setup",
-            "atomos-power",
-            "atomos-node-health",
-        ],
-    );
-    // A lock list of nothing: no state of the archive.
+    let programs = held_programs(&at);
+    // A lock list of nothing: no atomos, no configuration of the machine,
+    // no state of the archive -- refused by the first, before anything is
+    // fetched (roadmap M9.78).
     std::fs::write(at.join("atomos.project.lock"), Lock::default().text()).expect("written");
     let (code, said) = exited_and_said(
         &at,
@@ -223,10 +219,11 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
     );
     assert_eq!(code, Some(1), "{said}");
     assert!(
-        said.contains(
-            "not as locked: this image installs packages, and the lock list names no state of \
-             the archive to install them from"
-        ),
+        said.contains("not as locked: this atomos, ")
+            && said.contains(
+                "is not the one the lock list holds, none: `atomos lock update` locks it, and \
+                 so does a build without --locked"
+            ),
         "{said}"
     );
     // Held to it, the build writes nothing back, and places nothing.
@@ -235,6 +232,220 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
         Lock::default().text()
     );
     assert!(!at.join("gw.efi").exists(), "{said}");
+}
+
+/// What follows `after` in `said`, to the first character that is no
+/// letter, digit or dash: a value a refusal names.
+fn named_after<'a>(said: &'a str, after: &str) -> &'a str {
+    let at = said
+        .find(after)
+        .unwrap_or_else(|| panic!("{after:?} is not said: {said}"))
+        + after.len();
+    let rest = &said[at..];
+    let end = rest
+        .find(|letter: char| !(letter.is_ascii_alphanumeric() || letter == '-'))
+        .unwrap_or(rest.len());
+    &rest[..end]
+}
+
+/// The stand-ins of the programs a build of `gw` in `at` takes, in a
+/// directory of their own: what `--programs` names.
+fn held_programs(at: &Path) -> String {
+    common::stand_ins(
+        at,
+        &[
+            "atomos-init",
+            "atomos-time",
+            "atomos-setup",
+            "atomos-power",
+            "atomos-node-health",
+        ],
+    )
+}
+
+/// `atomos build gw.atomos.yaml --locked` in `at`, of `lock` and with
+/// `more` arguments, refused: what it says.
+fn held_to(at: &Path, lock: &Lock, more: &[&str]) -> String {
+    std::fs::write(at.join("atomos.project.lock"), lock.text()).expect("written");
+    let programs = held_programs(at);
+    let mut arguments = vec![
+        "build",
+        "gw.atomos.yaml",
+        "--locked",
+        "--programs",
+        &programs,
+        "--cache",
+        "cache",
+    ];
+    arguments.extend_from_slice(more);
+    let (code, said) = exited_and_said(at, &arguments);
+    assert_eq!(code, Some(1), "{said}");
+    said
+}
+
+/// A lock list of `gw`'s configuration and keys, as given, built by
+/// `atomos`.
+fn locking(configuration: &str, keys: Option<&str>, atomos: &str) -> Lock {
+    let lock = Lock::default().with(Kind::Configuration, "gw", configuration, 1);
+    match keys {
+        Some(keys) => lock.with(Kind::Keys, "gw", keys, 1),
+        None => lock,
+    }
+    .built_by(atomos, 1)
+}
+
+/// Verifies: REQ-UPDATE-194. Technique: state-transition (a lock list of no
+/// atomos, of this atomos and another configuration, of no keys, of other
+/// keys, of all as this build takes them; the machine's file changed).
+/// Oracle: specification (a build held to the lock list takes the
+/// configuration and the keys it holds and refuses others, naming both; the
+/// same configuration read twice is the same).
+#[test]
+fn a_build_held_to_the_lock_list_takes_the_configuration_it_locked_and_no_other() {
+    let at = project_saying(
+        "configured",
+        &["gw"],
+        "users:\n  - name: nick\n    service: false\n",
+    );
+    common::signing_keys(&at.join("atomos.project.keys/gw"));
+    let held = |lock: &Lock| held_to(&at, lock, &[]);
+    // This atomos, as it names itself where the lock list holds none.
+    let said = held(&Lock::default());
+    let atomos = named_after(&said, "not as locked: this atomos, ").to_owned();
+    // This configuration, as it is named where the lock list holds another.
+    let other = "a".repeat(64);
+    let said = held(&locking(&other, None, &atomos));
+    assert!(
+        said.contains("not as locked: the configuration of gw is not what the lock list holds")
+            && said.contains(&format!(
+                ", and the lock list's {other}: `atomos lock update`"
+            )),
+        "{said}"
+    );
+    let configuration = named_after(&said, "its SHA-256 is ").to_owned();
+    assert_eq!(configuration.len(), 64, "{said}");
+    // The keys: none held, then others than the build's, named.
+    let said = held(&locking(&configuration, None, &atomos));
+    assert!(
+        said.contains("not as locked: the lock list holds no keys of gw: `atomos lock update`"),
+        "{said}"
+    );
+    let said = held(&locking(&configuration, Some(&other), &atomos));
+    assert!(
+        said.contains("not as locked: the keys of gw are not what the lock list holds"),
+        "{said}"
+    );
+    let keys = named_after(&said, "their SHA-256 is ").to_owned();
+    assert_eq!(keys.len(), 64, "{said}");
+    // All as this build takes them: taken, read again by another run, and
+    // the build goes on to what the lock list does not hold, the archive.
+    let locked = locking(&configuration, Some(&keys), &atomos);
+    let said = held(&locked);
+    assert!(
+        !said.contains("this atomos, ") && !said.contains("not as locked: the "),
+        "{said}"
+    );
+    assert!(
+        said.contains("the lock list names no state of the archive"),
+        "{said}"
+    );
+    // The machine's file changed: another configuration, named.
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "users:\n  - name: nick\n    service: false\n  - name: ada\n    service: false\n",
+    )
+    .expect("changed");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let said = held(&locked);
+    let changed = named_after(&said, "its SHA-256 is ");
+    assert!(changed.len() == 64 && changed != configuration, "{said}");
+}
+
+/// Verifies: REQ-UPDATE-194. Technique: scenario (a project of `gw` and
+/// `nas`; `gw` held to the lock list a build of it left, then a line of
+/// `nas`'s file changed). Oracle: the coordinator's ruling on the review of
+/// 2026-12-27, finding 1 -- `atomos build --locked gw` is never refused for
+/// a line `gw` does not read.
+#[test]
+fn a_build_held_to_the_lock_list_takes_its_machine_whatever_another_machine_s_file_says() {
+    let at = project_saying(
+        "peers",
+        &["gw", "nas"],
+        "users:\n  - name: nick\n    service: false\n",
+    );
+    common::signing_keys(&at.join("atomos.project.keys/gw"));
+    let held = |lock: &Lock| held_to(&at, lock, &[]);
+    let said = held(&Lock::default());
+    let atomos = named_after(&said, "not as locked: this atomos, ").to_owned();
+    let other = "a".repeat(64);
+    let said = held(&locking(&other, None, &atomos));
+    let configuration = named_after(&said, "its SHA-256 is ").to_owned();
+    let said = held(&locking(&configuration, Some(&other), &atomos));
+    let keys = named_after(&said, "their SHA-256 is ").to_owned();
+    let locked = locking(&configuration, Some(&keys), &atomos);
+    let taken = |said: &str| {
+        !said.contains("not as locked: the ")
+            && said.contains("the lock list names no state of the archive")
+    };
+    let said = held(&locked);
+    assert!(taken(&said), "{said}");
+    // nas's file changed: gw, which reads none of it, is taken as it was.
+    std::fs::write(
+        at.join("nas.atomos.yaml"),
+        "users:\n  - name: nick\n    service: false\n  - name: ada\n    service: false\n",
+    )
+    .expect("changed");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let said = held(&locked);
+    assert!(taken(&said), "{said}");
+}
+
+/// Verifies: REQ-UPDATE-194. Technique: partition (the machine's own keys,
+/// or those `--keys` names). Oracle: the coordinator's ruling on the review
+/// of 2026-12-24, finding 1 -- the same project with `--keys X` builds
+/// `--locked` from a lock list of the keys in X, and without it is refused,
+/// naming the keys.
+#[test]
+fn a_build_held_to_the_lock_list_takes_the_keys_it_is_given_as_locked() {
+    let at = project_saying(
+        "keyed",
+        &["gw"],
+        "users:\n  - name: nick\n    service: false\n",
+    );
+    common::signing_keys(&at.join("atomos.project.keys/gw"));
+    common::signing_keys(&at.join("elsewhere"));
+    let given: &[&str] = &["--keys", "elsewhere"];
+    // What this atomos and this configuration are, and the keys in X.
+    let said = held_to(&at, &Lock::default(), given);
+    let atomos = named_after(&said, "not as locked: this atomos, ").to_owned();
+    let other = "a".repeat(64);
+    let said = held_to(&at, &locking(&other, None, &atomos), given);
+    let configuration = named_after(&said, "its SHA-256 is ").to_owned();
+    let said = held_to(&at, &locking(&configuration, Some(&other), &atomos), given);
+    let elsewhere = named_after(&said, "their SHA-256 is ").to_owned();
+    let said = held_to(&at, &locking(&configuration, Some(&other), &atomos), &[]);
+    let own = named_after(&said, "their SHA-256 is ").to_owned();
+    assert!(
+        elsewhere.len() == 64 && own.len() == 64 && elsewhere != own,
+        "{elsewhere} {own}"
+    );
+    // Locked with the keys in X: taken with --keys X, refused without.
+    let locked = locking(&configuration, Some(&elsewhere), &atomos);
+    let said = held_to(&at, &locked, given);
+    assert!(
+        !said.contains("this atomos, ")
+            && !said.contains("not as locked: the ")
+            && said.contains("the lock list names no state of the archive"),
+        "{said}"
+    );
+    let said = held_to(&at, &locked, &[]);
+    assert!(
+        said.contains(&format!(
+            "not as locked: the keys of gw are not what the lock list holds -- their SHA-256 is \
+             {own}, and the lock list's {elsewhere}"
+        )),
+        "{said}"
+    );
 }
 
 #[test]

@@ -1122,9 +1122,9 @@ fn a_version_is_pushed_and_waited_for_until_the_machine_runs_it_and_it_is_marked
         "20240101t0000z"
     );
     assert_eq!(machine.written().len(), 1);
-    // A machine that runs another system under the version -- installed
-    // from the configuration before it changed, built from the same
-    // lock --: refused, said, never "runs it already".
+    // A machine that runs another system under the version -- built
+    // from a lock list that moved apart from this one's --: refused,
+    // said, never "runs it already".
     let ran = std::mem::replace(&mut machine.state.borrow_mut().root_hash, [3; 32]);
     let twin = format!(
         "{:#}",
@@ -1132,11 +1132,13 @@ fn a_version_is_pushed_and_waited_for_until_the_machine_runs_it_and_it_is_marked
     );
     assert!(
         twin.ends_with(&format!(
-            "gw runs 20240101t0000z, another system than {}: two images of the same inputs' \
-             moment are told apart by nothing a machine orders by, so gw refuses it -- lock \
-             the inputs again (`atomos lock update`) once the archive moved on, for a version \
-             of its own; a configuration changed alone gets one once it is a locked input \
-             (roadmap M9.78)",
+            "gw runs 20240101t0000z, another system than {}: two images of one version are told \
+             apart by nothing a machine orders by, so gw refuses it -- its system was built \
+             from other inputs under that version, a lock list that moved apart from this \
+             one's, or from the same beside other programs given by path; an \
+             input changed gives a later version once it is built on the lock list the \
+             running version's build left, and the same inputs are built with the programs \
+             the running one was",
             project
                 .store()
                 .join("20240101t0000z/20240101t0000z.efi")

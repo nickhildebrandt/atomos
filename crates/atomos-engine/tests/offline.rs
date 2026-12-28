@@ -22,7 +22,7 @@ use std::sync::Mutex;
 use atomos_cache::collection::{Collected, GRACE, Policy};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_engine::build::{self, Built, Delivery};
-use atomos_engine::lock::{Lock, Locking, Mode};
+use atomos_engine::lock::{Current, Kind, Lock, Locking, Mode};
 use atomos_engine::manifest::Variable;
 use atomos_engine::mirror::race::Setting;
 use atomos_engine::progress::{Ended, Progress};
@@ -119,6 +119,11 @@ const TESTS: &[common::Named] = &[
         "a build from one component of the archive, at the version asked for, fetches nothing \
          of the other",
         from_one_component,
+    ),
+    (
+        "a configuration, an atomos or a vault changed alone gives a newer version, in the \
+         record and the signed image",
+        changed_alone,
     ),
     (
         "a build whose archive cannot be reached builds from what an earlier one heard, and says \
@@ -237,6 +242,9 @@ struct Building {
     names: Option<&'static [&'static str]>,
     lock: Lock,
     mode: Mode,
+    /// The image's own inputs and the atomos that builds it, as the build
+    /// takes them now.
+    current: Current,
     vault: Option<&'static str>,
     reference: bool,
     seen: Seen,
@@ -272,6 +280,7 @@ impl Building {
             names: Some(&[GREETING.name]),
             lock,
             mode: Mode::Kept,
+            current: Current::of(&[(Kind::Configuration, [7; 32])], (None, None)),
             vault: None,
             reference: false,
             seen: Seen::default(),
@@ -414,16 +423,15 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             lock: asked.lock,
             image: "gw".to_owned(),
             mode: asked.mode,
+            current: Some(asked.current),
         }))
         // The build machine names the test archive its mirror of Debian's.
         .reaching(Setting {
             named: [("debian".to_owned(), asked.root)].into(),
             country: None,
         });
-    let prepared = match asked.fetcher {
-        Some(fetcher) => prepared.fetching(fetcher),
-        None => prepared,
-    };
+    // Fetched by the test's own fetcher where it brings one.
+    let prepared = (asked.fetcher.into_iter()).fold(prepared, build::Prepared::fetching);
     let stages = prepared.stages(&config).names().to_vec();
     let keys = (prepared.plan().steps.iter()).map(|planned| planned.key.to_string());
     let keys = keys.collect();
@@ -869,9 +877,13 @@ fn each_by_its_sha256(built: &Built, uki: &[u8]) {
 fn from_the_cache(work: &Path) {
     let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
-    let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
+    let first = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let first = finished(&first);
-    let second = a_whole_build(work, &cache, Building::of(served.root(), lock));
+    // On the lock list the first left, as a project's next build takes it:
+    // a lock list that holds no configuration and no atomos would lock both
+    // anew at the second's own moment (roadmap M9.78).
+    let left = first.lock.clone().expect("a lock list left");
+    let second = a_whole_build(work, &cache, Building::of(served.root(), left));
     let built = finished(&second);
 
     assert!(built.report.ran.is_empty(), "{:?}", built.report);
@@ -1045,8 +1057,12 @@ fn fresh_from_the_cache(work: &Path) {
     // same image from either path.
     let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
-    let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
+    let first = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let first = finished(&first);
+    // The lock list the first left, as a project's next build takes it: its
+    // configuration locked at the first's moment, which a lock list that
+    // holds none would lock anew (roadmap M9.78).
+    let left = first.lock.clone().expect("a lock list left");
     let downloads = served.every_fetched();
     assert!(
         downloads
@@ -1058,7 +1074,7 @@ fn fresh_from_the_cache(work: &Path) {
     let fresh = a_whole_build(
         work,
         &cache.clone().fresh(),
-        Building::of(served.root(), lock),
+        Building::of(served.root(), left),
     );
     let built = finished(&fresh);
 
@@ -1106,8 +1122,9 @@ fn damaged_in_the_cache(work: &Path) {
     // one the undamaged cache built (§13).
     let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
-    let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
+    let first = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let first = finished(&first);
+    let left = first.lock.clone().expect("a lock list left");
     let before = served.every_fetched();
 
     let flipped = |path: &Path| {
@@ -1137,7 +1154,7 @@ fn damaged_in_the_cache(work: &Path) {
     let again = a_whole_build(
         work,
         &cache.clone().fresh(),
-        Building::of(served.root(), lock),
+        Building::of(served.root(), left),
     );
     let built = finished(&again);
 
@@ -1199,8 +1216,18 @@ fn held_to_too_little(work: &Path) {
     let (cache, lock) = empty_cache(work);
     let kept = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let written = finished(&kept).lock.clone().expect("a lock list");
-    // The archive's state as it was, and no package pinned.
-    let bare = Lock::of(written.releases().to_vec(), Vec::new());
+    // The archive's state, the configuration and atomos as they were, and
+    // no package pinned.
+    let configured = written.own(Kind::Configuration, "gw").expect("configured");
+    let atomos = written.atomos().expect("an atomos");
+    let bare = Lock::of(written.releases().to_vec(), Vec::new())
+        .with(
+            Kind::Configuration,
+            "gw",
+            &configured.sha256,
+            configured.moment,
+        )
+        .built_by(&atomos.commit, atomos.moment);
 
     let elsewhere = work.join("elsewhere");
     let (cache, _) = empty_cache(&elsewhere);
@@ -1570,15 +1597,20 @@ fn where_the_system_is(work: &Path) {
     let line = command_line(&on_a_disk);
     assert!(line.contains("roothash="), "{line}");
     // And its version in its signed `.osrel`, the moment of its inputs --
-    // the newest date among the release files of the archive's state it was
-    // built from -- never the build's clock (Q-325 and decision 0078,
-    // amended 2026-12-23).
-    let newest = built.upstream.newest().expect("the archive's state");
+    // the newest moment of those the lock list holds of it, its
+    // configuration, atomos and the release files of the archive's state it
+    // was built from, each recorded -- never the build's clock (Q-325 and
+    // decision 0078, amended 2026-12-27).
+    let names: Vec<&str> = built
+        .manifest
+        .inputs
+        .iter()
+        .map(|input| input.name.as_str())
+        .collect();
+    assert_eq!(names[..2], ["configuration", "atomos"], "{names:?}");
     assert_eq!(
-        built.system.version,
-        atomos_engine::moment::versioned(
-            std::time::UNIX_EPOCH + std::time::Duration::from_secs(newest)
-        )
+        Some(built.system.version.clone()),
+        atomos_engine::lock::version(&built.manifest.inputs)
     );
     let uki = std::fs::read(on_a_disk.join("written-gw").join("gw.efi")).expect("the UKI");
     let release = atomos_image::uki::carried(&uki, atomos_image::uki::Section::OsRelease)
@@ -1598,6 +1630,103 @@ fn where_the_system_is(work: &Path) {
         built.bytes,
         built.root
     );
+}
+
+fn changed_alone(work: &Path) {
+    // Requirement: REQ-UPDATE-183, REQ-UPDATE-193, REQ-UPDATE-194 (roadmap
+    // M9.78) -- a configuration changed alone, another atomos alone, or a
+    // secret of the vault rotated alone gives a newer version. Technique:
+    // state transition -- a whole build, then one on the lock list it left
+    // with another configuration, then one with another atomos, then one
+    // with the vault sealed anew. Oracle: the record's version and the
+    // UKI's signed `IMAGE_VERSION` later each time, and the input that
+    // changed named in the record by another identity, every other as it
+    // was.
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let first = a_whole_build(
+        &work.join("first"),
+        &cache,
+        Building {
+            current: Current::of(
+                &[(Kind::Configuration, [7; 32]), (Kind::Vault, [9; 32])],
+                (None, None),
+            ),
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let first = finished(&first);
+    let left = first.lock.clone().expect("a lock list left");
+    let reconfigured = a_whole_build(
+        &work.join("reconfigured"),
+        &cache,
+        Building {
+            current: Current::of(
+                &[(Kind::Configuration, [8; 32]), (Kind::Vault, [9; 32])],
+                (None, None),
+            ),
+            ..Building::of(served.root(), left)
+        },
+    );
+    let reconfigured = finished(&reconfigured);
+    let left = reconfigured.lock.clone().expect("a lock list left");
+    let rebuilt = a_whole_build(
+        &work.join("rebuilt"),
+        &cache,
+        Building {
+            current: Current::of(
+                &[(Kind::Configuration, [8; 32]), (Kind::Vault, [9; 32])],
+                (Some(&"a".repeat(40)), Some("2026-12-24T19:00:00Z")),
+            ),
+            ..Building::of(served.root(), left)
+        },
+    );
+    let rebuilt = finished(&rebuilt);
+    let left = rebuilt.lock.clone().expect("a lock list left");
+    let resealed = a_whole_build(
+        &work.join("resealed"),
+        &cache,
+        Building {
+            current: Current::of(
+                &[(Kind::Configuration, [8; 32]), (Kind::Vault, [10; 32])],
+                (Some(&"a".repeat(40)), Some("2026-12-24T19:00:00Z")),
+            ),
+            ..Building::of(served.root(), left)
+        },
+    );
+    let resealed = finished(&resealed);
+    let signed = |named: &str| {
+        let uki =
+            std::fs::read(work.join(named).join("written-gw").join("gw.efi")).expect("the UKI");
+        let release = atomos_image::uki::carried(&uki, atomos_image::uki::Section::OsRelease)
+            .expect("an os-release");
+        String::from_utf8_lossy(release)
+            .lines()
+            .find_map(|line| line.strip_prefix("IMAGE_VERSION=").map(str::to_owned))
+            .expect("a version")
+    };
+    let differing = |one: &Built, other: &Built| {
+        one.manifest
+            .inputs
+            .iter()
+            .filter(|input| !other.manifest.inputs.contains(input))
+            .map(|input| input.name.clone())
+            .collect::<Vec<_>>()
+    };
+    for (earlier, later, named, changed) in [
+        (first, reconfigured, "reconfigured", "configuration"),
+        (reconfigured, rebuilt, "rebuilt", "atomos"),
+        (rebuilt, resealed, "resealed", "vault"),
+    ] {
+        assert!(
+            later.system.version > earlier.system.version,
+            "{} after {}",
+            later.system.version,
+            earlier.system.version
+        );
+        assert_eq!(signed(named), later.system.version);
+        assert_eq!(differing(later, earlier), [changed]);
+    }
 }
 
 fn a_vault_carried(work: &Path) {

@@ -62,7 +62,7 @@ pub const LONGEST_BODY: u64 = 1024 * 1024;
 const LONGEST: u32 = 600;
 
 /// One test.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Test {
     /// What it is called: its claim is `tests:<name>`.
@@ -923,7 +923,7 @@ impl Described for Test {
 /// block's shape -- each of its four fields the same value, read by the same
 /// reader -- and nothing else of that block's: a test places one file, of
 /// its owner and root's group, and never one atomos writes.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TestFile {
     /// Source path on the build machine, relative to the file that names

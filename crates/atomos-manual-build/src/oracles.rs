@@ -382,6 +382,10 @@ pub(crate) fn pin(
         })
     })
     .collect();
+    let locked = Lock::of(releases, pinned);
+    // A download says no moment of its own: the newest of the archive's
+    // release files it is pinned beside (`Lock::dated`).
+    let dated = locked.dated();
     let mut downloads = Vec::new();
     for file in own.files {
         if let Own::Fetched(path, wanted, entry) = file {
@@ -396,11 +400,12 @@ pub(crate) fn pin(
             downloads.push(atomos_engine::lock::Download {
                 name: wanted.name.to_owned(),
                 pin,
+                moment: dated,
                 images: [IMAGE.to_owned()].into(),
             });
         }
     }
-    let lock = Lock::of(releases, pinned).downloading(downloads);
+    let lock = locked.downloading(downloads);
     let written = workspace.join(LOCK);
     std::fs::write(&written, lock.text()).map_err(file("writing", &written))?;
     Ok(lock)

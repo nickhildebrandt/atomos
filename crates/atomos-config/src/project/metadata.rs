@@ -34,7 +34,7 @@ use crate::warnings::{self, Warning};
 
 /// Whom to reach in an emergency: by the duty they hold, never by a
 /// person's name (Q-504, Q-489), with a telephone number, a mailbox or both.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EmergencyContact {
     /// The duty whoever is reached holds -- `IT service desk`, `Network

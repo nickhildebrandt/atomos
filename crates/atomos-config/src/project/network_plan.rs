@@ -305,7 +305,7 @@ pub(super) fn tunnels_ended(
 /// from its name where its file writes none (projects.md, Addresses): never
 /// in a file, told as the project's machines are assembled, and said among
 /// the machine's decisions.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct AddressFromName {
     /// The machine that provides the network, whose resolver answers the
     /// name with the address.
@@ -316,7 +316,7 @@ pub struct AddressFromName {
 }
 
 /// The host a machine's name leads to, held by another before it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct HeldBefore {
     /// The host, without a prefix length.
     pub address: String,

@@ -429,7 +429,7 @@ fn asked_by<'a>(
 /// written there, the field it is in the machine, and the field it is
 /// written as in the project file -- the clock is the machine's
 /// `timezone` and the project's `sites.timezone`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct FromTheProject {
     /// Its place in the project file.
     pub at: Location,

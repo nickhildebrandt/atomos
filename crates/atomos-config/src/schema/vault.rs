@@ -228,7 +228,7 @@ pub const WRAPPED: &str = "/efi/EFI/ATOMOS/vault/unlock";
 /// wherever something needs a vault, and without a default: the way decides
 /// who can open the machine's secrets, which the file says where a reader
 /// sees it.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Vault {
     /// How it opens.
@@ -283,7 +283,7 @@ impl Described for Vault {
 }
 
 /// The ways a vault opens.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Unlock {
     /// Typed at the console, at every boot.

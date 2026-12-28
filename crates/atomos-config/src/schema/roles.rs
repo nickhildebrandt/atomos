@@ -40,7 +40,7 @@ use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// One role.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Role {
     /// What the role is called, in the project's file and in every

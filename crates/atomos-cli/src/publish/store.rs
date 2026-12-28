@@ -125,7 +125,8 @@ pub(crate) struct Store {
 /// A version kept, and its generation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Kept {
-    /// The version, its build's moment (Q-325): versions sort as moments.
+    /// The version, the moment of its build's locked inputs (Q-325 as
+    /// amended): versions sort as moments.
     pub(crate) version: String,
     /// atomos's release, as its build's generation vector holds it.
     pub(crate) generation: Generation,
@@ -340,17 +341,20 @@ impl Store {
             let [new, before] = [uki, kept_uki.as_path()].map(|path| {
                 std::fs::read(path).with_context(|| format!("reading {}", path.display()))
             });
-            anyhow::ensure!(
-                new? == before?,
-                "{} is another image of the version {} kept already, {}: two images of the same \
-                 inputs' moment are told apart by nothing a machine orders by, so every machine \
-                 refuses the second -- lock the inputs again (`atomos lock update`) once the \
-                 archive moved on, for a version of its own; a configuration changed alone gets \
-                 one once it is a locked input (roadmap M9.78)",
-                uki.display(),
-                kept.version,
-                kept_uki.display()
-            );
+            if new? != before? {
+                let kept_record = self.record(&kept.version);
+                let kept_text = std::fs::read_to_string(&kept_record)
+                    .with_context(|| format!("reading {}", kept_record.display()))?;
+                anyhow::bail!(
+                    "{} is another image of the version {} kept already, {}: two images of one \
+                     version are told apart by nothing a machine orders by, so every machine \
+                     would refuse the second -- {}",
+                    uki.display(),
+                    kept.version,
+                    kept_uki.display(),
+                    atomos_engine::manifest::told_apart(&record, &kept_text)
+                );
+            }
             return Ok(kept);
         }
         let staged = self.at.join(format!("{}{STAGED}", kept.version));
@@ -474,12 +478,12 @@ impl Store {
         })
     }
 
-    /// That the machine `name`, which runs the kept `version`, runs the
-    /// system kept under it: the root hash its report says is the one the
-    /// kept UKI's signed command line names. Another is another image of
-    /// the same inputs' moment -- the machine installed from a
-    /// configuration since changed and built again from the same lock --
-    /// which nothing pushed under that version would replace.
+    /// That the machine `name`, which runs the kept `version`, runs the system
+    /// kept under it: the root hash its report says is the one the kept UKI's
+    /// signed command line names. Another is another image of the same version
+    /// -- built from a lock list that moved apart from this one's, or beside
+    /// other programs given by path -- which nothing pushed under that version
+    /// would replace.
     ///
     /// # Errors
     ///
@@ -494,11 +498,13 @@ impl Store {
         let image = std::fs::read(&uki).with_context(|| format!("reading {}", uki.display()))?;
         anyhow::ensure!(
             atomos_update::release::root_hash(&image).as_ref() == Some(root_hash),
-            "{name} runs {version}, another system than {}: two images of the same inputs' moment \
-             are told apart by nothing a machine orders by, so {name} refuses it -- lock the \
-             inputs again (`atomos lock update`) once the archive moved on, for a version of its \
-             own; a configuration changed alone gets one once it is a locked input (roadmap \
-             M9.78)",
+            "{name} runs {version}, another system than {}: two images of one version are told \
+             apart by nothing a machine orders by, so {name} refuses it -- its system was built \
+             from other inputs under that version, a lock list that moved apart from this one's, \
+             or from the same beside other programs given by path; an input \
+             changed gives a later version once it is built on the lock list the running \
+             version's build left, and the same inputs are built with the programs \
+             the running one was",
             uki.display()
         );
         Ok(())
@@ -1133,11 +1139,13 @@ mod tests {
         assert_eq!(
             runs(&[3; 32]).expect_err("another system"),
             format!(
-                "gw runs {version}, another system than {}: two images of the same inputs' \
-                 moment are told apart by nothing a machine orders by, so gw refuses it -- lock \
-                 the inputs again (`atomos lock update`) once the archive moved on, for a version \
-                 of its own; a configuration changed alone gets one once it is a locked input \
-                 (roadmap M9.78)",
+                "gw runs {version}, another system than {}: two images of one version are told \
+                 apart by nothing a machine orders by, so gw refuses it -- its system was built \
+                 from other inputs under that version, a lock list that moved apart from this \
+                 one's, or from the same beside other programs given by path; an \
+                 input changed gives a later version once it is built on the lock list the \
+                 running version's build left, and the same inputs are built with the programs \
+                 the running one was",
                 uki.display()
             )
         );
@@ -1364,6 +1372,163 @@ mod tests {
         assert!(at.join("20240201t0000z").is_dir());
     }
 
+    /// Verifies: REQ-UPDATE-195. Technique: decision-table (another image
+    /// under a kept version of another configuration; the configuration
+    /// changed and locked, a later version; the kept record unreadable).
+    /// Oracle: specification.
+    #[test]
+    fn a_second_image_of_a_kept_version_is_refused_naming_the_input_that_differs() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let store =
+            super::Store::at(at.join("published"), super::LOCK_WAIT, &Moved::new()).expect("made");
+        let build = at.join("build");
+        std::fs::create_dir(&build).expect("made");
+        let uki = build.join("gw.efi");
+        for ending in ["root.raw", "root-verity.raw", "efi", "loader.efi"] {
+            std::fs::write(uki.with_extension(ending), ending).expect("written");
+        }
+        let configured_as = |version: &str, identity: &str| {
+            atomos_engine::manifest::Manifest {
+                version: version.to_owned(),
+                release: "trixie".to_owned(),
+                inputs: vec![atomos_engine::lock::Input {
+                    name: "configuration".to_owned(),
+                    identity: identity.to_owned(),
+                    moment: 1_717_200_000,
+                }],
+                ..crate::slot::tests::a_record_of("gw")
+            }
+            .json()
+        };
+        let configured = |identity: &str| configured_as("20240601t0000z", identity);
+        std::fs::write(
+            uki.with_extension("manifest.json"),
+            configured(&"a".repeat(64)),
+        )
+        .expect("written");
+        assert_eq!(store.keep(&uki).expect("kept").version, "20240601t0000z");
+        std::fs::write(uki.with_extension("efi"), "another efi").expect("written");
+        let kept_at = at.join("published/20240601t0000z/20240601t0000z.efi");
+        let refusal = format!(
+            "{} is another image of the version 20240601t0000z kept already, {}: two images of \
+             one version are told apart by nothing a machine orders by, so every machine would \
+             refuse the second -- ",
+            uki.display(),
+            kept_at.display()
+        );
+        std::fs::write(
+            uki.with_extension("manifest.json"),
+            configured(&"b".repeat(64)),
+        )
+        .expect("written");
+        let twin = atomos_error::said(store.keep(&uki).expect_err("a twin").as_ref());
+        assert_eq!(
+            twin,
+            format!(
+                "{refusal}configuration is {} in this build and {} in the one kept -- two lock \
+                 lists that moved apart from one: build it again on the lock list the kept one's \
+                 build left, which gives what changed a moment after every one it holds",
+                "b".repeat(64),
+                "a".repeat(64)
+            )
+        );
+        // The configuration changed and locked is a later version: kept
+        // beside the one before, never refused (roadmap M9.78).
+        std::fs::write(
+            uki.with_extension("manifest.json"),
+            configured_as("20240601t0001z", &"b".repeat(64)),
+        )
+        .expect("written");
+        assert_eq!(
+            store.keep(&uki).expect("a later version").version,
+            "20240601t0001z"
+        );
+        std::fs::write(
+            uki.with_extension("manifest.json"),
+            configured(&"b".repeat(64)),
+        )
+        .expect("written");
+        // A kept record that cannot be read is said.
+        let kept_record =
+            super::beside_its_uki(&at.join("published"), "20240601t0000z", super::RECORD);
+        let mode = |bits| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&kept_record, std::fs::Permissions::from_mode(bits))
+        };
+        mode(0o000).expect("unreadable");
+        let unread = atomos_error::said(store.keep(&uki).expect_err("unread").as_ref());
+        assert!(
+            unread.contains(&format!("reading {}", kept_record.display())),
+            "{unread}"
+        );
+        mode(0o600).expect("readable");
+    }
+
+    #[test]
+    fn an_input_changed_alone_is_kept_beside_the_one_before_as_the_version_it_gives() {
+        // Technique: state transition -- the lock list a build left, then
+        // its configuration changed alone, then its atomos, then its vault,
+        // each advanced by the lock list's own rule and kept as the version
+        // its inputs give. Oracle: the review of 2026-12-24, finding 5 --
+        // each kept beside the one before, later, its record naming the
+        // input that changed; none refused as a second image of a version.
+        use atomos_engine::lock::{Kind, Lock};
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let store =
+            super::Store::at(at.join("published"), super::LOCK_WAIT, &Moved::new()).expect("made");
+        let uki = at.join("gw.efi");
+        let digest = |byte: u8| atomos_hexadecimal::encode([byte; 32]);
+        let first = Lock::default()
+            .with(Kind::Configuration, "gw", &digest(1), 1_717_200_000)
+            .with(Kind::Keys, "gw", &digest(2), 1_717_200_000)
+            .with(Kind::Vault, "gw", &digest(3), 1_717_200_000)
+            .built_by(&"e".repeat(40), 1_717_100_000);
+        let changed = |name: &str, lock: Lock| match name {
+            "configuration" => lock.with(Kind::Configuration, "gw", &digest(4), 1),
+            "atomos" => lock.built_by(&"f".repeat(40), 1),
+            _ => lock.with(Kind::Vault, "gw", &digest(5), 1),
+        };
+        let kept_as = |lock: &Lock, efi: &str| {
+            let inputs = lock.inputs("gw");
+            let version = atomos_engine::lock::version(&inputs).expect("a version");
+            let record = atomos_engine::manifest::Manifest {
+                version: version.clone(),
+                release: "trixie".to_owned(),
+                inputs,
+                ..crate::slot::tests::a_record_of("gw")
+            };
+            std::fs::write(uki.with_extension("manifest.json"), record.json()).expect("written");
+            for ending in ["root.raw", "root-verity.raw", "loader.efi"] {
+                std::fs::write(uki.with_extension(ending), ending).expect("written");
+            }
+            std::fs::write(&uki, efi).expect("written");
+            let kept = store.keep(&uki).expect("kept beside the one before");
+            assert_eq!(kept.version, version);
+            (version, record)
+        };
+        let (mut before, mut was) = kept_as(&first, "the first image");
+        let mut lock = first;
+        for name in ["configuration", "atomos", "vault"] {
+            let later = changed(name, lock.clone()).advanced(&lock);
+            let (version, record) = kept_as(&later, name);
+            assert!(version > before, "{name}: {version} after {before}");
+            let differing: Vec<&str> = record
+                .inputs
+                .iter()
+                .filter(|input| !was.inputs.contains(input))
+                .map(|input| input.name.as_str())
+                .collect();
+            assert_eq!(differing, [name]);
+            (before, was, lock) = (version, record, later);
+        }
+        let (kept, passed) = store.kept().expect("listed");
+        assert!(passed.is_empty(), "{passed:?}");
+        let versions: Vec<String> = kept.into_iter().map(|kept| kept.version).collect();
+        assert_eq!(versions.len(), 4, "{versions:?}");
+    }
+
     #[test]
     fn a_store_says_what_it_cannot_make_list_or_keep_and_passes_over_what_is_no_version() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -1451,24 +1616,18 @@ mod tests {
         let kept = store.keep(&uki).expect("kept");
         assert_eq!(kept.version, "20240601t0000z");
         // The same build kept again: kept as it is. Another image of the
-        // same inputs' moment -- the configuration changed and built again
-        // from the same lock -- is refused, never passed over for the one
-        // kept: no machine could tell the two apart.
+        // same version is refused, never passed over for the one kept: no
+        // machine could tell the two apart: here, of two builds that name
+        // no input, as two versions given.
         assert_eq!(store.keep(&uki).expect("kept again").version, kept.version);
         std::fs::write(uki.with_extension("efi"), "another efi").expect("written");
         let twin = atomos_error::said(store.keep(&uki).expect_err("a twin").as_ref());
-        assert_eq!(
-            twin,
-            format!(
-                "{} is another image of the version 20240601t0000z kept already, {}: two images \
-                 of the same inputs' moment are told apart by nothing a machine orders by, so \
-                 every machine refuses the second -- lock the inputs again (`atomos lock update`) \
-                 once the archive moved on, for a version of its own; a configuration changed \
-                 alone gets one once it is a locked input (roadmap M9.78)",
-                uki.display(),
-                at.join("published/20240601t0000z/20240601t0000z.efi")
-                    .display()
-            )
+        assert!(
+            twin.ends_with(
+                "refuse the second -- neither was built from a lock list or a record: each was \
+                 given its version"
+            ),
+            "{twin}"
         );
         let kept_uki = store.part(&kept.version, atomos_update::manifest::Part::Uki);
         std::fs::remove_file(&kept_uki).expect("taken away");

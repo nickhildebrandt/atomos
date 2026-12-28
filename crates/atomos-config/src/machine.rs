@@ -15,7 +15,7 @@
 use crate::schema::Config;
 
 /// What a configuration knows once it is built for one machine.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Machine {
     /// The machine's name, as its settings give it.
     pub hostname: String,
@@ -47,7 +47,7 @@ pub const NETWORK_MANAGER_UNIT: &str = "atomos-network-manager.service";
 /// step of an image that differs between the two reads ([decision
 /// 0338](../../../docs/decisions/0338-the-network-manager-s-preview-is-a-parameter-of-the-test-world.md)).
 /// Never both: no image carries two subsystems.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Subsystem {
     /// NetworkManager, from one keyfile per network: every image that
     /// ships until the switch (roadmap M21.27).
@@ -81,7 +81,7 @@ impl Subsystem {
 /// A network whose socket is a bond of sockets: the bond's device has the
 /// network's name, or its port's where the bond carries a tagged network as
 /// well and the network is a link above it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Bonded {
     /// The network.
     pub network: String,
@@ -94,7 +94,7 @@ pub struct Bonded {
 }
 
 /// One file of a machine's profiles, and where in the image it goes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Profile {
     /// Where it goes, without a leading slash.
     pub path: String,

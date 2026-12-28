@@ -366,7 +366,7 @@ impl registry::Described for SiteCluster {
 }
 
 /// A member of a cluster, as the others know it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Member {
     /// Its name, which is its node's.
     pub name: String,
@@ -375,7 +375,7 @@ pub struct Member {
 }
 
 /// What a member of a cluster is told of it, as the project is assembled.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Cluster {
     /// The cluster's name: its site's.
     pub name: String,
@@ -407,6 +407,7 @@ pub struct Cluster {
     /// member's build says its image was built with, which a rotation's
     /// next phase waits for on every member (decision 0060 as amended
     /// 2026-12-30).
+    #[serde(serialize_with = "crate::canonical::generations")]
     pub generations: crate::workload::projection::Generations,
 }
 

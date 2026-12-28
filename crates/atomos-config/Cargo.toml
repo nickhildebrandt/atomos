@@ -39,6 +39,11 @@ atomos-brake = { workspace = true }
 # systemd its verdict in, which the claims of a test image read back: one
 # text the watch writes and the claims read (roadmap M7.16).
 atomos-catalogue = { workspace = true }
+# CBOR's deterministic encoding (RFC 8949 section 4.2.1, decision 0322):
+# the one written form of an assembled machine, which the lock list holds
+# its configuration by (roadmap M9.78), written as atomos writes its own
+# evidence.
+atomos-cbor = { workspace = true }
 # The judgement over claimants (decision 0276, roadmap M3.167): the file's
 # copies, mounts, services, accesses and atomos's openings judged as their
 # claims, against atomos's one locked core, by the one function every

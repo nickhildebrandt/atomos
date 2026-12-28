@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The project's lock list: every package its images install, pinned, and
-//! the state of Debian's archive they were resolved against -- stage 2 of
+//! The project's lock list: every input its images are built from, each with
+//! the moment it was first locked as it is -- each image's configuration, the
+//! public halves of its signing keys and the vault it carries, the atomos that
+//! builds, the state of Debian's archive, the files the modules download -- and
+//! every package its images install, pinned: stage 2 of
 //! [the packages](../../../docs/build/packages.md#2-which-packages-resolved-once-into-a-lock-list).
 //!
 //! It is a file beside the project's, `atomos.project.lock`, kept in the
 //! project's repository, so that a build is reproducible from the repository
-//! alone: each release file of the archive by what its state is made of,
+//! alone: each image's configuration by the digest of what it is built from,
+//! its keys by the digest of their public halves, its vault by the digest
+//! of its encrypted file -- never of a secret -- atomos by the commit it was
+//! built from, each release file of the archive by what its state is made of,
 //! each file a module downloads from a publisher that signs nothing by its
 //! name, address, SHA-256 and size ([`atomos_modulekit::download`]), and
 //! each package by its name, version, architecture, SHA-256, size and path
@@ -17,23 +23,40 @@
 //! machine's fact, and the same lock list is the same on every builder
 //! ([`crate::mirror`], decision 0357).
 //!
+//! - **An image's version is the newest moment of its inputs**
+//!   ([`Lock::inputs`], [`version`]; Q-325 and roadmap M9.78): a function
+//!   of the lock list alone. An input keeps its moment while it is as it
+//!   was -- a release file Debian signed again naming the same indexes
+//!   among them -- and one that changed takes the later of its own moment
+//!   and the minute after the newest the lock list held before
+//!   ([`Lock::advanced`]): its own is a release file's date, atomos's its
+//!   commit's time, and an image's own input's or a download's -- which has
+//!   none -- the newest of those ([`Lock::dated`]). No moment is read from a
+//!   clock (D-20261223-0641-3): the same inputs on the same lock list are
+//!   the same lock list, the same version and the same bytes. So a version
+//!   moves with every input that changed -- a secret of the vault rotated
+//!   among them -- and only then, and never back.
 //! - **A build takes it by default.** The archive is the state it names --
 //!   from the archive as it is now where that is the same state, and from
 //!   snapshot.debian.org at that state where it has moved on
 //!   ([`heard`]). The steps' result is kept under that state, so the same lock list is the
 //!   same inputs, and a build of it the same keys.
-//! - **What a build installs or downloads beyond it** is added to it and
-//!   said ([`Mode::Kept`]); a build held to it (`--locked`, [`Mode::Held`])
-//!   refuses the package step that asks for it ([`admitted`]), the step whose
-//!   download it does not pin ([`crate::download`]), and the image that holds
-//!   anything else ([`held`]).
+//! - **What a build installs or downloads beyond it**, and an atomos or an
+//!   image's own input other than it holds, is added to it and said
+//!   ([`Mode::Kept`]); a build held to it (`--locked`, [`Mode::Held`])
+//!   refuses another atomos, configuration, keys or vault before anything
+//!   is fetched
+//!   ([`taken_as_locked`]), the package step that asks for what it does not
+//!   pin ([`admitted`]), the step whose download it does not pin
+//!   ([`crate::download`]), and the image that holds anything else
+//!   ([`held`]).
 //! - **It is raised** to the archive and the publishers as they are now by
 //!   `atomos lock update`, which builds every image of the project against
 //!   them and writes it again: its diff is the review ([`Lock::changes`]).
 //!
-//! The file is plain text, a line a fact, in one order -- the release files
-//! as the build asks them, the downloads by name, the packages by name,
-//! version and architecture --
+//! The file is plain text, a line a fact, in one order -- the images' own
+//! inputs by kind and image, atomos, the release files as the build asks them, the
+//! downloads by name, the packages by name, version and architecture --
 //! so that a change of what is pinned is a change of its lines and nothing
 //! else. [`read`] takes only that order, and what it reads it writes back
 //! byte for byte ([`Lock::text`]). Like every file atomos writes and reads
@@ -47,6 +70,7 @@ use atomos_modulekit::download::{self, Pin};
 use atomos_modulekit::packages::Built;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
+use serde::{Deserialize, Serialize};
 
 use crate::index::Catalogue;
 use crate::mirror::{Mirrors, suite_of};
@@ -56,16 +80,16 @@ use crate::store::Cache;
 use crate::upstream::{self, Asked, Fetch, Heard, Named, ReleaseFile};
 
 /// What the file says first, for whoever opens it: what it is, and who
-/// writes it. It names the packages alone, and stays as it is: a header
+/// writes it. It changes only with the form of the lines below it: a header
 /// changed is every lock list on disk refused -- `atomos lock update`'s own
 /// reading among them, which could then not write it again -- and the
 /// oracles' environment, named by its list's digest, laid out again.
 const HEADER: &str = "\
-# atomos.project.lock: every package the images of this project install, by
-# version and SHA-256, and the state of Debian's archive they were resolved
-# against. Written by atomos -- a build adds what it installs, `atomos lock
-# update` raises it to the archive as it is now -- and kept in the project's
-# repository. Not edited by hand.
+# atomos.project.lock: every input the images of this project are built from,
+# each locked at a moment -- their configuration, keys and vault, atomos, the
+# archive's state, their downloads -- and every package they install. Written
+# by atomos: a build adds what it takes, `atomos lock update` raises it to the
+# archive as it is now. Kept in the project's repository; not edited by hand.
 ";
 
 /// Why a lock list does not read.
@@ -106,8 +130,8 @@ pub enum Error {
 pub enum Malformed {
     /// A line no lock list has.
     #[error(
-        "a line that is none of `archive`, `release`, `index`, `download`, `package` and \
-         `account`"
+        "a line that is none of `configuration`, `keys`, `vault`, `atomos`, `archive`, \
+         `release`, `index`, `download`, `package` and `account`, each with its fields"
     )]
     Unknown,
     /// A field that is empty, or holds white space or a control character.
@@ -119,6 +143,9 @@ pub enum Malformed {
     /// A number that is not one.
     #[error("a number that is not one")]
     Number,
+    /// A moment after the last a version can name ([`LATEST`]).
+    #[error("a moment after the year 9999, which no version can name")]
+    Moment,
     /// A download's name that is no word of lower-case letters, digits and
     /// hyphens.
     #[error("a download's name that is not lower-case letters, digits and hyphens")]
@@ -136,8 +163,8 @@ pub enum Malformed {
     /// An index before any release file.
     #[error("an index before the release file that names it")]
     Orphan,
-    /// The archive's state said twice.
-    #[error("an `archive` line said a second time")]
+    /// The archive's state, or the atomos that builds, said twice.
+    #[error("an `archive` or an `atomos` line said a second time")]
     Twice,
     /// The archive's state with no release file to make it, or release files
     /// with no state.
@@ -194,6 +221,9 @@ pub struct Download {
     pub name: String,
     /// The file: its HTTPS address, SHA-256 and size.
     pub pin: Pin,
+    /// Its moment, in seconds since the epoch: when the lock list first
+    /// pinned it at this file ([`Lock::advanced`]).
+    pub moment: u64,
     /// The images of the project that download it, by their machines' names.
     pub images: BTreeSet<String>,
 }
@@ -208,6 +238,206 @@ impl Download {
     }
 }
 
+/// What an input of an image's own is, each a line of its own in the lock
+/// list, in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    /// Its configuration: its machine as it is assembled, in its one
+    /// written form (`atomos_config::schema::Config::canonical_form`) --
+    /// what it reads of its own file, the project's and its peers', and no
+    /// line it does not read -- everything beside it its steps read, the
+    /// restore orders beside its keys, and what it declares of whom its
+    /// machine trusts (M9.76) -- no key material.
+    Configuration,
+    /// The public halves of the keys it is signed with: the Secure Boot db
+    /// certificate and the PCR policy key's public half -- never a secret.
+    Keys,
+    /// The vault it carries, as the encrypted file it is.
+    Vault,
+}
+
+impl Kind {
+    /// Every kind, in the order the lock list writes them.
+    pub const ALL: [Self; 3] = [Self::Configuration, Self::Keys, Self::Vault];
+
+    /// Its word, as its line and an image's record name it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Configuration => "configuration",
+            Self::Keys => "keys",
+            Self::Vault => "vault",
+        }
+    }
+
+    /// How a sentence says what it is: `is` and `its` of one thing, `are`
+    /// and `their` of the keys.
+    fn verb_and_pronoun(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Keys => ("are", "their"),
+            Self::Configuration | Self::Vault => ("is", "its"),
+        }
+    }
+
+    /// The kind whose word is `word`, if any.
+    #[must_use]
+    pub fn of(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.word() == word)
+    }
+}
+
+/// An input of an image's own, as the lock list holds it: by its digest,
+/// and the moment the lock list first held it so.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Owned {
+    /// What it is.
+    pub kind: Kind,
+    /// The image, by its machine's name.
+    pub image: String,
+    /// Its SHA-256, in hexadecimal: of the configuration as the build read
+    /// it, of the keys' public halves, or of the vault's encrypted file.
+    pub sha256: String,
+    /// Its moment, in seconds since the epoch.
+    pub moment: u64,
+}
+
+/// The atomos that builds a project's images, as the lock list holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Revision {
+    /// The commit it was built from, as it says it to `--version`, or
+    /// [`UNKNOWN`] where it knows none (decision 0068).
+    pub commit: String,
+    /// Its moment, in seconds since the epoch.
+    pub moment: u64,
+}
+
+/// What an atomos that knows no commit it was built from is locked as: a
+/// plain `cargo build`'s, a test's.
+pub const UNKNOWN: &str = "unknown";
+
+/// The inputs of an image a build takes as they are now, beside the
+/// archive and the downloads, whose moments the lock list holds: what a
+/// build of an image is handed, and none for the sysroot atomos's own
+/// programs are built against, which names neither ([`Locking::current`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Current {
+    /// Each input of the image's own as the build takes it, by its kind,
+    /// with its SHA-256 in hexadecimal ([`Owned::sha256`]): its
+    /// configuration and keys, and its vault where it carries one.
+    pub own: Vec<(Kind, String)>,
+    /// The atomos that builds it: the commit it says, or [`UNKNOWN`].
+    pub atomos: String,
+    /// The time that commit was made, in seconds since the epoch: atomos's
+    /// own moment where it knows its commit (D-20261224-1426, decision 0068
+    /// as amended), and none where it does not -- it then has the moment of
+    /// an input with none of its own ([`Lock::dated`]).
+    pub committed: Option<u64>,
+}
+
+impl Current {
+    /// The inputs of a build of an image whose own inputs digest as `own`
+    /// says, each by its kind, by the atomos that built from `commit`
+    /// committed at `committed` (`YYYY-MM-DDTHH:MM:SSZ`, as
+    /// `atomos_version` says them) -- or knows neither.
+    #[must_use]
+    pub fn of(own: &[(Kind, [u8; 32])], (commit, committed): (Option<&str>, Option<&str>)) -> Self {
+        let mut own: Vec<(Kind, String)> = own
+            .iter()
+            .map(|(kind, digest)| (*kind, atomos_hexadecimal::encode(digest)))
+            .collect();
+        own.sort();
+        own.dedup_by_key(|(kind, _)| *kind);
+        Self {
+            own,
+            atomos: commit.unwrap_or(UNKNOWN).to_owned(),
+            committed: commit
+                .and(committed)
+                .and_then(crate::moment::of_recorded)
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|since| since.as_secs()),
+        }
+    }
+
+    /// The SHA-256 of its input of the kind `kind`, if it has one.
+    #[must_use]
+    pub fn digest(&self, kind: Kind) -> Option<&str> {
+        self.own
+            .iter()
+            .find_map(|(own, digest)| (*own == kind).then_some(digest.as_str()))
+    }
+}
+
+/// One input of an image the lock list holds, with its moment: what the
+/// image's version is the newest of ([`version`]), and what its record
+/// names it by, so that two images of one version can be told apart by
+/// the input that differs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Input {
+    /// What it is: `configuration`, `atomos`, a release file's path, or
+    /// `download <name>`.
+    pub name: String,
+    /// What of it the moment follows: the SHA-256 of the configuration, of
+    /// the lines of the archive's state a release file says
+    /// ([`ReleaseFile::lines`]) or of a downloaded file, in hexadecimal; or
+    /// the commit atomos says it was built from.
+    pub identity: String,
+    /// Its moment, in seconds since the epoch, as the lock list gave it when
+    /// it first held it as it is ([`Lock::advanced`]).
+    pub moment: u64,
+}
+
+/// The version an image of these inputs is: their newest moment, to the
+/// minute, `20261209t0130z` (Q-325, amended 2026-12-27) -- the same for
+/// every build of the same lock list, and later for a lock list one of
+/// them changed in. None where there are none.
+#[must_use]
+pub fn version(inputs: &[Input]) -> Option<String> {
+    inputs
+        .iter()
+        .map(|input| input.moment)
+        .max()
+        .filter(|seconds| *seconds <= LATEST)
+        .and_then(|seconds| {
+            std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))
+        })
+        .map(crate::moment::versioned)
+}
+
+/// The last moment a version can name, 9999-12-31 23:59:59 UTC: a version
+/// has four digits for its year. A lock list's line of a later moment is
+/// refused ([`Malformed::Moment`]).
+pub const LATEST: u64 = 253_402_300_799;
+
+/// A moment as a lock list's line writes it: seconds since the epoch, at
+/// most [`LATEST`].
+fn moment_of(word: &str) -> Result<u64, Malformed> {
+    let moment: u64 = word.parse().map_err(|_| Malformed::Number)?;
+    if moment > LATEST {
+        return Err(Malformed::Moment);
+    }
+    Ok(moment)
+}
+
+/// The first second of the minute after `moment`: the least moment an
+/// input that changed is given, so that the version it is the newest of
+/// moves on, at a version's resolution.
+fn after(moment: u64) -> u64 {
+    (moment / 60)
+        .saturating_add(1)
+        .saturating_mul(60)
+        .min(LATEST)
+}
+
+/// The SHA-256 of what a release file says of the archive's state, in
+/// hexadecimal: what its moment follows.
+fn identity_of(release: &ReleaseFile) -> String {
+    let mut digest = atomos_cryptography::digest::Framed::new("atomos locked release file");
+    for line in release.lines() {
+        digest.field(line.as_bytes());
+    }
+    atomos_hexadecimal::encode(digest.finish())
+}
+
 /// A project's lock list.
 ///
 /// Its downloads and packages are kept in the order the file writes them --
@@ -215,7 +445,12 @@ impl Download {
 /// each once -- which is why it is a type of its own rather than a record.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Lock {
+    /// Each image's own inputs, by kind and then image.
+    owned: Vec<Owned>,
+    atomos: Option<Revision>,
     releases: Vec<ReleaseFile>,
+    /// Each release file's moment, in the order of `releases`.
+    moments: Vec<u64>,
     downloads: Vec<Download>,
     packages: Vec<Pinned>,
     /// The id each declared account of an image was given, by image and
@@ -226,20 +461,244 @@ pub struct Lock {
 
 impl Lock {
     /// A lock list of these: the archive's release files in the order the
-    /// build asks them, and every package -- one pinned twice is one,
-    /// installed by the images of both.
+    /// build asks them, each at the moment of its own date, and every
+    /// package -- one pinned twice is one, installed by the images of both.
     #[must_use]
     pub fn of(releases: Vec<ReleaseFile>, packages: Vec<Pinned>) -> Self {
         let mut lock = Self {
-            releases,
-            downloads: Vec::new(),
             packages: Vec::with_capacity(packages.len()),
-            accounts: BTreeMap::new(),
+            ..Self::default()
         };
+        lock.archived(releases);
         for package in packages {
             lock.insert(package);
         }
         lock
+    }
+
+    /// The archive's state as `releases` make it, each release file at the
+    /// moment of its own date -- at most the last a version names
+    /// ([`LATEST`]).
+    fn archived(&mut self, releases: Vec<ReleaseFile>) {
+        self.moments = releases
+            .iter()
+            .map(|release| release.date.min(LATEST))
+            .collect();
+        self.releases = releases;
+    }
+
+    /// The same, with the image `image`'s input of the kind `kind` of the
+    /// SHA-256 `sha256`, in hexadecimal, at `moment` -- in place of the one
+    /// it held.
+    #[must_use]
+    pub fn with(mut self, kind: Kind, image: &str, sha256: &str, moment: u64) -> Self {
+        let owned = Owned {
+            kind,
+            image: image.to_owned(),
+            sha256: sha256.to_owned(),
+            moment,
+        };
+        match self.place_of(kind, image) {
+            Ok(at) => self.owned[at] = owned,
+            Err(at) => self.owned.insert(at, owned),
+        }
+        self
+    }
+
+    /// The same, without the image `image`'s input of the kind `kind`: a
+    /// vault it carries no more.
+    #[must_use]
+    pub fn without(mut self, kind: Kind, image: &str) -> Self {
+        if let Ok(at) = self.place_of(kind, image) {
+            self.owned.remove(at);
+        }
+        self
+    }
+
+    /// Where the image `image`'s input of the kind `kind` is in `owned`, or
+    /// would go.
+    fn place_of(&self, kind: Kind, image: &str) -> Result<usize, usize> {
+        self.owned
+            .binary_search_by(|held| (held.kind, held.image.as_str()).cmp(&(kind, image)))
+    }
+
+    /// The same, built by the atomos of `commit` at `moment`.
+    #[must_use]
+    pub fn built_by(mut self, commit: &str, moment: u64) -> Self {
+        self.atomos = Some(Revision {
+            commit: commit.to_owned(),
+            moment,
+        });
+        self
+    }
+
+    /// Each image's own inputs it holds, by kind and then image.
+    #[must_use]
+    pub fn owned(&self) -> &[Owned] {
+        &self.owned
+    }
+
+    /// The input of the kind `kind` it holds of the image `image`, if any.
+    #[must_use]
+    pub fn own(&self, kind: Kind, image: &str) -> Option<&Owned> {
+        self.place_of(kind, image).ok().map(|at| &self.owned[at])
+    }
+
+    /// The atomos it holds, if any.
+    #[must_use]
+    pub fn atomos(&self) -> Option<&Revision> {
+        self.atomos.as_ref()
+    }
+
+    /// Each release file with its moment, in the order the build asks them.
+    pub fn release_moments(&self) -> impl Iterator<Item = (&ReleaseFile, u64)> {
+        self.releases.iter().zip(self.moments.iter().copied())
+    }
+
+    /// Every input of the image `image`, with its moment: its configuration,
+    /// keys and vault, atomos, each release file of the archive's state, and
+    /// each download its steps take -- what its version is the newest of
+    /// ([`version`]).
+    #[must_use]
+    pub fn inputs(&self, image: &str) -> Vec<Input> {
+        let own = Kind::ALL.into_iter().filter_map(|kind| {
+            self.own(kind, image).map(|owned| Input {
+                name: kind.word().to_owned(),
+                identity: owned.sha256.clone(),
+                moment: owned.moment,
+            })
+        });
+        let atomos = self.atomos.as_ref().map(|atomos| Input {
+            name: "atomos".to_owned(),
+            identity: atomos.commit.clone(),
+            moment: atomos.moment,
+        });
+        let releases = self.release_moments().map(|(release, moment)| Input {
+            name: release.path.clone(),
+            identity: identity_of(release),
+            moment,
+        });
+        let downloads = self
+            .downloads
+            .iter()
+            .filter(|download| download.images.contains(image))
+            .map(|download| Input {
+                name: format!("download {}", download.name),
+                identity: download.pin.sha256.clone(),
+                moment: download.moment,
+            });
+        own.chain(atomos).chain(releases).chain(downloads).collect()
+    }
+
+    /// The moment of an input that says none of its own -- an image's
+    /// configuration, keys and vault, a download, an atomos that knows no
+    /// commit: the newest moment of the inputs it holds that do, the release
+    /// files of the archive's state and an atomos that knows its commit, in
+    /// seconds since the epoch. The epoch, 0, where it holds neither -- a
+    /// lock list of no archive's state, written by an atomos that knows no
+    /// commit, which only a test's build is. Never a clock
+    /// (D-20261223-0641-3): the same inputs are the same lock list wherever
+    /// and whenever they are locked.
+    #[must_use]
+    pub fn dated(&self) -> u64 {
+        self.moments
+            .iter()
+            .copied()
+            .chain(
+                self.atomos
+                    .iter()
+                    .filter(|atomos| atomos.commit != UNKNOWN)
+                    .map(|atomos| atomos.moment),
+            )
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// The newest moment of any input it holds, of whichever image.
+    #[must_use]
+    pub fn newest(&self) -> Option<u64> {
+        self.owned
+            .iter()
+            .map(|owned| owned.moment)
+            .chain(self.atomos.iter().map(|atomos| atomos.moment))
+            .chain(self.moments.iter().copied())
+            .chain(self.downloads.iter().map(|download| download.moment))
+            .max()
+    }
+
+    /// The same, each input's moment taken as the lock list `earlier` --
+    /// the one this was made from -- holds it: the one rule of a moment.
+    ///
+    /// An input `earlier` holds as it is keeps its moment there -- a release
+    /// file whose state is the same is the release file `earlier` names,
+    /// date and all, since Debian signs the updates and security suites
+    /// again to stay valid, naming every index as before. One that changed,
+    /// or that `earlier` does not hold, takes the later of its own moment
+    /// and the first second of the minute after the newest moment `earlier`
+    /// holds. Its own moment is a release file's date or atomos's commit's
+    /// time; an input that says none -- an image's configuration, keys and
+    /// vault, a download, an atomos that knows no commit -- has the newest
+    /// of those as they stand once advanced ([`Lock::dated`]), whatever
+    /// moment it was handed in with: so the moments a raise gives, built
+    /// machine by machine on the archive as it is today, are the moments a
+    /// build on `earlier` gives, and no day's signature of an unchanged
+    /// suite enters them. So the version of an image moves with every input
+    /// of it that changed, even one whose own moment is older than
+    /// another's -- a security update signed before the newest input
+    /// `earlier` holds -- and with nothing else, and never back. Taken again
+    /// from the same `earlier`, it is as it was: a function of `earlier`
+    /// and of what the inputs are, and of no clock.
+    #[must_use]
+    pub fn advanced(mut self, earlier: &Self) -> Self {
+        let least = earlier.newest().map(after);
+        let moved = |own: u64| least.map_or(own, |least| own.max(least));
+        for (release, moment) in self.releases.iter_mut().zip(&mut self.moments) {
+            match earlier
+                .release_moments()
+                .find(|(kept, _)| kept.path == release.path && kept.lines() == release.lines())
+            {
+                Some((kept, kept_moment)) => {
+                    release.clone_from(kept);
+                    *moment = kept_moment;
+                }
+                None => *moment = moved(*moment),
+            }
+        }
+        let kept_atomos = |atomos: &Revision| {
+            earlier
+                .atomos
+                .as_ref()
+                .filter(|kept| kept.commit == atomos.commit)
+                .map(|kept| kept.moment)
+        };
+        if let Some(atomos) = self
+            .atomos
+            .as_mut()
+            .filter(|atomos| atomos.commit != UNKNOWN)
+        {
+            atomos.moment = kept_atomos(atomos).unwrap_or_else(|| moved(atomos.moment));
+        }
+        let unowned = moved(self.dated());
+        if let Some(atomos) = self
+            .atomos
+            .as_mut()
+            .filter(|atomos| atomos.commit == UNKNOWN)
+        {
+            atomos.moment = kept_atomos(atomos).unwrap_or(unowned);
+        }
+        for owned in &mut self.owned {
+            owned.moment = match earlier.own(owned.kind, &owned.image) {
+                Some(kept) if kept.sha256 == owned.sha256 => kept.moment,
+                _ => unowned,
+            };
+        }
+        for download in &mut self.downloads {
+            download.moment = match earlier.download(&download.name) {
+                Some(kept) if kept.pin == download.pin => kept.moment,
+                _ => unowned,
+            };
+        }
+        self
     }
 
     /// The same, with these downloads too -- one pinned twice is one, the
@@ -253,7 +712,8 @@ impl Lock {
     }
 
     /// Put `download` where its name says, or pin the one there at its file
-    /// and add its images to it.
+    /// -- at its moment, where that is another file -- and add its images
+    /// to it.
     fn insert_download(&mut self, download: Download) {
         match self
             .downloads
@@ -262,7 +722,10 @@ impl Lock {
             Ok(at) => {
                 let pinned = &mut self.downloads[at];
                 pinned.images.extend(download.images);
-                pinned.pin = download.pin;
+                if pinned.pin != download.pin {
+                    pinned.pin = download.pin;
+                    pinned.moment = download.moment;
+                }
             }
             Err(at) => self.downloads.insert(at, download),
         }
@@ -312,11 +775,14 @@ impl Lock {
     /// taken off every download it pinned before -- one no image downloads
     /// any more goes -- and put on each of these. One name is one file for
     /// the whole project: where another image downloads it at another file,
-    /// the newer word stands, for both.
+    /// the newer word stands, for both -- a file pinned anew at `moment`, in
+    /// seconds since the epoch, which [`Lock::advanced`] then holds to the
+    /// one rule of a moment.
     pub fn pin_downloads<'a>(
         &mut self,
         image: &str,
         pins: impl IntoIterator<Item = (&'a String, &'a Pin)>,
+        moment: u64,
     ) {
         for download in &mut self.downloads {
             download.images.remove(image);
@@ -327,6 +793,7 @@ impl Lock {
             self.insert_download(Download {
                 name: name.clone(),
                 pin: pin.clone(),
+                moment,
                 images: BTreeSet::from([image.to_owned()]),
             });
         }
@@ -393,44 +860,48 @@ impl Lock {
 
     /// This lock list with what `built` -- the lock list a build of the
     /// image `image` left -- says of that image, its packages, downloads and
-    /// accounts' ids, and nothing of any other image's: each image's as its
-    /// own build left it, where the machines of a project are built at once
-    /// and each began from the lock list as it was then (roadmap M15.50).
-    /// The archive's state is this one's, or `built`'s where this names
+    /// accounts' ids, and its own inputs, and nothing of any other image's:
+    /// each image's as its own build left it, where the machines of a
+    /// project are built at once and each began from the lock list as it was
+    /// then (roadmap M15.50). Each keeps the moment `built` gives it, which
+    /// the build took by [`Lock::advanced`]; the atomos that built it is
+    /// `built`'s, one for every machine built at once. The archive's state is
+    /// this one's, release files and moments, or `built`'s where this names
     /// none. None where both name one and they differ: the image was built
     /// from a state of the archive this lock list does not name.
     #[must_use]
     pub fn with_image_of(mut self, image: &str, built: &Self) -> Option<Self> {
         match (self.state(), built.state()) {
             (Some(here), Some(there)) if here != there => return None,
-            (None, _) => self.releases.clone_from(&built.releases),
+            (None, _) => {
+                self.releases.clone_from(&built.releases);
+                self.moments.clone_from(&built.moments);
+            }
             (Some(_), _) => {}
         }
         self.pin(image, built.pinned_for(image).cloned().collect());
-        let downloads = (built.downloads.iter())
+        self.pin_downloads(image, std::iter::empty(), 0);
+        for download in built
+            .downloads
+            .iter()
             .filter(|download| download.images.contains(image))
-            .map(|download| (&download.name, &download.pin));
-        self.pin_downloads(image, downloads);
-        self.keep_ids(image, built.ids_of(image));
-        Some(self)
-    }
-
-    /// The same, with each release file `earlier` names as this one does --
-    /// its state the same -- as `earlier` names it: a release file signed
-    /// again to stay valid, naming every index as before, is no change, and
-    /// its new date would be one in the file every day.
-    #[must_use]
-    pub fn settled(mut self, earlier: &Self) -> Self {
-        for release in &mut self.releases {
-            if let Some(kept) = earlier
-                .releases
-                .iter()
-                .find(|kept| kept.path == release.path && kept.lines() == release.lines())
-            {
-                release.clone_from(kept);
-            }
+        {
+            self.insert_download(Download {
+                images: BTreeSet::from([image.to_owned()]),
+                ..download.clone()
+            });
         }
-        self
+        self.keep_ids(image, built.ids_of(image));
+        for kind in Kind::ALL {
+            self = match built.own(kind, image) {
+                Some(owned) => self.with(kind, image, &owned.sha256, owned.moment),
+                None => self.without(kind, image),
+            };
+        }
+        if built.atomos.is_some() {
+            self.atomos.clone_from(&built.atomos);
+        }
+        Some(self)
     }
 
     /// The lock list as it is written: its header, then a line a fact.
@@ -441,11 +912,27 @@ impl Lock {
             text.push_str(&words.join(" "));
             text.push('\n');
         };
+        for owned in &self.owned {
+            line(&[
+                owned.kind.word(),
+                &owned.image,
+                &owned.sha256,
+                &owned.moment.to_string(),
+            ]);
+        }
+        if let Some(atomos) = &self.atomos {
+            line(&["atomos", &atomos.commit, &atomos.moment.to_string()]);
+        }
         if let Some(state) = self.state() {
             line(&["archive", &atomos_hexadecimal::encode(state)]);
         }
-        for release in &self.releases {
-            line(&["release", &release.path, &release.date.to_string()]);
+        for (release, moment) in self.release_moments() {
+            line(&[
+                "release",
+                &release.path,
+                &release.date.to_string(),
+                &moment.to_string(),
+            ]);
             for index in &release.indexes {
                 match (&index.sha256, index.size) {
                     (Some(sha256), Some(size)) => {
@@ -457,12 +944,14 @@ impl Lock {
         }
         for download in &self.downloads {
             let size = download.pin.size.to_string();
+            let moment = download.moment.to_string();
             let mut words = vec![
                 "download",
                 &download.name,
                 &download.pin.url,
                 &download.pin.sha256,
                 &size,
+                &moment,
             ];
             words.extend(download.images.iter().map(String::as_str));
             line(&words);
@@ -494,8 +983,28 @@ impl Lock {
     #[must_use]
     pub fn changes(&self, later: &Self) -> Changes {
         let security = security_roots(&later.releases);
+        let digest = |lock: &Self, (kind, image): (Kind, &str)| {
+            lock.own(kind, image).map(|owned| owned.sha256.clone())
+        };
+        let own: BTreeSet<(Kind, &str)> = self
+            .owned
+            .iter()
+            .chain(&later.owned)
+            .map(|owned| (owned.kind, owned.image.as_str()))
+            .collect();
         let mut changes = Changes {
             moved: moved(&self.releases, &later.releases),
+            own: own
+                .into_iter()
+                .filter(|held| digest(self, *held) != digest(later, *held))
+                .map(|(kind, image)| (kind, image.to_owned()))
+                .collect(),
+            atomos: (self.atomos.as_ref().map(|atomos| &atomos.commit)
+                != later.atomos.as_ref().map(|atomos| &atomos.commit))
+            .then(|| match &later.atomos {
+                Some(atomos) => Rebuilt::By(atomos.commit.clone()),
+                None => Rebuilt::Unheld,
+            }),
             downloads: download_changes(&self.downloads, &later.downloads),
             ..Changes::default()
         };
@@ -630,7 +1139,13 @@ fn download_changes(earlier: &[Download], later: &[Download]) -> DownloadChanges
 /// What changed between two lock lists.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Changes {
-    /// Each release file, by its address, whose state is another -- or that
+    /// Each image's own input, by its kind and its machine's name, that is
+    /// another -- or that one of the two holds none of.
+    pub own: Vec<(Kind, String)>,
+    /// What became of the atomos that builds, where it is another than
+    /// before.
+    pub atomos: Option<Rebuilt>,
+    /// Each release file, by its path, whose state is another -- or that
     /// one of the two does not name.
     pub moved: Vec<String>,
     /// Each package pinned at another version.
@@ -652,13 +1167,24 @@ impl Changes {
     /// nothing to build.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.moved.is_empty()
+        self.own.is_empty()
+            && self.atomos.is_none()
+            && self.moved.is_empty()
             && self.upgraded.is_empty()
             && self.added.is_empty()
             && self.removed.is_empty()
             && self.moved_between_images.is_empty()
             && self.downloads.is_empty()
     }
+}
+
+/// What became of the atomos a lock list holds, where it changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rebuilt {
+    /// Another atomos builds now: the commit it says, or [`UNKNOWN`].
+    By(String),
+    /// The later lock list holds none.
+    Unheld,
 }
 
 /// The path of each release file of `earlier` and `later` whose state is
@@ -730,12 +1256,38 @@ pub fn read(text: &str) -> Result<Lock, Error> {
     as_written(lock, text)
 }
 
+/// The input of an image's own a `configuration`, `keys` or `vault` line,
+/// `number`, locks -- its kind, image, SHA-256 and moment -- where it
+/// follows what `lock` holds already as [`Lock::text`] writes it: by kind
+/// and then image, each once.
+fn owned(
+    lock: &Lock,
+    (kind, [image, hash, moment]): (Kind, [&str; 3]),
+    number: usize,
+) -> Result<Owned, Error> {
+    let malformed = |why| Error::Malformed { line: number, why };
+    let owned = Owned {
+        kind,
+        image: image.to_owned(),
+        sha256: sha256(hash).ok_or(malformed(Malformed::Digest))?.to_owned(),
+        moment: moment_of(moment).map_err(malformed)?,
+    };
+    if lock
+        .owned
+        .last()
+        .is_some_and(|last| (last.kind, last.image.as_str()) >= (owned.kind, owned.image.as_str()))
+    {
+        return Err(Error::Unordered { line: number });
+    }
+    Ok(owned)
+}
+
 /// The download a `download` line, `number`, pins -- its name, address,
-/// SHA-256 and size, and the `images` that download it -- where it follows
+/// SHA-256, size and moment, and the `images` that download it -- where it follows
 /// what `lock` holds already as [`Lock::text`] writes it.
 fn pinned(
     lock: &Lock,
-    [name, url, hash, size]: [&str; 4],
+    [name, url, hash, size, moment]: [&str; 5],
     images: &[&str],
     number: usize,
 ) -> Result<Download, Error> {
@@ -753,6 +1305,7 @@ fn pinned(
             sha256: sha256(hash).ok_or(malformed(Malformed::Digest))?.to_owned(),
             size: size.parse().map_err(|_| malformed(Malformed::Number))?,
         },
+        moment: moment_of(moment).map_err(malformed)?,
         images: images.iter().map(|image| (*image).to_owned()).collect(),
     };
     // Its images sorted, each once; before every package, after every
@@ -769,6 +1322,38 @@ fn pinned(
     Ok(pinned)
 }
 
+/// The package a `package` line, `number`, pins -- its name, version,
+/// architecture, SHA-256, size and path, and the `images` that install it
+/// -- where it follows what `lock` holds already as [`Lock::text`] writes
+/// it.
+fn package(
+    lock: &Lock,
+    [name, version, architecture, hash, size, path]: [&str; 6],
+    images: &[&str],
+    number: usize,
+) -> Result<Pinned, Error> {
+    let malformed = |why| Error::Malformed { line: number, why };
+    let package = Pinned {
+        name: name.to_owned(),
+        version: version.to_owned(),
+        architecture: architecture.to_owned(),
+        sha256: sha256(hash).ok_or(malformed(Malformed::Digest))?.to_owned(),
+        size: size.parse().map_err(|_| malformed(Malformed::Number))?,
+        path: placed(path).ok_or(malformed(Malformed::Path))?,
+        images: images.iter().map(|image| (*image).to_owned()).collect(),
+    };
+    // Sorted, each once: what [`Lock::text`] writes.
+    let sorted = images.windows(2).all(|pair| pair[0] < pair[1]);
+    let after = lock
+        .packages
+        .last()
+        .is_none_or(|last| last.key() < package.key());
+    if !sorted || !after {
+        return Err(Error::Unordered { line: number });
+    }
+    Ok(package)
+}
+
 /// One line of a lock list, `number`, taken into `lock` -- or, for the
 /// archive's state, into `named`.
 fn took(
@@ -781,7 +1366,22 @@ fn took(
     if !words.iter().all(|word| plain(word)) {
         return Err(malformed(Malformed::Field));
     }
+    let number_in = |word: &str| word.parse().map_err(|_| malformed(Malformed::Number));
     match words.as_slice() {
+        [word, image, hash, moment] if Kind::of(word).is_some() => {
+            let kind = Kind::of(word).ok_or(malformed(Malformed::Unknown))?;
+            let owned = owned(lock, (kind, [image, hash, moment]), number)?;
+            lock.owned.push(owned);
+        }
+        ["atomos", commit, moment] => {
+            if lock.atomos.is_some() {
+                return Err(malformed(Malformed::Twice));
+            }
+            lock.atomos = Some(Revision {
+                commit: (*commit).to_owned(),
+                moment: moment_of(moment).map_err(malformed)?,
+            });
+        }
         ["archive", state] => {
             if named.is_some() {
                 return Err(malformed(Malformed::Twice));
@@ -792,12 +1392,15 @@ fn took(
                     .to_owned(),
             );
         }
-        ["release", path, date] => lock.releases.push(ReleaseFile {
-            path: placed(path).ok_or(malformed(Malformed::Path))?,
-            date: date.parse().map_err(|_| malformed(Malformed::Number))?,
-            indexes: Vec::new(),
-            snapshot: None,
-        }),
+        ["release", path, date, moment] => {
+            lock.releases.push(ReleaseFile {
+                path: placed(path).ok_or(malformed(Malformed::Path))?,
+                date: number_in(date)?,
+                indexes: Vec::new(),
+                snapshot: None,
+            });
+            lock.moments.push(moment_of(moment).map_err(malformed)?);
+        }
         ["index", path, rest @ ..] => {
             let (sha256, size) = match rest {
                 ["absent"] => (None, None),
@@ -817,9 +1420,13 @@ fn took(
                     size,
                 });
         }
-        ["download", name, url, hash, size, images @ ..] if !images.is_empty() => {
-            lock.downloads
-                .push(pinned(lock, [name, url, hash, size], images, number)?);
+        ["download", name, url, hash, size, moment, images @ ..] if !images.is_empty() => {
+            lock.downloads.push(pinned(
+                lock,
+                [name, url, hash, size, moment],
+                images,
+                number,
+            )?);
         }
         [
             "package",
@@ -831,24 +1438,12 @@ fn took(
             path,
             images @ ..,
         ] if !images.is_empty() => {
-            let package = Pinned {
-                name: (*name).to_owned(),
-                version: (*version).to_owned(),
-                architecture: (*architecture).to_owned(),
-                sha256: sha256(hash).ok_or(malformed(Malformed::Digest))?.to_owned(),
-                size: size.parse().map_err(|_| malformed(Malformed::Number))?,
-                path: placed(path).ok_or(malformed(Malformed::Path))?,
-                images: images.iter().map(|image| (*image).to_owned()).collect(),
-            };
-            // Sorted, each once: what [`Lock::text`] writes.
-            let sorted = images.windows(2).all(|pair| pair[0] < pair[1]);
-            let after = lock
-                .packages
-                .last()
-                .is_none_or(|last| last.key() < package.key());
-            if !sorted || !after {
-                return Err(Error::Unordered { line: number });
-            }
+            let package = package(
+                lock,
+                [name, version, architecture, hash, size, path],
+                images,
+                number,
+            )?;
             lock.packages.push(package);
         }
         ["account", image, name, id] => {
@@ -936,6 +1531,109 @@ pub struct Locking {
     pub image: String,
     /// How the build takes it.
     pub mode: Mode,
+    /// The image's own inputs and the atomos that builds it, as they are
+    /// now: what the lock list holds of the image beside the archive and
+    /// the downloads. None for the sysroot atomos's own programs are built
+    /// against (`atomos-manual-build`'s `sysroot`), which is no image of a
+    /// configuration and has no version.
+    pub current: Option<Current>,
+}
+
+/// Whether a build held to the lock list (`--locked`) takes the atomos and
+/// the image's own inputs -- its configuration, keys and vault -- the lock
+/// list holds: asked before anything is fetched. A build that keeps it
+/// locks what it takes ([`held`]).
+///
+/// # Errors
+///
+/// [`Unlocked`], naming the one that is another, or one the lock list
+/// holds and the build does not take or the other way round, and how to
+/// lock it.
+pub fn taken_as_locked(locking: Option<&Locking>) -> Result<(), Unlocked> {
+    let Some(Locking {
+        lock,
+        image,
+        mode: Mode::Held,
+        current: Some(current),
+    }) = locking
+    else {
+        return Ok(());
+    };
+    let remedy = "`atomos lock update` locks it, and so does a build without --locked";
+    // atomos first: another atomos may ask other things of the same
+    // configuration, and is what changed.
+    match &lock.atomos {
+        Some(atomos) if atomos.commit == current.atomos => {}
+        held => {
+            return Err(Unlocked(format!(
+                "this atomos, {}, is not the one the lock list holds, {}: {remedy}",
+                current.atomos,
+                held.as_ref()
+                    .map_or("none", |atomos| atomos.commit.as_str())
+            )));
+        }
+    }
+    for kind in Kind::ALL {
+        let word = kind.word();
+        match (current.digest(kind), lock.own(kind, image)) {
+            (Some(taken), Some(held)) if taken == held.sha256 => {}
+            (None, None) => {}
+            (Some(_), None) => {
+                return Err(Unlocked(format!(
+                    "the lock list holds no {word} of {image}: {remedy}"
+                )));
+            }
+            (None, Some(_)) => {
+                return Err(Unlocked(format!(
+                    "the lock list holds the {word} of {image}, and this build takes none: \
+                     {remedy}"
+                )));
+            }
+            (Some(taken), Some(held)) => {
+                let (verb, pronoun) = kind.verb_and_pronoun();
+                return Err(Unlocked(format!(
+                    "the {word} of {image} {verb} not what the lock list holds -- {pronoun} \
+                     SHA-256 is {taken}, and the lock list's {}: {remedy}",
+                    held.sha256
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The inputs of an image a build takes, and the version they make
+/// ([`taken`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Taken {
+    /// Each input of the image, with its moment, as the lock list or the
+    /// record the build takes holds it.
+    pub inputs: Vec<Input>,
+    /// The version they make: their newest moment, or a record's version
+    /// for a build from one; none where the build takes neither.
+    pub version: Option<String>,
+}
+
+/// Every input of the image a build takes as `locking` says, with its
+/// moment, and the version they make ([`version`]): of the lock list the
+/// build leaves, `left`, for one that keeps it; of the lock list itself for
+/// one held to it; of the record `recorded` names, its version the
+/// record's, for a build from one (Q-328). None of either where the build
+/// takes none of them.
+#[must_use]
+pub fn taken(locking: Option<&Locking>, left: Option<&Lock>, recorded: Option<&Recorded>) -> Taken {
+    if let Some(recorded) = recorded {
+        return Taken {
+            inputs: recorded.inputs.clone(),
+            version: Some(recorded.version.clone()),
+        };
+    }
+    let Some(locking) = locking.filter(|locking| locking.current.is_some()) else {
+        return Taken::default();
+    };
+    let inputs = left.unwrap_or(&locking.lock).inputs(&locking.image);
+    let version = version(&inputs);
+    Taken { inputs, version }
 }
 
 /// Why a build cannot take its inputs as the lock list names them.
@@ -991,8 +1689,9 @@ pub fn admitted(locking: Option<&Locking>) -> Option<Admitted> {
 /// # Errors
 ///
 /// A build from a record, as [`crate::recorded::heard`]; a build held to a
-/// lock list that names no state, or a lock list's state that cannot be
-/// had, as [`Unlocked`].
+/// lock list whose configuration or atomos is another than the one it took
+/// ([`taken_as_locked`], before anything is asked), that names no state, or
+/// whose state cannot be had, as [`Unlocked`].
 pub fn heard(
     (recorded, locking): (Option<&Recorded>, Option<&Locking>),
     (registry, cache): (&Registry, &Cache),
@@ -1001,6 +1700,7 @@ pub fn heard(
     now: SystemTime,
     patience: &Patience,
 ) -> Result<(Heard, Origin, Option<Warning>), crate::build::Error> {
+    taken_as_locked(locking)?;
     let locking = match (recorded, locking) {
         (None, Some(locking)) if installs => locking,
         _ => {
@@ -1061,10 +1761,10 @@ pub fn heard(
 
 /// `heard`, of the archive in the state `lock` names, with its release files
 /// as `lock` names them. Debian signs the updates and security suites again
-/// to keep them valid, naming every index as before: no change of state, as
-/// [`Lock::settled`] keeps it, and no input of the build -- but a build that
-/// recorded the date it fetched would record another archive than one built
-/// a minute before, as stage 3 found twice. One state, one record.
+/// to keep them valid, naming every index as before: no change of state,
+/// whose moment [`Lock::advanced`] keeps, and no input of the build -- but a
+/// build that recorded the date it fetched would record another archive than
+/// one built a minute before, as stage 3 found twice. One state, one record.
 fn as_locked(mut heard: Heard, lock: &Lock) -> Heard {
     if let Asked::Answered { releases, .. } | Asked::Remembered { releases, .. } = &mut heard.asked
     {
@@ -1109,8 +1809,12 @@ pub fn behind(lock: &Lock, asked: &Asked) -> Option<Warning> {
 /// else, or refused; for a build that keeps it, the image as installing what
 /// it holds -- each package the indexes it verified name -- and as downloading `downloads`, the files its steps were
 /// pinned to ([`crate::download`]), with the archive's state it was built
-/// on where the lock list named none. Asked once the steps have run, before
-/// anything is packed.
+/// on where the lock list named none, and the image's configuration and
+/// the atomos that built it as they are now ([`Locking::current`]) -- each
+/// input's moment as [`Lock::advanced`] takes it from the lock list as the
+/// build took it, the own moment of one that has none being the newest of
+/// those that have one ([`Lock::dated`]): no moment is read from a clock.
+/// Asked once the steps have run, before anything is packed.
 ///
 /// A package the indexes do not name -- one atomos built, such as
 /// `atomos-openzfs` -- is pinned by what it was built from, and not here.
@@ -1181,13 +1885,31 @@ pub fn held(
     }
     let mut lock = locking.lock.clone();
     lock.pin(image, holds);
-    lock.pin_downloads(image, downloads);
     if lock.releases.is_empty()
         && let Some(archive) = crate::manifest::Archive::of(asked)
     {
-        lock.releases = archive.releases;
+        lock.archived(archive.releases);
     }
-    Ok(Some(lock))
+    // An input with no moment of its own is as new as the newest that has
+    // one -- never the build's clock (D-20261223-0641-3) -- which
+    // `Lock::advanced` gives it once the inputs that have one are advanced:
+    // so the same inputs on the same lock list are the same lock list,
+    // wherever and whenever they are built.
+    if let Some(current) = &locking.current {
+        let dated = lock.dated();
+        lock = lock.built_by(&current.atomos, current.committed.unwrap_or(dated));
+    }
+    let dated = lock.dated();
+    lock.pin_downloads(image, downloads, dated);
+    if let Some(current) = &locking.current {
+        for kind in Kind::ALL {
+            lock = match current.digest(kind) {
+                Some(digest) => lock.with(kind, image, digest, dated),
+                None => lock.without(kind, image),
+            };
+        }
+    }
+    Ok(Some(lock.advanced(&locking.lock)))
 }
 
 #[cfg(test)]
@@ -1278,7 +2000,7 @@ mod tests {
         );
         let written = lock.text();
         assert!(
-            written.contains("\nrelease debian/dists/trixie/InRelease 1795252544\n"),
+            written.contains("\nrelease debian/dists/trixie/InRelease 1795252544 1795252544\n"),
             "{written}"
         );
         assert!(

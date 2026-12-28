@@ -194,7 +194,7 @@ pub fn kind(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Kind {
 /// What a machine is to its project's plane, as every part of atomos after
 /// the check reads it (Q-511): a value for each state there is, and none
 /// for a plane in an image project, which no project can be.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Management {
     /// A machine of an image project: versions pushed to it or carried on
     /// a stick, no plane to report to.
@@ -215,7 +215,7 @@ pub enum Management {
 }
 
 /// A plane on the perimeter, where another machine is not.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Perimeter {
     /// Why its machine is on the perimeter: what the internet reaches,
     /// what it serves.

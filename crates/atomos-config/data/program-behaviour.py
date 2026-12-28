@@ -338,8 +338,11 @@ STATE_DOMAIN = b"atomos archive state"
 
 
 def state_lines(releases):
-    """The lock list's own lines for `releases`: (path below the archives'
-    root, date, [(index path, sha, size)]) in order."""
+    """The archive's lines for `releases` as fetched now: (path below the
+    archives' root, date, [(index path, sha, size)]) in order, each release
+    file without a moment, which no fetch knows and the state is not made
+    of. Only the state they make is held to the lock's; the table takes the
+    lock's own lines, moments included (`command_generate`)."""
     lines = []
     for release, date, indexes in releases:
         lines.append(f"release {release} {date}")
@@ -350,7 +353,8 @@ def state_lines(releases):
 
 def state_of(lines):
     """The digest of the release and index lines `lines` (no `archive`
-    line), as the engine's `state_of` makes it."""
+    line), as the engine's `state_of` makes it: a release line's moment,
+    its fourth field where the lock list holds one, is no part of it."""
     hasher = hashlib.sha256()
     hasher.update(struct.pack("<Q", len(STATE_DOMAIN)))
     hasher.update(STATE_DOMAIN)

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f5fea15bb8ac4e57
+inputs	03083bf43557b4a5
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -1386,6 +1386,7 @@ release	atomos-camera-model 0.1.0	-
 release	atomos-cargo 0.1.0	-
 release	atomos-cargo-workspace 0.1.0	-
 release	atomos-catalogue 0.1.0	-
+release	atomos-cbor 0.1.0	-
 release	atomos-checksum 0.1.0	-
 release	atomos-cli 0.1.0	-
 release	atomos-clipboard-history 0.1.0	-
@@ -1892,6 +1893,7 @@ atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
 atomos-cli	atomos-cargo-workspace 0.1.0	-
 atomos-cli	atomos-catalogue 0.1.0	-
+atomos-cli	atomos-cbor 0.1.0	-
 atomos-cli	atomos-checksum 0.1.0	-
 atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-code-coverage 0.1.0	-
@@ -2144,6 +2146,7 @@ atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-cargo-workspace 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-
+atomos-manual-build	atomos-cbor 0.1.0	-
 atomos-manual-build	atomos-checksum 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
 atomos-manual-build	atomos-code-coverage 0.1.0	-

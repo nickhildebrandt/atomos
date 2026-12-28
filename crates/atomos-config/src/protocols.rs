@@ -779,6 +779,14 @@ impl Spoken {
     }
 }
 
+/// Written in a configuration's canonical form
+/// ([`crate::schema::Config::canonical_form`]) as `speaks` writes it.
+impl serde::Serialize for Spoken {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
 impl fmt::Display for Spoken {
     /// As `speaks` writes it.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

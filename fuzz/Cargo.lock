@@ -544,6 +544,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
+ "atomos-cbor",
  "atomos-composition",
  "atomos-cryptography",
  "atomos-database-terms",

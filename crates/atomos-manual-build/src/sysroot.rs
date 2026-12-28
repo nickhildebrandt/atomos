@@ -252,6 +252,7 @@ pub(crate) fn lay(
             lock: lock.clone(),
             image: image(component),
             mode: Mode::Held,
+            current: None,
         };
         let built = built(&locking, component, with)?;
         said(component, &built.made, output);
@@ -307,6 +308,7 @@ pub(crate) fn pin(
             lock: lock.clone(),
             image: image(component),
             mode: Mode::Kept,
+            current: None,
         };
         let built = built(&locking, component, with)?;
         said(component, &built.made, output);

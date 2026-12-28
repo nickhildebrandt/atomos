@@ -64,7 +64,7 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 pub const WIDEST_RADIUS: u64 = 1_000_000;
 
 /// The project's `location` block.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Location {
     /// Whom positions are looked up with. A choice: unwritten, refused
@@ -148,6 +148,13 @@ impl<'de> Deserialize<'de> for Lookup {
                 &["beacondb", "google"],
             )),
         }
+    }
+}
+
+/// The canonical form writes the lookup as the configuration does.
+impl serde::Serialize for Lookup {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.word())
     }
 }
 

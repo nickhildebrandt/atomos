@@ -465,7 +465,7 @@ mod tests {
             ("ATOMOS_CI_CORES", "8"),
             ("ATOMOS_CI_HISTORY", "/var/tmp/history"),
             ("ATOMOS_COMMIT", "0123abc"),
-            ("ATOMOS_COMMIT_DATE", "2026-12-23"),
+            ("ATOMOS_COMMIT_DATE", "2026-12-23T08:15:42Z"),
         ]));
         assert_eq!(sorted, Inputs::default());
         assert!(of_the_driver(OsStr::new("ATOMOS_CI_RUN")));

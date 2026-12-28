@@ -32,7 +32,7 @@ use crate::warnings::{self, Warning};
 
 /// The project's one password policy, for every password a person of the
 /// project chooses (decision 0270).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Passwords {
     /// The fewest characters a person's password may have: 15 where it is

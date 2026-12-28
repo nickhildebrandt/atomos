@@ -51,7 +51,7 @@ pub const LARGEST_BLOCK: u64 = 16 << 20;
 pub const SMALLEST_RECORD: u64 = 512;
 
 /// A dataset's `zfs` block.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Properties {
     /// The largest block a file's data is written in: a power of two from
@@ -449,7 +449,7 @@ impl Shaped for RedundantMetadata {
 }
 
 /// How a dataset's blocks are compressed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Compression {
     /// LZ4, which gives up early on what does not compress.
     Lz4,
@@ -507,7 +507,7 @@ impl<'de> Deserialize<'de> for Compression {
 }
 
 /// What of a dataset a cache keeps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Cached {
     /// Its data and its metadata.
@@ -519,7 +519,7 @@ pub enum Cached {
 }
 
 /// How a dataset's synchronous writes use a log device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LogBias {
     /// On the log, at once.
@@ -529,7 +529,7 @@ pub enum LogBias {
 }
 
 /// Whether a program's direct I/O passes the ARC by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Direct {
     /// Where a program asks for it.
@@ -541,7 +541,7 @@ pub enum Direct {
 }
 
 /// When a dataset's writes are committed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sync {
     /// When a program asks: ZFS's own, which needs no line.
@@ -553,7 +553,7 @@ pub enum Sync {
 }
 
 /// Which of a dataset's metadata ZFS keeps twice.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RedundantMetadata {
     /// All of it: ZFS's own, which needs no line.

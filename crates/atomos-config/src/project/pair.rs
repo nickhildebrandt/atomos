@@ -51,7 +51,7 @@ pub(super) const SUFFIX: usize = "-a".len();
 pub(super) const LONGEST: usize = NAME - SUFFIX;
 
 /// One of the two members of a pair.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Member {
     /// The first: the one whose DHCP server serves while both run, and whose
     /// claim to the virtual addresses is the higher.
@@ -110,7 +110,7 @@ pub struct Membership {
 }
 
 /// What a member of a pair is told of it, as the project is assembled.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Pair {
     /// The pair's name.
     pub name: String,
@@ -126,7 +126,7 @@ pub struct Pair {
 }
 
 /// A network a pair provides, as one member is on it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Shared {
     /// The network's name.
     pub network: String,

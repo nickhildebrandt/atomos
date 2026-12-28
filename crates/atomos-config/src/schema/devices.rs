@@ -74,7 +74,7 @@ pub const TPM_GROUP: &str = "tss";
 pub const RULES: &str = "/etc/udev/rules.d/70-atomos-devices.rules";
 
 /// A word of the vocabulary: what a service or the kiosk is granted.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Device {
     /// A graphics card's render node: computing and drawing off the screen,

@@ -22,9 +22,11 @@
 //! UKI under `/EFI/Linux/` ([`boot_image`]) and counts the boots of one an
 //! update wrote (decision 0061).
 //!
-//! **A version is its build's moment** (Q-325), UTC to the minute, written
-//! `20261209t0130z`: the name of its UKI carries it, never the bytes of the
-//! system or the UKI, which stay the same for the same inputs (§13).
+//! **A version is the moment of its build's locked inputs** (Q-325 as
+//! amended; roadmap M9.78), UTC to the minute, written `20261209t0130z`:
+//! the name of its UKI carries it, and so does its signed `.osrel` (M9.76),
+//! so that the same inputs give the same bytes, the version among them
+//! (§13).
 //!
 //! The types are the Discoverable Partitions Specification's. Each slot's
 //! partitions are named for where they lie ([`SLOT_NAMES`]) and identified

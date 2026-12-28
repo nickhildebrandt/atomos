@@ -24,7 +24,7 @@ use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 /// Two or more sockets bundled into one, which a network's `socket` names.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bond {
     /// What a network's `socket` calls it.
@@ -89,7 +89,7 @@ impl Described for Bond {
 }
 
 /// How a bond's sockets share the traffic, under the settings file's words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
     /// IEEE 802.3ad, negotiated with the switch.

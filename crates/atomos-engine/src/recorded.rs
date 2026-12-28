@@ -33,6 +33,10 @@
 //!   the recorded state are what the extractor chooses from, and the image
 //!   is held to the record's list of them after the steps have run.
 //!
+//! The build takes the record's version too, and the inputs the record names
+//! with their moments ([`crate::lock::Input`]): the same inputs give the same
+//! version (roadmap M9.78).
+//!
 //! Wherever an input cannot be had as recorded, the build is refused, naming
 //! the input ([`Refusal`]): it is a build of other inputs, which is a new
 //! build, not this one again.
@@ -71,6 +75,12 @@ pub struct Recorded {
     pub toolchain: Option<Toolchain>,
     /// The configuration's `name`.
     pub configuration: String,
+    /// The version it was built as, which a build from it is too: the
+    /// newest moment of its inputs, or the one its build was asked for.
+    pub version: String,
+    /// Each input it was built from, with its moment, as its lock list held
+    /// them ([`crate::lock::Input`]): what a build from it records again.
+    pub inputs: Vec<crate::lock::Input>,
     /// The archive its packages came from, when a step installed any.
     pub archive: Option<Archive>,
     /// Every variable the build filled, of every file of the project.
@@ -102,6 +112,8 @@ struct Whole {
     #[serde(deserialize_with = "Option::deserialize")]
     toolchain: Option<Toolchain>,
     configuration: String,
+    version: String,
+    inputs: Vec<crate::lock::Input>,
     #[serde(deserialize_with = "Option::deserialize")]
     archive: Option<Archive>,
     variables: Vec<Variable>,
@@ -112,8 +124,6 @@ struct Whole {
     durations: Vec<Took>,
     #[serde(rename = "built")]
     _built: IgnoredAny,
-    #[serde(rename = "version")]
-    _version: IgnoredAny,
     #[serde(rename = "declaration")]
     _declaration: IgnoredAny,
     #[serde(rename = "image")]
@@ -213,6 +223,8 @@ impl From<Whole> for Recorded {
             commit: whole.commit,
             toolchain: whole.toolchain,
             configuration: whole.configuration,
+            version: whole.version,
+            inputs: whole.inputs,
             archive: whole.archive,
             variables: whole.variables,
             steps: whole
@@ -899,6 +911,8 @@ mod tests {
             commit: Some(BUILDER.to_owned()),
             toolchain: Some(toolchain()),
             configuration: "gw".to_owned(),
+            version: "20261209t0130z".to_owned(),
+            inputs: Vec::new(),
             archive: Some(Archive {
                 source: "Debian's archive".to_owned(),
                 answered: true,
