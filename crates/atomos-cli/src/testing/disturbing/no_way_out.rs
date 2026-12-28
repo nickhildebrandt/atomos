@@ -11,6 +11,7 @@ use std::fmt::Write as _;
 
 use anyhow::Error;
 use atomos_test_world::answer::{PLAIN, Speaker};
+use atomos_test_world::said::Act;
 
 use super::super::qemu::Asked;
 use super::super::report;
@@ -87,12 +88,12 @@ fn asked_aside(
 /// of it -- why not, where it was not done.
 fn told_aside(
     image: &mut dyn Asked,
-    (line, word, id): (&str, &str, &str),
+    (line, act, id): (&str, Act, &str),
 ) -> Result<Result<(), String>, Error> {
     let said = image.told(line, TAKING_DOWN, &|said| {
-        report::done(said, word, id).is_some()
+        report::done(said, act, id).is_some()
     })?;
-    Ok(report::done(&said, word, id).unwrap_or(Ok(())))
+    Ok(report::done(&said, act, id).unwrap_or(Ok(())))
 }
 
 /// On each network that is no way out whose claim held, `held`: the
@@ -124,12 +125,15 @@ pub(super) fn aside(
     }
     leased(&mut *prober, SITE)?;
     for (id, network) in &asides {
-        told_done(image, ("break", "broke"), id)?;
+        told_done(image, ("break", Act::Broke), id)?;
         // The breaker's own route, which answers under every lease, away:
         // what is asked is what the lease's routes answer.
-        let unrouted = told_aside(image, (&format!("unroute {network}"), "unrouted", network));
+        let unrouted = told_aside(
+            image,
+            (&format!("unroute {network}"), Act::Unrouted, network),
+        );
         let asked = asked_aside(image, id, &mut out.said);
-        let mended = told_done(image, ("mend", "mended"), id);
+        let mended = told_done(image, ("mend", Act::Mended), id);
         let (held_then, came) = asked?;
         mended?;
         if let Err(why) = unrouted? {
@@ -169,7 +173,7 @@ pub(super) fn aside(
         }
         let upped = told_aside(
             image,
-            (&format!("up-first {network}"), "upped-first", network),
+            (&format!("up-first {network}"), Act::UppedFirst, network),
         )?;
         let (again, came) = asked_aside(image, id, &mut out.said)?;
         if let Err(why) = upped {
@@ -244,7 +248,7 @@ fn unruled_aside(
         image,
         (
             &format!("unrule {network} {rule}"),
-            "unruled",
+            Act::Unruled,
             &format!("{network} {rule}"),
         ),
     )?;
@@ -271,7 +275,7 @@ fn unruled_aside(
             }
         }
     }
-    let ruled = told_aside(image, (&format!("rule {network}"), "ruled", network))?;
+    let ruled = told_aside(image, (&format!("rule {network}"), Act::Ruled, network))?;
     let (again, mended) = asked_aside(image, id, &mut out.said)?;
     if let Err(why) = ruled {
         out.lost.push((
