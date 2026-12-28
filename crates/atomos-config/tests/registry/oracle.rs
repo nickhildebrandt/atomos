@@ -119,6 +119,7 @@ fn sample(property: &Value) -> (String, Role) {
         "secret" => ("vault:entry", Role::Other),
         "protocol" => ("https", Role::Other),
         "chord" => ("Ctrl+Alt+F12", Role::Other),
+        "weekly time" => ("monday-friday 07:00-19:00", Role::Other),
         _ => ("a", Role::Other),
     };
     (text.to_owned(), role)

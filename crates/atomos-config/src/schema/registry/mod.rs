@@ -225,6 +225,9 @@ pub enum Value {
     /// A key chord: two or more of `Ctrl`, `Alt`, `Shift` and `Super`, in
     /// that order, and a function key, joined by `+`: `Ctrl+Alt+F12`.
     Chord,
+    /// A weekly time: `always`, or windows joined by `, `, each days and a
+    /// span, `monday-friday 07:00-19:00`.
+    WeeklyTime,
     /// A secret: a reference, `vault:<entry>`.
     Secret,
     /// Whatever YAML can hold: a variable's value.
@@ -254,6 +257,7 @@ impl Value {
             Self::Program => "program",
             Self::Protocol => "protocol",
             Self::Chord => "chord",
+            Self::WeeklyTime => "weekly time",
             Self::Secret => "secret",
             Self::Datum => "datum",
             Self::Text => "text",
@@ -303,6 +307,7 @@ impl Value {
             | Self::Rate
             | Self::Protocol
             | Self::Chord
+            | Self::WeeklyTime
             | Self::Secret
             | Self::Text => vec![("type".to_owned(), Json::text("string"))],
         };
