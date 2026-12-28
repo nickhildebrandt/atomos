@@ -49,19 +49,23 @@ fn the_admission_service_is_measured_everywhere_and_claimed_running_nowhere() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "every daemon's place, one machine's list after another, read best whole"
+)]
 fn every_daemon_is_measured_where_it_runs() {
-    // The clock's keeper, smartd, the power service, and the USB admission
-    // service with its opening on every machine -- the time service's three
-    // units (decision 0207), and its server where the machine serves time
-    // (roadmap M5.155) --, the keyring where the vault opens
-    // at boot, NetworkManager where there are networks, Unbound where one is
-    // served, and Kea and the service naming its leases where one is handed
-    // addresses, and the fetcher of the DNS threat feeds and its loader where
-    // the resolver asks upstream, and the unit that sizes the connection
-    // table where the machine carries other machines' connections: each
-    // held under its ceiling, and running -- smartd where it runs, real
-    // hardware, which its own claim knows, and the two that run once and
-    // end not at all.
+    // The clock's keeper, smartd, the power service, and the USB admission service
+    // with its opening on every machine -- the time service's three units
+    // (decision 0207), and its server where the machine serves time (roadmap
+    // M5.155) --, the keyring where the vault opens at boot, NetworkManager, and
+    // the service that holds the way to sleep in memory (decision 0400), where
+    // there are networks, Unbound where one is served, and Kea and the service
+    // naming its leases where one is handed addresses, and the fetcher of the DNS
+    // threat feeds and its loader where the resolver asks upstream, and the unit
+    // that sizes the connection table where the machine carries other machines'
+    // connections: each held under its ceiling, and running -- smartd where it
+    // runs, real hardware, which its own claim knows, and the two that run once
+    // and end not at all.
     let confined = |blocks: &str, source: &str| -> Vec<String> {
         claims_on(blocks, source)
             .into_iter()
@@ -157,6 +161,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-power.service",
             "atomos-ingress.service",
             "atomos-ingress@lan.service",
+            "atomos-resident.service",
             "NetworkManager.service"
         ]
     );
@@ -233,9 +238,12 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "smartmontools.service",
             "atomos-hotplug.service",
             "atomos-hotplug-open.service",
-            "atomos-power.service"
+            "atomos-power.service",
+            "atomos-resident.service"
         ]
     );
+    // A virtual machine holds no way to sleep: it has no lid, and its disk
+    // is its hypervisor's (decision 0400, item 12).
     assert_eq!(
         confined("", "target: vm\n"),
         [
