@@ -160,12 +160,7 @@ impl Workspace {
                 .expect("in a directory"),
         )
         .expect("made");
-        let said = Run::new("git")
-            .args(["init", "-q"])
-            .current_dir(workspace.root())
-            .output()
-            .expect("git ran");
-        assert!(said.status.success(), "{said:?}");
+        atomos_testkit::repository::made(workspace.root(), &[]);
         // The file is a derived one: its row, and its merge.
         workspace.write("ci/generated.tsv", REGISTRY);
         workspace.write(".gitattributes", &format!("{FILE} merge=atomos-derived\n"));
