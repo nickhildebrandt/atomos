@@ -33,7 +33,7 @@ error[finding-not-acknowledged]: docs/listings/refused/one-feed/web.atomos.yaml:
                                         acknowledge:
                                           - warning: single-power-feed
                                             subject: room berlin/server-room
-                                            digest: e62f95ee3941a50d0553a18e22a292da640f6c5688fe03b75c3c739ca0587e03
+                                            digest: 8934fc426c02ca2113cd9ae55814a378f319785deb24e3d8417129799bb06a65
                                             because: <why it is right anyway>
 error[finding-not-acknowledged]: docs/listings/refused/one-feed/web.atomos.yaml: warning[single-switch] holds the build until it is acknowledged
                                    --> the project's file, line 12, sites.rooms
@@ -43,7 +43,7 @@ error[finding-not-acknowledged]: docs/listings/refused/one-feed/web.atomos.yaml:
                                         acknowledge:
                                           - warning: single-switch
                                             subject: room berlin/server-room
-                                            digest: 948bf7012b7f23d97215e37f0a10eddac3871540c2bbdd57b8d3e1fa9b4c0285
+                                            digest: 7a9b37a57ae1ae06bc1049f21660478cc2bae3638cef8129a2d78501795c9e21
                                             because: <why it is right anyway>
 error: refused: 2 refusals above, each of them to mend
 ```
