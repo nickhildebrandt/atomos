@@ -21,8 +21,10 @@ use atomos_display_scale::Scale;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_output::{self, Subpixel, WlOutput};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::geometry::{Logical, Physical, Point, Rectangle, Size, Transform};
 use crate::locking::locked;
@@ -286,8 +288,8 @@ where
         resource: New<WlOutput>,
         output: &Output,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        let instance = data_init.init(resource, output.clone());
+    ) -> Taken {
+        let (instance, taken) = data_init.init(resource, output.clone());
         let mut inner = locked(&output.inner);
         describe(&instance, &inner.identity, &inner.state);
         // A surface of the client shown on the output already is told it
@@ -299,6 +301,7 @@ where
             }
         }
         inner.instances.push(instance);
+        taken
     }
 }
 
@@ -330,7 +333,7 @@ where
 #[macro_export]
 macro_rules! delegate_output {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
     };
 }
