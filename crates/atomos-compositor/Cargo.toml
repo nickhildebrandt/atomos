@@ -17,7 +17,7 @@ domain = "desktop/session/compositor"
 needs = ["atomos-realtime"]
 profile = "release-compositor"
 role = "service"
-serves = ["Compositor"]
+serves = ["de.ts13.atomos.Compositor"]
 undumpable = true
 
 [package.metadata.atomos.origin]

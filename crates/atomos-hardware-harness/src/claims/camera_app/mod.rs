@@ -1061,9 +1061,23 @@ fn record(claim: Use, verdict: Verdict, measures: Vec<Measure>, evidence: Vec<St
     }
 }
 
-/// The claim `claim` asked of `machine`.
+/// The claim `claim` asked of `machine`: unmet while no image carries the
+/// Camera, which comes into the images with its portal (roadmap M22.715,
+/// the owner's D-20261227-1526-22).
 #[must_use]
 pub fn run(claim: Use, machine: &Machine, settings: &Settings) -> Record {
+    if !atomos_programs::CAMERA.carried() {
+        return record(
+            claim,
+            Verdict::Unmet,
+            Vec::new(),
+            vec![
+                "no image carries the Camera until its portal is there (roadmap M22.715, \
+                 M22.44's Camera portal): there is no Camera to open"
+                    .to_owned(),
+            ],
+        );
+    }
     asked(claim, machine, settings, &app_memory::kit())
 }
 

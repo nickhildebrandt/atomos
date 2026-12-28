@@ -297,7 +297,6 @@
             "enum": [
               "archive_manager",
               "calculator",
-              "camera",
               "clocks",
               "console",
               "files",
@@ -308,7 +307,6 @@
             "x-atomos-words": {
               "archive_manager": "Archive Manager: Create and modify an archive.",
               "calculator": "Calculator: Perform arithmetic, scientific or financial calculations.",
-              "camera": "Camera: Take pictures and videos.",
               "clocks": "Clocks: Clocks for world times, plus alarms, stopwatch and a timer.",
               "console": "Console: Terminal Emulator.",
               "files": "Files: Access and organize files.",
@@ -329,7 +327,6 @@
             "enum": [
               "archive_manager",
               "calculator",
-              "camera",
               "clocks",
               "console",
               "files",
@@ -340,7 +337,6 @@
             "x-atomos-words": {
               "archive_manager": "Archive Manager: Create and modify an archive.",
               "calculator": "Calculator: Perform arithmetic, scientific or financial calculations.",
-              "camera": "Camera: Take pictures and videos.",
               "clocks": "Clocks: Clocks for world times, plus alarms, stopwatch and a timer.",
               "console": "Console: Terminal Emulator.",
               "files": "Files: Access and organize files.",
