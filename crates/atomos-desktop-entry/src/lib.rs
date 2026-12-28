@@ -8,8 +8,9 @@
 //!
 //! - [`keyfile`]: the key file the freedesktop.org specifications write --
 //!   a desktop entry, a `mimeapps.list`, a `mimeinfo.cache` -- read as GLib's
-//!   `GKeyFile` reads it, its lines kept in their order and written back as
-//!   they read;
+//!   `GKeyFile` reads it, or a bus's service file as `dbus-daemon` reads it
+//!   (`keyfile::Dialect`), its lines kept in their order and written back as
+//!   they read, escaped as GNU gettext or GLib writes a value;
 //! - [`entry`]: a desktop entry held to the Desktop Entry Specification
 //!   1.5: its first group, its keys' form, each value's type, the keys it
 //!   must have, its actions;
