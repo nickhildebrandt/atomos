@@ -135,6 +135,7 @@ use self::withheld::{USER_NAMESPACES, withhold_from_the_programs};
 pub use error::Error;
 pub use kept::{Fingerprint, Staged, stage, sync};
 pub use probe::{Cause, Failed, Probed, Step, fine_enough};
+pub(crate) use realise::crates_tree;
 pub use realise::{Access, Crate, Laid, Realisation, Realised, Release};
 pub use subordinate::Unready;
 pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
