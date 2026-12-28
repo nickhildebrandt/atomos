@@ -318,3 +318,32 @@ prints processor times only.
    absolute budget over its limit is judged on the machine reserved for
    the budgets alone, within it anywhere; the first frame's overhead
    everywhere.
+
+## Addendum (2026-12-28, M0.504): the decode done twice, counted
+
+Section 4's fault -- `decode::decode` of a JPEG decoding it twice --
+is now red on every gate, without a clock: each decode of a picture's
+pixels is counted in a build for the tests alone
+(`atomos_picture_loader::decode::counted`, the feature `counted`, which
+no shipped program is built with), and
+`the_first_frame_decodes_its_picture_once` of `tests/confined.rs` holds
+the helper's first frame -- its count said by the probe on its standard
+error once its work has ended -- and the shared decode of the same
+picture in the test's process to one decode each (`ci/budgets.tsv`,
+`decodes-picture-first-frame`). The picture is a photo of 640 by 400
+fitted into 160 by 100, which decodes at a quarter of its transform --
+the same scaled decode the budget's 24-megapixel photo takes at a half
+for the screen. The count's first form took the budget's photo: in the
+build measured for coverage, whose counters slow the decoder many times
+over, two of its frames took the helper past its 30 s of processor
+time, and the count does not depend on the picture's size.
+
+On atomos-build5, sixteen busy loops and eight loops of the picture
+tests beside it on a machine shared with other lanes (the load of the
+last minute 80 to 84 on 64 processors): the final tree passed ten runs
+of ten, one decode each; the fault laid into the VM's copy failed ten of
+ten, "the helper's first frame decoded its picture 2 times, not once".
+The same runs of the count's earlier forms -- on the budget's photo --
+on atomos-build18 (a load of 98 to 119) and atomos-build11 (94 to 135)
+came out alike. A count does not move with load, so a run is the same on
+every machine.
