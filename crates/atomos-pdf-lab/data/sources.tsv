@@ -2,8 +2,10 @@
 # M22.193), each pinned at a commit, a release or a date, in the order a
 # file two of them give is kept under the first: read by
 # atomos_pdf_lab::manifest; the survey writes corpus.tsv from them
-# (`cargo xtask pdf-lab survey`). Ghent Output Suite is not here: it is
-# given out only to those who register.
+# (`cargo xtask pdf-lab survey`). Of the Altona Test Suite the pages the
+# ECI publishes are here. The Ghent Workgroup's PDF Output Suite (its
+# terms ask permission to reproduce its files) and the full Altona Test
+# Suite 2.0 (sold) wait for the owner, and are not fetched.
 # kind: data
 # columns:	source	terms	version	home	listing	gates	about
 pdfjs	pdfjs-apache-2.0	1086b4080466e160a1fe77fbc40b20575b061c3b	https://github.com/mozilla/pdf.js	tree test/pdfs	parse,render	pdf.js's test files, test/pdfs of its repository
@@ -16,8 +18,11 @@ hayro-pdfium	unstated	abc33a272b68c018b12c9f56b918925fe97e54d4	https://github.co
 hayro-corpus	unstated	abc33a272b68c018b12c9f56b918925fe97e54d4	https://github.com/LaurenzV/hayro	hayro corpus	parse,render	the crawled files hayro's tests name (tests/manifest_corpus.json), from its asset host
 hayro-custom	unstated	abc33a272b68c018b12c9f56b918925fe97e54d4	https://github.com/LaurenzV/hayro	hayro custom	parse,render	hayro's own test files (tests/manifest_custom.json), from its repository or its asset host
 pdf20examples	unstated	c20f2c17bfcc4baab7cfe62e70fae64caf14d5fa	https://github.com/pdf-association/pdf20examples	tree .	parse,render	the PDF Association's PDF 2.0 examples, which state no licence
-isartor	unstated	bb75f4f0073d9350dfd058c0162a367e6fadf25e	https://github.com/veraPDF/veraPDF-corpus	tree Isartor test files	parse	the Isartor test suite of PDF/A-1b as the veraPDF corpus carries it, whose own terms the corpus does not state
+isartor	unstated	bb75f4f0073d9350dfd058c0162a367e6fadf25e	https://github.com/veraPDF/veraPDF-corpus	tree Isartor test files	parse,render	the Isartor test suite of PDF/A-1b as the veraPDF corpus carries it, whose own terms the corpus does not state
 verapdf	verapdf-cc-by-4.0	bb75f4f0073d9350dfd058c0162a367e6fadf25e	https://github.com/veraPDF/veraPDF-corpus	tree .	parse,render	the veraPDF corpus of PDF/A, PDF/UA and ISO 32000 test files
 bochum	unstated	d0e690199bcef568a81bc50e3fce7f6bf6154afa	https://github.com/pdf-insecurity/pdf-insecurity.github.io	tree download/exploits	parse,signature	the Ruhr University Bochum's exploit files of the 2018 signature attacks -- universal signature forgery (usf), incremental saving (isa) and signature wrapping (siwa), each for the viewers it fooled (pdf-insecurity.org); the website's repository carries no exploit file of the shadow attacks, the certification attacks or the encryption attacks (PDFex), only their papers, which are not signature attacks and are left out
 govdocs1	unstated	2026-12-24	https://digitalcorpora.org	archive https://downloads.digitalcorpora.org/corpora/files/govdocs1/zipfiles/000.zip	parse,render	GovDocs1's sample: the 200 PDF files of 000.zip, chosen by position (the first of its 1000 archives), no seed
 safedocs	unstated	2026-12-24	https://digitalcorpora.org	archive https://digitalcorpora.s3.amazonaws.com/corpora/files/CC-MAIN-2021-31-PDF-UNTRUNCATED/zipfiles/0000-0999/0000.zip	parse,render	SafeDocs CC-MAIN-2021-31-PDF-UNTRUNCATED's sample: the 997 PDF files of 0000.zip, chosen by position (the crawl's first archive), no seed
+pdf-differences	pdfdifferences-cc-by-4.0	907fe96e52b73e491489eee545c47b119bf9989b	https://github.com/pdf-association/pdf-differences	tree .	parse,render	the PDF Association's targeted files of the differences seen between PDF processors, each directory one difference that its README states with the result the standard asks
+safedocs-targeted	safedocs-apache-2.0	68f730ab8c39204844112c499c5707b79878533b	https://github.com/pdf-association/safedocs	tree .	parse,render	the targeted test files of DARPA's SafeDocs programme the PDF Association publishes: dialects, compacted syntax, inline image abbreviations, Unicode passwords
+altona	unstated	2025-09-13	https://eci.org/doku.php?id=en:downloads	files https://eci.org/lib/exe/altona_measure_1v1a.pdf https://eci.org/lib/exe/altona_visual_1v2a_x3.pdf https://eci.org/lib/exe/altona_technical_1v2_x3.pdf https://eci.org/lib/exe/altonatestsuite_documentation_eng.pdf https://eci.org/lib/exe/eci_altona-test-suite-v2_technical2_x4.pdf https://eci.org/lib/exe/eci_altona-test-suite-v2_technical2_one-patch-per-page_x4.pdf https://eci.org/lib/exe/eci_altona-test-suite-v2_technical2_documentation_eng-4.pdf	parse,render	the Altona Test Suite as the ECI publishes it: Altona 1's measure, visual and technical pages (PDF/X-3) and Altona 2.0's technical page 2 (PDF/X-4) whole and one patch a page, with the documentation of each that states the look expected; the full Altona Test Suite 2.0, which the bvdm sells, is not here

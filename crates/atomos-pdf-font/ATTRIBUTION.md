@@ -106,12 +106,13 @@ under "The fixed tables' sources" below.
 
 ### The standard 14: PDFium's Foxit faces
 
-`data/standard/` holds the fourteen Type 1 faces (`Foxit*.pfb`) the
-standard 14 fonts are drawn from (decision 0254 section 5): metric-compatible
-faces that Foxit Software made and gave to PDFium. hayro took them from
-PDFium; this crate takes them from hayro at the commit above (its
-`hayro-font/assets/`), byte for byte. hayro's `assets/README.md` says,
-word for word:
+`data/standard/` holds the fourteen faces (`Foxit*.pfb`) the
+standard 14 fonts are drawn from (decision 0254 section 5), each a bare
+CFF program (Adobe's Technical Note #5176) whatever its name says, no
+Type 1 program: metric-compatible faces that Foxit Software made and gave
+to PDFium. hayro took them from PDFium; this crate takes them from hayro
+at the commit above (its `hayro-font/assets/`), byte for byte. hayro's
+`assets/README.md` says, word for word:
 
     The pfb files in this directory were extracted from Pdfium
 

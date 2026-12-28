@@ -1659,8 +1659,8 @@ fn a_cid_font_s_program_that_cannot_be_read_is_said_and_drawn_from_a_substitute(
     .open();
     let fonts = fonts_of(&document, SystemFonts::empty());
     let font = fonts.read(&font_dict(&document, "F1")).unwrap();
-    // The substitute is a standard face, a Type 1 program: the CID is
-    // its glyph's number.
+    // The substitute is a standard face, a bare CFF program keyed by
+    // names: the CID is its glyph's number.
     assert_eq!(font.map_code(pair(36)), GlyphId::new(36));
     assert_eq!(
         codes(&document),
