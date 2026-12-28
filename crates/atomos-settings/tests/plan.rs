@@ -938,7 +938,7 @@ fn the_preview_s_files_are_the_plan_and_a_link_file_naming_each_card_and_no_keyf
     // `PermanentMACAddress=`, `[Link]` `Name=`).
     for (case, declared, settings) in machines() {
         let made = planned(&declared, &settings);
-        let files = atomos_settings::plan_files(&declared, &settings)
+        let files = atomos_settings::plan_files(&declared, &[], &settings)
             .unwrap_or_else(|error| panic!("{case}: {}", atomos_error::said(&error)));
         let cards: Vec<(String, String)> = made
             .links
