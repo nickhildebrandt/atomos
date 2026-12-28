@@ -271,6 +271,7 @@ entered by the block that adds it.
 | [0366](../decisions/0366-one-percent-encoding-and-one-file-uri.md) | - | in force | REQ-FORMAT-244, REQ-FORMAT-245, REQ-FORMAT-246, REQ-FORMAT-247, REQ-FORMAT-248 |
 | [0367](../decisions/0367-the-settings-a-program-is-handed.md) | - | in force | REQ-SETTINGLINES-1, REQ-SETTINGLINES-2, REQ-SETTINGLINES-3, REQ-SETTINGLINES-4, REQ-SETTINGLINES-5, REQ-SETTINGLINES-6, REQ-SETTINGLINES-7 |
 | [0368](../decisions/0368-one-cms-atomos-cryptography-cms.md) | - | in force | REQ-SIGN-195, REQ-SIGN-196, REQ-SIGN-197, REQ-SIGN-198, REQ-SIGN-199 |
+| [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md) | - | in force | REQ-FIREWALL-179, REQ-FIREWALL-180, REQ-FIREWALL-181, REQ-FIREWALL-182, REQ-FIREWALL-183, REQ-FIREWALL-184, REQ-FIREWALL-188, REQ-IDS-1, REQ-IDS-2, REQ-IDS-3, REQ-IDS-4, REQ-IDS-5, REQ-IDS-6, REQ-IDS-7, REQ-IDS-8, REQ-IDS-9, REQ-IDS-10, REQ-IDS-11 |
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
 | [0415](../decisions/0415-one-revocation-list-on-every-machine-and-one-check-for-every-program.md) | - | in force | REQ-REVOCATION-8, REQ-REVOCATION-9, REQ-REVOCATION-10, REQ-REVOCATION-11, REQ-REVOCATION-12, REQ-REVOCATION-13, REQ-REVOCATION-14 |
 | [0363](../decisions/0363-the-scheduled-pppoe-renewal-s-moment.md) | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806 |
@@ -786,7 +787,7 @@ entered by the block that adds it.
 | Q-502 | amended by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | in force in part; superseded in part by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | REQ-DIAGRAM-20, REQ-DOCS-27, REQ-DOCS-29, REQ-DOCS-51, REQ-DOCS-52, REQ-DOCS-124, REQ-DOCS-125, REQ-DOCS-193, REQ-DOCS-194, REQ-DOCS-269 |
 | Q-503 | - | in force | REQ-DIAGRAM-20, REQ-DOCS-117, REQ-DOCS-118, REQ-DOCS-119, REQ-DOCS-120, REQ-DOCS-121, REQ-DOCS-122, REQ-DOCS-123, REQ-DOCS-127, REQ-DOCS-128, REQ-DOCS-191, REQ-DOCS-268, REQ-DOCS-270 |
 | Q-504 | - | in force in part; superseded in part by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | REQ-CONFIG-391, REQ-DOCS-53, REQ-DOCS-54, REQ-DOCS-102, REQ-DOCS-104, REQ-DOCS-229, REQ-DOCS-230, REQ-DOCUMENT-6, REQ-DOCUMENT-7 |
-| Q-505 | - | in force | REQ-BUILD-626, REQ-BUILD-647, REQ-BUILD-655, REQ-CLI-190, REQ-CLI-220, REQ-IMAGE-55, REQ-IMAGE-57, REQ-IMAGE-59, REQ-IMAGE-60, REQ-IMAGE-161, REQ-INSTALL-6, REQ-INSTALL-7, REQ-INSTALL-47, REQ-INSTALL-58, REQ-INSTALL-59, REQ-INSTALL-66, REQ-SIGN-104, REQ-UPDATE-147 |
+| Q-505 | - | in force | REQ-BUILD-626, REQ-BUILD-647, REQ-BUILD-655, REQ-CLI-190, REQ-CLI-220, REQ-FIREWALL-182, REQ-IMAGE-55, REQ-IMAGE-57, REQ-IMAGE-59, REQ-IMAGE-60, REQ-IMAGE-161, REQ-INSTALL-6, REQ-INSTALL-7, REQ-INSTALL-47, REQ-INSTALL-58, REQ-INSTALL-59, REQ-INSTALL-66, REQ-SIGN-104, REQ-UPDATE-147 |
 | Q-506 | - | in force | REQ-FLEET-250, REQ-STORAGE-151, REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-157, REQ-UPDATE-161, REQ-UPDATE-163, REQ-UPDATE-169, REQ-UPDATE-170, REQ-UPDATE-172 |
 | Q-507 | amended by Q-518 | in force | REQ-STORAGE-39, REQ-STORAGE-109, REQ-STORAGE-110, REQ-STORAGE-111, REQ-STORAGE-112, REQ-STORAGE-113, REQ-STORAGE-169, REQ-STORAGE-177, REQ-STORAGE-341, REQ-STORAGE-342, REQ-STORAGE-343, REQ-STORAGE-344, REQ-STORAGE-345, REQ-STORAGE-346, REQ-STORAGE-347, REQ-STORAGE-348 |
 | Q-508 | - | in force | REQ-BOOT-138, REQ-CONFIG-453, REQ-IMAGE-117, REQ-IMAGE-230, REQ-INSTALL-67, REQ-INSTALL-68, REQ-STORAGE-4, REQ-STORAGE-114, REQ-STORAGE-115, REQ-STORAGE-116, REQ-STORAGE-170 |
@@ -1468,7 +1469,7 @@ entered by the block that adds it.
 | M5.55 | amended 2026-12-16 | in force | REQ-FIREWALL-99, REQ-FIREWALL-102, REQ-FIREWALL-113, REQ-FIREWALL-122, REQ-SCAN-90 |
 | M5.56 | - | in force | REQ-FIREWALL-123, REQ-SCAN-91 |
 | M5.57 | - | in force | REQ-FIREWALL-98 |
-| M5.58 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md), Q-495 | REQ-BUILD-430, REQ-BUILD-431, REQ-BUILD-432, REQ-BUILD-433, REQ-BUILD-434, REQ-FIREWALL-82, REQ-FIREWALL-179, REQ-FIREWALL-180, REQ-FIREWALL-181, REQ-SIGN-33 |
+| M5.58 | amended 2026-12-28 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md), Q-495 | REQ-BUILD-430, REQ-BUILD-431, REQ-BUILD-432, REQ-BUILD-433, REQ-BUILD-434, REQ-FIREWALL-82, REQ-FIREWALL-179, REQ-FIREWALL-180, REQ-FIREWALL-181, REQ-SIGN-33 |
 | M5.59 | - | in force | REQ-FIREWALL-98, REQ-NET-607 |
 | M5.60 | amended 2026-12-20 | in force | REQ-FIREWALL-175, REQ-NET-608 |
 | M5.61 | amended 2026-12-22 | in force | REQ-FIREWALL-176, REQ-FIREWALL-177, REQ-FIREWALL-178, REQ-NET-528, REQ-NET-609, REQ-NET-610, REQ-NET-633 |
@@ -1480,20 +1481,20 @@ entered by the block that adds it.
 | M5.67 | amended 2026-12-22 | in force | REQ-CONFIG-175, REQ-NET-495, REQ-NET-615, REQ-NET-616, REQ-NET-617, REQ-NET-618, REQ-NET-619 |
 | M5.68 | - | in force | REQ-NET-254, REQ-NET-255, REQ-NET-281, REQ-NET-497, REQ-NET-620, REQ-NET-621 |
 | M5.69 | amended 2026-12-22 | in force | REQ-DOCS-74, REQ-DOCS-75, REQ-FIREWALL-72 |
-| M5.70 | - | in force | REQ-FIREWALL-181, REQ-FIREWALL-182 |
+| M5.70 | 2026-12-28 | superseded by [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md) | none: dropped, one program of the engine serves every network; the requirements it carried cite decision 0402 now |
 | M5.71 | - | in force | REQ-FIREWALL-71, REQ-NET-62, REQ-NET-496 |
 | M5.72 | amended 2026-12-22 | in force | REQ-IDENTITY-166, REQ-IDENTITY-167, REQ-NET-59, REQ-NET-60, REQ-NET-491, REQ-NET-492, REQ-NET-493, REQ-NET-498, REQ-NET-499, REQ-NET-502, REQ-NET-503, REQ-NET-504, REQ-NET-505, REQ-NET-622, REQ-NET-623 |
 | M5.73 | - | in force | REQ-DOCS-76, REQ-IDENTITY-168, REQ-NET-500, REQ-NET-501, REQ-NET-624, REQ-NET-655 |
 | M5.74 | - | in force | REQ-FIREWALL-190, REQ-IDENTITY-169, REQ-NET-502, REQ-OBSERVE-191 |
 | M5.75 | - | in force | REQ-FIREWALL-72, REQ-TEST-384 |
 | M5.76 | amended 2026-12-20 | in force | none: spikes whose findings inform other rows |
-| M5.77 | - | in force | REQ-FIREWALL-183, REQ-SCAN-92 |
-| M5.78 | - | in force | REQ-FIREWALL-82, REQ-FIREWALL-184, REQ-FIREWALL-185, REQ-FIREWALL-186 |
-| M5.79 | amended 2026-12-22 | in force in part; superseded in part by Q-570 | REQ-FIREWALL-188, REQ-SCAN-93, REQ-SCAN-94 |
+| M5.77 | amended 2026-12-28 | in force | REQ-FIREWALL-183, REQ-SCAN-92 |
+| M5.78 | amended 2026-12-28 | in force | REQ-FIREWALL-82, REQ-FIREWALL-184, REQ-FIREWALL-185, REQ-FIREWALL-186 |
+| M5.79 | amended 2026-12-28 | in force in part; superseded in part by Q-570 | REQ-FIREWALL-188, REQ-SCAN-93, REQ-SCAN-94 |
 | M5.80 | - | in force | REQ-OBSERVE-228 |
-| M5.81 | - | in force | REQ-FIREWALL-179, REQ-FIREWALL-185, REQ-FIREWALL-188, REQ-TEST-385 |
+| M5.81 | 2026-12-28 | superseded by [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md), M5.264 | REQ-FIREWALL-179, REQ-FIREWALL-185, REQ-FIREWALL-188, REQ-TEST-385 |
 | M5.82 | - | in force | REQ-FIREWALL-189 |
-| M5.83 | - | in force | REQ-DEP-202 |
+| M5.83 | 2026-12-28 | superseded by [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md) | REQ-DEP-202 |
 | M5.84 | amended 2026-12-21 | in force in part; superseded in part by M0.68 | REQ-CLUSTER-147, REQ-CLUSTER-148, REQ-DATABASE-1, REQ-DATABASE-54, REQ-DATABASE-55, REQ-DATABASE-75, REQ-DATABASE-133, REQ-DATABASE-134, REQ-DATABASE-135 |
 | M5.85 | - | in force | REQ-CLUSTER-149, REQ-DATABASE-20, REQ-DATABASE-76, REQ-DATABASE-136 |
 | M5.86 | amended 2026-12-21 | superseded by M5.141 | REQ-CLUSTER-150, REQ-DATABASE-137 |
@@ -1577,6 +1578,18 @@ entered by the block that adds it.
 | M5.216 | - | in force | none: no requirement of the SECRETS or CLUSTER pages names it yet |
 | M5.217 | - | in force | none: no requirement of the SECRETS or CLUSTER pages names it yet |
 | M5.218 | amended 2026-12-26 | in force | none: no requirement of the TEST or CLUSTER pages names it yet |
+| M5.252 | - | in force | REQ-IDS-1, REQ-IDS-2, REQ-IDS-3, REQ-IDS-4, REQ-IDS-5, REQ-IDS-6, REQ-IDS-7, REQ-IDS-8, REQ-IDS-9, REQ-IDS-10, REQ-IDS-11 |
+| M5.255 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.257 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.258 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.259 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.260 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.261 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.262 | - | superseded by [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md) | none: not taken, the engine stays passive (decision 0402, the owner's answer to O1) |
+| M5.263 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.264 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.265 | - | in force | none: no requirement of the IDS page names it yet |
+| M5.266 | - | in force | none: no requirement of the IDS page names it yet |
 | M5.272 | 2026-12-28 | in force | REQ-CLUSTER-320 |
 | M6.1 | amended 2026-12-23 | superseded by M6.5 | REQ-BUILD-437, REQ-IDENTITY-180 |
 | M6.2 | amended 2026-12-23 | superseded by M6.9 | REQ-CLUSTER-207, REQ-IDENTITY-180 |
