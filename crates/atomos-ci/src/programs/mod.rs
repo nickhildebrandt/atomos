@@ -278,10 +278,12 @@ fn run(
         history: PathBuf::from(history),
         times: PathBuf::from(times),
         tier: tier.clone(),
-        commit: commit.clone(),
+        kept_with: Some(commit.clone()),
         results: PathBuf::from(results),
         driver: std::env::current_exe().map_err(Error::Driver)?,
         bound: bound::MachineBound::read(Path::new(bound))?,
+        order: schedule::Order::Slowest,
+        ends_at_red: false,
     };
     Ok(ExitCode::from(schedule::run(&setting, &steps)?))
 }

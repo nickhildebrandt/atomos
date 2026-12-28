@@ -35,11 +35,16 @@ use atomos_output::Output;
 use super::{REPETITION_WITHIN, starts, whole};
 use crate::programs::recorded::Recorded;
 
-/// The run's directory beneath the target directory: `target/ci`.
+/// The runs' directory beneath the target directory, `target/ci`: the
+/// repository's, where a run places it ([`crate::task::run_directory`]),
+/// from wherever in the repository rerun is asked; the working
+/// directory's outside one.
 fn runs() -> PathBuf {
+    let here = std::env::current_dir().unwrap_or_default();
+    let root = crate::repository::root(&here).unwrap_or(here);
     std::env::var_os("CARGO_TARGET_DIR")
         .filter(|directory| !directory.is_empty())
-        .map_or_else(|| PathBuf::from("target"), PathBuf::from)
+        .map_or_else(|| root.join("target"), PathBuf::from)
         .join("ci")
 }
 
@@ -123,6 +128,20 @@ pub fn directory(run: &str, runs: &Path) -> PathBuf {
     } else {
         runs.join(run)
     }
+}
+
+/// The command that runs the test `test` of the run `run` -- its
+/// directory's name below `target/ci` -- again from the repository's root
+/// on the machine that ran it, as this task's usage says it, `--program`
+/// and its target where `program` chooses one: the one form a red's
+/// repetition is said in, by whatever says it (the first answer,
+/// [`crate::first_answer`], among them).
+#[must_use]
+pub fn line(run: &str, test: &str, program: Option<&str>) -> String {
+    program.map_or_else(
+        || format!("cargo xtask rerun {run} {test}"),
+        |program| format!("cargo xtask rerun {run} {test} --program {program}"),
+    )
 }
 
 /// Why a test's start is not found in a run's logs, each condition a
@@ -447,6 +466,29 @@ mod tests {
         assert!(mended.contains("mends a test in quarantine"), "{mended}");
     }
 
+    /// Verifies: REQ-CI-6128. Technique: equivalence partitioning -- a
+    /// test its run's logs name in one program, and one a program chooses.
+    /// Oracle: the usage, whose reader takes each line back as asked.
+    #[test]
+    fn a_repetition_is_said_in_the_usage_s_form() {
+        let said = super::line("1-2", "a::b", None);
+        assert_eq!(said, "cargo xtask rerun 1-2 a::b");
+        let chosen = super::line("1-2", "a::b", Some("test/window"));
+        assert_eq!(chosen, "cargo xtask rerun 1-2 a::b --program test/window");
+        for (line, program) in [(said, None), (chosen, Some("test/window".to_owned()))] {
+            let words: Vec<String> = line.split(' ').skip(3).map(str::to_owned).collect();
+            assert_eq!(
+                read(&words),
+                Ok(Asked {
+                    run: "1-2".to_owned(),
+                    test: "a::b".to_owned(),
+                    program,
+                    times: 1
+                })
+            );
+        }
+    }
+
     /// Verifies: REQ-CI-605. Technique: equivalence partitioning of the
     /// run's name -- a directory's name and a path. Oracle: the usage.
     #[test]
@@ -593,6 +635,13 @@ mod tests {
         assert_eq!(code(&[&path, "lost"]), exit(1));
         assert_eq!(code(&[&path, "nothing"]), exit(1));
         assert_eq!(code(&[&path]), exit(3));
-        assert!(super::runs().ends_with("ci"));
+        // The runs of the repository the test is asked in, from its
+        // crate's directory as from its root.
+        let root =
+            crate::repository::root(&std::env::current_dir().expect("here")).expect("a repository");
+        let target = std::env::var_os("CARGO_TARGET_DIR")
+            .filter(|directory| !directory.is_empty())
+            .map_or_else(|| root.join("target"), std::path::PathBuf::from);
+        assert_eq!(super::runs(), target.join("ci"));
     }
 }

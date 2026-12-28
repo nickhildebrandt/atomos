@@ -101,6 +101,7 @@
 #![forbid(unsafe_code)]
 
 pub mod adopted;
+pub mod affected;
 pub mod allotment;
 pub mod bench;
 pub mod binding;
@@ -115,6 +116,7 @@ pub mod cryptography;
 pub mod deadline;
 pub mod deps;
 pub mod features;
+pub mod first_answer;
 pub mod flakes;
 pub mod fold;
 pub mod frametrace;

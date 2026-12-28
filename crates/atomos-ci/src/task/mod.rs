@@ -12,6 +12,10 @@
 //! - `cargo xtask parts select|verdict|times ...` -- a part's tests of a
 //!   target, the one verdict over the parts' runs, and the tests' times
 //!   written from a machine's history ([`crate::partition`]);
+//! - `cargo xtask first-answer` -- a change's first answer, in a minute or
+//!   a few where stage 2 takes most of an hour: the crates it affects checked,
+//!   then their tests run the nearest to the change first, ending at the
+//!   first red with the command that repeats it ([`crate::first_answer`]);
 //! - `cargo xtask judge <history> <tier> <tree> [<records> <phases>]` and
 //!   `judge --replay <history> <tier>` -- the judge of times
 //!   ([`crate::judge`]), on the clock, of a run on a tree, with a run's
@@ -159,6 +163,19 @@ pub const NO_BUS: &str = "unix:path=/dev/null/atomos-tests-are-given-no-bus";
 /// the machine's journald by its socket.
 pub const NO_JOURNAL_STREAM: &str = "";
 
+/// The variables that keep every program a run starts from the machine's
+/// services ([`NO_BUS`], [`NO_JOURNAL_STREAM`]): set in the environment of
+/// every job of a run, and of the cargo a first answer records its test
+/// programs with ([`crate::first_answer`]), which hands them on.
+#[must_use]
+pub fn kept_from_the_machine() -> [(String, String); 3] {
+    [
+        ("DBUS_SYSTEM_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
+        ("DBUS_SESSION_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
+        ("JOURNAL_STREAM".to_owned(), NO_JOURNAL_STREAM.to_owned()),
+    ]
+}
+
 /// The task that runs a job of the driver's own work as a program of its
 /// own ([`crate::plan::Work::is_own`]).
 pub const JOB: &str = "job";
@@ -178,6 +195,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "ci" => ci(rest),
         "judge" => judge(rest),
         "rerun" => crate::verdict::rerun::main(rest),
+        crate::first_answer::TASK => crate::first_answer::main(rest),
         crate::verdict::program::TASK => crate::verdict::program::main(rest),
         "recipes" => crate::recipes::main(rest),
         JOB => job(rest),
@@ -251,6 +269,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    program ended: failed tests run again, the verdict written\n\
     \x20 rerun <run> <test> [--program <kind>/<name>] [--times <n>]\n\
     \x20                    a test of a run's record run again as its stage ran it\n\
+    \x20 first-answer       a change's first answer: the crates it affects checked, then\n\
+    \x20                    their tests run the nearest first, ending at the first red with\n\
+    \x20                    the command that repeats it; stage 2 named next\n\
     \x20 gating [--ignored [--module <module>]] <ignored>\n\
     \x20                    the tests a stage runs of a test program: its listing, read\n\
     \x20                    from standard input, less the --ignored listing in <ignored>;\n\
@@ -1226,10 +1247,8 @@ fn pipeline(
             inputs::STRICT.to_owned(),
             if plan.strict { "1" } else { "0" }.to_owned(),
         ),
-        ("DBUS_SYSTEM_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
-        ("DBUS_SESSION_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
-        ("JOURNAL_STREAM".to_owned(), NO_JOURNAL_STREAM.to_owned()),
     ];
+    environment.extend(kept_from_the_machine());
     environment.extend(placing(&directory));
     // The driver's own program, which a stage asks to judge its times; a
     // stage told none refuses to run, as it does outside the driver.
@@ -1392,7 +1411,7 @@ fn opened(
 
 /// The revision the run builds (decision 0068): `ci/revision.py` computes
 /// it with Git itself, and every cargo the run starts compiles it in.
-fn revision(root: &Path) -> Result<Vec<(String, String)>, Error> {
+pub(crate) fn revision(root: &Path) -> Result<Vec<(String, String)>, Error> {
     let said = Program::new("python3")
         .with_the_caller_s_variables()
         .arg("-I")
@@ -1656,7 +1675,7 @@ fn listed(summary: &mut Summary, heading: String, lines: &[String]) {
 /// name (`atomos_desktop_testkit::picture::RUN`, CONTRIBUTING §5d rule 32)
 /// -- and that of its QEMU tests' records, which the test harness writes
 /// into (`run::RECORDS_VARIABLE`).
-fn placing(directory: &Path) -> [(String, String); 2] {
+pub(crate) fn placing(directory: &Path) -> [(String, String); 2] {
     [
         (inputs::RUN.to_owned(), directory.display().to_string()),
         (
@@ -1911,7 +1930,7 @@ fn own_work() -> Result<(PathBuf, std::fs::File), Error> {
 /// # Errors
 ///
 /// [`Error::Unpruned`]: a run before could not be removed.
-fn run_directory(root: &Path) -> Result<PathBuf, Error> {
+pub(crate) fn run_directory(root: &Path) -> Result<PathBuf, Error> {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .filter(|directory| !directory.is_empty())
         .map_or_else(|| root.join("target"), PathBuf::from);
