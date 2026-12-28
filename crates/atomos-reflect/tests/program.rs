@@ -17,7 +17,7 @@ use std::process::Stdio;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_reflect::table::{Network, Table};
-use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_syscall_process::process::{Signal, kill_process};
 use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
 
@@ -152,19 +152,18 @@ fn the_program_tells_systemd_it_is_ready_and_ends_at_sigterm() {
         .received(|socket| socket.recv(&mut told))
         .expect("told");
     assert_eq!(&told[..length], b"READY=1");
-    kill_process(Pid::from_child(child.id()).expect("a child"), Signal::TERM).expect("terminated");
+    kill_process(child.id().expect("a child"), Signal::TERM).expect("terminated");
     let length = notify
         .received(|socket| socket.recv(&mut told))
         .expect("told");
     assert_eq!(&told[..length], b"STOPPING=1");
-    let ended = atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited");
+    let ended = atomos_testkit::run::ended(&mut child, Timeout::Answer).expect("waited");
     let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("reaped");
     assert!(ended, "it ended within the bound");
     assert_eq!(status.code(), Some(0));
     let mut journal = String::new();
     child
-        .stderr
-        .take()
+        .take_errors()
         .expect("its journal")
         .read_to_string(&mut journal)
         .expect("read");

@@ -14,7 +14,7 @@ use std::process::Stdio;
 use std::sync::mpsc;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_syscall_process::process::{Signal, kill_process};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 
@@ -76,7 +76,7 @@ fn served(failures: Failures) {
         .stderr(Stdio::piped())
         .spawn()
         .expect("started");
-    let stderr = child.stderr.take().expect("its standard error");
+    let stderr = child.take_errors().expect("its standard error");
     let (lines, said) = mpsc::channel();
     std::thread::spawn(move || {
         for line in BufReader::new(stderr).lines() {
@@ -139,13 +139,13 @@ fn served(failures: Failures) {
             && why.ends_with(" is in none of the sessions that may ask"),
         "{why}"
     );
-    let pid = Pid::from_child(child.id()).expect("its id");
+    let pid = child.id().expect("its id, not yet reaped");
     kill_process(pid, Signal::TERM).expect("signalled");
     assert!(
-        run::ended(&child, Timeout::Answer).expect("waited for"),
+        run::ended(&mut child, Timeout::Answer).expect("waited for"),
         "it did not end"
     );
-    let status = child.wait().expect("reaped");
+    let status = run::reaped(&mut child, Timeout::Answer).expect("reaped");
     assert!(status.success(), "{status:?}");
     let ending = atomos_testkit::waited::received(&said, Timeout::Answer).expect("a line");
     assert_eq!(ending, "<6>atomos-login: ending on signal 15");

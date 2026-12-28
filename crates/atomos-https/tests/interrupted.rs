@@ -24,12 +24,13 @@
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use std::process::{ChildStdin, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 
 use atomos_cryptography::tls::{Client, Server, Uninterrupted};
 use atomos_http::{Limits, Request};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::own_time::Within;
 use atomos_testkit::port::Port;
 use atomos_testkit::published::{Document, Published};
@@ -148,9 +149,9 @@ const SHELL: &str = "/bin/sh";
 /// by name.
 #[derive(Debug)]
 struct Stopper {
-    shell: Child,
+    shell: Started,
     asking: Option<ChildStdin>,
-    told: BufReader<ChildStdout>,
+    told: BufReader<std::fs::File>,
 }
 
 impl Stopper {
@@ -167,8 +168,8 @@ impl Stopper {
             .stdout(Stdio::piped())
             .spawn()
             .expect("the shell runs");
-        let asking = shell.stdin.take();
-        let told = BufReader::new(shell.stdout.take().expect("its output, piped"));
+        let asking = shell.take_input();
+        let told = BufReader::new(shell.take_output().expect("its output, piped"));
         Self {
             shell,
             asking,

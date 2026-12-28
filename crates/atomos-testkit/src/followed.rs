@@ -20,10 +20,12 @@
 //! for a line it says. It is killed and reaped when it is dropped.
 
 use std::io::{BufRead as _, BufReader, Read as _};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use atomos_syscall_process::supervision::Started;
 
 use crate::run::Command;
 use crate::timeout::Timeout;
@@ -34,7 +36,7 @@ pub struct Followed {
     /// What it is, as a failure names it.
     what: String,
     /// The program.
-    child: Child,
+    child: Started,
     /// Its lines, as the reader thread hands them over; disconnected at the
     /// end of its output.
     lines: Receiver<String>,
@@ -67,7 +69,7 @@ impl Followed {
                     atomos_error::said(&error)
                 )
             });
-        let output = child.stdout.take().expect("its output, piped");
+        let output = child.take_output().expect("its output, piped");
         let (sent, lines) = std::sync::mpsc::channel();
         // A line that is not UTF-8 is handed over with what is not
         // replaced, never taken for the output's end.
@@ -85,7 +87,7 @@ impl Followed {
         });
         let errors = Arc::new(Mutex::new(String::new()));
         let (read_to_its_end, errors_read) = std::sync::mpsc::channel::<()>();
-        let mut stderr = child.stderr.take().expect("its errors, piped");
+        let mut stderr = child.take_errors().expect("its errors, piped");
         let kept = Arc::clone(&errors);
         std::thread::spawn(move || {
             let _ended = read_to_its_end;
@@ -174,7 +176,7 @@ impl Followed {
     /// its end -- waited for an answer's while at most, as a process it
     /// left behind may hold its standard error open.
     pub fn stop(&mut self) {
-        let _ = self.child.kill();
+        self.child.kill();
         let _ = crate::run::reaped(&mut self.child, Timeout::Answer);
         let _ = crate::waited::received(&self.errors_read, Timeout::Answer);
     }

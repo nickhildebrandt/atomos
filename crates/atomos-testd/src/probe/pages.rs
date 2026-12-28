@@ -399,7 +399,7 @@ mod tests {
                     .arg(root)
                     .spawn()
             },
-            std::process::Child::id,
+            atomos_syscall_process::supervision::Started::id,
         )
         .expect("busybox's httpd listens on a port of its own");
         // Asked once each: the server listens before anything is asked.

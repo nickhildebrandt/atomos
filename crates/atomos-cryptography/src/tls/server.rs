@@ -348,8 +348,7 @@ mod tests {
             .spawn()
             .expect("openssl s_client");
         client
-            .stdin
-            .take()
+            .take_input()
             .expect("its input")
             .write_all(b"GET / HTTP/1.0\r\n\r\n")
             .expect("asked");

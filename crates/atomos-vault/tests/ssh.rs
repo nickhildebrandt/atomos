@@ -209,7 +209,7 @@ fn connected(
                 .stderr(std::fs::File::create(&log)?)
                 .spawn()
         },
-        std::process::Child::id,
+        atomos_syscall_process::supervision::Started::id,
     );
     let (mut sshd, port) = sshd.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut ssh = atomos_testkit::run::pinned("ssh");

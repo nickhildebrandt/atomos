@@ -38,6 +38,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A program a test started and drives, as the one runner hands it back
+# (atomos_testkit::run::Command::spawn, decision 0200).
+atomos-syscall-process = { workspace = true }
 # The program Git asks for a passphrase, written so that starting it is never
 # refused as busy (§5d rule 36).
 atomos-testkit = { workspace = true }

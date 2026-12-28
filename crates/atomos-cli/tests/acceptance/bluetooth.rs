@@ -489,8 +489,8 @@ pub(crate) fn bridged(port: u16, key: &Path) -> Bridged {
             .spawn()
             .expect("ssh runs; the effect stage checks that it is installed");
         let (mut to, mut from) = (
-            ssh.stdin.take().expect("its input"),
-            ssh.stdout.take().expect("its output"),
+            ssh.take_input().expect("its input"),
+            ssh.take_output().expect("its output"),
         );
         let (mut reading, mut writing) = (stream.try_clone().expect("the socket"), stream);
         let carried = std::thread::spawn(move || carry(&mut reading, &mut to));

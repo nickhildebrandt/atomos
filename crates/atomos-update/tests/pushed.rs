@@ -1344,7 +1344,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
         .spawn()
         .expect("started");
     assert!(
-        run::ended(&child, Timeout::Answer).expect("its end waited for"),
+        run::ended(&mut child, Timeout::Answer).expect("its end waited for"),
         "the receiver did not end"
     );
     let status = run::reaped(&mut child, Timeout::Answer).expect("its status");
@@ -1356,7 +1356,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     // so it decides nothing -- the verdict a failure, said on the
     // connection.
     let (writer, administrator) = UnixStream::pair().expect("a pair");
-    let child = atomos_testkit::run::command(program)
+    let mut child = atomos_testkit::run::command(program)
         .args(["take", "c"])
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(writer)))
         .stdout(Stdio::null())
@@ -1367,7 +1367,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     // which the connection holds for the reading, and a writer that does
     // not end fails the test rather than a read that waits for it.
     assert!(
-        run::ended(&child, Timeout::Answer).expect("its end waited for"),
+        run::ended(&mut child, Timeout::Answer).expect("its end waited for"),
         "the writer did not end"
     );
     let mut said = String::new();

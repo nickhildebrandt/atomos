@@ -12,18 +12,19 @@
 mod common;
 
 use std::os::unix::net::UnixDatagram;
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dbus::value::Value;
 use atomos_realtime::service::{INTERFACE, NAME, PATH};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 
 use common::{Bus, PATIENCE, answered, call};
 
 /// The program, started on the bus at `address`, telling systemd's socket
 /// at `notify`; what it says on standard error kept.
-fn started(address: &str, notify: &std::path::Path) -> Child {
+fn started(address: &str, notify: &std::path::Path) -> Started {
     atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-realtime"))
         .env("DBUS_SYSTEM_BUS_ADDRESS", address)
         .env("NOTIFY_SOCKET", notify)
@@ -35,9 +36,9 @@ fn started(address: &str, notify: &std::path::Path) -> Child {
 }
 
 /// What `child` said on standard error, once it ended within its bound.
-fn ended_saying(child: Child) -> (Option<i32>, String) {
+fn ended_saying(mut child: Started) -> (Option<i32>, String) {
     assert!(
-        atomos_testkit::run::ended(&child, Timeout::Start).expect("waited for"),
+        atomos_testkit::run::ended(&mut child, Timeout::Start).expect("waited for"),
         "the program ended"
     );
     let output = atomos_testkit::run::finished(child, Timeout::Answer).expect("its output");

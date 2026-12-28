@@ -229,19 +229,21 @@ mod tests {
             .stdout(Stdio::null())
             .spawn()
             .expect("cat runs");
+        // Its ID, read while it is its own: asked again once it is reaped.
+        let id = u32::from(child.id().expect("cat runs"));
         assert_eq!(
-            ended_by(child.id(), Duration::ZERO),
+            ended_by(id, Duration::ZERO),
             Ok(false),
             "cat waits on its input"
         );
-        drop(child.stdin.take());
-        assert_eq!(ended_within(child.id(), Timeout::Answer), Ok(true));
+        drop(child.take_input());
+        assert_eq!(ended_within(id, Timeout::Answer), Ok(true));
         assert!(
             crate::run::reaped(&mut child, crate::timeout::Timeout::Answer)
                 .expect("cat ended")
                 .success()
         );
-        assert_eq!(ended_by(child.id(), Duration::ZERO), Ok(true), "reaped");
+        assert_eq!(ended_by(id, Duration::ZERO), Ok(true), "reaped");
     }
 
     /// Boundary values of the ID, oracle `pidfd_open(2)`'s range: nought and
@@ -330,17 +332,14 @@ mod tests {
             .stdout(Stdio::null())
             .spawn()
             .expect("cat runs");
+        let id = u32::from(child.id().expect("cat runs"));
         let own = descendants(std::process::id());
-        assert!(own.contains(&child.id()), "{own:?} lacks {}", child.id());
+        assert!(own.contains(&id), "{own:?} lacks {id}");
         assert!(!own.contains(&std::process::id()), "this process itself");
         // The machine's first process is none of this test's.
         assert!(!own.contains(&1), "{own:?}");
-        assert_eq!(
-            descendants(child.id()),
-            Vec::<u32>::new(),
-            "cat starts none"
-        );
-        drop(child.stdin.take());
+        assert_eq!(descendants(id), Vec::<u32>::new(), "cat starts none");
+        drop(child.take_input());
         assert!(
             crate::run::reaped(&mut child, crate::timeout::Timeout::Answer)
                 .expect("cat ended")
@@ -362,13 +361,15 @@ mod tests {
                 .spawn()
                 .expect("it runs")
         };
-        let siblings: Vec<std::process::Child> = (0..160).map(|_| started("cat")).collect();
+        let siblings: Vec<atomos_syscall_process::supervision::Started> =
+            (0..160).map(|_| started("cat")).collect();
         let mut waiting = started("cat");
+        let waiting_id = u32::from(waiting.id().expect("cat runs"));
         let (looked, first_look) = std::sync::mpsc::channel();
         let reaping = std::thread::spawn(move || {
             first_look.recv().expect("the first look");
             for mut sibling in siblings {
-                drop(sibling.stdin.take());
+                drop(sibling.take_input());
                 assert!(
                     crate::run::reaped(&mut sibling, crate::timeout::Timeout::Answer)
                         .expect("reaped")
@@ -380,9 +381,8 @@ mod tests {
         while looks == 0 || !reaping.is_finished() {
             let own = descendants(std::process::id());
             assert!(
-                own.contains(&waiting.id()),
-                "look {looks}: {own:?} lacks {}",
-                waiting.id()
+                own.contains(&waiting_id),
+                "look {looks}: {own:?} lacks {waiting_id}"
             );
             if looks == 0 {
                 looked.send(()).expect("the reaping thread told");
@@ -390,7 +390,7 @@ mod tests {
             looks += 1;
         }
         reaping.join().expect("every sibling reaped");
-        drop(waiting.stdin.take());
+        drop(waiting.take_input());
         assert!(
             crate::run::reaped(&mut waiting, crate::timeout::Timeout::Answer)
                 .expect("cat ended")
@@ -412,18 +412,19 @@ mod tests {
             .spawn()
             .expect("sh runs");
         let mut said = String::new();
-        std::io::BufReader::new(shell.stdout.take().expect("its output"))
+        std::io::BufReader::new(shell.take_output().expect("its output"))
             .read_line(&mut said)
             .expect("its word");
         // Said once the shell forked the process that runs `sleep` -- which
         // may not have become it yet: listed, the shell waiting for it.
         assert_eq!(said, "started\n");
-        let started = descendants(shell.id());
+        let shell_id = u32::from(shell.id().expect("sh runs"));
+        let started = descendants(shell_id);
         let [sleeping] = started[..] else {
             panic!("one process started, not {started:?}");
         };
         let stat = std::fs::read(format!("/proc/{sleeping}/stat")).expect("its stat");
-        assert_eq!(parent_of(&stat), Some(shell.id()));
+        assert_eq!(parent_of(&stat), Some(shell_id));
         assert_eq!(
             descendants(sleeping),
             Vec::<u32>::new(),

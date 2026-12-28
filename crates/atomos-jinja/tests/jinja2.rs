@@ -45,9 +45,10 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use std::process::{ChildStdin, Stdio};
 
 use atomos_jinja::{Environment, Value};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 use proptest::test_runner::{RngAlgorithm, TestCaseError, TestRng, TestRunner};
@@ -745,9 +746,9 @@ fn python_says(program: &str) -> String {
 /// Jinja2 on Python, one process answering template after template over a
 /// pipe: its output, or the name of the exception it raises.
 struct Jinja2 {
-    python: Child,
+    python: Started,
     input: ChildStdin,
-    output: BufReader<ChildStdout>,
+    output: BufReader<std::fs::File>,
 }
 
 impl Jinja2 {
@@ -801,13 +802,11 @@ for line in sys.stdin:
             .spawn()
             .unwrap_or_else(|error| panic!("python3: {}", atomos_error::said(&error)));
         let input = python
-            .stdin
-            .take()
+            .take_input()
             .unwrap_or_else(|| panic!("python3's input"));
         let output = BufReader::new(
             python
-                .stdout
-                .take()
+                .take_output()
                 .unwrap_or_else(|| panic!("python3's output")),
         );
         Jinja2 {

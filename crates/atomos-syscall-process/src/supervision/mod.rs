@@ -9,19 +9,24 @@
 //! test daemon. Every one of them starts a program the same way:
 //!
 //! - **a process group of its own** ([`Started`]), so that the program and
-//!   everything it starts end as one; its standard input closed, or given
+//!   everything it starts end as one -- or its starter's, where it makes a
+//!   session of its own as it starts, which a group's leader may not
+//!   ([`Program::in_starters_group`]); its standard input closed, or given
 //!   and closed after it, so that nothing waits for a person;
 //! - **its output drained as it comes**, both streams -- apart, or merged
 //!   into one pipe as a terminal shows them -- each read as soon as the
 //!   kernel says it holds something, so that a program that says much on
 //!   one never waits for the other to be read; up to a cap, where the
 //!   caller sets one ([`Program::capped`]), past which the program is ended
-//!   rather than read further;
+//!   rather than read further; or each stream where its caller gives it
+//!   ([`Given`]: a file, a pipe it reads itself, its own), which the runner
+//!   leaves as given;
 //! - **its end heard as an event**: its pidfd (`pidfd_open(2)`) turns
 //!   readable as it ends, and one `poll(2)` waits for that, for its output,
-//!   for a signal this process noted ([`crate::process::note_signals`]) and
-//!   for its caller's [`Stop`], bounded by what is left of its [`Bound`] --
-//!   never a look again after a pause;
+//!   for a signal this process noted ([`crate::process::note_signals`]) --
+//!   unless its caller heeds none ([`Program::heeds_no_noted_signal`]) --
+//!   and for its caller's [`Stop`], bounded by what is left of its
+//!   [`Bound`] -- never a look again after a pause;
 //! - **its end learnt without reaping it**: until it is reaped, its ID --
 //!   its group's -- is no other process's, so that what signals its group
 //!   after it ended reaches its group and nothing else; reaped by
@@ -50,10 +55,11 @@
 //! holds of the output is read no further.
 //!
 //! Starting a program is refused in every crate by its resolved path --
-//! `std::process::Command::new`, and [`Program::new`] beside it -- and
-//! `ci/owners.tsv` grants each place that may, with the reason of §3 that
-//! lets it: this module is the one place a command is made, and each caller
-//! says why it starts a program where it names one.
+//! `std::process::Command::new` and `Command::spawn`, and [`Program::new`]
+//! beside them (roadmap M0.501) -- and `ci/owners.tsv` grants each place
+//! that may, with the reason of §3 that lets it: this module is the one
+//! place a command is made and started, and each caller says why it starts
+//! a program where it names one.
 
 mod bound;
 mod started;
@@ -64,7 +70,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub use bound::{Bound, Clock, Deadline, GRACE, RELAYED, Stop};
-pub use started::{Exit, Said, Started, Streams, Waited};
+pub use started::{Exit, Given, Said, Started, Streams, Waited};
 
 /// The environment the CI's driver starts every program in, over its own
 /// ([`Environment::Fixed`]): text under one locale, time in one zone.
@@ -174,6 +180,26 @@ enum Leftovers {
     Ended,
 }
 
+/// What a signal this process noted ([`crate::process::note_signals`])
+/// does to a wait for a program ([`Program::heeds_no_noted_signal`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Noted {
+    /// It ends the wait, and the program's group a [`RELAYED`] later.
+    Ends,
+    /// It ends nothing: the wait goes on to its bound, its caller's stop
+    /// or its cap.
+    Unheeded,
+}
+
+/// The process group a program is started in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Group {
+    /// One of its own, which it leads: ended as one.
+    Own,
+    /// Its starter's, which it does not lead: ended by itself alone.
+    Starters,
+}
+
 /// A program to start, and how: its arguments, directory and environment,
 /// what it is given on its standard input, and how its output is taken.
 #[derive(Debug, Clone)]
@@ -189,6 +215,10 @@ pub struct Program {
     cap: Option<u64>,
     /// What of its group is left running where it ended by itself.
     leftovers: Leftovers,
+    /// The process group it is started in.
+    group: Group,
+    /// What a signal this process noted does to a wait for it.
+    noted: Noted,
 }
 
 impl Program {
@@ -208,6 +238,8 @@ impl Program {
             merged: false,
             cap: None,
             leftovers: Leftovers::Kept,
+            group: Group::Own,
+            noted: Noted::Ends,
         }
     }
 
@@ -259,6 +291,17 @@ impl Program {
         let name = name.as_ref().to_owned();
         self.removed.retain(|removed| *removed != name);
         self.set.push((name, value.as_ref().to_owned()));
+        self
+    }
+
+    /// No variable but those named after: its environment
+    /// [`Environment::Only`] of none, and what was named over it before
+    /// forgotten -- as the standard library's command clears its own.
+    #[must_use]
+    pub fn env_clear(mut self) -> Self {
+        self.environment = Environment::Only(Vec::new());
+        self.set.clear();
+        self.removed.clear();
         self
     }
 
@@ -314,6 +357,30 @@ impl Program {
     #[must_use]
     pub fn ends_its_group(mut self) -> Self {
         self.leftovers = Leftovers::Ended;
+        self
+    }
+
+    /// Started in its starter's process group rather than leading one of
+    /// its own: a program that makes a session of its own as it starts
+    /// (`setsid(1)`, `setsid(2)`), which the leader of a group may not --
+    /// a person's shell as a service manager starts it on its terminal.
+    /// What signals it ends it alone: its group is its starter's, and what
+    /// it starts in a session of its own is its own to end.
+    #[must_use]
+    pub fn in_starters_group(mut self) -> Self {
+        self.group = Group::Starters;
+        self
+    }
+
+    /// Waited for until its bound, its caller's stop or its cap alone: a
+    /// signal this process noted ([`crate::process::note_signals`]) ends
+    /// no wait for it. A test's policy: in a test's process a signal is
+    /// noted by a test of signals, as that test's own stimulus, and never
+    /// says the process is to end -- which a test's process does by the
+    /// signal's default.
+    #[must_use]
+    pub fn heeds_no_noted_signal(mut self) -> Self {
+        self.noted = Noted::Unheeded;
         self
     }
 
@@ -392,7 +459,8 @@ impl Program {
         command
     }
 
-    /// Started in a process group of its own, its standard input as
+    /// Started in a process group of its own -- its starter's where it is
+    /// [`in_starters_group`](Program::in_starters_group) --, its standard input as
     /// [`Program::input`] or [`Program::input_kept`] says, its output where
     /// `streams` says, `prepared` laying what else its caller lays on the
     /// command -- a jobserver's descriptors -- before it starts.
@@ -406,7 +474,9 @@ impl Program {
         prepared: impl FnOnce(&mut Command),
     ) -> Result<Started, std::io::Error> {
         let mut command = self.command();
-        command.process_group(0);
+        if self.group == Group::Own {
+            command.process_group(0);
+        }
         prepared(&mut command);
         Started::spawned(self, command, streams)
     }

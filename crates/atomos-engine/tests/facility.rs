@@ -523,7 +523,7 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
     let mut first = builder("first", 1, std::process::Stdio::piped());
     began("first");
     let second = builder("second", 1, std::process::Stdio::null());
-    waits("second", second.id());
+    waits("second", u32::from(second.id().expect("it runs")));
     assert!(
         !at.join("building-second").exists(),
         "nor builds while it waits"
@@ -540,8 +540,8 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
     let mut third = builder("third", 2, std::process::Stdio::piped());
     began("third");
     let fourth = builder("fourth", 2, std::process::Stdio::null());
-    waits("fourth", fourth.id());
-    drop(third.stdin.take());
+    waits("fourth", u32::from(fourth.id().expect("it runs")));
+    drop(third.take_input());
     assert!(
         atomos_testkit::run::reaped(&mut third, atomos_testkit::timeout::Timeout::Answer)
             .expect("ended")

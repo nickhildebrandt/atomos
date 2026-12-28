@@ -17,10 +17,11 @@
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread::JoinHandle;
 
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::own_time::Within;
 use atomos_testkit::run::Command;
 use atomos_testkit::timeout::Timeout;
@@ -37,7 +38,7 @@ pub(crate) enum Stream {
 /// A program started, one of its streams followed.
 pub(crate) struct Followed {
     /// The program.
-    child: Child,
+    child: Started,
     /// Its lines, as the follower read them, while a test may still wait
     /// for one ([`Followed::unheeded`] ends it).
     lines: Option<mpsc::Receiver<String>>,
@@ -67,12 +68,10 @@ impl Followed {
         });
         let piped: Option<Box<dyn Read + Send>> = match stream {
             Stream::Output => child
-                .stdout
-                .take()
+                .take_output()
                 .map(|out| Box::new(out) as Box<dyn Read + Send>),
             Stream::Error => child
-                .stderr
-                .take()
+                .take_errors()
                 .map(|out| Box::new(out) as Box<dyn Read + Send>),
         };
         let piped = piped.unwrap_or_else(|| panic!("the followed stream is piped"));
@@ -141,7 +140,7 @@ impl Drop for Followed {
     /// The program ended, and then its follower, which reads the stream to
     /// the end the program's end makes.
     fn drop(&mut self) {
-        let _ = self.child.kill();
+        self.child.kill();
         let _ =
             atomos_testkit::run::reaped(&mut self.child, atomos_testkit::timeout::Timeout::Answer);
         if let Some(reader) = self.reader.take() {

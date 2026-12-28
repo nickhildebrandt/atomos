@@ -154,6 +154,10 @@ thread_local! {
 
 /// The alarm service on fixed clocks at [`START`] in Berlin, silent,
 /// keeping nothing, registered after the Clocks.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "an application registered on the bus is never finalised while it is, as its program's is not"
+)]
 fn served() -> Service {
     let _ = registered();
     let zone = TimeZone::get("Europe/Berlin").unwrap_or_else(|error| panic!("{}", said(&error)));

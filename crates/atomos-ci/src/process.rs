@@ -47,12 +47,12 @@ use std::fs::File;
 use std::io::Read as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::Path;
-use std::process::Child;
+use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_syscall_process::supervision::{
-    self, Bound, Environment, Error, Exit, RELAYED, Said, Started, Stop, Streams,
+    self, Bound, Environment, Error, Exit, Given, RELAYED, Said, Started, Stop, Streams,
 };
 
 /// The variable the reaper of a run starts its driver with: the reaper's
@@ -275,15 +275,18 @@ impl Program {
         reason = "the CI's driver waits for its own child, a stage, bounded by the stage's deadline it keeps itself -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
     )]
     pub fn run_in_place(&self) -> Result<Exit, Error> {
-        let mut child = self.start_in_place()?;
-        child.wait().map(Exit::of).map_err(|source| Error::Wait {
-            program: self.said(),
-            source,
-        })
+        self.start_in_place()?
+            .waited()
+            .map_err(|source| Error::Wait {
+                program: self.said(),
+                source,
+            })
     }
 
-    /// Started in the caller's own group, its standard streams the
-    /// caller's, and left to the caller to wait for and reap: a program the
+    /// Started by the runner in the caller's own group, its standard streams
+    /// the caller's, and handed back as the runner's [`Started`] for the
+    /// caller to wait for and reap -- ended with it where it is dropped
+    /// unreaped: a program the
     /// caller hands its terminal to ([`Program::run_in_place`]), and a test
     /// program as its stage starts it, the stage reaping what the program
     /// leaves ([`crate::programs::stage`]).
@@ -291,12 +294,13 @@ impl Program {
     /// # Errors
     ///
     /// [`Error::Start`] where it could not be started.
-    pub fn start_in_place(&self) -> Result<Child, Error> {
-        self.spawned(&mut self.supervised().command())
+    pub fn start_in_place(&self) -> Result<Started, Error> {
+        self.started(&self.supervised().in_starters_group())
     }
 
-    /// Started as the leader of a process group of its own, its standard
-    /// streams the caller's, and left to the caller to wait for: the
+    /// Started by the runner as the leader of a process group of its own,
+    /// its standard streams the caller's, and handed back as the runner's
+    /// [`Started`] for the caller to wait for: the
     /// driver, as its reaper starts it ([`crate::reaper`]), which a signal
     /// to the reaper's group -- `SIGKILL` included -- does not reach, so
     /// that the reaper outlives it.
@@ -304,8 +308,8 @@ impl Program {
     /// # Errors
     ///
     /// [`Error::Start`] where it could not be started.
-    pub fn start_leading_a_group(&self) -> Result<Child, Error> {
-        self.spawned(self.supervised().command().process_group(0))
+    pub fn start_leading_a_group(&self) -> Result<Started, Error> {
+        self.started(&self.supervised())
     }
 
     /// This process turned into the program (`execve(2)`), its standard
@@ -318,13 +322,20 @@ impl Program {
         self.supervised().command().exec()
     }
 
-    /// `command`, this program's, started: [`Error::Start`] where it could
-    /// not be.
-    fn spawned(&self, command: &mut std::process::Command) -> Result<Child, Error> {
-        command.spawn().map_err(|source| Error::Start {
-            program: self.said(),
-            source,
-        })
+    /// `program`, this one as the runner starts it, started with the
+    /// caller's standard streams: [`Error::Start`] where it could not be.
+    fn started(&self, program: &supervision::Program) -> Result<Started, Error> {
+        let given = Given {
+            input: Some(Stdio::inherit()),
+            output: Some(Stdio::inherit()),
+            errors: Some(Stdio::inherit()),
+        };
+        program
+            .start(Streams::Given(given), |_| {})
+            .map_err(|source| Error::Start {
+                program: self.said(),
+                source,
+            })
     }
 }
 
@@ -646,6 +657,10 @@ mod tests {
 
     /// Verifies: REQ-CI-363. Technique: state-transition. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the driver's tests reap a program known to have ended (decision 0200, roadmap M0.501)"
+    )]
     fn a_reaped_program_is_signalled_nothing() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let log = std::fs::File::create(directory.path().join("log")).expect("made");
@@ -675,6 +690,10 @@ mod tests {
     /// Verifies: REQ-CI-363. Technique: state-transition. Oracle: observation (the leader's
     /// state in /proc, and the end of the pipe its group's sleep held).
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the driver's tests reap a program known to have ended (decision 0200, roadmap M0.501)"
+    )]
     fn an_ended_leader_is_left_unreaped_until_its_group_is_signalled() {
         use std::io::{BufRead as _, Read as _};
         let (mut said, log) = piped();
@@ -836,6 +855,55 @@ mod tests {
             .output(Timeout::Start.duration())
             .expect("ran");
         assert_eq!(said.output, b"done\n");
+    }
+
+    /// The process group `/proc` says the process `pid` is in, and whether
+    /// it is there at all: none once it is reaped.
+    fn group_of(pid: atomos_syscall_process::process::Pid) -> Option<String> {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        // The group is the third field after the command's name, which may
+        // hold a `)`.
+        let (_, after) = stat.rsplit_once(") ")?;
+        after.split(' ').nth(2).map(str::to_owned)
+    }
+
+    /// Verifies: REQ-CI-12. Technique: state-transition, partition. Oracle:
+    /// specification (decision 0200: one runner, which ends what its
+    /// handle leaves unreaped; the reaper's driver leads a group of its own,
+    /// a program run in place is in the driver's).
+    ///
+    /// The partition: started leading a group of its own, and in place.
+    #[test]
+    fn a_program_the_driver_starts_ends_with_its_handle_in_the_group_it_was_started_in() {
+        let own = group_of(
+            atomos_syscall_process::process::Pid::from_child(std::process::id())
+                .expect("this process"),
+        )
+        .expect("this process's group");
+        for (started, leads) in [
+            (
+                Program::new("/bin/sleep")
+                    .args(["600"])
+                    .start_leading_a_group(),
+                true,
+            ),
+            (
+                Program::new("/bin/sleep").args(["600"]).start_in_place(),
+                false,
+            ),
+        ] {
+            let started = started.expect("started");
+            let pid = started.id().expect("not yet reaped");
+            let group = group_of(pid).expect("running");
+            if leads {
+                assert_eq!(group, pid.to_string(), "it leads a group of its own");
+            } else {
+                assert_eq!(group, own, "it is in the driver's group");
+            }
+            // Dropped unreaped: ended and reaped, never left to run on.
+            drop(started);
+            assert_eq!(group_of(pid), None, "{pid} outlived its handle");
+        }
     }
 
     #[test]

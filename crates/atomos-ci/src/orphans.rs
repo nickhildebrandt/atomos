@@ -367,17 +367,18 @@ mod tests {
         // Its first line said: the shell runs, its exec done.
         let mut first = String::new();
         std::io::BufRead::read_line(
-            &mut std::io::BufReader::new(child.stdout.take().expect("its output")),
+            &mut std::io::BufReader::new(child.take_output().expect("its output")),
             &mut first,
         )
         .expect("read");
-        let said = name_of(Pid::from_child(child.id()).expect("an ID"));
-        drop(child.stdin.take());
+        let pid = child.id().expect("an ID, not yet reaped");
+        let said = name_of(pid);
+        drop(child.take_input());
         atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
             .expect("ended");
         let line = format!("/bin/sh -c echo; read _ {long}");
         let cut: String = line.chars().take(LINE).collect();
-        assert_eq!(said, format!("sh ({}: {cut})", child.id()));
+        assert_eq!(said, format!("sh ({pid}: {cut})"));
         // Above every pid_max the kernel allows: no such process.
         let gone = Pid::from_raw(i32::MAX).expect("an ID");
         assert_eq!(name_of(gone), format!("? ({})", i32::MAX));

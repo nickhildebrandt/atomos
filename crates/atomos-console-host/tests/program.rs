@@ -84,12 +84,12 @@ fn a_session_that_ends_while_it_starts_ends_it_normally() {
     bus.stop();
     drop(systemd);
     assert!(
-        ended(&child, Timeout::Start).expect("waited"),
+        ended(&mut child, Timeout::Start).expect("waited"),
         "it ends with its bus"
     );
     let status = reaped(&mut child, Timeout::Answer).expect("reaped");
     let mut said = String::new();
-    std::io::Read::read_to_string(&mut child.stderr.take().expect("its errors"), &mut said)
+    std::io::Read::read_to_string(&mut child.take_errors().expect("its errors"), &mut said)
         .expect("read");
     assert_eq!(status.code(), Some(0), "{said}");
     assert_eq!(said, "");
@@ -136,12 +136,12 @@ fn it_serves_until_the_bus_ends() {
     drop(systemd);
     bus.stop();
     assert!(
-        ended(&child, Timeout::Start).expect("waited"),
+        ended(&mut child, Timeout::Start).expect("waited"),
         "it ends with its bus"
     );
     let status = reaped(&mut child, Timeout::Answer).expect("reaped");
     let mut said = String::new();
-    std::io::Read::read_to_string(&mut child.stderr.take().expect("its errors"), &mut said)
+    std::io::Read::read_to_string(&mut child.take_errors().expect("its errors"), &mut said)
         .expect("read");
     assert_eq!(status.code(), Some(0), "{said}");
     assert_eq!(said, "");

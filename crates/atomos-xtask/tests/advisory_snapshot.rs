@@ -12,9 +12,10 @@
 //! job was held to (`ci/advisory-snapshot.py`, block laneuids), each kept.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::time::Duration;
 
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 
 /// The driver's program, as cargo built it for these tests.
@@ -161,13 +162,13 @@ impl Place {
     /// The refresh with `arguments` after `schedule run
     /// advisory-snapshot`, started: the home the test's, the stand-ins
     /// first on the `PATH`, cargo audit offline where `offline` says.
-    fn start(&self, arguments: &[&Path], offline: bool) -> Child {
+    fn start(&self, arguments: &[&Path], offline: bool) -> Started {
         self.invoked("run", arguments, offline)
     }
 
     /// `schedule <verb> advisory-snapshot` with `arguments`, started as
     /// [`Place::start`] starts the refresh.
-    fn invoked(&self, verb: &str, arguments: &[&Path], offline: bool) -> Child {
+    fn invoked(&self, verb: &str, arguments: &[&Path], offline: bool) -> Started {
         let mut command = atomos_testkit::run::command(PROGRAM);
         command
             .args(["schedule", verb, "advisory-snapshot"])
@@ -209,9 +210,9 @@ impl Place {
 
 /// `child` waited for to its end within a minute: its status and what it
 /// said.
-fn ended(child: Child) -> (i32, String) {
+fn ended(mut child: Started) -> (i32, String) {
     assert!(
-        atomos_testkit::run::ended(&child, Timeout::Start).expect("the program is waited for"),
+        atomos_testkit::run::ended(&mut child, Timeout::Start).expect("the program is waited for"),
         "the program did not end within {:?}",
         Timeout::Start.duration()
     );
@@ -467,23 +468,23 @@ fn a_refresh_waits_for_the_one_running() {
         "flock took no lock within {:?}",
         Timeout::Start.duration()
     );
-    let waiting = at.start(&[&at.checkout()], false);
+    let mut waiting = at.start(&[&at.checkout()], false);
     #[expect(
         clippy::disallowed_methods,
         reason = "the case's subject: two seconds in which the refresh waiting for the lock is not to end, an absence no event tells"
     )]
     std::thread::sleep(Duration::from_secs(2));
     assert!(
-        !atomos_testkit::run::has_ended(&waiting).expect("the refresh asked"),
+        !atomos_testkit::run::has_ended(&mut waiting).expect("the refresh asked"),
         "a refresh ran beside the one holding the lock"
     );
     assert!(
         !at.snapshot().join("atomos-refreshed").exists(),
         "stamped beside it"
     );
-    drop(holder.stdin.take());
+    drop(holder.take_input());
     assert!(
-        atomos_testkit::run::ended(&holder, Timeout::Start).expect("flock is waited for"),
+        atomos_testkit::run::ended(&mut holder, Timeout::Start).expect("flock is waited for"),
         "flock did not end within {:?}",
         Timeout::Start.duration()
     );
@@ -494,7 +495,8 @@ fn a_refresh_waits_for_the_one_running() {
         "flock failed"
     );
     assert!(
-        atomos_testkit::run::ended(&waiting, Timeout::Start).expect("the refresh is waited for"),
+        atomos_testkit::run::ended(&mut waiting, Timeout::Start)
+            .expect("the refresh is waited for"),
         "the refresh did not end within {:?} of the lock let go",
         Timeout::Start.duration()
     );

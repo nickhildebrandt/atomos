@@ -129,7 +129,7 @@ pub fn reaping(driver: &Program, output: &Output) -> Result<Exit, Error> {
         .env(REAPER, std::process::id().to_string())
         .start_leading_a_group()
         .map_err(Error::Started)?;
-    let pid = Pid::from_child(driver.id()).ok_or(Error::Unnumbered)?;
+    let pid = driver.id().ok_or(Error::Unnumbered)?;
     let mut handed_on = 0;
     let exit = loop {
         // Each signal noted since the last look, handed on: the last of
@@ -145,7 +145,7 @@ pub fn reaping(driver: &Program, output: &Output) -> Result<Exit, Error> {
         let at_once = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
         match waitid(WaitId::All, at_once).map_err(Error::Waited)? {
             Some(ended) if ended == pid => {
-                break driver.wait().map(Exit::of).map_err(Error::Reaped)?;
+                break driver.waited().map_err(Error::Reaped)?;
             }
             // An orphan handed over while the driver runs, ended: reaped.
             Some(orphan) => {
@@ -248,8 +248,10 @@ fn reaped_all() -> bool {
     reason = "a child whose end was already learnt is reaped: the wait returns at once, so it \
               takes no bound -- a product's wait, no test's (CONTRIBUTING.md \u{a7}5d rule 35)"
 )]
-pub fn reaped_once_ended(child: &mut std::process::Child) -> Result<Exit, std::io::Error> {
-    child.wait().map(Exit::of)
+pub fn reaped_once_ended(
+    child: &mut atomos_syscall_process::supervision::Started,
+) -> Result<Exit, std::io::Error> {
+    child.waited()
 }
 
 /// Whether this driver was started by the reaper `told` names, and hears

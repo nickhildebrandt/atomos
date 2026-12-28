@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{Forward, Network, StaticAddress};
+use atomos_syscall_process::process::Pid;
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
@@ -108,7 +109,7 @@ pub(crate) fn with_ssh_forwarded_to(
                 address,
             }))
         },
-        Machine::pid,
+        |machine: &Machine| Pid::from_child(machine.pid()),
     )
     .expect("QEMU forwards a port of its own to the machine's sshd")
 }

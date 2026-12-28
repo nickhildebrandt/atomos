@@ -31,7 +31,7 @@ mod unheard;
 
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -45,6 +45,7 @@ use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use atomos_syscall::process::ChildStatus;
+use atomos_syscall_process::supervision::Started;
 
 use self::heard::Heard;
 use self::unheard::{HALTED, cut};
@@ -506,7 +507,7 @@ pub struct Machine {
     /// Where a picture of its screen is written.
     picture: PathBuf,
     /// The emulator its TPM is: stopped with it.
-    tpm: Option<Child>,
+    tpm: Option<Started>,
     /// The directory QEMU was started in, held open: its sockets are
     /// reached through it, and their addresses are its while it is held.
     _directory: Directory,
@@ -1358,7 +1359,7 @@ fn manufacture(tpm: &Tpm) {
 /// How `program` ended, waited for at most `patience` of its own time
 /// ([`crate::run::ended`]): nothing where it did not end by then, and it is
 /// stopped.
-fn waited(mut program: Child, patience: Duration) -> Option<std::process::ExitStatus> {
+fn waited(mut program: Started, patience: Duration) -> Option<std::process::ExitStatus> {
     crate::run::reaped_by(&mut program, Timeout::Answer, patience).ok()
 }
 
@@ -1376,7 +1377,7 @@ fn logged(tpm: &Tpm) -> std::fs::File {
 /// `swtpm` started on it, on the socket bound for it. What it says goes to
 /// its log, not to the test's output. It ends with the connection, and is
 /// killed with the machine where it did not.
-fn emulated(tpm: &Tpm) -> Child {
+fn emulated(tpm: &Tpm) -> Started {
     manufacture(tpm);
     let listening = tpm.listening().expect("a writable workspace");
     crate::run::cleared(SWTPM)
@@ -1396,7 +1397,7 @@ fn emulated(tpm: &Tpm) -> Child {
 /// `tpm2-tools` ask it through [`Served::tool`]. Stopped when dropped.
 #[derive(Debug)]
 pub struct Served {
-    process: Child,
+    process: Started,
     tpm: Tpm,
 }
 

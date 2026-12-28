@@ -38,6 +38,7 @@ use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 use atomos_image::sector::Size;
 use atomos_qemu::machine::{self, Forward, Network};
+use atomos_syscall_process::process::Pid;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{
@@ -96,7 +97,7 @@ fn with_the_receiver_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine, u
                 address: None,
             }))
         },
-        Machine::pid,
+        |machine: &Machine| Pid::from_child(machine.pid()),
     )
     .expect("QEMU forwards a port of its own to the machine's receiver")
 }
@@ -411,7 +412,7 @@ fn copied_with_links(from: &Path, to: &Path) {
 /// the latest when this is dropped, so that no run outlives its test.
 pub(crate) struct Publishing {
     /// The run.
-    child: std::process::Child,
+    child: atomos_syscall_process::supervision::Started,
     /// Where it says what it does.
     said: PathBuf,
 }
@@ -454,7 +455,7 @@ impl Publishing {
             .stderr(out)
             .spawn()
             .expect("atomos runs");
-        let mut input = child.stdin.take().expect("a pipe");
+        let mut input = child.take_input().expect("a pipe");
         writeln!(input, "{PASSPHRASE}").expect("it is still listening");
         drop(input);
         Self { child, said }
@@ -469,7 +470,7 @@ impl Publishing {
     /// `within` of its own time ([`atomos_testkit::run::ended`]) -- ended then
     /// otherwise, and said so.
     pub(crate) fn ended(mut self, within: Timeout) -> (bool, String) {
-        let ended = atomos_testkit::run::ended(&self.child, within).expect("it is waited for");
+        let ended = atomos_testkit::run::ended(&mut self.child, within).expect("it is waited for");
         let status =
             atomos_testkit::run::reaped(&mut self.child, atomos_testkit::timeout::Timeout::Answer)
                 .expect("it is asked");

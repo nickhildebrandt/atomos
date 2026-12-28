@@ -10,11 +10,12 @@ mod common;
 
 use std::io::{BufRead as _, BufReader};
 use std::os::unix::net::UnixDatagram;
-use std::process::{Child, ExitStatus, Stdio};
+use std::process::{ExitStatus, Stdio};
 use std::sync::mpsc;
 
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::changed::Changed;
 use atomos_testkit::run::Run;
@@ -60,14 +61,14 @@ fn the_program_without_its_session_bus_says_so_and_ends() {
 /// The program started for the test to drive while it runs: its end waited
 /// for within a bound, however the test ends -- killed where it has not
 /// ended by then -- and reaped.
-struct Driven(Option<Child>);
+struct Driven(Option<Started>);
 
 impl Driven {
     /// Its status, where it ended within `within`; none where it did not,
     /// and it is killed.
     fn ended(&mut self, within: Timeout) -> Option<ExitStatus> {
         let mut child = self.0.take()?;
-        let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
+        let ended = atomos_testkit::run::ended(&mut child, within).unwrap_or(false);
         let status =
             atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer).ok();
         status.filter(|_| ended)
@@ -120,7 +121,7 @@ fn the_program_serves_tells_systemd_it_is_ready_and_ends_with_its_bus() {
         .env("NOTIFY_SOCKET", &notify)
         .env_remove("WATCHDOG_USEC");
     let mut child = command.stderr(Stdio::piped()).spawn().expect("started");
-    let journal = BufReader::new(child.stderr.take().expect("its journal"));
+    let journal = BufReader::new(child.take_errors().expect("its journal"));
     let mut child = Driven(Some(child));
     let (lines, said) = mpsc::channel();
     std::thread::spawn(move || {

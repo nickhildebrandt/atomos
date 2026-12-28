@@ -110,7 +110,7 @@ fn every_descriptor_from_the_first_is_closed_at_the_next_exec_and_none_now() {
         .stdout(Stdio::piped())
         .spawn()
         .expect("started");
-    let mut output = inheritor.stdout.take().expect("its output");
+    let mut output = inheritor.take_output().expect("its output");
     let (said, heard) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut text = String::new();
@@ -202,21 +202,67 @@ fn waiter() {
 }
 
 /// Verifies: REQ-CI-359. Technique: state-transition. Oracle: specification.
-/// A signal this process noted ends a wait for a program at once, and the
+/// A signal this process noted ends a wait for a program at once -- one to
+/// its end and its output's, and one to its end alone -- and the
 /// program's group with it, whichever thread the kernel gave the signal to
-/// (decision 0200). Inputs: a signal noted before the wait, after
+/// (decision 0200); a wait for a program whose caller heeds no noted
+/// signal goes on to its end. Inputs: a signal noted before the wait, after
 /// [`a_noted_signal_is_kept_rather_than_ending_the_process`] noted one; one
 /// that comes during the wait, to another thread, in a waiter of its own.
 /// Decided by: the wait's verdict, within a bound far short of the
 /// program's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the runner's own tests reap a program known to have ended (decision 0200, roadmap M0.501)"
+)]
 fn a_noted_signal_ends_a_wait_for_a_program_and_its_group() {
-    use atomos_syscall_process::supervision::{Bound, Error};
+    use atomos_syscall_process::supervision::{Bound, Error, Exit};
     let began = std::time::Instant::now();
     match shell("exec sleep 60").output(Bound::Within(Timeout::Answer.duration()), None) {
         Err(Error::Interrupted { signal, .. }) => assert_eq!(signal, Signal::TERM.as_raw()),
         other => panic!("not ended by the noted signal: {other:?}"),
     }
     assert!(began.elapsed() < Timeout::Answer.duration());
+    // A wait for its end alone, too: the program ended and reaped, not
+    // said to have ended by itself, nor to have overrun.
+    let mut started = shell("exec sleep 60")
+        .start(
+            atomos_syscall_process::supervision::Streams::Discarded,
+            |_| {},
+        )
+        .expect("started");
+    let began = std::time::Instant::now();
+    assert!(
+        !started
+            .awaited(&mut atomos_syscall_process::supervision::Deadline::within(
+                Timeout::Answer.duration()
+            ))
+            .expect("waited")
+    );
+    assert!(began.elapsed() < Timeout::Answer.duration());
+    assert!(!started.overran() && started.asked());
+    assert_eq!(started.id(), None, "ended and reaped");
+    // A program whose caller heeds no noted signal -- a test's -- is
+    // waited for to its end, whatever this process noted.
+    let unmoved = || shell("exit 7").heeds_no_noted_signal();
+    let mut started = unmoved()
+        .start(
+            atomos_syscall_process::supervision::Streams::Discarded,
+            |_| {},
+        )
+        .expect("started");
+    assert!(
+        started
+            .awaited(&mut atomos_syscall_process::supervision::Deadline::within(
+                Timeout::Answer.duration()
+            ))
+            .expect("waited")
+    );
+    assert_eq!(started.waited().expect("reaped"), Exit::Code(7));
+    match unmoved().output(Bound::Within(Timeout::Answer.duration()), None) {
+        Ok(said) => assert_eq!(said.exit, Exit::Code(7)),
+        other => panic!("ended by a signal it heeds not: {other:?}"),
+    }
 
     let began = std::time::Instant::now();
     let mut waiter = atomos_testkit::run::command(std::env::current_exe().expect("this program"))
@@ -224,7 +270,7 @@ fn a_noted_signal_ends_a_wait_for_a_program_and_its_group() {
         .stdout(Stdio::piped())
         .spawn()
         .expect("started");
-    let mut output = waiter.stdout.take().expect("its output");
+    let mut output = waiter.take_output().expect("its output");
     let (said, heard) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut text = String::new();
@@ -314,8 +360,8 @@ fn an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end() {
         .stdout(Stdio::piped())
         .spawn()
         .expect("started");
-    let _holding = shell.stdin.take().expect("its input");
-    let mut output = BufReader::new(shell.stdout.take().expect("its output"));
+    let _holding = shell.take_input().expect("its input");
+    let mut output = BufReader::new(shell.take_output().expect("its output"));
     let mut said = String::new();
     output.read_line(&mut said).expect("read");
     let heir = pid_said(&said);
@@ -326,10 +372,10 @@ fn an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end() {
     std::thread::spawn(move || {
         let _ = ended.send(output.lines().count());
     });
-    // The shell ended: the heir hears it as `SIGKILL`, and it is handed to
-    // this process, which reaps it -- or it runs on, and the deadline
-    // fails the claim.
-    shell.kill().expect("killed");
+    // The shell ended, alone -- not its group, which the heir is of: the
+    // heir hears it as `SIGKILL`, and it is handed to this process, which
+    // reaps it -- or it runs on, and the deadline fails the claim.
+    kill_process(shell.id().expect("running"), Signal::KILL).expect("killed");
     atomos_testkit::run::reaped(&mut shell, Timeout::Answer).expect("reaped");
     assert_eq!(
         waited::received(&end, Timeout::Answer),

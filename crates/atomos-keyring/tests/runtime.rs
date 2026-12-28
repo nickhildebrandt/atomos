@@ -60,6 +60,10 @@ fn socket_in(directory: &std::fs::File, name: &str) -> std::path::PathBuf {
 struct HeldAtAPipe(Option<Serving>);
 
 impl Drop for HeldAtAPipe {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test that panics lets its server go unjoined, which would hang it for ever"
+    )]
     fn drop(&mut self) {
         if std::thread::panicking() {
             std::mem::forget(self.0.take());

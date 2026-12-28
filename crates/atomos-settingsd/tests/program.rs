@@ -14,11 +14,12 @@ use std::ffi::OsString;
 use std::io::{BufRead as _, BufReader};
 use std::os::fd::AsRawFd as _;
 use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
-use std::process::{Child, ExitStatus, Stdio};
+use std::process::{ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::Instant;
 
 use atomos_syscall::io::FdFlags;
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::run::Run;
 use atomos_testkit::said_lines;
 use atomos_testkit::timeout::Timeout;
@@ -66,14 +67,14 @@ fn the_program_without_its_system_bus_says_so_and_ends() {
 /// The program started for the test to drive while it runs: its end waited
 /// for within a bound, however the test ends -- killed where it has not
 /// ended by then -- and reaped.
-struct Driven(Option<Child>);
+struct Driven(Option<Started>);
 
 impl Driven {
     /// Its status, where it ended within `within`; none where it did not,
     /// and it is killed.
     fn ended(&mut self, within: Timeout) -> Option<ExitStatus> {
         let mut child = self.0.take()?;
-        let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
+        let ended = atomos_testkit::run::ended(&mut child, within).unwrap_or(false);
         let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).ok();
         status.filter(|_| ended)
     }
@@ -108,8 +109,8 @@ fn driven(buses: (&Bus, &Bus), named: &[(&str, OsString)]) -> (Driven, mpsc::Rec
 }
 
 /// The program's journal, line by line as it says them.
-fn lines(child: &mut Child) -> mpsc::Receiver<String> {
-    let journal = BufReader::new(child.stderr.take().expect("its journal"));
+fn lines(child: &mut Started) -> mpsc::Receiver<String> {
+    let journal = BufReader::new(child.take_errors().expect("its journal"));
     let (lines, said) = mpsc::channel();
     std::thread::spawn(move || {
         for line in journal.lines().map_while(Result::ok) {

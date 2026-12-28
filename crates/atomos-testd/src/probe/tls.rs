@@ -576,7 +576,7 @@ mod tests {
                         .stderr(std::process::Stdio::null())
                         .spawn()
                 },
-                std::process::Child::id,
+                atomos_syscall_process::supervision::Started::id,
             )
             .expect("the server listens on a port of its own")
         };
@@ -812,7 +812,7 @@ mod tests {
                     .stderr(std::process::Stdio::null())
                     .spawn()
             },
-            std::process::Child::id,
+            atomos_syscall_process::supervision::Started::id,
         )
         .expect("openssl's server listens on a port of its own");
         let connect = format!("127.0.0.1:{port}");

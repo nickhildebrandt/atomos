@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead as _, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver};
 use std::thread::JoinHandle;
@@ -33,6 +33,7 @@ use atomos_pgwire::frame;
 use atomos_pgwire::frontend;
 use atomos_pgwire::startup::{self, CancelKey, Startup, Version};
 use atomos_pooler::engine::{Action, Engine, Limits, PoolKey, ServerId, SessionId};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 use tempfile::TempDir;
 
@@ -52,7 +53,7 @@ pub(crate) type Reported = Vec<(Vec<u8>, Vec<u8>)>;
 #[derive(Debug)]
 pub(crate) struct Postgres {
     /// The namespaces' first process, the server under it.
-    child: Child,
+    child: Started,
     /// The data directory.
     data: TempDir,
     /// The directory of its socket.
@@ -76,7 +77,7 @@ impl Drop for Postgres {
         }
         // A server the test stopped has ended already; what is left to
         // say of one that did not end is said by the test's failure.
-        let _ = self.child.kill();
+        self.child.kill();
         let _ =
             atomos_testkit::run::reaped(&mut self.child, atomos_testkit::timeout::Timeout::Answer);
         if let Some(reader) = self.reader.take() {
@@ -176,8 +177,8 @@ impl Postgres {
     /// it writes it, for as long as it writes -- a pipe nobody read would
     /// stop it -- and each line told on the channel this returns, with the
     /// thread that keeps them.
-    fn kept(child: &mut Child, log: PathBuf) -> (JoinHandle<()>, Receiver<String>) {
-        let output = child.stdout.take().expect("the server's output");
+    fn kept(child: &mut Started, log: PathBuf) -> (JoinHandle<()>, Receiver<String>) {
+        let output = child.take_output().expect("the server's output");
         let mut kept = std::fs::File::create(log)
             .unwrap_or_else(|error| panic!("the server's log: {}", said(&error)));
         let (tell, told) = mpsc::channel();
@@ -306,9 +307,7 @@ impl Postgres {
     pub(crate) fn stop(mut self) {
         // Killing unshare, which was told to kill its child with it, ends
         // the namespaces and the server in them.
-        self.child
-            .kill()
-            .unwrap_or_else(|error| panic!("unshare is killed: {}", said(&error)));
+        self.child.kill();
         atomos_testkit::run::reaped(&mut self.child, Timeout::Answer)
             .unwrap_or_else(|error| panic!("unshare ends: {}", said(&error)));
     }

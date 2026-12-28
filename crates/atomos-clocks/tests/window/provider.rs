@@ -288,6 +288,10 @@ fn world() {
 /// say so; an application on no bus serves none; and without their
 /// settings they serve the stopwatches alone, the world clocks said to
 /// the journal as left out.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "an application registered on the bus is never finalised while it is, as a program's is not"
+)]
 fn refused() {
     let application = registered();
     assert!(

@@ -303,7 +303,12 @@ pub(crate) fn answers_a_launcher() {
             .spawn()
             .unwrap_or_else(|error| panic!("{}", said(&error))),
     ));
-    let running = || matches!(atomos_testkit::run::has_ended(&child.borrow().0), Ok(false));
+    let running = || {
+        matches!(
+            atomos_testkit::run::has_ended(&mut child.borrow_mut().0),
+            Ok(false)
+        )
+    };
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let owned = || {
@@ -356,7 +361,7 @@ pub(crate) fn answers_a_launcher() {
     };
     assert_eq!(asked(quit, None), Ok(()));
     assert!(
-        atomos_testkit::run::ended(&child.borrow().0, Timeout::Answer)
+        atomos_testkit::run::ended(&mut child.borrow_mut().0, Timeout::Answer)
             .unwrap_or_else(|error| panic!("{}", said(&error))),
         "the program did not quit"
     );
@@ -367,7 +372,7 @@ pub(crate) fn answers_a_launcher() {
 
 /// A program the test started, killed and reaped where the test ends
 /// before it does -- a failed assertion -- so that no window of it is left.
-struct Started(std::process::Child);
+struct Started(atomos_syscall_process::supervision::Started);
 
 impl Drop for Started {
     fn drop(&mut self) {

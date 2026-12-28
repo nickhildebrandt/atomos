@@ -141,13 +141,15 @@ pub fn handed_over(
         .into_iter()
         .next()
         .expect("its end of the connection");
+    // Its number, read while it is its own.
+    let id = child.id().map_or(0, u32::from);
     assert!(
         crate::run::reaped(&mut child, Timeout::Start)
             .expect("the run ended")
             .success(),
         "the run ended well"
     );
-    (UnixStream::from(connection), child.id())
+    (UnixStream::from(connection), id)
 }
 
 /// The run's part of [`handed_over`]: where `variable` is set, connect as it

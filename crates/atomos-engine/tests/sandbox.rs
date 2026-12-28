@@ -2667,14 +2667,14 @@ fn a_first_process_left_runs_nothing(work: &Path) {
     let (reader, mut writer) = std::io::pipe().expect("a pipe");
     writer.write_all(&handed).expect("handed");
     drop(writer);
-    let child = atomos_testkit::run::command(std::env::current_exe().expect("this binary"))
+    let mut child = atomos_testkit::run::command(std::env::current_exe().expect("this binary"))
         .args([SENTINEL.as_ref(), work.as_os_str(), ";;".as_ref()])
         .stdin(reader)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("started");
-    let in_time = atomos_testkit::run::ended(&child, atomos_testkit::timeout::Timeout::Start)
+    let in_time = atomos_testkit::run::ended(&mut child, atomos_testkit::timeout::Timeout::Start)
         .expect("waited for");
     let ended = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)
         .expect("its end");

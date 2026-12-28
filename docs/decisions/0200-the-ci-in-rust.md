@@ -277,6 +277,23 @@ file in the feature and release tiers, CONTRIBUTING §10.)
   variables' commands), so that nothing it started outlives it. `std::process::Command::new` is
   granted to the runner's module alone, and the runner's `Program::new` to
   each place §3 lets start a program.)
+  (*Amended 2026-12-27*, roadmap M0.501, the brief kitrunner: every
+  program a test starts is started by the same runner, but the QEMU
+  stand-ins until M0.502 -- the test kit's `Command`, whose `output` and
+  `status` are runs of it held to the test's own time, and whose `spawn` hands back the runner's `Started` for a
+  program the test drives, each stream as the test gives it (a file, a
+  pipe it reads, its own); the test kit's waits for such a program
+  (`ended`, `reaped`, `finished`, `stopped`) are the runner's, its end
+  learnt without reaping it where the test reads its streams after, and
+  ended as every program is, TERM and KILL a grace later -- but never at
+  a signal the test's process noted, which a test of signals notes as its
+  own stimulus (`Program::heeds_no_noted_signal`, the kit's policy). The
+  kit's own threads, waits and kills are gone; no program a test starts
+  is waited for by the standard library's `Child`. The driver's programs
+  run in place or leading a group start on the runner as well, which
+  hands them back as its `Started`, where the amendment of 2026-12-26
+  gave them only its command. A program is let go by its handle's own
+  call alone (`Started::released`), where its place says why.)
 - **No job outlives the run: a reaper.** Each job leads a process group
   of its own, which neither `Ctrl-C` nor a signal to the driver reaches,
   so a driver that is `SIGKILL`ed, or ends on an error, would leave its

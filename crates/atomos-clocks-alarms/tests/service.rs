@@ -1006,6 +1006,10 @@ fn the_service_refuses_calls_before_it_starts_and_starts_once() {
     assert_eq!(the_alarm(&engine).state(), alarm::State::Ready);
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a service registered on the bus is never finalised while it is, as its program's is not"
+)]
 fn a_service_whose_object_is_taken_on_the_bus_does_not_register() {
     let connection = bus();
     let info = interface::info().unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1497,6 +1501,10 @@ fn recoloured(
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a service registered on the bus is never finalised while it is, as its program's is not"
+)]
 fn the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items() {
     let connection = bus();
     let name = "de.ts13.atomos.Clocks.Alarms.Live";
@@ -1595,6 +1603,10 @@ fn the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items()
     std::mem::forget(service);
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a service registered on the bus is never finalised while it is, as its program's is not"
+)]
 fn the_service_answers_its_interface_and_notifies_on_the_bus() {
     let connection = bus();
     let (notifications, served) = Notifications::served(&connection);
@@ -1707,14 +1719,14 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-clocks-alarms");
 /// The program started for the test to drive while it runs: its end waited
 /// for within a bound, however the test ends -- killed where it has not
 /// ended by then -- and reaped.
-struct Driven(Option<std::process::Child>);
+struct Driven(Option<atomos_syscall_process::supervision::Started>);
 
 impl Driven {
     /// Its status, where it ended within `within`; none where it did not,
     /// and it is killed.
     fn ended(&mut self, within: Timeout) -> Option<std::process::ExitStatus> {
         let mut child = self.0.take()?;
-        let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
+        let ended = atomos_testkit::run::ended(&mut child, within).unwrap_or(false);
         let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).ok();
         status.filter(|_| ended)
     }

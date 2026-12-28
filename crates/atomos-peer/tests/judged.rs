@@ -254,10 +254,10 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     let uid = own_uid();
     // Started, not run to its end: unwaited until it is judged.
     let mut child = test_started(CONNECTING, CHILD, place.socket()).expect("started");
-    let pid = child.id();
+    let pid = u32::from(child.id().expect("it runs"));
     // Ended and not yet waited for, the child is a zombie.
     assert!(
-        ended(&child, Timeout::Start).expect("waited for"),
+        ended(&mut child, Timeout::Start).expect("waited for"),
         "the child ended"
     );
     assert!(waiting(&listener), "the child connected");
@@ -364,11 +364,11 @@ fn a_pidfd_of_a_process_that_ended_is_refused_though_its_number_passes() {
     let listener = place.listening();
     let uid = own_uid();
     let mut child = test_started(CONNECTING, CHILD, place.socket()).expect("started");
-    let pid = child.id();
+    let pid = u32::from(child.id().expect("it runs"));
     // Opened while the child runs or is a zombie: it names that process.
     let pidfd = pidfd_of(pid);
     assert!(
-        ended(&child, Timeout::Start).expect("waited for"),
+        ended(&mut child, Timeout::Start).expect("waited for"),
         "the child ended"
     );
     let roots = place.roots(uid, pid, &ASKING, Some("active"));
@@ -452,9 +452,9 @@ fn a_session_s_process_that_connected_and_ended_is_refused_though_its_number_pas
     let listener = place.listening();
     let uid = own_uid();
     let mut child = test_started(CONNECTING, CHILD, place.socket()).expect("started");
-    let pid = child.id();
+    let pid = u32::from(child.id().expect("it runs"));
     assert!(
-        ended(&child, Timeout::Start).expect("waited for"),
+        ended(&mut child, Timeout::Start).expect("waited for"),
         "the child ended"
     );
     assert!(waiting(&listener), "the child connected");
@@ -520,10 +520,10 @@ fn a_session_s_pidfd_of_a_process_that_ended_is_refused_though_its_number_passes
     let listener = place.listening();
     let uid = own_uid();
     let mut child = test_started(CONNECTING, CHILD, place.socket()).expect("started");
-    let pid = child.id();
+    let pid = u32::from(child.id().expect("it runs"));
     let pidfd = pidfd_of(pid);
     assert!(
-        ended(&child, Timeout::Start).expect("waited for"),
+        ended(&mut child, Timeout::Start).expect("waited for"),
         "the child ended"
     );
     let roots = place.roots(uid, pid, &ASKING, Some("active"));

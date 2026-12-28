@@ -29,6 +29,7 @@ use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::main_loop::{settled, until};
 use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
 use atomos_shell_interface::file_actions;
+use atomos_syscall_process::supervision::Started;
 use atomos_systemd_client::unit::Unit;
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
@@ -1933,9 +1934,9 @@ fn launched_folders() {
 /// Waits until `launch`, a second instance, handed its command line on to
 /// this process's and ended: on a thread, while this one runs the main
 /// loop that answers it.
-fn handed_on(launch: std::process::Child) {
+fn handed_on(mut launch: Started) {
     let waiting = std::thread::spawn(move || {
-        let ended = ended(&launch, Timeout::Start);
+        let ended = ended(&mut launch, Timeout::Start);
         (ended, launch)
     });
     until("the second launch ends", || waiting.is_finished());

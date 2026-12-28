@@ -208,16 +208,21 @@ fn a_caller_whose_realtime_time_is_not_bounded_is_refused_and_said() {
 fn a_caller_that_ended_while_it_was_judged_is_refused() {
     let directory = tempfile::tempdir().expect("a directory");
     let mut child = test_started("a_child_that_ends_at_once", CHILD, "1").expect("started");
-    let pid = Pid::from_child(child.id()).expect("a child");
+    let pid = child.id().expect("a child");
     // Opened while the child runs or is a zombie: it names that process.
     let pidfd = atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd");
-    assert!(ended(&child, Timeout::Start).expect("waited for"));
+    assert!(ended(&mut child, Timeout::Start).expect("waited for"));
     let (thread, handle, sender) = a_thread();
     // The control: its files say the thread is its own, its time bounded.
-    let proc = proc_of(directory.path(), child.id(), Some(thread), Some(BOUNDED));
+    let proc = proc_of(
+        directory.path(),
+        u32::from(pid),
+        Some(thread),
+        Some(BOUNDED),
+    );
     let caller = Caller {
         pidfd: &pidfd,
-        process: child.id(),
+        process: u32::from(pid),
     };
     let kept = Kept::default();
     let refused = grant::grant(&proc, &kept, &caller, thread, 5).expect_err("refused");

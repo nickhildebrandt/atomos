@@ -6,9 +6,10 @@ use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ExitStatus, Output, Stdio};
+use std::process::{ChildStdin, ExitStatus, Output, Stdio};
 
 use atomos_qemu::machine;
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::run::Command;
 use atomos_testkit::timeout::Timeout;
@@ -174,8 +175,7 @@ pub(crate) fn handed_as(
         .spawn()
         .expect("ssh runs; the effect stage checks that it is installed");
     let handed = ssh
-        .stdin
-        .take()
+        .take_input()
         .map(|mut stdin| stdin.write_all(input))
         .transpose();
     let out = atomos_testkit::run::finished(ssh, Timeout::Answer).expect("ssh ends");
@@ -208,8 +208,8 @@ pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String 
     let mut ssh = ssh
         .spawn()
         .expect("ssh runs; the effect stage checks that it is installed");
-    let mut input = ssh.stdin.take().expect("its input");
-    let mut output = ssh.stdout.take().expect("its output");
+    let mut input = ssh.take_input().expect("its input");
+    let mut output = ssh.take_output().expect("its output");
     // Read as it comes, by a thread of its own, so that the login is ended
     // the moment what is awaited has been shown; the thread's end, at the
     // end of ssh's output, is ssh's.
@@ -224,7 +224,8 @@ pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String 
     });
     // Read whole, so that a `\r\n` two reads split is still one line's end.
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
-    let mut bound = atomos_testkit::run::Bound::new(ssh.id(), Timeout::Boot);
+    let mut bound =
+        atomos_testkit::run::Bound::new(ssh.id().expect("ssh, not yet reaped"), Timeout::Boot);
     let mut bytes = Vec::new();
     let mut not_shown = None;
     while !text(&bytes).contains(shown) {
@@ -242,12 +243,12 @@ pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String 
     }
     let _ = input.write_all(b"exit\n");
     drop(input);
-    let ended = atomos_testkit::run::ended(&ssh, Timeout::Boot).unwrap_or(false);
+    let ended = atomos_testkit::run::ended(&mut ssh, Timeout::Boot).unwrap_or(false);
     let _ = atomos_testkit::run::reaped(&mut ssh, Timeout::Answer);
     let _ = reader.join();
     bytes.extend(received.try_iter().flatten());
     let mut errors = String::new();
-    if let Some(mut stderr) = ssh.stderr.take() {
+    if let Some(mut stderr) = ssh.take_errors() {
         let _ = stderr.read_to_string(&mut errors);
     }
     let mut said = text(&bytes);
@@ -291,7 +292,7 @@ fn connection(port: u16, key: &Path) -> Vec<OsString> {
 /// [`ended`]: HeldLogin::ended
 pub(crate) struct HeldLogin {
     /// SSH, whose command waits for the end of what it is given.
-    ssh: Child,
+    ssh: Started,
     /// What SSH gives the command: closed, it ends the login.
     input: Option<ChildStdin>,
     /// The login's control group as the login said it.
@@ -313,9 +314,9 @@ impl HeldLogin {
         .stderr(Stdio::piped())
         .spawn()
         .expect("ssh runs; the effect stage checks that it is installed");
-        let input = ssh.stdin.take();
+        let input = ssh.take_input();
         let mut scope = String::new();
-        BufReader::new(ssh.stdout.take().expect("its output"))
+        BufReader::new(ssh.take_output().expect("its output"))
             .read_line(&mut scope)
             .expect("what the login says");
         let scope = scope.trim_end().to_owned();
@@ -353,7 +354,7 @@ impl HeldLogin {
     fn finished(&mut self) -> (ExitStatus, String) {
         drop(self.input.take());
         let mut said = String::new();
-        if let Some(mut errors) = self.ssh.stderr.take() {
+        if let Some(mut errors) = self.ssh.take_errors() {
             errors
                 .read_to_string(&mut said)
                 .expect("what SSH said of the login");

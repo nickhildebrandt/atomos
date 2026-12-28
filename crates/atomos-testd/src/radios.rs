@@ -419,7 +419,7 @@ mod tests {
     #[test]
     fn an_access_point_s_process_is_stopped_by_its_pidfd_and_waited_for() {
         use atomos_syscall::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
-        use atomos_syscall_process::process::{Pid, Signal, WaitId, WaitIdOptions, waitid};
+        use atomos_syscall_process::process::{Signal, WaitId, WaitIdOptions, waitid};
 
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("air0.pid");
@@ -429,7 +429,8 @@ mod tests {
                 .arg("60")
                 .spawn()
                 .expect("started");
-            std::fs::write(&file, format!("{}\n", child.id())).expect("written");
+            let pid = child.id().expect("its ID, not yet reaped");
+            std::fs::write(&file, format!("{pid}\n")).expect("written");
             child
         };
         // Asked, and gone within its time.
@@ -443,7 +444,7 @@ mod tests {
         // Stopped already: the signal waits, and so does its end, past the
         // time it is given.
         let mut child = started();
-        let named = Pid::from_raw(i32::try_from(child.id()).expect("a number")).expect("a pid");
+        let named = child.id().expect("a pid, not yet reaped");
         let process = pidfd_open(named, PidfdFlags::empty()).expect("its pidfd");
         pidfd_send_signal(&process, Signal::STOP).expect("stopped");
         // Stopped indeed before it is told to end: a stop still on its way

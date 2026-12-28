@@ -17,8 +17,9 @@
 //! printed under a line that starts with [`READ`].
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -423,7 +424,7 @@ pub(crate) fn whoever_else_asks_is_refused(seated: &Seated) {
 /// An SSH session of `user`'s, through `port` with `key`, held open by a
 /// `sleep` it runs until it is dropped: the user logged in, at no seat's
 /// screen, for as long.
-struct HeldOpen(Child);
+struct HeldOpen(Started);
 
 impl HeldOpen {
     /// The session, opened.

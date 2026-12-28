@@ -607,9 +607,11 @@ mod tests {
             .stdout(std::process::Stdio::null())
             .spawn()
             .expect("cat runs");
-        let mut growth = Growth::watched(&file, Some(child.id()));
+        // Its ID, read while it is its own: asked again once it is reaped.
+        let id = u32::from(child.id().expect("cat runs"));
+        let mut growth = Growth::watched(&file, Some(id));
         assert!(!growth.awaited(Instant::now()), "cat waits on its input");
-        drop(child.stdin.take());
+        drop(child.take_input());
         assert!(
             growth.awaited(Instant::now() + Timeout::Answer.duration()),
             "woken by the writer's end"
@@ -622,7 +624,7 @@ mod tests {
                 .expect("cat ended")
                 .success()
         );
-        let mut gone = Growth::watched(&file, Some(child.id()));
+        let mut gone = Growth::watched(&file, Some(id));
         assert!(!gone.awaited(far), "a reaped writer has ended");
         assert!(Instant::now() < far, "answered at once, not at the bound");
         let mut none = Growth::watched(&file, Some(u32::MAX));

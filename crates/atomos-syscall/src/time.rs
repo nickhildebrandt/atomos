@@ -1021,7 +1021,7 @@ mod tests {
             .arg("60")
             .spawn()
             .expect("started");
-        let waiting_pid = Pid::from_child(waiting.id()).expect("its ID");
+        let waiting_pid = waiting.id().expect("its ID, not yet reaped");
         let named = crate::process::pidfd_open(waiting_pid, crate::process::PidfdFlags::empty())
             .expect("its pidfd");
         stopped_off_its_processor(&named, waiting_pid);
@@ -1034,7 +1034,7 @@ mod tests {
         )]
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(processor_time(waiting_pid), slept);
-        waiting.kill().expect("killed");
+        waiting.kill();
         atomos_testkit::run::reaped(&mut waiting, Timeout::Answer).expect("reaped");
         // And one that works and ends by itself: its clock, read once it has
         // ended and before it is reaped, holds its work -- a hundred thousand
@@ -1043,7 +1043,7 @@ mod tests {
             .args(["-c", "i=0; while [ $i -lt 100000 ]; do i=$((i + 1)); done"])
             .spawn()
             .expect("started");
-        let working_pid = Pid::from_child(working.id()).expect("its ID");
+        let working_pid = working.id().expect("its ID, not yet reaped");
         atomos_syscall_process::process::waitid(
             atomos_syscall_process::process::WaitId::Pid(working_pid),
             atomos_syscall_process::process::WaitIdOptions::EXITED

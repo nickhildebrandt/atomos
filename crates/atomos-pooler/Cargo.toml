@@ -28,6 +28,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The socket to the oracles' PostgreSQL read within a bound (§5d rule 38).
 atomos-cryptography = { workspace = true }
+# A program a test started and drives, as the one runner hands it back
+# (atomos_testkit::run::Command::spawn, decision 0200).
+atomos-syscall-process = { workspace = true }
 # The oracles' environment, and the bounds a test waits by (§5d rules 33
 # and 35).
 atomos-testkit = { workspace = true }

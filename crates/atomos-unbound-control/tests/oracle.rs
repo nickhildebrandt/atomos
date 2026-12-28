@@ -8,9 +8,10 @@
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use std::process::{ChildStdin, Stdio};
 
 use atomos_dns::name::Name;
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 use atomos_unbound_control::command::{self, Command, Data, Record};
 use atomos_unbound_control::reply::Reply;
@@ -87,7 +88,7 @@ fn replayed(command: &Command) -> String {
 /// Unbound started in namespaces of the test's own, with `at`'s
 /// configuration, running `script` after it said `ready` and was told to
 /// go: the process, its input and its output.
-fn contained(at: &Path, script: &str) -> (Child, ChildStdin, BufReader<ChildStdout>) {
+fn contained(at: &Path, script: &str) -> (Started, ChildStdin, BufReader<std::fs::File>) {
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}\nat={}\n\
          ip link set lo up\n\
@@ -120,8 +121,8 @@ fn contained(at: &Path, script: &str) -> (Child, ChildStdin, BufReader<ChildStdo
         .stderr(std::fs::File::create(at.join("script.log")).expect("a log"))
         .spawn()
         .expect("unshare runs");
-    let input = child.stdin.take().expect("its input");
-    let output = BufReader::new(child.stdout.take().expect("its output"));
+    let input = child.take_input().expect("its input");
+    let output = BufReader::new(child.take_output().expect("its output"));
     (child, input, output)
 }
 

@@ -1867,7 +1867,7 @@ fn shown_by_sshd(
                 .stderr(std::fs::File::create(&log)?)
                 .spawn()
         },
-        std::process::Child::id,
+        atomos_syscall_process::supervision::Started::id,
     );
     let Ok((mut sshd, port)) = sshd else {
         let agent = stopped(pid, socket).err().unwrap_or_default();
@@ -1879,7 +1879,7 @@ fn shown_by_sshd(
     let _ = asked_of_the_agent(socket, &["-D"]);
     let emptied = scanned(port);
     if let Err(why) = stopped(pid, socket) {
-        let _ = sshd.kill();
+        sshd.kill();
         let _ = atomos_testkit::run::reaped(&mut sshd, atomos_testkit::timeout::Timeout::Answer);
         panic!("{why}");
     }

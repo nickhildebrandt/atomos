@@ -14,6 +14,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::{Role, role};
 use atomos_wayland::seat::Modifiers;
@@ -958,7 +959,7 @@ const PROFILE: &str = "[Groups/0]\nName=Default\nDefault Layout=de\nDefaultIM=ke
 /// and its log `home/fcitx5.log`: Debian's, laid over the machine's in
 /// namespaces of the test's own (decision 0077), its Wayland front end and
 /// its keyboard engine and nothing else.
-fn fcitx5_started(socket: UnixStream, home: &Path) -> std::process::Child {
+fn fcitx5_started(socket: UnixStream, home: &Path) -> Started {
     let environment = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT)
         .map_or_else(PathBuf::new, PathBuf::from);
     assert!(

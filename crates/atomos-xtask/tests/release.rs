@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use atomos_ci::release::provenance::Statement;
 use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::process::{Pid, ended_by};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -810,7 +811,7 @@ fn rooted(fixture: &Project) {
 
 /// The program started in the fixture's repository with `arguments`, its
 /// errors a pipe, and left running.
-fn started(fixture: &Project, arguments: &[&OsStr]) -> std::process::Child {
+fn started(fixture: &Project, arguments: &[&OsStr]) -> Started {
     atomos_testkit::run::command(PROGRAM)
         .args(arguments)
         .current_dir(fixture.root())
@@ -821,10 +822,10 @@ fn started(fixture: &Project, arguments: &[&OsStr]) -> std::process::Child {
 }
 
 /// A program `started` gave, waited for: its status and what it said.
-fn finished(mut child: std::process::Child) -> (Option<i32>, String) {
-    assert!(atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited"));
+fn finished(mut child: Started) -> (Option<i32>, String) {
+    assert!(atomos_testkit::run::ended(&mut child, Timeout::Answer).expect("waited"));
     let mut errors = String::new();
-    std::io::Read::read_to_string(&mut child.stderr.take().expect("its errors"), &mut errors)
+    std::io::Read::read_to_string(&mut child.take_errors().expect("its errors"), &mut errors)
         .expect("read");
     (
         atomos_testkit::run::reaped(&mut child, Timeout::Answer)
@@ -1082,7 +1083,10 @@ fn a_build_asked_to_end_ends_its_own_build_with_it() {
         .map(|pid| (pid, named(pid)))
         .collect();
     let killed = Run::new("kill")
-        .args(["-TERM".to_owned(), build.id().to_string()])
+        .args([
+            "-TERM".to_owned(),
+            build.id().expect("its ID, not yet reaped").to_string(),
+        ])
         .timeout(Timeout::Answer)
         .output()
         .expect("kill ran");

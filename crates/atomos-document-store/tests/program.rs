@@ -11,7 +11,7 @@
 //! Oracle: its exit status and what it says, as decision 0068 and §5d rule
 //! 27 define them; the interface's description for what it serves.
 
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error};
 use atomos_dbus::matching::MatchRule;
@@ -19,6 +19,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
 use atomos_document_store::request::{DOCUMENTS, INTROSPECTABLE, PATH, STORE};
 use atomos_document_store::service::{INTROSPECTION, NAME, PATIENCE};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{Run, command};
 use atomos_testkit::timeout::Timeout;
@@ -27,7 +28,7 @@ use atomos_testkit::timeout::Timeout;
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-document-store");
 
 /// The program started on the bus at `address`, its standard error kept.
-fn started(address: &str) -> Child {
+fn started(address: &str) -> Started {
     command(PROGRAM)
         .env("DBUS_SESSION_BUS_ADDRESS", address)
         .env("XDG_RUNTIME_DIR", env!("CARGO_TARGET_TMPDIR"))
@@ -39,7 +40,7 @@ fn started(address: &str) -> Child {
 }
 
 /// The program's status and standard error, once it ended.
-fn finished(child: Child) -> (Option<i32>, String) {
+fn finished(child: Started) -> (Option<i32>, String) {
     let out = atomos_testkit::run::finished(child, Timeout::Start).expect("its end");
     (
         out.status.code(),

@@ -396,6 +396,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the context's one reference is handed to the owner under test: the first owner is forgotten, never freed twice (OS-5)"
+    )]
     fn a_pointer_that_is_not_null_is_owned_or_borrowed() {
         let context = CipherCtx::new().expect("a cipher context");
         let pointer = context.as_ptr();

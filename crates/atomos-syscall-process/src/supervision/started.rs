@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A program started in a process group of its own, followed to its end.
+//! A program started in a process group of its own -- its starter's
+//! where it makes a session of its own --, followed to its end.
 
 use std::fs::File;
 use std::io::Read as _;
@@ -10,7 +11,7 @@ use std::process::{ChildStdin, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use super::bound::{Clock, Deadline, GRACE, RELAYED, Stop};
-use super::{Error, Input, Leftovers, Program};
+use super::{Error, Group, Input, Leftovers, Noted, Program};
 use crate::Errno;
 use crate::event::{PollFd, poll};
 use crate::process::{
@@ -28,7 +29,8 @@ const NO_ID: &str = "the program started has no process ID";
 /// How much of a stream is read at once.
 const CHUNK: usize = 64 * 1024;
 
-/// Where a started program's standard output and error go.
+/// Where a started program's standard streams go: its output and its
+/// errors, and its input where its caller gives it.
 #[derive(Debug)]
 pub enum Streams {
     /// Pipes of the runner's, drained as they fill ([`Started::output`]):
@@ -39,6 +41,29 @@ pub enum Streams {
     Into(File),
     /// Both to `/dev/null`.
     Discarded,
+    /// Each as its caller gives it ([`Given`]), and the runner's pipe where
+    /// it gives none.
+    Given(Given),
+}
+
+/// Each standard stream of a program as its caller gives it, where it
+/// gives one ([`Streams::Given`]): a file, an end of a pipe it holds, this
+/// process's own (`Stdio::inherit()`), `/dev/null`. A pipe it asks for
+/// (`Stdio::piped()`) is the runner's, as one it gives none is: an output
+/// read by a wait that reads ([`Started::output`]) or taken by the caller
+/// ([`Started::take_output`]), an input the caller takes and writes
+/// ([`Started::take_input`]).
+#[derive(Debug, Default)]
+pub struct Given {
+    /// Its standard input; none: as the program says
+    /// ([`Program::input`]), and nothing it says is written where this is
+    /// given.
+    pub input: Option<Stdio>,
+    /// Its standard output; none: a pipe of the runner's.
+    pub output: Option<Stdio>,
+    /// Its standard error; none: a pipe of the runner's -- its output's,
+    /// where it is [`merged`](Program::merged) and neither is given.
+    pub errors: Option<Stdio>,
 }
 
 /// How a program ended.
@@ -135,15 +160,19 @@ enum Source {
     Stream(usize),
 }
 
-/// A program started in a process group of its own. Dropped before it was
-/// reaped -- its caller gave up on it, on an error of its own --, its group
-/// is ended and it is reaped: nothing started outlives the value that holds
-/// it.
+/// A program started in a process group of its own -- or its starter's
+/// ([`Program::in_starters_group`]). Dropped before it was reaped -- its
+/// caller gave up on it, on an error of its own --, its group, or it alone
+/// where it leads none, is ended and it is reaped: nothing it leads
+/// outlives the value that holds it.
 #[derive(Debug)]
 pub struct Started {
     said: String,
-    /// Its group: its own ID, as it leads it.
+    /// Its ID, which its group's is where it leads one.
     group: Pid,
+    /// The group it was started in: one of its own, which is ended with
+    /// it, or its starter's, where it is ended alone.
+    membership: Group,
     /// Its pidfd, readable once it ended; none once it is reaped.
     pidfd: Option<OwnedFd>,
     began: Instant,
@@ -173,11 +202,17 @@ pub struct Started {
     /// What of its group is left running where it ended by itself
     /// ([`Program::ends_its_group`]).
     leftovers: Leftovers,
+    /// What a signal this process noted does to a wait for it
+    /// ([`Program::heeds_no_noted_signal`]).
+    noted: Noted,
+    /// Whether its holder let it go ([`Started::released`]): neither ended
+    /// nor reaped where it is dropped.
+    released: bool,
 }
 
 impl Drop for Started {
     fn drop(&mut self) {
-        if self.reaped.is_none() {
+        if self.reaped.is_none() && !self.released {
             self.kill();
             let _ = self.waited();
         }
@@ -186,30 +221,45 @@ impl Drop for Started {
 
 impl Started {
     /// `command`, `program`'s, started with its streams as `streams` says.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the runner's one start of a program it follows (decision 0200, roadmap M0.501)"
+    )]
     pub(super) fn spawned(
         program: &Program,
         mut command: Command,
         streams: Streams,
     ) -> Result<Self, std::io::Error> {
-        command.stdin(match program.input {
+        let laid = match streams {
+            Streams::Piped => Given::default(),
+            Streams::Into(file) => Given {
+                input: None,
+                output: Some(file.try_clone()?.into()),
+                errors: Some(file.into()),
+            },
+            Streams::Discarded => Given {
+                input: None,
+                output: Some(Stdio::null()),
+                errors: Some(Stdio::null()),
+            },
+            Streams::Given(given) => given,
+        };
+        let input_given = laid.input.is_some();
+        command.stdin(laid.input.unwrap_or_else(|| match program.input {
             Input::Closed => Stdio::null(),
             Input::Given(_) | Input::Kept => Stdio::piped(),
-        });
+        }));
         let mut merged = None;
-        match streams {
-            Streams::Piped if program.merged => {
+        match (laid.output, laid.errors) {
+            (None, None) if program.merged => {
                 let (reading, writing) = std::io::pipe()?;
                 command.stderr(writing.try_clone()?).stdout(writing);
                 merged = Some(OwnedFd::from(reading));
             }
-            Streams::Piped => {
-                command.stdout(Stdio::piped()).stderr(Stdio::piped());
-            }
-            Streams::Into(file) => {
-                command.stdout(file.try_clone()?).stderr(file);
-            }
-            Streams::Discarded => {
-                command.stdout(Stdio::null()).stderr(Stdio::null());
+            (output, errors) => {
+                command
+                    .stdout(output.unwrap_or_else(Stdio::piped))
+                    .stderr(errors.unwrap_or_else(Stdio::piped));
             }
         }
         let mut child = command.spawn()?;
@@ -237,6 +287,7 @@ impl Started {
         let mut started = Self {
             said: program.said(),
             group,
+            membership: program.group,
             pidfd: None,
             began: Instant::now(),
             exited: false,
@@ -250,6 +301,8 @@ impl Started {
             heard: [Vec::new(), Vec::new()],
             cap: program.cap,
             leftovers: program.leftovers,
+            noted: program.noted,
+            released: false,
         };
         // Opened while it is not reaped, so that its ID is still its own.
         // Where it is gone already -- the kernel took its status itself,
@@ -259,7 +312,7 @@ impl Started {
         // would hear its end.
         started.pidfd = pidfd_open(group, 0).map(Some).or_else(unless_gone)?;
         match (&program.input, input) {
-            (Input::Given(bytes), Some(input)) => given(input, bytes.clone())?,
+            (Input::Given(bytes), Some(input)) if !input_given => given(input, bytes.clone())?,
             (_, input) => started.input = input,
         }
         Ok(started)
@@ -396,12 +449,23 @@ impl Started {
         Ok(())
     }
 
-    /// Its group asked to end, `SIGTERM` to every process in it.
+    /// Its group asked to end, `SIGTERM` to every process in it -- to it
+    /// alone where its group is its starter's.
     pub fn end(&mut self) {
         self.signal(Signal::TERM);
     }
 
-    /// Its group ended at once, `SIGKILL` to every process in it.
+    /// Let go: neither ended nor reaped by this handle, whose pidfd and
+    /// streams are closed -- a program meant to run on past its holder, or
+    /// one reaped by other means (`wait4(2)` itself, or a kernel that holds
+    /// it past every grace). Its end is no longer this process's to know:
+    /// refused by its path but where its place says why (ci/owners.tsv).
+    pub fn released(mut self) {
+        self.released = true;
+    }
+
+    /// Its group ended at once, `SIGKILL` to every process in it -- to it
+    /// alone where its group is its starter's.
     pub fn kill(&mut self) {
         self.signal(Signal::KILL);
     }
@@ -412,8 +476,11 @@ impl Started {
             return;
         }
         self.asked |= !self.exited;
-        // A group that is gone already has nothing left to end.
-        let _ = kill_process_group(self.group, signal);
+        // A group that is gone already has nothing left to end; one it does
+        // not lead is its starter's, never ended for it.
+        if self.membership == Group::Own {
+            let _ = kill_process_group(self.group, signal);
+        }
         if !self.exited {
             // And the program itself, where it left the group it led:
             // unreaped, its ID is its own.
@@ -448,6 +515,37 @@ impl Started {
     pub fn finished(&mut self, clock: &mut dyn Clock, stop: Option<&Stop>) -> Result<Exit, Error> {
         let waited = self.followed(clock, stop, None);
         self.judged(waited, clock.within()).map(|(exit, _)| exit)
+    }
+
+    /// Waited for to its end alone, held to `clock`: whether it ended by
+    /// itself -- learnt, not reaped ([`Started::ended`]), so that its ID is
+    /// still its own and [`Started::waited`] takes how it ended at once.
+    /// Past its bound, or once this process notes a signal, its group is
+    /// ended as [`Started::wait`] ends it, and it is reaped: `false`. Its
+    /// streams are not read: they are its caller's, read once it ended --
+    /// what a program said last, which its pipe holds -- so that one that
+    /// fills a pipe nobody reads is held up until its bound.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered a wait with.
+    pub fn awaited(&mut self, clock: &mut dyn Clock) -> Result<bool, std::io::Error> {
+        loop {
+            if self.ended()? {
+                return Ok(true);
+            }
+            if self.heard_signal().is_some() {
+                self.ending(RELAYED)?;
+                return Ok(false);
+            }
+            let Some(rest) = clock.rest() else {
+                self.overran = Some(Instant::now());
+                self.ending(GRACE)?;
+                return Ok(false);
+            };
+            // Its end, or a noted signal, learnt at the next turn.
+            self.ready(rest, None, (self.heeds(), false))?;
+        }
     }
 
     /// Run to its end as [`Started::wait`] waits, what it says kept: its
@@ -524,7 +622,14 @@ impl Started {
     ///
     /// What the kernel answered a wait with.
     pub fn stop(&mut self) -> Result<Exit, std::io::Error> {
-        self.ended_within(GRACE)
+        self.ending(GRACE)
+    }
+
+    /// The program and its arguments, as a person would type them
+    /// ([`Program::said`]).
+    #[must_use]
+    pub fn said(&self) -> &str {
+        &self.said
     }
 
     /// How long it has run.
@@ -533,7 +638,8 @@ impl Started {
         self.began.elapsed()
     }
 
-    /// Its ID, which leads its group, until it is reaped: none once it is.
+    /// Its ID, which leads its group where it has one of its own, until it
+    /// is reaped: none once it is.
     #[must_use]
     pub fn id(&self) -> Option<Pid> {
         self.reaped.is_none().then_some(self.group)
@@ -574,21 +680,24 @@ impl Started {
     ) -> Result<Waited, std::io::Error> {
         let stopping = match stop.map(Stop::heard).transpose()? {
             Some(None) => {
-                self.ended_within(GRACE)?;
+                self.ending(GRACE)?;
                 return Ok(Waited::Stopped);
             }
             Some(Some(stopping)) => Some(stopping),
             None => None,
         };
+        // A wait that reaped it past its bound told so already
+        // ([`Started::awaited`]): this one tells how it ended.
+        let told = self.reaped.is_some();
         loop {
-            if let Some(signal) = noted_signal() {
-                self.ended_within(RELAYED)?;
+            if let Some(signal) = self.heard_signal() {
+                self.ending(RELAYED)?;
                 return Ok(Waited::Interrupted(signal.as_raw()));
             }
             // Asked first: one that said too much and ended at once is
             // refused for it, never answered with what was cut off.
             if self.excess() {
-                self.ended_within(GRACE)?;
+                self.ending(GRACE)?;
                 return Ok(Waited::Excess);
             }
             if self.ended()? && self.heard_all() {
@@ -599,7 +708,7 @@ impl Started {
                 if self.asked || self.leftovers == Leftovers::Ended {
                     self.kill();
                 }
-                let overran = self.overran.is_some();
+                let overran = self.overran.is_some() && !told;
                 let exit = self.waited()?;
                 return Ok(if overran {
                     Waited::Overran
@@ -609,15 +718,15 @@ impl Started {
             }
             let Some(rest) = clock.rest() else {
                 self.overran = Some(Instant::now());
-                self.ended_within(GRACE)?;
+                self.ending(GRACE)?;
                 return Ok(Waited::Overran);
             };
-            for source in self.ready(rest, stopping, true)? {
+            for source in self.ready(rest, stopping, (self.heeds(), true))? {
                 match source {
                     // Learnt at the next turn, which asks without reaping.
                     Source::End | Source::Noted => {}
                     Source::Stop => {
-                        self.ended_within(GRACE)?;
+                        self.ending(GRACE)?;
                         return Ok(Waited::Stopped);
                     }
                     Source::Stream(index) => {
@@ -634,14 +743,24 @@ impl Started {
         }
     }
 
-    /// What of its pidfd, its streams, `stopping` and -- where `noted` --
-    /// the noted signals is ready within `rest`: none where the rest passed
-    /// first, or a signal interrupted the wait.
+    /// Whether a signal this process noted ends a wait for it.
+    fn heeds(&self) -> bool {
+        self.noted == Noted::Ends
+    }
+
+    /// The signal this process noted last, where one ends a wait for it.
+    fn heard_signal(&self) -> Option<Signal> {
+        noted_signal().filter(|_| self.heeds())
+    }
+
+    /// What of its pidfd, `stopping`, -- where `noted` -- the noted signals
+    /// and -- where `reading` -- its streams is ready within `rest`: none
+    /// where the rest passed first, or a signal interrupted the wait.
     fn ready(
         &self,
         rest: Duration,
         stopping: Option<BorrowedFd<'_>>,
-        noted: bool,
+        (noted, reading): (bool, bool),
     ) -> Result<Vec<Source>, std::io::Error> {
         let mut sources: Vec<(Source, BorrowedFd<'_>)> = Vec::new();
         if !self.exited
@@ -655,7 +774,7 @@ impl Started {
         if let Some(stopping) = stopping {
             sources.push((Source::Stop, stopping));
         }
-        for (index, stream) in self.streams.iter().enumerate() {
+        for (index, stream) in self.streams.iter().enumerate().filter(|_| reading) {
             if let Some(stream) = stream {
                 sources.push((Source::Stream(index), stream.as_fd()));
             }
@@ -704,7 +823,7 @@ impl Started {
     /// its streams read on meanwhile, so that it is never kept from ending
     /// by a pipe nobody empties --; what is left of its group ended as it
     /// ended; reaped.
-    fn ended_within(&mut self, grace: Duration) -> Result<Exit, std::io::Error> {
+    fn ending(&mut self, grace: Duration) -> Result<Exit, std::io::Error> {
         self.end();
         let mut clock = Deadline::within(grace);
         while !self.ended()? {
@@ -713,7 +832,7 @@ impl Started {
             };
             // Not the noted signals: a signal that ended the wait leaves
             // their descriptor readable for good.
-            for source in self.ready(rest, None, false)? {
+            for source in self.ready(rest, None, (false, true))? {
                 if let Source::Stream(index) = source {
                     self.read(index)?;
                 }

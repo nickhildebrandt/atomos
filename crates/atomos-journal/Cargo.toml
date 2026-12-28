@@ -26,6 +26,9 @@ atomos-syscall = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A program a test started and drives, as the one runner hands it back
+# (atomos_testkit::run::Command::spawn, decision 0200).
+atomos-syscall-process = { workspace = true }
 # Journal files journald wrote (systemd 257.13), which the reader is held
 # to; and the harness's named durations (§5d rule 35): how long journald,
 # started by the oracle, has to come up.

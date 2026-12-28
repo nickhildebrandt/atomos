@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -23,6 +23,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request as SessionRequest, Services};
 use atomos_desktop_testkit::{accessibility, activation, picture};
 use atomos_gettext::Message;
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::run::{self, Command, Run};
 use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::document::Document;
@@ -2004,7 +2005,7 @@ fn launch(directory: &Path, home: &Path, error: &Path, arguments: &[&str]) -> Co
 /// fail before it ends.
 struct Launched {
     /// The process.
-    child: RefCell<Child>,
+    child: RefCell<Started>,
     /// Where its standard error is written.
     errors: PathBuf,
 }
@@ -2024,13 +2025,13 @@ impl Launched {
 
     /// The process's identifier.
     fn id(&self) -> u32 {
-        self.child.borrow().id()
+        u32::from(self.child.borrow().id().expect("it is not reaped yet"))
     }
 
     /// How it ended, once it has.
     fn exit(&self) -> Option<std::process::ExitStatus> {
         let mut child = self.child.borrow_mut();
-        run::has_ended(&child)
+        run::has_ended(&mut child)
             .unwrap_or_else(|error| panic!("{}", said(&error)))
             .then(|| {
                 run::reaped(&mut child, Timeout::Answer)
@@ -2050,7 +2051,7 @@ impl Launched {
     /// Waits for it to end, within an answer's bound, and returns its exit
     /// code.
     fn ended(&self, what: &str) -> Option<i32> {
-        let finished = run::ended(&self.child.borrow(), Timeout::Answer)
+        let finished = run::ended(&mut self.child.borrow_mut(), Timeout::Answer)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         assert!(finished, "{what} did not end: {}", read(&self.errors));
         self.exit().and_then(|status| status.code())
@@ -2159,7 +2160,7 @@ fn served() {
         launch(scratch.path(), &home, &errors("third"), &["-", "-"]).stdin(Stdio::piped()),
         &errors("third"),
     );
-    let input = third.child.borrow_mut().stdin.take();
+    let input = third.child.borrow_mut().take_input();
     if let Some(mut input) = input {
         std::io::Write::write_all(&mut input, b"piped text\n")
             .unwrap_or_else(|error| panic!("{}", said(&error)));

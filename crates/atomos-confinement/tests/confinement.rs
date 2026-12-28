@@ -20,6 +20,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd, RawFd};
 use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -451,6 +452,12 @@ fn outcome(result: std::io::Result<String>) -> String {
     }
 }
 
+/// `program` executed in this process's place, as a test's program is laid:
+/// why it was not, since an execution that is made does not return.
+fn executed(program: &str) -> String {
+    outcome(Err(atomos_testkit::run::program(program).command().exec()))
+}
+
 /// The attack named in `arguments`, made; what came of it. `start` is the
 /// processor time read at the start's span, the nanoseconds the layers
 /// took on the wall clock and the switches made before the span, which
@@ -493,7 +500,7 @@ fn attack(channel: &mut UnixStream, arguments: &[String], start: (u128, u128, u6
                 })
                 .map(|()| String::new()),
         ),
-        "execute" => outcome(Err(atomos_testkit::run::command("/bin/true").exec())),
+        "execute" => executed("/bin/true"),
         // A thread of the probe's, which says a word back to it.
         "thread" => outcome(
             std::thread::Builder::new()
@@ -512,7 +519,7 @@ fn attack(channel: &mut UnixStream, arguments: &[String], start: (u128, u128, u6
                 .map(|_| String::new()),
         ),
         // A program of the test's, executed in the probe's place.
-        "run" => outcome(Err(atomos_testkit::run::command(argument(1)).exec())),
+        "run" => executed(argument(1)),
         // Processor time used until `argument(1)` seconds of it are, on
         // the clock the kernel checks the probe's limit against: its
         // profiling clock, which the tick charges. The scheduler's exact

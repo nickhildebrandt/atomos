@@ -2128,7 +2128,7 @@ exec sleep 600
         /// maps this one to, whose groups a user namespace never lets it set
         /// -- with the system's programs on the path, as the prober has them.
         fn entered(&self, argv: &[&str]) -> Vec<String> {
-            let pid = self.held.id().to_string();
+            let pid = self.held.id().expect("the lab, running").to_string();
             [
                 "nsenter",
                 "-t",

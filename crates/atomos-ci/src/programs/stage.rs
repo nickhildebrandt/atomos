@@ -53,10 +53,10 @@ use std::process::ExitCode;
 
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{
-    Pid, Signal, WaitId, WaitIdOptions, note_signals, set_child_subreaper,
+    Signal, WaitId, WaitIdOptions, note_signals, set_child_subreaper,
     set_parent_process_death_signal, waitid,
 };
-use atomos_syscall_process::supervision::Exit;
+use atomos_syscall_process::supervision::{Exit, Started};
 
 use super::network::{self, Entered, Unmade};
 use crate::orphans;
@@ -143,7 +143,7 @@ pub fn enter(arguments: &[String]) -> ExitCode {
         Err(error) => {
             // What is left of it is ended with the rest of what it left,
             // and said by its runner as failed.
-            let _ = child.kill();
+            child.kill();
             let _ = orphans::ended(&mut said_left);
             atomos_output::answer(&format!(
                 "the stage could not wait for the program's end: {}\n",
@@ -163,7 +163,7 @@ pub fn enter(arguments: &[String]) -> ExitCode {
 /// # Errors
 ///
 /// [`Unstarted`] where it is not started.
-fn started(entered: &Entered) -> Result<std::process::Child, Unstarted> {
+fn started(entered: &Entered) -> Result<Started, Unstarted> {
     if let Some(runner) = entered.runner {
         bind_to(runner, "runner")?;
     }
@@ -190,8 +190,8 @@ fn started(entered: &Entered) -> Result<std::process::Child, Unstarted> {
 /// # Errors
 ///
 /// What the kernel answered a wait with.
-fn waited(child: &mut std::process::Child) -> Result<Exit, std::io::Error> {
-    let program = Pid::from_child(child.id());
+fn waited(child: &mut Started) -> Result<Exit, std::io::Error> {
+    let program = child.id();
     loop {
         // Its end learnt without reaping it, as an orphan's is.
         let ended = waitid(WaitId::All, WaitIdOptions::EXITED | WaitIdOptions::NOWAIT)?;

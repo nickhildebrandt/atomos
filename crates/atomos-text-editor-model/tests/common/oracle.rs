@@ -22,8 +22,7 @@ pub(crate) fn ask(program: &str, requests: &[serde_json::Value]) -> Vec<serde_js
         .spawn()
         .unwrap_or_else(|error| panic!("unshare starts: {}", atomos_error::said(&error)));
     let mut input = child
-        .stdin
-        .take()
+        .take_input()
         .unwrap_or_else(|| panic!("the oracle has an input"));
     let lines: Vec<String> = requests.iter().map(ToString::to_string).collect();
     let writer = std::thread::spawn(move || {

@@ -54,6 +54,33 @@ disallowed-methods = [
     # a test bounds by the clock (§5d rules 35 and 45).
     { path = "std::process::Child::wait", reason = "a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect" },
     { path = "std::process::Child::try_wait", reason = "a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect" },
+    # A program is started by the one runner, which hands back its Started:
+    # leading a process group of its own unless it makes a session of its
+    # own, its end heard on its pidfd, what it leads ended where it is
+    # dropped unreaped (decision 0200, roadmap M0.501). The standard
+    # library's spawn hands back a Child that ends with nothing, a second
+    # start beside the runner's. A product's place that keeps a program's
+    # lifetime itself -- a build's sandbox (§3), a machine's emulator, until
+    # roadmap M0.502 puts its start on the runner -- says why in an expect,
+    # as do the tests' stand-ins for a machine's emulator, held as it is
+    # held until then.
+    { path = "std::process::Command::spawn", reason = "a program is started by atomos's one runner, which hands back its Started (decision 0200, roadmap M0.501): a test's through atomos_testkit::run::Command::spawn; a product's place that keeps a program's lifetime itself says why in an expect (§3)" },
+    # A program's end waited for by the runner's reaping (wait4(2)), which
+    # has no bound: called where its end is known -- learnt by Started::ended
+    # or Started::awaited -- or where it was killed and its end comes at once,
+    # as the standard library's Child::wait was refused beside it (CONTRIBUTING.md
+    # §5d rule 35, roadmap M0.501). A test waits by atomos_testkit::run's
+    # bounded waits.
+    { path = "atomos_syscall_process::supervision::Started::waited", reason = "a program's end is waited for within a bound, by the runner's waits or atomos_testkit::run::ended, reaped or finished; Started::waited reaps one known to have ended or killed, and says why in an expect (CONTRIBUTING.md §5d rule 35)", allow-invalid = true },
+    # A program let go by its runner's handle (Started::released): neither
+    # ended nor reaped where the handle is dropped, so that it may outlive
+    # its test -- which a test's program may not (CONTRIBUTING.md §5d rule
+    # 50) -- unless its place says why: one meant to run on past its holder,
+    # or one reaped by other means or held by the kernel (roadmap M0.501).
+    # std::mem::forget, which lets any handle go unseen, is refused beside
+    # it: a value is let go by its own call, or its place says why.
+    { path = "atomos_syscall_process::supervision::Started::released", reason = "a program a test starts ends with its test (CONTRIBUTING.md §5d rule 50): a Started is let go only where its place says why in an expect", allow-invalid = true },
+    { path = "std::mem::forget", reason = "a value's drop is its cleanup: a handle is let go by its own call (Started::released), and a value forgotten says why in an expect" },
     # §3: everything atomos does, it does inside its own binary. The C library's
     # ways to start a program or to become one -- a shell's `system` and
     # `popen`, the `exec` family, `posix_spawn`, and `fork` and `clone`, which

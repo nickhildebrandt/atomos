@@ -1986,7 +1986,7 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
                 },
             ))
         },
-        Machine::pid,
+        |machine: &Machine| atomos_syscall_process::process::Pid::from_child(machine.pid()),
     )
     .expect("QEMU forwards a port of its own");
     let reached = std::net::TcpStream::connect(("127.0.0.1", port));

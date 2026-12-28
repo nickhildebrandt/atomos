@@ -56,7 +56,7 @@ use atomos_syscall::process::{ChildStatus, sched_getaffinity, sched_setaffinity}
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::Signal;
+use atomos_syscall_process::process::{Pid, Signal};
 use atomos_testkit::run::{Bound, Overrun};
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
@@ -362,7 +362,7 @@ impl Probe {
     /// What it said, within the strictest timeout of its own time: `None`
     /// where it ended without a word.
     fn said(&mut self) -> Option<String> {
-        let mut bound = Bound::new(process_id(self.helper.pidfd()), Timeout::Answer);
+        let mut bound = Bound::new(process(self.helper.pidfd()), Timeout::Answer);
         match heard(&self.channel, &mut self.helper, &mut bound) {
             Ok(()) => {}
             Err(Short::Ended { .. }) => return None,
@@ -482,7 +482,7 @@ fn answer_on(
     channel: &UnixDatagram,
     helper: &mut Helper,
 ) -> (Vec<(Message, usize)>, Option<Short>) {
-    let mut bound = Bound::new(process_id(helper.pidfd()), Timeout::Answer);
+    let mut bound = Bound::new(process(helper.pidfd()), Timeout::Answer);
     let mut messages = Vec::new();
     loop {
         if let Err(short) = heard(channel, helper, &mut bound) {
@@ -1166,6 +1166,14 @@ fn processor_nanoseconds(pidfd: BorrowedFd<'_>) -> u64 {
         .next()
         .and_then(|nanoseconds| nanoseconds.parse().ok())
         .expect("its processor time")
+}
+
+/// The process of `pidfd`, as its bound names it ([`process_id`]).
+fn process(pidfd: BorrowedFd<'_>) -> Pid {
+    i32::try_from(process_id(pidfd))
+        .ok()
+        .and_then(Pid::from_raw)
+        .expect("a process ID")
 }
 
 /// The process ID of `pidfd`, read from its entry in this process's

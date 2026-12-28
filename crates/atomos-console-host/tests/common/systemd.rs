@@ -14,7 +14,6 @@
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::os::unix::process::ExitStatusExt as _;
-use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
@@ -27,6 +26,7 @@ use atomos_dbus::message::{self, Argument, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 
 /// systemd's names on the bus, as `org.freedesktop.systemd1(5)` gives them:
@@ -106,7 +106,7 @@ pub(crate) struct State {
     /// end is said only once it came, within [`Timeout::Answer`].
     pub(crate) held: Option<mpsc::Receiver<()>>,
     /// The shells it started, each with its unit.
-    pub(crate) children: Vec<(String, Child)>,
+    pub(crate) children: Vec<(String, Started)>,
     /// How the main process of each unit whose shell ended ended: the
     /// code and status `waitid(2)` says.
     pub(crate) ended: BTreeMap<String, (i32, i32)>,
@@ -658,7 +658,7 @@ fn start_transient_unit(
 /// The shell a transient unit's properties ask for, started as systemd
 /// starts it: on its terminal, which `setsid --ctty` makes its controlling
 /// one in a session of its own, in its directory, with its environment.
-fn started(properties: &BTreeMap<String, Value>) -> Child {
+fn started(properties: &BTreeMap<String, Value>) -> Started {
     let exec = properties["ExecStart"].array().expect("a(sasb)").items()[0]
         .fields()
         .expect("(sasb)")
@@ -685,6 +685,7 @@ fn started(properties: &BTreeMap<String, Value>) -> Child {
     let directory = directory.strip_prefix('-').unwrap_or(directory);
     let mut command = atomos_testkit::run::command("setsid");
     command
+        .in_starters_group()
         .arg("--ctty")
         .arg("--")
         .arg(&program)

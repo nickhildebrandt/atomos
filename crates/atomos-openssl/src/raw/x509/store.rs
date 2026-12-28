@@ -45,6 +45,10 @@ impl X509StoreBuilder {
 
     /// The store, built: from here on it is only read.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the store's one reference moves from the builder to the store: the builder is forgotten, never freed twice (OS-5)"
+    )]
     pub fn build(self) -> X509Store {
         let store = X509Store(self.0);
         // The store's one reference moves to `store`: the builder must not

@@ -515,7 +515,7 @@ fn a_caller_that_ends_while_it_is_identified_is_refused() {
         .stderr(std::process::Stdio::null())
         .spawn()
         .expect("the caller ran");
-    let pid = caller.id();
+    let pid = u32::from(caller.id().expect("the caller, running"));
     atomos_testkit::peers::placed(
         &world.kernel.path().join("proc"),
         pid,
@@ -531,13 +531,15 @@ fn a_caller_that_ends_while_it_is_identified_is_refused() {
         )
         .expect("a pidfd"),
     );
-    std::io::Write::write_all(caller.stdin.as_mut().expect("its standard input"), b"x")
-        .expect("told");
+    // Held open until the caller is reaped, as its input was before.
+    let mut told = caller.take_input().expect("its standard input");
+    std::io::Write::write_all(&mut told, b"x").expect("told");
     assert!(
-        atomos_testkit::run::ended(&caller, Timeout::Answer).expect("waited for"),
+        atomos_testkit::run::ended(&mut caller, Timeout::Answer).expect("waited for"),
         "the caller ended"
     );
     let status = atomos_testkit::run::reaped(&mut caller, Timeout::Answer).expect("waited for");
+    drop(told);
     assert_eq!(
         std::os::unix::process::ExitStatusExt::signal(&status),
         Some(9),
@@ -1085,8 +1087,7 @@ fn a_service_started_again_takes_up_the_shells_that_run() {
     let _inspected = world.call(interface::INSPECT, vec![unit.as_str().into()]);
     let input = world.systemd.state.lock().expect("the state").children[0]
         .1
-        .stdin
-        .take();
+        .take_input();
     input
         .expect("the shell's input")
         .write_all(b"\n")

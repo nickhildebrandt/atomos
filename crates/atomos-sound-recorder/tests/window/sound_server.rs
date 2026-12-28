@@ -20,7 +20,7 @@
 
 use std::io::BufRead as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc;
 
 use adw::prelude::*;
@@ -29,6 +29,7 @@ use atomos_desktop_testkit::picture;
 use atomos_microphones::Found;
 use atomos_sound_recorder::devices::{Devices, SESSION};
 use atomos_sound_recorder::window::Window;
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::bus::{CLOSED, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
 use gstreamer::prelude::*;
@@ -102,7 +103,7 @@ struct SoundServer {
     /// Its runtime directory: its socket and its configuration.
     directory: tempfile::TempDir,
     /// `systemd-socket-activate`, and the daemon it becomes.
-    child: Child,
+    child: Started,
     /// What both say on their standard error, line by line, as they say
     /// it.
     lines: mpsc::Receiver<String>,
@@ -148,8 +149,7 @@ impl SoundServer {
                 )
             });
         let errors = child
-            .stderr
-            .take()
+            .take_errors()
             .unwrap_or_else(|| panic!("its standard error is piped"));
         let (told, lines) = mpsc::channel();
         // Read to its end, so that neither program waits on a full pipe.

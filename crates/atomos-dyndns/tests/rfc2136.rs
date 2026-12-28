@@ -228,8 +228,7 @@ fn nsupdate(server: &Server, certificate: &str) -> std::process::Output {
         .spawn()
         .expect("nsupdate runs");
     child
-        .stdin
-        .take()
+        .take_input()
         .expect("its input")
         .write_all(
             format!(

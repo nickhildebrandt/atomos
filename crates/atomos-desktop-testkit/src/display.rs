@@ -49,10 +49,11 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::bus::{self, Bus, Configuration};
 use atomos_testkit::run::{Command, orphanless};
 use atomos_testkit::timeout::Timeout;
@@ -171,16 +172,16 @@ pub struct Display {
 /// A program the harness started, killed and reaped when it is dropped --
 /// on every path, an error's among them.
 #[derive(Debug)]
-pub(crate) struct Running(pub(crate) Child);
+pub(crate) struct Running(pub(crate) Started);
 
 impl Drop for Running {
     fn drop(&mut self) {
         // Already ended is as good as killed, and a drop has nobody to tell
-        // that it was. Ended with its group and its children: what it
-        // started -- Weston's helper clients, `weston-desktop-shell` and
-        // `weston-keyboard`, each in a session of its own -- ends with it,
-        // and outlives no test.
-        atomos_testkit::run::ended_with_its_group(&mut self.0);
+        // that it was. Ended with its group and what it started: its
+        // descendants -- Weston's helper clients, `weston-desktop-shell` and
+        // `weston-keyboard`, each in a session of its own -- end with it,
+        // and outlive no test.
+        atomos_testkit::run::stopped(&mut self.0);
     }
 }
 
@@ -220,10 +221,10 @@ impl Display {
         .map_err(Error::Directory)?;
         let compositor = started(
             WESTON,
+            // A group of its own, as the runner starts every program, ended
+            // with it; its helper clients, each in a session of its own, end
+            // with it as its descendants.
             orphanless(WESTON)
-                // A group of its own, ended with it; its helper clients, each
-                // in a session of its own, end with it as its children.
-                .process_group(0)
                 .args([
                     "--backend=headless",
                     "--renderer=noop",
@@ -386,7 +387,7 @@ fn tail(log: &Path) -> String {
 /// refused (`atomos_testkit::accepting`).
 fn listening(
     program: &'static str,
-    child: &mut Child,
+    child: &mut Started,
     socket: &Path,
     log: &Path,
     deadline: Instant,
@@ -676,7 +677,7 @@ mod tests {
         let log = directory.path().join("sleep.log");
         let child = started("sleep", orphanless("/usr/bin/sleep").arg("600"), &log)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let process = Path::new("/proc").join(child.0.id().to_string());
+        let process = Path::new("/proc").join(child.0.id().expect("running").to_string());
         assert!(process.exists(), "{}", process.display());
         drop(child);
         assert!(!process.exists(), "{} outlived its drop", process.display());

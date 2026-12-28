@@ -601,6 +601,10 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
 /// what is left of its deadline, holding its token and its share of the
 /// machine; the effect stage's, its log ended with its tests' programs
 /// summed by phase ([`crate::timelines`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a job's program reaped once it finished and was killed, whose end then comes at once (decision 0200, roadmap M0.501)"
+)]
 fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std::io::Error> {
     let finished = match &mut slot.running {
         None => false,

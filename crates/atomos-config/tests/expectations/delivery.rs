@@ -148,8 +148,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
             .spawn()
             .and_then(|mut sed| {
                 use std::io::Write as _;
-                sed.stdin
-                    .take()
+                sed.take_input()
                     .expect("its input")
                     .write_all(line.as_bytes())?;
                 atomos_testkit::run::finished(sed, atomos_testkit::timeout::Timeout::Answer)

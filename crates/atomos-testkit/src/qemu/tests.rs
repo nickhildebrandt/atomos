@@ -135,13 +135,11 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     // The daemon's side of its line: asked, it answers a round on its
     // line, which QEMU logs -- a QEMU of the test's own that runs, so that
     // the answer is waited for.
-    machine.guest = atomos_qemu::machine::Hypervisor::adopted(
-        crate::run::command("sleep")
-            .arg("600")
-            .spawn()
-            .expect("sleep runs"),
-    )
-    .expect("held");
+    machine.guest =
+        atomos_qemu::machine::Hypervisor::adopted(standing_for_qemu("sleep", |command| {
+            command.arg("600");
+        }))
+        .expect("held");
     let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
     machine.asked = Some(ours);
     let log = workspace.join(super::TESTD_LOG);
@@ -375,7 +373,7 @@ fn a_program_waited_for_ends_or_is_stopped_once_its_patience_is_spent() {
     );
     assert!(ended.is_some_and(|status| status.success()), "{ended:?}");
     let sleeping = started("sleep", &["60"]);
-    let pid = sleeping.id();
+    let pid = sleeping.id().expect("sleep runs");
     assert_eq!(waited(sleeping, Duration::ZERO), None);
     assert!(
         !Path::new(&format!("/proc/{pid}")).exists(),
@@ -387,17 +385,54 @@ fn a_program_waited_for_ends_or_is_stopped_once_its_patience_is_spent() {
 /// asked for its list of tests -- standing for a QEMU that ended before
 /// it opened anything: ended, and not yet reaped.
 fn ended_at_once() -> std::process::Child {
+    let child = standing_for_qemu(std::env::current_exe().expect("this binary"), |command| {
+        command.arg("--list").stdout(std::process::Stdio::null());
+    });
+    ended_within_an_answer(child.id());
+    child
+}
+
+/// The same process standing for a machine's TPM, which the test kit starts
+/// and stops as it starts and stops `swtpm`: ended, and not yet reaped.
+fn tpm_ended_at_once() -> atomos_syscall_process::supervision::Started {
     let child = crate::run::command(std::env::current_exe().expect("this binary"))
         .arg("--list")
         .stdout(std::process::Stdio::null())
         .spawn()
         .expect("this binary runs");
+    ended_within_an_answer(u32::from(child.id().expect("not reaped yet")));
+    child
+}
+
+/// That the process `id` ends within an answer's time.
+fn ended_within_an_answer(id: u32) {
     assert_eq!(
-        crate::processes::ended_within(child.id(), crate::timeout::Timeout::Answer),
+        crate::processes::ended_within(id, crate::timeout::Timeout::Answer),
         Ok(true),
         "it never ended"
     );
-    child
+}
+
+/// `program`, as the test kit gives it its environment and as `laid` lays
+/// its arguments and streams, started as a process that stands for QEMU:
+/// by the runner's command, and held as QEMU is, by a hypervisor's handle
+/// ([`Hypervisor::adopted`]), which reaps it -- not by the runner's
+/// `Started`, which would end it when its handle is let go.
+/// `atomos_qemu::machine::Machine::started` starts QEMU itself so, beside
+/// the runner (roadmap M0.502).
+///
+/// [`Hypervisor::adopted`]: atomos_qemu::machine::Hypervisor::adopted
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a process standing for QEMU is held by the hypervisor's handle, as QEMU is, until roadmap M0.502 puts QEMU's start on the runner"
+)]
+fn standing_for_qemu(
+    program: impl AsRef<std::ffi::OsStr>,
+    laid: impl FnOnce(&mut std::process::Command),
+) -> std::process::Child {
+    let mut command = crate::run::program(program).command();
+    laid(&mut command);
+    command.spawn().expect("a process standing for QEMU starts")
 }
 
 /// A machine whose QEMU ended before it opened its serial line, as
@@ -423,7 +458,7 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
         answers: asked(workspace).log,
         resets: std::sync::Mutex::default(),
         picture: workspace.join("screen.ppm"),
-        tpm: Some(ended_at_once()),
+        tpm: Some(tpm_ended_at_once()),
     }
 }
 
@@ -431,10 +466,9 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
 /// waits, standing for it -- that said `said` on its serial line, and whose
 /// daemon said `answered` on its own line, as QEMU logs it.
 pub(super) fn running(workspace: &std::path::Path, said: &str, answered: &[u8]) -> Machine {
-    let waiting = crate::run::command("sleep")
-        .arg("600")
-        .spawn()
-        .expect("sleep runs");
+    let waiting = standing_for_qemu("sleep", |command| {
+        command.arg("600");
+    });
     let machine = having_said(workspace, said, waiting);
     std::fs::write(workspace.join(super::TESTD_LOG), answered).expect("its log");
     machine
@@ -583,10 +617,9 @@ fn a_drained_line_takes_more_than_its_buffer_holds_without_its_writer_waiting() 
 /// A machine whose QEMU still runs -- a process of the test's own that
 /// sleeps, stopped as the machine is dropped -- that said `said`.
 fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
-    let sleeping = crate::run::command("sleep")
-        .arg("60")
-        .spawn()
-        .expect("it runs");
+    let sleeping = standing_for_qemu("sleep", |command| {
+        command.arg("60");
+    });
     having_said(workspace, said, sleeping)
 }
 
@@ -1174,10 +1207,9 @@ fn a_machine_still_running_after_its_power_button_fails_quoting_qemu() {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         "Power down.\n"
     );
-    let mut running = crate::run::command("/usr/bin/cat")
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .expect("a process that runs");
+    let mut running = standing_for_qemu("/usr/bin/cat", |command| {
+        command.stdin(std::process::Stdio::piped());
+    });
     let _held = running.stdin.take();
     std::fs::write(deep.join("qemu.log"), "QEMU: terminating on signal\n").expect("said");
     let mut machine = ended_before_its_line(&deep, "");
@@ -1305,7 +1337,7 @@ fn a_machine_s_tpm_is_swtpm_on_a_socket_of_its_own_and_qemu_is_told_of_it() {
         String::from_utf8_lossy(&asked.stdout),
         format!("swtpm:path=tpm.served {}", at.display())
     );
-    let pid = served.process.id();
+    let pid = served.process.id().expect("swtpm runs");
     drop(served);
     assert!(
         !Path::new(&format!("/proc/{pid}")).exists(),
@@ -2229,11 +2261,9 @@ mod quitting {
         let serial = directory.path().join("serial.log");
         std::fs::write(&serial, "said\n").expect("its serial line");
         let listener = UnixListener::bind(&socket).expect("bound");
-        let mut qemu = crate::run::command("cat")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .spawn()
-            .expect("cat runs");
+        let mut qemu = super::standing_for_qemu("cat", |command| {
+            command.stdin(Stdio::piped()).stdout(Stdio::null());
+        });
         let input = qemu.stdin.take();
         let pid = Pid::from_child(qemu.id()).expect("a process's ID");
         let monitor = std::thread::spawn(move || {

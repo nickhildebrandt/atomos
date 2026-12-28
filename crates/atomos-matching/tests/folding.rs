@@ -106,8 +106,7 @@ fn the_folding_is_python_s_compatibility_caseless_match_without_ignorables_and_s
         .spawn()
         .expect("python3 runs");
     python
-        .stdin
-        .take()
+        .take_input()
         .expect("its input")
         .write_all(TEXTS.join("\n").as_bytes())
         .expect("written");

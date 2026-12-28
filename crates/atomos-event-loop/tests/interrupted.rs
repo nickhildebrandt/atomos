@@ -85,7 +85,7 @@ fn stop_while_waiting(held: Duration) -> JoinHandle<Instant> {
             assert!(Instant::now() < deadline, "never waited: {waiting}");
             std::thread::yield_now();
         }
-        let mut go = stopper.stdin.take().expect("the stopper's input");
+        let mut go = stopper.take_input().expect("the stopper's input");
         let told = Instant::now();
         go.write_all(b"go\n").expect("the stopper told");
         drop(go);

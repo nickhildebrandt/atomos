@@ -10,23 +10,24 @@
 //! never for a while.
 
 use std::io::{BufRead, BufReader};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc::{self, Receiver};
 
-use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_syscall_process::process::{Signal, kill_process};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 /// The holder started by `program` and `arguments`, and the lines it says,
 /// each handed over as it comes.
-fn started(program: &str, arguments: &[&str]) -> (Child, Receiver<String>) {
+fn started(program: &str, arguments: &[&str]) -> (Started, Receiver<String>) {
     let mut child = atomos_testkit::run::command(program)
         .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap_or_else(|error| panic!("{program}: {}", atomos_error::said(&error)));
-    let out = BufReader::new(child.stdout.take().expect("its standard output"));
+    let out = BufReader::new(child.take_output().expect("its standard output"));
     let (lines, said) = mpsc::channel();
     std::thread::spawn(move || {
         for line in out.lines().map_while(Result::ok) {
@@ -47,8 +48,8 @@ fn next(said: &Receiver<String>, waited: &str) -> String {
 
 /// `child` stopped as its unit stops it, by `SIGTERM`, and its end waited
 /// for within [`Timeout::Answer`]: whether it succeeded.
-fn stopped(child: &mut Child) -> bool {
-    let pid = Pid::from_raw(i32::try_from(child.id()).expect("a pid")).expect("a pid");
+fn stopped(child: &mut Started) -> bool {
+    let pid = child.id().expect("a pid, not yet reaped");
     kill_process(pid, Signal::TERM).expect("SIGTERM sent");
     let ended = atomos_testkit::run::ended(child, Timeout::Answer).expect("waited for its end");
     assert!(

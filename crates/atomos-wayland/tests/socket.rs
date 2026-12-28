@@ -60,12 +60,12 @@ fn in_its_own_process(test: &str) -> bool {
         .current_dir(directory.path())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let child = command
+    let mut child = command
         .spawn()
         .expect("the test started in a process of its own");
     // Its end waited for on its pidfd; killed where it did not end.
     assert!(
-        atomos_testkit::run::ended(&child, Timeout::Start).expect("the test's process asked"),
+        atomos_testkit::run::ended(&mut child, Timeout::Start).expect("the test's process asked"),
         "{test} did not end in its own process"
     );
     let output = atomos_testkit::run::finished(child, Timeout::Answer).expect("the test's output");

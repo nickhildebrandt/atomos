@@ -463,6 +463,10 @@ impl Planned {
     /// Reaped, now that it has ended -- cut short by the run's signal, which
     /// came then, where `signalled`: its time, its cores and its status. One
     /// that is not running is left as it is.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a job's program reaped once it ended or was killed, whose end then comes at once (decision 0200, roadmap M0.501)"
+    )]
     fn reaped(&mut self, signalled: Option<Instant>) {
         let cut_short = signalled.is_some();
         self.state = match std::mem::replace(&mut self.state, State::Waiting) {
@@ -513,11 +517,15 @@ impl Planned {
     /// hung: past its deadline where it ran past it, and kept so, else cut
     /// short with the run, whose signal came `signalled`. One that is not
     /// running is left as it is.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a hung job's program the kernel still holds past the run's grace and kill: let go, never waited for by a drop (decision 0200's scheduler)"
+    )]
     fn abandoned(&mut self, signalled: Instant) {
         self.state = match std::mem::replace(&mut self.state, State::Waiting) {
             State::Running(started, began) => {
                 let late = started.overran_at();
-                std::mem::forget(started);
+                started.released();
                 State::Ended {
                     status: Status::Hung,
                     took: began.elapsed(),

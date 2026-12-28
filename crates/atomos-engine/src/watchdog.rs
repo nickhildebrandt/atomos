@@ -450,9 +450,9 @@ mod tests {
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
     use atomos_syscall::event::{PollFd, PollFlags, poll};
-    use atomos_syscall::process::PidfdFlags;
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::process::{Pid, Signal};
+    use atomos_syscall_process::supervision::Started;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Bound, Overran, Running, end, found, held_to, script, within};
@@ -605,16 +605,16 @@ mod tests {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        let sandbox = Helper(Mutex::new(vec![helper.id()]));
+        let sandbox = Helper(Mutex::new(vec![u32::from(helper.id().unwrap())]));
         // The script, under its name, is there before the limit passes; its
         // input is held open, so that it runs until it is ended.
-        let (running, _input) = once_running(&mut helper);
+        let (running, _input, mut output) = once_running(&mut helper);
         assert!(matches!(running, Running::Script { .. }), "{running:?}");
         let bounds = [bound("step \"Install demo\" (module demo)", 1)];
         let (status, overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
             progress.began(0);
             // The stage's run: over when its helper is.
-            let ended = atomos_testkit::run::ended(&helper, Timeout::Answer)
+            let ended = atomos_testkit::run::ended(&mut helper, Timeout::Answer)
                 .expect("the helper's end waited for");
             assert!(ended, "the stage's program was never ended");
             let status = atomos_testkit::run::reaped(&mut helper, Timeout::Answer).unwrap();
@@ -623,11 +623,7 @@ mod tests {
         });
         assert!(status.success(), "the helper itself goes on: {status}");
         let mut said = String::new();
-        std::io::Read::read_to_string(
-            &mut helper.stdout.take().expect("the helper's output"),
-            &mut said,
-        )
-        .expect("the helper's output read");
+        std::io::Read::read_to_string(&mut output, &mut said).expect("the helper's output read");
         assert_eq!(
             said.trim(),
             "137",
@@ -755,16 +751,16 @@ mod tests {
     }
 
     /// What `found` says of the program under `helper` once it runs under
-    /// its own name, and its input, held open for it to run on: the program
-    /// is `cat`, which answers the line it is given only once it has
-    /// started -- the shell before it reads nothing -- so the line's return
-    /// is the event. The helper's output stays its own, for what it says
-    /// after.
-    fn once_running(helper: &mut std::process::Child) -> (Running, std::process::ChildStdin) {
+    /// its own name, its input, held open for it to run on, and its output,
+    /// held for what it says after: the program is `cat`, which answers the
+    /// line it is given only once it has started -- the shell before it
+    /// reads nothing -- so the line's return is the event.
+    fn once_running(helper: &mut Started) -> (Running, std::process::ChildStdin, std::fs::File) {
         use std::io::{Read as _, Write as _};
-        let mut input = helper.stdin.take().expect("its input");
+        let id = u32::from(helper.id().expect("running"));
+        let mut input = helper.take_input().expect("its input");
         input.write_all(b"running\n").expect("a line given");
-        let mut output = helper.stdout.take().expect("its output");
+        let mut output = helper.take_output().expect("its output");
         let patience = Timeout::Start.duration();
         let waited = Timespec::from(patience);
         let ready =
@@ -772,13 +768,12 @@ mod tests {
         assert!(
             ready > 0,
             "the program has not answered within {patience:?}: {:?}",
-            found(&[helper.id()])
+            found(&[id])
         );
         let mut said = [0; 8];
         let read = output.read(&mut said).expect("its answer");
         assert_eq!(&said[..read], b"running\n", "the program's answer");
-        helper.stdout = Some(output);
-        (found(&[helper.id()]), input)
+        (found(&[id]), input, output)
     }
 
     #[test]
@@ -794,13 +789,14 @@ mod tests {
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        let (running, _input) = once_running(&mut helper);
+        let id = u32::from(helper.id().unwrap());
+        let (running, _input, _output) = once_running(&mut helper);
         let Running::Program { command, process } = running else {
             panic!("a program, under its own name: {running:?}");
         };
         assert_eq!(command, format!("{}...", &name[..200]));
-        assert_eq!(super::parent_of(process), Some(helper.id()));
-        assert!(end(&[helper.id()]), "a run in progress, to end");
+        assert_eq!(super::parent_of(process), Some(id));
+        assert!(end(&[id]), "a run in progress, to end");
         let status = atomos_testkit::run::reaped(&mut helper, Timeout::Answer).unwrap();
         assert!(status.success(), "the helper itself goes on: {status}");
     }
@@ -816,13 +812,14 @@ mod tests {
             .spawn()
             .unwrap();
         // Forked, the shell's child is the shell until it starts `cat`.
-        let (running, _input) = once_running(&mut helper);
+        let id = u32::from(helper.id().unwrap());
+        let (running, _input, _output) = once_running(&mut helper);
         let Running::Program { command, process } = running else {
             panic!("a program: {running:?}");
         };
         assert_eq!(command, "cat -u");
-        assert_eq!(super::parent_of(process), Some(helper.id()));
-        assert!(end(&[helper.id()]), "a run in progress, to end");
+        assert_eq!(super::parent_of(process), Some(id));
+        assert!(end(&[id]), "a run in progress, to end");
         let status = atomos_testkit::run::reaped(&mut helper, Timeout::Answer).unwrap();
         assert!(status.success(), "the helper itself goes on: {status}");
     }
@@ -841,19 +838,24 @@ mod tests {
     // nothing, so the child stays ended and unreaped until the helper is
     // killed.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the subject: an ended child its parent never reaps, let go before this process stops itself"
+    )]
     fn a_program_that_has_ended_and_is_not_yet_reaped_names_nothing() {
         if std::env::var_os(ENDED_CHILD).is_some() {
-            #[expect(
-                clippy::zombie_processes,
-                reason = "the subject: a child that has ended and that its parent never reaps"
-            )]
-            let child = atomos_testkit::run::command("true")
+            // The subject: a child that has ended and that its parent never
+            // reaps. Its handle is let go unreaped, never dropped: a drop
+            // ends and reaps it, and this thread runs on until the stop
+            // below lands, which a loaded machine delays past the return.
+            let mut child = atomos_testkit::run::command("true")
                 .spawn()
                 .expect("its child");
             assert!(
-                atomos_testkit::run::ended(&child, Timeout::Start).expect("waited for"),
+                atomos_testkit::run::ended(&mut child, Timeout::Start).expect("waited for"),
                 "its child never ended"
             );
+            child.released();
             let own = Pid::from_child(std::process::id()).expect("a process");
             atomos_syscall_process::process::kill_process(own, Signal::STOP).expect("stopped");
             return;
@@ -864,11 +866,12 @@ mod tests {
             "1",
         )
         .expect("the helper");
-        let process = atomos_syscall::process::pidfd_open(
-            Pid::from_child(helper.id()).expect("a process"),
-            PidfdFlags::empty(),
-        )
-        .expect("its pidfd");
+        let id = u32::from(helper.id().expect("a process"));
+        let process = helper
+            .pidfd()
+            .expect("its pidfd")
+            .try_clone_to_owned()
+            .expect("its pidfd");
         // It stops or ends, and either answers the wait; a helper that does
         // neither is killed at the bound, which ends it.
         let stopped = atomos_testkit::run::watched(process.as_fd(), Timeout::Start, || {
@@ -878,13 +881,13 @@ mod tests {
         // Read whole before the helper is ended, which a failed assertion
         // would otherwise leave stopped: its children, the state of each
         // (`proc_pid_stat(5)`, field 3), and what the watchdog names.
-        let children = super::children_of(helper.id());
+        let children = super::children_of(id);
         let states: Vec<Option<String>> = children
             .iter()
             .map(|child| super::stat_field(*child, 3))
             .collect();
-        let named = found(&[helper.id()]);
-        helper.kill().unwrap();
+        let named = found(&[id]);
+        helper.kill();
         let end = atomos_testkit::run::reaped(&mut helper, Timeout::Answer).unwrap();
         assert_eq!(
             stopped,

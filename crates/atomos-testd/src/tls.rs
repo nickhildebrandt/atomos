@@ -459,9 +459,10 @@ fn strict(head: &Response) -> Option<String> {
 mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
     use std::path::Path;
-    use std::process::{Child, Stdio};
+    use std::process::Stdio;
 
     use atomos_http::{Head as _, Limits, Response};
+    use atomos_syscall_process::supervision::Started;
     use atomos_testkit::listening;
     use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
@@ -507,7 +508,7 @@ mod tests {
     /// a page, with `more` said to it -- killed when it goes. The port is the
     /// one it says it listens on, once it does: one picked beforehand was
     /// taken in between, under a test run that binds many.
-    struct Server(Child, u16);
+    struct Server(Started, u16);
 
     impl Server {
         fn start(at: &Path, more: &[&str]) -> Self {
@@ -522,7 +523,7 @@ mod tests {
                 .stderr(Stdio::null())
                 .spawn()
                 .expect("openssl s_server");
-            let output = child.stdout.take().expect("its output");
+            let output = child.take_output().expect("its output");
             let (said, heard) = std::sync::mpsc::channel();
             // Read on once its port is said, so that it never waits on a pipe
             // nobody empties.

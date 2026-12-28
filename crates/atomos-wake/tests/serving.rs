@@ -488,10 +488,10 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     let uid = own_uid();
     // Started, not run to its end: unwaited until it is judged.
     let mut child = test_started(CONNECTING, CHILD, place.socket()).expect("started");
-    let pid = child.id();
+    let pid = u32::from(child.id().expect("it runs"));
     // Ended and not yet waited for, the child is a zombie.
     assert!(
-        atomos_testkit::run::ended(&child, Timeout::Start).expect("waited for"),
+        atomos_testkit::run::ended(&mut child, Timeout::Start).expect("waited for"),
         "the child ended"
     );
     assert!(waiting(&listener), "the child connected");

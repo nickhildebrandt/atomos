@@ -934,7 +934,7 @@ mod tests {
             1,
             "the first was its client's no more when the second was asked for"
         );
-        drop(carrying.stdin.take());
+        drop(carrying.take_input());
         assert!(
             crate::run::reaped(&mut carrying, crate::timeout::Timeout::Answer)
                 .expect("cat ends")

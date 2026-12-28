@@ -61,6 +61,10 @@ pub fn zone_or_utc(read: Result<TimeZone, jiff::Error>) -> TimeZone {
 /// its exit code; a failure, said to the journal, where the clocks could
 /// not be watched or the service could not start.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the application is never finalised: its finalisation would withdraw it from the bus through a reference already gone, and the process ends here"
+)]
 pub fn served(clocks: Result<Clocks, clocks::Error>) -> glib::ExitCode {
     let clocks = match clocks {
         Ok(clocks) => clocks,

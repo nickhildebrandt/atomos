@@ -9,10 +9,11 @@
 //! client as it quits.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::{ChildStdin, Stdio};
 
 use atomos_syscall::fs::inotify::WatchFlags;
-use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_syscall_process::process::{Signal, kill_process};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::bus::{CLOSED, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
 
@@ -73,7 +74,7 @@ pub(crate) struct Daemon {
     /// Its runtime directory: its sockets, its configuration, its log.
     directory: tempfile::TempDir,
     /// The daemon.
-    child: Child,
+    child: Started,
 }
 
 impl Daemon {
@@ -144,7 +145,7 @@ impl Daemon {
 
     /// `signal` sent to the daemon.
     fn signalled(&self, signal: Signal) {
-        let pid = Pid::from_child(self.child.id()).unwrap_or_else(|| panic!("no daemon's ID"));
+        let pid = self.child.id().unwrap_or_else(|| panic!("no daemon's ID"));
         kill_process(pid, signal)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&std::io::Error::from(error))));
     }
@@ -184,7 +185,7 @@ impl Daemon {
 
 /// `pipewire` started with `configuration`, its runtime directory and its
 /// log in `directory`, nothing of the session's own sound reached.
-fn spawned(directory: &Path, configuration: &Path) -> Child {
+fn spawned(directory: &Path, configuration: &Path) -> Started {
     let log = std::fs::File::create(directory.join("daemon.log"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let errors = log
@@ -217,7 +218,9 @@ fn spawned(directory: &Path, configuration: &Path) -> Child {
 /// as `pw-cli` quits.
 pub(crate) struct Device {
     /// The `pw-cli` holding it.
-    child: Child,
+    child: Started,
+    /// Its standard input, which its commands are written to.
+    input: Option<ChildStdin>,
 }
 
 impl Daemon {
@@ -243,11 +246,12 @@ impl Daemon {
             "create-node adapter {{ factory.name = support.null-audio-sink node.name = \"{name}\" \
              node.description = \"{description}\" media.class = Audio/Sink audio.position = [ FL FR ] }}\n"
         );
-        if let Some(input) = child.stdin.as_mut() {
+        let mut input = child.take_input();
+        if let Some(input) = input.as_mut() {
             std::io::Write::write_all(input, command.as_bytes())
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
-        Device { child }
+        Device { child, input }
     }
 }
 
@@ -256,12 +260,12 @@ impl Drop for Device {
         // `pw-cli` ends at its `quit` command, and its node with it; the end
         // of its input alone does not end it (PipeWire 1.4.2: still running
         // after 40 s, where `quit` ends it within 15 ms).
-        if let Some(mut input) = self.child.stdin.take() {
+        if let Some(mut input) = self.input.take() {
             let _ = std::io::Write::write_all(&mut input, b"quit\n");
         }
-        // Its end is told by its pidfd; past an answer's bound, it is
-        // killed below.
-        let _ = atomos_testkit::processes::ended_within(self.child.id(), Timeout::Answer);
+        // Its end waited for by the runner, an answer's bound at most, past
+        // which it is ended there; reaped below either way.
+        let _ = atomos_testkit::run::ended(&mut self.child, Timeout::Answer);
         atomos_testkit::run::stopped(&mut self.child);
     }
 }

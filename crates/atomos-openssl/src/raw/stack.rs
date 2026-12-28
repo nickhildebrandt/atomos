@@ -186,6 +186,10 @@ impl<T: Stackable> StackRef<T> {
     /// # Errors
     ///
     /// OpenSSL's error where it cannot grow the stack; `data` is then freed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the element's one reference is the stack's once the push succeeded: its Rust owner is forgotten, never freed twice (OS-5)"
+    )]
     pub fn push(&mut self, data: T) -> Result<(), ErrorStack> {
         // SAFETY: OS-3, OS-5: the stack is ours through `&mut`; on success
         // it holds `data`'s reference, and the owner is forgotten below.

@@ -939,7 +939,7 @@ fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: 
     .stderr(Stdio::null())
     .spawn()
     .expect("ssh runs; the effect stage checks that it is installed");
-    let said = follow.stdout.take().expect("its output");
+    let said = follow.take_output().expect("its output");
     let mut last = std::collections::VecDeque::new();
     let found = std::io::BufReader::new(said)
         .lines()
@@ -952,7 +952,7 @@ fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: 
             last.push_back(line);
             at
         });
-    let _killed = follow.kill();
+    follow.kill();
     let _ = atomos_testkit::run::reaped(&mut follow, Timeout::Answer);
     found.unwrap_or_else(|| {
         panic!(

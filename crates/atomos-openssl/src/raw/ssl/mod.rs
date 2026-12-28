@@ -418,6 +418,10 @@ impl SslContextBuilder {
     /// # Errors
     ///
     /// OpenSSL's, where it refuses the store.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the store's reference is the context's once the call succeeded: its Rust owner is forgotten, never freed twice (OS-5)"
+    )]
     pub fn set_verify_cert_store(&mut self, cert_store: X509Store) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the context and the store are live; OS-5: the context
         // takes the store's reference only on success, so the Rust owner is
@@ -431,6 +435,10 @@ impl SslContextBuilder {
 
     /// The context's certificate store, replaced by `cert_store`
     /// (`SSL_CTX_set_cert_store`).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the store's one reference is the context's: its Rust owner is forgotten, never freed twice (OS-5)"
+    )]
     pub fn set_cert_store(&mut self, cert_store: X509Store) {
         // SAFETY: OS-3: both are live; OS-5: the context takes the store's
         // one reference, freeing the store it had, and the Rust owner is
@@ -517,6 +525,10 @@ impl SslContextBuilder {
     /// # Errors
     ///
     /// OpenSSL's, where it refuses the certificate.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the certificate's reference is the context's once the call succeeded: its Rust owner is forgotten, never freed twice (OS-5)"
+    )]
     pub fn add_extra_chain_cert(&mut self, cert: X509) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: both are live; OS-5: the context takes the
         // certificate's reference only on success, so the Rust owner is

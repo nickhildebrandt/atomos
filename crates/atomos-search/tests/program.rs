@@ -16,7 +16,7 @@ use std::process::Stdio;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::Message;
 use atomos_search::interface::{NAME, PATH};
-use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_syscall_process::process::{Signal, kill_process};
 use atomos_testkit::bus::{Bus, SESSION_BUS};
 use atomos_testkit::run::{Run, command, ended, reaped};
 use atomos_testkit::timeout::Timeout;
@@ -212,17 +212,16 @@ fn it_serves_the_home_s_names_and_keeps_them_at_the_session_s_end() {
         "the kept file read nothing, so the walk answers once it is done: {results:?}"
     );
     fs::write(home.path().join("made.txt"), b"").expect("made");
-    let pid = Pid::from_child(child.id()).expect("a pid");
+    let pid = child.id().expect("a pid, not yet reaped");
     kill_process(pid, Signal::TERM).expect("signalled");
     assert!(
-        ended(&child, Timeout::Start).expect("waited"),
+        ended(&mut child, Timeout::Start).expect("waited"),
         "the service ended at SIGTERM"
     );
     let status = reaped(&mut child, Timeout::Answer).expect("reaped");
     let mut said = String::new();
     child
-        .stderr
-        .take()
+        .take_errors()
         .expect("its errors")
         .read_to_string(&mut said)
         .expect("read");
@@ -276,17 +275,16 @@ fn served_until_the_end(home: &Path, bus: &Bus) -> (Option<i32>, String) {
             break;
         }
     }
-    let pid = Pid::from_child(child.id()).expect("a pid");
+    let pid = child.id().expect("a pid, not yet reaped");
     kill_process(pid, Signal::TERM).expect("signalled");
     assert!(
-        ended(&child, Timeout::Start).expect("waited"),
+        ended(&mut child, Timeout::Start).expect("waited"),
         "the service ended at SIGTERM"
     );
     let status = reaped(&mut child, Timeout::Answer).expect("reaped");
     let mut said = String::new();
     child
-        .stderr
-        .take()
+        .take_errors()
         .expect("its errors")
         .read_to_string(&mut said)
         .expect("read");

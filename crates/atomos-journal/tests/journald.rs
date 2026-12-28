@@ -8,11 +8,12 @@
 
 use std::os::unix::net::UnixDatagram;
 use std::path::Path;
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::{ENTRIES_LEFT_OUT, catalogue};
 use atomos_journal::{Journal as _, Priority, System};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 
 /// A field of the entry's own.
@@ -38,7 +39,7 @@ const SCRIPT: &str = "set -e; socket=\"$1\"; out=\"$2\"; \
 
 /// journald, started in namespaces of its own, telling `notify` once it
 /// takes entries (`sd_notify(3)`: `READY=1`).
-fn journald(socket: &Path, out: &Path, notify: &Path) -> Child {
+fn journald(socket: &Path, out: &Path, notify: &Path) -> Started {
     atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
         .args([

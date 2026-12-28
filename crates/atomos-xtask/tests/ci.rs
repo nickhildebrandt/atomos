@@ -29,6 +29,7 @@ use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::locked::{self, Locked};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -1109,7 +1110,7 @@ fn a_replay_asked_to_end_ends_its_deaf_target_at_once_and_ends_with_the_signal()
     let target = atomos_testkit::told::told("the target waits", &waiting, Timeout::Start);
     let target = target.trim();
     let asked = Instant::now();
-    send("-TERM", &replay.id().to_string());
+    send("-TERM", &id_of(&replay).to_string());
     let status = status_of(replay);
     let took = asked.elapsed();
     let all = std::fs::read_to_string(&said).unwrap_or_default();
@@ -1890,7 +1891,7 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
     assert_eq!(raw.status.code(), Some(0), "{raw:?}");
     assert_eq!(raw.stdout, b"300\t\xff\n1200\t\xfe\n1800\t\xfd\n");
     // Names that cannot be read: a directory for standard input.
-    let unread = atomos_testkit::run::command(PROGRAM)
+    let mut unread = atomos_testkit::run::command(PROGRAM)
         .args(["deadlines", &path, "feature", "300", "1800", "ok"])
         .current_dir(fixture.root())
         .stdin(std::fs::File::open(fixture.directory.path()).expect("opened"))
@@ -1899,7 +1900,7 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
         .spawn()
         .expect("started");
     assert!(
-        atomos_testkit::run::ended(&unread, Timeout::Answer).expect("waited"),
+        atomos_testkit::run::ended(&mut unread, Timeout::Answer).expect("waited"),
         "it never ended"
     );
     let said = Said::from(atomos_testkit::run::finished(unread, Timeout::Answer).expect("reaped"));
@@ -2136,7 +2137,7 @@ fn sleeping(
     deaf: bool,
     reaper: Reaper,
     said: &std::path::Path,
-) -> (std::process::Child, [String; 2]) {
+) -> (Started, [String; 2]) {
     fixture.audited();
     let pids = fixture.directory.path().join("pids");
     let history = fixture.history();
@@ -2203,7 +2204,7 @@ fn signalled(
     arguments: &[&str],
     environment: &[(&str, &std::ffi::OsStr)],
     said: &std::path::Path,
-) -> std::process::Child {
+) -> Started {
     let mut command = atomos_testkit::run::command(PROGRAM);
     command
         .args(arguments)
@@ -2211,7 +2212,6 @@ fn signalled(
         .env_remove(atomos_ci::repository::BASE)
         .envs(fixture.toolchain())
         .env("CARGO_TARGET_DIR", fixture.directory.path().join("target"))
-        .process_group(0)
         .stdin(std::process::Stdio::null())
         .stdout(std::fs::File::create(said).expect("made"))
         .stderr(std::fs::File::create(said.with_extension("errors")).expect("made"));
@@ -2232,8 +2232,8 @@ fn send(signal: &str, pid: &str) {
 
 /// The reaper's status, its end waited for on its own time and it killed
 /// where it overran (§5d rule 35): driven while it runs, so no Run.
-fn status_of(mut reaper: std::process::Child) -> std::process::ExitStatus {
-    let ended = atomos_testkit::run::ended(&reaper, Timeout::Answer).expect("waited for");
+fn status_of(mut reaper: Started) -> std::process::ExitStatus {
+    let ended = atomos_testkit::run::ended(&mut reaper, Timeout::Answer).expect("waited for");
     assert!(ended, "the reaper did not end within Timeout::Answer");
     atomos_testkit::run::reaped(&mut reaper, Timeout::Answer).expect("its status")
 }
@@ -2245,12 +2245,17 @@ fn status_of(mut reaper: std::process::Child) -> std::process::ExitStatus {
 fn ended_while_running(fixture: &Fixture, deaf: bool) -> (std::process::ExitStatus, [String; 2]) {
     let said = fixture.directory.path().join("said");
     let (reaper, pids) = sleeping(fixture, deaf, Reaper::Ends, &said);
-    send("-TERM", &reaper.id().to_string());
+    send("-TERM", &id_of(&reaper).to_string());
     (status_of(reaper), pids)
 }
 
+/// The ID of `program`, which it has until it is reaped.
+fn id_of(program: &Started) -> atomos_syscall_process::process::Pid {
+    program.id().expect("its ID, not yet reaped")
+}
+
 /// The children of the process `pid`, as the kernel lists them.
-fn children(pid: u32) -> Vec<String> {
+fn children(pid: atomos_syscall_process::process::Pid) -> Vec<String> {
     std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/children"))
         .unwrap_or_default()
         .split_whitespace()
@@ -2265,7 +2270,7 @@ fn a_driver_killed_outright_leaves_no_job_behind() {
         let said = fixture.directory.path().join("said");
         let (reaper, pids) = sleeping(&fixture, deaf, Reaper::Ends, &said);
         // The reaper's one child is the driver.
-        let driver = children(reaper.id());
+        let driver = children(id_of(&reaper));
         assert_eq!(driver.len(), 1, "{driver:?}");
         send("-KILL", &driver[0]);
         let status = status_of(reaper);
@@ -2289,9 +2294,9 @@ fn a_reaper_killed_outright_ends_the_run_through_its_driver() {
     let fixture = Fixture::new(TOOLS);
     let said = fixture.directory.path().join("said");
     let (reaper, pids) = sleeping(&fixture, false, Reaper::KilledOutright, &said);
-    let driver = children(reaper.id());
+    let driver = children(id_of(&reaper));
     assert_eq!(driver.len(), 1, "{driver:?}");
-    send("-KILL", &reaper.id().to_string());
+    send("-KILL", &id_of(&reaper).to_string());
     assert_eq!(status_of(reaper).code(), None, "killed");
     // The driver heard its reaper's end as SIGTERM, and ended its jobs
     // and itself.
@@ -2328,11 +2333,11 @@ fn a_kill_to_the_reaper_s_group_ends_the_run_through_its_driver() {
         let fixture = Fixture::new(TOOLS);
         let said = fixture.directory.path().join("said");
         let (reaper, pids) = sleeping(&fixture, deaf, Reaper::KilledOutright, &said);
-        let driver = children(reaper.id());
+        let driver = children(id_of(&reaper));
         assert_eq!(driver.len(), 1, "{driver:?}");
         // As `timeout -k` or a shell's `kill -9 -<group>` ends a run: the
         // reaper's whole group at once.
-        let group = format!("-{}", reaper.id());
+        let group = format!("-{}", id_of(&reaper));
         let killed = atomos_testkit::run::command("kill")
             .args(["-KILL", "--", &group])
             .status()
@@ -2415,8 +2420,8 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
             2,
         );
         let asked = Instant::now();
-        send("-TERM", &reaper.id().to_string());
-        let errors = reaper.stderr.take().expect("its errors");
+        send("-TERM", &id_of(&reaper).to_string());
+        let errors = reaper.take_errors().expect("its errors");
         let status = status_of(reaper);
         drop(holder);
         assert_eq!(status.code(), Some(128 + 15), "{held}");

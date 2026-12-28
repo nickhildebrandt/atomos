@@ -402,15 +402,12 @@ mod tests {
             .arg("30")
             .spawn()
             .expect("a process");
-        let pid = atomos_syscall_process::process::Pid::from_raw(
-            i32::try_from(child.id()).expect("a process ID"),
-        )
-        .expect("a process ID");
+        let pid = child.id().expect("a process ID");
         let process =
             atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
                 .expect("a pidfd");
         assert!(still_there(&process).is_ok());
-        child.kill().expect("ended");
+        child.kill();
         atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
             .expect("reaped");
         assert!(matches!(still_there(&process), Err(Error::OwnerEnded)));

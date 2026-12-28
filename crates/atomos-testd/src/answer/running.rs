@@ -75,6 +75,10 @@ impl Running {
     }
 
     /// How it ended, said, where it has: none while it runs.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a program reaped once Started::ended said it ended (decision 0200, roadmap M0.501)"
+    )]
     pub(crate) fn ended(&mut self) -> Option<String> {
         if !self.0.ended().ok()? {
             return None;

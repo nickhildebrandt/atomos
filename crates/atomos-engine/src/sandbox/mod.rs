@@ -838,7 +838,7 @@ impl Sandbox {
             "{} could not be started",
             Path::new(&self.name).display()
         ))?;
-        let listening = Said::listen(&mut child);
+        let listening = Said::listen(child.stdout.take(), child.stderr.take());
         let helper = child.id();
         self.running_now().insert(helper);
 
@@ -2377,10 +2377,11 @@ struct Heard {
 
 impl Said {
     /// Start reading what the sandbox's process writes: its programs on its
-    /// standard output, itself on its standard error.
-    fn listen(child: &mut std::process::Child) -> Self {
-        let programs = child.stdout.take();
-        let own = child.stderr.take();
+    /// standard output, `programs`, itself on its standard error, `own`.
+    fn listen(
+        programs: Option<impl std::io::Read + Send + 'static>,
+        own: Option<impl std::io::Read + Send + 'static>,
+    ) -> Self {
         Self {
             programs: std::thread::spawn(crate::threads::inherited(move || said::logged(programs))),
             own: std::thread::spawn(crate::threads::inherited(move || {
@@ -2934,7 +2935,7 @@ mod tests {
             .stderr(std::process::Stdio::piped())
             .spawn()
             .expect("a shell");
-        let heard = super::Said::listen(&mut child).heard();
+        let heard = super::Said::listen(child.take_output(), child.take_errors()).heard();
         assert!(
             atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
                 .expect("ended")

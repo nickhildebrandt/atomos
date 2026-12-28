@@ -97,16 +97,15 @@ pub(super) fn not_given_its_ids(work: &Path) {
         .expect("started");
     let mut said = [0u8; 1];
     child
-        .stdout
-        .take()
+        .take_output()
         .expect("its standard output")
         .read_exact(&mut said)
         .expect("it says it has a namespace");
     assert_eq!(&said, b"u");
-    let mut told = child.stdin.take().expect("its standard input");
+    let mut told = child.take_input().expect("its standard input");
     told.write_all(b"n").expect("told");
     drop(told);
-    let in_time = atomos_testkit::run::ended(&child, atomos_testkit::timeout::Timeout::Start)
+    let in_time = atomos_testkit::run::ended(&mut child, atomos_testkit::timeout::Timeout::Start)
         .expect("waited for");
     let ended = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)
         .expect("its end");

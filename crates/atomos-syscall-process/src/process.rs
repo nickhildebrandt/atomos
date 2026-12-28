@@ -39,6 +39,21 @@ impl Pid {
     }
 }
 
+impl From<Pid> for u32 {
+    /// The number, as the standard library's `Child::id` says it: positive,
+    /// so that it is the same.
+    fn from(pid: Pid) -> Self {
+        pid.0.get().cast_unsigned()
+    }
+}
+
+impl std::fmt::Display for Pid {
+    /// The number, as `ps(1)` and `/proc` say it.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
 /// A signal, as signal(7) numbers it: one of the standard signals and the
 /// real-time ones, 1 to 64.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -410,8 +425,9 @@ mod tests {
             .arg("60")
             .spawn()
             .expect("started");
-        let pid = Pid::from_child(child.id()).expect("a child's ID");
-        assert_eq!(pid.as_raw_nonzero().get().cast_unsigned(), child.id());
+        let pid = id_of(child.id());
+        assert_eq!(Pid::from_child(u32::from(pid)), Some(pid));
+        assert_eq!(u32::from(pid), pid.as_raw_nonzero().get().cast_unsigned());
         super::kill_process(pid, Signal::KILL).expect("killed");
         let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("waited");
         assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
@@ -516,7 +532,7 @@ mod tests {
             .arg("60")
             .spawn()
             .expect("started");
-        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        let pid = id_of(child.id());
         super::kill_process(pid, Signal::STOP).expect("stopped");
         assert_eq!(
             state_once(pid, WaitIdOptions::STOPPED),
@@ -543,10 +559,10 @@ mod tests {
     fn a_process_group_is_signalled_whole() {
         let mut child = atomos_testkit::run::command("/bin/sleep")
             .arg("60")
-            .process_group(0)
             .spawn()
             .expect("started");
-        let group = Pid::from_child(child.id()).expect("a child's ID");
+        // The runner starts it in a process group of its own, which it leads.
+        let group = id_of(child.id());
         super::kill_process_group(group, Signal::TERM).expect("signalled");
         assert_eq!(
             atomos_testkit::run::reaped(&mut child, Timeout::Answer)
@@ -572,7 +588,7 @@ mod tests {
             .arg("60")
             .spawn()
             .expect("started");
-        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        let pid = id_of(child.id());
         // Asked at once, it has not ended: no child named.
         let at_once = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
         assert_eq!(super::waitid(WaitId::Pid(pid), at_once), Ok(None));
@@ -601,17 +617,31 @@ mod tests {
         );
     }
 
-    /// The child started as `sh -c script`, reaped by `wait4`.
+    /// The ID of a child the test kit's runner started, `id` as it says it
+    /// while the child is not reaped: this crate's `Pid` as the test builds
+    /// it, of the runner's, which is the crate the test kit links.
+    fn id_of(id: Option<impl Into<u32>>) -> Pid {
+        id.map(Into::into)
+            .and_then(Pid::from_child)
+            .expect("a child's ID, not yet reaped")
+    }
+
+    /// The child started as `sh -c script`, reaped by `wait4`, the call
+    /// under test, rather than by the runner.
     #[expect(
-        clippy::zombie_processes,
-        reason = "reaped by the call under test, wait4, rather than the standard library's wait"
+        clippy::disallowed_methods,
+        reason = "reaped by wait4, the call under test: the runner's handle is let go, never dropped to end and reap it by an ID no longer its own"
     )]
     fn reaped(script: &str) -> super::Reaped {
         let child = atomos_testkit::run::command("/bin/sh")
             .args(["-c", script])
             .spawn()
             .expect("started");
-        super::wait4(Pid::from_child(child.id()).expect("a child's ID")).expect("reaped")
+        let reaped = super::wait4(id_of(child.id())).expect("reaped");
+        // Reaped here, its ID is no longer its own: the runner's handle is
+        // let go without its drop, which would end and reap it by that ID.
+        child.released();
+        reaped
     }
 
     /// A shell's loop that spends the processor: about a second of it on a

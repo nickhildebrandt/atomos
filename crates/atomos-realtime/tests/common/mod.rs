@@ -17,7 +17,7 @@
 
 use std::io::{BufRead as _, BufReader};
 use std::os::fd::{AsFd as _, OwnedFd};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::{Condvar, Mutex, mpsc};
 use std::time::Duration;
 
@@ -75,7 +75,7 @@ const SYSTEM: &str = r#"<busconfig>
 
 /// A bus of the test's own, gone when the test is.
 pub(crate) struct Bus {
-    daemon: Child,
+    daemon: atomos_syscall_process::supervision::Started,
     _directory: tempfile::TempDir,
     /// Where it is, as a connection is told.
     pub(crate) address: String,
@@ -124,7 +124,7 @@ impl Bus {
             .stderr(Stdio::null())
             .spawn()
             .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_error::said(&error)));
-        let said = daemon.stdout.take().expect("its standard output");
+        let said = daemon.take_output().expect("its standard output");
         let (sender, received) = mpsc::channel();
         std::thread::spawn(move || {
             let mut line = String::new();

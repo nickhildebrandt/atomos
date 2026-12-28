@@ -47,10 +47,11 @@ use std::fmt;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ExitCode, ExitStatus};
+use std::process::{ExitCode, ExitStatus};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::bus::{self, Bus, Configuration};
 use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
@@ -432,10 +433,10 @@ impl Ended {
 
 /// How a child ended, once it has, or within `bound`, having been killed
 /// at it.
-fn waited(child: &mut Child, bound: Timeout) -> Result<Ended, Error> {
+fn waited(child: &mut Started, bound: Timeout) -> Result<Ended, Error> {
     let began = Instant::now();
-    let ended = atomos_testkit::processes::ended_within(child.id(), bound);
-    settled(child, ended.map_err(io::Error::from), began)
+    let ended = atomos_testkit::run::ended(child, bound);
+    settled(child, ended, began)
 }
 
 /// How `child` ended, as the wait for its end since `began` said: its status
@@ -443,7 +444,7 @@ fn waited(child: &mut Child, bound: Timeout) -> Result<Ended, Error> {
 /// -- the child killed and reaped, so that no failed wait leaves it running,
 /// and why.
 fn settled(
-    child: &mut Child,
+    child: &mut Started,
     ended: Result<bool, io::Error>,
     began: Instant,
 ) -> Result<Ended, Error> {

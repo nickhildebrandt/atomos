@@ -936,8 +936,7 @@ fn nmcli_reads_every_profile_as_written() {
         // A script that ended before nmcli read its input -- an overlay
         // refused -- closed the pipe: what it said is the failure, below.
         if let Err(error) = nmcli
-            .stdin
-            .take()
+            .take_input()
             .expect("its input")
             .write_all(profile.contents.as_bytes())
         {

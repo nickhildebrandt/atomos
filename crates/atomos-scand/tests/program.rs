@@ -92,9 +92,9 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("started");
-    let pid = child.id();
+    let pid = u32::from(child.id().expect("running"));
     let (lines, said) = mpsc::channel();
-    let journal = BufReader::new(child.stderr.take().expect("its journal"));
+    let journal = BufReader::new(child.take_errors().expect("its journal"));
     let mut child = Driven(Some(child));
     std::thread::spawn(move || {
         for line in journal.lines().map_while(Result::ok) {
@@ -182,14 +182,14 @@ fn limited(pid: u32, current: u64) {
 /// The program started for the test to drive while it runs: its end waited
 /// for within a bound, however the test ends -- killed where it has not
 /// ended by then -- and reaped.
-struct Driven(Option<std::process::Child>);
+struct Driven(Option<atomos_syscall_process::supervision::Started>);
 
 impl Driven {
     /// Its status, where it ended within `within`; none where it did not,
     /// and it is killed.
     fn ended(&mut self, within: Timeout) -> Option<std::process::ExitStatus> {
         let mut child = self.0.take()?;
-        let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
+        let ended = atomos_testkit::run::ended(&mut child, within).unwrap_or(false);
         let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).ok();
         status.filter(|_| ended)
     }

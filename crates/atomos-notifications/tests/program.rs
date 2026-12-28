@@ -12,7 +12,7 @@
 
 use std::io::{BufRead as _, BufReader};
 use std::path::Path;
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -26,7 +26,8 @@ use atomos_notifications::pacing::TURN;
 use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
 use atomos_notifications::store::PER_APP;
 use atomos_syscall::fs::inotify::WatchFlags;
-use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_syscall_process::process::{Signal, kill_process};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
@@ -53,7 +54,7 @@ fn the_shell(bus: &Bus) -> Connection {
 
 /// The daemon, serving once this returns, and the line it said so with.
 struct Daemon {
-    child: Child,
+    child: Started,
     said: mpsc::Receiver<String>,
 }
 
@@ -69,7 +70,7 @@ impl Daemon {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap_or_else(|error| panic!("the daemon: {}", atomos_error::said(&error)));
-        let stderr = child.stderr.take().expect("its standard error");
+        let stderr = child.take_errors().expect("its standard error");
         let (sender, said) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
@@ -91,10 +92,10 @@ impl Daemon {
     /// Sends it `SIGTERM`, as systemd stops it: whether it ended with
     /// success, and its last line.
     fn stop(mut self) -> (bool, String) {
-        let pid = Pid::from_raw(i32::try_from(self.child.id()).expect("a pid")).expect("a pid");
+        let pid = self.child.id().expect("a pid");
         kill_process(pid, Signal::TERM).expect("SIGTERM sent");
         assert!(
-            run::ended(&self.child, Timeout::Answer).expect("waited for"),
+            run::ended(&mut self.child, Timeout::Answer).expect("waited for"),
             "the daemon outlived SIGTERM"
         );
         let status = run::reaped(&mut self.child, Timeout::Answer).expect("its status");
@@ -117,7 +118,7 @@ impl Daemon {
         drop(last);
         drop(bus);
         assert!(
-            run::ended(&self.child, Timeout::Answer).expect("waited for"),
+            run::ended(&mut self.child, Timeout::Answer).expect("waited for"),
             "the daemon outlived its bus"
         );
         let status = run::reaped(&mut self.child, Timeout::Answer).expect("its status");
@@ -488,7 +489,7 @@ fn a_record_it_cannot_write_is_tried_once_more_as_it_stops() {
     assert!(refused.starts_with("<3>"), "{refused}");
     // Still waiting: tried as it stops, and said again, since what that
     // last try does not write is lost.
-    let pid = Pid::from_raw(i32::try_from(daemon.child.id()).expect("a pid")).expect("a pid");
+    let pid = daemon.child.id().expect("a pid");
     kill_process(pid, Signal::TERM).expect("SIGTERM sent");
     let again = daemon.line();
     assert!(again.starts_with("<3>"), "{again}");
@@ -503,7 +504,7 @@ fn a_flood_of_calls_holds_back_neither_a_stop_nor_its_write() {
     let record = state.path().join("atomos/notifications");
     let bus = Bus::start("notifications");
     let (daemon, _) = Daemon::start(&bus, state.path());
-    let pid = Pid::from_raw(i32::try_from(daemon.child.id()).expect("a pid")).expect("a pid");
+    let pid = daemon.child.id().expect("a pid");
     let mut client = bus.connect();
     // `count` calls that ask no answer, sent while the daemon is stopped
     // and reads nothing, so that they wait in its socket all at once; the

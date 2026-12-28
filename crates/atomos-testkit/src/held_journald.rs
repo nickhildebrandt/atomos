@@ -35,7 +35,9 @@ use std::ffi::OsStr;
 use std::io::Write as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Stdio};
+use std::process::{ChildStdin, Stdio};
+
+use atomos_syscall_process::supervision::Started;
 
 use crate::timeout::Timeout;
 
@@ -86,7 +88,7 @@ const ERRORS: &str = "errors";
 #[derive(Debug)]
 pub struct Held {
     /// The script that runs it.
-    child: Child,
+    child: Started,
     /// Its standard input, a line of which is each step.
     steps: ChildStdin,
     /// Where journald and the script say what they did.
@@ -146,7 +148,7 @@ impl Held {
             .stderr(errors)
             .spawn()
             .expect("unshare runs; the mechanism stage checks that it is installed");
-        let steps = child.stdin.take().expect("the script's standard input");
+        let steps = child.take_input().expect("the script's standard input");
         let held = Self {
             child,
             steps,
@@ -306,7 +308,7 @@ mod tests {
             .stdin(Stdio::piped())
             .spawn()
             .expect("true runs");
-        let steps = child.stdin.take().expect("its standard input");
+        let steps = child.take_input().expect("its standard input");
         let held = Held {
             child,
             steps,

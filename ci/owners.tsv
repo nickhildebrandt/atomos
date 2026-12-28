@@ -59,7 +59,7 @@ method	std::process::Command::new	crates/atomos-syscall-process/src/supervision/
 # variables' commands, the tester's machine, the in-image daemon -- a granted
 # exception of §15 that says why in an `expect`, where it is the one (§3);
 # and the runner's own tests.
-method	atomos_syscall_process::supervision::Program::new	crates/atomos-ci/src/process.rs,crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-syscall-process/src/supervision/tests.rs,crates/atomos-syscall-process/tests/own.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run/mod.rs	where-depended	a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)
+method	atomos_syscall_process::supervision::Program::new	crates/atomos-ci/src/process.rs,crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-syscall-process/src/supervision/tests.rs,crates/atomos-syscall-process/tests/own.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run/mod.rs,crates/atomos-testkit/src/run/tests.rs	where-depended	a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)
 
 # A program run to its end has an end of its own (CONTRIBUTING.md §5d rule
 # 35): a test's through atomos_testkit::run's Command, whose `output` and
@@ -75,8 +75,35 @@ method	std::process::Child::wait_with_output	crates/atomos-engine/src/sandbox/mo
 # run::ended, within a Timeout category, killed at it: the standard
 # library's Child::wait waits for ever, and try_wait in a loop is a wait
 # a test bounds by the clock (§5d rules 35 and 45).
-method	std::process::Child::wait	crates/atomos-ci/src/process.rs,crates/atomos-ci/src/reaper.rs,crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-engine/src/sandbox/handoff.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-testkit/src/run/mod.rs	everywhere	a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect
-method	std::process::Child::try_wait	crates/atomos-testkit/src/qemu/mod.rs,crates/atomos-testkit/src/run/mod.rs	everywhere	a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect
+method	std::process::Child::wait	crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-engine/src/sandbox/handoff.rs,crates/atomos-engine/src/sandbox/mod.rs	everywhere	a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect
+method	std::process::Child::try_wait	-	everywhere	a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect
+# A program is started by the one runner, which hands back its Started:
+# leading a process group of its own unless it makes a session of its
+# own, its end heard on its pidfd, what it leads ended where it is
+# dropped unreaped (decision 0200, roadmap M0.501). The standard
+# library's spawn hands back a Child that ends with nothing, a second
+# start beside the runner's. A product's place that keeps a program's
+# lifetime itself -- a build's sandbox (§3), a machine's emulator, until
+# roadmap M0.502 puts its start on the runner -- says why in an expect,
+# as do the tests' stand-ins for a machine's emulator, held as it is
+# held until then.
+method	std::process::Command::spawn	crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-cli/src/testing/qemu/tests.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-syscall-process/src/supervision/started.rs,crates/atomos-testkit/src/qemu/tests.rs	everywhere	a program is started by atomos's one runner, which hands back its Started (decision 0200, roadmap M0.501): a test's through atomos_testkit::run::Command::spawn; a product's place that keeps a program's lifetime itself says why in an expect (§3)
+# A program's end waited for by the runner's reaping (wait4(2)), which
+# has no bound: called where its end is known -- learnt by Started::ended
+# or Started::awaited -- or where it was killed and its end comes at once,
+# as the standard library's Child::wait was refused beside it (CONTRIBUTING.md
+# §5d rule 35, roadmap M0.501). A test waits by atomos_testkit::run's
+# bounded waits.
+method	atomos_syscall_process::supervision::Started::waited	crates/atomos-ci/src/process.rs,crates/atomos-ci/src/programs/schedule.rs,crates/atomos-ci/src/reaper.rs,crates/atomos-ci/src/run.rs,crates/atomos-syscall-process/tests/own.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run/mod.rs	where-depended	a program's end is waited for within a bound, by the runner's waits or atomos_testkit::run::ended, reaped or finished; Started::waited reaps one known to have ended or killed, and says why in an expect (CONTRIBUTING.md §5d rule 35)
+# A program let go by its runner's handle (Started::released): neither
+# ended nor reaped where the handle is dropped, so that it may outlive
+# its test -- which a test's program may not (CONTRIBUTING.md §5d rule
+# 50) -- unless its place says why: one meant to run on past its holder,
+# or one reaped by other means or held by the kernel (roadmap M0.501).
+# std::mem::forget, which lets any handle go unseen, is refused beside
+# it: a value is let go by its own call, or its place says why.
+method	atomos_syscall_process::supervision::Started::released	crates/atomos-bus/tests/program.rs,crates/atomos-ci/src/programs/schedule.rs,crates/atomos-engine/src/watchdog.rs,crates/atomos-syscall-process/src/process.rs	where-depended	a program a test starts ends with its test (CONTRIBUTING.md §5d rule 50): a Started is let go only where its place says why in an expect
+method	std::mem::forget	crates/atomos-clocks-alarms/src/program.rs,crates/atomos-clocks-alarms/tests/service.rs,crates/atomos-clocks/tests/window.rs,crates/atomos-clocks/tests/window/provider.rs,crates/atomos-keyring/tests/runtime.rs,crates/atomos-openssl/src/raw/ssl/mod.rs,crates/atomos-openssl/src/raw/stack.rs,crates/atomos-openssl/src/raw/util.rs,crates/atomos-openssl/src/raw/x509/mod.rs,crates/atomos-openssl/src/raw/x509/store.rs	everywhere	a value's drop is its cleanup: a handle is let go by its own call (Started::released), and a value forgotten says why in an expect
 # §3: everything atomos does, it does inside its own binary. The C library's
 # ways to start a program or to become one -- a shell's `system` and
 # `popen`, the `exec` family, `posix_spawn`, and `fork` and `clone`, which

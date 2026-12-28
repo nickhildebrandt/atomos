@@ -132,7 +132,7 @@ fn run(program: &str, arguments: &[&str], at: &Path, input: Option<&[u8]>) -> (b
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap_or_else(|error| panic!("unshare runs: {}", atomos_error::said(&error)));
-    if let Some(mut stdin) = child.stdin.take() {
+    if let Some(mut stdin) = child.take_input() {
         stdin.write_all(input.unwrap_or_default()).expect("written");
     }
     let out = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)

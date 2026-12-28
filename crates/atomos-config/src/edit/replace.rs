@@ -1509,9 +1509,9 @@ mod tests {
             .spawn()
             .expect("the writer");
         stopped(at.path(), || {
-            atomos_testkit::run::has_ended(&writer).expect("asked")
+            atomos_testkit::run::has_ended(&mut writer).expect("asked")
         });
-        writer.kill().expect("killed");
+        writer.kill();
         atomos_testkit::run::reaped(&mut writer, Timeout::Answer).expect("ended");
         let keyring = stopped_keyring(at.path());
         half_written(&files, &keyring);

@@ -126,7 +126,7 @@ fn protoc(arguments: &[&str], input: &[u8]) -> Vec<u8> {
                 atomos_error::said(&error)
             )
         });
-    let mut stdin = child.stdin.take().expect("its input");
+    let mut stdin = child.take_input().expect("its input");
     let input = input.to_vec();
     let writing = std::thread::spawn(move || stdin.write_all(&input));
     let output = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)

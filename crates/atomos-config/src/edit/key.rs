@@ -618,7 +618,7 @@ mod tests {
     #[test]
     fn commands_that_make_the_key_at_once_end_with_one() {
         let state = state();
-        let mut makers: Vec<std::process::Child> = (0..8)
+        let mut makers: Vec<atomos_syscall_process::supervision::Started> = (0..8)
             .map(|_| {
                 atomos_testkit::run::command(std::env::current_exe().expect("a test"))
                     .args([
@@ -636,7 +636,7 @@ mod tests {
             .collect();
         // Told to go, every one at once.
         for maker in &mut makers {
-            drop(maker.stdin.take());
+            drop(maker.take_input());
         }
         for mut maker in makers {
             assert!(

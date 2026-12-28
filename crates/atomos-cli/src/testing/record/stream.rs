@@ -515,7 +515,8 @@ mod tests {
         // end before it (its pidfd).
         let begun = directory.path().join("begun");
         let deadline = std::time::Instant::now() + Timeout::Start.duration();
-        let mut beginning = atomos_testkit::watched::Growth::watched(&begun, Some(child.id()));
+        let mut beginning =
+            atomos_testkit::watched::Growth::watched(&begun, child.id().map(u32::from));
         while !begun.exists() {
             assert!(
                 beginning.awaited(deadline),
@@ -523,14 +524,14 @@ mod tests {
                 Timeout::Start
             );
         }
-        let pid = atomos_syscall_process::process::Pid::from_child(child.id()).expect("a process");
+        let pid = child.id().expect("a process, not yet reaped");
         atomos_syscall_process::process::kill_process(
             pid,
             atomos_syscall_process::process::Signal::TERM,
         )
         .expect("signalled");
         assert!(
-            atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited for"),
+            atomos_testkit::run::ended(&mut child, Timeout::Answer).expect("waited for"),
             "it did not end"
         );
         let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("its status");

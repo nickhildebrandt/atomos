@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use atomos_ci::programs::kept::keys_of;
 use atomos_ci::programs::recorded::{self, Recorded};
 use atomos_syscall_process::locked::{self, Locked};
-use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_group};
+use atomos_syscall_process::process::{Signal, kill_process, kill_process_group};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -752,8 +752,7 @@ fn the_machine_s_history_is_written_under_its_lock() {
         .spawn()
         .expect("started");
     writer
-        .stdin
-        .take()
+        .take_input()
         .expect("its input")
         .write_all(lines(&[step(&quick)]).as_bytes())
         .expect("written");
@@ -763,7 +762,7 @@ fn the_machine_s_history_is_written_under_its_lock() {
         Timeout::Start
     ));
     assert!(
-        !atomos_testkit::run::has_ended(&writer).expect("asked"),
+        !atomos_testkit::run::has_ended(&mut writer).expect("asked"),
         "it did not wait for the lock"
     );
     assert_eq!(std::fs::read_to_string(&history).unwrap_or_default(), "");
@@ -856,8 +855,7 @@ fn a_runner_killed_outright_leaves_no_program_running() {
             .spawn()
             .expect("started");
         runner
-            .stdin
-            .take()
+            .take_input()
             .expect("its input")
             .write_all(
                 lines(&[Step {
@@ -869,7 +867,9 @@ fn a_runner_killed_outright_leaves_no_program_running() {
             )
             .expect("written");
         let program = told(&pipe);
-        runner.kill().expect("killed");
+        // The runner alone, never its group: what it started is to end by
+        // the runner's end, not by this signal.
+        kill_process(runner.id().expect("its ID, not yet reaped"), Signal::KILL).expect("killed");
         atomos_testkit::run::reaped(&mut runner, Timeout::Answer).expect("reaped");
         assert!(
             ends(program),
@@ -916,13 +916,12 @@ fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
         .spawn()
         .expect("started");
     runner
-        .stdin
-        .take()
+        .take_input()
         .expect("its input")
         .write_all(lines(&[step(&sleeping), step(&waiting)]).as_bytes())
         .expect("written");
     let orphan = told(&pipe);
-    let pid = Pid::from_child(runner.id()).expect("an ID");
+    let pid = runner.id().expect("an ID, not yet reaped");
     kill_process(pid, Signal::TERM).expect("signalled");
     let status = atomos_testkit::run::reaped(&mut runner, Timeout::Start).expect("reaped");
     assert_eq!(status.code(), Some(128 + 15));
@@ -1835,19 +1834,19 @@ fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_di
         "trap 'echo asked' TERM; sleep 600 & echo $$ > {}; wait; wait; echo ended",
         pipe.display()
     );
-    let stage = atomos_testkit::run::command(PROGRAM)
+    let mut stage = atomos_testkit::run::command(PROGRAM)
         .args([
             "programs", "enter", "-", "machine", "-", "--", "/bin/sh", "-c",
         ])
         .arg(&script)
-        .process_group(0)
         .stdout(Stdio::piped())
         .spawn()
         .expect("started");
     let program = told(&pipe);
-    let group = Pid::from_child(stage.id()).expect("an ID");
+    // The runner starts it in a process group of its own, which it leads.
+    let group = stage.id().expect("an ID, not yet reaped");
     kill_process_group(group, Signal::TERM).expect("signalled");
-    assert!(atomos_testkit::run::ended(&stage, Timeout::Start).expect("waited"));
+    assert!(atomos_testkit::run::ended(&mut stage, Timeout::Start).expect("waited"));
     let output = atomos_testkit::run::finished(stage, Timeout::Answer).expect("reaped");
     assert_eq!(
         (

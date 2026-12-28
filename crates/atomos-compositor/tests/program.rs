@@ -8,10 +8,11 @@
 mod common;
 
 use std::ffi::OsStr;
+use std::fs::File;
 use std::io::{BufRead as _, BufReader, Read, Write as _};
 use std::os::fd::AsFd;
 use std::os::unix::net::{UnixDatagram, UnixStream};
-use std::process::{ChildStderr, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use atomos_compositor::ending;
@@ -278,13 +279,20 @@ struct Started {
     /// The lines it said before it.
     before: String,
     /// The lines it says after it.
-    lines: BufReader<ChildStderr>,
+    lines: BufReader<File>,
 }
 
 /// A child that is killed and waited for when it goes, unless it was
 /// waited for before: a test that fails leaves no program behind, holding
 /// the test's output open.
-struct Killed(std::process::Child);
+struct Killed(atomos_syscall_process::supervision::Started);
+
+impl Killed {
+    /// Its process's ID, while it runs.
+    fn pid(&self) -> Pid {
+        self.0.id().expect("it runs")
+    }
+}
 
 impl Drop for Killed {
     fn drop(&mut self) {
@@ -319,7 +327,7 @@ fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> Started {
         .stderr(Stdio::piped())
         .spawn()
         .expect("the program started");
-    let mut lines = BufReader::new(child.stderr.take().expect("its lines"));
+    let mut lines = BufReader::new(child.take_errors().expect("its lines"));
     // Mesa may say lines of its own first.
     let deadline = Instant::now() + Timeout::Start.duration();
     let mut said = String::new();
@@ -356,7 +364,7 @@ fn stopped(started: Started) -> (bool, String, tempfile::TempDir) {
 
 /// Sends `signal` to the program.
 fn signalled(started: &Started, signal: Signal) {
-    let pid = Pid::from_raw(i32::try_from(started.child.0.id()).expect("a pid")).expect("a pid");
+    let pid = started.child.pid();
     kill_process(pid, signal).expect("the signal sent");
 }
 
@@ -386,7 +394,7 @@ fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_fre
     let mut program = started();
     let name = program.name.clone();
     let socket = program.runtime.path().join(&name);
-    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
+    let pid = program.child.pid();
     // A limit of nought: no descriptor can be had however many the program
     // closes, so every accept(2) fails with EMFILE until it is restored.
     let lowered = Instant::now();
@@ -526,7 +534,7 @@ fn it_binds_in_the_runtime_directory_systemd_names_not_in_the_session_s() {
 #[test]
 fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
     let mut program = started();
-    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
+    let pid = program.child.pid();
     for now in ["on", "off"] {
         kill_process(pid, Signal::USR1).expect("SIGUSR1 sent");
         let wanted = format!("<5>the check of every frame against it drawn whole is {now}");
@@ -544,7 +552,7 @@ fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
 #[test]
 fn sigusr2_switches_the_diagnosis_of_ends_and_frames_on_and_off_again() {
     let mut program = started();
-    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
+    let pid = program.child.pid();
     for now in ["on", "off"] {
         kill_process(pid, Signal::USR2).expect("SIGUSR2 sent");
         let wanted = format!("<5>the diagnosis of clients' ends and of each frame is {now}");
@@ -661,7 +669,7 @@ fn without_a_session_bus_the_interfaces_are_not_served_and_that_is_said() {
 
 /// The next line the program says that starts with `prefix`, the lines
 /// before it skipped, without its line end.
-fn line_after(lines: &mut BufReader<ChildStderr>, prefix: &str) -> String {
+fn line_after(lines: &mut BufReader<File>, prefix: &str) -> String {
     let deadline = Instant::now() + Timeout::Answer.duration();
     let mut said = String::new();
     loop {
@@ -674,7 +682,7 @@ fn line_after(lines: &mut BufReader<ChildStderr>, prefix: &str) -> String {
 
 /// What the program says up to the end of the first line that contains
 /// `words`, that line included.
-fn said_to_the_line_with(lines: &mut BufReader<ChildStderr>, words: &str) -> String {
+fn said_to_the_line_with(lines: &mut BufReader<File>, words: &str) -> String {
     let deadline = Instant::now() + Timeout::Answer.duration();
     let mut said = String::new();
     while !next_line(lines, &mut said, deadline, words).contains(words) {}
@@ -971,7 +979,7 @@ fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
     // before the next, so that no dispatch comes near the deadline; paced
     // by the compositor's processor time, so that the client is not taken
     // for one that hogs it.
-    let compositor = program.child.0.id();
+    let compositor = u32::from(program.child.pid());
     let mut busy = processor_time(compositor);
     let mut client = hostile(&socket);
     client
@@ -1238,7 +1246,7 @@ fn a_watched_kiosk_tells_systemd_it_is_alive_every_half_of_the_watchdog_s_time()
     let (program, systemd, _directory) = started_as_watched_kiosk(Some("2000000"));
     assert_eq!(systemd_was_told(&systemd), "READY=1");
     assert_eq!(systemd_was_told(&systemd), "WATCHDOG=1");
-    let pid = program.child.0.id();
+    let pid = u32::from(program.child.pid());
     let first = std::time::Instant::now();
     let queued_before = queued_for_a_processor(pid);
     let (told, waited) = atomos_testkit::own_time::own_time(|| systemd_was_told(&systemd));
@@ -1429,7 +1437,7 @@ fn a_greeter_s_compositor_serves_its_greeter_alone_on_what_it_connected_and_ends
     let peer = atomos_syscall::net::sockopt::socket_peercred(&connection).expect("its peer");
     assert_eq!(
         peer.pid.map(|pid| pid.as_raw_nonzero().get()),
-        i32::try_from(program.child.0.id()).ok(),
+        Some(program.child.pid().as_raw_nonzero().get()),
         "the connection is the compositor's own"
     );
     let mut heard = String::new();
@@ -1615,7 +1623,7 @@ fn a_restarted_desktop_compositor_takes_back_its_lock_s_record_and_starts_as_it_
         .stderr(Stdio::piped())
         .spawn()
         .expect("the program started");
-    let mut lines = BufReader::new(child.stderr.take().expect("its lines"));
+    let mut lines = BufReader::new(child.take_errors().expect("its lines"));
     let mut said = String::new();
     let deadline = Instant::now() + Timeout::Start.duration();
     let locked = "<5>the session starts locked: its compositor before this one left it locked, \
@@ -1623,10 +1631,10 @@ fn a_restarted_desktop_compositor_takes_back_its_lock_s_record_and_starts_as_it_
     while !said.contains(locked) {
         next_line(&mut lines, &mut said, deadline, locked);
     }
-    let process = Pid::from_raw(i32::try_from(child.id()).expect("a pid")).expect("a pid");
     let mut child = Killed(child);
+    let process = child.pid();
     kill_process(process, Signal::TERM).expect("stopped");
-    assert!(run::ended(&child.0, Timeout::Answer).expect("its end waited for"));
+    assert!(run::ended(&mut child.0, Timeout::Answer).expect("its end waited for"));
     assert!(
         atomos_testkit::run::reaped(&mut child.0, atomos_testkit::timeout::Timeout::Answer)
             .expect("its status")
@@ -1654,7 +1662,7 @@ fn no_other_process_of_the_person_s_reaches_the_lock_s_record() {
     ]);
     // The record was made and stored, a descriptor the compositor holds.
     assert_eq!(told_to(&systemd), ["FDSTORE=1\nFDNAME=session-lock (1)"]);
-    let process = format!("/proc/{}", program.child.0.id());
+    let process = format!("/proc/{}", program.child.pid());
     let refused = |result: std::io::Result<()>| result.map_err(|error| error.kind());
     assert_eq!(
         refused(std::fs::read_dir(format!("{process}/fd")).map(drop)),

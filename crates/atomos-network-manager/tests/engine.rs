@@ -27,7 +27,7 @@ use std::io::{BufRead as _, BufReader};
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::ExitStatusExt as _;
-use std::process::{Child, ExitCode, Stdio};
+use std::process::{ExitCode, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -48,6 +48,7 @@ use atomos_syscall::net::{
 };
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
@@ -172,7 +173,7 @@ fn frame_heard(socket: &OwnedFd) -> Vec<u8> {
 
 /// An attempt started: the test's own program, `what` attempted on the
 /// slot's socket, confined first where `confined`.
-fn attempt_started(what: &str, confined: bool) -> Child {
+fn attempt_started(what: &str, confined: bool) -> Started {
     atomos_testkit::run::command(std::env::current_exe().expect("the test's own program"))
         .env(ATTEMPT, format!("{what} {confined}"))
         .stdin(Stdio::null())
@@ -184,8 +185,8 @@ fn attempt_started(what: &str, confined: bool) -> Child {
 
 /// The lines an attempt said, and how it ended: read until it said
 /// [`ATTEMPTED`], then ended by the test, or until it ended by itself.
-fn ended(mut child: Child) -> (Vec<String>, std::process::ExitStatus) {
-    let stderr = child.stderr.take().expect("its standard error");
+fn ended(mut child: Started) -> (Vec<String>, std::process::ExitStatus) {
+    let stderr = child.take_errors().expect("its standard error");
     let mut lines = Vec::new();
     for line in BufReader::new(stderr).lines() {
         let line = line.expect("a line");
@@ -193,7 +194,7 @@ fn ended(mut child: Child) -> (Vec<String>, std::process::ExitStatus) {
         lines.push(line);
         if done {
             // A confined engine never ends by itself (decision 0139).
-            child.kill().expect("ended");
+            child.kill();
             break;
         }
     }
@@ -325,7 +326,7 @@ fn a_confined_engine_reads_its_slot_and_answers_on_its_connection() {
     let child = attempt_started("receive", true);
     let stderr_lines = {
         let mut child = child;
-        let stderr = child.stderr.take().expect("its standard error");
+        let stderr = child.take_errors().expect("its standard error");
         let mut reader = BufReader::new(stderr);
         let mut first = String::new();
         reader.read_line(&mut first).expect("a line");
@@ -340,7 +341,7 @@ fn a_confined_engine_reads_its_slot_and_answers_on_its_connection() {
                 break;
             }
         }
-        child.kill().expect("ended");
+        child.kill();
         let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("waited for");
         assert_eq!(status.signal(), Some(9), "ended by the test: {status:?}");
         lines
@@ -509,7 +510,7 @@ fn facts(reply: &Reply) -> Vec<serde_json::Value> {
 /// An engine started on a connection to `directory`'s socket, as systemd
 /// starts one for the reconciler's connection: its process, and the
 /// reconciler's end of the connection.
-fn engine_connected(directory: &std::path::Path) -> (Connection, Child) {
+fn engine_connected(directory: &std::path::Path) -> (Connection, Started) {
     engine_connected_with(directory, None)
 }
 
@@ -518,7 +519,7 @@ fn engine_connected(directory: &std::path::Path) -> (Connection, Child) {
 fn engine_connected_with(
     directory: &std::path::Path,
     descriptors: Option<u32>,
-) -> (Connection, Child) {
+) -> (Connection, Started) {
     let path = directory.join("engine");
     // The socket of an engine started before in the directory, gone.
     if path.exists() {
@@ -550,7 +551,7 @@ fn engine_connected_with(
 
 /// An engine started for `a0`'s neighbours, its call made with its socket:
 /// the connection, the engine's process and its first reply.
-fn engine_started(directory: &std::path::Path) -> (Connection, Child, Reply) {
+fn engine_started(directory: &std::path::Path) -> (Connection, Started, Reply) {
     let (mut connection, child) = engine_connected(directory);
     let socket = lldp_socket("a0", Waiting::Returns);
     connection.send(
@@ -565,8 +566,8 @@ fn engine_started(directory: &std::path::Path) -> (Connection, Child, Reply) {
 /// The most address space `child` has had (`VmPeak` of
 /// `proc_pid_status(5)`), in bytes; none once it ended, when its status
 /// holds no memory.
-fn peak(child: &Child) -> Option<u64> {
-    let status = std::fs::read_to_string(format!("/proc/{}/status", child.id())).ok()?;
+fn peak(child: &Started) -> Option<u64> {
+    let status = std::fs::read_to_string(format!("/proc/{}/status", child.id()?)).ok()?;
     let kib = status
         .lines()
         .find_map(|line| line.strip_prefix("VmPeak:"))
@@ -576,9 +577,9 @@ fn peak(child: &Child) -> Option<u64> {
 }
 
 /// What an ended engine said on its standard error.
-fn engine_said(child: &mut Child) -> String {
+fn engine_said(child: &mut Started) -> String {
     let mut said = String::new();
-    std::io::Read::read_to_string(&mut child.stderr.take().expect("its stderr"), &mut said)
+    std::io::Read::read_to_string(&mut child.take_errors().expect("its stderr"), &mut said)
         .expect("read");
     said
 }
@@ -765,7 +766,7 @@ fn an_engine_ends_at_a_message_sent_with_its_call() {
 fn an_engine_ends_without_a_call_it_can_serve() {
     two_wires();
     let directory = tempfile::tempdir().expect("a directory");
-    let ended = |child: &mut Child| {
+    let ended = |child: &mut Started| {
         let status = atomos_testkit::run::reaped(child, Timeout::Answer).expect("ended");
         let said = engine_said(child);
         assert_eq!(status.code(), Some(1), "{status:?}: {said}");
@@ -947,7 +948,7 @@ fn an_engine_holding_its_most_stays_below_half_its_address_space() {
     let mut round = 2_u8;
     let mut rounds = 0_u32;
     let status = loop {
-        if atomos_testkit::run::has_ended(&child).expect("asked") {
+        if atomos_testkit::run::has_ended(&mut child).expect("asked") {
             break atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("reaped");
         }
         assert!(

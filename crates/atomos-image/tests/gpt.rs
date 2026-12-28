@@ -616,8 +616,7 @@ fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_w
         .spawn()
         .expect("unshare runs");
     sfdisk
-        .stdin
-        .take()
+        .take_input()
         .expect("its input")
         .write_all(script.as_bytes())
         .expect("written");

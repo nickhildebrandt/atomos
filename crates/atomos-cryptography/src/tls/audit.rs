@@ -488,9 +488,10 @@ mod tests {
     use std::io::{BufRead as _, Read as _, Write as _};
     use std::net::TcpStream;
     use std::path::Path;
-    use std::process::{Child, Stdio};
+    use std::process::Stdio;
 
     use atomos_openssl::x509::X509;
+    use atomos_syscall_process::supervision::Started;
     use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
@@ -578,7 +579,7 @@ mod tests {
     /// `openssl s_server` with `server.crt`, answering a page, with what
     /// more it is told, on the port it says it listens on -- killed when it
     /// goes.
-    struct Server(Child, u16);
+    struct Server(Started, u16);
 
     impl Server {
         fn start(at: &Path, more: &[&str]) -> Self {
@@ -592,7 +593,7 @@ mod tests {
                 .stderr(Stdio::null())
                 .spawn()
                 .expect("openssl s_server");
-            let output = child.stdout.take().expect("its output");
+            let output = child.take_output().expect("its output");
             let (said, heard) = std::sync::mpsc::channel();
             // Read on once its port is said, so that it never waits on a
             // pipe nobody empties.

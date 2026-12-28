@@ -19,7 +19,7 @@ use std::collections::VecDeque;
 use std::io::{ErrorKind, Read as _};
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::path::Path;
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -34,6 +34,7 @@ use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{self, AddressFamily, SocketType, eth, sockopt};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::followed::Followed;
 use atomos_testkit::timeout::Timeout;
 
@@ -387,7 +388,7 @@ fn lease_of(output: Output) -> Lease {
 /// other end of the card `client` in the test's, which carries the card's
 /// address the tests use. Kea, to be killed, and the namespace's holder,
 /// given up as it is dropped.
-fn kea() -> (Child, Followed) {
+fn kea() -> (Started, Followed) {
     // The holder says its ID once it is inside the namespace it made: the
     // line is the namespace's making.
     let mut holder = Followed::started("Kea's namespace's holder", {
@@ -470,9 +471,11 @@ fn kea() -> (Child, Followed) {
 /// Until Kea, `server`, has said a line holding `word` in its log, within
 /// `within`: looked for at once, and again each time Kea writes to its log
 /// (inotify's `IN_MODIFY`) or ends -- its word as it says it.
-fn kea_says(word: &str, server: &Child, within: Timeout) {
-    let mut growth =
-        atomos_testkit::watched::Growth::watched(Path::new("/run/kea.out"), Some(server.id()));
+fn kea_says(word: &str, server: &Started, within: Timeout) {
+    let mut growth = atomos_testkit::watched::Growth::watched(
+        Path::new("/run/kea.out"),
+        server.id().map(u32::from),
+    );
     let deadline = Instant::now() + within.duration();
     while !kea_said().contains(word) {
         assert!(
@@ -585,7 +588,7 @@ fn kea_leases() {
     let ours = lease_of(own.until(Input::Started, |output| matches!(output, Output::Bound(_))));
     assert!(pool.contains(&ours.address));
     assert_eq!(own.heard, [Kind::Offer, Kind::Ack]);
-    server.kill().expect("Kea stopped");
+    server.kill();
     let _ = atomos_testkit::run::reaped(&mut server, atomos_testkit::timeout::Timeout::Answer);
     drop(holder);
 }
@@ -799,7 +802,7 @@ fn time_to_an_address() {
             times.len()
         );
     }
-    server.kill().expect("Kea stopped");
+    server.kill();
     let _ = atomos_testkit::run::reaped(&mut server, atomos_testkit::timeout::Timeout::Answer);
     drop(holder);
 }

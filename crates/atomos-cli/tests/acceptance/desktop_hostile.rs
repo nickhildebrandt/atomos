@@ -36,7 +36,7 @@ struct Hostile {
     /// compositor names it.
     pid: u32,
     /// The login, ended with the client.
-    login: std::process::Child,
+    login: atomos_syscall_process::supervision::Started,
     /// The client's requests, written into the login.
     requests: std::process::ChildStdin,
     /// What the compositor sends the client, as it comes.
@@ -76,8 +76,8 @@ impl Hostile {
             .stderr(std::fs::File::create(said).expect("a file for what it says"))
             .spawn()
             .expect("ssh runs; the effect stage checks that it is installed");
-        let requests = login.stdin.take().expect("its input");
-        let mut events = login.stdout.take().expect("its output");
+        let requests = login.take_input().expect("its input");
+        let mut events = login.take_output().expect("its output");
         let (send, heard) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let mut buffer = [0_u8; 4096];
@@ -168,7 +168,7 @@ impl Hostile {
     /// Ends the login, and with it the client.
     fn hang_up(mut self) {
         drop(self.requests);
-        let _killed = self.login.kill();
+        self.login.kill();
         let _ = atomos_testkit::run::reaped(&mut self.login, Timeout::Answer);
     }
 }
@@ -339,7 +339,7 @@ fn a_flood_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) -> u32 
     });
     writer.join().expect("the writer");
     assert_eq!(error, std::io::ErrorKind::BrokenPipe);
-    let _killed = login.kill();
+    login.kill();
     let _ = atomos_testkit::run::reaped(&mut login, Timeout::Answer);
     said_on_the_console(
         machine,

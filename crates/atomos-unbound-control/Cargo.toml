@@ -23,6 +23,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A program a test started and drives, as the one runner hands it back
+# (atomos_testkit::run::Command::spawn, decision 0200).
+atomos-syscall-process = { workspace = true }
 # The pinned Unbound and unbound-control laid over the machine's for the
 # differential oracle (decision 0077).
 atomos-testkit = { workspace = true }

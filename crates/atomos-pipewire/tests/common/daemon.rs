@@ -22,7 +22,7 @@
 use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::path::PathBuf;
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use atomos_pipewire::connection::Connection;
@@ -30,6 +30,7 @@ use atomos_pipewire::pod::Text;
 use atomos_pipewire::properties::Properties;
 use atomos_pipewire::protocol::Interface;
 use atomos_pipewire::registry::Global;
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 
 /// The socket whose clients wait for a manager's grant.
@@ -67,7 +68,7 @@ pub(crate) struct Daemon {
     /// The directory, held open, which its sockets are reached through.
     opened: File,
     /// The daemon.
-    child: Child,
+    child: Started,
 }
 
 impl Daemon {

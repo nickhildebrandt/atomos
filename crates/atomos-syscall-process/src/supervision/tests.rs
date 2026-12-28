@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use super::started::readable;
 use super::{
-    Bound, Clock, Deadline, Environment, Error, Exit, GRACE, Program, Stop, Streams, Waited,
+    Bound, Clock, Deadline, Environment, Error, Exit, GRACE, Given, Program, Stop, Streams, Waited,
 };
 use crate::Errno;
 use crate::process::{Pid, pidfd_open};
@@ -621,4 +621,230 @@ fn a_program_that_ended_or_was_asked_first_is_not_held_past_its_bound() {
     asked.hold_to(Duration::ZERO).expect("held");
     assert!(!asked.overran());
     assert_eq!(asked.stop().expect("stopped"), Exit::Signal(15));
+}
+
+/// Verifies: REQ-CI-359. Technique: partition. Oracle: observation.
+/// Each standard stream as its caller gives it: a file it is given, a pipe it
+/// asks for that the runner reads, and its input a pipe the caller writes --
+/// and one it gives none of the runner's own. Inputs: partition over the
+/// three streams, each given and not. Decided by: what the file and the
+/// output held.
+#[test]
+fn each_stream_given_is_the_program_s_as_given_and_one_not_given_the_runner_s() {
+    use std::io::Write as _;
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let log = directory.path().join("errors");
+    let mut started = sh("read line; echo \"out $line\"; echo \"err $line\" >&2")
+        .start(
+            Streams::Given(Given {
+                input: Some(std::process::Stdio::piped()),
+                output: None,
+                errors: Some(std::fs::File::create(&log).expect("a file").into()),
+            }),
+            |_| {},
+        )
+        .expect("started");
+    started
+        .take_input()
+        .expect("its input, a pipe it asked for")
+        .write_all(b"typed\n")
+        .expect("typed");
+    assert!(started.take_errors().is_none(), "its errors are the file's");
+    let said = started
+        .output(&mut Deadline::within(LONG), None)
+        .expect("ran");
+    assert_eq!(said.output, b"out typed\n");
+    assert_eq!(said.errors, b"");
+    assert_eq!(std::fs::read(&log).expect("its errors"), b"err typed\n");
+
+    // Its output given as a pipe it asks for, merged with none given: the
+    // runner's, read as Piped reads it; its input given closes what the
+    // program would be handed.
+    let said = sh("cat; echo out; echo err >&2")
+        .input("never handed\n")
+        .merged()
+        .start(
+            Streams::Given(Given {
+                input: Some(std::process::Stdio::null()),
+                output: Some(std::process::Stdio::piped()),
+                errors: None,
+            }),
+            |_| {},
+        )
+        .expect("started")
+        .output(&mut Deadline::within(LONG), None)
+        .expect("ran");
+    assert_eq!(
+        (said.output, said.errors),
+        (b"out\n".to_vec(), b"err\n".to_vec())
+    );
+}
+
+/// Verifies: REQ-CI-359. Technique: state-transition. Oracle: specification.
+/// A wait for a program's end alone: it ended, learnt and not reaped -- its
+/// ID still its own, its status taken after --, its streams left to its
+/// caller, who reads what it said last; past its bound, it is ended with its
+/// group and reaped, and a wait after tells how it ended, its overrun told
+/// once. Inputs: state transition -- a program that ends, one
+/// that never does. Decided by: its ID, its status, what its pipe held.
+#[test]
+fn a_wait_for_its_end_alone_leaves_it_unreaped_and_its_streams_unread() {
+    use std::io::Read as _;
+    let mut ended = sh("echo last; exit 6")
+        .start(Streams::Piped, |_| {})
+        .expect("started");
+    assert!(ended.awaited(&mut Deadline::within(LONG)).expect("waited"));
+    assert!(ended.id().is_some(), "not reaped");
+    assert!(!ended.overran());
+    let mut said = String::new();
+    ended
+        .take_output()
+        .expect("its output, unread")
+        .read_to_string(&mut said)
+        .expect("read");
+    assert_eq!(said, "last\n");
+    assert_eq!(ended.waited().expect("reaped"), Exit::Code(6));
+    assert!(
+        ended
+            .awaited(&mut Deadline::within(LONG))
+            .expect("reaped already")
+    );
+
+    let mut never = ready("echo ready; exec sleep 60", Environment::only([PATH]));
+    let began = Instant::now();
+    assert!(!never.awaited(&mut Deadline::within(SHORT)).expect("waited"));
+    assert!(began.elapsed() >= SHORT && began.elapsed() < GRACE);
+    assert!(never.overran());
+    assert_eq!(never.id(), None, "ended and reaped");
+    assert_eq!(never.waited().expect("its end"), Exit::Signal(15));
+    // Read after, its overrun told already: how it ended, and what it said.
+    let said = never
+        .output(&mut Deadline::within(LONG), None)
+        .expect("its end, told once");
+    assert_eq!(said.exit, Exit::Signal(15));
+    assert!(said.output.is_empty() && said.errors.is_empty());
+}
+
+/// Verifies: REQ-CI-359. Technique: partition. Oracle: specification.
+/// A program's environment cleared is none but what is named after, and
+/// what was named before is forgotten; a started program says what it is.
+/// Inputs: example. Decided by: the command's own account of itself.
+#[test]
+fn a_cleared_environment_is_only_what_is_named_after() {
+    let program = sh("true")
+        .env("BEFORE", "named")
+        .env_remove("HOME")
+        .env_clear()
+        .env("AFTER", "named");
+    assert_eq!(program.environment(), &Environment::Only(Vec::new()));
+    assert!(!program.names_variable("BEFORE") && !program.names_variable("HOME"));
+    let command = program.command();
+    assert_eq!(
+        command.get_envs().collect::<Vec<_>>(),
+        [(
+            std::ffi::OsStr::new("AFTER"),
+            Some(std::ffi::OsStr::new("named"))
+        )]
+    );
+    let started = program.start(Streams::Discarded, |_| {}).expect("started");
+    assert_eq!(started.said(), "/bin/sh -c true");
+    let pid = started.id().expect("running");
+    assert_eq!(pid.to_string(), pid.as_raw_nonzero().to_string());
+    assert_eq!(
+        i64::from(u32::from(pid)),
+        i64::from(pid.as_raw_nonzero().get())
+    );
+}
+
+/// Field 5 of the `/proc/<pid>/stat` of `pid` (`self` for this process):
+/// its process group.
+fn group_of(pid: &str) -> String {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("its stat");
+    stat.rsplit_once(") ")
+        .and_then(|(_, after)| after.split_whitespace().nth(2))
+        .expect("its group")
+        .to_owned()
+}
+
+/// Verifies: REQ-CI-359. Technique: partition. Oracle: observation.
+/// A program started in its starter's group leads none of its own -- so that
+/// it may make a session of its own, as `setsid(1)` does without a fork only
+/// where it leads no group -- and is ended alone past its bound, its
+/// starter's group never signalled. Inputs: partition -- its own group, its
+/// starter's. Decided by: proc(5), the groups and what runs on.
+#[test]
+fn a_program_in_its_starter_s_group_leads_none_and_is_ended_alone() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let file = directory.path().join("left");
+    let mut started = shell(
+        &format!(
+            "sleep 60 >/dev/null & echo $! >{}; echo ready; exec sleep 60",
+            file.display()
+        ),
+        Environment::only([PATH]),
+    )
+    .in_starters_group()
+    .start(Streams::Piped, |_| {})
+    .expect("started");
+    let mut said = [0_u8; 6];
+    std::io::Read::read_exact(&mut started.take_output().expect("its output"), &mut said)
+        .expect("it says it is ready");
+    let pid = started.id().expect("running").to_string();
+    assert_eq!(group_of(&pid), group_of("self"), "its starter's group");
+    assert_eq!(
+        started
+            .wait(&mut Deadline::within(SHORT), None)
+            .expect("waited"),
+        Waited::Overran
+    );
+    let left = written_id(&file);
+    assert_eq!(group_of(&left.to_string()), group_of("self"));
+    assert!(
+        !std::fs::read_to_string(format!("/proc/{left}/stat"))
+            .expect("what it left runs on")
+            .contains(") Z "),
+        "ended with it"
+    );
+    let left = Pid::from_raw(i32::try_from(left).expect("an ID")).expect("an ID");
+    crate::process::kill_process(left, crate::process::Signal::KILL).expect("ended");
+    assert!(gone(u32::from(left)));
+
+    let led = sh("echo $$; exec sleep 60")
+        .start(Streams::Piped, |_| {})
+        .expect("started");
+    let pid = led.id().expect("running").to_string();
+    assert_eq!(group_of(&pid), pid, "a group of its own, which it leads");
+}
+
+/// Verifies: REQ-CI-359. Technique: partition. Oracle: observation.
+/// A program let go ([`super::Started::released`]) is neither ended nor
+/// reaped as its handle goes, and runs on; one whose handle is dropped is
+/// ended and reaped before the drop returns. Inputs: partition -- let go,
+/// dropped. Decided by: its pidfd, looked at once the handle is gone (a
+/// pidfd turns readable as its process ends, `pidfd_open(2)`).
+#[test]
+fn a_program_let_go_runs_on_past_its_handle_and_one_dropped_does_not() {
+    let pidfd_of = |started: &super::Started| {
+        let pid = started.id().expect("running");
+        (pid, pidfd_open(pid, 0).expect("its pidfd"))
+    };
+    let released = ready("echo ready; exec sleep 60", Environment::only([PATH]));
+    let (pid, pidfd) = pidfd_of(&released);
+    released.released();
+    assert_eq!(
+        readable(&[pidfd.as_fd()], Some(Duration::ZERO)).expect("polled"),
+        [false],
+        "it runs on"
+    );
+    crate::process::kill_process(pid, crate::process::Signal::KILL).expect("ended");
+    assert!(crate::process::wait4(pid).is_ok(), "reaped by its starter");
+
+    let dropped = ready("echo ready; exec sleep 60", Environment::only([PATH]));
+    let (_, pidfd) = pidfd_of(&dropped);
+    drop(dropped);
+    assert_eq!(
+        readable(&[pidfd.as_fd()], Some(Duration::ZERO)).expect("polled"),
+        [true],
+        "ended with its handle"
+    );
 }

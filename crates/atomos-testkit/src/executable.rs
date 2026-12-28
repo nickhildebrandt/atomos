@@ -102,8 +102,7 @@ pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>, mode: u32) {
     // its end; a writer that ended early -- a directory not there -- closes
     // the pipe first, and what it said is the reason, not the pipe.
     let handed = writer
-        .stdin
-        .take()
+        .take_input()
         .expect("the writer's standard input, piped")
         .write_all(contents.as_ref());
     // Waited for on this thread alone, and what it said read once it ended
@@ -114,8 +113,7 @@ pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>, mode: u32) {
         .expect("the writer is waited for");
     let mut said = String::new();
     let _ = writer
-        .stderr
-        .take()
+        .take_errors()
         .expect("the writer's standard error, piped")
         .read_to_string(&mut said);
     assert!(
@@ -364,17 +362,16 @@ fn taken_away(path: &Path, lock: std::fs::File, under: &Path) {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
     use std::io::{ErrorKind, Read as _, Write as _};
-    use std::os::fd::AsFd as _;
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::Path;
-    use std::process::{Child, ExitStatus, Stdio};
+    use std::process::{ChildStdin, ExitStatus, Stdio};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
 
-    use atomos_syscall::process::PidfdFlags;
-    use atomos_syscall_process::process::Pid;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
+    use atomos_syscall_process::supervision::Started;
 
     use super::{alone, write};
     use crate::timeout::Timeout;
@@ -472,7 +469,7 @@ mod tests {
     /// itself: `tee`, appending to the file what it is typed. The test
     /// process never opens the file, so no fork another test thread makes
     /// carries a descriptor of it, and once this has ended nothing holds it.
-    struct Holder(Child);
+    struct Holder(Driven);
 
     impl Holder {
         /// Started on the file at `path`, and returned once it holds it:
@@ -480,7 +477,7 @@ mod tests {
         /// says again was read with the file open -- or with the file not
         /// opened, which its descriptors tell.
         fn of(path: &Path) -> Self {
-            let mut tee = Self(
+            let mut tee = Self(Driven::of(
                 crate::run::command("/usr/bin/tee")
                     .arg("-a")
                     .arg(path)
@@ -488,11 +485,14 @@ mod tests {
                     .stdout(Stdio::piped())
                     .spawn()
                     .expect("tee runs"),
-            );
+            ));
             echoed(&mut tee.0, Timeout::Answer.duration()).expect("tee says the line again");
             let file = std::fs::metadata(path).expect("the file");
-            let descriptors =
-                std::fs::read_dir(format!("/proc/{}/fd", tee.0.id())).expect("tee's descriptors");
+            let descriptors = std::fs::read_dir(format!(
+                "/proc/{}/fd",
+                tee.0.started.id().expect("tee runs")
+            ))
+            .expect("tee's descriptors");
             assert!(
                 descriptors
                     .flatten()
@@ -524,7 +524,7 @@ mod tests {
     /// which the kernel refuses to execute while any descriptor of it may
     /// write -- and handing it to a waiting process, until this is dropped,
     /// as the fork's copies close at its execution.
-    struct Fork(Vec<Child>);
+    struct Fork(Vec<Driven>);
 
     impl Fork {
         fn now(path: &Path) -> Self {
@@ -536,16 +536,18 @@ mod tests {
                     .map(|entry| entry.expect("a descriptor").path())
                     .filter(|descriptor| is_of(descriptor, &file) && writes(descriptor))
                     .map(|descriptor| {
-                        crate::run::command("/bin/cat")
-                            .stdin(Stdio::piped())
-                            .stdout(
-                                std::fs::OpenOptions::new()
-                                    .append(true)
-                                    .open(&descriptor)
-                                    .expect("opened again"),
-                            )
-                            .spawn()
-                            .expect("cat runs")
+                        Driven::of(
+                            crate::run::command("/bin/cat")
+                                .stdin(Stdio::piped())
+                                .stdout(
+                                    std::fs::OpenOptions::new()
+                                        .append(true)
+                                        .open(&descriptor)
+                                        .expect("opened again"),
+                                )
+                                .spawn()
+                                .expect("cat runs"),
+                        )
                     })
                     .collect(),
             )
@@ -565,41 +567,65 @@ mod tests {
         }
     }
 
+    /// A program a test drives, its standard input and output, where they
+    /// are pipes, taken from it to be written and read while it runs.
+    struct Driven {
+        /// The program.
+        started: Started,
+        /// Its standard input, until it is closed.
+        input: Option<ChildStdin>,
+        /// Its standard output.
+        output: Option<File>,
+    }
+
+    impl Driven {
+        /// `started`, its pipes taken.
+        fn of(mut started: Started) -> Self {
+            let input = started.take_input();
+            let output = started.take_output();
+            Self {
+                started,
+                input,
+                output,
+            }
+        }
+    }
+
     /// A line typed to `child`, which says what it is typed again, and its
     /// first byte read back within `bound` of the clock: the child is killed
     /// past it, which ends the read, and the error says so.
-    fn echoed(child: &mut Child, bound: Duration) -> std::io::Result<()> {
+    fn echoed(child: &mut Driven, bound: Duration) -> std::io::Result<()> {
         child
-            .stdin
+            .input
             .as_mut()
             .ok_or_else(|| std::io::Error::other("no input piped"))?
             .write_all(b"\n")?;
-        let pid = Pid::from_child(child.id()).ok_or_else(|| std::io::Error::other("no process"))?;
-        let process = atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty())?;
+        let process = child
+            .started
+            .pidfd()
+            .ok_or_else(|| std::io::Error::other("no process"))?;
         let output = child
-            .stdout
+            .output
             .as_mut()
             .ok_or_else(|| std::io::Error::other("no output piped"))?;
         let mut said = [0_u8; 1];
-        crate::run::watched_for(process.as_fd(), bound, || output.read_exact(&mut said))?.map_err(
-            |error| {
-                std::io::Error::other(format!(
-                    "nothing said back within {bound:?}: {}",
-                    atomos_error::said(&error)
-                ))
-            },
-        )
+        crate::run::watched_for(process, bound, || output.read_exact(&mut said))?.map_err(|error| {
+            std::io::Error::other(format!(
+                "nothing said back within {bound:?}: {}",
+                atomos_error::said(&error)
+            ))
+        })
     }
 
     /// `child`'s input closed, and its end waited for within `bound` of its
     /// own time -- killed past it, which the error says -- and taken: its
     /// status. One whose end was taken already is not waited for again.
-    fn closed(child: &mut Child, bound: Duration) -> std::io::Result<ExitStatus> {
-        drop(child.stdin.take());
+    fn closed(child: &mut Driven, bound: Duration) -> std::io::Result<ExitStatus> {
+        drop(child.input.take());
         // The kit's one reaping, with a bound of any length: a status taken
         // already is given again at once, and one past its bound is killed,
         // reaped, and said with how its time went.
-        crate::run::reaped_by(child, Timeout::Answer, bound).map_err(|error| {
+        crate::run::reaped_by(&mut child.started, Timeout::Answer, bound).map_err(|error| {
             if error.kind() == ErrorKind::TimedOut {
                 std::io::Error::new(
                     ErrorKind::TimedOut,
@@ -662,13 +688,15 @@ mod tests {
     }
 
     /// A program that reads nothing and says nothing until it is killed.
-    fn silent() -> Child {
-        crate::run::command("/bin/sleep")
-            .arg("3600")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("sleep runs")
+    fn silent() -> Driven {
+        Driven::of(
+            crate::run::command("/bin/sleep")
+                .arg("3600")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .expect("sleep runs"),
+        )
     }
 
     #[test]
@@ -679,7 +707,7 @@ mod tests {
         assert!(said.starts_with("nothing said back within 0ns: "), "{said}");
         // Killed, which ended it: its end is there to take at once.
         assert!(
-            !crate::run::reaped(&mut quiet, Timeout::Answer)
+            !crate::run::reaped(&mut quiet.started, Timeout::Answer)
                 .expect("taken")
                 .success()
         );
@@ -719,11 +747,13 @@ mod tests {
             .expect("opened");
         let fork = Fork::now(&path);
         assert_eq!(fork.holds(), 1, "the one descriptor this process holds");
-        let mut holder = crate::run::command("/bin/cat")
-            .stdin(Stdio::piped())
-            .stdout(opened)
-            .spawn()
-            .expect("cat runs");
+        let mut holder = Driven::of(
+            crate::run::command("/bin/cat")
+                .stdin(Stdio::piped())
+                .stdout(opened)
+                .spawn()
+                .expect("cat runs"),
+        );
         let ended = closed(&mut holder, Timeout::Answer.duration()).expect("cat ends");
         assert!(ended.success(), "cat: {ended}");
         refused_as_busy(&path);
@@ -1144,7 +1174,7 @@ mod tests {
         // The word to go: one pipe, its reading end every asker's standard
         // input, its writing end this test's alone (closed on `exec`).
         let (waiting, go) = std::io::pipe().expect("a pipe");
-        let askers: Vec<std::process::Child> = (0..PROCESSES)
+        let askers: Vec<Started> = (0..PROCESSES)
             .map(|round| {
                 crate::run::command(std::env::current_exe().expect("this test"))
                     .args([

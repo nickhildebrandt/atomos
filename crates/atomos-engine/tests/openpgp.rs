@@ -944,7 +944,7 @@ fn gpgv(message: &[u8]) -> bool {
         .stderr(std::process::Stdio::null())
         .spawn()
         .expect("gpgv runs");
-    let _ = child.stdin.take().expect("stdin").write_all(message);
+    let _ = child.take_input().expect("stdin").write_all(message);
     atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
         .expect("gpgv ends")
         .success()

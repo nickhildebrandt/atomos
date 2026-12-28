@@ -85,11 +85,11 @@ fn a_process_whose_group_does_not_read_is_not_placed() {
 
 #[test]
 fn a_process_that_ended_is_not_placed_though_its_file_says_where() {
-    let child = test_started(TOLD, CHILD, "1").expect("started");
-    let pid = child.id();
+    let mut child = test_started(TOLD, CHILD, "1").expect("started");
+    let pid = u32::from(child.id().expect("it runs"));
     // Ended and not yet waited for, the child is a zombie its pidfd names.
     assert!(
-        ended(&child, Timeout::Start).expect("waited for"),
+        ended(&mut child, Timeout::Start).expect("waited for"),
         "the child ended"
     );
     let number = Pid::from_raw(i32::try_from(pid).expect("a process number")).expect("not zero");
@@ -246,10 +246,10 @@ fn a_process_is_counted_to_the_system_unit_that_holds_it() {
 // oracle: the pidfd is readable once its process ended (pidfd_open(2)).
 #[test]
 fn a_process_that_ended_is_not_the_system_unit_its_file_says() {
-    let child = test_started(TOLD, CHILD, "1").expect("started");
-    let pid = child.id();
+    let mut child = test_started(TOLD, CHILD, "1").expect("started");
+    let pid = u32::from(child.id().expect("it runs"));
     assert!(
-        ended(&child, Timeout::Start).expect("waited for"),
+        ended(&mut child, Timeout::Start).expect("waited for"),
         "the child ended"
     );
     let number = Pid::from_raw(i32::try_from(pid).expect("a process number")).expect("not zero");

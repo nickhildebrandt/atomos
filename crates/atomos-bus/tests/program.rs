@@ -28,7 +28,7 @@ use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ExitCode, Stdio};
+use std::process::{ExitCode, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -50,6 +50,7 @@ use atomos_namespace::{ReverseDomainName, name};
 use atomos_peer::unit::Placement;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::process::Signal;
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 
@@ -177,7 +178,7 @@ fn main() -> ExitCode {
 /// The part `role` names, played to its end.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the part played speaks as the program it plays: the broker's journal on its standard error, the confined probe's answer on its standard output, which the test reads (CONTRIBUTING.md §6b)"
+    reason = "the part played speaks as the program it plays: the broker's journal on its standard error, the confined probe's answer on its standard output, which the test reads (CONTRIBUTING.md §6b); and the gone client's holder runs on past the client on purpose, let go (Started::released)"
 )]
 fn played(role: &OsStr) -> ExitCode {
     match role.to_str() {
@@ -207,10 +208,15 @@ fn played(role: &OsStr) -> ExitCode {
                     .stdout(Stdio::null())
                     .spawn()
             });
-            if held.is_ok() {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::from(92)
+            match held {
+                // Left to run on past this process, never ended by a drop:
+                // the holder ends as the bus closes the connection, or as
+                // its own patience ends.
+                Ok(holder) => {
+                    holder.released();
+                    ExitCode::SUCCESS
+                }
+                Err(_) => ExitCode::from(92),
             }
         }
         Some("left") => {
@@ -366,7 +372,7 @@ fn environment(role: &str) -> Vec<OsString> {
 /// `LISTEN_FDS` names it.
 struct Launched {
     /// The launcher, once `systemd-socket-activate` became it.
-    child: Child,
+    child: Started,
     /// The directory of its socket.
     directory: tempfile::TempDir,
     /// What the launcher says, line by line.
@@ -398,7 +404,7 @@ impl Launched {
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
         let mut child = command.spawn().expect("systemd-socket-activate");
-        let stderr = child.stderr.take().expect("its standard error");
+        let stderr = child.take_errors().expect("its standard error");
         let (says, said) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stderr).lines() {
@@ -589,8 +595,13 @@ fn the_launcher_s_end_ends_the_broker() -> Result<(), Failed> {
     let mut launched = Launched::start(&["session"]);
     let mut connection = launched.connect();
     let broker = pidfd(broker_pid(&mut connection));
-    // The launcher alone: the kit's `stopped` would end the broker with it.
-    launched.child.kill().expect("the launcher killed");
+    // The launcher alone: the kit's `stopped`, and the runner's `kill` of
+    // its group, would end the broker with it.
+    atomos_syscall_process::process::kill_process(
+        launched.child.id().expect("the launcher, not yet reaped"),
+        atomos_syscall_process::process::Signal::KILL,
+    )
+    .expect("the launcher killed");
     let _ = atomos_testkit::run::reaped(&mut launched.child, Timeout::Answer);
     if !ends(&broker) {
         return Err("the broker outlived its launcher".into());
@@ -635,10 +646,7 @@ fn a_sighup_and_a_reload_config_compile_the_policy_again() -> Result<(), Failed>
         .map_err(|error| atomos_error::said(&error))?;
     launched.heard_line("compiled again, as ReloadConfig asked");
     atomos_syscall_process::process::kill_process(
-        atomos_syscall_process::process::Pid::from_raw(
-            i32::try_from(launched.child.id()).expect("a pid"),
-        )
-        .expect("a pid"),
+        launched.child.id().expect("a pid"),
         atomos_syscall_process::process::Signal::HUP,
     )
     .expect("SIGHUP sent");
@@ -647,10 +655,7 @@ fn a_sighup_and_a_reload_config_compile_the_policy_again() -> Result<(), Failed>
         .call(&bus_call("GetId", Vec::new()), PATIENCE)
         .map_err(|error| atomos_error::said(&error))?;
     atomos_syscall_process::process::kill_process(
-        atomos_syscall_process::process::Pid::from_raw(
-            i32::try_from(launched.child.id()).expect("a pid"),
-        )
-        .expect("a pid"),
+        launched.child.id().expect("a pid"),
         atomos_syscall_process::process::Signal::TERM,
     )
     .expect("SIGTERM sent");
@@ -675,10 +680,7 @@ fn a_client_whose_process_ends_before_hello_is_refused_alone() -> Result<(), Fai
     // while the launcher is stopped: the broker accepts it and hands it
     // over, and the launcher, continued, judges a process that is gone and
     // reaped, on a connection that is still open.
-    let stopped = atomos_syscall_process::process::Pid::from_raw(
-        i32::try_from(launched.child.id()).expect("a pid"),
-    )
-    .expect("a pid");
+    let stopped = launched.child.id().expect("a pid");
     atomos_syscall_process::process::kill_process(
         stopped,
         atomos_syscall_process::process::Signal::STOP,

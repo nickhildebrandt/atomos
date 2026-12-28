@@ -27,7 +27,7 @@ use std::os::unix::fs::{FileExt as _, PermissionsExt as _};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::ExitCode;
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -39,6 +39,7 @@ use atomos_syscall::mount::{MountAttributes, fsconfig_create, fsmount, fsopen, m
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall::thread::CapabilitySet;
 use atomos_syscall_process::replacement::{Name, exchanged};
+use atomos_syscall_process::supervision::Started;
 use libtest_mimic::{Arguments, Failed, Trial};
 
 use common::served::Served;
@@ -680,10 +681,10 @@ fn a_view_made_in_the_store_s_namespaces_is_used_in_an_app_s_sibling_ones() {
 
 /// How `child` ended, waited for -- by its pidfd -- no longer than an
 /// answer: the store's patience, a D-Bus reply's, is shorter.
-fn ended(mut child: Child) -> std::process::ExitStatus {
+fn ended(mut child: Started) -> std::process::ExitStatus {
     assert!(
         atomos_testkit::processes::ended_within(
-            child.id(),
+            child.id().map_or(0, u32::from),
             atomos_testkit::timeout::Timeout::Answer
         )
         .expect("waited for"),

@@ -21,11 +21,12 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
 
 use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
 use atomos_qemu::machine;
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::followed::Followed;
 use atomos_testkit::qemu::{Machine, asked, booted_from, plain};
 use atomos_testkit::run::Command;
@@ -59,7 +60,7 @@ pub(crate) struct Desktop {
     root: PathBuf,
     /// The login that keeps `ada`'s session, and so her service manager,
     /// there: closed as the value is dropped.
-    session: Child,
+    session: Started,
 }
 
 impl Drop for Desktop {
@@ -113,7 +114,7 @@ impl Desktop {
     /// input, output and error piped to the caller: a program the test
     /// talks to and reads while it runs, which ends with its input or the
     /// login.
-    pub(crate) fn started(&self, user: &str, script: &str) -> Child {
+    pub(crate) fn started(&self, user: &str, script: &str) -> Started {
         self.ssh_as(user, script)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

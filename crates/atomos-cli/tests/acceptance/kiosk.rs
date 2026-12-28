@@ -190,7 +190,7 @@ fn never_on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said: &st
 /// answered with OpenSSL's line saying so, under a status of 200, as
 /// `s_server` answers every request.
 pub(crate) struct Secure {
-    server: std::process::Child,
+    server: atomos_syscall_process::supervision::Started,
     port: u16,
 }
 
@@ -245,7 +245,7 @@ impl Secure {
                     .stderr(std::fs::File::create(&said)?)
                     .spawn()
             },
-            std::process::Child::id,
+            atomos_syscall_process::supervision::Started::id,
         )
         .expect("openssl s_server listens on a port of its own");
         Self { server, port }

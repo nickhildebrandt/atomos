@@ -144,7 +144,7 @@ pub(crate) fn two_printers_behind(desktop: &Desktop) -> Printers {
         "root",
         &format!("exec ip netns exec {NAMESPACE} {TESTD} serve-printers {FAR}"),
     );
-    let input = program.stdin.take();
+    let input = program.take_input();
     let (program, heard) = Driven::from(program, "serve-printers", "serve-printers!");
     let standing = |name: &str| {
         heard.awaited(

@@ -1261,7 +1261,11 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
         .stdin(std::process::Stdio::null())
         .spawn()
         .expect("the holder starts");
-    let held = i32::try_from(holder.id()).expect("a process number");
+    let held = holder
+        .id()
+        .expect("a process number")
+        .as_raw_nonzero()
+        .get();
     // The holder's one thread, standing as one of this process's own.
     let machine = Machine::new(held);
     let kept = Kept::default();
@@ -1319,7 +1323,7 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
         // look takes both off duty, and both wait with no timer again;
         // neither is woken within an answer's timeout after, the time of
         // many cheeps.
-        holder.kill().expect("killed");
+        holder.kill();
         atomos_testkit::run::reaped(&mut holder, Timeout::Answer).expect("reaped");
         waiting_with_no_timer(&[canary, watchdog]);
         let read_before: Vec<&str> = woken.try_iter().collect();

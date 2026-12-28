@@ -1179,6 +1179,10 @@ impl GeneralName {
     /// `string_type` is the type `GENERAL_NAME`'s template holds the form
     /// `form` in: `V_ASN1_IA5STRING` for `GEN_DNS`, `GEN_URI` and
     /// `GEN_EMAIL`, `V_ASN1_OCTET_STRING` for `GEN_IPADD`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the string's one reference moves into the name, freed with it: its Rust owner is forgotten, never freed twice (OS-5)"
+    )]
     // SAFETY: OS-5: the caller's contract makes the string the one
     // `GENERAL_NAME_free` frees for the form.
     unsafe fn new(

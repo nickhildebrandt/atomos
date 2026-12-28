@@ -41,6 +41,9 @@ atomos-gettext = { workspace = true }
 # The desktop's label colours, each measured as drawn against libadwaita's
 # accent colour of its word (decision 0267).
 atomos-label-colour = { workspace = true }
+# The programs the harness starts -- the compositor and the clients it
+# drives -- held as the one runner holds them (decision 0200).
+atomos-syscall-process = { workspace = true }
 # A harness built on the harness (§5d rule 3): how long the harness waits
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).

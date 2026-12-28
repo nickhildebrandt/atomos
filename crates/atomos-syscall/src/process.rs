@@ -677,7 +677,7 @@ mod tests {
             .arg("60")
             .spawn()
             .expect("started");
-        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        let pid = child.id().expect("a child's ID, not yet reaped");
         let process = super::pidfd_open(pid, PidfdFlags::empty()).expect("opened");
         super::pidfd_send_signal(&process, Signal::KILL).expect("killed");
         // Waited for without reaping: the child stays for the standard
@@ -751,14 +751,14 @@ mod tests {
             .arg("60")
             .spawn()
             .expect("started");
-        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        let pid = child.id().expect("a child's ID, not yet reaped");
         let limit = super::getrlimit(Resource::Nofile).expect("read");
         assert_eq!(
             super::prlimit(Some(pid), Resource::Nofile, limit).map(|_| ()),
             Ok(())
         );
         let mut child = child;
-        child.kill().expect("killed");
+        child.kill();
         atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("waited");
         assert_eq!(
             Rlimit::of(libc::rlimit64 {
@@ -1086,7 +1086,7 @@ mod tests {
             .arg("30")
             .spawn()
             .expect("a child");
-        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        let pid = child.id().expect("a child's ID, not yet reaped");
         let process = super::pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd");
         assert_eq!(pidfd_ended(&process), Ok(false), "a running process");
         let short = std::time::Duration::from_millis(30);
@@ -1097,7 +1097,7 @@ mod tests {
             "a running process, waited for to the bound"
         );
         assert!(began.elapsed() >= short, "{:?}", began.elapsed());
-        child.kill().expect("killed");
+        child.kill();
         // Ended, and not yet reaped: the kernel still has it, as a zombie,
         // and says so by the pidfd ready to read.
         let bound = Timeout::Answer.duration();

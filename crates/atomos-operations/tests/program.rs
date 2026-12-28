@@ -31,7 +31,7 @@ use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -47,6 +47,7 @@ use atomos_operations::work::Conflict;
 use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::bus::{Bus, SESSION_BUS};
 use atomos_testkit::processes;
 use atomos_testkit::run::{self, Run};
@@ -73,7 +74,7 @@ const LARGE: u64 = 8 << 30;
 
 /// The program, and the lines it says.
 struct Service {
-    child: Child,
+    child: Started,
     said: mpsc::Receiver<String>,
 }
 
@@ -105,7 +106,7 @@ impl Service {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap_or_else(|error| panic!("the program: {}", atomos_error::said(&error)));
-        let stderr = child.stderr.take().expect("its standard error");
+        let stderr = child.take_errors().expect("its standard error");
         let (sender, said) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
@@ -123,12 +124,12 @@ impl Service {
     }
 
     fn pid(&self) -> Pid {
-        Pid::from_raw(i32::try_from(self.child.id()).expect("a pid")).expect("a pid")
+        self.child.id().expect("a pid")
     }
 
     /// Its children: the helpers of its runs.
     fn helpers(&self) -> Vec<Pid> {
-        let tasks = PathBuf::from(format!("/proc/{}/task", self.child.id()));
+        let tasks = PathBuf::from(format!("/proc/{}/task", self.pid()));
         fs::read_dir(tasks)
             .expect("its threads")
             .flat_map(|task| {
@@ -156,7 +157,7 @@ impl Service {
     fn stop(mut self) -> (bool, Vec<String>) {
         kill_process(self.pid(), Signal::TERM).expect("SIGTERM sent");
         assert!(
-            run::ended(&self.child, Timeout::Answer).expect("waited for"),
+            run::ended(&mut self.child, Timeout::Answer).expect("waited for"),
             "the program outlived SIGTERM"
         );
         let status =
@@ -173,7 +174,7 @@ impl Service {
 /// A program a failed test leaves is not left running.
 impl Drop for Service {
     fn drop(&mut self) {
-        let _ = self.child.kill();
+        self.child.kill();
         let _ =
             atomos_testkit::run::reaped(&mut self.child, atomos_testkit::timeout::Timeout::Answer);
     }
@@ -278,7 +279,7 @@ fn killed_while_it_copies_it_goes_on_by_itself_once_and_then_waits_for_the_perso
     let bus = Bus::start("operations");
     let service = Service::start(&bus, &state, &kept);
     assert_eq!(service.line(), format!("<6>{ID}: goes on by itself"));
-    let (soft, hard) = descriptors(service.child.id());
+    let (soft, hard) = descriptors(u32::from(service.pid()));
     assert_eq!(soft, hard);
     assert_ne!(soft, "256");
     going_on(&journal);
@@ -603,7 +604,7 @@ fn a_helper_is_killed_as_the_service_that_started_it_ends() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap_or_else(|error| panic!("the shell: {}", atomos_error::said(&error)));
-    let mut said = BufReader::new(service.stderr.take().expect("its standard error"));
+    let mut said = BufReader::new(service.take_errors().expect("its standard error"));
     let mut helper = String::new();
     said.read_line(&mut helper).expect("the helper's ID");
     let helper = helper.trim();
@@ -611,9 +612,9 @@ fn a_helper_is_killed_as_the_service_that_started_it_ends() {
     // copy goes on while the service ends.
     assert!(matches!(first_report(&mut channel), Report::Progress(_)));
     assert!(confined(helper), "process {helper} answered unconfined");
-    drop(service.stdin.take());
+    drop(service.take_input());
     assert!(
-        run::ended(&service, Timeout::Answer).expect("waited for"),
+        run::ended(&mut service, Timeout::Answer).expect("waited for"),
         "the shell outlived its line"
     );
     let _ = atomos_testkit::run::reaped(&mut service, atomos_testkit::timeout::Timeout::Answer);

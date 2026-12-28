@@ -66,13 +66,14 @@
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin};
+use std::process::ChildStdin;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
 use atomos_config::expectations::reading::TESTD;
 use atomos_config::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::run::ended;
 use atomos_testkit::timeout::Timeout;
 use serde_json::{Value, json};
@@ -345,19 +346,19 @@ impl Heard {
 /// ended, past [`Timeout::Answer`] -- when the value goes, a failed step's
 /// panic among the ways (CONTRIBUTING §5d rule 35).
 pub(crate) struct Driven {
-    program: Child,
+    program: Started,
     reading: Vec<JoinHandle<()>>,
 }
 
 impl Driven {
     /// `program`, its output heard after `who` and its errors after `who!`.
     pub(crate) fn from(
-        mut program: Child,
+        mut program: Started,
         who: &'static str,
         errors: &'static str,
     ) -> (Self, Arc<Heard>) {
-        let (heard, said) = Heard::from(program.stdout.take().expect("its output"), who);
-        let (_, complained) = Heard::from(program.stderr.take().expect("its errors"), errors);
+        let (heard, said) = Heard::from(program.take_output().expect("its output"), who);
+        let (_, complained) = Heard::from(program.take_errors().expect("its errors"), errors);
         (
             Self {
                 program,
@@ -370,8 +371,8 @@ impl Driven {
     /// Whether the program ended by itself within [`Timeout::Answer`] --
     /// ended where it did not -- what it said read to its end.
     pub(crate) fn stopped(&mut self) -> bool {
-        let by_itself = ended(&self.program, Timeout::Answer).unwrap_or(false);
-        let _ = self.program.kill();
+        let by_itself = ended(&mut self.program, Timeout::Answer).unwrap_or(false);
+        self.program.kill();
         let _ = atomos_testkit::run::reaped(&mut self.program, Timeout::Answer);
         for reading in self.reading.drain(..) {
             let _ = reading.join();
@@ -466,7 +467,7 @@ pub(crate) fn ten_scanners_behind(desktop: &Desktop) -> Network {
             scanners.join(" ")
         ),
     );
-    let orders = program.stdin.take();
+    let orders = program.take_input();
     let (program, heard) = Driven::from(program, "serve-scanners", "serve-scanners!");
     let network = Network {
         orders,

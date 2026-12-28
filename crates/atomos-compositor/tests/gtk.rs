@@ -12,7 +12,7 @@ use std::cell::Cell;
 use std::fs::File;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -22,6 +22,7 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
 use atomos_compositor::time::{Monotonic, now_us};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
 use atomos_wayland_protocols::role::ShellRole;
@@ -99,7 +100,7 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
 
 /// The test binary started again as the client of the test `test`, on the
 /// display in `runtime`.
-fn client_started(runtime: &tempfile::TempDir, test: &str) -> Child {
+fn client_started(runtime: &tempfile::TempDir, test: &str) -> Started {
     rerun_as_client(
         runtime,
         &runtime.path().join("wayland-0"),
@@ -116,7 +117,7 @@ fn rerun_as_client(
     display: &std::path::Path,
     test: &str,
     told: (&str, &str),
-) -> Child {
+) -> Started {
     let home = runtime.path().join("home");
     std::fs::create_dir(&home).expect("a home");
     // Both buses at the testkit's closed address: what GTK asks of either
@@ -181,7 +182,7 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
                 break;
             }
         }
-        if atomos_testkit::run::has_ended(&child).expect("the client's state") {
+        if atomos_testkit::run::has_ended(&mut child).expect("the client's state") {
             break;
         }
         #[expect(
@@ -193,10 +194,10 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
     atomos_testkit::run::stopped(&mut child);
     let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer);
     let mut said = String::new();
-    if let Some(mut stderr) = child.stderr.take() {
+    if let Some(mut stderr) = child.take_errors() {
         let _read = stderr.read_to_string(&mut said);
     }
-    if let Some(mut stdout) = child.stdout.take() {
+    if let Some(mut stdout) = child.take_output() {
         let _read = stdout.read_to_string(&mut said);
     }
     assert_eq!(
@@ -275,7 +276,7 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     let (runtime, listener) = listening();
     let mut session = small_session(de());
     let mut child = client_started(&runtime, "text_typed_and_a_click_reach_a_gtk_window");
-    let stdout = child.stdout.take().expect("the client's output");
+    let stdout = child.take_output().expect("the client's output");
     let (said, heard) = mpsc::channel();
     let reader = thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -361,7 +362,7 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer);
     let _joined = reader.join();
     let mut errors = String::new();
-    if let Some(mut stderr) = child.stderr.take() {
+    if let Some(mut stderr) = child.take_errors() {
         let _read = stderr.read_to_string(&mut errors);
     }
     assert!(
@@ -576,7 +577,7 @@ impl Woken {
     /// thread that reads them.
     fn reading(
         listener: UnixListener,
-        child: &mut Child,
+        child: &mut Started,
     ) -> (Self, mpsc::Receiver<String>, thread::JoinHandle<()>) {
         let said = atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::CLOEXEC)
             .map(File::from)
@@ -680,10 +681,10 @@ impl Woken {
 /// The client's lines, as [`lines_of`] reads them, each counted on `said`
 /// as it is sent, so that a wait in poll(2) wakes for it.
 fn counted_lines_of(
-    child: &mut Child,
+    child: &mut Started,
     mut said: File,
 ) -> (mpsc::Receiver<String>, thread::JoinHandle<()>) {
-    let stdout = child.stdout.take().expect("the client's output");
+    let stdout = child.take_output().expect("the client's output");
     let (sent, heard) = mpsc::channel();
     let reader = thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -898,14 +899,14 @@ fn scene_started(
     runtime: &tempfile::TempDir,
     display: &std::path::Path,
     backdrop: &str,
-) -> (Child, mpsc::Receiver<()>) {
+) -> (Started, mpsc::Receiver<()>) {
     let mut child = rerun_as_client(
         runtime,
         display,
         "a_window_s_and_a_popover_s_shadows_are_drawn_as_mutter_draws_them",
         (SCENE, backdrop),
     );
-    let stdout = child.stdout.take().expect("the client's output");
+    let stdout = child.take_output().expect("the client's output");
     let (told, ready) = mpsc::channel();
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -918,11 +919,11 @@ fn scene_started(
 }
 
 /// What the client said on its error output, once it ended.
-fn ended(mut child: Child) -> String {
+fn ended(mut child: Started) -> String {
     atomos_testkit::run::stopped(&mut child);
     let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer);
     let mut said = String::new();
-    if let Some(mut stderr) = child.stderr.take() {
+    if let Some(mut stderr) = child.take_errors() {
         let _read = stderr.read_to_string(&mut said);
     }
     format!("ended {status:?}, said:\n{said}")
@@ -1368,8 +1369,8 @@ fn entry_client(wanted: &'static str) {
 
 /// The output lines of `child`, as they come, read in a thread of their
 /// own.
-fn lines_of(child: &mut Child) -> (mpsc::Receiver<String>, thread::JoinHandle<()>) {
-    let stdout = child.stdout.take().expect("the client's output");
+fn lines_of(child: &mut Started) -> (mpsc::Receiver<String>, thread::JoinHandle<()>) {
+    let stdout = child.take_output().expect("the client's output");
     let (said, heard) = mpsc::channel();
     let reader = thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -1782,11 +1783,11 @@ fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered
         && turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
             lines.iter().any(|line| line == "suspended false") && ticks(lines) > quiet + 5
         });
-    let _killed = child.kill();
+    child.kill();
     let status = atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer);
     let _joined = reader.join();
     let mut errors = String::new();
-    if let Some(mut stderr) = child.stderr.take() {
+    if let Some(mut stderr) = child.take_errors() {
         let _read = stderr.read_to_string(&mut errors);
     }
     assert!(

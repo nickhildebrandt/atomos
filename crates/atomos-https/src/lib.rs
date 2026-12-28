@@ -686,12 +686,13 @@ fn said(error: tls::Error) -> ureq::Error {
 mod tests {
     use std::io::BufRead as _;
     use std::path::Path;
-    use std::process::{Child, Stdio};
+    use std::process::Stdio;
     use std::sync::{Arc, OnceLock, mpsc};
     use std::time::Duration;
 
     use atomos_cryptography::tls::{self, Uninterrupted};
     use atomos_http::{Head as _, Limits, Request};
+    use atomos_syscall_process::supervision::Started;
     use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
     use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
@@ -774,7 +775,7 @@ mod tests {
     /// `openssl s_server` with `server.crt`, answering a page, on the port it
     /// says it listens on -- killed when it goes.
     struct Server {
-        child: Child,
+        child: Started,
         port: u16,
     }
 
@@ -795,7 +796,7 @@ mod tests {
                 .stderr(Stdio::null())
                 .spawn()
                 .expect("openssl s_server");
-            let output = child.stdout.take().expect("its output");
+            let output = child.take_output().expect("its output");
             let (said, heard) = mpsc::channel();
             // What it says after its port is read on, so that it never waits
             // on a pipe nobody empties.

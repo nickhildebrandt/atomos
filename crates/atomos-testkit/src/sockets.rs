@@ -1142,7 +1142,7 @@ mod tests {
                 .contains(&u64::from(socket))
         );
         // The copy closed, the socket closes: its FIN reaches the server.
-        drop(carrying.stdin.take());
+        drop(carrying.take_input());
         assert!(
             crate::run::reaped(&mut carrying, crate::timeout::Timeout::Answer)
                 .expect("cat ends")

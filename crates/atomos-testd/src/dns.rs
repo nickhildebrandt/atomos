@@ -558,6 +558,7 @@ mod tests {
         self, CLASS_IN, Data, Flag, Flags, Message, Question, RCODE_FORMERR, Record, TYPE_OPT,
     };
     use atomos_dns::name::Name;
+    use atomos_syscall_process::supervision::Started;
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
@@ -1348,12 +1349,7 @@ mod tests {
     /// machine's resolver asks nowhere else -- and a port it shares with no
     /// later socket (`so-reuseport: no`), so that the proof of whose the port
     /// is holds for as long as it listens. Its files written in `at`.
-    fn validating(
-        at: &std::path::Path,
-        port: u16,
-        upstream: u16,
-        told: &str,
-    ) -> std::process::Child {
+    fn validating(at: &std::path::Path, port: u16, upstream: u16, told: &str) -> Started {
         let configuration = at.join(format!("unbound-{port}"));
         std::fs::create_dir_all(configuration.join("atomos.d"))
             .expect("a writable temporary directory");
@@ -1418,11 +1414,11 @@ mod tests {
     /// else's. `unshare` without `--fork` and the shell's `exec` leave
     /// Unbound in the process `unshare` started, so the process proven to
     /// hold the port is Unbound itself, never one before it.
-    fn started(at: &std::path::Path, upstream: u16, told: &str) -> (std::process::Child, u16) {
+    fn started(at: &std::path::Path, upstream: u16, told: &str) -> (Started, u16) {
         listening::started(
             Transport::Udp,
             |port| Ok(validating(at, port, upstream, told)),
-            std::process::Child::id,
+            Started::id,
         )
         .expect("Unbound listens on a port of its own")
     }

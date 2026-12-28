@@ -45,6 +45,9 @@ atomos-device-simulator = { workspace = true }
 atomos-error = { workspace = true }
 # The eSCL scanner the links' tests ask, on those interfaces.
 atomos-escl-simulator = { workspace = true }
+# A program a test started and drives, as the one runner hands it back
+# (atomos_testkit::run::Command::spawn, decision 0200).
+atomos-syscall-process = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7); and
 # a root, a server certificate and `openssl s_server`, the server the agent
 # is asked against.

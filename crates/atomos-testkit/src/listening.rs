@@ -215,15 +215,15 @@ enum Holding {
 /// hold -- and starts the server on it, told `127.0.0.1`, or says why it
 /// could not (a program not to be started, a socket of the test's own not
 /// to be bound); `pid` names the process that is to hold the socket
-/// (`std::process::Child::id`). The server is started again on another
+/// (`Started::id`, `Kept::id`), which it has until it is reaped. The
+/// server is started again on another
 /// candidate where it could not be started, ends before it listens, or
 /// finds another's socket there, up to five times; each attempt has
 /// [`Timeout::Start`] from when `start` returns. A server stopped -- one
 /// that found another's socket, or still not listening when its time is up
 /// -- is sent `SIGKILL`, and so is every process it started, as the kernel
 /// lists them then. Its handle is dropped here: one that waits in its
-/// `Drop` reaps it; a bare `Child` stays a zombie until the test process
-/// ends, which holds no port. The process must hold the socket itself: one
+/// `Drop` reaps it, as the runner's `Started` does. The process must hold the socket itself: one
 /// that a child of its own holds is another's.
 ///
 /// # Errors
@@ -239,11 +239,11 @@ enum Holding {
 pub fn started<T>(
     transport: Transport,
     start: impl FnMut(u16) -> Result<T, std::io::Error>,
-    pid: impl Fn(&T) -> u32,
+    pid: impl Fn(&T) -> Option<Pid>,
 ) -> Result<(T, u16), NotListening> {
     started_by(
         std::iter::repeat_with(candidate),
-        (start, pid),
+        (start, |server: &T| pid(server).map_or(0, u32::from)),
         |process, port| {
             holding(Path::new("/proc"), process, port, || {
                 crate::sockets::bound(transport, port)
@@ -567,12 +567,14 @@ mod tests {
     use std::os::fd::{AsRawFd as _, OwnedFd};
     use std::os::unix::process::ExitStatusExt as _;
     use std::path::{Path, PathBuf};
-    use std::process::{Child, ExitStatus, Stdio};
+    use std::process::{ExitStatus, Stdio};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
     use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
+    use atomos_syscall_process::process::Pid;
+    use atomos_syscall_process::supervision::Started;
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{
@@ -727,7 +729,7 @@ mod tests {
     /// `sleep` it is the standard input of -- handed over at its start, as
     /// it executes, never left open in this process for another test's
     /// program to inherit.
-    fn held_elsewhere(socket: OwnedFd) -> Child {
+    fn held_elsewhere(socket: OwnedFd) -> Started {
         crate::run::command("sleep")
             .arg("60")
             .stdin(Stdio::from(socket))
@@ -736,7 +738,7 @@ mod tests {
     }
 
     /// A process held to be stopped and reaped.
-    fn ended_and_reaped(mut child: Child) {
+    fn ended_and_reaped(mut child: Started) {
         crate::run::stopped(&mut child);
     }
 
@@ -870,7 +872,7 @@ mod tests {
         for transport in [Transport::Tcp, Transport::Udp] {
             for beside in [vec![wildcard, other], vec![six]] {
                 let (_server, port, others) = on_one_port(transport, false, &beside);
-                let holders: Vec<Child> = others.into_iter().map(held_elsewhere).collect();
+                let holders: Vec<Started> = others.into_iter().map(held_elsewhere).collect();
                 let found = bound(transport, port).expect("the diagnostics");
                 for &(address, v6only, _) in &beside {
                     assert!(
@@ -1108,7 +1110,7 @@ mod tests {
         let (listener, port) = started(
             Transport::Tcp,
             |port| TcpListener::bind((Ipv4Addr::LOCALHOST, port)),
-            |_| std::process::id(),
+            |_| Pid::from_child(std::process::id()),
         )
         .expect("listening");
         assert_eq!(
@@ -1118,7 +1120,7 @@ mod tests {
         let (socket, port) = started(
             Transport::Udp,
             |port| UdpSocket::bind((Ipv4Addr::LOCALHOST, port)),
-            |_| std::process::id(),
+            |_| Pid::from_child(std::process::id()),
         )
         .expect("listening");
         assert_eq!(
@@ -1313,7 +1315,7 @@ mod tests {
             held.iter().map(|(_, at)| at.port()),
             (
                 |_| crate::run::command("sh").args(["-c", "exit 7"]).spawn(),
-                Child::id,
+                |server: &Started| server.id().map_or(0, u32::from),
             ),
             |process, port| {
                 holding(Path::new("/proc"), process, port, || {
@@ -1446,7 +1448,7 @@ mod tests {
             .expect("sh runs");
         // The shell's word once its child is forked, a line on the pipe:
         // read on a thread of its own, so that the wait has its bound.
-        let said = shell.stdout.take().expect("its standard output");
+        let said = shell.take_output().expect("its standard output");
         let (heard, word) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let mut line = String::new();
@@ -1457,9 +1459,10 @@ mod tests {
             .expect("sh's word within Timeout::Answer")
             .expect("what sh said, read");
         assert_eq!(line, "started\n", "sh started its child");
-        let started = crate::processes::descendants(shell.id());
+        let shell_pid = u32::from(shell.id().expect("sh runs"));
+        let started = crate::processes::descendants(shell_pid);
         assert!(!started.is_empty(), "sh started nothing");
-        assert!(stop(shell.id()));
+        assert!(stop(shell_pid));
         let _ = crate::run::reaped(&mut shell, crate::timeout::Timeout::Answer);
         for pid in started {
             assert_eq!(
@@ -1558,7 +1561,7 @@ mod tests {
             .arg("60")
             .spawn()
             .expect("sleep runs");
-        let other_pid = other.id();
+        let other_pid = u32::from(other.id().expect("sleep runs"));
         let v6only = held_elsewhere(others.pop().expect("IPv6's own listener"));
         let proven = [
             holds(std::process::id(), port),
@@ -1641,7 +1644,7 @@ mod tests {
                         .stderr(Stdio::null())
                         .spawn()
                 },
-                Child::id,
+                |server: &Started| server.id().map_or(0, u32::from),
             ),
             |process, port| {
                 holding(Path::new("/proc"), process, port, || {

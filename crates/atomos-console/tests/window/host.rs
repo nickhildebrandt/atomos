@@ -18,7 +18,6 @@
 use std::fs::OpenOptions;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::Child;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use atomos_console_host::inspect::Inspection;
@@ -32,6 +31,7 @@ use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_syscall_process::supervision::Started;
 use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::waited::received;
@@ -89,7 +89,7 @@ pub(crate) struct State {
     /// is told once it has.
     restart: Option<std::sync::mpsc::Sender<()>>,
     /// The shells started, each with its unit.
-    children: Vec<(String, Child)>,
+    children: Vec<(String, Started)>,
     /// The directory a shell starts in where none is asked.
     pub(crate) home: PathBuf,
     /// The home's directory, held while the state is.
@@ -491,7 +491,7 @@ fn described(call: &Message, unit: &Unit) -> Result<Message, atomos_dbus::messag
 }
 
 /// A shell, or `command`, on `terminal`, in `directory`.
-fn shell(terminal: &Path, directory: &Path, command: &[String], home: &Path) -> Child {
+fn shell(terminal: &Path, directory: &Path, command: &[String], home: &Path) -> Started {
     let open = || {
         OpenOptions::new()
             .read(true)
@@ -505,6 +505,7 @@ fn shell(terminal: &Path, directory: &Path, command: &[String], home: &Path) -> 
         command.to_vec()
     };
     atomos_testkit::run::cleared("setsid")
+        .in_starters_group()
         .arg("--ctty")
         .arg("--")
         .args(&program)

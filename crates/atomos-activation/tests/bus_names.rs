@@ -284,7 +284,7 @@ fn run_with_installed(test: &str, files: &[(&str, &str)]) {
     let mut child = atomos_testkit::run::test_started(test, "XDG_DATA_HOME", data.path())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
-        atomos_testkit::run::ended(&child, Timeout::Answer)
+        atomos_testkit::run::ended(&mut child, Timeout::Answer)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         "the run with the entries did not end"
     );

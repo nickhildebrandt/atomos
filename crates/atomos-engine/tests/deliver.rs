@@ -1002,7 +1002,7 @@ fn systemd_measure_signs_an_image_s_policy_into_the_bytes_the_build_does() {
 /// A software TPM of a test's own, on a socket in `directory`: stopped when
 /// it is dropped.
 struct SoftwareTpm {
-    emulator: std::process::Child,
+    emulator: atomos_syscall_process::supervision::Started,
     /// How systemd and tpm2-tools are told to reach it.
     device: String,
 }

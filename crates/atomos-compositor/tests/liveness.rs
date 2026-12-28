@@ -18,7 +18,7 @@ use std::sync::Arc;
 use atomos_compositor::desktop::ANSWER_BOUND_US;
 use atomos_journal::Priority;
 use atomos_syscall::process::PidfdFlags;
-use atomos_syscall_process::process::Pid;
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
@@ -319,7 +319,7 @@ fn another_component_ends_nothing(world: &mut World, number: u32) {
 /// The test `test` started again as a process that holds still until its
 /// standard input is closed ([`held_still`]), which the test connects in
 /// its name, and its pidfd.
-fn a_process(test: &str) -> (std::process::Child, Arc<OwnedFd>) {
+fn a_process(test: &str) -> (Started, Arc<OwnedFd>) {
     let child = atomos_testkit::run::orphanless(std::env::current_exe().expect("the test binary"))
         .args(["--exact", test])
         .env(CHILD, "1")
@@ -327,8 +327,7 @@ fn a_process(test: &str) -> (std::process::Child, Arc<OwnedFd>) {
         .stdout(Stdio::null())
         .spawn()
         .expect("the test binary started again");
-    let pid =
-        Pid::from_raw(i32::try_from(child.id()).expect("a process number")).expect("not zero");
+    let pid = child.id().expect("running");
     let pidfd = atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd");
     (child, Arc::new(pidfd))
 }
@@ -346,8 +345,8 @@ fn held_still() -> bool {
 
 /// Whether `child` ended by `SIGKILL`, waited for within an answer's
 /// bound.
-fn killed(mut child: std::process::Child) -> bool {
-    atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited")
+fn killed(mut child: Started) -> bool {
+    atomos_testkit::run::ended(&mut child, Timeout::Answer).expect("waited")
         && atomos_testkit::run::reaped(&mut child, Timeout::Answer)
             .expect("its status")
             .signal()
@@ -365,7 +364,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
     // at the connection, and closes the connection. A number not the
     // dialog's, or a choice from another component, ends nothing.
     let mut world = World::new(60_000);
-    let (process, pidfd) = a_process(
+    let (mut process, pidfd) = a_process(
         "the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connection_names",
     );
     let (near, far) = UnixStream::pair().expect("a socket pair");
@@ -428,7 +427,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
     let _said = world.session.take_said();
     another_component_ends_nothing(&mut world, number);
     assert!(
-        !atomos_testkit::run::has_ended(&process).expect("its state"),
+        !atomos_testkit::run::has_ended(&mut process).expect("its state"),
         "the process ended"
     );
     // Force Quit: SIGKILL through its pidfd, and the connection closed --
@@ -547,7 +546,7 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
     // the signal with ESRCH, which is no failure -- the part is gone, and
     // its unit starts it again --; its connection is closed all the same.
     let (mut gone, pidfd) = a_process(test);
-    gone.kill().expect("killed");
+    gone.kill();
     let _status = atomos_testkit::run::reaped(&mut gone, Timeout::Answer).expect("reaped");
     let mut panel = silent_component(&mut world, ShellRole::Panel, Some(pidfd));
     world.point(10.0, 10.0);

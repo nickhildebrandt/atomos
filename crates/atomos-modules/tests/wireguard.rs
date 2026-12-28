@@ -128,7 +128,7 @@ fn pair() -> (String, String) {
         .spawn()
         .expect("wg runs");
     std::io::Write::write_all(
-        &mut public.stdin.take().expect("its input"),
+        &mut public.take_input().expect("its input"),
         private.as_bytes(),
     )
     .expect("written");

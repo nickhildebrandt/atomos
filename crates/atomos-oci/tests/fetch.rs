@@ -1882,7 +1882,7 @@ fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go
         grown(&partial, 40_000, Timeout::Start),
         "the child wrote nothing"
     );
-    child.kill().expect("killed");
+    child.kill();
     let _ = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("ended");
     let partly = written();
     assert!(partly > 0 && partly < large.len() as u64, "{partly}");

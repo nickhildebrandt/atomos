@@ -1855,7 +1855,7 @@ mod tests {
     fn https_provider(
         at: &std::path::Path,
         said: std::sync::mpsc::Sender<String>,
-    ) -> std::process::Child {
+    ) -> atomos_syscall_process::supervision::Started {
         use std::io::BufRead as _;
 
         let mut provider = atomos_testkit::run::command("python3")
@@ -1868,7 +1868,7 @@ mod tests {
             .stderr(std::process::Stdio::piped())
             .spawn()
             .expect("python3 runs");
-        let asked = provider.stderr.take().expect("its standard error");
+        let asked = provider.take_errors().expect("its standard error");
         std::thread::spawn(move || {
             for line in std::io::BufReader::new(asked).lines().map_while(Result::ok) {
                 if said.send(format!("provider: {line}")).is_err() {
@@ -2011,7 +2011,7 @@ mod tests {
             "the loop ended: {:?}",
             program.join()
         );
-        provider.kill().expect("the provider stopped");
+        provider.kill();
         atomos_testkit::run::reaped(&mut provider, atomos_testkit::timeout::Timeout::Answer)
             .expect("the provider waited for");
     }

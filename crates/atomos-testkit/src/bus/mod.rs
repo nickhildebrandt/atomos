@@ -792,7 +792,7 @@ mod tests {
         // rename into the directory is the event waited for (`inotify(7)`'s
         // IN_MOVED_TO), or the killed test's end before it (its pidfd).
         let deadline = std::time::Instant::now() + Timeout::Start.duration();
-        let mut naming = crate::watched::Growth::watched(&told, Some(killed.id()));
+        let mut naming = crate::watched::Growth::watched(&told, killed.id().map(u32::from));
         while !told.exists() {
             assert!(
                 naming.awaited(deadline),
@@ -802,7 +802,7 @@ mod tests {
         }
         let socket = std::path::PathBuf::from(std::fs::read_to_string(&told).expect("read"));
         assert!(UnixStream::connect(&socket).is_ok(), "the bus listened");
-        killed.kill().expect("killed");
+        killed.kill();
         crate::run::reaped(&mut killed, crate::timeout::Timeout::Answer).expect("reaped");
         // Its socket refuses at once: no process of the test's is left to
         // listen on it.

@@ -4215,7 +4215,9 @@ again to write it (`atomos_syscall_process::file::openat2`,
     derives keys, builds and signs, and every program of the system a test
     asks -- is run by `atomos_testkit::run` (`Run`, or the `output` and
     `status` of `run::command`'s `Command`, which speaks the standard
-    library's words), its category counted on its own time -- the
+    library's words), both started by atomos's one runner
+    (`atomos_syscall_process::supervision`, decision 0200), its category
+    counted on its own time -- the
     clock less what each of its threads waited for a processor, added --
     not on the clock alone: a category bounds what the program does, not
     the machine's load, and the clock still ends the wait, at ten times the
@@ -4223,10 +4225,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     its delay accounting -- major page faults, the time it waited for
     block I/O, what it had in swap -- so that a wait for memory or a disk,
     which counts as its own, is read rather than guessed. A program a test
-    drives while it runs is waited for to its end by
-    `atomos_testkit::run::ended` and reaped by `run::reaped`, read to its
-    end by `atomos_testkit::run::finished`, or ended at once by
-    `run::stopped`, on the same terms. The standard library's own waits for
+    drives while it runs -- the runner's `Started`, which `Command::spawn`
+    hands back, ended with its group where it is dropped unreaped -- is
+    waited for to its end by `atomos_testkit::run::ended` and reaped by
+    `run::reaped`, read to its end by `atomos_testkit::run::finished`, or
+    ended at once by `run::stopped`, on the same terms; a signal the test's
+    process noted -- a test of signals' own stimulus -- ends none of these
+    waits. The standard library's own waits for
     a program's end -- `Command::output`, `Command::status`,
     `Child::wait_with_output`, `Child::wait`, and `Child::try_wait`, which
     a loop makes a wait by the clock -- have none, and the owner table
@@ -4846,8 +4851,11 @@ every program through `atomos_testkit::run::command`, whose `Command`
 speaks the standard library's words and runs `output` and `status` within
 its `Timeout` category of the program's own time, ending its process group
 at the bound, and a program a test drives while it runs is waited for by
-`run::ended`, a `run::Bound` or `run::finished`. What it does not reach: a
-`Child::wait` of a program not known to have ended, which review holds.
+`run::ended`, a `run::Bound` or `run::finished`, all on atomos's one runner.
+`Started::waited`, the runner's reaping, which has no bound, is refused by
+its path but where it reaps a program known to have ended or killed
+(ci/owners.tsv). What it does not reach: such a granted place that reaps a
+program not known to have ended, which review holds.
 Rule 38
 is held by the compiler, not by this stage (its entries in `clippy.toml`,
 the `clippy` stage): a socket with no timeout is restarted after a stop, so

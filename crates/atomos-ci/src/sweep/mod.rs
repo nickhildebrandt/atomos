@@ -925,7 +925,8 @@ mod tests {
         let held = atomos_testkit::waited::received(&open, atomos_testkit::timeout::Timeout::Start)
             .expect("the program's open of the pipe, its word that it runs")
             .expect("the pipe opened for writing");
-        let row = processes().into_iter().find(|each| each.id == child.id());
+        let id = child.id().map(u32::from);
+        let row = processes().into_iter().find(|each| Some(each.id) == id);
         // The pipe's end: the program reads it out and ends.
         drop(held);
         let ended =

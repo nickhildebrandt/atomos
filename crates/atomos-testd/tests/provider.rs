@@ -16,12 +16,13 @@
 
 use std::net::Ipv4Addr;
 use std::path::Path;
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 
 use atomos_config::expectations::wire::Keeper;
 use atomos_config::schema::dyndns::Protocol;
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::{service, tsig, update};
+use atomos_syscall_process::supervision::Started;
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::timeout::Timeout;
 
@@ -52,7 +53,7 @@ fn workspace(name: &str) -> tempfile::TempDir {
 }
 
 /// What runs for the test, stopped when it is dropped.
-struct Running(Child);
+struct Running(Started);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -135,8 +136,9 @@ fn nsupdate(port: u16, root: &Path, secret: &str, commands: &str) -> std::proces
         .stderr(Stdio::piped())
         .spawn()
         .expect("nsupdate runs; the mechanism stage checks it is there");
+    // Written, and closed as it is dropped: nsupdate reads to its end.
     std::io::Write::write_all(
-        child.stdin.as_mut().expect("its input"),
+        &mut child.take_input().expect("its input"),
         format!("server 127.0.0.1 {port}\n{commands}send\n").as_bytes(),
     )
     .expect("written");

@@ -365,7 +365,7 @@ mod tests {
         // later takes nothing from the next holder.
         drop(held);
         let next = Locked::try_exclusive(next).expect("let go, a copy carried or not");
-        drop(carrying.stdin.take());
+        drop(carrying.take_input());
         let ended =
             atomos_testkit::run::reaped(&mut carrying, atomos_testkit::timeout::Timeout::Answer)
                 .expect("cat ends");
@@ -438,10 +438,10 @@ mod tests {
             .stdout(std::process::Stdio::piped())
             .spawn()
             .expect("flock(1) runs");
-        let mut input = holder.stdin.take().expect("its input");
+        let mut input = holder.take_input().expect("its input");
         input.write_all(b"held\n").expect("written");
         let mut said = String::new();
-        std::io::BufReader::new(holder.stdout.take().expect("its output"))
+        std::io::BufReader::new(holder.take_output().expect("its output"))
             .read_line(&mut said)
             .expect("read");
         assert_eq!(said, "held\n", "cat runs, so flock(1) holds the lock");

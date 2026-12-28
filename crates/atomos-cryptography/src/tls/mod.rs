@@ -518,9 +518,10 @@ pub(crate) mod tests {
     use std::io::{BufRead as _, Read as _, Write as _};
     use std::net::TcpStream;
     use std::path::Path;
-    use std::process::{Child, Stdio};
+    use std::process::Stdio;
     use std::sync::mpsc;
 
+    use atomos_syscall_process::supervision::Started;
     use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
@@ -687,7 +688,7 @@ pub(crate) mod tests {
     /// binds many, and the test asked somebody else's server.
     #[derive(Debug)]
     pub(crate) struct Server {
-        child: Child,
+        child: Started,
         port: u16,
     }
 
@@ -718,7 +719,7 @@ pub(crate) mod tests {
                 .stderr(Stdio::null())
                 .spawn()
                 .expect("openssl s_server");
-            let output = child.stdout.take().expect("its output");
+            let output = child.take_output().expect("its output");
             let (said, heard) = mpsc::channel();
             // What it says after its port is read on, so that it never waits on
             // a pipe nobody empties.

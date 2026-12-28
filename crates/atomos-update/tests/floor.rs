@@ -14,10 +14,11 @@
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Output, Stdio};
+use std::process::{Output, Stdio};
 
 use atomos_image::floor::{self, COUNT, INDEX, PUBLIC, first};
 use atomos_ledger::anchor::First;
+use atomos_syscall_process::supervision::Started;
 use atomos_update::floor::{Clock, Error, Minimum, Proven, held, target};
 
 /// A software TPM of the test's own, on a socket in a directory: stopped
@@ -27,7 +28,7 @@ use atomos_update::floor::{Clock, Error, Minimum, Proven, held, target};
 /// a client that connects before it accepts waits in the queue the kernel
 /// keeps, never refused.
 struct SoftwareTpm {
-    emulator: Child,
+    emulator: Started,
     /// How `tpm2-tools` is told to reach it.
     device: String,
 }
