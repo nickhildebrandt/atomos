@@ -2588,6 +2588,7 @@ can test.
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
 | `atomos-monotonic` | The one reading of now (§5d rule 28): the kernel's clocks of elapsed time -- the monotonic one as an Instant and in the kernel's own form, and the boot clock, which counts a suspend -- and the pauses a wait takes, through one seam, with a deadline reckoned on it; the kernel's clocks and a sleep in a program, a clock only the test moves in a test, so that the test holds a bound by its cause (§5d rule 45) |
 | `atomos-erasure` | The erasure code of atomos's S3: a Cauchy Reed-Solomon code over GF(2^8) in its XOR form, systematic, its first parity the exclusive or and its parity shards stable as more are added, each codec recorded per blob, in safe Rust, of the libraries on thiserror alone |
+| `atomos-fnmatch` | The one matcher of shell patterns in atomos: whether a name matches a pattern as the GNU C library's fnmatch(3) decides it, with its flags for paths, escapes and a leading period, in steps bounded by the lengths, never exponential; what the presets, dpkg's filters, kmod's aliases, the sysctl globs, Cargo's members and the CI's lists are matched with |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written |
 | `atomos-append` | The append form of a program's state (§5d rule 52): payloads framed by their length and CRC-32C, read back whole with a torn tail named by its offset and every other fault refused, and appended and cut with their data synced |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
@@ -2791,6 +2792,9 @@ inherited from the workspace, each by the crate it is:
   the workspace beneath it. It depends on `atomos-namespace` for the name
   the system goes by, which atomos's entry in the firmware's boot menu is
   called (decision 0429): the one name file's, read by a leaf on nothing.
+  It depends on `atomos-fnmatch`, the one matcher of shell patterns, which
+  systemd-boot's `default` is matched by once read as systemd-boot reads
+  it (roadmap M0.560).
   `atomos-modules` reads the commands the updater's units keep the
   minimum version and the ledger's anchor in the TPM with, and the partition
   types its udev rules link the slots by (decisions 0078, 0097) -- pure
@@ -4806,8 +4810,10 @@ inherited from the workspace, each by the crate it is:
   0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md)).
 - `atomos-objects` depends on pure leaves alone, without input or output
   (decision 0275 as amended 2026-12-28): on `atomos-debian`, whose package
-  name it reads a package's by, and on `atomos-namespace`, whose grammar of
-  a bus name the D-Bus client reads one by too (§5d rule 28). It holds
+  name it reads a package's by, on `atomos-fnmatch`, the one matcher of
+  shell patterns, by which a sysctl glob's components are matched as
+  sysctl.d(5) matches them, and on `atomos-namespace`, whose grammar of a
+  bus name the D-Bus client reads one by too (§5d rule 28). It holds
   decision 0275's owned objects and the words they are spelled in, pure,
   so that the build, which keys a resource's claims in them, and a program
   on the target, the test daemon, which says a booted machine's sockets and
@@ -5063,6 +5069,20 @@ inherited from the workspace, each by the crate it is:
   they saw, so that what halts a rollout is decided in one place, the
   same for one machine as for a fleet; nothing on a machine links it
   ([decision 0359](docs/decisions/0359-the-wave-plan-as-data.md)).
+- `atomos-fnmatch` depends on nothing of this project: the one matcher of
+  shell patterns (§5d rule 28; roadmap M0.560) -- whether a name matches a
+  pattern as the GNU C library's `fnmatch(3)` decides it, with the flags
+  atomos uses: `FNM_PATHNAME` for paths, `FNM_NOESCAPE` where a backslash
+  is a character, `FNM_PERIOD` where a hidden name must be named. A leaf,
+  so that systemd's presets, dpkg's filters, kmod's aliases, the sysctl
+  globs, the hardening claims, Cargo's members and the CI's lists are
+  matched by one reading, the driver's as the product's (§5a), and none
+  matches a pattern by a copy of its own; systemd-boot's `default`, whose
+  grammar has no complement and no class, is read as systemd-boot reads
+  it into the shell pattern of the same meaning and matched by it too. A
+  grammar of another's that is no shell pattern stays its owner's:
+  EditorConfig's, Git's `**` across names, OpenSSH's host patterns and
+  the settings portal's namespaces.
 - `atomos-epoch` depends on `atomos-cargo-workspace`, which reads the
   workspace's manifests and members for it, on `atomos-cargo`, which reads
   the lock and the resolved features for it, on `atomos-graph`, the one engine its closures are made by
@@ -6038,7 +6058,7 @@ places among them), `atomos-error` (an error said whole,
 and a JSON parser's fault, behind its `serde_json` feature), `atomos-cargo`
 (Cargo's files a shipped program reads, the lock among them),
 `atomos-cargo-workspace` (a manifest and the members), `atomos-checksum` (the non-cryptographic checksums and hashes: the CRCs and the one FNV-1a), `atomos-tsv` (every table of tab-separated
-values), `atomos-output`, `atomos-debian`, `atomos-dns`,
+values), `atomos-fnmatch` (the one matcher of shell patterns, roadmap M0.560), `atomos-output`, `atomos-debian`, `atomos-dns`,
 `atomos-toolchain-file`, `atomos-epoch`, `atomos-unit-file` (systemd's
 unit files), `atomos-intake`, a leaf of the same kind the driver links
 (roadmap M24.9), and `atomos-concordance` (what images carry and their one

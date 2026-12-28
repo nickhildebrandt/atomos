@@ -41,6 +41,9 @@ atomos-error = { workspace = true }
 # and the medium it goes through: the one FAT implementation's
 # (D-20261223-0355).
 atomos-fat = { workspace = true }
+# The boot loader's `default` matched as systemd-boot matches it, its
+# pattern read into the one matcher of shell patterns (roadmap M0.560).
+atomos-fnmatch = { workspace = true }
 # Bytes written as hexadecimal (decision 0053): a partition's GUID as the
 # kernel says it, in the list of a pool's members on the ESP (Q-370), and a
 # verity partition's root hash and salt, as the kernel command line writes

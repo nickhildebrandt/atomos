@@ -484,8 +484,9 @@ build says one note, saying no module runs the unit. Without a network, the
 preset reader's own tests read a preset as systemd does and refuse what it
 would read otherwise, decide each unit by the first line that names it --
 a property test over every order of enable, disable, ignore and globs
-against systemd.preset(5)'s rule, and its matcher against fnmatch(3)'s
-definition -- and make and take the links `systemctl preset` makes and
+against systemd.preset(5)'s rule, its globs matched by `atomos-fnmatch`
+with `FNM_NOESCAPE`, held to the C library's fnmatch(3) by that crate's
+oracle test -- and make and take the links `systemctl preset` makes and
 takes, templates, aliases and `Also=` among them; and
 `tests/systemd_presets.rs` asks `systemctl --root` itself the same of trees
 made for it, and of the images of the example machines the module tests

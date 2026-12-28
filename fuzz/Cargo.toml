@@ -359,6 +359,9 @@ atomos-append = { path = "../crates/atomos-append" }
 # A program's part of the SELinux policy, read back from its text alone
 # (`read_selinux_policy`, roadmap M4.311).
 atomos-selinux-policy = { path = "../crates/atomos-selinux-policy" }
+# A shell pattern matched against a name as every pattern of atomos is
+# (`check_shell_pattern`, roadmap M0.560).
+atomos-fnmatch = { path = "../crates/atomos-fnmatch" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 # What PID 1 shares with the programs after it: the credential sealed to
@@ -3713,6 +3716,10 @@ path = "targets/drive_acme_server.rs"
 [[bin]]
 name = "check_tsv_table"
 path = "targets/check_tsv_table.rs"
+
+[[bin]]
+name = "check_shell_pattern"
+path = "targets/check_shell_pattern.rs"
 
 [[bin]]
 name = "read_user_directories"

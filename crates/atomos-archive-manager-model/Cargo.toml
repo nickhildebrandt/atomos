@@ -39,6 +39,9 @@ atomos-archive-methods = { workspace = true }
 # The launcher the archive reader is started by, a helper confined before
 # it reads a byte (decision 0139).
 atomos-confinement = { workspace = true }
+# The "Files:" field's patterns matched by the one matcher of shell
+# patterns.
+atomos-fnmatch = { workspace = true }
 # The desktop's one matching, which the search over an archive's members
 # finds names by (decision 0205).
 atomos-matching = { workspace = true }

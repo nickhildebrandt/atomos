@@ -67,6 +67,7 @@ pub mod version;
 
 use std::cmp::Ordering;
 
+use atomos_fnmatch::Flags;
 use atomos_init::esp::boot_count;
 
 use crate::uki::{self, Section};
@@ -443,65 +444,77 @@ pub fn started<'m>(
 /// Whether systemd-boot 257 takes the entry ID `id`, as it lists it, for
 /// `pattern`, as a `default` line or a variable names one (`efi_fnmatch`
 /// in `src/boot/efi-string.c`, the pattern folded to lower case first by
-/// `config_load_defaults`): `*` any run of characters, `?` any one, `[...]`
-/// one of a set -- characters and ranges `a-z`, a `-` first or last, `]`
-/// first, no negation -- `\` the next character as it is, any other
-/// character itself.
+/// `config_load_defaults`): the pattern read as systemd-boot reads it
+/// ([`shell_pattern`]) and matched by the one matcher of shell patterns,
+/// `atomos-fnmatch`, in steps the lengths bound, never exponential in its
+/// stars (roadmap M0.560).
 #[must_use]
 pub fn matched(pattern: &str, id: &str) -> bool {
-    let pattern: Vec<char> = pattern.to_ascii_lowercase().chars().collect();
-    let id: Vec<char> = id.chars().collect();
-    matched_from(&pattern, &id)
+    shell_pattern(&pattern.to_ascii_lowercase())
+        .is_some_and(|read| atomos_fnmatch::matches(&read, id, Flags::NONE))
 }
 
-/// [`matched`] of what is left of the pattern and of the ID.
-fn matched_from(pattern: &[char], id: &[char]) -> bool {
-    match pattern.split_first() {
-        None => id.is_empty(),
-        Some(('*', rest)) => (0..=id.len()).any(|skipped| matched_from(rest, &id[skipped..])),
-        Some((wanted, rest)) => {
-            let Some((found, id)) = id.split_first() else {
-                return false;
-            };
-            match wanted {
-                '?' => matched_from(rest, id),
-                '\\' => rest
-                    .split_first()
-                    .is_some_and(|(wanted, rest)| wanted == found && matched_from(rest, id)),
-                '[' => in_set(rest, *found).is_some_and(|rest| matched_from(rest, id)),
-                _ => wanted == found && matched_from(rest, id),
+/// The shell pattern of the meaning systemd-boot gives `pattern`, for the
+/// one matcher to match by `fnmatch(3)`'s rule; none where it matches no
+/// name at all. systemd-boot's `efi_fnmatch` (`src/boot/efi-string.c` of
+/// the pinned systemd v263, "fnmatch-compatible (with reduced feature
+/// support)") reads `*`, `?` and a `\` escaping the next character as
+/// `fnmatch(3)` does, and a set as one of the characters and ranges in its
+/// brackets: a `]` first in it one of them, a `\` in it escaping the next,
+/// a `-` first or last in it a character, and a range never begun at the
+/// end of another (`[a-c-f]` is `a` to `c`, `-` and `f`). It reads no
+/// complement -- a `!` or `^` first in a set is one of its characters --
+/// and no class. A set no `]` closes, or a `\` at the pattern's end, and
+/// it matches nothing. Each character of a set is written here escaped,
+/// so that `fnmatch(3)` reads none as more than itself. It compares UTF-16
+/// units where this compares characters, which is the same over the names
+/// of ASCII it is asked of.
+fn shell_pattern(pattern: &str) -> Option<String> {
+    let mut written = String::with_capacity(pattern.len() * 2);
+    let mut characters = pattern.chars();
+    while let Some(character) = characters.next() {
+        match character {
+            '\\' => {
+                written.push('\\');
+                written.push(characters.next()?);
             }
+            '[' => {
+                written.push('[');
+                set(&mut characters, &mut written)?;
+                written.push(']');
+            }
+            other => written.push(other),
         }
     }
+    Some(written)
 }
 
-/// Where the set `pattern` begins after its `[` holds `found`: what is left
-/// of the pattern after its `]`; nothing where the set does not hold it, or
-/// never ends.
-fn in_set(pattern: &[char], found: char) -> Option<&[char]> {
-    let (mut at, mut held, mut can_range) = (0, false, true);
+/// The set of systemd-boot's that `characters` hold after its `[`, written
+/// to `written` with each character escaped, up to and taking its `]`;
+/// none where no `]` closes it.
+fn set(characters: &mut std::str::Chars<'_>, written: &mut String) -> Option<()> {
+    // The last character taken, where a `-` after it begins a range; none
+    // before the first, where a `]` is a character.
+    let mut low = None;
+    let mut can_range = true;
     loop {
-        let character = *pattern.get(at)?;
-        if character == '\\' {
-            at += 1;
-            held |= *pattern.get(at)? == found;
-            can_range = true;
-        } else if character == ']' && at > 0 {
-            return held.then(|| &pattern[at + 1..]);
-        } else if character == '-' && can_range && at > 0 && pattern.get(at + 1) != Some(&']') {
-            let low = pattern[at - 1];
-            at += 1;
-            if pattern.get(at) == Some(&'\\') {
-                at += 1;
+        let member = match (characters.next()?, low) {
+            ('\\', _) => characters.next()?,
+            (']', Some(_)) => return Some(()),
+            ('-', Some(low)) if can_range && !characters.as_str().starts_with(']') => {
+                let high = match characters.next()? {
+                    '\\' => characters.next()?,
+                    high => high,
+                };
+                written.extend(['\\', low, '-', '\\', high]);
+                can_range = false;
+                continue;
             }
-            let high = *pattern.get(at)?;
-            held |= low <= found && found <= high;
-            can_range = false;
-        } else {
-            held |= character == found;
-            can_range = true;
-        }
-        at += 1;
+            (member, _) => member,
+        };
+        written.extend(['\\', member]);
+        low = Some(member);
+        can_range = true;
     }
 }
 
