@@ -1,0 +1,415 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The keyring's command line, read by its tree in `atomos-arguments`'
+//! model before anything starts (the owner, 2026-12-23,
+//! D-20261223-0659-4), so that `--help` and `--version` are answered as
+//! every program of atomos answers them and any other word is refused in
+//! GNU's words with the usage status -- where a wrong word once ended as a
+//! vault that does not open:
+//!
+//! - `atomos-keyring [--keyboard=LAYOUT] tpm|passphrase|hypervisor
+//!   [KEPT-IN]`: the keyring itself, the vault opened the way its command
+//!   names, and the device vault in `KEPT-IN` where the machine keeps one
+//!   -- as its unit starts it, the layout a person types the passphrase in
+//!   before the command where it asks one;
+//! - `atomos-keyring [--keyboard=LAYOUT] early WAY`: the early unit
+//!   (Q-399);
+//! - `atomos-keyring keep ENTRY FILE`: what a unit runs to hand a file over
+//!   (decision 0033);
+//! - `atomos-keyring opened`: what `atomos-vault-opened.service` runs;
+//! - `atomos-keyring kept`: what the device vault's gate runs
+//!   ([`crate::decided`]).
+//!
+//! [`role`] reads an invocation of the tree as the [`Role`] the program
+//! runs.
+
+use std::path::PathBuf;
+
+use atomos_arguments::{
+    Argument, Arity, Choice, Command, Exit, FAILURE, Flag, Invocation, Kind, Operand, Program,
+    SUCCESS, USAGE,
+};
+
+use crate::decided::{KEPT, REFUSED};
+use crate::state::MEASURED_STATE_CHANGED;
+
+/// The keyring's command line.
+pub static COMMAND_LINE: Program = Program {
+    root: &ROOT,
+    usage: USAGE.status,
+    exits: &EXITS,
+};
+
+/// 69: the status `opened`, `kept` and `early` declare to systemd as their
+/// success -- the machine's measured state changed, or the device vault
+/// refused at this start: the machine's state, never the version's.
+pub static DECLARED: Exit = Exit {
+    status: MEASURED_STATE_CHANGED,
+    meaning: "declared: the machine's measured state changed, or the device vault is refused \
+              at this start",
+};
+
+const _: () = assert!(MEASURED_STATE_CHANGED == REFUSED);
+
+/// Every status the program ends with.
+static EXITS: [&Exit; 4] = [&SUCCESS, &FAILURE, &USAGE, &DECLARED];
+
+/// `--keyboard=LAYOUT`: the layout a person types the passphrase in, where
+/// the keyring asks one (`atomos_config::schema::vault::KEYBOARD_OPTION`).
+pub static KEYBOARD: Flag = Flag::long(
+    "keyboard",
+    "the keyboard layout a person types the vault's passphrase in",
+)
+.takes(Argument::new("LAYOUT", Kind::Text))
+.global();
+
+/// The program.
+static ROOT: Command = Command {
+    description: "Opens the machine's vault, holds it open and answers from it: NetworkManager's \
+                  secrets, systemd's credentials, what units hand it to keep. Its units start \
+                  it; what it says goes to the journal and, where the vault does not open, to \
+                  the console, and the keyring stays up saying why.",
+    flags: &[&KEYBOARD],
+    commands: &[
+        &TPM,
+        &PASSPHRASE,
+        &HYPERVISOR,
+        &EARLY,
+        &KEEP,
+        &OPENED,
+        &KEPT_ASKED,
+    ],
+    exits: &EXITS,
+    ..Command::named("atomos-keyring", "Hold the machine's vault open")
+};
+
+/// The device vault's directory, which every way of opening takes.
+static KEPT_IN: [Operand; 1] = [Operand::new(
+    Argument::new("KEPT-IN", Kind::Path),
+    Arity::Optional,
+    "the device vault's directory on the first pool, where the machine keeps one",
+)];
+
+/// What the keyring itself ends with: only failed -- what it answers broke
+/// -- or refused.
+static HOLDS: [&Exit; 2] = [&FAILURE, &USAGE];
+
+/// `tpm [KEPT-IN]`.
+pub static TPM: Command = Command {
+    description: "Opens the vault with the unlock key its TPM keeps, from the seal on the ESP \
+                  (decision 0258), and holds it open.",
+    operands: &KEPT_IN,
+    exits: &HOLDS,
+    ..Command::named("tpm", "Open the vault by its TPM and hold it")
+};
+
+/// `passphrase [KEPT-IN]`.
+pub static PASSPHRASE: Command = Command {
+    description: "Opens the vault with a passphrase asked through systemd's password agents, \
+                  asked again while it is wrong, and holds it open.",
+    operands: &KEPT_IN,
+    exits: &HOLDS,
+    ..Command::named("passphrase", "Open the vault by a passphrase and hold it")
+};
+
+/// `hypervisor [KEPT-IN]`.
+pub static HYPERVISOR: Command = Command {
+    description: "Opens the vault with the credential a virtual machine's hypervisor passes \
+                  (Q-123), and holds it open.",
+    operands: &KEPT_IN,
+    exits: &HOLDS,
+    ..Command::named(
+        "hypervisor",
+        "Open the vault by the hypervisor's credential and hold it",
+    )
+};
+
+/// `early WAY`.
+pub static EARLY: Command = Command {
+    description: "Opens the vault the way the vault opens, derives the early key from the \
+                  unlock key that opened it, and gives it to the unit that loads it into the \
+                  device vault's and the journal's datasets (Q-399). Ends with the declared \
+                  status where the machine's measured state changed.",
+    operands: &[Operand::new(
+        Argument::choice::<Way>("WAY"),
+        Arity::One,
+        "how the vault is opened: tpm, passphrase or hypervisor",
+    )],
+    exits: &EXITS,
+    ..Command::named("early", "Give the first pool's early key")
+};
+
+/// `keep ENTRY FILE`.
+pub static KEEP: Command = Command {
+    description: "Hands the file to the keyring to keep as the entry, and takes it -- and its \
+                  public half beside it -- from where it was once it is kept (decision 0033).",
+    operands: &[
+        Operand::new(
+            Argument::new("ENTRY", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the entry of the device vault it is kept as",
+        ),
+        Operand::new(
+            Argument::new("FILE", Kind::Path),
+            Arity::One,
+            "the file handed over",
+        ),
+    ],
+    exits: &[&SUCCESS, &FAILURE, &USAGE],
+    ..Command::named("keep", "Hand a file to the keyring to keep")
+};
+
+/// `opened`.
+pub static OPENED: Command = Command {
+    description: "Ends well where the keyring holds the vault open -- its socket that gives \
+                  secrets is there --, with the declared status where the machine's measured \
+                  state keeps it shut, and fails otherwise. atomos-vault-opened.service runs it.",
+    exits: &EXITS,
+    ..Command::named("opened", "Say whether the vault is open")
+};
+
+/// `kept`.
+pub static KEPT_ASKED: Command = Command {
+    description: "Asks whether the device vault is kept at this start, and ends with the \
+                  declared status where it is refused -- lost, not made, not open, or not \
+                  known. The device vault's gate runs it.",
+    exits: &EXITS,
+    ..Command::named(KEPT, "Say whether the device vault is kept")
+};
+
+/// How the vault is opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    /// The unlock key the TPM keeps (decision 0258).
+    Tpm,
+    /// A passphrase a person types.
+    Passphrase,
+    /// The credential the hypervisor passes (Q-123).
+    Hypervisor,
+}
+
+impl Way {
+    /// The way's word, its command's name.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Tpm => "tpm",
+            Self::Passphrase => "passphrase",
+            Self::Hypervisor => "hypervisor",
+        }
+    }
+}
+
+/// The ways by their words, each its command's name.
+impl Choice for Way {
+    const NAMES: &'static [&'static [&'static str]] = &[&["tpm"], &["passphrase"], &["hypervisor"]];
+    const VALUES: &'static [Self] = &[Self::Tpm, Self::Passphrase, Self::Hypervisor];
+}
+
+/// What the program runs, as its command line says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Role {
+    /// The keyring itself: the vault opened `way`, the device vault in
+    /// `kept_in` where it is given.
+    Hold {
+        /// How the vault is opened.
+        way: Way,
+        /// The device vault's directory.
+        kept_in: Option<PathBuf>,
+    },
+    /// The early unit, the vault opened `way`.
+    Early {
+        /// How the vault is opened.
+        way: Way,
+    },
+    /// A file handed over to keep.
+    Keep {
+        /// The entry it is kept as.
+        entry: String,
+        /// The file.
+        file: PathBuf,
+    },
+    /// Whether the keyring holds the vault open.
+    Opened,
+    /// Whether the device vault is kept at this start.
+    Kept,
+}
+
+/// The layout `invocation` names a person types the passphrase in, where it
+/// names one.
+#[must_use]
+pub fn keyboard(invocation: &Invocation) -> Option<String> {
+    invocation.value::<String>(&KEYBOARD).ok().flatten()
+}
+
+/// The role `invocation` asks for; none where it names no command of the
+/// tree's or its operands do not read as the tree declares them, which the
+/// tree's reading never gives.
+#[must_use]
+pub fn role(invocation: &Invocation) -> Option<Role> {
+    let command = invocation.command();
+    let first = |place| invocation.operand::<PathBuf>(place).ok();
+    if std::ptr::eq(command, &raw const KEEP) {
+        Some(Role::Keep {
+            entry: invocation.operand::<String>(0).ok()?.into_iter().next()?,
+            file: first(1)?.into_iter().next()?,
+        })
+    } else if std::ptr::eq(command, &raw const EARLY) {
+        Some(Role::Early {
+            way: invocation.operand::<Way>(0).ok()?.into_iter().next()?,
+        })
+    } else if std::ptr::eq(command, &raw const OPENED) {
+        Some(Role::Opened)
+    } else if std::ptr::eq(command, &raw const KEPT_ASKED) {
+        Some(Role::Kept)
+    } else {
+        let way = [
+            (&TPM, Way::Tpm),
+            (&PASSPHRASE, Way::Passphrase),
+            (&HYPERVISOR, Way::Hypervisor),
+        ]
+        .into_iter()
+        .find_map(|(named, way)| std::ptr::eq(command, named).then_some(way))?;
+        Some(Role::Hold {
+            way,
+            kept_in: first(0)?.into_iter().next(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use atomos_arguments::{Invocation, faults};
+    use atomos_testkit::command_line::started;
+
+    use super::{COMMAND_LINE, Role, Way, role};
+
+    /// The role `words` start, or why they start none.
+    fn played(words: &[&str]) -> Result<Option<Role>, String> {
+        started(&COMMAND_LINE, words)
+            .map(|invocation| role(&invocation))
+            .map_err(|why| why.to_string())
+    }
+
+    /// Verifies: REQ-ARG-8. Technique: partition (the tree as declared).
+    /// Oracle: specification (`faults` names no fault).
+    #[test]
+    fn the_tree_has_no_fault() {
+        assert_eq!(faults(&COMMAND_LINE), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- each way with and
+    /// without the runtime vault, the early unit by each way, and a file
+    /// handed over. Oracle: specification (decision 0031's ways, decision
+    /// 0033's `keep`, Q-399's early unit).
+    #[test]
+    fn every_command_is_reached_with_its_operands() {
+        let hold = |way, kept_in: Option<&str>| Role::Hold {
+            way,
+            kept_in: kept_in.map(PathBuf::from),
+        };
+        let cases: [(&[&str], Role); 10] = [
+            (&["tpm"], hold(Way::Tpm, None)),
+            (&["passphrase"], hold(Way::Passphrase, None)),
+            (
+                &["hypervisor", "/var/lib/atomos-keyring/vault"],
+                hold(Way::Hypervisor, Some("/var/lib/atomos-keyring/vault")),
+            ),
+            (
+                &["tpm", "/var/lib/atomos-keyring/vault"],
+                hold(Way::Tpm, Some("/var/lib/atomos-keyring/vault")),
+            ),
+            (&["early", "tpm"], Role::Early { way: Way::Tpm }),
+            (
+                &["--keyboard", "de", "early", "passphrase"],
+                Role::Early {
+                    way: Way::Passphrase,
+                },
+            ),
+            (
+                &["--keyboard=de", "passphrase"],
+                hold(Way::Passphrase, None),
+            ),
+            (&["opened"], Role::Opened),
+            (&["kept"], Role::Kept),
+            (
+                &["keep", "ssh_host_ed25519_key", "/etc/ssh/a b"],
+                Role::Keep {
+                    entry: "ssh_host_ed25519_key".to_owned(),
+                    file: PathBuf::from("/etc/ssh/a b"),
+                },
+            ),
+        ];
+        for (words, expected) in cases {
+            assert_eq!(played(words), Ok(Some(expected)), "{words:?}");
+        }
+        // The layout, before the command as the unit writes it.
+        let invocation = started(&COMMAND_LINE, &["--keyboard", "de", "passphrase"])
+            .unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(super::keyboard(&invocation).as_deref(), Some("de"));
+        // Each way's word is its command's name.
+        let commands: Vec<&str> = [&super::TPM, &super::PASSPHRASE, &super::HYPERVISOR]
+            .iter()
+            .map(|command| command.name)
+            .collect();
+        let words: Vec<&str> = <Way as atomos_arguments::Choice>::NAMES
+            .iter()
+            .flat_map(|words| words.iter().copied())
+            .collect();
+        assert_eq!(commands, words);
+        for way in [Way::Tpm, Way::Passphrase, Way::Hypervisor] {
+            assert!(words.contains(&way.word()), "{way:?}");
+        }
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- no command, a way of
+    /// no word, a word more after the device vault, `keep` and `early`
+    /// short of an operand, and a way of no word to the early unit.
+    /// Oracle: specification (GNU's refusals, as `atomos-arguments` words
+    /// them: a unit's wrong line is refused, never read as a way).
+    #[test]
+    fn every_wrong_command_line_is_refused_in_gnu_s_words() {
+        let cases: [(&[&str], &str); 6] = [
+            (&[], "missing command"),
+            (&["pin"], "unknown command 'pin'"),
+            (
+                &["hypervisor", "/run/atomos-vault", "x"],
+                "extra operand 'x'",
+            ),
+            (&["keep", "k"], "missing file operand"),
+            (&["early"], "missing way operand"),
+            (
+                &["early", "pin"],
+                "invalid argument 'pin' for 'WAY'\nValid arguments are:\n  - 'tpm'\n  - \
+                 'passphrase'\n  - 'hypervisor'",
+            ),
+        ];
+        for (words, why) in cases {
+            let refused = played(words).err();
+            let said = refused
+                .as_deref()
+                .and_then(|refused| refused.split_once("is refused by its tree: "))
+                .map(|(_, why)| why);
+            assert_eq!(said, Some(why), "{words:?}: {refused:?}");
+        }
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of the
+    /// root, and of `keep` and `early` with no operand, which only a
+    /// hand-made invocation is. Oracle: specification (no role: the
+    /// program ends with the usage status).
+    #[test]
+    fn an_invocation_the_tree_never_gives_plays_no_role() {
+        let of = |path| Invocation {
+            path,
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        assert_eq!(role(&of(vec![COMMAND_LINE.root])), None);
+        assert_eq!(role(&of(vec![COMMAND_LINE.root, &super::KEEP])), None);
+        assert_eq!(role(&of(vec![COMMAND_LINE.root, &super::EARLY])), None);
+    }
+}
