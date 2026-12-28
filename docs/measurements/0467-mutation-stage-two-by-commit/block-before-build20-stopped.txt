@@ -1,0 +1,79 @@
+vm: atomos-build20 (load/core 2.16, promised/core 4.50, warm)
+vm: installing bindgen-cli 0.73.2 as <account> into ~/.cargo/atomos-pins/bindgen-cli-0.73.2 on atomos-build20
+     Ignored package `bindgen-cli v0.73.2` is already installed, use --force to override
+warning: be sure to add `~/.cargo/atomos-pins/bindgen-cli-0.73.2/bin` to your PATH to be able to run the installed binaries
+vm: develop lists no package netsniff-ng tcpdump tshark nghttp2-client; this run did not set it up on atomos-build20 and does not know whether it is there (dpkg -s on the host says); if it is missing, it is the coordinator's to install
+host-packages: atomos-build20 has all 97 package(s) considered of /srv/work/slots/<slot>/cache/atomos-host-packages/tmp.7rzpr8nfKD/ci/tools.tsv
+vm: load per core at the start: 2.19 of 64 cores; the run's memory bound: 256735719424 (atomos-mutationeverywhere2-run-20261227T203307-2368306.slice)
+vm: the crate registry holds what the lock files name (fetched 2026-12-27 16:40:58)
+MEASURE 2026-12-27 19:33:59 UTC host cores 64 memory 251 GiB
+MEASURE 2026-12-27 19:33:59 UTC load 148.33 170.53 197.58; memory available 205 GiB
+MEASURE 2026-12-27 19:35:22 UTC load 157.06 167.02 193.91; memory available 205 GiB
+MEASURE 2026-12-27 19:35:22 UTC block-before start
+vm: nobody has followed this run for 1200 s: stopping it
+vm: stopping the scopes this run started: atomos-mutation-atomos-mutants-phIfLA-5.scope atomos-mutation-atomos-mutants-phIfLA-2.scope atomos-mutation-atomos-mutants-phIfLA-6.scope atomos-mutation-atomos-mutants-phIfLA-3.scope atomos-mutation-atomos-mutants-phIfLA-7.scope atomos-mutation-atomos-mutants-phIfLA-0.scope atomos-mutation-atomos-mutants-phIfLA-4.scope atomos-mutation-atomos-mutants-phIfLA-1.scope
+vm: load per core at the end: 5.53
+vm-run: atomos-mutationeverywhere2 on atomos-build20: nice -n 19 bash -c set -u
+S=/srv/work/slots/$(id -un)/me2m4
+B=2290c94b4fa3e129419f980014962b0cb801a17e
+T=0161b42ad31c538e9ac2a05b67fc735499dbc3f2
+K=aaecc4077ab05d8f32b0109f5c397922e532ebc2
+KP=9faaee5eebf8da1a422a3e20f646ac274e382988
+stamp() { echo "MEASURE $(date -u '+%F %T') UTC $*"; }
+loads() { stamp "load $(cut -d' ' -f1-3 /proc/loadavg); memory available $(awk '/MemAvailable/ { print int($2 / 1048576) " GiB" }' /proc/meminfo)"; }
+stamp "host cores $(nproc) memory $(awk '/MemTotal/ { print int($2 / 1048576) " GiB" }' /proc/meminfo)"
+loads
+rm -rf -- "$S"
+mkdir -p "$S" || exit 1
+cargo build --locked --quiet --profile tooling -p atomos-xtask || { stamp "the new driver did not build"; exit 1; }
+cp -- "$CARGO_TARGET_DIR/tooling/atomos-xtask" "$S/new-driver" || exit 1
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+git clone --quiet --shared --no-checkout "$common" "$S/line" || exit 1
+cd "$S/line" || exit 1
+export CARGO_TARGET_DIR=$S/line/target
+measure() {
+    label=$1
+    shift
+    loads
+    stamp "$label start"
+    start=$(date +%s)
+    timeout 12600 "$@" > "$S/$label.log" 2>&1
+    code=$?
+    end=$(date +%s)
+    stamp "$label exit=$code seconds=$((end - start))"
+    loads
+    grep -E "gate's record|mutants, which|no mutant|no line of the core|copies of the checkout|FAIL|failed|caught|Error:|Caused by|no crate|named no record|deadline|ran past" "$S/$label.log" | grep -v '^\s*$' | tail -80
+}
+# Every crate the lock files of the commits $1..$2 name, fetched while the
+# network may be reached: a job reads the registry offline, and the VM filled
+# it for the worktree's own lock files alone.
+fetched() {
+    for commit in $(git rev-list --reverse "$1..$2"); do
+        git checkout -q --force --detach "$commit"
+        cargo fetch --locked -q || stamp "cargo fetch failed at $commit"
+    done
+}
+# The block: aaecc4077ab, its change against its parent.
+fetched "$KP" "$K"
+git checkout -q --force --detach "$K"
+measure block-before env ATOMOS_AFFECTED_BASE=$KP cargo xtask ci mutation
+: > "$S/block.record"
+measure block-after env ATOMOS_AFFECTED_BASE=$KP ATOMOS_MUTATION_RECORD=$S/block.record "$S/new-driver" ci mutation
+stamp "block record: $(wc -l < "$S/block.record") verdict(s)"
+measure block-again env ATOMOS_AFFECTED_BASE=$KP ATOMOS_MUTATION_RECORD=$S/block.record "$S/new-driver" ci mutation
+# The line of seventeen: foldq's, 2290c94b4f..0161b42ad3.
+fetched "$B" "$T"
+git checkout -q --force --detach "$T"
+measure line-before env ATOMOS_AFFECTED_BASE=$B cargo xtask ci mutation
+: > "$S/line.record"
+measure line-after env ATOMOS_AFFECTED_BASE=$B ATOMOS_MUTATION_RECORD=$S/line.record "$S/new-driver" ci mutation
+stamp "line record: $(wc -l < "$S/line.record") verdict(s)"
+measure line-again env ATOMOS_AFFECTED_BASE=$B ATOMOS_MUTATION_RECORD=$S/line.record "$S/new-driver" ci mutation
+for label in block-before block-after block-again line-before line-after line-again; do
+    echo "LOG-BEGIN $label"
+    cat "$S/$label.log"
+    echo "LOG-END $label"
+done
+stamp "done; disk $(df -h --output=used,avail "$S" | tail -1)"
+cd / && rm -rf -- "$S" exited 75
+exited 75
