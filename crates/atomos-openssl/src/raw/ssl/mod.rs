@@ -31,7 +31,7 @@ use std::sync::{Arc, OnceLock};
 use bitflags::bitflags;
 use libc::{c_char, c_int, c_long, c_uint, c_void};
 
-use self::callbacks::{Selection, Selector, Verifier, VerifyCallback};
+use self::callbacks::{CertVerifier, Panicked, Selector, Verifier, VerifyCallback};
 use crate::error::ErrorStack;
 use crate::ex_data::Index;
 use crate::pkey::{HasPrivate, PKeyRef};
@@ -215,7 +215,7 @@ fn verify_callback_index() -> Result<Index<Ssl, VerifyCallback>, ErrorStack> {
     }
     // Two threads here at once make two indexes, and one is never used: an
     // unused slot, which costs nothing.
-    let made = new_ex_index::<VerifyCallback>()?;
+    let made = Ssl::new_ex_index::<VerifyCallback>()?;
     Ok(*VERIFY_CALLBACK.get_or_init(|| made))
 }
 
@@ -259,10 +259,14 @@ pub fn select_next_proto<'a>(server: &[u8], client: &'a [u8]) -> Option<&'a [u8]
 /// in, made once for the program.
 static ALPN_SELECTOR: OnceLock<Index<SslContext, Selector>> = OnceLock::new();
 
-/// The index of the slot a session keeps the panic of its context's choice
-/// of a protocol in, until its handshake resumes it, made once for the
-/// program.
-static ALPN_PANIC: OnceLock<Index<Ssl, Selection>> = OnceLock::new();
+/// The index of the slot a context keeps its verification of its peers in,
+/// in place of OpenSSL's, made once for the program.
+static CERT_VERIFIER: OnceLock<Index<SslContext, CertVerifier>> = OnceLock::new();
+
+/// The index of the slot a session keeps the panic of a callback of its
+/// context's in -- its choice of a protocol, its verification of the peer
+/// -- until the call into OpenSSL resumes it, made once for the program.
+static PANIC: OnceLock<Index<Ssl, Panicked>> = OnceLock::new();
 
 /// The index of the slot a context keeps its choice of a protocol in.
 ///
@@ -277,27 +281,31 @@ fn alpn_selector_index() -> Result<Index<SslContext, Selector>, ErrorStack> {
     Ok(*ALPN_SELECTOR.get_or_init(|| made))
 }
 
-/// The index of the slot a session keeps its choice's panic in.
+/// The index of the slot a context keeps its verification of its peers
+/// in.
 ///
 /// # Errors
 ///
 /// OpenSSL's, where it cannot make the index (out of memory).
-fn alpn_panic_index() -> Result<Index<Ssl, Selection>, ErrorStack> {
-    if let Some(index) = ALPN_PANIC.get() {
+fn cert_verifier_index() -> Result<Index<SslContext, CertVerifier>, ErrorStack> {
+    if let Some(index) = CERT_VERIFIER.get() {
         return Ok(*index);
     }
-    let made = new_ex_index::<Selection>()?;
-    Ok(*ALPN_PANIC.get_or_init(|| made))
+    let made = new_index::<SslContext, CertVerifier>(ffi::CRYPTO_EX_INDEX_SSL_CTX)?;
+    Ok(*CERT_VERIFIER.get_or_init(|| made))
 }
 
-/// A new slot of every session's extra data, for a `T`, whose value OpenSSL
-/// frees with its session (`CRYPTO_get_ex_new_index`).
+/// The index of the slot a session keeps a callback's panic in.
 ///
 /// # Errors
 ///
 /// OpenSSL's, where it cannot make the index (out of memory).
-pub(crate) fn new_ex_index<T: Send + Sync + 'static>() -> Result<Index<Ssl, T>, ErrorStack> {
-    new_index::<Ssl, T>(ffi::CRYPTO_EX_INDEX_SSL)
+fn panic_index() -> Result<Index<Ssl, Panicked>, ErrorStack> {
+    if let Some(index) = PANIC.get() {
+        return Ok(*index);
+    }
+    let made = Ssl::new_ex_index::<Panicked>()?;
+    Ok(*PANIC.get_or_init(|| made))
 }
 
 /// A new slot of the extra data of every object of OpenSSL's class
@@ -731,6 +739,51 @@ impl SslContextBuilder {
         }
     }
 
+    /// Verifies a session's peer by `verify` alone, in place of OpenSSL's
+    /// verification of its chain (`SSL_CTX_set_cert_verify_callback`):
+    /// `verify` is handed the store context the handshake prepared -- the
+    /// peer's own certificate ([`X509StoreContextRef::certificate`]) and
+    /// the others it sent -- and answers whether the peer is accepted.
+    /// `X509_verify_cert` is never called: no chain is built, and no
+    /// certificate of it is checked, but by `verify`; a session's own
+    /// verification callback ([`SslRef::set_verify_callback`]), which only
+    /// `X509_verify_cert` calls, is never called either. Whether the
+    /// answer counts is the verify mode's to say, as with OpenSSL's own:
+    /// under [`SslVerifyMode::PEER`] a refusal ends the handshake.
+    ///
+    /// The session `verify` serves is the store context's
+    /// ([`X509StoreContext::ssl_index`](crate::x509::X509StoreContext::ssl_index)).
+    /// A refusal is the session's verify result as
+    /// [`X509VerifyResult::APPLICATION_VERIFICATION`]. A panic of `verify`
+    /// refuses the peer, and is resumed once the handshake has returned.
+    /// Should OpenSSL fail to keep `verify` (out of memory), every peer is
+    /// refused.
+    pub fn set_cert_verify_callback<F>(&mut self, verify: F)
+    where
+        F: Fn(&mut X509StoreContextRef) -> bool + 'static + Sync + Send,
+    {
+        let argument = cert_verifier_index()
+            .and_then(|index| self.set_ex_data(index, CertVerifier::new(verify)))
+            .map_or(ptr::null_mut(), |verifier| {
+                ptr::from_ref(verifier).cast_mut()
+            });
+        // SAFETY: OS-3, OS-8: the context is live and ours; the callback is
+        // the `extern "C"` function of the type ssl.h declares, and its
+        // argument the verifier the context's extra data keeps as long as
+        // the context lives -- replaced only here, with the argument -- or
+        // null, which the callback refuses. The verifier replaced was freed
+        // just above, before its argument is replaced here: no handshake
+        // can ask it between, as no session is made from a builder, which
+        // this call borrows mutably.
+        unsafe {
+            ffi::SSL_CTX_set_cert_verify_callback(
+                self.as_ptr(),
+                Some(callbacks::verify_certificates),
+                argument.cast::<c_void>(),
+            );
+        }
+    }
+
     /// Puts `data` in the slot `index` of the context's extra data, which
     /// keeps it until it is replaced or the context is freed: the value as
     /// kept, borrowed with the builder.
@@ -862,6 +915,19 @@ impl fmt::Debug for Ssl {
 }
 
 impl Ssl {
+    /// A new slot of every session's extra data, for a `T`, whose value
+    /// OpenSSL frees with its session (`CRYPTO_get_ex_new_index`): where a
+    /// callback of the session's context finds what is the session's own,
+    /// through the store context or the session it is handed. An index is
+    /// made once for the program and kept, as OpenSSL never frees one.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where it cannot make the index (out of memory).
+    pub fn new_ex_index<T: Send + Sync + 'static>() -> Result<Index<Ssl, T>, ErrorStack> {
+        new_index::<Ssl, T>(ffi::CRYPTO_EX_INDEX_SSL)
+    }
+
     /// A session of `context`'s settings (`SSL_new`); the session holds a
     /// reference to the context of its own.
     ///
@@ -1155,7 +1221,8 @@ impl SslRef {
 
     /// The value of the slot `index` of the session's extra data, if one
     /// was put there.
-    pub(crate) fn ex_data<T>(&self, index: Index<Ssl, T>) -> Option<&T> {
+    #[must_use]
+    pub fn ex_data<T>(&self, index: Index<Ssl, T>) -> Option<&T> {
         // SAFETY: OS-3: the session is live; the slot is null or the
         // `Box<T>` `set_ex_data` put there for this index's `T`, borrowed
         // with the session.
@@ -1173,11 +1240,7 @@ impl SslRef {
     ///
     /// OpenSSL's, where it cannot keep the value (out of memory, or an
     /// index no slot has); the value is then dropped.
-    pub(crate) fn set_ex_data<T>(
-        &mut self,
-        index: Index<Ssl, T>,
-        data: T,
-    ) -> Result<(), ErrorStack> {
+    pub fn set_ex_data<T>(&mut self, index: Index<Ssl, T>, data: T) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the session is live and borrowed mutably; the slot is
         // null or the `Box<T>` of this index's `T`, which is replaced in place.
         let existing = unsafe {
