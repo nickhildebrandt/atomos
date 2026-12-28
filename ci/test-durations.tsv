@@ -970,3 +970,6 @@ crates/atomos-ntp/src/source.rs	Duration::from_nanos(5_000_000_001)	a moment a n
 crates/atomos-manual-build/src/rust.rs	Duration::from_hours(499_440)	a moment, 2026-12-23T00:00:00Z, after the Rust project signed the manifest of 1.100.1 the test verifies
 crates/atomos-testkit/src/hosted.rs	Duration::from_millis(200)	the deadline handed to the exchange under test, which a peer that never closes outlasts whatever the clock does, and which has passed where the exchange was asked that long ago; at whichever step it passes the error said is one, the verdict never the time
 crates/atomos-frametrace/src/suites.rs	Duration::from_millis(500)	the processor time a run measured, handed to the host-load guard under test
+crates/atomos-web-model/src/moment.rs	Duration::from_secs(3)	a span added to a moment, the sum the test's subject
+crates/atomos-web-model/src/moment.rs	Duration::from_secs(15)	the span between two moments fifteen seconds apart, the difference the test's subject
+crates/atomos-web-model/src/moment.rs	Duration::from_micros(7)	a system time seven microseconds after and before the epoch, the moment it reads as the test's subject
