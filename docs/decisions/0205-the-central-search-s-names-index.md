@@ -44,7 +44,9 @@ for lists of files too. Files' views and the Image Viewer's pictures of a
 folder order by it, with GNOME Files' rule that a name beginning with `.`
 or `#` comes last (`compare_file_names`), and the leaf crate
 `atomos-name-order`, Files' GPL port of GLib's filename collation key,
-is removed (5. below).
+is removed. A name has one key, the bytes of its collation key, which
+Files and the Image Viewer hold for each name and nothing else (5.
+below).
 
 **Amended 2026-12-27** (block answeredrefusal, roadmap M22.627): a
 refusal, said to the peer
@@ -223,8 +225,10 @@ depends on -- a model crate may (R3.1 amended).
    > (the amendment to 1., roadmap M22.290).
 
 5. **One order of names** (amended 2026-12-25, roadmap M22.368; the
-   coordinator's answer to Q-C2): `compare_names`, and `NameKey`, what a
-   name sorts by, made once. Every list of the desktop that orders names
+   coordinator's answer to Q-C2): `compare_names`, and a name's one key,
+   made once, `collation_key`: a text whose order as bytes is the one
+   order (amended 2026-12-28: the one key; `NameKey`, which held each
+   unit's marks apart, is removed, the coordinator's ruling). Every list of the desktop that orders names
    orders them so -- the dock, the System Monitor's columns
    and its dialogs' lists, the greeter's people, the Clocks' alarm
    sounds, the Calculator's converter's categories, the Text Editor's
@@ -240,9 +244,10 @@ depends on -- a model crate may (R3.1 amended).
    Image Viewer's pictures of a folder, which a person walks in the order
    Files shows them -- by `compare_file_names`, the one order with GNOME
    Files' rule that a name beginning with `.` or `#` comes after every
-   other, or its keyed form, `compare_keyed_file_names`, where a sort
-   makes each name's `NameKey` once and compares the keys (amended
-   2026-12-28, the coordinator's ruling, D-20261226-2153). It orders as
+   other, or, where a sort makes each name's key once, by
+   `file_collation_key`, the collation key after one character that
+   puts those names last, compared as bytes (amended 2026-12-28, the
+   coordinator's ruling, D-20261226-2153). It orders as
    GLib documents its filename
    collation (`g_utf8_collate_key_for_filename`), which Files ported:
    a name is read as parts -- text, numbers and dots --, a number by its
@@ -258,10 +263,20 @@ depends on -- a model crate may (R3.1 amended).
    port weighed each part's accents and case before the next part, folded
    by Unicode's lower case alone, kept the soft hyphen, and read only ASCII
    digits as numbers and only `.` as a full stop -- they show as the rest
-   of the desktop does: `e.b` after `\u{E9}.a`, `b2` after `B1`,
-   `ae1` after `a\u{E9}`, `Stra\u{DF}e` among the `strasse`s, a final
-   sigma as a sigma, `\u{AD}a` before `b`, `file\u{FF12}` and `\u{2460}`
-   by their values, `a\u{2026}b` before `a.b`.) A name is folded
+   of the desktop does.) Five plain examples of what changed for them:
+
+   - accents and case across parts: `\u{E9}.a` before `e.b`, the
+     letters of the whole name first;
+   - the full case folding: `Stra\u{DF}e` before `Strat`, the sharp s
+     read as `ss`;
+   - the soft hyphen: `Bild\u{AD}schirm1` before `Bildschirm2`, the soft
+     hyphen read as nothing;
+   - compatibility digits: `file\u{FF12}` before `file10`, a full-width
+     2 read as a number;
+   - the ellipsis: `a\u{2026}b` before `a.b`, an ellipsis read as three
+     full stops.
+
+   A name is folded
    character by character (1.), and each character the folding
    makes is a unit -- a full stop, a digit, or a letter --, the stacking
    marks the folding removes kept with the unit before them: so a

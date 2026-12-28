@@ -10,18 +10,17 @@ use std::cmp::Ordering;
 use std::time::Instant;
 
 use atomos_files_model::order::{SortKey, Sorted, compare};
-use atomos_matching::NameKey;
+use atomos_matching::{compare_file_names, file_collation_key};
 use proptest::prelude::*;
 
 /// The key of `name`, made once and kept for the test's run.
-fn key_of(name: &str) -> &'static NameKey {
-    Box::leak(Box::new(NameKey::of(name)))
+fn key_of(name: &str) -> &'static str {
+    Box::leak(file_collation_key(name).into_boxed_str())
 }
 
 /// A file of the given name, size and time, of the type "Text".
-fn file_entry(name: &str, size: u64, modified: Option<i64>) -> Sorted<'_> {
+fn file_entry(name: &str, size: u64, modified: Option<i64>) -> Sorted<'static> {
     Sorted {
-        name,
         name_key: key_of(name),
         folder: false,
         size,
@@ -31,9 +30,8 @@ fn file_entry(name: &str, size: u64, modified: Option<i64>) -> Sorted<'_> {
 }
 
 /// A folder of the given name.
-fn folder_entry(name: &str) -> Sorted<'_> {
+fn folder_entry(name: &str) -> Sorted<'static> {
     Sorted {
-        name,
         name_key: key_of(name),
         folder: true,
         size: 0,
@@ -237,10 +235,7 @@ fn the_key(index: usize) -> SortKey {
 /// An entry for the laws.
 fn a_sorted_entry() -> impl Strategy<Value = Fields> {
     (
-        a_sortable_name().prop_map(|name| {
-            let key = NameKey::of(&name);
-            (name, key)
-        }),
+        a_sortable_name().prop_map(|name| file_collation_key(&name)),
         any::<bool>(),
         0u64..3,
         proptest::option::of(-1i64..2),
@@ -248,14 +243,13 @@ fn a_sorted_entry() -> impl Strategy<Value = Fields> {
     )
 }
 
-/// The fields made into an entry: the name with its key, then the rest.
-type Fields = ((String, NameKey), bool, u64, Option<i64>, String);
+/// The fields made into an entry: the name's key, then the rest.
+type Fields = (String, bool, u64, Option<i64>, String);
 
 /// The entry of `fields`.
 fn an_entry(fields: &Fields) -> Sorted<'_> {
-    let ((name, name_key), folder, size, modified, kind) = fields;
+    let (name_key, folder, size, modified, kind) = fields;
     Sorted {
-        name: name.as_str(),
         name_key,
         folder: *folder,
         size: *size,
@@ -352,19 +346,21 @@ fn peak_resident() -> u64 {
 #[ignore = "a measurement: run it with --ignored when Files' sort by name is measured again, alone, in a release build"]
 fn a_hundred_thousand_names_sorted_by_name() {
     let names = measured_names();
+    // The first and the last name of the list, by the comparison itself.
+    let first = names.iter().min_by(|a, b| compare_file_names(a, b));
+    let last = names.iter().max_by(|a, b| compare_file_names(a, b));
+    let (first, last) = (
+        first.map(|name| file_collation_key(name)),
+        last.map(|name| file_collation_key(name)),
+    );
     let resident = peak_resident();
     let mut runs = Vec::new();
     for _ in 0..RUNS {
         let started = Instant::now();
-        let keys: Vec<NameKey> = names
+        let keys: Vec<String> = names.iter().map(|name| file_collation_key(name)).collect();
+        let mut entries: Vec<Sorted<'_>> = keys
             .iter()
-            .map(|name| NameKey::of(name.as_str()))
-            .collect();
-        let mut entries: Vec<Sorted<'_>> = names
-            .iter()
-            .zip(&keys)
-            .map(|(name, name_key)| Sorted {
-                name,
+            .map(|name_key| Sorted {
                 name_key,
                 folder: false,
                 size: 1,
@@ -374,8 +370,11 @@ fn a_hundred_thousand_names_sorted_by_name() {
             .collect();
         entries.sort_by(|a, b| compare(a, b, SortKey::Name, false, true));
         runs.push(started.elapsed());
-        assert!(!entries[0].name.starts_with('.'));
-        assert!(entries[MEASURED - 1].name.starts_with('.'));
+        assert_eq!(
+            entries.first().map(|entry| entry.name_key),
+            first.as_deref()
+        );
+        assert_eq!(entries.last().map(|entry| entry.name_key), last.as_deref());
     }
     runs.sort_unstable();
     println!(

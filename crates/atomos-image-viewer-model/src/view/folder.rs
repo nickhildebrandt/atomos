@@ -36,7 +36,7 @@ use std::io;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_matching::{NameKey, compare_keyed_file_names};
+use atomos_matching::file_collation_key;
 
 /// The most entries a folder is walked for: past them the picture opened is
 /// shown alone (R4.6).
@@ -225,31 +225,27 @@ impl Folder {
     }
 }
 
-/// A name as the folder's sort reads it: the name, its text -- a byte
-/// that is no UTF-8 read as U+FFFD -- and that text's key, made once.
+/// A name as the folder's sort reads it: the name and its key in the
+/// order Files lists names in, made once of its text -- a byte that is no
+/// UTF-8 read as U+FFFD.
 struct Keyed {
     /// The name.
     name: OsString,
-    /// Its text.
-    text: String,
-    /// The text's key in the one order of names.
-    key: NameKey,
+    /// Its text's key, whose bytes order as Files orders the names.
+    key: String,
 }
 
 impl Keyed {
-    /// `name` with its text and key.
+    /// `name` with its key.
     fn of(name: OsString) -> Self {
-        let text = name.to_string_lossy().into_owned();
-        let key = NameKey::of(&text);
-        Self { name, text, key }
+        let key = file_collation_key(&name.to_string_lossy());
+        Self { name, key }
     }
 
     /// The order of two names: as Files lists them, then by their bytes.
     fn ordered(one: &Self, other: &Self) -> Ordering {
-        compare_keyed_file_names(
-            (one.text.as_str(), &one.key),
-            (other.text.as_str(), &other.key),
-        )
-        .then_with(|| one.name.as_bytes().cmp(other.name.as_bytes()))
+        one.key
+            .cmp(&other.key)
+            .then_with(|| one.name.as_bytes().cmp(other.name.as_bytes()))
     }
 }
