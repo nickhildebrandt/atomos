@@ -1,0 +1,75 @@
+[package]
+name = "atomos-intrusion-detection"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The own intrusion detection engine's packet path (roadmap M5.256): a copy of each served network's frames read by AF_PACKET many to a call from sockets the reconciler hands it, decoded from Ethernet to TCP, UDP and ICMP with every anomaly a typed event, followed in one flow table for every network within a memory bound, and IPv4 and IPv6 fragments joined by the target's policy"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+# The capture against the kernel: the engine a run of the test's own
+# program, single-threaded as its confinement requires, in a network
+# namespace of the test's own, which a libtest harness, starting its
+# threads first, could not enter (roadmap M21.6).
+[[test]]
+harness = false
+name = "capture"
+
+# The kernel as the oracle of the `linux` policy: the same fragments put
+# on a wire of the test's own network namespace, made before the
+# process's first thread, and handed to the engine.
+[[test]]
+harness = false
+name = "kernel"
+
+[dependencies]
+# The flow table's and the defragmenter's memory, reserved before it is
+# allocated, so that a flood finds the bound, never another part's memory
+# (decision 0254).
+atomos-budget = { workspace = true }
+# The engine's confinement before its first frame: limits, no new
+# privileges, Landlock and its seccomp allow-list (decision 0139).
+atomos-confinement = { workspace = true }
+# An error said with every cause under it (section 5d rule 39).
+atomos-error = { workspace = true }
+# A network's prefixes, in the one vocabulary of an address's prefix
+# (decision 0364).
+atomos-ip-address = { workspace = true }
+# The lines the engine says, to the journal (section 5d rule 27).
+atomos-journal = { workspace = true }
+# The call's parameters, Varlink's JSON, by the one JSON (decision 0007 as
+# amended 2026-12-27).
+atomos-json = { workspace = true }
+# The capture interface's name, atomos's own (decision 0319).
+atomos-namespace = { workspace = true }
+# The capture sockets read many frames to a call (`recvmmsg`), their
+# fanout, statistics and tags: the one crate whose `unsafe` calls the
+# kernel (CONTRIBUTING section 3).
+atomos-syscall = { workspace = true }
+# The error number the kernel answers with.
+atomos-syscall-process = { workspace = true }
+# The connection the sockets are handed on, descriptors beside the call
+# (`SCM_RIGHTS`).
+atomos-varlink = { workspace = true }
+# Every refusal an error of the one form (section 5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, the test's network
+# namespace and its cards (section 5d rule 51).
+atomos-testkit = { workspace = true }
+# Any frame decodes or is refused, never panics; reassembly equals its
+# policy's definition (section 7).
+proptest = { workspace = true }
+# The engine's socket in a directory of the test's own.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
