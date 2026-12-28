@@ -119,7 +119,8 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 const LEFT_OUT: &str = "/run/credentials/@system/atomos.left-out";
 
 /// The claims a test knows fail where it boots the machine -- a world it
-/// does not stand for, a partner it boots later -- each an id, or the
+/// does not stand for, another TPM than the one its key is sealed to; a
+/// partner it boots later defers the round instead ([`DEFERRED`]) -- each an id, or the
 /// beginning of ids ending in `/` or `:`, apart by spaces or lines, read by
 /// the rule the test checks them by ([`atomos_test_world::selection`]): a
 /// system credential, as [`LEFT_OUT`] is. Each is asked and said as any
@@ -157,6 +158,13 @@ const RESTART: &dyn Fn(&str) -> Result<(), String> =
 /// What reboots the machine on the line's `reboot`, as an operator does:
 /// systemd's own `systemctl`, on the machine's manager.
 const REBOOT: &[&str] = &["systemctl", "reboot"];
+
+/// Whether the start's round waits until the line asks it (docs/boot/testd.md,
+/// "Asked on its line"): the system credential `atomos.deferred`, whatever it
+/// holds, as [`ATTACKING`] is -- handed by a test whose machine claims what
+/// another machine it starts later answers for, a bond's partner, so that
+/// every claim is asked once that machine stands ([`asked::deferred`]).
+const DEFERRED: &str = "/run/credentials/@system/atomos.deferred";
 
 /// How long `systemctl reboot` is given to hand the reboot to systemd, which
 /// is all it does before it returns.
@@ -196,11 +204,17 @@ fn main() -> ExitCode {
         .cloned()
         .unwrap_or_else(|| CLAIMS.to_owned());
 
-    let Ok(contents) = std::fs::read_to_string(&path) else {
-        // Not a failed claim: a machine with no claims on it is a machine
-        // nobody asked anything about, and saying that clearly is the answer.
-        println!("TESTD nothing {path} could not be read");
-        return ExitCode::FAILURE;
+    // Whether the start asks no round of its own, and whether its round waits
+    // for the line: read before anything is done, since together they ask
+    // nothing ([`asked_of`]).
+    let unasked = std::path::Path::new(UNASKED).exists();
+    let handed_deferred = std::path::Path::new(DEFERRED).exists();
+    let contents = match asked_of(&path, unasked, handed_deferred) {
+        Ok(contents) => contents,
+        Err(nothing) => {
+            println!("{nothing}");
+            return ExitCode::FAILURE;
+        }
     };
 
     // The machine's early bound of tasks, read before any claim reloads
@@ -234,13 +248,20 @@ fn main() -> ExitCode {
     // round's first (decision 0152).
     let attacks = attacks::Round::begun();
     let say = |line: &str| println!("{line}");
-    let unasked = std::path::Path::new(UNASKED).exists();
+    // The machine under test's round, where its test defers it, once the
+    // line asks it -- a prober's never: it is asked on its own line. A start
+    // deferred says nothing of what coming up took, which would hold the
+    // test's wait.
+    let under_test = matches!(handed, Ok(None));
+    let told = under_test && handed_deferred;
+    let (deferred, opened) =
+        asked::deferred(told, told.then(asked::opened).flatten(), asked::pause, &say);
     let (held, failed) = first_round(
         &rounded,
         (&unreadable, &failing, attacking, unasked),
         &Monotonic,
         attacks.asking(ask),
-        matches!(handed, Ok(None)).then_some(&measuring),
+        (under_test && !deferred).then_some(&measuring),
         &say,
     );
 
@@ -274,7 +295,7 @@ fn main() -> ExitCode {
         restart: RESTART,
         reboot: REBOOT,
     };
-    asked::serve(|command| on_the_line(command, &mut line));
+    asked::serve(opened, |command| on_the_line(command, &mut line));
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
     } else {
@@ -596,6 +617,25 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
         Ok(()) => format!("TESTD {word} {id}"),
         Err(why) => format!("TESTD {word} {id}\t{why}"),
     }
+}
+
+/// What a start handed both [`UNASKED`] and [`DEFERRED`] says ([`asked_of`]).
+const BOTH_HANDED: &str = "TESTD nothing atomos.unasked and atomos.deferred were both handed: a \
+                           start that asks no round has none to defer";
+
+/// The claims a start asks, the file at `path` read -- or, where it asks
+/// none, what the daemon says instead, `TESTD nothing` and why. Not a failed
+/// claim: a machine with no claims on it is a machine nobody asked anything
+/// about, and saying that clearly is the answer. Nor does a start handed
+/// both [`UNASKED`], `unasked`, and [`DEFERRED`], `deferred`, ask any: the
+/// one asks no round of the start, the other defers that round until the
+/// line asks it -- together the daemon would wait on its line for a round it
+/// would then not ask.
+fn asked_of(path: &str, unasked: bool, deferred: bool) -> Result<String, String> {
+    if unasked && deferred {
+        return Err(BOTH_HANDED.to_owned());
+    }
+    std::fs::read_to_string(path).map_err(|_| format!("TESTD nothing {path} could not be read"))
 }
 
 /// What a start says when it asks no round of its own ([`UNASKED`]): the
@@ -964,6 +1004,40 @@ mod tests {
     use crate::answer::Answer;
     use crate::settling::tests::Moved;
     use crate::settling::{Clock as _, DAEMON_PAUSE, SETTLING};
+
+    /// Verifies: M0.541 (docs/boot/testd.md, "Asked on its line").
+    /// Technique: decision table of the two credentials. Oracle: the
+    /// specification -- a start handed both `atomos.unasked` and
+    /// `atomos.deferred` asks no claim, its file read or not, and says why;
+    /// every other combination asks the claims its file holds.
+    #[test]
+    fn a_start_both_unasked_and_deferred_is_refused_and_says_why() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let claims = directory.path().join("expectations");
+        std::fs::write(&claims, "a claim\n").expect("written");
+        let claims = claims.to_str().expect("a path in UTF-8");
+        assert_eq!(
+            super::asked_of(claims, true, true),
+            Err(
+                "TESTD nothing atomos.unasked and atomos.deferred were both handed: a start \
+                 that asks no round has none to defer"
+                    .to_owned()
+            )
+        );
+        for (unasked, deferred) in [(true, false), (false, true), (false, false)] {
+            assert_eq!(
+                super::asked_of(claims, unasked, deferred),
+                Ok("a claim\n".to_owned()),
+                "{unasked} {deferred}"
+            );
+        }
+        let missing = directory.path().join("none");
+        let missing = missing.to_str().expect("a path in UTF-8");
+        assert_eq!(
+            super::asked_of(missing, false, false),
+            Err(format!("TESTD nothing {missing} could not be read"))
+        );
+    }
 
     /// Verifies: M3.152 (decision 0277 §3). Technique: partition -- each act
     /// of a test's step, one refused, a mark the journal cannot give, and a

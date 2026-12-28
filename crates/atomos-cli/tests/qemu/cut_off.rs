@@ -12,8 +12,8 @@ use atomos_qemu::machine::{self, Capture};
 use atomos_testkit::qemu::{Machine, enclosing, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::tail;
-use crate::acceptance::building::{built, enrolled_firmware};
+use crate::acceptance::booted::{left_out_of, tail};
+use crate::acceptance::building::{built, enrolled_firmware, output};
 use crate::acceptance::kept::vault_secret;
 use crate::acceptance::prober::{PROBER_CONFIGURATION, the_world, the_world_s_wire};
 use crate::acceptance::router::{
@@ -21,6 +21,14 @@ use crate::acceptance::router::{
 };
 use crate::acceptance::vm::{alone_in_a_project, assembled};
 use crate::common::fixtures::{UPLINK_CARD, WAY_OUT};
+
+/// What the router alone on its bond cannot hold, and why: left out
+/// (Q-187), never asked, so never waited for.
+const ALONE: &[(&str, &str)] = &[(
+    "networks:aggregated/private",
+    "no machine stands on the other end of the router's bond in this test, so no partner \
+     answers the agreement",
+)];
 
 /// Verifies: REQ-UNBOUND-6, REQ-FIREWALL-217. Technique: scenario. Oracle:
 /// observation.
@@ -47,6 +55,15 @@ use crate::common::fixtures::{UPLINK_CARD, WAY_OUT};
 /// would send the root's servers is the kernel's word in the evaluation's
 /// oracle on the output hook (`rule_evaluation`, `SENDING`). That the cut
 /// was there is the router's own word: neither resolver is reached.
+///
+/// The capture's window is a bound of its own: the cut's claims,
+/// `dns:reaches/` of each resolver, fail by the cut and are asked again
+/// until sixty seconds past the round's first pass (docs/boot/testd.md, "A
+/// machine is given time to settle"), so that the round, and the capture up
+/// to its summary, hold the router's resolver retrying under the cut for
+/// that minute at least. No claim that can only fail on this machine holds
+/// it open: the bond's agreement, `networks:aggregated/private`, which no
+/// machine on the bond's other end can answer here, is left out ([`ALONE`]).
 #[test]
 fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_clear() {
     let at = workspace();
@@ -60,6 +77,15 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
     let wired = at.directory("wire");
     let captured = wired.join("uplink.pcap");
     let mut its_router = the_router(&router_at, &own, the_world_s_wire(&world_at), &[]);
+    let left_out = router_at.join("left-out.credential");
+    left_out_of(
+        &std::fs::read(output(&router_at, "efi")).expect("the router's image"),
+        ALONE,
+        &left_out,
+    );
+    its_router
+        .credentials
+        .push(machine::Credential::File(left_out));
     its_router.cards[0].capture = Some(Capture {
         file: captured.clone(),
         length: traffic::KEPT,

@@ -973,8 +973,10 @@ which only a command line that set `pid_max` first gives it.
 
 The daemon of the machine under test, run as its unit
 (`atomos-testd.service`) -- never the prober's, whose machine is the test's
-own, nor a daemon run off a machine, as its own tests run it on a host --
-says just before its first round's summary what coming up took the machine: the half of `cargo xtask bench`'s image scenarios that
+own, nor a daemon run off a machine, as its own tests run it on a host,
+nor one whose round is [deferred](#asked-on-its-line), whose readiness would
+count the wait for its line -- says just before its first round's summary
+what coming up took the machine: the half of `cargo xtask bench`'s image scenarios that
 only the guest can read (roadmap M0.44, [docs/ci.md](../ci.md) "The
 images"), which the bench takes from the image's console `atomos test`
 keeps (`ATOMOS_TEST_CONSOLES`). No answer reader takes these lines for an
@@ -1115,7 +1117,8 @@ not say it finished is `unmended`, with what it said.
 Where whoever runs the machine gives it a line to the daemon — a port of
 QEMU's virtio console named `de.ts13.atomos.testd`, which the machine has as
 `/dev/virtio-ports/de.ts13.atomos.testd` — the daemon reads it once it has said
-everything else, and does what each line asks:
+everything else (a start whose round is deferred, before that round:
+below), and does what each line asks:
 
 ```
 ask
@@ -1159,6 +1162,46 @@ A claim answered in several rounds is answered by its last line, as one the
 journal says again is. A round is what a test asks for after doing something
 to the machine — a cable pulled and put back, a disk taken away, a restart —
 so that what is claimed is asked of the machine as it is then.
+
+**A start's round deferred** waits for the first `ask`. A machine some of
+whose claims another machine answers for -- a bond in LACP, whose
+aggregation is the partner's answer as much as its own
+(`networks:aggregated/<network>`) -- is started before that machine where
+the other needs it first: the router before the client it hands addresses
+to. Asked at once, such a claim could only fail, and would be waited for
+the whole sixty seconds. The test hands the machine the system credential
+`atomos.deferred` (whatever it holds) and a line: the daemon opens the
+line before its round, says
+
+```
+TESTD deferred until asked
+```
+
+and reads it until `ask`, saying of any other line before it, quoted,
+that it is not done:
+
+```
+TESTD deferred	"mend networks:up/private" not done: the start's round is asked first
+```
+
+Then it says `TESTD round 1` and makes the start's round, the attack round
+of a start that asks one among it, as it would have at once; the rounds the
+line asks after it are numbered from two. The test starts the other machine
+once the daemon says it waits -- its unit is ordered after the target the
+machine starts into, so the machine's own services have started then -- and
+asks the round once that machine stands. A deferred start says nothing of
+[what coming up took](#what-coming-up-took): its readiness would count the
+wait for the line. A prober is never deferred: it is asked on its own line.
+Told with no line, the daemon says so and makes the round at once. Handed
+`atomos.deferred` together with `atomos.unasked` (a start that asks no
+round, above), it refuses both at its start, since it would wait for a
+round it would then not ask: it says
+
+```
+TESTD nothing atomos.unasked and atomos.deferred were both handed: a start that asks no round has none to defer
+```
+
+asks nothing, and ends with a failure.
 
 **`break`** is the [breaking run](#breaking-what-it-asked), on a boot made with
 `atomos.break`: where the daemon has a line, it waits to be told, so that a
