@@ -307,10 +307,13 @@ Every unit runs under the baseline. The three of root's reach no network
 and open no socket; the check mounts only in a namespace of its own. The
 endpoint's SSH server runs as its account, with no capability, keys alone
 (`AuthenticationMethods publickey`, no password, no keyboard-interactive,
-no PAM), no TTY, no forwarding of any kind, the algorithms the machine's own
-SSH takes. A hub's endpoint sends a machine its own backups and nothing of
-another's; each machine is received as an account of its own, which reaches
-that machine's part alone.
+no PAM), no TTY, no forwarding of any kind, the cryptography register's
+algorithms ([ssh](ssh.md#the-algorithms-of-the-register)): its key exchange,
+cipher and MAC, and `ssh-ed25519` alone for its host key and the keys that
+log in to it -- which the backup's client asks for, and nothing else. A
+hub's endpoint sends a machine its own backups and nothing of another's;
+each machine is received as an account of its own, which reaches that
+machine's part alone.
 
 **What a hub that is taken over can do**: destroy or withhold what it holds;
 see what ZFS keeps in the clear -- the datasets' and snapshots' names, and so
