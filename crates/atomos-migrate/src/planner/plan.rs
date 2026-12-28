@@ -22,11 +22,11 @@ use atomos_modulekit::migration::Component;
 use atomos_modulekit::migration::application::{
     Governance, UpdateStrategy, VersionChange, version_change,
 };
-use atomos_modulekit::migration::canonical::escaped;
 use atomos_modulekit::migration::declaration::{
     GroupKind, ImpactClass, Migration, Phase, Reversibility, Shape,
 };
 use atomos_modulekit::migration::names::{Generation, Name};
+use atomos_tsv::escape;
 
 use crate::contract::{Group, PlanDigest, Unit};
 use crate::planner::approval::{self, Approval};
@@ -357,7 +357,7 @@ impl Plan {
                 lines.extend(
                     breaking
                         .iter()
-                        .map(|reason| format!("breaking\t{}", escaped(&reason.to_string()))),
+                        .map(|reason| format!("breaking\t{}", escape(&reason.to_string()))),
                 );
             }
         }
@@ -365,14 +365,14 @@ impl Plan {
             lines.push(fields(
                 "route",
                 route.cohort,
-                route.stops.iter().map(|stop| escaped(stop)),
+                route.stops.iter().map(|stop| escape(stop).into_owned()),
             ));
             exclusive_lines(&mut lines, "exclusive", route.cohort, &route.exclusive);
             if let Some((stops, exclusive)) = &route.shorter {
                 lines.push(fields(
                     "shorter",
                     route.cohort,
-                    stops.iter().map(|stop| escaped(stop)),
+                    stops.iter().map(|stop| escape(stop).into_owned()),
                 ));
                 exclusive_lines(&mut lines, "shorter-exclusive", route.cohort, exclusive);
             }
@@ -455,7 +455,7 @@ impl fmt::Display for Instance {
                 site: (rank, site),
             } => {
                 let of = if *plane { "plane" } else { "fleet" };
-                format!("wave\t{of}\t{rank}\t{}", escaped(site))
+                format!("wave\t{of}\t{rank}\t{}", escape(site))
             }
             Stage::Workload => "workload".to_owned(),
         };
@@ -463,13 +463,13 @@ impl fmt::Display for Instance {
             Subject::Fleet => "fleet".to_owned(),
             Subject::Unit(unit) => format!("unit\t{unit}"),
             Subject::Group(group) => format!("group\t{group}"),
-            Subject::Application(name) => format!("application\t{}", escaped(name)),
+            Subject::Application(name) => format!("application\t{}", escape(name)),
         };
         let act = match &self.act {
             Act::Wave => "wave".to_owned(),
             Act::Expand(migration) => format!("expand\t{migration}"),
             Act::Stop => "stop".to_owned(),
-            Act::Hop { version } => format!("hop\t{}", escaped(version)),
+            Act::Hop { version } => format!("hop\t{}", escape(version)),
             Act::Switchover => "switchover".to_owned(),
             Act::Start => "start".to_owned(),
             Act::Finalise {

@@ -32,12 +32,12 @@ pub mod inventory;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_roadmap::Debt;
 use atomos_tsv::declaration::{Column, Kind as ListKind, declared};
 use atomos_tsv::list::rows;
 
 use self::class::{Requirement, Unclassed, Withheld, admitted};
 use self::inventory::{Inventory, Test};
-use crate::lists::debt::Debt;
 use crate::lists::identity::{Target, TestIdentity, program};
 use crate::lists::questions::{is_question, questions};
 use crate::{Day, Tree};
@@ -263,8 +263,13 @@ pub enum Unread {
 pub fn read(text: &str) -> Result<Vec<Entry>, Vec<(usize, Unread)>> {
     let declaration = declared(text, false).map_err(|wrong| {
         wrong
-            .into_iter()
-            .map(|(line, why)| (line, Unread::Declaration(why.to_string())))
+            .iter()
+            .map(|wrong| {
+                (
+                    wrong.line().unwrap_or_default(),
+                    Unread::Declaration(atomos_error::said(wrong)),
+                )
+            })
             .collect::<Vec<_>>()
     })?;
     let expected: Vec<Column> = COLUMNS
@@ -280,7 +285,7 @@ pub fn read(text: &str) -> Result<Vec<Entry>, Vec<(usize, Unread)>> {
     let (read, misread) = rows(text, &declaration);
     let mut wrong: Vec<(usize, Unread)> = misread
         .into_iter()
-        .map(|(line, why)| (line, Unread::Row(why.to_string())))
+        .map(|refused| (refused.line(), Unread::Row(refused.misfit.to_string())))
         .collect();
     let mut entries = Vec::new();
     for row in read {
@@ -540,9 +545,10 @@ pub fn judged(entries: &[Entry], facts: &Facts<'_>) -> Vec<(usize, Refusal)> {
             });
         }
         seen.entry(name.clone()).or_insert(entry.line);
-        if entry.debt.until < facts.today {
+        let until = Day::from(entry.debt.until);
+        if until < facts.today {
             refuse(Refusal::Past {
-                until: entry.debt.until,
+                until,
                 row: entry.debt.row.clone(),
             });
         }
@@ -553,10 +559,10 @@ pub fn judged(entries: &[Entry], facts: &Facts<'_>) -> Vec<(usize, Refusal)> {
             .get(&name)
             .map_or(facts.today, |day| (*day).min(facts.today));
         let latest = entered.plus(HORIZON_DAYS);
-        if entry.debt.until > latest {
+        if until > latest {
             refuse(Refusal::TooLong {
                 entered,
-                until: entry.debt.until,
+                until,
                 latest,
             });
         }
@@ -728,7 +734,7 @@ pub fn left(entries: &[Entry], facts: &Facts<'_>) -> Vec<Left> {
                 name: entry.subject.to_string(),
                 decision: entry.decision.id().to_owned(),
                 row: entry.debt.row.clone(),
-                until: entry.debt.until,
+                until: Day::from(entry.debt.until),
             });
         }
     }

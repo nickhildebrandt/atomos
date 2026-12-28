@@ -37,7 +37,7 @@ pub(super) fn logins(keys: Option<&PathBuf>) -> Result<Option<String>, Error> {
         {
             let key = std::fs::read_to_string(entry.path())
                 .with_context(|| format!("reading {}", entry.path().display()))?;
-            found.push(format!("{account}\t{}\n", atomos_test_world::escape(&key)));
+            found.push(format!("{account}\t{}\n", atomos_tsv::escape(&key)));
         }
     }
     found.sort();

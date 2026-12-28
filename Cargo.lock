@@ -469,6 +469,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-tsv",
  "proptest",
  "tempfile",
  "thiserror",
@@ -610,6 +611,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-text-location",
  "atomos-toolchain-file",
  "atomos-tsv",
  "jiff",
@@ -1817,6 +1819,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-testkit",
+ "atomos-tsv",
  "proptest",
  "tempfile",
  "thiserror",
@@ -1855,6 +1858,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-testkit",
+ "atomos-tsv",
  "proptest",
  "thiserror",
 ]
@@ -2592,6 +2596,7 @@ dependencies = [
  "atomos-machine-ledger",
  "atomos-modulekit",
  "atomos-testkit",
+ "atomos-tsv",
  "proptest",
  "thiserror",
 ]
@@ -2622,6 +2627,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-tsv",
  "proptest",
  "tempfile",
  "thiserror",
@@ -2903,6 +2909,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-tsv",
  "atomos-version",
  "proptest",
  "tempfile",
@@ -3692,9 +3699,12 @@ dependencies = [
 name = "atomos-roadmap"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-testkit",
+ "atomos-tsv",
  "jiff",
  "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -4397,6 +4407,7 @@ dependencies = [
  "atomos-settings",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-tsv",
  "hex",
  "proptest",
  "tempfile",
@@ -4410,6 +4421,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-testkit",
+ "atomos-tsv",
  "hex",
  "proptest",
  "thiserror",
@@ -4465,6 +4477,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-time",
  "atomos-time-record",
+ "atomos-tsv",
  "atomos-varlink",
  "atomos-vault",
  "atomos-version",
@@ -4682,6 +4695,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-testkit",
+ "atomos-text-location",
  "proptest",
  "thiserror",
 ]

@@ -2186,7 +2186,9 @@ at the rates that measurement assumes.
 | crates/atomos-report-oracles/ | minor | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the reports of atomos test held to their formats' specifications, for the tests alone |
 | crates/atomos-resample/ | major | [0247](../decisions/0247-the-decode-helper.md); [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); REQ-PAINT-8 | resizes a picture's or an image's pixels; an error shows a wrong picture |
 | crates/atomos-revision/ | major | [0068](../decisions/0068-every-program-names-its-commit.md) | the commit every program states, read at build time; an error misstates what a machine runs, and a signed release names another commit than it was built from |
-| crates/atomos-roadmap/ | major | CONTRIBUTING §8; CONTRIBUTING §8b; REQ-CI-6096 | the workspace's one reader of the roadmap, for the repository's rules and the manual's build |
+| crates/atomos-roadmap/ | major | CONTRIBUTING §8; CONTRIBUTING §8b; REQ-CI-6096 | the workspace's one reader of the roadmap, of a day and of a list's row's debt, for the repository's rules and the manual's build |
+| crates/atomos-roadmap/src/day.rs | critical | REQ-CI-615; M0.579 | the one reader of a day as the repository writes one, for a roadmap row's mark, a debt's last day and the technology register; a day misread lets a debt outlive its last day or a look count as fresh |
+| crates/atomos-roadmap/src/debt.rs | critical | CONTRIBUTING §10; REQ-CI-615; REQ-CI-674; M0.579 | a list's row's debt, read and written by its one type; a debt misread lets an exception outlive its last day or the row that ends it |
 | crates/atomos-roadmap/src/lib.rs | critical | CONTRIBUTING §8; CONTRIBUTING §10; REQ-CI-506; REQ-CI-6096 | the one reader of the roadmap's rows for every rule and for the website's claims; a misread row lets a debt outlive the row that ends it, two rows share an id, or a claim rest on a dropped row unnoted |
 | crates/atomos-rollout/ | major | [0359](../decisions/0359-the-wave-plan-as-data.md); REQ-UPDATE-151; REQ-UPDATE-152; REQ-UPDATE-215; REQ-UPDATE-216; REQ-UPDATE-217; REQ-UPDATE-224; REQ-UPDATE-225 | an update's rollout in waves: a halt missed lets a faulty version on to the next wave, whose machines still fall back by themselves |
 | crates/atomos-ruleset/ | major | [0309](../decisions/0309-the-ruleset-proved-from-its-text.md); M21.24 | the firewall's ruleset read, evaluated and proved; its critical modules have their own rows |
@@ -2605,9 +2607,13 @@ at the rates that measurement assumes.
 | crates/atomos-toolchain-file/src/lib.rs | critical | REQ-DEP-10 | refuses every pin but a whole release and what rustup installs from it; a pin read wrongly runs the build under a toolchain the repository never chose |
 | crates/atomos-tsv/ | major | REQ-CI-6087; CONTRIBUTING §10 | the one reader of tab-separated values; a row misread lets a gate pass over a list it should hold, or a program act on a table it misreads |
 | crates/atomos-tsv/src/declaration.rs | critical | CONTRIBUTING §10 | what a list declares of itself; a declaration misread lets a list's rows past the rules that hold them |
+| crates/atomos-tsv/src/escape.rs | critical | REQ-CI-6087; REQ-TEST-612 | the one escape of a table's column; a field escaped or read back wrong is a path, a reason or a person's text changed where it is kept |
 | crates/atomos-tsv/src/form.rs | critical | REQ-CI-6087 | a table's rows by its form; a column misread is a fact or an exception the reader never had |
+| crates/atomos-tsv/src/kinded.rs | critical | REQ-CI-6087 | a table whose rows each have a kind and a form by it; a row read by another kind's form is a fact the reader never had |
 | crates/atomos-tsv/src/lib.rs | major | M0.296 | declares the modules |
+| crates/atomos-tsv/src/line.rs | critical | REQ-CI-6087 | a table's lines and their columns, each with its place; a line or column cut wrong misreads every row after it |
 | crates/atomos-tsv/src/list.rs | critical | CONTRIBUTING §10 | a list's rows against its declaration; a row misread lets an exception grow without the owner's grant |
+| crates/atomos-tsv/src/refusal.rs | critical | REQ-CI-6087; M0.579 | what is wrong with a row, said at its line and column |
 | crates/atomos-tpm/ | major | M18.4; REQ-TPM-1 | the keys atomos keeps in the TPM; its critical modules are named one by one |
 | crates/atomos-tpm/src/key.rs | critical | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; REQ-TPM-4; REQ-TPM-5 | the anchor key's template and its kept halves; a fault keeps a key that signs outside the moment |
 | crates/atomos-tpm/src/lib.rs | major | M18.4 | declares the modules |

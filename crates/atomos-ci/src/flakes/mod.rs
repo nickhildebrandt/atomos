@@ -1338,9 +1338,9 @@ mod tests {
     use std::time::Duration;
 
     use atomos_conformance::Day;
-    use atomos_conformance::lists::debt::Debt;
     use atomos_conformance::lists::identity::TestIdentity;
     use atomos_conformance::quarantine::{Captured, Entry, signature};
+    use atomos_roadmap::Debt;
 
     use super::bound::{Bound, Listed};
     use super::rounds::{self, Failure, Pressure, Unit};
@@ -1737,7 +1737,7 @@ mod tests {
             owner: "00-windowflakes".to_owned(),
             entered: Day::written("2026-12-23").expect("a day"),
             debt: Debt {
-                until: Day::written("2026-12-30").expect("a day"),
+                until: Day::written("2026-12-30").expect("a day").date(),
                 row: "M0.180".to_owned(),
                 granted: None,
             },

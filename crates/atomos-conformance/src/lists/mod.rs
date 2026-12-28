@@ -44,15 +44,15 @@
 //! their figures are held all the same.
 
 mod cases;
-pub mod debt;
 pub mod identity;
 pub(crate) mod questions;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_roadmap::{Closed, Mark, Milestone};
-use atomos_tsv::declaration::{Column, Declaration, Kind, WHY, declared};
-use atomos_tsv::list::{Row, WHOLE, rows};
+use atomos_tsv::Refused;
+use atomos_tsv::declaration::{Column, Declaration, Kind, WHY, Wrong, declared};
+use atomos_tsv::list::{Row, Subject, WHOLE, rows};
 
 use self::questions::{Question, is_question, questions};
 use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree, generated, quarantine};
@@ -384,9 +384,21 @@ pub(crate) fn finding(rule: &'static str, path: &str, line: usize, message: Stri
     }
 }
 
+/// A finding of the rule of the lists' rows at a row's `line` and
+/// `column`, as a reader of a table places what it refuses.
+fn placed(path: &str, line: u64, column: u64, message: String) -> Finding {
+    Finding {
+        path: path.to_owned(),
+        line: usize::try_from(line).unwrap_or(usize::MAX),
+        column: usize::try_from(column).unwrap_or(usize::MAX),
+        rule: ROWS_ID,
+        message,
+    }
+}
+
 /// What a row is about, said on one line.
 fn said(row: &Row) -> String {
-    row.subject.replace('\t', " ")
+    row.named().collect::<Vec<_>>().join(" ")
 }
 
 /// The scope a row of a list that declares `# whole:` excepts, said as it
@@ -457,20 +469,22 @@ fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
         let declaration = match declared(&text, open) {
             Ok(declaration) => declaration,
             Err(wrong) => {
-                findings.extend(
-                    wrong
-                        .into_iter()
-                        .map(|(line, why)| finding(ROWS_ID, path, line, why.to_string())),
-                );
+                findings.extend(wrong.iter().map(|wrong| match wrong {
+                    Wrong::At { at, why } => placed(path, at.line(), at.column(), why.to_string()),
+                    Wrong::Lacks(_) => finding(ROWS_ID, path, 0, wrong.to_string()),
+                }));
                 continue;
             }
         };
         let (rows, wrong) = rows(&text, &declaration);
-        findings.extend(
-            wrong
-                .into_iter()
-                .map(|(line, why)| finding(ROWS_ID, path, line, why.to_string())),
-        );
+        findings.extend(wrong.into_iter().map(|refused| {
+            placed(
+                path,
+                refused.at.line(),
+                refused.at.column(),
+                refused.misfit.to_string(),
+            )
+        }));
         if let Some(unit) = &declaration.whole {
             findings.extend(unscoped(path, unit, &declaration, &rows));
         }
@@ -797,7 +811,7 @@ fn read_by(read: &Read, declaration: &Declaration) -> (Vec<Row>, Vec<usize>) {
         .chain(by_the_declaration)
         .collect();
     every.sort_by_key(|row| row.line);
-    (every, misread.into_iter().map(|(line, _)| line).collect())
+    (every, misread.iter().map(Refused::line).collect())
 }
 
 /// What of the declaration before, `before`, the step's, `now`, declares
@@ -958,14 +972,14 @@ fn against_the_list_before(
     let whole = before.declaration.whole.is_some() || read.declaration.whole.is_some();
     let mut found =
         |row: &Row, message: String| findings.push(finding(BASE_ID, path, row.line, message));
-    let mut unmatched: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
+    let mut unmatched: BTreeMap<&Subject, Vec<&Row>> = BTreeMap::new();
     for row in &before.rows {
-        unmatched.entry(row.subject.as_str()).or_default().push(row);
+        unmatched.entry(&row.subject).or_default().push(row);
     }
     let mut added = Vec::new();
     for row in &read.rows {
         let was = unmatched
-            .get_mut(row.subject.as_str())
+            .get_mut(&row.subject)
             .and_then(|rows| (!rows.is_empty()).then(|| rows.remove(0)));
         match was {
             Some(was) => {

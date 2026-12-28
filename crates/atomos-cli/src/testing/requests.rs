@@ -73,7 +73,14 @@ fn filled(claims: &str, (machine, project): (&Path, &Path)) -> Result<String, an
             && fields[from_at] != "-"
             && fields[content_at] == "-";
         if asks {
-            let from = atomos_test_world::unescape(&fields[from_at]);
+            let from = atomos_tsv::unescape(&fields[from_at]).map_err(|unknown| {
+                anyhow!(
+                    "the claim {} sends {:?}, which {}",
+                    fields[0],
+                    fields[from_at],
+                    atomos_error::said(&unknown)
+                )
+            })?;
             let beside = if fields[2].starts_with(&in_project) {
                 project
             } else {
@@ -229,6 +236,15 @@ mod tests {
                 "{refused}"
             );
         }
+        // A file named with an escape none of the one escape's four: no
+        // file is guessed at, the claim is refused with it.
+        assert_eq!(
+            asked("a\\qb").map_err(|error| error.to_string()),
+            Err(format!(
+                "the claim tests:put sends \"a\\\\qb\", which {}",
+                atomos_tsv::unescape("a\\qb").expect_err("no such escape")
+            ))
+        );
     }
 
     /// Equivalence partition of a file's place, the oracle `Path::parent`:

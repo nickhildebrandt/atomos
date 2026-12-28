@@ -25,6 +25,7 @@
 //! one network's DHCP, once a machine.
 
 use super::units::{Kea, PACE, Pace, Units, kea_of, undisturbed, within};
+use crate::claim::field;
 
 /// The command it answers to.
 pub(crate) const COMMAND: &str = "held-back";
@@ -32,7 +33,7 @@ pub(crate) const COMMAND: &str = "held-back";
 /// `held-back` called with `arguments`: the program held back from the
 /// interface they name by the script that holds it back, and released by
 /// the script that releases it -- each script escaped as a claim's field
-/// is ([`atomos_test_world::escape`]), since a program's argument in a
+/// is ([`atomos_tsv::escape`]), since a program's argument in a
 /// machine's file holds no line's end.
 ///
 /// # Errors
@@ -45,10 +46,8 @@ pub(crate) fn verb(arguments: &[String], units: &mut dyn Units) -> Result<(), St
             "usage: {COMMAND} <interface> <holding> <releasing>"
         ));
     };
-    let (holding, releasing) = (
-        atomos_test_world::unescape(holding),
-        atomos_test_world::unescape(releasing),
-    );
+    let unescaped = |script: &str| field(script).map_err(|why| format!("{COMMAND}: {why}"));
+    let (holding, releasing) = (unescaped(holding)?, unescaped(releasing)?);
     held_back(
         interface,
         Scripts {
@@ -366,5 +365,17 @@ mod tests {
         );
         // Refused, it is released at once.
         assert_eq!(refused.asked, ["hold\nback guests", "release"]);
+        // A script with an escape none of the one escape's four: said with
+        // it, and nothing is asked of the machine.
+        let mut untouched = Machine::default();
+        let arguments = ["guests", "hold", "rel\\qease"].map(str::to_owned);
+        assert_eq!(
+            verb(&arguments, &mut untouched),
+            Err(format!(
+                "held-back: \"rel\\\\qease\" {}",
+                atomos_tsv::unescape("rel\\qease").expect_err("no such escape")
+            ))
+        );
+        assert_eq!(untouched.asked, [] as [String; 0]);
     }
 }

@@ -90,10 +90,10 @@ fn held_back_asked(network: &str) -> (String, String) {
     let entry = format!(
         "  - name: {name}\n    command: [{}, held-back, {network}, {}, {}]\n    timeout: 5min\n",
         atomos_programs::TESTD.path,
-        yaml_quoted(&atomos_test_world::escape(
+        yaml_quoted(&atomos_tsv::escape(
             &atomos_config::expectations::holding_back(network)
         )),
-        yaml_quoted(&atomos_test_world::escape(
+        yaml_quoted(&atomos_tsv::escape(
             &atomos_config::expectations::releasing(network)
         )),
     );
@@ -256,8 +256,9 @@ mod tests {
                 "/usr/lib/atomos/atomos-testd".to_owned(),
                 "held-back".to_owned(),
                 "private".to_owned(),
-                atomos_test_world::escape(&atomos_config::expectations::holding_back("private")),
-                atomos_test_world::escape(&atomos_config::expectations::releasing("private")),
+                atomos_tsv::escape(&atomos_config::expectations::holding_back("private"))
+                    .into_owned(),
+                atomos_tsv::escape(&atomos_config::expectations::releasing("private")).into_owned(),
             ]
         );
         // As the machine's file is read: a program, by its absolute path,

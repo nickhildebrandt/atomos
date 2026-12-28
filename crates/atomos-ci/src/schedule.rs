@@ -393,7 +393,8 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// the pin's (`atomos-toolchain-file`, and the TOML strings of `atomos-cargo`'s
 /// `configuration` it reads the pin's with) and the register of technology
 /// choices' (`atomos_conformance::technology_register`, with the page's reader
-/// and the day's, which the job `technology-choices` counts its looks by), and
+/// and the day's, which the job `technology-choices` counts its looks by, with
+/// the workspace's one reader of a day, `atomos_roadmap::day`), and
 /// the reader of upstream versions the snapshot orders the index's releases by
 /// (`atomos_intake::version`) -- a program that cannot read a line's
 /// declarations, pin or register fails every refresh or look of that line
@@ -405,7 +406,7 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// `atomos-json`, `atomos-output`, `atomos-syscall-process`, and
 /// `atomos-directories`, where a person's directories are) are not the
 /// schedule's own: a change to them renews no machine's program.
-pub const CODE: [(&str, &[u8]); 18] = [
+pub const CODE: [(&str, &[u8]); 19] = [
     (
         "crates/atomos-ci/src/schedule.rs",
         include_bytes!("schedule.rs"),
@@ -437,6 +438,7 @@ pub const CODE: [(&str, &[u8]); 18] = [
     atomos_conformance::technology_register::SOURCES[0],
     atomos_conformance::technology_register::SOURCES[1],
     atomos_conformance::technology_register::SOURCES[2],
+    atomos_conformance::technology_register::SOURCES[3],
     (
         "crates/atomos-toolchain-file/src/lib.rs",
         atomos_toolchain_file::SOURCE,
@@ -1821,9 +1823,10 @@ mod tests {
                 "{file}: {reached:?}"
             );
         }
-        // The technology register's reader reaches nothing of its crate but
-        // its own files -- itself, the page's reader and the day's -- so
-        // that the job counts as its own code three files, not the rules of
+        // The technology register's reader reaches nothing but its own
+        // files -- itself, the page's reader and the day's, and the
+        // workspace's one reader of a day -- so that the job counts as its
+        // own code four files, not the rules of
         // the documents: a reader that came to use a larger module would
         // count it, and every change to that module would renew every
         // machine's program.
@@ -1837,6 +1840,7 @@ mod tests {
                 "crates/atomos-conformance/src/technology_register.rs",
                 "crates/atomos-conformance/src/markdown.rs",
                 "crates/atomos-conformance/src/day.rs",
+                "crates/atomos-roadmap/src/day.rs",
             ]
         );
         for (path, bytes) in atomos_conformance::technology_register::SOURCES {
@@ -1844,7 +1848,7 @@ mod tests {
                 assert!(
                     register.contains(&file.as_str()),
                     "{path} reaches {file} by {head}: the technology register's reader reaches \
-                     no module of its crate but the page's reader and the day's"
+                     no module but the page's reader and the days'"
                 );
             }
             assert!(own.contains(&path), "{path} is not of the schedule's code");

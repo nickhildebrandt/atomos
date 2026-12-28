@@ -34,7 +34,7 @@ use atomos_test_world::answer::Takes;
 use atomos_test_world::refusal::Provoked;
 
 use crate::answer::{self, Answer};
-use crate::claim::{Claim, unescape};
+use crate::claim::{Claim, fields};
 use crate::denials::Unexcused;
 use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
@@ -111,7 +111,7 @@ enum Module {
 fn declared(text: &str) -> BTreeMap<String, Declared> {
     text.split('\n')
         .filter_map(|line| {
-            let fields: Vec<String> = line.split('\t').map(unescape).collect();
+            let fields = fields(line).ok()?;
             match &fields[..] {
                 [id, kind, why] if kind == "unbreakable" => {
                     Some((id.clone(), Declared::Unbreakable(why.clone())))
@@ -858,7 +858,7 @@ impl Broken {
             self.word(),
             claim.id,
             claim.origin,
-            atomos_test_world::escape(why)
+            atomos_tsv::escape(why)
         )
     }
 }
@@ -2213,7 +2213,7 @@ mod tests {
             .and_then(|rest| rest.rsplit_once("\ttook="))
             .expect(&line);
         assert_eq!(took, "212\tat=1");
-        assert_eq!(atomos_test_world::unescape(said), why);
+        assert_eq!(atomos_tsv::unescape(said).as_deref(), Ok(why));
         assert_eq!(
             Broken::None(String::new()).line(&held, (0, 1)),
             "TESTD broken none a:b [a:1]\t\ttook=0\tat=1"

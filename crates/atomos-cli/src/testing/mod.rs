@@ -1356,7 +1356,7 @@ mod tests {
             alone(&format!("{networks}wan\tconsumer\n"), "wan").expect_err("a wrong line");
         assert_eq!(
             refused.to_string(),
-            "its networks, line 3 has no column `address`: write it, a tab before it"
+            "its networks, line 3, column 13 has no column `address`: write it, a tab before it"
         );
     }
 

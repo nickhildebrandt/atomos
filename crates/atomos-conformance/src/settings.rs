@@ -30,7 +30,7 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_roadmap::is_id as is_row;
-use atomos_tsv::{Fields, Form, Refused};
+use atomos_tsv::{Fields, Form};
 use atomos_xml::{Bounds, Element, Spaces};
 
 use crate::lists::QUESTIONS;
@@ -244,8 +244,8 @@ fn pinned(tree: &Tree, findings: &mut Vec<Finding>) -> BTreeSet<Key> {
             }) => {
                 keys.insert((schema.to_owned(), key.to_owned()));
             }
-            Err(Refused { line, .. }) => findings.push(finding(
-                (PINNED.to_owned(), line),
+            Err(refused) => findings.push(finding(
+                (PINNED.to_owned(), refused.line()),
                 "a row is GNOME's schema, its key and the release it was read at, a tab \
                  between each"
                     .to_owned(),
@@ -266,9 +266,9 @@ fn table(tree: &Tree, findings: &mut Vec<Finding>) -> BTreeMap<Key, Row> {
             values: [schema, key, serves, gnome],
         } = match read {
             Ok(fields) => fields,
-            Err(Refused { line, .. }) => {
+            Err(refused) => {
                 findings.push(finding(
-                    (TABLE.to_owned(), line),
+                    (TABLE.to_owned(), refused.line()),
                     "a row is the schema's id, the key, what it serves and the GNOME setting it \
                      matches, a tab between each"
                         .to_owned(),

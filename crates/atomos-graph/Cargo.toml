@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A node's and a reason's text in the canonical form written in the one
+# escape of a table's column, and read back by it (roadmap M0.296).
+atomos-tsv = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
