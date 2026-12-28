@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quick-xml 0.43.0's `src/name.rs` and `src/reader/ns_reader.rs` by
-// Johann Tuffe and the quick-xml contributors, under the MIT licence
-// (ATTRIBUTION.md); a declaration's namespace as its normalised value, a
-// prefix declared empty refused, and the declarations' scope by depth,
-// are atomos's own.
 
+//! Follows `quick-xml`: `src/name.rs`, `src/reader/ns_reader.rs`; a
+//! declaration's namespace as its normalised value, a prefix declared empty
+//! refused, and the declarations' scope by depth, are atomos's own.
+//!
 //! The namespaces in scope as the reader goes through a document
 //! (Namespaces in XML 1.0, sections 3 and 6): each declaration bound at
 //! the element that makes it and out of scope where that element ends, a

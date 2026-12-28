@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After calloop 0.14.5's `sources::channel` by Elinor Berger and the calloop
-// contributors, under the MIT licence (ATTRIBUTION.md): a standard channel
-// whose sends ping the loop; bounded, and refusing rather than waiting when
-// full, are atomos's own.
 
+//! Follows `calloop`: `src/sources/channel.rs`; bounded, and refusing rather
+//! than waiting when full.
+//!
 //! Values sent from any thread to the loop: a bounded [`channel`] whose
 //! source hands each value to its callback, woken by a [`Ping`].
 

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-postscript's `string::ascii_85` at upstream commit abc33a272
-// by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the one walk that both checks a body when it is lexed
-// and decodes it, in 64-bit arithmetic that cannot overflow, is atomos's
-// own.
 
+//! Follows `hayro-postscript`: `hayro-postscript/src/string/ascii_85.rs`; the
+//! one walk that both checks a body when it is lexed and decodes it, in 64-bit
+//! arithmetic that cannot overflow, is atomos's own.
+//!
 //! ASCII base-85 strings (PostScript Language Reference, third edition,
 //! section 3.2.4, in the encoding of the `ASCII85Decode` filter, which
 //! ISO 32000-2 section 7.4.3 gives for PDF).

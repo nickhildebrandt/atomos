@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter/ccitt.rs` (its `BitPackDecoder`) at upstream
-// commit abc33a272 by Laurenz Stampfl and the hayro authors, under
-// Apache-2.0 OR MIT (ATTRIBUTION.md); the strips reserved of the budget
-// the painting without indexing and the white rows filled in one step,
-// their work spent before they are made, are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/ccitt.rs`; its
+//! `BitPackDecoder` alone, with the strips reserved of the budget, the painting
+//! without indexing and the white rows filled in one step, their work spent
+//! before they are made, atomos's own.
+//!
 //! A sink that keeps the rows packed, one bit a pixel (REQ-PDF-24).
 
 use atomos_budget::{Budget, Reservation, Stop};

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, written from the kernel's UAPI header
-// `linux/usbdevice_fs.h` and `drivers/usb/core/devio.c` (Linux 6.12).
 
+//! atomos's own.
+//!
+//! Written from the kernel's UAPI header `linux/usbdevice_fs.h` and
+//! `drivers/usb/core/devio.c` (Linux 6.12).
+//!
 //! usbfs's requests, made through an open of a device's node under
 //! `/dev/bus/usb`: the structures the kernel's UAPI declares them with,
 //! laid out as its header lays them out, and one call each.

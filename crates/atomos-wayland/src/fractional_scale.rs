@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! fractional-scale: the scale the compositor prefers a surface drawn at,
 //! in 120ths (`wp_fractional_scale_manager_v1`), and its ceiling as
 //! `wl_surface.preferred_buffer_scale`.

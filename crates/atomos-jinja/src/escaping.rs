@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `utils` by Armin Ronacher, under the Apache License
-// 2.0 (ATTRIBUTION.md); changed for atomos: markupsafe's five entities, as
-// Jinja2 writes them.
 
+//! Follows `minijinja`: `minijinja/src/utils.rs`; changed: markupsafe's five
+//! entities, as Jinja2 writes them.
+//!
 //! How `{{ }}` writes a value: as it is, or escaped for HTML inside an
 //! `{% autoescape %}` block -- markupsafe's five entities, as Jinja2 writes
 //! them -- and text marked safe as it is, always.

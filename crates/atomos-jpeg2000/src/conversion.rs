@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `lib.rs` (its palette resolution, colour
-// conversions and interleaving) at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// their scalar paths alone, the work spent per plane, the channels
-// reordered by moving them where upstream cloned them, and the planes
-// allocated in the bytes the decode reserved are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/lib.rs`; the scalar paths
+//! alone of its palette resolution, colour conversions and interleaving, the
+//! work spent per plane, the channels reordered by moving them where upstream
+//! cloned them, and the planes allocated in the bytes the decode reserved are
+//! atomos's own.
+//!
 //! What turns the decoded components into the image's samples: the
 //! palette's indices resolved (T.800 I.5.3.4), the channels put in their
 //! colours' order (I.5.3.6), sYCC, YCCK and `CIELab` brought to the spaces

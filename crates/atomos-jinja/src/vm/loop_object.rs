@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `vm::loop_object` by Armin Ronacher, under the Apache
-// License 2.0 (ATTRIBUTION.md); changed for atomos: its length always known,
-// and the items beside the current one kept only when asked for.
 
+//! Follows `minijinja`: `minijinja/src/vm/loop_object.rs`; changed: its length
+//! always known, and the items beside the current one kept only when asked for.
+//!
 //! A `{% for %}` loop as it runs: the iterator the machine takes items from,
 //! and the `loop` object the body sees -- its index, its length, the items
 //! around the one it is at, and `loop.cycle` and `loop.changed`.

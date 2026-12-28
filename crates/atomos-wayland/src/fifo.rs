@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! fifo-v1: a display refresh as a constraint of a content update
 //! (`wp_fifo_manager_v1`, staging since wayland-protocols 1.38).
 //!

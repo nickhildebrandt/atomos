@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/xref.rs`; the revisions of a file,
+//! each with the byte offset at which it ends, are atomos's own.
+//!
 //! The revisions of a file (ISO 32000-2 section 7.5.6): the original and each
 //! incremental update, with the byte offset at which each ends.
 //!

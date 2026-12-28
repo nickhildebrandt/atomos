@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `hayro-font`: `hayro-font/src/generated/mac_roman.rs`; the tables
+//! generated from PDFBox's encoding are atomos's own.
+//!
 //! `MacRomanEncoding` (ISO 32000-2 Annex D.2): a code to its glyph name,
 //! and a glyph name back to its first code. The tables are
 //! `tables::encodings`', generated from PDFBox's.

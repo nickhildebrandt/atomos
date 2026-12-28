@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/paths.rs), under the MIT licence
-// or the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/paths.rs`; the qlog recovery metrics
+//! and tracing gone.
+//!
 //! A network path of a connection and what is measured on it: the
 //! round-trip time estimate (RFC 9002 section 5), the congestion
 //! controller, the pacer, path MTU discovery, the bytes in flight, the

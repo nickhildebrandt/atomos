@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter::lzw_flate` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the table of places in the output, drawn from the
-// budget, and the decode into the budgeted output are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/lzw_flate.rs`; the table of
+//! places in the output, drawn from the budget, and the decode into the
+//! budgeted output are atomos's own.
+//!
 //! `LZWDecode` (ISO 32000-2 section 7.4.4.2).
 //!
 //! The data is a sequence of codes, most significant bit first, 9 bits

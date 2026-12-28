@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `event::epoll` by Dan Gohman and the
-// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md); the
-// instance always close-on-exec and the wait by epoll_pwait2(2) are
-// atomos's own.
 
+//! Follows `rustix`: `src/backend/libc/event/epoll.rs`, `src/event/epoll.rs`;
+//! the instance always close-on-exec and the wait by `epoll_pwait2(2)` are
+//! atomos's own.
+//!
 //! epoll(7): many descriptors watched at once, one call telling which of
 //! them are ready.
 //!

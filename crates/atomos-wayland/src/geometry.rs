@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; cut and changed for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/utils/geometry.rs`; cut and changed for atomos.
+//!
 //! Points, sizes and rectangles in the three coordinate spaces a surface is
 //! drawn through: the [`Logical`] space windows are placed in, the
 //! [`Buffer`] space a client's pixels are addressed in, and the

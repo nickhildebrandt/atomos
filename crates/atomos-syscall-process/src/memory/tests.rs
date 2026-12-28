@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The secret memory's tests: what a secret holds, where it lies, what the
 //! kernel says of its pages, and what is said where none can be had.
 

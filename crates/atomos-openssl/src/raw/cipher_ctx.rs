@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/cipher_ctx.rs`; an update with no output only for an
+//! AEAD cipher.
+//!
 //! The symmetric cipher context (`EVP_CIPHER_CTX`): a cipher, its key and
 //! IV, and the state of one encryption or decryption through it.
 //!
@@ -525,7 +524,7 @@ mod tests {
                 .expect("updated"),
             32
         );
-        // PKCS#7 padding: two whole blocks gain a third, of padding.
+        // PKCS 7 padding: two whole blocks gain a third, of padding.
         assert_eq!(context.cipher_final_vec(&mut out).expect("finished"), 16);
         assert_eq!(&out[..32], &sealed[..]);
         context

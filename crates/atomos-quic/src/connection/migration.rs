@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/mod.rs, migration and connection
-// IDs), under the MIT licence or the Apache License 2.0; its notice is in
-// this crate's ATTRIBUTION.md. Adopted and changed for atomos as decision
-// 0382 records: a challenge is drawn from the system's random source.
 
+//! Follows `quinn-proto`: `src/connection/mod.rs`; migration and the
+//! connection IDs split out, a path challenge drawn from the system's random
+//! source.
+//!
 //! A connection's move to another path and the connection IDs it moves
 //! with: the new path's validation begun with a challenge no one can
 //! predict, the peer's next ID taken up to break linkability, and the first

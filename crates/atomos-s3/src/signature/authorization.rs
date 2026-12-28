@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s-sigv4`: `crates/s3s-sigv4/src/authorization.rs`; rewritten
+//! without its nom grammar.
+//!
 //! A `SigV4` `Authorization` header:
 //! `AWS4-HMAC-SHA256 Credential=<credential>, SignedHeaders=<names>, Signature=<signature>`.
 //!
-//! Follows s3s-sigv4 0.17.0's `src/authorization.rs`, rewritten without
-//! its nom grammar: the three parts in the order every SDK writes them,
-//! each read by its own reader (the credential, the signed headers, the
-//! signature), so that what is accepted is exactly what is verified.
+//! The three parts are read in the order every SDK writes them, each by its
+//! own reader (the credential, the signed headers, the signature), so that
+//! what is accepted is exactly what is verified.
 
 use crate::signature::canonical::{ALGORITHM, SignedHeaders, Unlisted};
 use crate::signature::credential::{self, Credential};

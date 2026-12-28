@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Follows ntp-proto 1.9.0's src/algorithm/kalman/matrix.rs by the ntpd-rs
-// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0
-// OR MIT (ATTRIBUTION.md).
 
+//! Follows `ntp-proto`: `src/algorithm/kalman/matrix.rs`; changed by atomos as
+//! the crate's `ATTRIBUTION.md` says file by file.
+//!
 //! The small fixed-size matrices the Kalman filter is written in: a state
 //! of two (offset and frequency), its 2x2 covariance, and the 1x2
 //! measurement of the offset alone.

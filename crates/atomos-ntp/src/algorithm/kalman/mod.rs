@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Follows ntp-proto 1.9.0's src/algorithm/kalman/mod.rs by the ntpd-rs
-// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0
-// OR MIT (ATTRIBUTION.md).
 
+//! Follows `ntp-proto`: `src/algorithm/kalman/mod.rs`; changed by atomos as the
+//! crate's `ATTRIBUTION.md` says file by file.
+//!
 //! The clock's control: each source's filter's estimate, the selection of
 //! those that agree, their combination, and what the clock is told -- a
 //! step, a slew by a changed frequency, the error estimates and the leap

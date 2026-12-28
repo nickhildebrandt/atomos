@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The run against libtest's: which tests run, what is said of them, on
-//! which threads, and what the run comes to. Ported from libtest-mimic
-//! 0.8.2's `tests/` (`ATTRIBUTION.md` names each file's port).
+//! which threads, and what the run comes to. Ported from libtest-mimic's
+//! `tests/` (`ATTRIBUTION.md` names each test's port).
 
 use std::ffi::OsString;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};

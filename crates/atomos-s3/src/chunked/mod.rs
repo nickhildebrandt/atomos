@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s-chunked`: `crates/s3s-chunked/src/decoder.rs`,
+//! `crates/s3s-chunked/src/limits.rs`, `crates/s3s-chunked/src/error.rs`; a
+//! decoder that does no input or output.
+//!
 //! An `aws-chunked` body, decoded as its bytes arrive: S3's streaming
 //! upload, a body of chunks each with its size, then a completion chunk of
-//! none, then -- in the forms that have one -- a trailer of headers. Follows
-//! s3s 0.17.0's `src/stream/aws_chunked_stream.rs`, rewritten after main
-//! 81dccd0's `s3s-chunked` (#895, #953, #955) as a decoder that does no
-//! input or output: the caller pushes whatever bytes it has, in pieces of
-//! any size, and the decoder hands on the body's own bytes as they are
-//! known good.
+//! none, then -- in the forms that have one -- a trailer of headers. The
+//! caller pushes whatever bytes it has, in pieces of any size, and the
+//! decoder hands on the body's own bytes as they are known good. What it
+//! follows holds s3s pull request 895 (the signed chunk's buffer bounded),
+//! s3s pull request 953 (the unsigned trailer form of an anonymous
+//! request) and s3s pull request 955 (the completion chunk required).
 //!
 //! The three forms served are those `x-amz-content-sha256` names
 //! ([`Streaming`]): `STREAMING-AWS4-HMAC-SHA256-PAYLOAD`,
 //! `...-PAYLOAD-TRAILER` and `STREAMING-UNSIGNED-PAYLOAD-TRAILER`, the last
-//! also where the request is anonymous (#953). The forms signed with
-//! ECDSA are not served: the signature module refuses them before a body
-//! is read.
+//! also where the request is anonymous (s3s pull request 953). The forms
+//! signed with ECDSA are not served: the signature module refuses them
+//! before a body is read.
 //!
 //! What it guarantees:
 //!
@@ -24,7 +28,8 @@
 //!   ([`Seed`]), is the one it carries; a chain
 //!   broken at any chunk is refused before that chunk's bytes are handed
 //!   on. The trailer's headers are given out only after its signature held.
-//! - **Memory bounded by the limit, not by the stream** (#895). A signed
+//! - **Memory bounded by the limit, not by the stream** (s3s pull request
+//!   895). A signed
 //!   chunk's declared size is held to [`Limits`] when its size line is
 //!   read, before a byte of it is held, so a chunk sent a byte at a time
 //!   never makes the buffer larger than its declared size; a size line is
@@ -32,7 +37,8 @@
 //!   bound. An unsigned chunk is handed on as it arrives and held nowhere.
 //! - **The declared length, exactly.** A chunk that would make the body
 //!   longer than `x-amz-decoded-content-length` is refused at its size line;
-//!   the completion chunk is refused where the body is shorter (#955), and
+//!   the completion chunk is refused where the body is shorter
+//!   (s3s pull request 955), and
 //!   a body without its completion chunk is [`Error::Incomplete`].
 //! - **The trailer the request signed.** A trailer is exactly the headers
 //!   `x-amz-trailer` names -- a header the request signed, so that no
@@ -43,7 +49,7 @@
 //! - **One form.** A signature in an unsigned body, a chunk without one in
 //!   a signed body, CRLF anywhere it is not exact, and a byte after the
 //!   body's end are refused. The empty line that closes the body may be
-//!   left out at the input's end alone, as upstream main's decoder, which
+//!   left out at the input's end alone, as s3s-chunked's decoder, which
 //!   reads its trailer to the end of the stream, takes a body without it.
 //! - **Fail-stop.** After a refusal every call is refused.
 
@@ -379,8 +385,8 @@ impl Decoder {
 
     /// The end of the input: the trailer's headers where the body ended,
     /// none in a form without a trailer. The empty line that ends the
-    /// trailer section may be what the input leaves out, as main's decoder
-    /// takes a body that ends after its last line: nothing is lost by it,
+    /// trailer section may be what the input leaves out, as s3s-chunked's
+    /// decoder takes a body that ends after its last line: nothing is lost by it,
     /// and nothing made ambiguous.
     ///
     /// # Errors
@@ -522,7 +528,7 @@ impl Decoder {
                 });
             };
             // Room for the declared chunk, and no more: what a chunk sent a
-            // byte at a time cannot grow (#895).
+            // byte at a time cannot grow (s3s pull request 895).
             self.held.reserve_exact(bytes);
         }
         self.remaining -= size;

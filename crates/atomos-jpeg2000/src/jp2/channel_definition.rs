@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `jp2::cdef` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the definitions held of the budget are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/jp2/cdef.rs`; the definitions
+//! held of the budget are atomos's own.
+//!
 //! The channel definition box (T.800 I.5.3.6): for each channel, whether
 //! it is a colour or an opacity, and which colour it is.
 

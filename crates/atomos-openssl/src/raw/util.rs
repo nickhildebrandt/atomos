@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/util.rs`; every passphrase callback refusing where
+//! it fails.
+//!
 //! What several modules of the safe layer share: the passphrase callback
 //! and its state, an owner or a borrowed form of a pointer that may be null,
 //! slices over OpenSSL's buffers, and the check of a reference count taken.

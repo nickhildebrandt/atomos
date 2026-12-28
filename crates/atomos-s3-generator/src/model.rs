@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `codegen/src/v2/smithy.rs`; the order of a shape's members
+//! kept without `serde_json`'s `preserve_order`.
+//!
 //! The Smithy model, as AWS publishes S3's in Smithy's JSON form: what the
 //! generator reads of it, typed.
 //!
-//! Follows s3s's `codegen/src/v2/smithy.rs` and `codegen/src/v1/smithy.rs`,
-//! which read the whole model with `serde_json`'s `preserve_order`; here
+//! s3s's generator reads the whole model with `serde_json`'s
+//! `preserve_order` (`v1/smithy.rs` re-exports `v2/smithy.rs`); here
 //! the order of a shape's members is kept by [`Ordered`] alone, and only
 //! the shapes, members and traits the generator walks are typed -- every
 //! other trait is kept as JSON, and refused by nothing, since the model is

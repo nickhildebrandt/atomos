@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The listening socket: held by its lock, a stale one replaced, both files
 //! gone with it.
 

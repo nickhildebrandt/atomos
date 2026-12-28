@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/stats.rs), under the MIT licence
-// or the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/stats.rs`; `FrameStats`'s `Debug`
+//! derived in place of written by hand.
+//!
 //! Connection statistics: the datagrams and bytes sent and received, the
 //! frames of each type, and what was measured on the path -- the round-trip
 //! time, the congestion window, losses and the MTU.

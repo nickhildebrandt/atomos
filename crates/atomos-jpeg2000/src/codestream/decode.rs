@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::decode` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the decode drawing on a budget (the planes allocated
-// in the bytes the caller reserved, every other buffer held as it grows),
-// the work spent per tile, code-block and row, the tiles no tile-part
-// names decoded as empty ones, the copy in place of the swap of a whole
-// plane and the reading without a strict mode are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/decode.rs`; the decode
+//! drawing on a budget (the planes allocated in the bytes the caller reserved,
+//! every other buffer held as it grows), the work spent per tile, code-block
+//! and row, the tiles no tile-part names decoded as empty ones, the copy in
+//! place of the swap of a whole plane and the reading without a strict mode are
+//! atomos's own.
+//!
 //! The decode of a codestream's tiles into the image's component planes:
 //! each tile's structure built, its packets read, each component's
 //! code-blocks decoded, dequantised (T.800 E.1) and inverse transformed

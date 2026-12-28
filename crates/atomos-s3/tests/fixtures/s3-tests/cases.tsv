@@ -1,0 +1,1129 @@
+# The cases of Ceph's s3-tests, the conformance suite of S3 servers, and
+# what holds each for atomos-s3: the suite at ceph/ceph commit
+# f921dafe19f640bc1f8d7e66423f2f13046e9cce, src/test/rgw/s3-tests/
+# s3tests/functional/, a case a top-level `def test_...` function, in file
+# order (a name a file defines twice is listed twice). Columns, separated
+# by one tab: `<file>::<function>`, then its fate -- the atomos test that
+# holds the case (`<file> <fn>`, the file from crates/atomos-s3/),
+# `not served: <why>`, or the roadmap row whose code will serve it. The
+# suite is read as a model, never run (decision D-20261225-0414-8).
+test_s3.py::test_bucket_list_empty	M23.4
+test_s3.py::test_bucket_list_distinct	M23.4
+test_s3.py::test_bucket_list_many	M23.4
+test_s3.py::test_bucket_listv2_many	M23.4
+test_s3.py::test_basic_key_count	M23.4
+test_s3.py::test_bucket_list_delimiter_basic	M23.4
+test_s3.py::test_bucket_listv2_delimiter_basic	M23.4
+test_s3.py::test_bucket_listv2_encoding_basic	M23.4
+test_s3.py::test_bucket_list_encoding_basic	M23.4
+test_s3.py::test_bucket_list_delimiter_prefix	M23.4
+test_s3.py::test_bucket_listv2_delimiter_prefix	M23.4
+test_s3.py::test_bucket_listv2_delimiter_prefix_ends_with_delimiter	M23.4
+test_s3.py::test_bucket_list_delimiter_prefix_ends_with_delimiter	M23.4
+test_s3.py::test_bucket_list_delimiter_alt	M23.4
+test_s3.py::test_bucket_listv2_delimiter_alt	M23.4
+test_s3.py::test_bucket_list_delimiter_prefix_underscore	M23.4
+test_s3.py::test_bucket_listv2_delimiter_prefix_underscore	M23.4
+test_s3.py::test_bucket_list_delimiter_percentage	M23.4
+test_s3.py::test_bucket_listv2_delimiter_percentage	M23.4
+test_s3.py::test_bucket_list_delimiter_whitespace	M23.4
+test_s3.py::test_bucket_listv2_delimiter_whitespace	M23.4
+test_s3.py::test_bucket_list_delimiter_dot	M23.4
+test_s3.py::test_bucket_listv2_delimiter_dot	M23.4
+test_s3.py::test_bucket_list_delimiter_unreadable	M23.4
+test_s3.py::test_bucket_listv2_delimiter_unreadable	M23.4
+test_s3.py::test_bucket_list_delimiter_empty	M23.4
+test_s3.py::test_bucket_listv2_delimiter_empty	M23.4
+test_s3.py::test_bucket_list_delimiter_none	M23.4
+test_s3.py::test_bucket_listv2_delimiter_none	M23.4
+test_s3.py::test_bucket_listv2_fetchowner_notempty	M23.4
+test_s3.py::test_bucket_listv2_fetchowner_defaultempty	M23.4
+test_s3.py::test_bucket_listv2_fetchowner_empty	M23.4
+test_s3.py::test_bucket_list_delimiter_not_exist	M23.4
+test_s3.py::test_bucket_listv2_delimiter_not_exist	M23.4
+test_s3.py::test_bucket_list_delimiter_not_skip_special	M23.4
+test_s3.py::test_bucket_list_prefix_basic	M23.4
+test_s3.py::test_bucket_listv2_prefix_basic	M23.4
+test_s3.py::test_bucket_list_prefix_alt	M23.4
+test_s3.py::test_bucket_listv2_prefix_alt	M23.4
+test_s3.py::test_bucket_list_prefix_empty	M23.4
+test_s3.py::test_bucket_listv2_prefix_empty	M23.4
+test_s3.py::test_bucket_list_prefix_none	M23.4
+test_s3.py::test_bucket_listv2_prefix_none	M23.4
+test_s3.py::test_bucket_list_prefix_not_exist	M23.4
+test_s3.py::test_bucket_listv2_prefix_not_exist	M23.4
+test_s3.py::test_bucket_list_prefix_unreadable	M23.4
+test_s3.py::test_bucket_listv2_prefix_unreadable	M23.4
+test_s3.py::test_bucket_list_prefix_delimiter_basic	M23.4
+test_s3.py::test_bucket_listv2_prefix_delimiter_basic	M23.4
+test_s3.py::test_bucket_list_prefix_delimiter_alt	M23.4
+test_s3.py::test_bucket_listv2_prefix_delimiter_alt	M23.4
+test_s3.py::test_bucket_list_prefix_delimiter_prefix_not_exist	M23.4
+test_s3.py::test_bucket_listv2_prefix_delimiter_prefix_not_exist	M23.4
+test_s3.py::test_bucket_list_prefix_delimiter_delimiter_not_exist	M23.4
+test_s3.py::test_bucket_listv2_prefix_delimiter_delimiter_not_exist	M23.4
+test_s3.py::test_bucket_list_prefix_delimiter_prefix_delimiter_not_exist	M23.4
+test_s3.py::test_bucket_listv2_prefix_delimiter_prefix_delimiter_not_exist	M23.4
+test_s3.py::test_bucket_list_maxkeys_one	M23.4
+test_s3.py::test_bucket_listv2_maxkeys_one	M23.4
+test_s3.py::test_bucket_list_maxkeys_zero	M23.4
+test_s3.py::test_bucket_listv2_maxkeys_zero	M23.4
+test_s3.py::test_bucket_list_maxkeys_none	M23.4
+test_s3.py::test_bucket_listv2_maxkeys_none	M23.4
+test_s3.py::test_account_usage	not served: RGW's own usage statistics, no S3 operation
+test_s3.py::test_head_bucket_usage	not served: RGW's own usage statistics, no S3 operation
+test_s3.py::test_head_bucket_usage_multipart_incomplete	not served: RGW's own usage statistics, no S3 operation
+test_s3.py::test_bucket_list_unordered	not served: RGW's unordered listing, no S3 parameter
+test_s3.py::test_bucket_listv2_unordered	not served: RGW's unordered listing, no S3 parameter
+test_s3.py::test_bucket_list_unordered_policy_reject	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_list_unordered_policy_require	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_list_maxkeys_invalid	M23.1
+test_s3.py::test_bucket_list_marker_none	M23.4
+test_s3.py::test_bucket_list_marker_empty	M23.4
+test_s3.py::test_bucket_listv2_continuationtoken_empty	M23.4
+test_s3.py::test_bucket_listv2_continuationtoken	M23.4
+test_s3.py::test_bucket_listv2_both_continuationtoken_startafter	M23.4
+test_s3.py::test_bucket_list_marker_unreadable	M23.4
+test_s3.py::test_bucket_listv2_startafter_unreadable	M23.4
+test_s3.py::test_bucket_list_marker_not_in_list	M23.4
+test_s3.py::test_bucket_listv2_startafter_not_in_list	M23.4
+test_s3.py::test_bucket_list_marker_after_list	M23.4
+test_s3.py::test_bucket_listv2_startafter_after_list	M23.4
+test_s3.py::test_bucket_list_return_data	M23.4
+test_s3.py::test_bucket_list_return_data_versioning	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_bucket_list_objects_anonymous	M23.18
+test_s3.py::test_bucket_listv2_objects_anonymous	M23.18
+test_s3.py::test_bucket_list_objects_anonymous_fail	M23.18
+test_s3.py::test_bucket_listv2_objects_anonymous_fail	M23.18
+test_s3.py::test_bucket_notexist	M23.4
+test_s3.py::test_bucketv2_notexist	M23.4
+test_s3.py::test_bucket_delete_notexist	M23.5
+test_s3.py::test_bucket_delete_nonempty	M23.5
+test_s3.py::test_bucket_concurrent_set_canned_acl	M23.5
+test_s3.py::test_object_write_to_nonexist_bucket	M23.5
+test_s3.py::test_object_write_with_chunked_transfer_encoding	M23.1
+test_s3.py::test_bucket_create_delete	M23.5
+test_s3.py::test_object_read_not_exist	M23.5
+test_s3.py::test_object_requestid_matches_header_on_error	M23.1
+test_s3.py::test_versioning_concurrent_multi_object_delete	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_multi_object_delete	M23.5
+test_s3.py::test_expected_bucket_owner	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_multi_objectv2_delete	M23.5
+test_s3.py::test_multi_object_delete_key_limit	src/bodies/deletion.rs a_thousand_objects_are_read_and_one_more_is_refused
+test_s3.py::test_multi_objectv2_delete_key_limit	src/bodies/deletion.rs a_thousand_objects_are_read_and_one_more_is_refused
+test_s3.py::test_object_head_zero_bytes	M23.5
+test_s3.py::test_object_write_check_etag	M23.5
+test_s3.py::test_object_write_cache_control	M23.5
+test_s3.py::test_object_write_expires	M23.5
+test_s3.py::test_object_write_read_update_read_delete	M23.5
+test_s3.py::test_object_set_get_metadata_none_to_good	M23.5
+test_s3.py::test_object_set_get_metadata_none_to_empty	M23.5
+test_s3.py::test_object_set_get_metadata_overwrite_to_empty	M23.5
+test_s3.py::test_object_set_get_unicode_metadata	M23.5
+test_s3.py::test_object_metadata_replaced_on_put	M23.5
+test_s3.py::test_object_write_file	M23.5
+test_s3.py::test_post_action_malformed_attributes	src/operation/tests.rs a_request_no_rule_holds_is_unrouted
+test_s3.py::test_post_object_anonymous_request	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_authenticated_request	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_authenticated_no_content_type	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_authenticated_request_bad_access_key	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_set_success_code	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_set_invalid_success_code	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_set_non_numeric_success_code	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_upload_larger_than_chunk	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_set_key_from_filename	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_ignored_header	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_case_insensitive_condition_fields	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_escaped_field_values	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_success_redirect_action	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_invalid_signature	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_invalid_access_key	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_invalid_date_format	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_no_key_specified	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_missing_signature	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_missing_policy_condition	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_user_specified_header	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_request_missing_policy_specified_field	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_condition_is_case_sensitive	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_expires_is_case_sensitive	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_expired_policy	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_wrong_bucket	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_invalid_request_field_value	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_missing_expires_condition	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_missing_conditions_list	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_upload_size_limit_exceeded	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_missing_content_length_argument	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_invalid_content_length_argument	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_upload_size_below_minimum	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_upload_size_rgw_chunk_size_bug	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_empty_conditions	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_get_object_ifmatch_good	M23.5
+test_s3.py::test_get_object_ifmatch_failed	M23.5
+test_s3.py::test_get_object_ifnonematch_good	M23.5
+test_s3.py::test_get_object_ifnonematch_failed	M23.5
+test_s3.py::test_get_object_ifmodifiedsince_good	M23.5
+test_s3.py::test_get_object_ifmodifiedsince_failed	M23.5
+test_s3.py::test_get_object_ifunmodifiedsince_good	M23.5
+test_s3.py::test_get_object_ifunmodifiedsince_failed	M23.5
+test_s3.py::test_put_object_ifmatch_good	M23.5
+test_s3.py::test_put_object_ifmatch_failed	M23.5
+test_s3.py::test_put_object_ifmatch_overwrite_existed_good	M23.5
+test_s3.py::test_put_object_ifmatch_nonexisted_failed	M23.5
+test_s3.py::test_put_object_ifnonmatch_good	M23.5
+test_s3.py::test_put_object_ifnonmatch_failed	M23.5
+test_s3.py::test_put_object_ifnonmatch_nonexisted_good	M23.5
+test_s3.py::test_put_object_ifnonmatch_overwrite_existed_failed	M23.5
+test_s3.py::test_object_raw_get	M23.18
+test_s3.py::test_object_raw_get_bucket_gone	M23.18
+test_s3.py::test_object_delete_key_bucket_gone	M23.18
+test_s3.py::test_object_raw_get_object_gone	M23.18
+test_s3.py::test_bucket_head	M23.5
+test_s3.py::test_bucket_head_notexist	M23.5
+test_s3.py::test_bucket_head_extended	not served: RGW's own usage statistics, no S3 operation
+test_s3.py::test_object_raw_get_bucket_acl	M23.18
+test_s3.py::test_object_raw_get_object_acl	M23.18
+test_s3.py::test_object_put_acl_mtime	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_raw_authenticated	M23.5
+test_s3.py::test_object_raw_response_headers	M23.1
+test_s3.py::test_object_raw_authenticated_bucket_acl	M23.5
+test_s3.py::test_object_raw_authenticated_object_acl	M23.5
+test_s3.py::test_object_raw_authenticated_bucket_gone	M23.5
+test_s3.py::test_object_raw_authenticated_object_gone	M23.5
+test_s3.py::test_object_raw_get_x_amz_expires_not_expired	src/signature/tests.rs aws_s_presigned_url_example_is_signed_and_its_body_unsigned
+test_s3.py::test_object_raw_get_x_amz_expires_not_expired_tenant	src/signature/tests.rs aws_s_presigned_url_example_is_signed_and_its_body_unsigned
+test_s3.py::test_object_raw_get_x_amz_expires_out_range_zero	src/signature/presigned.rs each_way_the_parameters_are_not_sigv4_s_is_named
+test_s3.py::test_object_raw_get_x_amz_expires_out_max_range	src/signature/tests.rs a_presigned_url_past_its_validity_or_from_the_future_is_refused
+test_s3.py::test_object_raw_get_x_amz_expires_out_positive_range	src/signature/presigned.rs each_way_the_parameters_are_not_sigv4_s_is_named
+test_s3.py::test_object_content_encoding_aws_chunked	M23.1
+test_s3.py::test_object_anon_put	M23.18
+test_s3.py::test_object_anon_put_write_access	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_object_put_authenticated	M23.5
+test_s3.py::test_object_presigned_put_object_with_acl	M23.18
+test_s3.py::test_object_presigned_put_object_with_acl_tenant	M23.18
+test_s3.py::test_object_raw_put_authenticated_expired	src/signature/presigned.rs each_way_the_parameters_are_not_sigv4_s_is_named
+test_s3.py::test_bucket_create_naming_bad_starts_nonalpha	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_bad_short_one	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_bad_short_two	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_good_long_60	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_good_long_61	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_good_long_62	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_good_long_63	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_list_long_name	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_bad_ip	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_dns_underscore	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_dns_long	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_dns_dash_at_end	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_dns_dot_dot	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_dns_dot_dash	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_dns_dash_dot	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_exists	M23.5
+test_s3.py::test_bucket_get_location	M23.5
+test_s3.py::test_bucket_create_exists_nonowner	M23.5
+test_s3.py::test_bucket_recreate_overwrite_acl	M23.5
+test_s3.py::test_bucket_recreate_new_acl	M23.5
+test_s3.py::test_bucket_acl_default	M23.5
+test_s3.py::test_bucket_acl_canned_during_create	M23.5
+test_s3.py::test_bucket_acl_canned	M23.5
+test_s3.py::test_bucket_acl_canned_publicreadwrite	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_bucket_acl_canned_authenticatedread	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_put_bucket_acl_grant_group_read	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_object_acl_default	M23.5
+test_s3.py::test_object_acl_canned_during_create	M23.5
+test_s3.py::test_object_acl_canned	M23.5
+test_s3.py::test_object_acl_canned_publicreadwrite	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_object_acl_canned_authenticatedread	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_object_acl_canned_bucketownerread	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_object_acl_canned_bucketownerfullcontrol	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_object_acl_full_control_verify_owner	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_object_acl_full_control_verify_attributes	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_bucket_acl_canned_private_to_private	M23.5
+test_s3.py::test_object_acl	M23.5
+test_s3.py::test_object_acl_write	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_object_acl_writeacp	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_object_acl_read	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_object_acl_readacp	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_bucket_acl_grant_userid_fullcontrol	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_bucket_acl_grant_userid_read	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_bucket_acl_grant_userid_readacp	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_bucket_acl_grant_userid_write	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_bucket_acl_grant_userid_writeacp	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_bucket_acl_grant_nonexist_user	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_object_header_acl_grants	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_bucket_header_acl_grants	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_bucket_acl_grant_email	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_bucket_acl_grant_email_not_exist	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_bucket_acl_revoke_all	src/bodies/access_control_policy.rs grants_beyond_the_two_canned_acls_are_refused
+test_s3.py::test_access_bucket_private_object_private	M23.5
+test_s3.py::test_access_bucket_private_objectv2_private	M23.5
+test_s3.py::test_access_bucket_private_object_publicread	M23.5
+test_s3.py::test_access_bucket_private_objectv2_publicread	M23.5
+test_s3.py::test_access_bucket_private_object_publicreadwrite	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_access_bucket_private_objectv2_publicreadwrite	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_access_bucket_publicread_object_private	M23.5
+test_s3.py::test_access_bucket_publicread_object_publicread	M23.5
+test_s3.py::test_access_bucket_publicread_object_publicreadwrite	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_access_bucket_publicreadwrite_object_private	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_access_bucket_publicreadwrite_object_publicread	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_access_bucket_publicreadwrite_object_publicreadwrite	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_buckets_create_then_list	M23.5
+test_s3.py::test_buckets_list_ctime	M23.5
+test_s3.py::test_list_buckets_anonymous	M23.18
+test_s3.py::test_list_buckets_invalid_auth	src/signature/tests.rs a_signature_of_another_request_or_key_is_refused
+test_s3.py::test_list_buckets_bad_auth	src/signature/tests.rs a_signature_of_another_request_or_key_is_refused
+test_s3.py::test_list_buckets_paginated	M23.5
+test_s3.py::test_bucket_create_naming_good_starts_alpha	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_good_starts_digit	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_good_contains_period	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_create_naming_good_contains_hyphen	src/address.rs a_bucket_s_name_is_held_to_every_one_of_s3_s_rules
+test_s3.py::test_bucket_recreate_not_overriding	M23.5
+test_s3.py::test_bucket_create_special_key_names	M23.5
+test_s3.py::test_bucket_list_special_prefix	M23.4
+test_s3.py::test_object_copy_zero_size	M23.5
+test_s3.py::test_object_copy_16m	M23.5
+test_s3.py::test_object_copy_same_bucket	M23.5
+test_s3.py::test_object_copy_verify_contenttype	M23.5
+test_s3.py::test_object_copy_to_itself	M23.5
+test_s3.py::test_object_copy_to_itself_with_metadata	M23.5
+test_s3.py::test_object_copy_to_itself_sse_c	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_object_copy_to_itself_sse_kms	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_object_copy_to_itself_sse_kms_no_headers	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_object_copy_sse_c_and_sse_kms	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_object_copy_diff_bucket	M23.5
+test_s3.py::test_object_copy_not_owned_bucket	M23.5
+test_s3.py::test_object_copy_not_owned_object_bucket	not served: grants beyond the canned private and public-read ACLs (M23.5)
+test_s3.py::test_object_copy_canned_acl	M23.5
+test_s3.py::test_object_copy_retaining_metadata	M23.5
+test_s3.py::test_object_copy_replacing_metadata	M23.5
+test_s3.py::test_object_copy_retaining_tagging	M23.5
+test_s3.py::test_object_copy_tagging_directive_copy	M23.5
+test_s3.py::test_object_copy_tagging_ignored_without_directive	M23.5
+test_s3.py::test_object_copy_replacing_metadata_and_copying_tagging	M23.5
+test_s3.py::test_object_copy_replacing_tagging	M23.5
+test_s3.py::test_object_copy_replacing_tagging_with_none	M23.5
+test_s3.py::test_object_copy_to_itself_replacing_tagging	M23.5
+test_s3.py::test_object_copy_bucket_not_found	M23.5
+test_s3.py::test_object_copy_key_not_found	M23.5
+test_s3.py::test_object_copy_versioned_bucket	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_copy_versioned_url_encoding	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_copy_versioning_multipart_upload	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_multipart_upload_empty	M23.5
+test_s3.py::test_multipart_upload_complete_without_create	M23.5
+test_s3.py::test_multipart_upload_small	M23.5
+test_s3.py::test_multipart_copy_small	M23.5
+test_s3.py::test_multipart_copy_invalid_range	M23.5
+test_s3.py::test_multipart_copy_improper_range	M23.5
+test_s3.py::test_multipart_copy_without_range	M23.5
+test_s3.py::test_multipart_copy_special_names	M23.5
+test_s3.py::test_multipart_upload	M23.5
+test_s3.py::test_multipart_copy_versioned	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_multipart_upload_resend_part	M23.5
+test_s3.py::test_multipart_upload_multiple_sizes	M23.5
+test_s3.py::test_multipart_copy_multiple_sizes	M23.5
+test_s3.py::test_multipart_upload_size_too_small	M23.5
+test_s3.py::test_multipart_upload_contents	M23.5
+test_s3.py::test_multipart_upload_overwrite_existing_object	M23.5
+test_s3.py::test_abort_multipart_upload	M23.5
+test_s3.py::test_abort_multipart_upload_not_found	M23.5
+test_s3.py::test_list_multipart_upload	M23.5
+test_s3.py::test_list_multipart_upload_owner	not served: canned ACLs other than private and public-read (M23.5)
+test_s3.py::test_multipart_upload_missing_part	M23.5
+test_s3.py::test_multipart_upload_incorrect_etag	M23.5
+test_s3.py::test_multipart_get_part	M23.5
+test_s3.py::test_multipart_get_part_storage_class	not served: a second storage class, which atomos does not have
+test_s3.py::test_multipart_sse_c_get_part	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_multipart_sse_c_checksum_complete	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_multipart_single_get_part	M23.5
+test_s3.py::test_non_multipart_get_part	M23.5
+test_s3.py::test_non_multipart_sse_c_get_part	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_100_continue	M23.1
+test_s3.py::test_set_cors	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_origin_response	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_origin_wildcard	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_header_option	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_presigned_get_object	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_presigned_get_object_tenant	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_presigned_get_object_v2	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_presigned_get_object_tenant_v2	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_presigned_put_object	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_presigned_put_object_with_acl	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_presigned_put_object_v2	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_presigned_put_object_tenant_v2	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_presigned_put_object_tenant	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_cors_presigned_put_object_tenant_with_acl	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_s3.py::test_set_bucket_tagging	not served: bucket tagging (own-s3-gateway Part I section 2)
+test_s3.py::test_atomic_read_1mb	M23.5
+test_s3.py::test_atomic_read_4mb	M23.5
+test_s3.py::test_atomic_read_8mb	M23.5
+test_s3.py::test_atomic_write_1mb	M23.5
+test_s3.py::test_atomic_write_4mb	M23.5
+test_s3.py::test_atomic_write_8mb	M23.5
+test_s3.py::test_atomic_dual_write_1mb	M23.5
+test_s3.py::test_atomic_dual_write_4mb	M23.5
+test_s3.py::test_atomic_dual_write_8mb	M23.5
+test_s3.py::test_atomic_conditional_write_1mb	M23.5
+test_s3.py::test_atomic_dual_conditional_write_1mb	M23.5
+test_s3.py::test_atomic_write_bucket_gone	M23.5
+test_s3.py::test_atomic_multipart_upload_write	M23.5
+test_s3.py::test_multipart_resend_first_finishes_last	M23.5
+test_s3.py::test_ranged_request_response_code	src/range.rs an_answer_s_content_range_is_written_as_rfc_9110_writes_it
+test_s3.py::test_ranged_big_request_response_code	src/range.rs an_answer_s_content_range_is_written_as_rfc_9110_writes_it
+test_s3.py::test_ranged_request_skip_leading_bytes_response_code	src/range.rs a_range_resolves_to_the_bytes_rfc_9110_s_examples_name
+test_s3.py::test_ranged_request_return_trailing_bytes_response_code	src/range.rs a_range_resolves_to_the_bytes_rfc_9110_s_examples_name
+test_s3.py::test_ranged_request_invalid_range	src/range.rs a_range_resolves_to_the_bytes_rfc_9110_s_examples_name
+test_s3.py::test_ranged_request_empty_object	src/range.rs an_object_of_no_bytes_satisfies_no_range
+test_s3.py::test_versioning_bucket_create_suspend	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_create_read_remove	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_create_read_remove_head	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_stack_delete_markers	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_plain_null_version_removal	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_plain_null_version_overwrite	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_plain_null_version_overwrite_suspended	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_suspend_versions	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_suspended_copy	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_suspended_write_ignores_version_id	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_unversioned_write_ignores_version_id	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_suspended_multipart_existing_tag_policy	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_create_versions_remove_all	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_create_versions_remove_special_names	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_create_overwrite_multipart	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_list_marker	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_obj_list_marker_null_delete_marker	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_copy_obj_version	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_multi_object_delete	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_multi_object_delete_with_marker	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_multi_object_delete_last_missing	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_multi_object_delete_last_precondition_failed	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_multi_object_delete_with_marker_create	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioned_object_acl	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioned_object_acl_no_version_specified	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioned_concurrent_object_create_concurrent_remove	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioned_concurrent_object_create_and_remove	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_lifecycle_set	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_get	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_delete	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_get_no_id	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecyclev2_expiration	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_versioning_enabled	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_tags1	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_tags2	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_versioned_tags2	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_noncur_tags1	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_newer_noncurrent	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_newer_noncurrent_page_boundary_null_current	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_newer_noncurrent_page_boundary_null_noncurrent	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_size_gt	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_size_lt	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_noncur_expiration_size_null_version	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_size_gt_compressed	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_id_too_long	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_same_id	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_invalid_status	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_set_date	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_set_invalid_date	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_set_content_md5	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_set_content_md5_extra_byte	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_set_content_md5_truncated	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_date	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_days0	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_header_put	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_header_head	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_header_tags_head	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_expiration_header_and_tags_head	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_set_noncurrent	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_noncur_expiration	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_set_deletemarker	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_set_filter	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_set_empty_filter	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_deletemarker_expiration	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_deletemarker_expiration_with_days_tag	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_set_multipart	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_multipart_expiration	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_transition_set_invalid_date	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_transition	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_transition_single_rule_multi_trans	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_set_noncurrent_transition	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_noncur_transition	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_plain_null_version_current_transition	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_cloud_transition	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_cloud_transition_object_lock	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_cloud_multiple_transition	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_noncur_cloud_transition	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_cloud_transition_large_obj	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_cloud_transition_target_by_bucket	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_cloud_transition_target_by_bucket_multiple_buckets	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_restore_object_temporary	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_restore_object_permanent	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_restore_object_temporary_copy	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_cloud_stub_tagging_stays_cloudtiered	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_read_through	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_restore_noncur_obj	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_list_objects_restore_status	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_list_object_versions_restore_status	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_cloud_transition_versioned_current_retained	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_lifecycle_cloud_transition_versioned_current_delete_marker	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_restore_versioned_current_no_version_id	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_read_through_versioned_current	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_restore_suspended_null_version	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_restore_non_versioned_version_id_rejected	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_restore_versioned_explicit_version_id	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_restore_null_version_across_versioning_states	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_restore_noncurrent_null_version_not_promoted	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_encrypted_transfer_1b	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encrypted_transfer_1kb	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encrypted_transfer_1MB	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encrypted_transfer_13b	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_method_head	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_present	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_other_key	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_invalid_md5	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_no_md5	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_no_key	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_key_no_sse_c	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_multipart_upload	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_unaligned_multipart_upload	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_multipart_invalid_chunks_1	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_multipart_invalid_chunks_2	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_multipart_bad_download	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_post_object_authenticated_request	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_encryption_sse_c_enforced_with_bucket_policy	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_encryption_sse_c_deny_algo_with_bucket_policy	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_sse_kms_method_head	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_present	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_no_key	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_not_declared	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_empty_algorithm	src/operation/tests.rs every_value_of_every_enumeration_is_read_back_from_its_word
+test_s3.py::test_sse_kms_multipart_upload	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_multipart_invalid_chunks_1	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_multipart_invalid_chunks_2	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_post_object_authenticated_request	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_sse_kms_transfer_1b	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_transfer_1kb	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_transfer_1MB	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_transfer_13b	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_read_declare	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_bucket_policy	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucketv2_policy	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_deny_self_denied_policy	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_deny_self_denied_policy_confirm_header	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_acl	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucketv2_policy_acl	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_different_tenant	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_multipart	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_tenanted_bucket	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_another_bucket	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucketv2_policy_another_bucket	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_set_condition_operator_end_with_IfExists	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_set_get_del_bucket_policy	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_set_multipart_tagging	M23.5
+test_s3.py::test_get_obj_tagging	M23.5
+test_s3.py::test_get_obj_head_tagging	M23.5
+test_s3.py::test_put_max_tags	src/bodies/tagging.rs the_bounds_of_s3_s_tags_hold_at_their_edges
+test_s3.py::test_put_excess_tags	src/bodies/tagging.rs the_bounds_of_s3_s_tags_hold_at_their_edges
+test_s3.py::test_put_max_kvsize_tags	src/bodies/tagging.rs the_bounds_of_s3_s_tags_hold_at_their_edges
+test_s3.py::test_put_excess_key_tags	src/bodies/tagging.rs the_bounds_of_s3_s_tags_hold_at_their_edges
+test_s3.py::test_put_excess_val_tags	src/bodies/tagging.rs the_bounds_of_s3_s_tags_hold_at_their_edges
+test_s3.py::test_put_modify_tags	M23.5
+test_s3.py::test_put_delete_tags	M23.5
+test_s3.py::test_post_object_tags_anonymous_request	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_post_object_tags_authenticated_request	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_put_obj_tagging_misspelled_root	src/bodies/mod.rs a_body_s_common_refusals_name_what_they_refuse
+test_s3.py::test_put_bucket_tagging_misspelled_root	not served: bucket tagging (own-s3-gateway Part I section 2)
+test_s3.py::test_post_object_tags_misspelled_root	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_put_obj_with_tags	M23.5
+test_s3.py::test_get_tags_acl_public	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_put_tags_acl_public	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_delete_tags_obj_public	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_versioning_bucket_atomic_upload_return_version_id	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_versioning_bucket_multipart_upload_return_version_id	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_bucket_policy_condition_current_time	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_condition_epoch_time_numeric	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_condition_epoch_time_date	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_get_obj_existing_tag	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_delete_obj_existing_tag_versioned	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_get_obj_tagging_existing_tag	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_put_obj_tagging_existing_tag	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_upload_part_copy	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_put_obj_copy_source	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_put_obj_copy_source_meta	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_put_obj_acl	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_put_obj_grant	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_put_obj_enc_conflict_c_s3	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_put_obj_enc_conflict_c_kms	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_put_obj_enc_conflict_s3_kms	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_put_obj_enc_conflict_bad_enc_kms	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_bucket_policy_put_obj_s3_noenc	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_copy_obj_s3_noenc	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_put_obj_s3_incorrect_algo_sse_s3	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_put_obj_s3_kms	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_put_obj_kms_noenc	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_put_obj_kms_s3	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_put_obj_request_obj_tag	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_get_obj_acl_existing_tag	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_object_lock_put_obj_lock	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_lock_invalid_bucket	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_lock_enable_after_create	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_lock_with_days_and_years	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_lock_invalid_days	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_lock_invalid_years	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_lock_invalid_mode	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_lock_invalid_status	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_suspend_versioning	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_get_obj_lock	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_get_obj_lock_invalid_bucket	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_retention	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_retention_invalid_bucket	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_retention_invalid_mode	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_get_obj_retention	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_get_obj_retention_iso8601	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_get_obj_retention_invalid_bucket	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_retention_versionid	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_retention_override_default_retention	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_retention_increase_period	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_retention_shorten_period	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_retention_shorten_period_bypass	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_delete_object_with_retention	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_delete_multipart_object_with_retention	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_delete_object_with_retention_and_marker	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_multi_delete_object_with_retention	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_legal_hold	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_legal_hold_invalid_bucket	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_legal_hold_invalid_status	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_get_legal_hold	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_get_legal_hold_invalid_bucket	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_delete_object_with_legal_hold_on	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_delete_multipart_object_with_legal_hold_on	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_delete_object_with_legal_hold_off	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_get_obj_metadata	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_uploading_obj	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_changing_mode_from_governance_with_bypass	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_changing_mode_from_governance_without_bypass	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_changing_mode_from_compliance	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_changing_mode_from_compliance_after_expiry	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_changing_mode_from_governance_after_expiry	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_delete_object_with_compliance_retention	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_delete_object_with_compliance_retention_bypass	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_multi_delete_object_with_compliance_retention_bypass	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_retention_shorten_compliance_bypass	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_retention_extend_compliance	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_compliance_retention_expiry	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_obj_retention_remove	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_object_mode_without_date	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_object_date_without_mode	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_put_object_past_retain_until	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_default_retention_applied_days	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_default_retention_applied_years	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_default_retention_not_retroactive	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_legal_hold_outlives_retention	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_legal_hold_bypass_denied	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_delete_marker_preserves_locked_version	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_disable_lock_rejected	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_copy_does_not_inherit_retention	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_copy_into_default_retention_bucket	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_multipart_with_compliance_retention	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_object_lock_bypass_denied_by_bucket_policy	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_lifecycle_noncurrent_expiration_skips_locked_version	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_lifecycle_expiration_after_retention_lapses	not served: Object Lock, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_copy_object_ifmatch_good	M23.5
+test_s3.py::test_copy_object_ifmatch_failed	M23.5
+test_s3.py::test_copy_object_ifnonematch_good	M23.5
+test_s3.py::test_copy_object_ifnonematch_failed	M23.5
+test_s3.py::test_copy_object_dest_if_match	M23.5
+test_s3.py::test_copy_object_dest_if_none_match	M23.5
+test_s3.py::test_object_read_unreadable	src/address.rs the_key_addressed_is_the_bytes_the_signed_path_decodes_to
+test_s3.py::test_get_bucket_policy_status	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_get_public_acl_bucket_policy_status	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_get_authpublic_acl_bucket_policy_status	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_get_publicpolicy_acl_bucket_policy_status	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_get_nonpublicpolicy_acl_bucket_policy_status	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_get_nonpublicpolicy_principal_bucket_policy_status	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_bucket_policy_allow_notprincipal	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_get_undefined_public_block	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_get_public_block_deny_bucket_policy	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_put_public_block	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_put_public_block_misspelled	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_put_public_block_wrong_case	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_put_public_block_unknown_element	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_put_public_block_duplicate	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_block_public_put_bucket_acls	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_block_public_object_canned_acls	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_block_public_object_grant_acls	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_block_public_copy_object	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_block_public_multipart_upload	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_block_public_post_object	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_block_public_policy	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_block_public_policy_with_principal	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_block_public_restrict_public_buckets	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_ignore_public_acls	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_put_get_delete_public_block	not served: public access block (own-s3-gateway Part I section 2)
+test_s3.py::test_multipart_upload_on_a_bucket_with_policy	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_put_bucket_encryption_s3	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_kms	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_missing_rule	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_missing_sse_algorithm	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_misspelled_sse_algorithm	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_misplaced_sse_algorithm	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_misspelled_rule	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_misspelled_blocked_encryption_types	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_misspelled_encryption_type	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_two_rules	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_get_bucket_encryption_s3	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_get_bucket_encryption_kms	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_delete_bucket_encryption_s3	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_delete_bucket_encryption_kms	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_unknown_sse_algorithm	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_empty_sse_algorithm	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_put_bucket_encryption_s3_with_kms_key_id	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_bucket_blocks_sse_c_by_default	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_block_sse_c	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_block_sse_c_copy	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_unblock_sse_c	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_block_sse_c_multipart	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_sse_s3_default_upload_1b	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_sse_s3_default_upload_1kb	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_sse_s3_default_upload_1mb	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_sse_s3_default_upload_8mb	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_sse_kms_default_upload_1b	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_default_upload_1kb	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_default_upload_1mb	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_default_upload_8mb	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_kms_default_copy	not served: SSE-KMS, refused (M23.5)
+test_s3.py::test_sse_s3_default_copy	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_object_copy_to_itself_bucket_encryption	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_sse_s3_default_method_head	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_sse_s3_default_multipart_upload	not served: bucket encryption configuration (own-s3-gateway Part I section 2); every blob is sealed (M23.8)
+test_s3.py::test_sse_s3_default_post_object_authenticated_request	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_sse_kms_default_post_object_authenticated_request	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_sse_s3_encrypted_upload_1b	M23.8
+test_s3.py::test_sse_s3_encrypted_upload_1kb	M23.8
+test_s3.py::test_sse_s3_encrypted_upload_1mb	M23.8
+test_s3.py::test_sse_s3_encrypted_upload_8mb	M23.8
+test_s3.py::test_get_object_torrent	not served: torrents (own-s3-gateway Part I section 2)
+test_s3.py::test_object_checksum_sha256	M23.2
+test_s3.py::test_object_checksum_sha512	M23.2
+test_s3.py::test_object_checksum_xxhash3	M23.2
+test_s3.py::test_object_checksum_xxhash64	M23.2
+test_s3.py::test_object_checksum_xxhash128	M23.2
+test_s3.py::test_object_checksum_md5	M23.2
+test_s3.py::test_object_checksum_crc64nvme	M23.2
+test_s3.py::test_multipart_checksum_sha256	M23.2
+test_s3.py::test_multipart_reupload_checksum_and_etag	M23.2
+test_s3.py::test_multipart_use_cksum_helper_sha256	M23.2
+test_s3.py::test_multipart_use_cksum_helper_crc64nvme	M23.2
+test_s3.py::test_multipart_use_cksum_helper_crc32	M23.2
+test_s3.py::test_multipart_use_cksum_helper_crc32c	M23.2
+test_s3.py::test_multipart_use_cksum_helper_sha1	M23.2
+test_s3.py::test_post_object_upload_checksum	not served: POST object and its policy, refused (M23.5)
+test_s3.py::test_put_bucket_logging	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_mtime	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_simple_key	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_partitioned_key	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_bucket_auth_type	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_request_id	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_requester_assumed_role	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_bucket_acl_required	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_object_acl_required	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_key_filter_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_key_filter_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_flush_empty	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_flush_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_flush_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_flush_j_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_flush_s_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_concurrent_flush_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_concurrent_flush_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_concurrent_flush_j_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_concurrent_flush_s_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_put_and_flush	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_logging_errors	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_logging_blocked_encryption_target	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_encryption_on_logging_target	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_owner	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_logging_permissions	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_logging_policy_wildcard	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_logging_policy_wildcard_objects	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_permission_change_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_permission_change_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_logging_tenant_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_logging_tenant_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_logging_account_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_logging_account_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_rm_bucket_logging	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_logging_extensions	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_put_objects	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_put_objects_versioned	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_put_concurrency	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_put_failure	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_delete_objects	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_delete_objects_versioned	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_get_objects	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_get_objects_versioned	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_copy_objects	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_copy_objects_versioned	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_copy_objects_bucket	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_copy_objects_bucket_versioned	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_head_objects	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_head_objects_versioned	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_mpu_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_mpu_versioned_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_mpu_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_mpu_versioned_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_mpu_copy	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_mpu_copy_versioned	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_multi_delete	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_multi_delete_versioned	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_event_type_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_event_type_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_roll_time	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_multiple_prefixes	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_single_prefix	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_object_meta	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_bucket_deletion_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_bucket_deletion_j_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_disabling_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_disabling_j_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_updating_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_updating_j_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_notupdating_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_notupdating_j_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_bucket_deletion_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_bucket_deletion_s_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_disabling_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_disabling_s_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_updating_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_updating_s_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_notupdating_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_notupdating_s_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_target_cleanup_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_target_cleanup_j_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_target_cleanup_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_target_cleanup_s_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_bucket_concurrent_deletion_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_bucket_concurrent_deletion_j_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_concurrent_disabling_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_concurrent_disabling_j_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_concurrent_updating_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_concurrent_updating_j_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_bucket_concurrent_deletion_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_bucket_concurrent_deletion_s_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_concurrent_disabling_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_concurrent_disabling_s_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_concurrent_updating_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_cleanup_concurrent_updating_s_single	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_concurrent_updating_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_concurrent_disabling_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_concurrent_deletion_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_concurrent_updating_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_concurrent_disabling_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_concurrent_deletion_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_updating_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_disabling_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_deletion_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_updating_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_disabling_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_part_cleanup_deletion_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_target_change_flushes_old_target	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_conf_updating_roll_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_conf_updating_roll_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_conf_updating_pfx_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_conf_updating_pfx_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_conf_concurrent_updating_roll_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_conf_concurrent_updating_roll_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_conf_concurrent_updating_pfx_s	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_logging_conf_concurrent_updating_pfx_j	not served: bucket logging (own-s3-gateway Part I section 2)
+test_s3.py::test_get_multipart_checksum_object_attributes	M23.2
+test_s3.py::test_get_multipart_object_attributes	M23.5
+test_s3.py::test_get_paginated_multipart_object_attributes	M23.5
+test_s3.py::test_get_single_multipart_object_attributes	M23.5
+test_s3.py::test_get_checksum_object_attributes	M23.2
+test_s3.py::test_get_versioned_object_attributes	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_get_sse_c_encrypted_object_attributes	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_get_object_attributes	M23.5
+test_s3.py::test_upload_part_copy_percent_encoded_key	M23.1
+test_s3.py::test_delete_marker_nonversioned	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_marker_versioned	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_marker_suspended	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_marker_expiration	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_put_object_if_match	M23.5
+test_s3.py::test_multipart_put_object_if_match	M23.5
+test_s3.py::test_put_current_object_if_none_match	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_multipart_put_current_object_if_none_match	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_put_current_object_if_match	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_multipart_put_current_object_if_match	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_put_object_current_if_match	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_put_object_suspended_if_match	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_multipart_put_object_suspended_if_none_match	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_object_if_match	M23.5
+test_s3.py::test_delete_object_current_if_match	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_object_version_if_match	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_object_if_match_last_modified_time	not served: conditions of directory buckets, which atomos does not have
+test_s3.py::test_delete_object_current_if_match_last_modified_time	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_object_version_if_match_last_modified_time	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_object_if_match_size	not served: conditions of directory buckets, which atomos does not have
+test_s3.py::test_delete_object_current_if_match_size	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_object_version_if_match_size	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_objects_if_match	M23.5
+test_s3.py::test_delete_objects_current_if_match	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_objects_version_if_match	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_objects_if_match_last_modified_time	not served: conditions of directory buckets, which atomos does not have
+test_s3.py::test_delete_objects_current_if_match_last_modified_time	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_objects_version_if_match_last_modified_time	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_objects_if_match_size	not served: conditions of directory buckets, which atomos does not have
+test_s3.py::test_delete_objects_current_if_match_size	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_delete_objects_version_if_match_size	not served: versioning, refused with NotImplemented (S3 Q10, M23.5)
+test_s3.py::test_create_bucket_no_ownership_controls	not served: ownership controls (own-s3-gateway Part I section 2)
+test_s3.py::test_create_bucket_bucket_owner_enforced	not served: ownership controls (own-s3-gateway Part I section 2)
+test_s3.py::test_create_bucket_bucket_owner_preferred	not served: ownership controls (own-s3-gateway Part I section 2)
+test_s3.py::test_create_bucket_object_writer	not served: ownership controls (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_ownership_bucket_owner_enforced	not served: ownership controls (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_ownership_bucket_owner_preferred	not served: ownership controls (own-s3-gateway Part I section 2)
+test_s3.py::test_put_bucket_ownership_object_writer	not served: ownership controls (own-s3-gateway Part I section 2)
+test_s3.py::test_bucket_create_delete_bucket_ownership	not served: ownership controls (own-s3-gateway Part I section 2)
+test_s3.py::test_head_object_404_with_policy_prefix	not served: bucket policies, refused with NotImplemented (M23.5)
+test_s3.py::test_copy_part_enc	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_copy_enc	not served: SSE-C, refused (own-s3-gateway Part I section 2)
+test_s3.py::test_lifecycle_transition_encrypted	not served: lifecycle, its transitions and restores, refused (M23.5)
+test_s3.py::test_cors_presigned_url_non_preflight	not served: bucket CORS configuration (own-s3-gateway Part I section 2); CORS is derived from the workload's origins (M23.18)
+test_headers.py::test_object_create_bad_md5_invalid_short	M23.2
+test_headers.py::test_object_create_bad_md5_bad	M23.2
+test_headers.py::test_object_create_bad_md5_trailing_data	M23.2
+test_headers.py::test_object_create_bad_md5_noncanonical_bits	M23.2
+test_headers.py::test_object_create_bad_md5_urlsafe_alphabet	M23.2
+test_headers.py::test_object_create_bad_md5_empty	M23.2
+test_headers.py::test_object_create_bad_md5_none	M23.2
+test_headers.py::test_object_create_bad_expect_mismatch	M23.1
+test_headers.py::test_object_create_bad_expect_empty	M23.1
+test_headers.py::test_object_create_bad_expect_none	M23.1
+test_headers.py::test_object_create_bad_contentlength_empty	M23.1
+test_headers.py::test_object_create_bad_contentlength_negative	M23.1
+test_headers.py::test_object_create_bad_contentlength_none	M23.1
+test_headers.py::test_object_create_bad_contenttype_invalid	M23.5
+test_headers.py::test_object_create_bad_contenttype_empty	M23.5
+test_headers.py::test_object_create_bad_contenttype_none	M23.5
+test_headers.py::test_object_create_bad_authorization_empty	src/signature/tests.rs a_header_signed_request_without_its_parts_is_refused
+test_headers.py::test_object_create_date_and_amz_date	src/signature/tests.rs aws_s_put_object_example_is_signed_and_its_body_checked
+test_headers.py::test_object_create_amz_date_and_no_date	src/signature/tests.rs aws_s_get_object_example_is_signed_by_its_key
+test_headers.py::test_object_create_bad_authorization_none	M23.18
+test_headers.py::test_bucket_create_contentlength_none	M23.1
+test_headers.py::test_object_acl_create_contentlength_none	M23.1
+test_headers.py::test_bucket_put_bad_canned_acl	src/operation/tests.rs every_value_of_every_enumeration_is_read_back_from_its_word
+test_headers.py::test_bucket_create_bad_expect_mismatch	M23.1
+test_headers.py::test_bucket_create_bad_expect_empty	M23.1
+test_headers.py::test_bucket_create_bad_contentlength_empty	M23.1
+test_headers.py::test_bucket_create_bad_contentlength_negative	M23.1
+test_headers.py::test_bucket_create_bad_contentlength_none	M23.1
+test_headers.py::test_bucket_create_bad_authorization_empty	src/signature/tests.rs a_header_signed_request_without_its_parts_is_refused
+test_headers.py::test_bucket_create_bad_authorization_none	M23.18
+test_headers.py::test_object_create_bad_md5_invalid_garbage_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_object_create_bad_contentlength_mismatch_below_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_object_create_bad_authorization_incorrect_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_object_create_bad_authorization_invalid_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_object_create_bad_ua_empty_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_object_create_bad_ua_none_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_object_create_bad_date_invalid_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_object_create_bad_date_empty_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_object_create_bad_date_none_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_object_create_bad_date_before_today_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_object_create_bad_date_before_epoch_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_object_create_bad_date_after_end_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_bucket_create_bad_authorization_invalid_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_bucket_create_bad_ua_empty_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_bucket_create_bad_ua_none_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_bucket_create_bad_date_invalid_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_bucket_create_bad_date_empty_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_bucket_create_bad_date_none_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_bucket_create_bad_date_before_today_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_bucket_create_bad_date_after_today_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_bucket_create_bad_date_before_epoch_aws2	not served: SigV2, refused (M23.5)
+test_headers.py::test_sigv4_host_good	src/signature/tests.rs aws_s_get_object_example_is_signed_by_its_key
+test_headers.py::test_sigv4_host_bad	src/signature/tests.rs an_unsigned_or_repeated_host_is_refused
+test_headers.py::test_sigv4_xamz_good	src/signature/tests.rs aws_s_put_object_example_is_signed_and_its_body_checked
+test_headers.py::test_sigv4_xamz_bad	src/signature/tests.rs an_unsigned_amz_header_is_refused
+test_headers.py::test_sigv4_contenttype_good	src/signature/tests.rs aws_s_put_object_example_is_signed_and_its_body_checked
+test_headers.py::test_sigv4_contenttype_unsigned	M23.1
+test_headers.py::test_sigv4_missing_header	src/signature/tests.rs a_header_signed_request_without_its_parts_is_refused
+test_headers.py::test_sigv4_with_signed_content_sha256	src/signature/tests.rs aws_s_get_object_example_is_signed_by_its_key
+test_headers.py::test_sigv4_without_signed_content_sha256	M23.1
+test_headers.py::test_sigv4_xgoog_signed	src/signature/tests.rs aws_s_put_object_example_is_signed_and_its_body_checked
+test_headers.py::test_sigv4_presigned_xamz_bad	src/signature/tests.rs an_aws_chunked_body_is_bound_to_the_length_and_trailer_it_declares
+test_headers.py::test_sigv4_presigned_contenttype_unsigned	M23.1
+test_headers.py::test_sigv4_presigned_contenttype_plus_xamz_bad	src/signature/tests.rs an_aws_chunked_body_is_bound_to_the_length_and_trailer_it_declares
+test_headers.py::test_sigv4_presigned_good	src/signature/tests.rs aws_s_presigned_url_example_is_signed_and_its_body_unsigned
+test_iam.py::test_put_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_put_user_policy_invalid_user	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_put_user_policy_parameter_limit	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_put_user_policy_invalid_element	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_put_existing_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_list_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_list_user_policy_invalid_user	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_get_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_get_user_policy_invalid_user	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_get_user_policy_invalid_policy_name	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_get_deleted_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_get_user_policy_from_multiple_policies	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_delete_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_delete_user_policy_invalid_user	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_delete_user_policy_invalid_policy_name	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_delete_user_policy_from_multiple_policies	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_allow_bucket_actions_in_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_deny_bucket_actions_in_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_allow_object_actions_in_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_deny_object_actions_in_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_allow_multipart_actions_in_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_deny_multipart_actions_in_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_allow_tagging_actions_in_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_deny_tagging_actions_in_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_verify_conflicting_user_policy_statements	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_verify_conflicting_user_policies	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_verify_allow_iam_actions	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_create	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_case_insensitive_name	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_delete	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_list	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_list_path_prefix	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_update_name	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_update_path	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_access_key_create	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_current_user_access_key_create	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_access_key_update	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_current_user_access_key_update	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_access_key_delete	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_current_user_access_key_delete	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_access_key_list	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_bucket_policy_allow	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_policy_managed	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_user_policy_allow	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_group_create	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_group_case_insensitive_name	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_group_list	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_group_update	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_inline_group_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_managed_group_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_inline_group_policy_allow	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_managed_group_policy_allow	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_role_create	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_role_case_insensitive_name	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_role_delete	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_role_list	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_role_list_path_prefix	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_role_update	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_role_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_role_policy_managed	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_role_policy_allow	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_same_account_role_policy_allow	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_role_policy_allow	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_role_policy_allow_create_bucket	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_role_policy_allow_get_role	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_account_oidc_provider	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_verify_add_new_client_id_to_oidc	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_verify_add_existing_client_id_to_oidc	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_verify_remove_client_id_from_oidc	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_verify_update_thumbprintlist_of_oidc	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_same_account_bucket_policy_allow_user_arn	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_same_account_bucket_policy_allow_account_arn	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_same_account_bucket_policy_allow_account_id	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_bucket_user_policy_allow_user_arn	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_user_bucket_policy_allow_user_arn	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_user_bucket_policy_allow_account_arn	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_bucket_user_policy_allow_account_arn	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_user_bucket_policy_allow_account_id	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_bucket_user_policy_allow_account_id	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_bucket_acl_user_policy_grant_user_id	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_user_policy_bucket_acl_grant_user_id	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_bucket_acl_user_policy_grant_canonical_id	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_user_policy_bucket_acl_grant_canonical_id	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_bucket_acl_user_policy_grant_account_email	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_user_policy_bucket_acl_grant_account_email	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_root_bucket_policy_allow_account_arn	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_root_bucket_policy_allow_account_id	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_root_bucket_acl_grant_canonical_id	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_cross_account_root_bucket_acl_grant_account_email	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_get_account_summary_root	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_iam.py::test_get_account_summary_policy	not served: IAM, which atomos does not serve (own-s3-gateway Part I section 2)
+test_s3control.py::test_account_public_access_block	not served: S3 Control and its public access block (own-s3-gateway Part I section 2)
+test_s3select.py::test_generate_where_clause	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_generate_projection	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_count_operation	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_count_json_operation	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_json_column_sum_min_max	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_json_nullif_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_column_sum_min_max	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_nullif_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_nulliftrue_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_is_not_null_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_lowerupper_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_in_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_true_false_in_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_like_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_truefalselike_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_nullif_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_lowerupper_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_in_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_like_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_complex_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_alias	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_alias_cyclic_refernce	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_datetime	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_true_false_datetime	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_csv_parser	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_csv_definition	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_schema_definition	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_when_then_else_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_coalesce_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_cast_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_version	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_trim_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_truefalse_trim_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_escape_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_case_value_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_bool_cast_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_progress_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_s3select.py::test_output_serial_expressions	not served: S3 Select, refused by name (own-s3-gateway Part I section 2)
+test_sns.py::test_account_topic	not served: notifications (own-s3-gateway Part I section 2)
+test_sns.py::test_cross_account_topic	not served: notifications (own-s3-gateway Part I section 2)
+test_sns.py::test_account_user_policy_list_topics	not served: notifications (own-s3-gateway Part I section 2)
+test_sns.py::test_account_topic_publish	not served: notifications (own-s3-gateway Part I section 2)
+test_sns.py::test_cross_account_topic_publish	not served: notifications (own-s3-gateway Part I section 2)
+test_sts.py::test_get_session_token	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_allow	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_deny	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_creds_expiry	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_deny_head_nonexistent	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_allow_head_nonexistent	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_chaining_disallowed	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_invalid_webtoken	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_session_policy_check_on_different_buckets	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_session_policy_check_on_same_bucket	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_session_policy_check_put_obj_denial	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_swapping_role_policy_and_session_policy	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_session_policy_check_different_op_permissions	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_session_policy_check_with_deny_effect	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_session_policy_check_with_deny_on_same_op	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_session_policy_bucket_policy_role_arn	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_session_policy_bucket_policy_session_arn	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_session_policy_copy_object	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_session_policy_no_bucket_role_policy	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_session_policy_bucket_policy_deny	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_with_sub	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_with_azp	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_with_request_tag	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_with_principal_tag	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_for_all_values	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_for_all_values_deny	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_tag_keys_trust_policy	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_tag_keys_role_policy	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_resource_tag	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_resource_tag_deny	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_wrong_resource_tag_deny	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_resource_tag_princ_tag	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_resource_tag_copy_obj	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_role_resource_tag	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_global_oidc_provider_local_override	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_global_oidc_trust_policy_scope	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_assume_role_with_web_identity_uid_based_non_account_user	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_same_account_user_policy_assume_role	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_same_account_trust_policy_assume_role	not served: STS and its session tokens, refused (M23.1)
+test_sts.py::test_cross_account_user_policy_assume_role	not served: STS and its session tokens, refused (M23.1)
+test_utils.py::test_generate	not served: a test of the suite's own random-data helper, no S3 behaviour

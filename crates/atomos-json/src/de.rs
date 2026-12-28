@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/de.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/de.rs`; changed for atomos, which reads a
+//! refusal's place in characters and keeps no stream of values.
+//!
 //! JSON read into any Rust type that implements serde's `Deserialize`: the
 //! deserializer over a reader, a byte slice or a string, and the functions
 //! that read a whole input with it.
@@ -2008,10 +2007,9 @@ where
 ///
 /// Note that counter to intuition, this function is usually slower than
 /// reading a file completely into memory and then applying [`from_str`]
-/// or [`from_slice`] on it. See [issue #160].
+/// or [`from_slice`] on it. See `serde_json` issue 160.
 ///
 /// [`File`]: std::fs::File
-/// [issue #160]: https://github.com/serde-rs/json/issues/160
 ///
 /// # Example
 ///

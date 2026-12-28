@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `multipart/form-data` (RFC 7578, on RFC 2046 section 5.1) read over a
 //! stream, without input or output: a [`Reader`] takes the bytes of a body
 //! as its driver receives them and says what it found -- a part's head, a

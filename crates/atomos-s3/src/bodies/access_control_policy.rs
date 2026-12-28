@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `crates/s3s/src/xml/generated.rs`; only the grants of the two
+//! canned ACLs atomos keeps are read.
+//!
 //! `PutObjectAcl`'s and `PutBucketAcl`'s body, `<AccessControlPolicy>`,
 //! read as far as atomos serves it: an owner and the grants of one of the
 //! two canned ACLs atomos keeps, `private` -- the owner's full control
@@ -7,8 +10,8 @@
 //! grant is refused by name: atomos grants nothing else (roadmap M23.5),
 //! and an ACL it accepted and did not keep would leave an object readable
 //! that its owner believes closed (own-s3-gateway Part I section 2).
-//! Follows s3s 0.17.0's reader of `AccessControlPolicy`, `Owner`, `Grant`
-//! and `Grantee` in `src/xml/generated.rs`, which read every grant.
+//! s3s's generated readers of `AccessControlPolicy`, `Owner`, `Grant` and
+//! `Grantee` read every grant.
 //!
 //! The grants may be written in any order. A grantee's kind is its
 //! `xsi:type`, in XML Schema's instance namespace, as S3 writes it:

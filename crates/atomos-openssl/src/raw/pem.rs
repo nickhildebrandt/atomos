@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! One block of RFC 7468's textual encoding -- its label and the bytes it
 //! carries -- through OpenSSL's generic `PEM_write_bio` and `PEM_read_bio`:
 //! for a structure OpenSSL has no type of, such as RFC 10073's composite

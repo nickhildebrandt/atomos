@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/ossl_param.rs`; every value copied wiped before it
+//! is freed.
+//!
 //! OpenSSL 3's parameters (`OSSL_PARAM`), within this crate: an array of
 //! named values, ended by an entry with a null name, that an algorithm of
 //! a provider reads its settings from (a KDF's key and salt, a key's

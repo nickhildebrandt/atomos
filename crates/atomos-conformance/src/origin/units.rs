@@ -11,48 +11,16 @@
 
 use std::collections::BTreeMap;
 
-/// Where a path from an upstream's root leads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Place {
-    /// Beneath the root: no `/` before it, no segment `..`, `.` or empty
-    /// but a last one, which a directory's `/` ends in.
-    Beneath,
-    /// In the repository beside a crate's release (decision 0348: s3s's
-    /// generator, `codegen/`, beside the crate it generates): `../` once or
-    /// more, then a directory and its `src/`, beneath it as a path beneath
-    /// the root is, read at the commit the release was packaged from.
-    Beside,
-    /// Outside the root, or nowhere in it.
-    Outside,
-}
-
-/// Where the path `path` from an upstream's root leads, as the records of
-/// `ci/adopted/` name one.
-pub(super) fn place(path: &str) -> Place {
-    let mut rest = path;
-    let mut beside = false;
-    while let Some(after) = rest.strip_prefix("../") {
-        rest = after;
-        beside = true;
-    }
-    let name = rest.strip_suffix('/').unwrap_or(rest);
-    let clean = |text: &str| {
-        !text.is_empty()
-            && !text
-                .split('/')
-                .any(|segment| ["", ".", ".."].contains(&segment))
-    };
-    if !clean(name) {
-        Place::Outside
-    } else if !beside {
-        Place::Beneath
-    } else if name.split_once("/src").is_some_and(|(directory, after)| {
-        clean(directory) && (after.is_empty() || after.starts_with('/'))
-    }) {
-        Place::Beside
-    } else {
-        Place::Outside
-    }
+/// Whether the path `path` from an upstream's root, as the records of
+/// `ci/adopted/` name one, lies beneath the root: no `/` before it, no
+/// segment `..`, `.` or empty but a last one, which a directory's `/` ends
+/// in.
+pub(super) fn beneath(path: &str) -> bool {
+    let name = path.strip_suffix('/').unwrap_or(path);
+    !name.is_empty()
+        && !name
+            .split('/')
+            .any(|segment| ["", ".", ".."].contains(&segment))
 }
 
 /// Why a `.units` could not be read: the first line out of its form.
@@ -152,7 +120,7 @@ pub fn read(text: &str) -> Result<BTreeMap<String, usize>, Error> {
         if unit.is_empty() || unit.chars().any(char::is_whitespace) {
             return Err(Error::Form { line });
         }
-        if place(unit) == Place::Outside {
+        if !beneath(unit) {
             return Err(Error::Outside {
                 line,
                 unit: unit.to_owned(),

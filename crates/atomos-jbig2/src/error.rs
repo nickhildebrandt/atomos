@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `error.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the one enum in place of upstream's nine, the variants that only its
-// strict reading raised removed, and the budget's stop are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/error.rs`; the one enum in place of
+//! upstream's nine, the variants that only its strict reading raised removed,
+//! and the budget's stop are atomos's own.
+//!
 //! Why a JBIG2 stream could not be read or a page not decoded.
 
 use atomos_budget::{Exhausted, Stop};

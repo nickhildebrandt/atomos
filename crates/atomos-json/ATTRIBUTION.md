@@ -8,46 +8,55 @@ This crate, atomos's one reader and writer of JSON, is adopted code:
 **serde_json** 1.0.157 (repository <https://github.com/serde-rs/json>,
 crates.io's `serde_json-1.0.157.crate`, SHA-256
 `debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc`), taken
-in on 2026-12-27 (block jsonadopt, roadmap M3.104; the owner, 2026-12-20:
-serde_json adopted as atomos-json, as atomos-yaml is ours, serde staying the
-shared interface), trimmed to what the workspace calls and held to atomos's
-rules, as decision 0007's amendment of 2026-12-27 records. serde_json is
-named here as the origin only; the code is atomos's own, held to atomos's
-whole standard, and compatible with nothing upstream. Upstream is watched:
-the CI driver (`cargo xtask adopted`) fails the `deps` stage where an
-advisory names the version followed, and a newer serde_json release that
-changes a file named below is a dated work item. The crate's origin is
-declared in its manifest's `[package.metadata.atomos.origin]`, the upstream
-files it follows are hashed in `ci/adopted/serde_json.sha256` and its units
-listed in `ci/adopted/serde_json.units`, and stage 1's conformance rule
+in as roadmap M3.104 records -- the owner's decision that serde_json is
+adopted as atomos-json, as atomos-yaml is atomos's own, serde staying the
+shared interface -- trimmed to what the workspace calls and held to
+atomos's rules, as decision 0007's amendment records. serde_json is named
+here as the origin only; the code is atomos's own, held to atomos's whole
+standard, and compatible with nothing upstream. Upstream is watched: the CI
+driver (`cargo xtask adopted`) fails the `deps` stage where an advisory
+names the version followed, and a newer serde_json release that changes a
+file named below is a work item. The crate's origin is declared in its
+manifest's `[package.metadata.atomos.origin]`, the upstream files it
+follows are hashed in `ci/adopted/serde_json.sha256` and its units listed
+in `ci/adopted/serde_json.units`, and stage 1's conformance rule
 C-ORIGIN-1 holds the three equal.
 
-1.0.157 is the release that fixed the three advisories of 2026-12-06
-(RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659, patched in
-1.0.156 and 1.0.157), the workspace's floor before this adoption.
+1.0.157 is the release that fixed the three advisories RUSTSEC-2026-0649,
+RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (patched in 1.0.156 and 1.0.157),
+the workspace's floor before this adoption. The float parser of
+`src/lexical` is Alexander Huszagh's, condensed by him from his
+rust-lexical for serde_json.
 
 ## Licence
 
 serde_json is licensed MIT OR Apache-2.0, as its manifest says; atomos takes
 it under Apache-2.0, atomos's own licence, whose text is the repository's
 `LICENSE` (and `LICENSES/Apache-2.0.txt`), the same text as serde_json's
-`LICENSE-APACHE` in that release. serde_json ships no `NOTICE` file and its
-source files carry no copyright notice, so section 4(c) of the licence asks
-nothing to be retained beyond the attribution here. Its authors, as its
-manifest names them: Erick Tryzelaar and David Tolnay. Section 4(b) asks
-every changed file to say that it was changed: every source file taken from
-serde_json says so in its header, naming the file it follows.
+`LICENSE-APACHE` in that release. serde_json ships no `NOTICE` file. One of
+its source files carries a copyright notice, `src/lexical/mod.rs`, whose
+words are, word for word:
 
-## What was changed, and what is atomos's own
+    Dual licensed as MIT and Apache 2.0 just like the rest of serde_json, but
+    copyright Alexander Huszagh.
+
+Section 4(c) of the licence asks that notice to be retained, as it is here;
+no other file carries one. Its authors, as its manifest names them: Erick
+Tryzelaar and David Tolnay; `src/lexical`'s, as that notice names him:
+Alexander Huszagh. Section 4(b) asks every changed file to say that it was
+changed: every source file taken from serde_json says so in the first
+paragraph of its documentation, naming the files it follows.
+
+## What atomos changed
 
 - **Its features are gone.** The crate is what serde_json is with `std` and
   `float_roundtrip` on -- the workspace turned `float_roundtrip` on through
   `atomos-forecasts` and `atomos-varlink`, so every float is read to the
   double nearest it -- and `arbitrary_precision`, `raw_value`,
   `preserve_order`, `unbounded_depth` and `alloc` off, their code removed:
-  no member asked for them. The limb width of the exact float parser is
-  64 bits, the only width of the machines atomos builds for; the 32-bit
-  tables are not taken.
+  no member asked for them. No `cfg(feature)` is left in the crate. The
+  limb width of the exact float parser is 64 bits, the only width of the
+  machines atomos builds for; the 32-bit tables are not taken.
 - **No `unsafe` code.** serde_json 1.0.157 has nine `unsafe` sites beyond
   its raw values; each is replaced by safe code of the same work, and the
   crate forbids `unsafe` at its root: the string scan's word-at-a-time
@@ -55,10 +64,11 @@ serde_json says so in its header, naming the file it follows.
   string read from a `&str` with no escape is sliced from the input's own
   text, which is text already, and one with escapes is decoded into a
   `String`, its runs the input's text and each escape a character, so it
-  is text without a check; a decoded code point is encoded into an array; the serializer
-  writes text into a `String` directly through `Output`, never bytes made
-  text unchecked, and its escape table gives each escape's text, so no
-  branch is declared unreachable.
+  is text without a check; a decoded code point is encoded into an array;
+  the serializer writes text into a `String` directly through `Output`,
+  never bytes made text unchecked, and its escape table gives each
+  escape's text (upstream's `CharEscape` is gone), so no branch is
+  declared unreachable.
 - **Trimmed to what the workspace calls** (CONTRIBUTING §5d rule 47): the
   items no member uses are gone, the modules private, each kept item
   reachable by one path from the root, `Category` among them at the root,
@@ -68,7 +78,8 @@ serde_json says so in its header, naming the file it follows.
   `visit_unit`, which derive's tuple-variant visitor refuses ("invalid
   type: null, expected tuple variant") while reading the same text works;
   atomos-json hands the empty array to the visitor as every other array,
-  for a `Value` and a `&Value` alike.
+  for a `Value` and a `&Value` alike. Upstream has the defect as serde_json
+  issue 1084, and a mend offered in serde_json pull request 1342, open.
 - **At least as fast** (decision D-20261226-1648, measurement 0444): the
   writer finds the next byte to escape eight bytes at a time, as the
   reader's `skip_to_escape` does and serde_json's writer does not;
@@ -89,7 +100,7 @@ serde_json says so in its header, naming the file it follows.
   without scanning again, and writes each escape as a slice of a length
   the compiler knows, a control character's from a table at six times its
   value, any other's from one at twice it, chosen by one branch (the
-  profile of measurement 0444 of 2026-12-28, roadmap M3.333).
+  profile of measurement 0444, roadmap M3.333).
 - **Every count an input drives holds in the shipped profile**, whose
   overflow checks stop a program where upstream's build wraps (R96-9,
   roadmap M3.333): a fraction's count of digits is an `i64`, a written
@@ -106,8 +117,7 @@ serde_json says so in its header, naming the file it follows.
   the depth as it was, where upstream lowered it below the refused level,
   so that a deserializer read again keeps its bound of 128.
 - **`Error::fault`**, atomos's own: the one wording of a JSON fault by its
-  category, never what was read (the coordinator's ruling of 2026-12-27),
-  beside upstream's `classify`.
+  category, never what was read, beside upstream's `classify`.
 - **`tri!` is `?`**, since atomos writes control flow without macros.
 - **No code that nothing runs** (line coverage, CONTRIBUTING §7): the
   `Value` deserializers' size hints are their iterators' exact lengths,
@@ -120,20 +130,19 @@ serde_json says so in its header, naming the file it follows.
   tables a `const fn` built at compile time; in `src/lexical`, upstream's
   `large_powers.rs` and `large_powers64.rs` (the large powers of 5) and
   the big-integer addition, subtraction and Karatsuba multiplication only
-  they used: upstream takes them once a big integer and the power come to
-  64 limbs together, which a parsed float never does -- the exact
-  comparison is reached only within the moderate path's exponents
+  they used are not taken: upstream takes them once a big integer and the
+  power come to 64 limbs together, which a parsed float never does -- the
+  exact comparison is reached only within the moderate path's exponents
   (10^-350 to 10^309), so a power of 5 stays below 1120 (39 limbs at most
   with `b+h`) and a positive power multiplies at most 309 digits by at
   most `5^308` (27 limbs), and `imul_pow5` keeps the small powers alone,
-  which is what ran; the
-  exact comparison's radix exponent, which is 0 for base 10, and the
-  guards of a remainder and a power that are never 0 there, and the
-  exponent's saturation is `i32::try_from`. `json!` hands each value to
-  one function of the crate, `json_value`, which serialises it or panics
-  saying why, where upstream's expansion `unwrap`s in every caller: the
-  refusal's branch is the crate's, run by its own test, not a line in
-  each caller that no run of it reaches.
+  which is what runs; the exact comparison's radix exponent, which is 0
+  for base 10, and the guards of a remainder and a power that are never 0
+  there are gone, and the exponent's saturation is `i32::try_from`.
+  `json!` hands each value to one function of the crate, `json_value`,
+  which serialises it or panics saying why, where upstream's expansion
+  `unwrap`s in every caller: the refusal's branch is the crate's, run by
+  its own test, not a line in each caller that no run of it reaches.
 - **atomos's own:** `canonical`, RFC 8785's canonical form for strings and
   integers within I-JSON's exact range, its writer on the crate's one
   string escaping and its reader the crate's one reader, held to the form's
@@ -142,10 +151,16 @@ serde_json says so in its header, naming the file it follows.
   column; its writer refuses a NaN or an infinity (RFC 8785 §3.2.2.3),
   which `to_value` writes as `null`, and a member a value writes twice,
   which a map would keep the last of in silence -- both through the value
-  serializer's form, `Form::Canonical`. A name's start is found by its
-  quote before the solidi before it are counted, so that a long run of
-  escaped solidi is counted once. It replaces the release document model's
-  own reader and writer (block docsjson1), which landed nowhere.
+  serializer's form, `Form::Canonical`. Firefox's form of the same values,
+  every UTF-16 code unit of a string that is no printable ASCII character
+  written as `\u` and four lowercase hexadecimal digits, is
+  `to_ascii_string`, over which Mozilla's content signatures are taken, and
+  `value_of` reads a value of a JSON text in any form, held to the form's
+  values, before its canonical text is written again. A name's start is
+  found by its quote before the solidi before it are counted, so that a
+  long run of escaped solidi is counted once. It is the one canonical JSON of atomos:
+  the release document model (decision 0314) reads and writes its
+  documents by it and keeps no reader or writer of its own.
 - **A refusal's place is atomos's one place type** (CONTRIBUTING §6, "A
   refusal names its place"; decision 0248): `Error::location` gives
   `atomos-text-location`'s `Location`, its column counted in characters
@@ -156,337 +171,310 @@ serde_json says so in its header, naming the file it follows.
   `line()` and `column()` are read from it, and the message's words are
   upstream's.
 
-## Tests
+## Changes taken
 
-serde_json 1.0.157's `tests/` holds 13 test files, 8 regression files, 7
-lexical files, a macro module and 10 `trybuild` cases. Each is listed here,
-with the atomos test that ports it or why it does not apply. Every ported
-test is named for what it holds (§5d rule 21). Tests that needed a crate the
-workspace does not hold (`serde_bytes`, `indoc`, `automod`) are rewritten
-without it. Tests of removed features (`arbitrary_precision`, `raw_value`,
-`preserve_order`, `unbounded_depth`, `no_std`) and of removed items
-(`StreamDeserializer`) are declined.
+The changes the crate's code cites are serde_json's own, each in the
+version it follows; the crate takes none beyond it.
+
+- `serde_json` pull request 149 -> `src/value/mod.rs` -- `to_value` takes its argument by value, which suits iterator adapters and `Option` and `Result` consumers
+- `serde_json` issue 160 -> `src/de.rs` -- reading an `io::Read` by `from_reader` is slower than reading the whole input into memory and reading that; `from_reader`'s documentation says so and points to `BufReader`
+- `serde_json` issue 520 -> `tests/regression.rs` -- an `f32` in an adjacently tagged enum read back as the same `f32`, a regression of 1.0.38 upstream mended
+- `serde_json` issue 795 -> `src/value/de.rs`, `tests/regression.rs` -- an unknown field of a struct variant read from a `Value` by a visitor of its own is refused
+- `serde_json` issue 845 -> `tests/regression.rs` -- an integer read by `deserialize_any` from a number and from a string; upstream's defect was `arbitrary_precision`'s, a feature the crate does not have, and the test holds the behaviour
+- `serde_json` issue 953 -> `src/de.rs`, `tests/regression.rs` -- an integer beyond `u64::MAX` followed by a lone decimal point is refused, as a smaller one is
+- `serde_json` issue 979 -> `src/de.rs`, `tests/regression.rs` -- an enum's variant named by an object member whose name is no string is refused
+- `serde_json` issue 1083 -> `src/read.rs`, `tests/regression.rs` -- a byte beyond UTF-8 in a string is refused at its own place, not at the string's start
+- `serde_json` issue 1110 -> `src/read.rs`, `tests/regression.rs` -- the place of a refused unicode code point is the code point's own
+- `serde_json` issue 1364 -> `src/de.rs`, `tests/regression.rs` -- a map key read as a boolean from a key holding a character of several bytes made an invalid `&str` in safe code; the key is refused whole, its characters intact
+
+## Upstream tests
+
+serde_json 1.0.157's `tests/` holds seven test targets -- `test.rs` (94
+tests), `map.rs` (4), `debug.rs` (9), `stream.rs` (11), `regression.rs`
+over `tests/regression/*.rs` (14 in 8 files), `lexical.rs` over
+`tests/lexical/*.rs` (35 in 7 files) and `compiletest.rs` (1, running 10
+`trybuild` cases in `tests/ui/`) -- 168 tests, and a macro module,
+`tests/macros/mod.rs`. Each test is listed here, with the atomos test that
+ports it or why it does not apply. Every ported test is named for what it
+holds (§5d rule 21). Tests that needed a crate the workspace does not hold
+(`serde_bytes`, `indoc`, `automod`) are rewritten without it. Tests of
+removed features (`arbitrary_precision`, `raw_value`, `preserve_order`,
+`unbounded_depth`, `no_std`) and of removed items (`StreamDeserializer`)
+are not ported.
 
 Where upstream's assertion is kept, the port asserts the same thing. Where
 upstream only ran code, the port asserts the result (`num.rs`, the
-`json!` macro's cases, `issue845`). The two messages a port first expected
-otherwise (issues 795 and 1364) are also checked against the unchanged
-serde_json.
+`json!` macro's cases, serde_json issue 845's test). The messages the
+ports of serde_json issue 795's and issue 1364's tests expect are checked
+against the unchanged serde_json too.
 
-### `tests/test.rs` (102 tests)
-
-| Upstream | atomos (`crates/atomos-json/tests/`) |
-| --- | --- |
-| `test_write_null` | `write.rs::the_unit_is_written_as_null` |
-| `test_write_u64` | `write.rs::an_unsigned_integer_is_written_as_its_digits` |
-| `test_write_i64` | `write.rs::a_signed_integer_is_written_with_its_sign` |
-| `test_write_f64` | `write.rs::a_float_is_written_as_its_shortest_round_trip_text` |
-| `test_encode_nonfinite_float_yields_null` | `write.rs::a_float_that_is_not_finite_converts_to_null` |
-| `test_write_str` | `write.rs::a_string_is_written_between_quotation_marks` |
-| `test_write_bool` | `write.rs::a_boolean_is_written_as_its_literal` |
-| `test_write_char` | `write.rs::a_character_is_written_as_a_string_escaped_where_json_asks` |
-| `test_write_list` | `write.rs::a_sequence_is_written_in_brackets_compact_and_indented` |
-| `test_write_object` | `write.rs::a_map_is_written_in_braces_compact_and_indented` |
-| `test_write_tuple` | `write.rs::a_tuple_is_written_as_an_array` |
-| `test_write_enum` | `write.rs::an_enum_variant_is_written_as_its_name_or_a_member_named_so` |
-| `test_write_option` | `write.rs::an_option_is_written_as_null_or_its_contents` |
-| `test_write_newtype_struct` | `write.rs::a_newtype_struct_is_written_as_its_field` |
-| `test_deserialize_number_to_untagged_enum` | `read.rs::a_number_deserialises_into_an_untagged_enum` (also through `&Number`) |
-| `test_parse_null` | `read.rs::null_reads_as_the_unit_and_its_prefixes_are_refused` |
-| `test_parse_bool` | `read.rs::a_boolean_literal_reads_and_a_misspelling_is_refused` |
-| `test_parse_char` | `read.rs::a_string_of_one_character_reads_as_a_character` |
-| `test_parse_number_errors` | `read.rs::a_malformed_or_too_large_number_is_refused_where_it_fails` |
-| `test_parse_i64` | `read.rs::a_negative_integer_reads_as_an_i64` |
-| `test_parse_u64` | `read.rs::an_unsigned_integer_reads_as_a_u64` |
-| `test_parse_negative_zero` | `read.rs::a_negative_zero_reads_with_its_sign` |
-| `test_negative_zero_value` | `read.rs::a_negative_zero_value_keeps_its_sign` |
-| `test_parse_f64` | `read.rs::a_decimal_text_reads_as_the_nearest_f64` (both halves: the `arbitrary_precision` gate is gone and its cases always apply) |
-| `test_value_as_f64` | `read.rs::a_number_beyond_the_largest_float_is_refused_as_a_value`; the `arbitrary_precision` half is declined |
-| `test_roundtrip_f64` (gated on `float_roundtrip`) | `write.rs::a_float_written_reads_back_as_the_same_float`. atomos-json always reads floats exactly, so the test is ungated |
-| `test_roundtrip_f32` | `write.rs::an_f32_written_reads_back_as_the_same_f32` |
-| `test_serialize_char` | `write.rs::a_character_key_converts_to_a_string_key` |
-| `test_malicious_number` | declined: `arbitrary_precision` |
-| `test_parse_number` | `read.rs::a_decimal_text_reads_as_a_number_of_its_float`; its `FromStr for Number` cases in `read.rs::a_number_parses_from_its_text_alone` (adds an empty text, a lone sign, a letter and an exponent beyond range, each also held to serde_json's message); the `arbitrary_precision` cases declined |
-| `test_number_from_value_precision` | declined: `arbitrary_precision` |
-| `test_parse_string` | `read.rs::a_string_reads_unescaped_and_is_refused_where_it_fails` |
-| `test_parse_list` | `read.rs::an_array_reads_as_a_sequence_or_a_tuple` |
-| `test_parse_object` | `read.rs::an_object_reads_as_a_map` |
-| `test_parse_struct` | `read.rs::a_struct_reads_from_an_object_or_an_array_of_its_fields` (now also asserts the value read from a `Value`) |
-| `test_parse_option` | `read.rs::an_option_reads_null_as_none` |
-| `test_parse_enum_errors` | `read.rs::an_enum_is_refused_for_each_way_it_misses_a_variant` |
-| `test_parse_enum` | `read.rs::an_enum_reads_from_its_name_or_a_member_named_so` |
-| `test_parse_trailing_whitespace` | `read.rs::whitespace_after_a_value_is_read_past` |
-| `test_multiline_errors` | `read.rs::a_refusal_names_its_line_and_column` (adds `line()`/`column()`) |
-| `test_missing_option_field` | `read.rs::an_absent_optional_field_reads_as_none` |
-| `test_missing_nonoption_field` | `read.rs::an_absent_required_field_is_refused_named` |
-| `test_missing_renamed_field` | `read.rs::a_renamed_optional_field_reads_by_its_new_name` |
-| `test_serialize_seq_with_no_len` | `write.rs::a_sequence_without_its_length_is_written_alike` |
-| `test_serialize_map_with_no_len` | `write.rs::a_map_without_its_length_is_written_alike` |
-| `test_deserialize_from_stream` | `read.rs::a_value_is_read_from_a_stream_that_stays_open`. It runs over a Unix socket pair instead of TCP on the fixed port `localhost:20000`, which parallel test runs would contend for |
-| `test_serialize_rejects_adt_keys` | `write.rs::a_map_keyed_by_an_option_is_refused` |
-| `test_bytes_ser` | `write.rs::bytes_are_written_as_an_array_of_numbers` (`serde_bytes::Bytes` replaced by a type calling serde's `serialize_bytes`) |
-| `test_byte_buf_ser` | `write.rs::bytes_are_written_as_an_array_of_numbers` (same rewrite) |
-| `test_byte_buf_de` | `read.rs::an_array_of_numbers_reads_as_bytes` (`serde_bytes::ByteBuf` replaced by a type calling serde's `deserialize_byte_buf`) |
-| `test_byte_buf_de_invalid_surrogates` | `read.rs::a_lone_surrogate_read_as_bytes_is_kept_as_wtf_8` (same rewrite) |
-| `test_byte_buf_de_surrogate_pair` | `read.rs::a_surrogate_pair_read_as_bytes_is_one_character` and the last case of `read.rs::a_lone_surrogate_read_as_bytes_is_kept_as_wtf_8` |
-| `test_raw_de_invalid_surrogates` | declined: `raw_value` |
-| `test_raw_de_surrogate_pair` | declined: `raw_value` |
-| `test_byte_buf_de_multiple` | `read.rs::several_strings_read_as_bytes_each` |
-| `test_json_pointer` | `value.rs::a_json_pointer_resolves_as_rfc_6901_says` (adds a pointer without its leading solidus and an index past the end) |
-| `test_json_pointer_mut` | `value.rs::a_json_pointer_resolves_mutably_to_the_same_values` |
-| `test_stack_overflow` | `read.rs::nesting_deeper_than_128_is_refused` (adds objects) |
-| `test_disable_recursion_limit` | declined: `unbounded_depth` |
-| `test_integer_key` | `write.rs::an_integer_key_is_written_and_read_as_a_string_of_its_digits` |
-| `test_integer128_key` | `write.rs::a_128_bit_integer_key_is_written_and_read_whole` |
-| `test_float_key` | `write.rs::a_float_key_is_written_and_read_as_a_string_of_its_text` |
-| `test_deny_non_finite_f32_key` | `write.rs::an_f32_key_that_is_not_finite_is_refused` (asserts the message) |
-| `test_deny_non_finite_f64_key` | `write.rs::an_f64_key_that_is_not_finite_is_refused` (asserts the message) |
-| `test_boolean_key` | `write.rs::a_boolean_key_is_written_and_read_as_a_string` |
-| `test_borrowed_key` | `read.rs::a_map_key_reads_borrowed` |
-| `test_effectively_string_keys` | `write.rs::a_key_that_is_a_string_in_effect_is_written_as_one` |
-| `test_json_macro` | `value.rs::the_json_macro_takes_expressions_with_generic_arguments` (asserts each value built) |
-| `issue_220` | `read.rs::a_newtype_variant_reads_only_from_an_object` |
-| `test_partialeq_number` | `value.rs::a_number_value_equals_its_primitive_either_way_round` |
-| `test_partialeq_f32_out_of_range` | `value.rs::a_number_beyond_f32_equals_no_infinite_f32` |
-| `test_partialeq_string` | `value.rs::a_string_value_equals_its_string_either_way_round` |
-| `test_partialeq_bool` | `value.rs::a_boolean_value_equals_its_boolean_either_way_round` |
-| `test_category` | `read.rs::a_refusal_is_classified_by_its_cause` (the removed `is_data`/`is_syntax`/`is_eof`/`is_io` replaced by `classify()`) |
-| `test_into_io_error` | `read.rs::a_refusal_becomes_an_io_error_of_its_kind` |
-| `test_borrow` | `read.rs::a_string_without_an_escape_reads_borrowed` |
-| `null_invalid_type` | `read.rs::null_is_refused_as_a_string` |
-| `test_integer128` | `write.rs::a_128_bit_integer_is_written_and_read_to_its_extremes` |
-| `test_integer128_to_value` | `write.rs::a_128_bit_integer_converts_to_a_value_within_64_bits` (adds `i128` below `i64::MIN`) |
-| `test_borrowed_raw_value` | declined: `raw_value` |
-| `test_raw_value_in_map_key` | declined: `raw_value` (and `ref-cast`) |
-| `test_boxed_raw_value` | declined: `raw_value` |
-| `test_raw_value_from_string_unchecked` | declined: `raw_value` (and `unsafe`, forbidden in atomos-json) |
-| `test_raw_value_from_string_unchecked_debug_asserts_whitespace` | declined: `raw_value` |
-| `test_raw_value_from_string_unchecked_debug_asserts_well_formed` | declined: `raw_value` |
-| `test_raw_invalid_utf8` | declined: `raw_value`. Its `Value` half (a byte beyond UTF-8 refused at column 2) is held by `regression.rs::a_bad_byte_at_a_string_s_start_is_refused_at_itself` |
-| `test_serialize_unsized_value_to_raw_value` | declined: `raw_value` |
-| `test_invalid_fake_raw_value` | declined: `raw_value` (its marker key is an ordinary key in atomos-json) |
-| `test_nested_fake_raw_value` | declined: `raw_value` |
-| `test_borrow_in_map_key` | `read.rs::a_map_key_reads_borrowed_from_a_value` (asserts the map read) |
-| `test_value_display` | `write.rs::display_shows_a_value_as_the_writer_writes_it` |
-| `test_value_into_deserializer` | `read.rs::a_value_deserialises_through_serde_s_map_deserializer` |
-| `hash_positive_and_negative_zero` | `value.rs::both_zeros_are_equal_numbers_and_hash_alike` (the `arbitrary_precision` branch declined) |
-| `test_control_character_search` | `read.rs::a_control_character_in_a_string_is_refused_at_its_place` |
-
-The helpers `test_encode_ok`, `test_pretty_encode_ok`, `test_parse_ok`,
-`test_parse_unusual_ok`, `test_parse_err` and `test_parse_slice_err` become
-`common/mod.rs`'s `encodes_as`, `pretty_encodes_as`, `reads_as`,
-`reads_unusually_as`, `refuses_with` and `refuses_bytes_with`. The removed
-`Deserializer::from_str` is replaced by `Deserializer::from_slice`, and
-`reads_as` also asserts `end()`. `test_fromstr_parse_err` is written out
-in `a_number_parses_from_its_text_alone`.
-
-### `tests/macros/mod.rs`
-
+`tests/test.rs`'s helpers `test_encode_ok`, `test_pretty_encode_ok`,
+`test_parse_ok`, `test_parse_unusual_ok`, `test_parse_err` and
+`test_parse_slice_err` become `tests/common/mod.rs`'s `encodes_as`,
+`pretty_encodes_as`, `reads_as`, `reads_unusually_as`, `refuses_with` and
+`refuses_bytes_with`. The removed `Deserializer::from_str` is replaced by
+`Deserializer::from_slice`, and `reads_as` also asserts `end()`.
+`test_fromstr_parse_err` is written out in `tests/read.rs`'s
+`a_number_parses_from_its_text_alone`. `tests/macros/mod.rs`'s
 `json_str!`, `pretty_str!` and `pretty_str_impl!` are kept as they are, in
-`common/mod.rs`, alongside upstream's `treemap!` from `test.rs`.
+`tests/common/mod.rs`, alongside upstream's `treemap!` from `test.rs`.
+Upstream's `tests/regression.rs` gathers its directory with `automod`; in
+atomos, `tests/regression.rs` is one target holding every port. The
+lexical parts are private to the crate, so each of `tests/lexical/*.rs` is
+ported as a unit test module of its part, `src/lexical/<part>/tests.rs`;
+`tests/lexical/math.rs`'s helper `from_u32` is ported in its 64-bit
+variant alone, since the crate's limb is 64 bits on every target.
 
-### `tests/map.rs` (4 tests)
+The crate's tests beyond upstream's: `tests/json_test_suite.rs` runs
+JSONTestSuite at commit 1ef36fa012 (MIT), vendored in
+`tests/fixtures/json-test-suite/` with its `LICENSE` and `SHA256SUMS`;
+`tests/differential.rs` holds the crate against the unchanged serde_json
+1.0.157 by proptest, with round-trip properties; `tests/measured.rs`
+measures every reader and writer against the unchanged serde_json
+(measurement 0444); the line-coverage tests `tests/data_model.rs` (serde's
+data model through the text writer and reader, map keys, `collect_str`,
+failing writers), `tests/refusals.rs` (every refusal by every reader,
+error places, I/O failures), `tests/map.rs`, `tests/number.rs`,
+`tests/value_model.rs` (the `Value` as a serde `Deserializer` and
+`Serializer`, conversions, indexing) and `tests/floats.rs`, which drives
+`src/lexical` through `atomos_json::from_str` and checks the result
+against std's `str::parse`, beyond the parts' own unit tests;
+`tests/canonical.rs` for `canonical`, with canonicaljson-rs's full example
+at commit 8b4a6559dc1b (MIT), the serializer Mozilla's Remote Settings server
+signs by, vendored in `tests/fixtures/canonicaljson-rs/` with its `LICENSE`,
+its input written again with JSON's escapes for what is not ASCII; additions to the ported files
+(`tests/write.rs`'s `every_writer_writes_the_same_bytes` and
+`a_float_that_is_not_finite_is_written_as_null`, `tests/read.rs`'s
+`a_number_parses_from_its_text_alone`,
+`a_refusal_s_fault_is_the_wording_of_its_category` and
+`a_unicode_escape_takes_every_hexadecimal_digit_and_no_other`,
+`tests/value.rs`'s `the_json_macro_panics_on_a_value_that_is_no_json`,
+`src/lexical/math/tests.rs`'s `zero_is_the_big_integer_of_no_limbs` and
+`the_longer_big_integer_is_the_greater`, and `tests/data_model.rs`'s
+`an_empty_tuple_variant_reads_back_from_a_value`); and the fuzz targets
+`read_json` and `read_canonical_json`.
 
-| Upstream | atomos |
-| --- | --- |
-| `test_preserve_order` | `value.rs::an_object_keeps_its_members_in_key_order` (the `preserve_order` order declined) |
-| `test_shift_insert` | declined: `preserve_order` |
-| `test_append` | `value.rs::appending_a_map_moves_its_members` |
-| `test_retain` | `value.rs::retaining_keeps_the_members_the_predicate_keeps` |
+- `serde_json:tests/test.rs` `test_write_null` -> `tests/write.rs` `the_unit_is_written_as_null` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_u64` -> `tests/write.rs` `an_unsigned_integer_is_written_as_its_digits` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_i64` -> `tests/write.rs` `a_signed_integer_is_written_with_its_sign` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_f64` -> `tests/write.rs` `a_float_is_written_as_its_shortest_round_trip_text` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_encode_nonfinite_float_yields_null` -> `tests/write.rs` `a_float_that_is_not_finite_converts_to_null` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_str` -> `tests/write.rs` `a_string_is_written_between_quotation_marks` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_bool` -> `tests/write.rs` `a_boolean_is_written_as_its_literal` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_char` -> `tests/write.rs` `a_character_is_written_as_a_string_escaped_where_json_asks` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_list` -> `tests/write.rs` `a_sequence_is_written_in_brackets_compact_and_indented` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_object` -> `tests/write.rs` `a_map_is_written_in_braces_compact_and_indented` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_tuple` -> `tests/write.rs` `a_tuple_is_written_as_an_array` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_enum` -> `tests/write.rs` `an_enum_variant_is_written_as_its_name_or_a_member_named_so` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_option` -> `tests/write.rs` `an_option_is_written_as_null_or_its_contents` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_write_newtype_struct` -> `tests/write.rs` `a_newtype_struct_is_written_as_its_field` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_deserialize_number_to_untagged_enum` -> `tests/read.rs` `a_number_deserialises_into_an_untagged_enum` -- also through `&Number`
+- `serde_json:tests/test.rs` `test_parse_null` -> `tests/read.rs` `null_reads_as_the_unit_and_its_prefixes_are_refused` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_bool` -> `tests/read.rs` `a_boolean_literal_reads_and_a_misspelling_is_refused` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_char` -> `tests/read.rs` `a_string_of_one_character_reads_as_a_character` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_number_errors` -> `tests/read.rs` `a_malformed_or_too_large_number_is_refused_where_it_fails` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_i64` -> `tests/read.rs` `a_negative_integer_reads_as_an_i64` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_u64` -> `tests/read.rs` `an_unsigned_integer_reads_as_a_u64` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_negative_zero` -> `tests/read.rs` `a_negative_zero_reads_with_its_sign` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_negative_zero_value` -> `tests/read.rs` `a_negative_zero_value_keeps_its_sign` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_f64` -> `tests/read.rs` `a_decimal_text_reads_as_the_nearest_f64` -- both halves: the `arbitrary_precision` gate is gone and its cases always apply
+- `serde_json:tests/test.rs` `test_value_as_f64` -> `tests/read.rs` `a_number_beyond_the_largest_float_is_refused_as_a_value` -- its `arbitrary_precision` half is not ported: tests the `arbitrary_precision` feature, which the crate does not have: no member asks for a number kept as its text, and every float is read to the double nearest it
+- `serde_json:tests/test.rs` `test_roundtrip_f64` -> `tests/write.rs` `a_float_written_reads_back_as_the_same_float` -- gated on `float_roundtrip` upstream; the crate always reads floats exactly, so the test is ungated
+- `serde_json:tests/test.rs` `test_roundtrip_f32` -> `tests/write.rs` `an_f32_written_reads_back_as_the_same_f32` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_serialize_char` -> `tests/write.rs` `a_character_key_converts_to_a_string_key` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_malicious_number` -- not ported: tests the `arbitrary_precision` feature, which the crate does not have: no member asks for a number kept as its text, and every float is read to the double nearest it
+- `serde_json:tests/test.rs` `test_parse_number` -> `tests/read.rs` `a_decimal_text_reads_as_a_number_of_its_float`, `tests/read.rs` `a_number_parses_from_its_text_alone` -- its `FromStr for Number` cases in the second, which adds an empty text, a lone sign, a letter and an exponent beyond range, each also held to serde_json's message; its `arbitrary_precision` cases are not ported: tests the `arbitrary_precision` feature, which the crate does not have: no member asks for a number kept as its text, and every float is read to the double nearest it
+- `serde_json:tests/test.rs` `test_number_from_value_precision` -- not ported: tests the `arbitrary_precision` feature, which the crate does not have: no member asks for a number kept as its text, and every float is read to the double nearest it
+- `serde_json:tests/test.rs` `test_parse_string` -> `tests/read.rs` `a_string_reads_unescaped_and_is_refused_where_it_fails` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_list` -> `tests/read.rs` `an_array_reads_as_a_sequence_or_a_tuple` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_object` -> `tests/read.rs` `an_object_reads_as_a_map` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_struct` -> `tests/read.rs` `a_struct_reads_from_an_object_or_an_array_of_its_fields` -- also asserts the value read from a `Value`
+- `serde_json:tests/test.rs` `test_parse_option` -> `tests/read.rs` `an_option_reads_null_as_none` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_enum_errors` -> `tests/read.rs` `an_enum_is_refused_for_each_way_it_misses_a_variant` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_enum` -> `tests/read.rs` `an_enum_reads_from_its_name_or_a_member_named_so` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_parse_trailing_whitespace` -> `tests/read.rs` `whitespace_after_a_value_is_read_past` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_multiline_errors` -> `tests/read.rs` `a_refusal_names_its_line_and_column` -- adds `line()`/`column()`
+- `serde_json:tests/test.rs` `test_missing_option_field` -> `tests/read.rs` `an_absent_optional_field_reads_as_none` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_missing_nonoption_field` -> `tests/read.rs` `an_absent_required_field_is_refused_named` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_missing_renamed_field` -> `tests/read.rs` `a_renamed_optional_field_reads_by_its_new_name` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_serialize_seq_with_no_len` -> `tests/write.rs` `a_sequence_without_its_length_is_written_alike` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_serialize_map_with_no_len` -> `tests/write.rs` `a_map_without_its_length_is_written_alike` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_deserialize_from_stream` -> `tests/read.rs` `a_value_is_read_from_a_stream_that_stays_open` -- runs over a Unix socket pair instead of TCP on the fixed port `localhost:20000`, which parallel test runs would contend for
+- `serde_json:tests/test.rs` `test_serialize_rejects_adt_keys` -> `tests/write.rs` `a_map_keyed_by_an_option_is_refused` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_bytes_ser` -> `tests/write.rs` `bytes_are_written_as_an_array_of_numbers` -- `serde_bytes::Bytes` replaced by a type calling serde's `serialize_bytes`
+- `serde_json:tests/test.rs` `test_byte_buf_ser` -> `tests/write.rs` `bytes_are_written_as_an_array_of_numbers` -- `serde_bytes::ByteBuf` replaced by a type calling serde's `serialize_bytes`
+- `serde_json:tests/test.rs` `test_byte_buf_de` -> `tests/read.rs` `an_array_of_numbers_reads_as_bytes` -- `serde_bytes::ByteBuf` replaced by a type calling serde's `deserialize_byte_buf`
+- `serde_json:tests/test.rs` `test_byte_buf_de_invalid_surrogates` -> `tests/read.rs` `a_lone_surrogate_read_as_bytes_is_kept_as_wtf_8` -- `serde_bytes::ByteBuf` replaced by a type calling serde's `deserialize_byte_buf`
+- `serde_json:tests/test.rs` `test_byte_buf_de_surrogate_pair` -> `tests/read.rs` `a_surrogate_pair_read_as_bytes_is_one_character`, `tests/read.rs` `a_lone_surrogate_read_as_bytes_is_kept_as_wtf_8` -- the second's last case too; `serde_bytes::ByteBuf` replaced by a type calling serde's `deserialize_byte_buf`
+- `serde_json:tests/test.rs` `test_raw_de_invalid_surrogates` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
+- `serde_json:tests/test.rs` `test_raw_de_surrogate_pair` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
+- `serde_json:tests/test.rs` `test_byte_buf_de_multiple` -> `tests/read.rs` `several_strings_read_as_bytes_each` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_json_pointer` -> `tests/value.rs` `a_json_pointer_resolves_as_rfc_6901_says` -- adds a pointer without its leading solidus and an index past the end
+- `serde_json:tests/test.rs` `test_json_pointer_mut` -> `tests/value.rs` `a_json_pointer_resolves_mutably_to_the_same_values` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_stack_overflow` -> `tests/read.rs` `nesting_deeper_than_128_is_refused` -- adds objects
+- `serde_json:tests/test.rs` `test_disable_recursion_limit` -- not ported: tests the `unbounded_depth` feature, which the crate does not have: nesting deeper than 128 is refused, so that no input exhausts the stack
+- `serde_json:tests/test.rs` `test_integer_key` -> `tests/write.rs` `an_integer_key_is_written_and_read_as_a_string_of_its_digits` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_integer128_key` -> `tests/write.rs` `a_128_bit_integer_key_is_written_and_read_whole` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_float_key` -> `tests/write.rs` `a_float_key_is_written_and_read_as_a_string_of_its_text` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_deny_non_finite_f32_key` -> `tests/write.rs` `an_f32_key_that_is_not_finite_is_refused` -- asserts the message
+- `serde_json:tests/test.rs` `test_deny_non_finite_f64_key` -> `tests/write.rs` `an_f64_key_that_is_not_finite_is_refused` -- asserts the message
+- `serde_json:tests/test.rs` `test_boolean_key` -> `tests/write.rs` `a_boolean_key_is_written_and_read_as_a_string` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_borrowed_key` -> `tests/read.rs` `a_map_key_reads_borrowed` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_effectively_string_keys` -> `tests/write.rs` `a_key_that_is_a_string_in_effect_is_written_as_one` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_json_macro` -> `tests/value.rs` `the_json_macro_takes_expressions_with_generic_arguments` -- asserts each value built
+- `serde_json:tests/test.rs` `issue_220` -> `tests/read.rs` `a_newtype_variant_reads_only_from_an_object` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_partialeq_number` -> `tests/value.rs` `a_number_value_equals_its_primitive_either_way_round` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_partialeq_f32_out_of_range` -> `tests/value.rs` `a_number_beyond_f32_equals_no_infinite_f32` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_partialeq_string` -> `tests/value.rs` `a_string_value_equals_its_string_either_way_round` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_partialeq_bool` -> `tests/value.rs` `a_boolean_value_equals_its_boolean_either_way_round` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_category` -> `tests/read.rs` `a_refusal_is_classified_by_its_cause` -- the removed `is_data`, `is_syntax`, `is_eof` and `is_io` replaced by `classify()`
+- `serde_json:tests/test.rs` `test_into_io_error` -> `tests/read.rs` `a_refusal_becomes_an_io_error_of_its_kind` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_borrow` -> `tests/read.rs` `a_string_without_an_escape_reads_borrowed` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `null_invalid_type` -> `tests/read.rs` `null_is_refused_as_a_string` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_integer128` -> `tests/write.rs` `a_128_bit_integer_is_written_and_read_to_its_extremes` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_integer128_to_value` -> `tests/write.rs` `a_128_bit_integer_converts_to_a_value_within_64_bits` -- adds `i128` below `i64::MIN`
+- `serde_json:tests/test.rs` `test_borrowed_raw_value` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
+- `serde_json:tests/test.rs` `test_raw_value_in_map_key` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`), and needs `ref-cast`, which the workspace does not hold
+- `serde_json:tests/test.rs` `test_boxed_raw_value` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
+- `serde_json:tests/test.rs` `test_raw_value_from_string_unchecked` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`), by `unsafe` code, which the crate forbids
+- `serde_json:tests/test.rs` `test_raw_value_from_string_unchecked_debug_asserts_whitespace` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
+- `serde_json:tests/test.rs` `test_raw_value_from_string_unchecked_debug_asserts_well_formed` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
+- `serde_json:tests/test.rs` `test_raw_invalid_utf8` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`); its `Value` half, a byte beyond UTF-8 refused at column 2, is held by `tests/regression.rs` `a_bad_byte_at_a_string_s_start_is_refused_at_itself`
+- `serde_json:tests/test.rs` `test_serialize_unsized_value_to_raw_value` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
+- `serde_json:tests/test.rs` `test_invalid_fake_raw_value` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`); its marker key is an ordinary key in atomos-json
+- `serde_json:tests/test.rs` `test_nested_fake_raw_value` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
+- `serde_json:tests/test.rs` `test_borrow_in_map_key` -> `tests/read.rs` `a_map_key_reads_borrowed_from_a_value` -- asserts the map read
+- `serde_json:tests/test.rs` `test_value_display` -> `tests/write.rs` `display_shows_a_value_as_the_writer_writes_it` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `test_value_into_deserializer` -> `tests/read.rs` `a_value_deserialises_through_serde_s_map_deserializer` -- asserts what upstream asserts
+- `serde_json:tests/test.rs` `hash_positive_and_negative_zero` -> `tests/value.rs` `both_zeros_are_equal_numbers_and_hash_alike` -- its `arbitrary_precision` branch is not ported: tests the `arbitrary_precision` feature, which the crate does not have: no member asks for a number kept as its text, and every float is read to the double nearest it
+- `serde_json:tests/test.rs` `test_control_character_search` -> `tests/read.rs` `a_control_character_in_a_string_is_refused_at_its_place` -- asserts what upstream asserts
+- `serde_json:tests/map.rs` `test_preserve_order` -> `tests/value.rs` `an_object_keeps_its_members_in_key_order` -- the key order kept; the `preserve_order` order is not ported: tests the `preserve_order` feature, which the crate does not have: a map is a `BTreeMap`, its members in key order
+- `serde_json:tests/map.rs` `test_shift_insert` -- not ported: tests the `preserve_order` feature, which the crate does not have: a map is a `BTreeMap`, its members in key order
+- `serde_json:tests/map.rs` `test_append` -> `tests/value.rs` `appending_a_map_moves_its_members` -- asserts what upstream asserts
+- `serde_json:tests/map.rs` `test_retain` -> `tests/value.rs` `retaining_keeps_the_members_the_predicate_keeps` -- asserts what upstream asserts
+- `serde_json:tests/debug.rs` `number` -> `tests/value.rs` `debug_shows_a_number_with_its_text` -- asserts what upstream asserts
+- `serde_json:tests/debug.rs` `value_null` -> `tests/value.rs` `debug_shows_null_as_its_variant` -- asserts what upstream asserts
+- `serde_json:tests/debug.rs` `value_bool` -> `tests/value.rs` `debug_shows_a_boolean_as_its_variant` -- asserts what upstream asserts
+- `serde_json:tests/debug.rs` `value_number` -> `tests/value.rs` `debug_shows_a_number_value_as_its_variant` -- asserts what upstream asserts
+- `serde_json:tests/debug.rs` `value_string` -> `tests/value.rs` `debug_shows_a_string_as_its_variant` -- asserts what upstream asserts
+- `serde_json:tests/debug.rs` `value_array` -> `tests/value.rs` `debug_shows_an_array_as_its_variant` -- asserts what upstream asserts
+- `serde_json:tests/debug.rs` `value_object` -> `tests/value.rs` `debug_shows_an_object_as_its_variant` -- asserts what upstream asserts
+- `serde_json:tests/debug.rs` `error` -> `tests/value.rs` `debug_shows_a_refusal_with_its_place` -- asserts what upstream asserts
+- `serde_json:tests/debug.rs` `indented` -> `tests/value.rs` `alternate_debug_shows_a_value_indented` -- `indoc!` replaced by `concat!` of the same lines
+- `serde_json:tests/regression/issue1004.rs` `test` -- not ported: tests the `arbitrary_precision` feature, which the crate does not have: no member asks for a number kept as its text, and every float is read to the double nearest it
+- `serde_json:tests/regression/issue1083.rs` `invalid_utf8_after_escape_reports_the_bad_byte` -> `tests/regression.rs` `a_bad_byte_after_an_escape_is_refused_at_itself` -- asserts what upstream asserts
+- `serde_json:tests/regression/issue1083.rs` `invalid_utf8_inside_string_reports_the_bad_byte` -> `tests/regression.rs` `a_bad_byte_inside_a_string_is_refused_at_itself` -- asserts what upstream asserts
+- `serde_json:tests/regression/issue1083.rs` `invalid_utf8_at_start_of_string` -> `tests/regression.rs` `a_bad_byte_at_a_string_s_start_is_refused_at_itself` -- asserts what upstream asserts
+- `serde_json:tests/regression/issue1083.rs` `invalid_utf8_raw_value_matches_value` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
+- `serde_json:tests/regression/issue1083.rs` `invalid_utf8_in_multiline_raw_value` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
+- `serde_json:tests/regression/issue1364.rs` `map_key_deserialize_bool_keeps_full_key` -> `tests/regression.rs` `a_boolean_key_refused_is_named_whole` -- asserts the whole message, and serde_json's
+- `serde_json:tests/regression/issue1364.rs` `map_key_deserialize_bool_multibyte_key_is_valid_utf8` -> `tests/regression.rs` `a_boolean_key_of_wide_characters_refused_is_named_whole` -- the key written as `\u{e9}` in the source, which CONTRIBUTING §1 holds to ASCII
+- `serde_json:tests/regression/issue1364.rs` `map_key_deserialize_bool_true_still_works` -> `tests/regression.rs` `a_true_key_reads_as_a_boolean` -- adds `"false"`
+- `serde_json:tests/regression/issue520.rs` `test` -> `tests/regression.rs` `an_f32_in_a_tagged_enum_converts_back_exactly` -- asserts what upstream asserts
+- `serde_json:tests/regression/issue795.rs` `test` -> `tests/regression.rs` `a_struct_variant_left_unread_is_refused` -- asserts both messages; adds a one-field variant read
+- `serde_json:tests/regression/issue845.rs` `test` -> `tests/regression.rs` `an_integer_reads_by_any_from_a_number_or_a_string` -- asserts the integers, which upstream printed
+- `serde_json:tests/regression/issue953.rs` `test` -> `tests/regression.rs` `an_integer_with_a_lone_decimal_point_is_refused` -- asserts what upstream asserts
+- `serde_json:tests/regression/issue979.rs` `test` -> `tests/regression.rs` `an_enum_keyed_by_no_string_is_refused` -- `Deserializer::from_slice` for the removed `from_str`
+- `serde_json:tests/lexical/algorithm.rs` `float_fast_path_test` -> `src/lexical/algorithm/tests.rs` `the_fast_path_takes_exact_f32_values_and_refuses_the_rest` -- asserts what upstream asserts
+- `serde_json:tests/lexical/algorithm.rs` `double_fast_path_test` -> `src/lexical/algorithm/tests.rs` `the_fast_path_takes_exact_f64_values_and_refuses_the_rest` -- asserts what upstream asserts
+- `serde_json:tests/lexical/algorithm.rs` `moderate_path_test` -> `src/lexical/algorithm/tests.rs` `the_moderate_path_rounds_correctly_or_says_it_cannot` -- asserts what upstream asserts
+- `serde_json:tests/lexical/exponent.rs` `scientific_exponent_test` -> `src/lexical/exponent/tests.rs` `the_scientific_exponent_saturates_instead_of_overflowing` -- asserts what upstream asserts
+- `serde_json:tests/lexical/exponent.rs` `mantissa_exponent_test` -> `src/lexical/exponent/tests.rs` `the_mantissa_exponent_saturates_instead_of_overflowing` -- asserts what upstream asserts
+- `serde_json:tests/lexical/float.rs` `normalize_test` -> `src/lexical/float/tests.rs` `normalising_shifts_the_mantissa_up_to_its_top_bit` -- asserts what upstream asserts
+- `serde_json:tests/lexical/float.rs` `round_to_f32_test` -> `src/lexical/float/tests.rs` `rounding_to_f32_gives_its_mantissa_and_exponent` -- asserts what upstream asserts
+- `serde_json:tests/lexical/float.rs` `round_to_f64_test` -> `src/lexical/float/tests.rs` `rounding_to_f64_gives_its_mantissa_and_exponent` -- upstream lists its 1e-150 case twice, the first copy labelled 1e-250; the port uses the real 1e-250 pair, taken from `normalize_test`
+- `serde_json:tests/lexical/float.rs` `from_float` -> `src/lexical/float/tests.rs` `an_f32_and_its_f64_widening_make_the_same_extended_float` -- asserts what upstream asserts
+- `serde_json:tests/lexical/float.rs` `to_f32_test` -> `src/lexical/float/tests.rs` `an_extended_float_turns_into_the_nearest_f32` -- asserts what upstream asserts
+- `serde_json:tests/lexical/float.rs` `to_f64_test` -> `src/lexical/float/tests.rs` `an_extended_float_turns_into_the_nearest_f64` -- asserts what upstream asserts
+- `serde_json:tests/lexical/float.rs` `mul_test` -> `src/lexical/float/tests.rs` `multiplying_extended_floats_gives_their_product` -- asserts what upstream asserts
+- `serde_json:tests/lexical/float.rs` `imul_test` -> `src/lexical/float/tests.rs` `multiplying_in_place_gives_the_same_product` -- asserts what upstream asserts
+- `serde_json:tests/lexical/math.rs` `compare_test` -> `src/lexical/math/tests.rs` `big_integers_compare_from_their_most_significant_limb` -- asserts what upstream asserts
+- `serde_json:tests/lexical/math.rs` `hi64_test` -> `src/lexical/math/tests.rs` `the_high_64_bits_are_shifted_up_to_the_top_bit` -- asserts what upstream asserts
+- `serde_json:tests/lexical/math.rs` `bit_length_test` -> `src/lexical/math/tests.rs` `the_bit_length_counts_up_to_the_top_set_bit` -- asserts what upstream asserts
+- `serde_json:tests/lexical/math.rs` `iadd_small_test` -> `src/lexical/math/tests.rs` `adding_a_small_integer_carries_across_limbs` -- asserts what upstream asserts
+- `serde_json:tests/lexical/math.rs` `imul_small_test` -> `src/lexical/math/tests.rs` `multiplying_by_a_small_integer_carries_across_limbs` -- asserts what upstream asserts
+- `serde_json:tests/lexical/math.rs` `shl_test` -> `src/lexical/math/tests.rs` `shifting_left_moves_bits_across_limbs` -- asserts what upstream asserts
+- `serde_json:tests/lexical/num.rs` `as_primitive_test` -> `src/lexical/num/tests.rs` `each_primitive_casts_to_every_other` -- asserts the values, where upstream only ran the code
+- `serde_json:tests/lexical/num.rs` `number_test` -> `src/lexical/num/tests.rs` `each_number_orders_and_adds_as_its_primitive` -- asserts the sum, where upstream only ran the code
+- `serde_json:tests/lexical/num.rs` `integer_test` -> `src/lexical/num/tests.rs` `each_integer_s_zero_masks_every_bit_away` -- asserts the result, where upstream only ran the code
+- `serde_json:tests/lexical/num.rs` `float_test` -> `src/lexical/num/tests.rs` `a_float_reads_back_from_its_bits_and_splits_by_its_masks` -- asserts the masks and `pow10`, where upstream only ran the code
+- `serde_json:tests/lexical/parse.rs` `parse_f32_test` -> `src/lexical/parse/tests.rs` `an_f32_parses_to_the_nearest_float_a_tie_to_even` -- asserts what upstream asserts
+- `serde_json:tests/lexical/parse.rs` `parse_f64_test` -> `src/lexical/parse/tests.rs` `an_f64_parses_to_the_nearest_float_a_tie_to_even`, `src/lexical/parse/tests.rs` `an_f64_parses_to_the_nearest_float_where_others_failed` -- split in two: the halfway cases, and strtod's, glibc's, the random tests' and rust-lexical issue 20's cases
+- `serde_json:tests/lexical/rounding.rs` `lower_n_mask_test` -> `src/lexical/rounding/tests.rs` `the_lower_n_mask_sets_the_n_lowest_bits` -- asserts what upstream asserts
+- `serde_json:tests/lexical/rounding.rs` `lower_n_halfway_test` -> `src/lexical/rounding/tests.rs` `the_halfway_point_of_n_bits_is_their_top_bit` -- asserts what upstream asserts
+- `serde_json:tests/lexical/rounding.rs` `nth_bit_test` -> `src/lexical/rounding/tests.rs` `the_nth_bit_is_one_shifted_left_n_places` -- asserts what upstream asserts
+- `serde_json:tests/lexical/rounding.rs` `internal_n_mask_test` -> `src/lexical/rounding/tests.rs` `the_internal_mask_sets_n_bits_below_a_bit` -- asserts what upstream asserts
+- `serde_json:tests/lexical/rounding.rs` `round_nearest_test` -> `src/lexical/rounding/tests.rs` `rounding_to_nearest_says_whether_above_or_at_halfway` -- asserts what upstream asserts
+- `serde_json:tests/lexical/rounding.rs` `round_downward_test` -> `src/lexical/rounding/tests.rs` `rounding_downward_drops_the_shifted_bits` -- asserts what upstream asserts
+- `serde_json:tests/lexical/rounding.rs` `round_nearest_tie_even_test` -> `src/lexical/rounding/tests.rs` `rounding_to_nearest_breaks_a_tie_to_even` -- asserts what upstream asserts
+- `serde_json:tests/lexical/rounding.rs` `round_to_float_test` -> `src/lexical/rounding/tests.rs` `rounding_to_a_float_fits_its_mantissa_and_least_exponent` -- asserts what upstream asserts
+- `serde_json:tests/lexical/rounding.rs` `avoid_overflow_test` -> `src/lexical/rounding/tests.rs` `avoiding_overflow_shifts_the_mantissa_up_where_it_fits` -- asserts what upstream asserts
+- `serde_json:tests/lexical/rounding.rs` `round_to_native_test` -> `src/lexical/rounding/tests.rs` `rounding_to_native_holds_overflow_subnormals_and_ties` -- asserts what upstream asserts
+- `serde_json:tests/stream.rs` -- not ported: its 11 tests read a stream of several values by `StreamDeserializer` and `Deserializer::into_iter`, which the crate does not keep, since no member reads such a stream; a single value read through a reader that stays open is held by `tests/read.rs` `a_value_is_read_from_a_stream_that_stays_open`, and a second value read after the first by `tests/common/mod.rs`'s `reads_as`
+- `serde_json:tests/compiletest.rs` -- not ported: its one test runs `trybuild` over `tests/ui/`, and the workspace holds no `trybuild`; each case pins rustc's exact diagnostic text for a misuse of `json!`, which changes with the compiler the workspace moves to at every stable release (§2); the forms the macro accepts are held by `tests/value.rs` `the_json_macro_takes_expressions_with_generic_arguments` and by every `json!` in the tests
+- `serde_json:tests/ui/` -- not ported: the ten `trybuild` cases `tests/compiletest.rs` runs (`missing_colon`, `missing_comma`, `missing_value`, `not_found`, `parse_expr`, `parse_key`, `unexpected_after_array_element`, `unexpected_after_map_entry`, `unexpected_colon`, `unexpected_comma`), for the reason of that line
+- `serde_json` documentation examples: 106 -- 73 are the crate's doc tests (67 as upstream wrote them but for the crate's name, 6 changed to the crate's interface; two of `src/value/mod.rs`'s module examples stand in `src/lib.rs`); 33 are not: `src/raw.rs`'s 7 (`## Not taken`), `src/map.rs`'s 11 of the entry members the crate does not keep (`Entry::key`, `Entry::and_modify`, `VacantEntry`'s and `OccupiedEntry`'s accessors), `src/de.rs`'s 5 (`disable_recursion_limit` of `unbounded_depth`, `StreamDeserializer` and its `byte_offset`, and the two of `deserialize_bytes`, which need `serde_bytes`, their behaviour held by `tests/read.rs` `an_array_of_numbers_reads_as_bytes` and `a_lone_surrogate_read_as_bytes_is_kept_as_wtf_8`), `src/number.rs`'s 3 (`as_str` of `arbitrary_precision`, and `from_i128` and `from_u128`, crate-private), `src/value/mod.rs`'s 3 (a module example of `from_str` into a `Value`, `is_f64` and `as_null`, which the crate does not keep), `src/lib.rs`'s 2 of `json!`, whose own examples stand in `src/macros.rs`, `src/error.rs`'s 1 of `io_error_kind`, which the crate does not keep, and `src/value/ser.rs`'s 1, which names `value::Serializer`, crate-private
 
-### `tests/debug.rs` (9 tests)
+## Names
 
-| Upstream | atomos |
-| --- | --- |
-| `number` | `value.rs::debug_shows_a_number_with_its_text` |
-| `value_null` | `value.rs::debug_shows_null_as_its_variant` |
-| `value_bool` | `value.rs::debug_shows_a_boolean_as_its_variant` |
-| `value_number` | `value.rs::debug_shows_a_number_value_as_its_variant` |
-| `value_string` | `value.rs::debug_shows_a_string_as_its_variant` |
-| `value_array` | `value.rs::debug_shows_an_array_as_its_variant` |
-| `value_object` | `value.rs::debug_shows_an_object_as_its_variant` |
-| `error` | `value.rs::debug_shows_a_refusal_with_its_place` |
-| `indented` | `value.rs::alternate_debug_shows_a_value_indented` (`indoc!` replaced by `concat!` of the same lines) |
-
-### `tests/regression.rs` and `tests/regression/*.rs` (13 tests)
-
-Upstream's `regression.rs` gathers the directory with `automod`. In atomos,
-`tests/regression.rs` is one target holding every port.
-
-| Upstream | atomos (`regression.rs`) |
-| --- | --- |
-| `issue1004.rs` `test` | declined: `arbitrary_precision` |
-| `issue1083.rs` `invalid_utf8_after_escape_reports_the_bad_byte` | `a_bad_byte_after_an_escape_is_refused_at_itself` |
-| `issue1083.rs` `invalid_utf8_inside_string_reports_the_bad_byte` | `a_bad_byte_inside_a_string_is_refused_at_itself` |
-| `issue1083.rs` `invalid_utf8_at_start_of_string` | `a_bad_byte_at_a_string_s_start_is_refused_at_itself` |
-| `issue1083.rs` `invalid_utf8_raw_value_matches_value` | declined: `raw_value` |
-| `issue1083.rs` `invalid_utf8_in_multiline_raw_value` | declined: `raw_value` |
-| `issue1364.rs` `map_key_deserialize_bool_keeps_full_key` | `a_boolean_key_refused_is_named_whole` (asserts the whole message, and serde_json's) |
-| `issue1364.rs` `map_key_deserialize_bool_multibyte_key_is_valid_utf8` | `a_boolean_key_of_wide_characters_refused_is_named_whole` (the key written as `\u{e9}` in the source, which §1 holds to ASCII) |
-| `issue1364.rs` `map_key_deserialize_bool_true_still_works` | `a_true_key_reads_as_a_boolean` (adds `"false"`) |
-| `issue520.rs` `test` | `an_f32_in_a_tagged_enum_converts_back_exactly` |
-| `issue795.rs` `test` | `a_struct_variant_left_unread_is_refused` (asserts both messages; adds a one-field variant read) |
-| `issue845.rs` `test` | `an_integer_reads_by_any_from_a_number_or_a_string` (asserts the integers, which upstream printed) |
-| `issue953.rs` `test` | `an_integer_with_a_lone_decimal_point_is_refused` |
-| `issue979.rs` `test` | `an_enum_keyed_by_no_string_is_refused` (`Deserializer::from_slice` for the removed `from_str`) |
-
-### `tests/stream.rs` (11 tests)
-
-Declined: `StreamDeserializer` and `Deserializer::into_iter` are not kept,
-and nothing in the workspace reads a stream of several values. The
-declined tests are `test_json_stream_newlines`,
-`test_json_stream_trailing_whitespaces`, `test_json_stream_truncated`,
-`test_json_stream_truncated_decimal`, `test_json_stream_truncated_negative`,
-`test_json_stream_truncated_exponent`, `test_json_stream_empty`,
-`test_json_stream_primitive`, `test_json_stream_invalid_literal`,
-`test_json_stream_invalid_number` and `test_error`. A single value read
-through a reader that stays open is held by
-`read.rs::a_value_is_read_from_a_stream_that_stays_open`, and a second
-value read after the first by `common::reads_as`.
-
-### `tests/compiletest.rs` and `tests/ui/*` (10 cases)
-
-Declined: they run `trybuild`, which the workspace does not hold, and each
-one pins rustc's exact diagnostic text for a misuse of `json!`. That text
-changes with the compiler, which the workspace moves to every stable
-release (§2). The cases are `missing_colon`, `missing_comma`,
-`missing_value`, `not_found`, `parse_expr`, `parse_key`,
-`unexpected_after_array_element`, `unexpected_after_map_entry`,
-`unexpected_colon` and `unexpected_comma`. The forms the macro accepts are
-held by `value.rs::the_json_macro_takes_expressions_with_generic_arguments`
-and by every `json!` in the tests.
-
-### `tests/lexical.rs` and `tests/lexical/*.rs` (36 tests)
-
-The parts are private to the crate, so each topic file is ported as a
-unit test module of its part, `src/lexical/<part>/tests.rs`.
-
-| Upstream (`tests/lexical/*.rs`) | atomos (`src/lexical/*/tests.rs`) |
-| --- | --- |
-| algorithm.rs `float_fast_path_test` | `algorithm::the_fast_path_takes_exact_f32_values_and_refuses_the_rest` |
-| algorithm.rs `double_fast_path_test` | `algorithm::the_fast_path_takes_exact_f64_values_and_refuses_the_rest` |
-| algorithm.rs `moderate_path_test` | `algorithm::the_moderate_path_rounds_correctly_or_says_it_cannot` |
-| exponent.rs `scientific_exponent_test` | `exponent::the_scientific_exponent_saturates_instead_of_overflowing` |
-| exponent.rs `mantissa_exponent_test` | `exponent::the_mantissa_exponent_saturates_instead_of_overflowing` |
-| float.rs `normalize_test` | `float::normalising_shifts_the_mantissa_up_to_its_top_bit` |
-| float.rs `round_to_f32_test` | `float::rounding_to_f32_gives_its_mantissa_and_exponent` |
-| float.rs `round_to_f64_test` | `float::rounding_to_f64_gives_its_mantissa_and_exponent`. Upstream lists its 1e-150 case twice, the first copy labelled 1e-250. The port uses the real 1e-250 pair, taken from `normalize_test` |
-| float.rs `from_float` | `float::an_f32_and_its_f64_widening_make_the_same_extended_float` |
-| float.rs `to_f32_test` | `float::an_extended_float_turns_into_the_nearest_f32` |
-| float.rs `to_f64_test` | `float::an_extended_float_turns_into_the_nearest_f64` |
-| float.rs `mul_test` | `float::multiplying_extended_floats_gives_their_product` |
-| float.rs `imul_test` | `float::multiplying_in_place_gives_the_same_product` |
-| math.rs `compare_test` | `math::big_integers_compare_from_their_most_significant_limb` |
-| math.rs `hi64_test` | `math::the_high_64_bits_are_shifted_up_to_the_top_bit` |
-| math.rs `bit_length_test` | `math::the_bit_length_counts_up_to_the_top_set_bit` |
-| math.rs `iadd_small_test` | `math::adding_a_small_integer_carries_across_limbs` |
-| math.rs `imul_small_test` | `math::multiplying_by_a_small_integer_carries_across_limbs` |
-| math.rs `shl_test` | `math::shifting_left_moves_bits_across_limbs` |
-| math.rs helper `from_u32`, its `fast_arithmetic = "32"` variant | declined: atomos-json's limb is 64 bits on every target. The 64-bit variant is ported |
-| num.rs `as_primitive_test` | `num::each_primitive_casts_to_every_other` (now asserts the values) |
-| num.rs `number_test` | `num::each_number_orders_and_adds_as_its_primitive` (now asserts the sum) |
-| num.rs `integer_test` | `num::each_integer_s_zero_masks_every_bit_away` (now asserts) |
-| num.rs `float_test` | `num::a_float_reads_back_from_its_bits_and_splits_by_its_masks` (now asserts the masks and `pow10`) |
-| parse.rs `parse_f32_test` | `parse::an_f32_parses_to_the_nearest_float_a_tie_to_even` |
-| parse.rs `parse_f64_test` | split in two: `parse::an_f64_parses_to_the_nearest_float_a_tie_to_even` (the halfway cases) and `parse::an_f64_parses_to_the_nearest_float_where_others_failed` (strtod's, glibc's, the random tests' and issue 20's cases) |
-| rounding.rs `lower_n_mask_test` | `rounding::the_lower_n_mask_sets_the_n_lowest_bits` |
-| rounding.rs `lower_n_halfway_test` | `rounding::the_halfway_point_of_n_bits_is_their_top_bit` |
-| rounding.rs `nth_bit_test` | `rounding::the_nth_bit_is_one_shifted_left_n_places` |
-| rounding.rs `internal_n_mask_test` | `rounding::the_internal_mask_sets_n_bits_below_a_bit` |
-| rounding.rs `round_nearest_test` | `rounding::rounding_to_nearest_says_whether_above_or_at_halfway` |
-| rounding.rs `round_downward_test` | `rounding::rounding_downward_drops_the_shifted_bits` |
-| rounding.rs `round_nearest_tie_even_test` | `rounding::rounding_to_nearest_breaks_a_tie_to_even` |
-| rounding.rs `round_to_float_test` | `rounding::rounding_to_a_float_fits_its_mantissa_and_least_exponent` |
-| rounding.rs `avoid_overflow_test` | `rounding::avoiding_overflow_shifts_the_mantissa_up_where_it_fits` |
-| rounding.rs `round_to_native_test` | `rounding::rounding_to_native_holds_overflow_subnormals_and_ties` |
-
-### Beyond upstream
-
-These have no upstream counterpart:
-
-- `json_test_suite.rs`: JSONTestSuite at commit 1ef36fa012 (MIT),
-  vendored in `tests/fixtures/json-test-suite/` with its `LICENSE` and
-  `SHA256SUMS`.
-- `canonical.rs`: canonicaljson-rs's full example at commit 8b4a6559dc1b
-  (MIT), the serializer Mozilla's Remote Settings server signs by,
-  vendored in `tests/fixtures/canonicaljson-rs/` with its `LICENSE`, its
-  input written again with JSON's escapes for what is not ASCII.
-- `differential.rs`: proptest against the unchanged serde_json 1.0.157,
-  with round-trip properties.
-- The line-coverage tests: `data_model.rs` (serde's data model through the
-  text writer and reader, map keys, `collect_str`, failing writers),
-  `refusals.rs` (every refusal by every reader, error places, I/O
-  failures), `map.rs`, `number.rs`, `value_model.rs` (the `Value` as a
-  serde `Deserializer` and `Serializer`, conversions, indexing) and
-  `floats.rs`.
-- Additions to the ported files: `write.rs::every_writer_writes_the_same_bytes`,
-  `write.rs::a_float_that_is_not_finite_is_written_as_null`,
-  `read.rs::a_number_parses_from_its_text_alone`,
-  `read.rs::a_refusal_s_fault_is_the_wording_of_its_category`,
-  `read.rs::a_unicode_escape_takes_every_hexadecimal_digit_and_no_other`,
-  `read.rs::a_read_after_a_refusal_of_nesting_has_its_whole_depth`,
-  `read.rs::an_exponent_below_the_least_i32_reads_as_zero`,
-  `read.rs::a_fraction_longer_than_an_i32_counts_scales_by_its_exponent`,
-  `read.rs::a_long_fraction_longer_than_an_i32_counts_scales_by_its_exponent`,
-  `read.rs::a_string_s_escapes_count_as_they_stand_in_the_input`,
-  `write.rs::every_ascii_character_is_written_as_serde_json_writes_it`,
-  `floats.rs::a_fraction_s_leading_zeros_before_a_long_significand_scale_it`,
-  the unit tests of `de.rs`,
-  `value.rs::the_json_macro_panics_on_a_value_that_is_no_json`,
-  `math::zero_is_the_big_integer_of_no_limbs`,
-  `math::the_longer_big_integer_is_the_greater` and
-  `data_model.rs::an_empty_tuple_variant_reads_back_from_a_value`.
-- The fuzz targets `read_json` and `read_canonical_json`.
-
-`tests/floats.rs` drives `src/lexical` through `atomos_json::from_str`
-and checks the result against std's `str::parse`, beyond the parts'
-own unit tests.
+- `serde_json:src/de.rs` `overflow` -> `src/de.rs` `significand_overflows` -- the macro made a function for each bound, the significand's
+- `serde_json:src/de.rs` `overflow` -> `src/de.rs` `exponent_overflows` -- the macro made a function for each bound, the exponent's
+- `serde_json:src/de.rs` `check_recursion` -> `src/de.rs` `Deserializer::descend` -- the macro made a method, `Deserializer::ascend` its way back
+- `serde_json:src/iter.rs` `LineColIterator::line` -> `src/iter.rs` `LineColIterator::location` -- the line and the column given as one `Location`
+- `serde_json:src/iter.rs` `LineColIterator::col` -> `src/iter.rs` `LineColIterator::location` -- the line and the column given as one `Location`
+- `serde_json:src/lexical/float.rs` `ExtendedFloat::normalize` -> `src/lexical/float/mod.rs` `ExtendedFloat::normalise`
+- `serde_json:src/lexical/math.rs` `normalize` -> `src/lexical/math/mod.rs` `normalise`
+- `serde_json:src/read.rs` `HEX0` -> `src/read.rs` `HEX` -- a literal table, built by no `const fn`
+- `serde_json:src/read.rs` `HEX1` -> `src/read.rs` `HEX_HIGH` -- a literal table, built by no `const fn`
+- `serde_json:src/read.rs` `Position` -> `src/read.rs` `place` -- a position is `atomos-text-location`'s `Location`, which `place` makes
+- `serde_json:src/ser.rs` `CharEscape` -> `src/ser.rs` `write_escape` -- an escape is its text, a slice of a table, which `write_escape` writes
 
 ## Not taken
 
-- `serde_json:src/io/` -- the `no_std` stand-in for `std::io`; atomos
-  builds with the standard library, whose `io` the crate uses directly
-- `serde_json:src/raw.rs` -- `RawValue`, a value kept as its text; no member
-  asks for one
+What of serde_json's units the crate does not take, and why (the units
+are `ci/adopted/serde_json.units`).
+
+- `serde_json:src/io/` -- the `no_std` stand-in for `std::io`: atomos builds every crate with the standard library, whose `io` the crate uses directly
+- `serde_json:src/raw.rs` -- `RawValue`, a value kept as the text it was read from: a member reads a value whole into a `Value` or a type of its own, and where a value's bytes matter -- a digest, a signature -- RFC 8785's canonical form (`src/canonical.rs`) writes the one text it is judged by, so no text is carried as its sender wrote it
 
 ## Files
 
-- `serde_json:src/de.rs` -> `src/de.rs` -- the deserializer; `StreamDeserializer`, `from_str`'s and `new`'s public paths and the raw-value and arbitrary-precision paths left out
-- `serde_json:src/error.rs` -> `src/error.rs` -- the error and its category; the predicates no member asks left out
-- `serde_json:src/iter.rs` -> `src/iter.rs` -- the line and column counter of a stream read
-- `serde_json:src/lexical/algorithm.rs` -> `src/lexical/algorithm/mod.rs`
-- `serde_json:tests/lexical/algorithm.rs` -> `src/lexical/algorithm/tests.rs`
-- `serde_json:src/lexical/bhcomp.rs` -> `src/lexical/bhcomp.rs`
-- `serde_json:src/lexical/bignum.rs` -> `src/lexical/bignum.rs`
-- `serde_json:src/lexical/cached.rs` -> `src/lexical/cached.rs`
-- `serde_json:src/lexical/cached_float80.rs` -> `src/lexical/cached_float80.rs`
-- `serde_json:src/lexical/digit.rs` -> `src/lexical/digit.rs`
-- `serde_json:src/lexical/errors.rs` -> `src/lexical/errors.rs`
-- `serde_json:src/lexical/exponent.rs` -> `src/lexical/exponent/mod.rs`
-- `serde_json:tests/lexical/exponent.rs` -> `src/lexical/exponent/tests.rs`
-- `serde_json:src/lexical/float.rs` -> `src/lexical/float/mod.rs`
-- `serde_json:tests/lexical/float.rs` -> `src/lexical/float/tests.rs`
-- `serde_json:src/lexical/math.rs` -> `src/lexical/math/mod.rs`
-- `serde_json:tests/lexical/math.rs` -> `src/lexical/math/tests.rs`
-- `serde_json:src/lexical/mod.rs` -> `src/lexical/mod.rs`
-- `serde_json:src/lexical/num.rs` -> `src/lexical/num/mod.rs`
-- `serde_json:tests/lexical/num.rs` -> `src/lexical/num/tests.rs`
-- `serde_json:src/lexical/parse.rs` -> `src/lexical/parse/mod.rs`
-- `serde_json:tests/lexical/parse.rs` -> `src/lexical/parse/tests.rs`
-- `serde_json:src/lexical/rounding.rs` -> `src/lexical/rounding/mod.rs`
-- `serde_json:tests/lexical/rounding.rs` -> `src/lexical/rounding/tests.rs`
-- `serde_json:src/lexical/shift.rs` -> `src/lexical/shift.rs`
-- `serde_json:src/lexical/small_powers.rs` -> `src/lexical/small_powers.rs`
-- `serde_json:src/lib.rs` -> `src/lib.rs` -- the crate's root: its documentation rewritten for atomos, its features gone -- std and exact floats always
-- `serde_json:src/macros.rs` -> `src/macros.rs` -- `json!`
-- `serde_json:src/map.rs` -> `src/map.rs` -- the map, a `BTreeMap` always (no `preserve_order`)
-- `serde_json:src/number.rs` -> `src/number.rs` -- the number, its arbitrary-precision form left out
-- `serde_json:src/read.rs` -> `src/read.rs` -- the three readers; a `&str`'s strings sliced from its text or decoded into a `String`, and a slice's string scan indexed by count, where upstream used `unsafe`; a code point encoded into an array, not written through a pointer; a place counted in characters, a stream's string counting the bytes that continue one
-- `serde_json:src/ser.rs` -> `src/ser.rs` -- the serializer, writing text through a crate-private `Output` -- a `String` directly, a stream by its bytes -- where upstream wrote bytes and made a `String` with `from_utf8_unchecked`; the escape table's text for each escape, no unreachable hint; `Formatter`, `Serializer` and `CharEscape` crate-private
-- `serde_json:src/value/de.rs` -> `src/value/de.rs`
-- `serde_json:src/value/from.rs` -> `src/value/from.rs`
-- `serde_json:src/value/index.rs` -> `src/value/index.rs`
-- `serde_json:src/value/mod.rs` -> `src/value/mod.rs` -- the value; `Display` writing to the formatter through `Output`, where upstream buffered bytes and wrote them with `from_utf8_unchecked`
-- `serde_json:src/value/partial_eq.rs` -> `src/value/partial_eq.rs`
-- `serde_json:src/value/ser.rs` -> `src/value/ser.rs`
-- own -> `src/canonical.rs` -- RFC 8785's canonical form, atomos's own: its writer and its reader on the crate's own reader
+- `serde_json:src/de.rs` -> `src/de.rs` -- the deserializer without `StreamDeserializer`, the public paths of `from_str`'s and `new`'s constructors, and the raw-value, arbitrary-precision and unbounded-depth paths, `tri!` written as `?`, its per-byte steps marked `#[inline]`, a string's scratch emptied at its first escape, a refusal's place a `Location` counted in characters, a fraction's count of digits an `i64` saturated at the bounds of an `i32` once, a fraction's leading zeros before a long significand a shift of the exponent, and a refusal of nesting leaving the depth as it was: the crate keeps what the workspace calls (CONTRIBUTING §5d rule 47), writes control flow without macros, is at least as fast as upstream (measurement 0444), names a refusal's place as every text reader of atomos does, and holds every count an input drives in the shipped profile, where upstream wrapped the count and refused a number it should read; not-forwarded: waits for the owner
+- `serde_json:src/error.rs` -> `src/error.rs` -- the error and its category without the predicates no member asks (`is_data`, `is_syntax`, `is_eof`, `is_io`, `io_error_kind`), and with `fault`, the one wording of a fault by its category, and `location`, its place as `atomos-text-location`'s `Location`: the crate keeps what the workspace calls, a refusal never quotes what was read, and a place is counted as every text reader of atomos counts it
+- `serde_json:src/iter.rs` -> `src/iter.rs` -- the stream's line and column counter giving a `Location`, a line ended by a line feed, a carriage return and a line feed, or a carriage return alone, and the bytes that continue a character counted when a string read ends and handed over then: a place is counted in characters as every text reader of atomos counts it, and counting characters at every byte made a stream's reading up to 11 % slower (measurement 0444)
+- `serde_json:src/lexical/algorithm.rs` -> `src/lexical/algorithm/mod.rs` -- unchanged but for names and format
+- `serde_json:tests/lexical/algorithm.rs` -> `src/lexical/algorithm/tests.rs` -- a unit test module of its part, its tests named for what they hold and documented: the part is private to the crate, and §5d rule 21 names a test for what it holds
+- `serde_json:src/lexical/bhcomp.rs` -> `src/lexical/bhcomp.rs` -- the exact comparison's radix exponent, which is 0 for base 10, and the guard of a remainder that is never 0 there taken out, a `debug_assert!` holding the second, and a digit's value taken without `unwrap`: no line stands that no run reaches (line coverage, CONTRIBUTING §7)
+- `serde_json:src/lexical/bignum.rs` -> `src/lexical/bignum.rs` -- unchanged but for names
+- `serde_json:src/lexical/cached.rs` -> `src/lexical/cached.rs` -- unchanged but for names and format
+- `serde_json:src/lexical/cached_float80.rs` -> `src/lexical/cached_float80.rs` -- unchanged but for format
+- `serde_json:src/lexical/digit.rs` -> `src/lexical/digit.rs` -- `to_digit` gives the digit's value itself, not an `Option`, asserting in a debug build that it is a digit: every caller hands a byte read as a digit already, so the `None` no run reaches is gone (CONTRIBUTING §7)
+- `serde_json:src/lexical/errors.rs` -> `src/lexical/errors.rs` -- unchanged but for names and format
+- `serde_json:src/lexical/exponent.rs` -> `src/lexical/exponent/mod.rs` -- a length saturated into `i32` by `i32::try_from` with `i32::MAX` for the rest, in place of a branch: one expression of the same value, with no arm that no run reaches (CONTRIBUTING §7)
+- `serde_json:tests/lexical/exponent.rs` -> `src/lexical/exponent/tests.rs` -- unchanged but for names and format
+- `serde_json:src/lexical/float.rs` -> `src/lexical/float/mod.rs` -- unchanged but for names and format
+- `serde_json:tests/lexical/float.rs` -> `src/lexical/float/tests.rs` -- a unit test module of its part, its tests named for what they hold, their cases tables of one assertion helper, and the case upstream lists twice -- its 1e-150 pair, the first copy labelled 1e-250 -- given the real 1e-250 pair, taken from `normalize_test`: the part is private to the crate, §5d rule 21 names a test for what it holds, and a case tests what its label says
+- `serde_json:src/lexical/math.rs` -> `src/lexical/math/mod.rs` -- the big-integer addition, subtraction and Karatsuba multiplication only the large powers of 5 used taken out, and the limb 64 bits alone: upstream takes them once a big integer and the power come to 64 limbs together, which a parsed float never does (CONTRIBUTING §7), and atomos builds for 64-bit machines alone
+- `serde_json:tests/lexical/math.rs` -> `src/lexical/math/tests.rs` -- a unit test module of its part, its tests named for what they hold, its helper `from_u32` in its 64-bit variant alone, and two tests of its own: the part is private to the crate, §5d rule 21 names a test for what it holds, and the limb is 64 bits on every machine atomos builds for
+- `serde_json:src/lexical/mod.rs` -> `src/lexical/mod.rs` -- the large powers' modules and the 32-bit tables' gates taken out, its entry points visible to the crate alone, and its parts documented: the large powers never run for a parsed float, the limb is 64 bits, and the crate keeps each item at the narrowest visibility its callers need
+- `serde_json:src/lexical/num.rs` -> `src/lexical/num/mod.rs` -- unchanged but for names and format
+- `serde_json:tests/lexical/num.rs` -> `src/lexical/num/tests.rs` -- a unit test module of its part, its tests named for what they hold, each asserting what the method gives, the language's own operation the oracle, where upstream only called each method: a test that asserts nothing holds nothing
+- `serde_json:src/lexical/parse.rs` -> `src/lexical/parse/mod.rs` -- a digit's value taken from `to_digit` without `unwrap`: `src/lexical/digit.rs` gives the digit itself, since every caller hands one
+- `serde_json:tests/lexical/parse.rs` -> `src/lexical/parse/tests.rs` -- a unit test module of its part, its tests named for what they hold, and `parse_f64_test` split in two, the halfway cases and the cases other parsers failed: the part is private to the crate, and §5d rule 21 names a test for what it holds
+- `serde_json:src/lexical/rounding.rs` -> `src/lexical/rounding/mod.rs` -- unchanged but for names and format
+- `serde_json:tests/lexical/rounding.rs` -> `src/lexical/rounding/tests.rs` -- unchanged but for names and format
+- `serde_json:src/lexical/shift.rs` -> `src/lexical/shift.rs` -- unchanged but for names and format
+- `serde_json:src/lexical/small_powers.rs` -> `src/lexical/small_powers.rs` -- the 32-bit tables taken out: the limb is 64 bits, the only width of the machines atomos builds for
+- `serde_json:src/lib.rs` -> `src/lib.rs` -- the crate's root with its documentation rewritten for atomos, its features gone (`std` and exact floats always), its modules private with each kept item reachable by one path, `tri!` gone, and `json_value`, which `json!` hands each value to: no member asked for another feature, the crate keeps what the workspace calls, control flow is written without macros, and a refusal's branch stands once in the crate, run by its own test
+- `serde_json:src/macros.rs` -> `src/macros.rs` -- the expansion's `to_value(..).unwrap()` one call of the crate's `json_value`, `vec!` named by `::std`, and the `json_internal_vec!` old Rocket used left out: the refusal's branch is the crate's, run by its own test, and the crate owes no caller outside atomos a compatibility
+- `serde_json:src/map.rs` -> `src/map.rs` -- the map a `BTreeMap` always, without `preserve_order`'s members and the entry's members no member calls (`Entry::key`, `Entry::and_modify`, `OccupiedEntry::remove_entry`): no member asks for insertion order, and the crate keeps what the workspace calls (CONTRIBUTING §5d rule 47)
+- `serde_json:src/number.rs` -> `src/number.rs` -- the number without its arbitrary-precision form, `from_i128` and `from_u128` crate-private: no member asks for a number kept as its text, and the crate keeps what the workspace calls
+- `serde_json:src/read.rs` -> `src/read.rs` -- the three readers without the raw-value paths, a `&str`'s strings sliced from its text or decoded into a `String`, a slice's string scan indexed by count, a code point encoded into an array, the hexadecimal tables two literal tables, a place counted in characters, a stream's string counting the bytes that continue one, and the byte-wise `\u` decoding the reader trait's default: upstream's `unsafe` is replaced by safe code of the same work, the crate forbids `unsafe`, a place is counted as every text reader of atomos counts it, and no line stands that no run reaches (CONTRIBUTING §7)
+- `serde_json:src/ser.rs` -> `src/ser.rs` -- text written through a crate-private `Output` (a `String` directly, a stream by its bytes), two escape tables -- a control character's at six times its value, any other's at twice it -- giving each escape's text in place of `CharEscape`, the next byte to escape found eight bytes at a time, `Formatter` and `Serializer` crate-private, and the raw-value and arbitrary-precision paths left out: upstream made a `String` by `from_utf8_unchecked` and declared a branch unreachable, which the crate forbids, the crate is at least as fast as upstream (measurement 0444), and no member writes JSON by another formatter
+- `serde_json:src/value/de.rs` -> `src/value/de.rs` -- the size hints their iterators' exact lengths, the raw-value and arbitrary-precision paths left out, and an empty array handed to a tuple variant's visitor as every other array, for a `Value` and a `&Value` alike: upstream's two bounds are always alike, and upstream reads `V()`'s `{"V":[]}` back by `visit_unit`, which derive's visitor refuses; forwarded: <https://github.com/serde-rs/json/pull/1342>
+- `serde_json:src/value/from.rs` -> `src/value/from.rs` -- the `arbitrary_precision` conversions of `i128` and `u128` left out: the crate has no such feature, since no member asks for one
+- `serde_json:src/value/index.rs` -> `src/value/index.rs` -- unchanged but for names and format
+- `serde_json:src/value/mod.rs` -> `src/value/mod.rs` -- `Display` writing to the formatter through `Output`, the serializer's fragments gathered in 512 bytes, and the members no member calls (`is_f64`, `as_null`, `sort_all_objects`) left out: upstream buffered bytes and wrote them by `from_utf8_unchecked`, which the crate forbids, it is at least as fast as upstream (measurement 0444), and the crate keeps what the workspace calls
+- `serde_json:src/value/partial_eq.rs` -> `src/value/partial_eq.rs` -- unchanged but for names and format
+- `serde_json:src/value/ser.rs` -> `src/value/ser.rs` -- the value serializer crate-private, with a form, `Form::Canonical`, that refuses a NaN, an infinity and a member written twice, and the raw-value and arbitrary-precision paths left out: `canonical` writes RFC 8785's form through it, which `to_value` would write as `null` or keep the last member of in silence
+- own -> `src/canonical.rs` -- RFC 8785's canonical form and Firefox's ASCII one, atomos's own: its writers and its readers on the crate's own reader

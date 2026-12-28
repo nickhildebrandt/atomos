@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// `sethostname` follows rustix 1.1.6's libc backend (`backend/libc/system`)
-// by Dan Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md); the rest is atomos's own: `uname` and `sysinfo` written
-// here, the others taken from atomos-init's system calls (decision 0125).
 
+//! Follows `rustix`: `src/backend/libc/system/syscalls.rs`; uname, sysinfo,
+//! adjtimex, the page size and the `io_uring` setup asked are atomos's own,
+//! and the module loaded, the buffers written out, the end and the
+//! device-mapper's request are taken from atomos-init's system calls
+//! (decision 0125).
+//!
 //! The machine's own calls: its name, its memory, its kernel's modules, its
 //! buffers written out, its end, and whether it makes an `io_uring` instance.
 

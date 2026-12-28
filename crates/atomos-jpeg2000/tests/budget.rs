@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/cancel.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); its cancellation is atomos_budget's ticket here, and
-// the bytes, the fuel and the stream of hayro's issue 1549 are atomos's
-// own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/cancel.rs`; its cancellation is
+//! `atomos_budget`'s ticket here, and the bytes, the fuel and the stream standing
+//! in for hayro-jpeg2000 issue 1549 are atomos's own.
+//!
 //! The decode held to its budget: a codestream of a hundred bytes that
 //! states an image of four billion samples a side refused before any
 //! plane exists; the bytes of a read and a decode exactly at their
@@ -55,7 +53,7 @@ fn stated(width: u32, height: u32) -> Vec<u8> {
 }
 
 /// Verifies: REQ-PDF-17. Technique: partition. Oracle: specification.
-/// (A stand-in for hayro's issue 1549, whose 97-byte stream is not
+/// (A stand-in for hayro-jpeg2000 issue 1549, whose 97-byte stream is not
 /// carried: the same shape -- a SIZ stating 2^32-1 samples a side, three
 /// components -- in a codestream of 103 bytes built here. An image whose
 /// planes no `u64` counts is refused as a size past the budget, asked

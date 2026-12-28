@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `/proc/stat` (`proc_stat(5)`), as far as the dispatch budget needs it:
 //! for each processor, the time the hypervisor kept it stopped, its
 //! `steal`. The other columns and lines, and the line of all processors

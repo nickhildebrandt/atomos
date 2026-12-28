@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/pkey.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! Asymmetric keys and MAC keys: OpenSSL's `EVP_PKEY`.
 //!
 //! A [`PKey`] is one key of any algorithm OpenSSL knows -- RSA, an elliptic
@@ -175,13 +174,13 @@ unsafe impl<T> HasPublic for T where T: HasPrivate {}
 ///
 /// A key whose tag implements the trait holds its private part: the safe
 /// layer hands such a key to OpenSSL functions that read it (signing,
-/// writing a PKCS#8 structure).
+/// writing a PKCS 8 structure).
 // SAFETY: OS-11: the trait is the promise a tag makes about a key's parts,
 // so an implementation must be one that holds.
 pub unsafe trait HasPrivate {}
 
 // SAFETY: OS-11: a key is tagged `Private` only by a function that read or
-// made its private part (generation, a PKCS#8 structure, raw private
+// made its private part (generation, a PKCS 8 structure, raw private
 // bytes, a seed).
 unsafe impl HasPrivate for Private {}
 
@@ -456,7 +455,7 @@ where
 {
     private_key_to_pem! {
         /// `PEM_write_bio_PKCS8PrivateKey()` (`openssl/pem.h`): the private
-        /// key as a PEM-encoded PKCS#8 `PrivateKeyInfo` structure, under the
+        /// key as a PEM-encoded PKCS 8 `PrivateKeyInfo` structure, under the
         /// header `-----BEGIN PRIVATE KEY-----`.
         ///
         /// # Errors
@@ -465,7 +464,7 @@ where
         #[doc(alias = "PEM_write_bio_PKCS8PrivateKey")]
         private_key_to_pem_pkcs8,
         /// `PEM_write_bio_PKCS8PrivateKey()` (`openssl/pem.h`): the private
-        /// key as a PEM-encoded PKCS#8 `EncryptedPrivateKeyInfo` structure,
+        /// key as a PEM-encoded PKCS 8 `EncryptedPrivateKeyInfo` structure,
         /// encrypted under `passphrase` with `cipher`, under the header
         /// `-----BEGIN ENCRYPTED PRIVATE KEY-----`.
         ///
@@ -482,7 +481,7 @@ where
     /// private key as PEM in its kind's traditional structure, which names
     /// the kind in its header: SEC 1's `ECPrivateKey` with its curve named,
     /// under `-----BEGIN EC PRIVATE KEY-----`, for an EC key. What a reader
-    /// that takes no PKCS#8 reads.
+    /// that takes no PKCS 8 reads.
     ///
     /// # Errors
     ///
@@ -547,7 +546,7 @@ where
     }
 
     /// `i2d_PKCS8PrivateKey_bio()` (`openssl/pem.h`): the private key as an
-    /// unencrypted DER-encoded PKCS#8 `PrivateKeyInfo` structure.
+    /// unencrypted DER-encoded PKCS 8 `PrivateKeyInfo` structure.
     ///
     /// # Errors
     ///
@@ -791,7 +790,7 @@ impl PKey<Private> {
 
     private_key_from_pem! {
         /// `PEM_read_bio_PrivateKey()` (`openssl/pem.h`): the private key of
-        /// a PEM-encoded structure: PKCS#8, or the traditional one of its
+        /// a PEM-encoded structure: PKCS 8, or the traditional one of its
         /// kind (`-----BEGIN EC PRIVATE KEY-----`).
         ///
         /// # Errors
@@ -1489,7 +1488,7 @@ mod tests {
         assert!(PKey::public_key_from_der(&[0x30, 0x03, 0x02, 0x01, 0x01]).is_err());
     }
 
-    /// An Ed25519 key, and its PKCS#8 PEM encrypted under `passphrase`.
+    /// An Ed25519 key, and its PKCS 8 PEM encrypted under `passphrase`.
     fn encrypted(passphrase: &[u8]) -> (PKey<Private>, Vec<u8>) {
         let key = PKey::generate_ed25519().expect("an Ed25519 key");
         let pem = key

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `libtest-mimic`: `src/args.rs`, `src/lib.rs`; changed for atomos,
+//! the command line read by `atomos-arguments`' reader.
+//!
 //! The words a test program is started with: libtest's grammar as cargo,
 //! a person and the CI hand it to every test program, declared once in
 //! `atomos-arguments`' model and read by its reader, atomos's one way to

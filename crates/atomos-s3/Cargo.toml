@@ -16,27 +16,40 @@ kind = "adopted"
 
 [[package.metadata.atomos.origin.upstream]]
 checksum = "030a43692a1fd97bbd2c594eeaad8f5c1e452a9d29ad6a3eebce1650937c4a77"
-follows = "0.17.0"
+follows = "81dccd0cef5784cb437f72ebc7ac5e773434571b"
 licence = "Apache-2.0"
 name = "s3s"
-source = "crates.io"
-version = "0.17.0"
+published = "0.17.0"
+source = "git+https://github.com/s3s-project/s3s"
+version = "81dccd0cef5784cb437f72ebc7ac5e773434571b"
 
 [[package.metadata.atomos.origin.upstream]]
 checksum = "330996b9a24804b3df4ad37e62e7817968857d99cf6029c21512b6b64b97f645"
-follows = "0.17.0"
+follows = "81dccd0cef5784cb437f72ebc7ac5e773434571b"
 licence = "Apache-2.0"
 name = "s3s-sigv4"
-source = "crates.io"
-version = "0.17.0"
+published = "0.17.0"
+source = "git+https://github.com/s3s-project/s3s"
+version = "81dccd0cef5784cb437f72ebc7ac5e773434571b"
 
 [[package.metadata.atomos.origin.upstream]]
 checksum = "918b207c39474baef4774355100e712dfea46020e3289ddd5b4bc6e21927b826"
-follows = "0.17.0"
+follows = "81dccd0cef5784cb437f72ebc7ac5e773434571b"
 licence = "Apache-2.0"
 name = "s3s-rfc2047"
-source = "crates.io"
-version = "0.17.0"
+published = "0.17.0"
+source = "git+https://github.com/s3s-project/s3s"
+version = "81dccd0cef5784cb437f72ebc7ac5e773434571b"
+
+# s3s-chunked's one crates.io release, 0.18.0-alpha.1, is a placeholder
+# packaged from a commit outside the history of the commit followed, and
+# holds none of the files followed: no release is published below it.
+[[package.metadata.atomos.origin.upstream]]
+follows = "81dccd0cef5784cb437f72ebc7ac5e773434571b"
+licence = "Apache-2.0"
+name = "s3s-chunked"
+source = "git+https://github.com/s3s-project/s3s"
+version = "81dccd0cef5784cb437f72ebc7ac5e773434571b"
 
 [dependencies]
 # SigV4's HMAC-SHA-256 and SHA-256, a signature compared in constant time,

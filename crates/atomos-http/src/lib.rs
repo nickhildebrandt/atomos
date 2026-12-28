@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `ureq-proto`: `src/lib.rs`, `src/ext.rs`; the message model, its
+//! grammar and its limits are atomos's own.
+//!
 //! HTTP/1.1 (RFC 9112) read and written without any input or output: its
 //! heads -- a request's line and fields, a response's status line and
 //! fields -- every length bounded ([`Limits`]); its messages' framing and

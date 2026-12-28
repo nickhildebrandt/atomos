@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's libc backend (`backend/libc/process`) by
-// Dan Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/process/syscalls.rs`,
+//! `src/backend/libc/thread/syscalls.rs`; the IDs, the scheduler's policy,
+//! `execv` and the signal set's calls are atomos's own.
+//!
 //! A process's own calls: its IDs, signals, children, root and program.
 
 use std::ffi::CStr;

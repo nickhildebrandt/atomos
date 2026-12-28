@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `event::poll` by Dan Gohman and the
-// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/event/poll_fd.rs`,
+//! `src/backend/libc/event/types.rs`, `src/event/eventfd.rs`,
+//! `src/event/poll.rs`; changed by atomos as the crate's `ATTRIBUTION.md` says
+//! file by file.
+//!
 //! Waiting until a descriptor is ready: poll(2), and many at once by
 //! epoll(7) in [`epoll`]; and eventfd(2), a counter on a descriptor that
 //! another thread makes ready by adding to it.

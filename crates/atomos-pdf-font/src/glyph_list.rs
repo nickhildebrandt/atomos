@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/glyph_name.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the documentation is atomos's own.
 
+//! Follows `hayro-font`: `hayro-font/src/glyph_name.rs`; the refusal of a name
+//! whose digits are not all hexadecimal and the documentation are atomos's own.
+//!
 //! A glyph name to the Unicode text it stands for, by the Adobe Glyph List
 //! Specification's rules: a name is cut at its first period, split into
 //! components at its underscores, and each component is looked up in the

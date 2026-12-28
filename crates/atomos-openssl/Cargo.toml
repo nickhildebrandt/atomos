@@ -44,7 +44,7 @@ version = "0.1.1"
 
 [dependencies]
 # The box private key material leaves the binding in, wiped when it goes
-# (decision 0156): a raw private key, PKCS #8 and PEM.
+# (decision 0156): a raw private key, PKCS 8 and PEM.
 atomos-secret = { workspace = true }
 # The flag sets OpenSSL takes and answers -- a context's options and
 # modes, a verification's flags -- as rust-openssl declares them.

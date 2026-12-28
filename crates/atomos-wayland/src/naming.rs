@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! How the compositor's journal names a client ([`ClientName`]): by who
 //! gave the name, each under its own word, so that no name an app chose
 //! can read as one the compositor granted.

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The flag sets follow rustix 1.1.6's `fs` types by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/fs/types.rs`, `src/fs/constants.rs`,
+//! `src/fs/seek_from.rs`, `src/fs/statx.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! The flag sets and kinds the file calls take, each a typed value of the
 //! C library's constants.
 

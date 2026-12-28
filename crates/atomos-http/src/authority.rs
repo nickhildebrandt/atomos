@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Whom a request asks: its target's form (RFC 9112 section 3.2) and the
 //! one canonical authority a server and a proxy judge it by -- the
 //! target's where it names one, `Host`'s otherwise (section 3.2.2), read

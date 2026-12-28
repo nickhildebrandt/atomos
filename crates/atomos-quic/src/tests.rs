@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's end-to-end tests (src/tests/mod.rs,
-// src/tests/token.rs and src/tests/util.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. Ported for
-// atomos as decision 0382 records: the link's pre-shared key in place of
-// certificates, no tracing, no key log, and each connection's events and
-// timer kept apart.
 
+//! Follows `quinn-proto`: `src/tests/mod.rs`, `src/tests/token.rs`,
+//! `src/tests/util.rs`; the pair of endpoints, its simulated network and the
+//! connection-level and Retry tests on the link's pre-shared key in place of
+//! certificates, without tracing or a key log, each connection's events and
+//! timer kept apart.
+//!
 //! The transport end to end: a client and a server endpoint joined by a
 //! simulated network in memory ([`pair`]), driven on the tests' own clock,
 //! each topic of what passes between them a module. The topics of streams,

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! viewporter: a surface's content cropped and scaled (`wp_viewporter`,
 //! stable).
 //!

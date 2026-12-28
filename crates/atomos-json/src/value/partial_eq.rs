@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/value/partial_eq.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/value/partial_eq.rs`; changed for atomos in names
+//! and format.
+//!
 //! A [`Value`] compared with Rust's strings, booleans and numbers.
 
 #![expect(

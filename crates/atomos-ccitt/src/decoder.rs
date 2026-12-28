@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-ccitt's `context.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the change lists reserved of the budget, the fuel, the damaged rows of
-// ISO 32000-2 table 11 and the names are atomos's own.
 
+//! Follows `hayro-ccitt`: `hayro-ccitt/src/context.rs`; the change lists
+//! reserved of the budget, the fuel, the damaged rows of ISO 32000-2 table 11
+//! and the names are atomos's own.
+//!
 //! The decoder's state: the reference row and the coding row as the
 //! positions where their colour changes, the changing elements `a0`, `b1`
 //! and `b2` of T.4 4.2.1.3.1, and the rows' coding in one and in two

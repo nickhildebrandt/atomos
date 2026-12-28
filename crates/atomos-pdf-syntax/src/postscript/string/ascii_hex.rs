@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-postscript's `string::ascii_hex` at upstream commit abc33a272
-// by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the decoding that cannot fail, its input checked when
-// it was lexed, is atomos's own.
 
+//! Follows `hayro-postscript`: `hayro-postscript/src/string/ascii_hex.rs`; the
+//! decoding that cannot fail, its input checked when it was lexed, is atomos's
+//! own.
+//!
 //! Hexadecimal strings (PostScript Language Reference, third edition,
 //! section 3.2.4).
 //!

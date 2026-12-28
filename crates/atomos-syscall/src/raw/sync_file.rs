@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, written from the kernel's UAPI header `linux/sync_file.h`
-// (Linux 6.12).
 
+//! atomos's own.
+//!
+//! Written from the kernel's UAPI header `linux/sync_file.h` (Linux 6.12).
+//!
 //! The request that says what a sync file's fences are: `SYNC_IOC_FILE_INFO`,
 //! with the structures the kernel's header declares it with, which glibc
 //! does not.

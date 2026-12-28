@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/jp2.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the names as sentences, the header's colour space and
-// alpha read beside the samples, and the trace lines are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/jp2.rs`; the names as
+//! sentences, the header's colour space and alpha read beside the samples, and
+//! the trace lines are atomos's own.
+//!
 //! JP2 files (T.800 Annex I), each against upstream's reference picture:
 //! enumerated colour spaces, alpha and channel definitions, the
 //! bits-per-component box, other brands and boxes, box lengths of zero,

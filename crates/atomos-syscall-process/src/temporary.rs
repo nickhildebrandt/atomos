@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A directory of a program's own for as long as it needs one: made under
 //! a name no other has, its owner's alone, and removed with everything in
 //! it when it is dropped -- the one temporary directory of atomos's

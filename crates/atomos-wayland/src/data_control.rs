@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `ext_data_control_manager_v1` and its source, device and offer: the
 //! clipboard history's view of the seat's two selections (roadmap M22.161,
 //! decision 0303, items 3, 6 and 7).

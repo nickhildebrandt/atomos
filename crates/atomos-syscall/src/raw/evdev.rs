@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, written from the kernel's UAPI header `linux/input.h`
-// (Linux 6.12).
 
+//! atomos's own.
+//!
+//! Written from the kernel's UAPI header `linux/input.h` (Linux 6.12).
+//!
 //! evdev's one request atomos makes of an event device: `EVIOCGABS`, an
 //! absolute axis's range, resolution and value, read from the device's
 //! node. The structure is uinput's `struct input_absinfo`, declared in

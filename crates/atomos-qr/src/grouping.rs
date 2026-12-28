@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rqrr 0.11.0's `identify::match_capstones` and
-// `PreparedImage::find_groupings` by WanzenBug, under the MIT licence, and
-// quirc's `identify.c` by Daniel Beer, under the ISC licence, whose notices
-// are in this crate's ATTRIBUTION.md: the neighbours and their ranking are
-// theirs. A group tested on the raster itself rather than a copy of it, a
-// pattern in one symbol at most and the bound on how many symbols are
-// located, as quirc keeps them, are atomos's own.
 
+//! Follows `quirc`: `lib/identify.c`, `lib/quirc_internal.h`; `rqrr`:
+//! `src/identify/match_capstones.rs`, `src/prepare.rs`; a group tested on the
+//! raster itself rather than a copy of it, and a pattern in one symbol at most,
+//! are atomos's own.
+//!
+//! The bound on how many symbols are located is quirc's, which rqrr
+//! dropped.
+//!
 //! Finder patterns grouped into symbols: the three corners of a symbol are
 //! one pattern and a neighbour along each of its two axes, about as far
 //! away as each other, whose grid holds a format; and the patterns on the
@@ -32,7 +32,7 @@ pub(crate) const MOST: usize = 8;
 const EVEN: f64 = 0.25;
 
 /// How unequal they may be in the later passes, for the patterns no group
-/// took: within three quarters, as rqrr's pull request 58 does. A finder
+/// took: within three quarters, as rqrr pull request 58 does. A finder
 /// pattern's corner one pixel off, extrapolated through its homography
 /// thirty modules out, makes a true pair look lopsided by 0.39
 /// (archreview-r24, an instrumented copy); that a group must read keeps

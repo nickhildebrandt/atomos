@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/connection/assembler.rs, under the
-// MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records:
-// the tests of defragmentation and of the count of fragments went with them,
-// and the properties of any arrangement and of the memory bound are atomos's
-// own (REQ-QUIC-4).
 
+//! Follows `quinn-proto`: `src/connection/assembler.rs`; the tests of
+//! defragmentation and of the count of chunks hold the same reads of the
+//! storage written anew, and atomos's own properties of any arrangement and of
+//! the memory bound join them.
+//!
 //! The tests of the reassembly of a stream's data: reads in order and as the
 //! data comes, over gaps, overlaps and duplicates, any arrangement within the
 //! window read back whole, and the memory held within its bound whatever the

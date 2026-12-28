@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The one sink every filter writes into: a byte buffer that reserves its
 //! bytes of the budget before it grows, so that no filter allocates what
 //! the document's budget has not granted (REQ-PDF-5).

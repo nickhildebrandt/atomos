@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, whose
-// terms and origin this crate's ATTRIBUTION.md states; adopted and changed for
-// atomos as decision 0030 records.
 
+//! Follows `minijinja`: `minijinja/src/lib.rs`; adopted and changed as decision
+//! 0030 records.
+//!
 //! The Jinja2 template engine atomos renders with.
 //!
 //! A template, compiled once, and a context: text out, or an error that says

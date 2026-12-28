@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's `fs::fd`, `fs::fcntl`, `fs::seek`,
-// `fs::fadvise`, `fs::copy_file_range`, `fs::ioctl` and `fs::memfd_create`
-// by Dan Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/fs/copy_file_range.rs`, `src/fs/fadvise.rs`,
+//! `src/fs/fcntl.rs`, `src/fs/fd.rs`, `src/fs/ioctl.rs`,
+//! `src/fs/memfd_create.rs`, `src/io/ioctl.rs`; the clone of a range, the map
+//! of extents and the console's requests are atomos's own.
+//!
 //! What is done to an open file through its descriptor: its status flags
 //! and seals, its offset, its blocks, the cache of its pages, a copy and a
 //! clone of its contents, and a file in memory.

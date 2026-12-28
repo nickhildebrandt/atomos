@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own.
 
+//! atomos's own.
+//!
 //! Any bytes, and fixtures with bytes changed, read and decoded without
 //! a panic, within the budget, and with every byte given back.
 

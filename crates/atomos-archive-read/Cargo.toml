@@ -22,6 +22,16 @@ name = "rar-reader"
 source = "crates.io"
 version = "0.1.0"
 
+# libarchive's RAR readers and its PPMd variant H, which rar-reader ports
+# from libarchive v3.8.11 and the crate follows to v3.8.12, whose RAR 5
+# fixes it takes: the watch reads libarchive's releases for them.
+[[package.metadata.atomos.origin.upstream]]
+follows = "v3.8.12"
+licence = "BSD-2-Clause"
+name = "libarchive"
+source = "git+https://github.com/libarchive/libarchive"
+version = "v3.8.11"
+
 [dependencies]
 # A member's kind, an entry's method, encryption, system and time, the
 # record an entry is copied by and the formats' layouts: what a reader and

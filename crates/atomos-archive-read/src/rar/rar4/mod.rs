@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From rar-reader 0.1.0, adopted and changed for atomos as decision 0339
-// records, which ported libarchive's archive_read_support_format_rar.c (libarchive 3.8.11):
-// read_data_compressed, parse_codes, expand, the LZSS window functions, the PPMd glue, and the
-// filter functions (read_filter, parse_filter, run_filters, compile_program, the memory bit
-// reader and execute_filter_*).
+// The notice of the upstream code this file follows, as its source
+// carries it:
 //
 // Copyright (c) 2003-2007 Tim Kientzle
 // Copyright (c) 2011 Andres Mejia
@@ -31,6 +28,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+//! Follows `rar-reader`: `src/rar4/mod.rs`; `libarchive`:
+//! `libarchive/archive_read_support_format_rar.c`; the decoder's memory counted
+//! against `Limits::memory` and the window kept across PPMd blocks.
+//!
 //! The RAR 2.9 to 4.x decoder: LZSS with Huffman tables, PPMd blocks and
 //! the standard filters (libarchive's `read_data_compressed`, `parse_codes`,
 //! `expand` and the window's functions).

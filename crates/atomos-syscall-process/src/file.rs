@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// `openat2`'s interface follows rustix 1.1.6's `fs::openat2` by Dan Gohman
-// and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/fs/openat2.rs`; the calls take the kernel's flags as
+//! integers, for the replacement and the CI's driver.
+//!
 //! The calls a file's replacement makes in a directory: a file opened or
 //! made, a directory made, a name linked or taken away, a file system told
 //! or synced (decision 0200, its amendment of 2026-12-24). The replacement

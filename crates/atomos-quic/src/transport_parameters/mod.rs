@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/transport_parameters.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/transport_parameters.rs`; the parameters
+//! declared plainly in place of the `apply_params` macro, randomness
+//! `atomos-cryptography`'s, `validate_resumption_from` gone.
+//!
 //! QUIC's transport parameters (RFC 9000 section 18, RFC 9221, RFC 9287 and
 //! the ACK frequency draft): what each end declares of itself in the
 //! handshake, their reader and their writer.

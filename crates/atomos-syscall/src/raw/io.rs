@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's libc backend (`backend/libc/io`) by Dan
-// Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/io/syscalls.rs`; the descriptors taken
+//! by their numbers and the typed ioctl are atomos's own.
+//!
 //! A descriptor's own calls: reading, duplicating, its flags.
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd};

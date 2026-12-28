@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What the kernel says under `/proc` of a process group's processes and
 //! their threads (`proc_pid(5)`): the processes of a group, the threads of a
 //! process, and a thread's files -- its name (`comm`), its `stat`, where it

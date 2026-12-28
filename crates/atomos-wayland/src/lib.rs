@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; cut and restructured for atomos as decision 0112
-// records.
 
+//! Follows `smithay`: `src/wayland/mod.rs`; cut and restructured for atomos.
+//!
 //! The Wayland protocol as the atomos compositor serves it: Smithay's
 //! protocol frontend, adopted and trimmed (decisions 0112 and 0149).
 //!

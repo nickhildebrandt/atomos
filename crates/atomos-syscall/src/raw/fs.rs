@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's libc backend (`backend/libc/fs`) by Dan
-// Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/fs/syscalls.rs`,
+//! `src/backend/libc/process/syscalls.rs`; `fanotify_init`, `fanotify_mark`,
+//! `name_to_handle_at` and the requests `FICLONERANGE`, `FS_IOC_FIEMAP`,
+//! `FBIOPUT_CON2FBMAP`, `VT_OPENQRY` and `FIONREAD` are atomos's own.
+//!
 //! The file system's calls: names, descriptors, status, attributes. A
 //! `directory` a call takes is an open descriptor, open for the borrow
 //! `fs::Directory` holds, or `AT_FDCWD`, which names no descriptor: SC-2

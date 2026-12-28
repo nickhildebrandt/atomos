@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/malformed.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the budget each stream is held to is atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/malformed.rs`; the budget each
+//! stream is held to is atomos's own.
+//!
 //! Streams no encoder writes: each is read and decoded within its budget,
 //! refused or not, and nothing panics (REQ-PDF-25).
 

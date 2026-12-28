@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/hash.rs`; a digest's length bounded by
+//! `DigestBytes::written`.
+//!
 //! Message digests of OpenSSL's digest interface (`EVP_MD`): the algorithm
 //! as a value, the digest of bytes in one call, and a digest fed piece by
 //! piece ([`Hasher`]) for bytes that are never in memory at once.

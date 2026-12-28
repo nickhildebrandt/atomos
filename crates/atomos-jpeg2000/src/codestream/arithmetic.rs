@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::arithmetic_decoder` at upstream commit
-// abc33a272 by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR
-// MIT (ATTRIBUTION.md); the names and the position kept as a `usize` are
-// atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/arithmetic_decoder.rs`;
+//! the names and the position kept as a `usize` are atomos's own.
+//!
 //! The MQ arithmetic decoder of T.800 Annex C, the same as JBIG2's of T.88
 //! Annex E; its INITDEC, BYTEIN and DECODE follow T.88 Annex G's software
 //! conventions. Data that end early read as 0xFF, as C.3.4 says.

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: rustix has no Landlock (decision 0139).
 
+//! atomos's own.
+//!
+//! rustix has no Landlock (decision 0139).
+//!
 //! Landlock's calls, landlock(7), through `syscall(2)`: glibc wraps none.
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};

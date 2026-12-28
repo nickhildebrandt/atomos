@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rqrr 0.11.0's `decode_payload` and the readers of each mode by
-// WanzenBug, under the MIT licence, and quirc's `decode.c` by Daniel Beer,
-// under the ISC licence, whose notices are in this crate's
-// ATTRIBUTION.md: the modes and their bit lengths are theirs. A value
-// beyond its mode's grammar refused, and the ECI designator read whole
-// and kept, are atomos's own.
 
+//! Follows `quirc`: `lib/decode.c`; `rqrr`: `src/decode.rs`; a value beyond its
+//! mode's grammar refused, and the ECI designator read whole and kept, are
+//! atomos's own.
+//!
 //! A symbol's data codewords read as segments (ISO/IEC 18004:2015 section
 //! 7.4): each a four-bit mode indicator, a character count whose length
 //! the mode and the version decide, and its characters, until the

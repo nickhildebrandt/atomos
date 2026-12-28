@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/frame.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. Adopted
-// and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/frame.rs`; lengths and types converted checked,
+//! `arbitrary` and `FrameStruct` gone, `IterErr` named `Refusal`.
+//!
 //! QUIC's frames (RFC 9000 sections 12.4 and 19, RFC 9221, and the ACK
 //! frequency draft): their types, the reader of a packet's payload as a
 //! sequence of frames ([`Iter`]) and the writer of each.

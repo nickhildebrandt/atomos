@@ -5549,9 +5549,9 @@ shrinks, §5d rules 20 and 29 a module named `tests` without `#[cfg(test)]`,
 and §5d rule 21 a test name of fewer than three words; and
 `clippy::redundant_test_prefix` is at `deny`. Whether a `why` binds a
 `String` the compiler alone knows, and review holds it. Rule 17's published
-grammars: for the Wayland scanner, review: until M22.74
-(07-scannerstrict); for every other reader, review: until M0.2
-(01-standardsregistry).
+grammars: for the Wayland scanner, its reader's table of libwayland's
+rules (`atomos-wayland-scanner`'s `tests/reader.rs`, M22.74); for every
+other reader, review: until M0.2 (01-standardsregistry).
 
 ### Writing
 
@@ -7103,27 +7103,109 @@ dispatch alone, whatever protocol is written; the test that holds it is
     reads the table: a missing table, an unknown key, a kind of another
     name and a field a kind does not take are each its error.
 
-    **The `ATTRIBUTION.md` template.** A crate of any kind but `own` has an
-    `ATTRIBUTION.md` beside its manifest, which begins, after its title,
-    with its head: a table of the columns `Upstream`, `Source`, `Version`,
-    `Follows` (`-` for studied and generated code) and `Licence`, a row
-    for each upstream in the manifest's order, saying what the manifest
-    says. The prose follows -- what was taken, from where, by whom, what was
-    left out and why, and upstream's notices word for word. An adopted
-    crate's ends with its file list, `## Files`, total over its `src/`:
-    one line for each pair of an upstream file and the file that follows
-    it, `` - `<upstream>:<path>` -> `<file>` ``, the path as the upstream's
-    release or repository has it and the file from the crate's directory;
-    `` - own -> `<file>` `` for a file no line of which was translated; a
-    remark after ` -- `. `ci/adopted/<upstream>.sha256` keeps the SHA-256
+    **The `ATTRIBUTION.md` template** (learned from Debian's DEP-3, whose
+    `Description` says why and whose `Forwarded: not-needed` is a positive
+    statement, and from Chromium's `README.chromium`, whose validator
+    refuses an empty "Local Modifications"). A crate of any kind but `own`
+    has an `ATTRIBUTION.md` beside its manifest, one closed template read
+    whole. After its title it begins with its head: a table of the columns
+    `Upstream`, `Source`, `Version`, `Follows` (`-` for studied and
+    generated code) and `Licence`, a row for each upstream in the
+    manifest's order, saying what the manifest says, and after it what the
+    crate is, in prose. Its sections follow, each a level-two heading of
+    one of these names, in this order, and no other; a deeper heading
+    divides a section:
+
+    1. `## Licence`: upstream's notices word for word, and of a
+       dual-licensed upstream the one licence atomos takes it under.
+    2. `## What atomos changed`: in the present tense, what the crate
+       guarantees beyond or instead of upstream, and what it does where a
+       release read after the one taken changes a file it follows; no date.
+    3. `## Changes taken`: each change of an upstream the crate took beyond
+       the version it follows, or cites, a line `` - `<upstream>` issue <N>,
+       commit `<hash>` -> `<file>`, `<file>` -- <what it changes> `` --
+       `pull request <N>` or `advisory <id>` for `issue <N>`, the commit
+       where there is one, or `` commit `<hash>` `` alone -- naming the
+       crate's files that follow it. A comment of the crate's `src/` and
+       `tests/` cites such a change in one form, `<upstream> issue <N>` or
+       `<upstream> pull request <N>` and an advisory by its id, and the
+       line names the citing file. Another project's issue, pull request or
+       bug carries its address after it -- `pdf.js issue 9367
+       (<https://github.com/mozilla/pdf.js/issues/9367>)` -- and a document
+       that is none is cited by its own name (Adobe's Technical Note 5176,
+       `PDFBOX-2599`).
+    4. `## Upstream tests`: what of upstream's tests the crate brings (*It
+       brings its tests*, below), a line a test file or a test,
+       `` - `<upstream>:<path>` `<test>` -> `<file>` `<test>` -- <remark> ``
+       naming the test that ports it -- the test names optional, a file's
+       line standing for all of its tests -- or `` - `<upstream>:<path>`
+       `<test>` -- not ported: <why> ``; regression inputs upstream keeps
+       elsewhere in its repository and reaching the adopted code are lines
+       alike; and for each upstream the documentation examples, `` -
+       `<upstream>` documentation examples: <N> -- <their fate> ``.
+    5. `## Names`: each item of an upstream whose name the crate changed,
+       `` - `<upstream>:<path>` `<item>` -> `<file>` `<item>` ``, the two
+       files a pair of `## Files`, an item a name or a type's member
+       `<type>::<member>`; or one whose name an interface fixes, which the
+       crate's rules would change otherwise, `` - `<upstream>:<path>`
+       `<item>` -- kept: <the interface> ``. Chromium, Firefox and Linux keep
+       upstream's names so that upstream's changes apply; atomos renames by
+       its own rules, and keeps the map instead.
+    6. `## Not taken`: each unit of an upstream no file of which is
+       followed (below), `` - `<upstream>:<unit>` -- <why> ``, the reason
+       one a reader can judge when needs change: what atomos does instead,
+       or why it never will.
+    7. `## Files`: total over the crate's `src/`, one line for each pair of
+       an upstream file and the file that follows it, `` -
+       `<upstream>:<path>` -> `<file>` -- <relation> ``, the path as the
+       upstream's release or repository has it and the file from the
+       crate's directory. The relation is `unchanged but for` one or more
+       of `names`, `format` and `bounds`, or `<what changed>: <why>`; where
+       the crate mends a defect of upstream's logic, `; forwarded:
+       <address>`, `; not-forwarded: <why>` or `; not-needed: <why>`
+       follows it: forwarded once offered upstream, by anyone, at that
+       address; offering one is the owner's call, so a mend nobody has
+       offered is not forwarded, its reason free text (`waits for the
+       owner` until the owner rules on it); not-needed only where its
+       reason holds whoever asks (upstream has the mend, or dropped the
+       code). `` - own -> `<file>`
+       `` is a file no line of which was translated, a remark after ` -- `
+       its own choice. A file cut from an upstream file another crate lists
+       names that crate, `` - `<upstream>:<path>` (listed by <crate>) ->
+       `<file>` -- <relation> ``, and its manifest declares the upstream.
+
+    A section of lines that has none says `None.`, and a section of prose
+    is never empty. An adopted crate's record has all seven; a ported
+    crate's the head, `## Licence`, `## What atomos changed`, `## Not
+    taken` and `## Files`, the other three where they apply; a studied or
+    generated crate's the head and `## Licence`. A record is a permanent
+    file: it names a decision or a roadmap row, never
+    a brief, a lane or a review.
+
+    **Each file of an adopted crate says what it follows** (learned from
+    Linux's `license-rules.rst`, whose `scripts/spdxcheck.py` holds each
+    file's licence line): the first paragraph of each Rust file of its
+    `src/`'s documentation (`//!`) is derived from the lines of `## Files`
+    that name the file -- ``Follows `<upstream>`: `<path>`, `<path>`;
+    `<upstream>`: `<path>`; <what atomos changed>.``, the upstreams and
+    their paths in the lines' order, each a code span (a path's `_` is code
+    to `clippy::doc_markdown`), and the last clause the author's, never
+    left out, for it is the notice the upstream's licence asks a changed
+    file to carry (Apache-2.0 section 4(b), the GPL's section 5(a)) -- or
+    `atomos's own.` for a file listed `own`; a file `include!`d into
+    another, which can hold no inner documentation, says it in the first
+    paragraph of its leading `//` comment. It names no version, author or
+    licence: the
+    manifest's `follows` is the one place the version stands, and the
+    authors and the licence stand once, in the manifest and `## Licence`.
+    `ci/adopted/<upstream>.sha256` keeps the SHA-256
     of each upstream file followed, at the version followed, as `sha256sum`
     writes them in the unpacked release or the checkout at the commit; over
     every crate that adopts one upstream, the files listed are exactly
     those it keeps, each listed by one crate. **An adopted crate states
-    what of its upstream it did not take, and why**: before its file list,
-    `## Not taken` names each unit of the upstream no file of which is
-    followed, `` - `<upstream>:<unit>` -- <why> ``, a unit a file or a
-    directory ending in `/`. `ci/adopted/<upstream>.units` records the
+    what of its upstream it did not take, and why**: `## Not taken` names
+    each unit of the upstream no file of which is followed, a unit a file
+    or a directory ending in `/`. `ci/adopted/<upstream>.units` records the
     upstream's units at the version followed, one a line, none inside
     another -- of a crate `src/`'s entries, its top-level modules, and
     where a module is a collection of independent ones its entries instead
@@ -7184,12 +7266,15 @@ dispatch alone, whatever protocol is written; the test that holds it is
     - **It brings its tests** (learned from calloop). Adopted code arrives
       with every upstream test that applies to the interface atomos keeps,
       ported to atomos's harness and named as §5d names tests. The crate's
-      `ATTRIBUTION.md` lists upstream's test files, each with the atomos
-      test that ports it or why it does not apply. `atomos-event-loop`
-      kept the interface 26 of calloop's 63 tests exercise; 25 of the 26
-      are ported in its `tests/upstream.rs` (block eventloopsound,
-      2026-12-23), each held to what atomos adopted (archreview-r27,
-      archreview-r47 R47-6). Its
+      `ATTRIBUTION.md` lists upstream's test files under `## Upstream
+      tests`, each with the atomos test that ports it or why it does not
+      apply, and with them the regression inputs upstream keeps anywhere
+      in its repository that reach the code adopted (hayro keeps its
+      decoders' in its workspace's `tests/`, outside the crates).
+      `atomos-event-loop` kept the interface 26 of calloop's 63 tests
+      exercise; 25 of the 26 are ported in its `tests/upstream.rs`
+      (block eventloopsound, 2026-12-23), each held to what atomos
+      adopted (archreview-r27, archreview-r47 R47-6). Its
       documentation examples count among those tests (learned from rug,
       whose 1.28.1 sources carry 1,142 examples for 1,454 public
       functions): `ATTRIBUTION.md` gives their number, each ported as a
@@ -7230,14 +7315,35 @@ feature (`[[bans.features]]`), the one change a fork once made, and
 C-ORIGIN-1 (the `deps` stage's rules, `atomos-conformance`'s `origin`)
 fails a member whose manifest declares no origin that can be read, a crate
 of any kind but `own` without its `ATTRIBUTION.md` or with a head that says
-other than its manifest, an adopted crate's file of `src/` its list names
+other than its manifest, an adopted crate's record out of the template --
+a heading of no name of it, out of its order or missing, a section of
+lines that has none and does not say `None.`, a date in `## What atomos
+changed`, a line of a section out of its form (a file's line without its
+relation among them) -- an adopted crate's file of `src/` its list names
 in no line, an upstream declared two ways by the crates that adopt it, an
 upstream file listed and not kept or kept and not listed, one listed by two
-crates, a unit of the upstream neither followed nor said not taken, or
-said not taken and followed, a kept file or a unit outside its upstream's
-root, and a record of `ci/adopted/` of no adopted upstream. What
-adopted code follows is read from the manifests alone, never kept beside
-them. The `deps` stage's
+crates, a file cut from one the named crate does not list, a unit of the
+upstream neither followed nor said not taken, or said not taken and
+followed, a kept file or a unit outside its upstream's root, and a record
+of `ci/adopted/` of no adopted upstream. Within the crate it fails a line
+of `## Changes taken` naming a file not of the crate's `src/` or `tests/`;
+a citation of its comments in another form than the one, an upstream's
+that no line of `## Changes taken` naming the citing file resolves, and
+another project's without its address; a line of `## Upstream tests`
+naming a file the crate lacks or a test its file does not declare, and an
+upstream the crate lists files of whose documentation examples are counted
+in no line or in two; a line of `## Names` whose two files no line of `##
+Files` pairs or whose item of the crate its file does not declare; and a
+Rust file of `src/` whose documentation's first paragraph is not the
+origin its lines derive, or that follows upstream files and says nothing
+of what atomos changed. Each upstream of an adopted crate a line of any
+section names is one the manifest declares. C-ORIGIN-1 reads the closed
+template of an adopted crate's record; a ported crate's record comes
+under it with its conversion to it (R19.1), and a studied or generated
+crate's with roadmap M3.341's remainder -- review: until each is
+converted. The upstream's side of a name is held by the upstream watch
+(below). What adopted code follows is read from the manifests alone,
+never kept beside them. The `deps` stage's
 `check_adopted_advisories` (the CI driver's `adopted` job, decision 0200)
 fails a vulnerability or an unsound advisory
 against a version followed -- or, for an upstream followed at a Git commit,
@@ -7265,8 +7371,20 @@ after it came out, at once where it speaks of security or changes a
 safety comment), its deadline 14 days after that or 2 where urgent; a
 version followed that is yanked, not the file recorded, or recorded with
 files not its own is urgent at once (decision 0125 §6, changed 2026-12-22
-and 2026-12-26). The same job says each crate of either lock whose newest
-release is past the intake's week. What is done with such an item --
+and 2026-12-26). A work item quotes the lines upstream's diff from the
+version followed removes and adds in each file it changes, and names the
+files of the crates that follow it and the names they changed (`## Files`,
+`## Names`), so that it says where the change lands; a name of `## Names`
+the upstream file does not declare at the version followed -- a Rust file
+read as the compiler reads it, a C file by its declarations -- is urgent
+at once, and a file followed that cannot be read so is said. A crates.io
+upstream whose release names the commit and the repository it was
+packaged from is read on that repository's default branch too: the
+commits after it that change a file followed are one item, fixes no
+release carries yet, keyed by the release and the newest commit; a branch
+that cannot be read so is said, and leaves the releases read. The same
+job says each crate of either lock whose newest release is past the
+intake's week. What is done with such an item --
 the upstream's difference read through `ATTRIBUTION.md`'s `## Files`,
 each change taken or declined with its reason, the code
 re-optimised and tested whole -- is written step by step in [the
@@ -7274,13 +7392,12 @@ sources' runbook](docs/upkeep/sources.md) (decision 0412).
 Of what rule 47 asks of adopted code beyond that: the full
 standard, the merge and the better standards are held by every check of
 this document and by review (decision 0279 §7), and each learned rule
-names its own check. Its upstream tests and an adopted program's own
-name: review: until M3.88 (06-originmanifest), whose manifest of each
-crate reads `ATTRIBUTION.md`'s list of upstream test files, each with
-the test that ports it or its reason, and whose register of adopted code
-names each program's own name beside upstream's; a suite's checklist of
-cases: review: until 06-waylandspec (wlcs) and 01-wlbackend
-(libwayland's tests).
+names its own check. Its upstream tests: C-ORIGIN-1 reads `## Upstream
+tests` as above; that every test of upstream's has its line is held by
+review, the upstream's test files being nowhere in the tree to count
+(D-20261225-0414-8: foreign suites are read as a model, never run). An
+adopted program's own name: review. A suite's checklist of cases: review,
+until the checklists of wlcs and of libwayland's tests stand (M22.5).
 
 51. **A property test keeps its failing cases beside it** (C-TESTCODE-5). proptest keeps
     the seed of every case it found failing, shrunk, in a file it reads

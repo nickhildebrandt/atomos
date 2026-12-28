@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Why a JPEG could not be read or decoded.
 
 use atomos_budget::{Exhausted, Stop};

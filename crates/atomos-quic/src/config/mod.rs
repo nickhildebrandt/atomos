@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/config/mod.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. atomos's
-// own: the keys drawn here, the provider's cryptography, no token store and
-// no clock of the wall.
 
+//! Follows `quinn-proto`: `src/config/mod.rs`; the keys drawn from
+//! `atomos-cryptography`, the provider's cryptography in place of rustls, no
+//! token store, no clock of the wall and none of the settings nothing sets,
+//! `ConfigError` named `Misconfigured`.
+//!
 //! What an endpoint, the connections it accepts and those it starts are
 //! configured with.
 

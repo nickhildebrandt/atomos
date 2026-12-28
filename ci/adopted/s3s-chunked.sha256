@@ -1,0 +1,6 @@
+6ae1ee8e0ba8187bcf33ff35688ff6f56c7d8d437e7a97a4c986c345d14cb3c7  crates/s3s-chunked/src/decoder.rs
+bf4f900ce8fe2f441edef20a3cf6c8c490a8d1e717f7e35806176f792266518c  crates/s3s-chunked/src/error.rs
+e4dd0afca103525672fc1b8f558a531b81ed927905076eb7ec5c4c8ab8667540  crates/s3s-chunked/src/limits.rs
+eae33eace21ecdc60f6826a0ef0eaf2148c3cee9750f58110587380e08a4d6d9  crates/s3s-chunked/src/meta.rs
+aa7df124f5ac3de171449ff3ed39a3718afa06e18c999dd02e4372a29d238790  crates/s3s-chunked/src/sign.rs
+11cda5cce1c6de265a6e0801ac8f6724daf00fda82e88cc2b0e6994975b76a9e  crates/s3s-chunked/src/trailer.rs

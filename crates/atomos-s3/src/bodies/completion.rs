@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `crates/s3s/src/xml/generated.rs`; a part's number held to
+//! S3's range and the body bounded.
+//!
 //! `CompleteMultipartUpload`'s body: the parts an object is made of, each
 //! by its number and the entity tag its upload answered, with the
-//! checksum of the part where the client asked for one. Follows s3s
-//! 0.17.0's reader of `CompletedMultipartUpload` and `CompletedPart` in
-//! `src/xml/generated.rs`.
+//! checksum of the part where the client asked for one, as s3s's
+//! generated readers of `CompletedMultipartUpload` and `CompletedPart`
+//! read them.
 //!
 //! A part's number is S3's, 1 to 10,000; whether the parts stand in
 //! ascending order and name uploaded parts is the upload's to judge

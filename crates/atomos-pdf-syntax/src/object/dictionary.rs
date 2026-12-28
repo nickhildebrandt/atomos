@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `object::dictionary` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the one walk that reading and skipping share, the
-// first of duplicate keys chosen whatever the dictionary's size, a key
-// without a value left out, the nesting bound of the document's limits,
-// the budgeted index, the entries listed without allocating and the public
-// reading of inline-image dictionaries are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/object/dict.rs`; the one walk that
+//! reading and skipping share, the first of duplicate keys chosen whatever the
+//! dictionary's size, a key without a value left out, the nesting bound of the
+//! document's limits, the budgeted index, the entries listed without allocating
+//! and the public reading of inline-image dictionaries are atomos's own.
+//!
 //! Dictionaries (ISO 32000-2 section 7.3.7).
 //!
 //! A dictionary is a table of entries between `<<` and `>>`, each a name,
@@ -422,7 +420,8 @@ const ABBREVIATIONS: [(&[u8], &[u8]); 10] = [
 /// Gives an inline image's abbreviated keys the names they stand for, so
 /// that its dictionary is read by the same keys as any image's. Where a
 /// key is written both ways, the abbreviation is taken, as upstream does
-/// (hayro 0fa38a9): the full key is left out before the names change.
+/// (hayro-syntax pull request 2180): the full key is left out before the
+/// names change.
 fn expand_abbreviations(offsets: &mut HeldVec<(Name<'_>, usize)>) {
     let written = |key: &[u8]| offsets.iter().any(|(name, _)| name.as_ref() == key);
     let mut abbreviated = [false; ABBREVIATIONS.len()];

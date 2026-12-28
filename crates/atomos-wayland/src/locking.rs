@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A lock taken whether or not a holder panicked: the compositor's state
 //! outlives a panic in one client's request (desktop-quality ST-8), so a
 //! poisoned lock is a lock like any other, never a second panic that ends

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `mount` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/mount/types.rs`,
+//! `src/mount/mount_unmount.rs`, `src/mount/types.rs`; a flag the crate does
+//! not name is refused before the kernel is asked.
+//!
 //! Mounting a file system, binding a tree elsewhere, moving a mount,
 //! changing how mounts propagate, and unmounting: mount(2), umount2(2).
 

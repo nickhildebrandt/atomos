@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `bitmap.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the reservation each bitmap holds, the combination's fuel and its
-// checked arithmetic are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/bitmap.rs`; the reservation each
+//! bitmap holds, the combination's fuel and its checked arithmetic are atomos's
+//! own.
+//!
 //! The bitmaps of T.88 section 4.2: rows of 32-bit words, the first pixel
 //! of a word in its most significant bit, 1 black.
 

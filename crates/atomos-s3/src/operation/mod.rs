@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The operations of S3: a request routed to the one atomos serves, or
 //! refused by the name of the model's operation it asks for -- never
 //! accepted and ignored (own-s3-gateway Part I §2: "anything not

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Follows ntp-proto 1.9.0's src/system.rs by the ntpd-rs contributors
-// (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT
-// (ATTRIBUTION.md).
 
+//! Follows `ntp-proto`: `src/system.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! The system: the sources, the clock's control over them, and what the
 //! clock is known to be. The caller creates its sources here, hands each
 //! source's word to the system and the system's word to every source, and

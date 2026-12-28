@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! pointer-gestures (`zwp_pointer_gestures_v1`, version 3): a touchpad's
 //! swipe, pinch and hold, told to the client whose surface has the
 //! pointer's focus -- the pinch a browser or an image viewer zooms by, and
