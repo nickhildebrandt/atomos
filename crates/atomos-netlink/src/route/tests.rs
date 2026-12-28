@@ -18,12 +18,13 @@ use proptest::sample::Index;
 
 use super::{
     AddressMessage, BridgePort, Congestion, KernelKind, KernelLink, KernelNeighbour, KernelRoute,
-    KernelRule, LINK_ANNOUNCEMENTS, LONGEST_CONGESTION_NAME, UNICAST, route_message, LinkMessage, NeighbourMessage, NeighbourState, Observed, ObservedRule,
-    OperationalState, RouteMessage, RouteNetlinkMessage, RuleMessage, VlanMembership, WiderRule,
-    add_vlan, add_vxlan, address, address_attribute, bond, bond_port, bridge, bridge_port,
-    bridge_specific, bridge_vlans, inet, ip_address, link, link_attribute, link_flags, link_in,
-    link_information, macvlan, neighbour, neighbour_attribute, observed, port_vlans, remove_link,
-    remove_vlan, route, route_attribute, rule, rule_attribute, set_bridge_port, vlan, vxlan,
+    KernelRule, LINK_ANNOUNCEMENTS, LONGEST_CONGESTION_NAME, LinkMessage, NeighbourMessage,
+    NeighbourState, Observed, ObservedRule, OperationalState, RouteMessage, RouteNetlinkMessage,
+    RuleMessage, UNICAST, VlanMembership, WiderRule, add_vlan, add_vxlan, address,
+    address_attribute, bond, bond_port, bridge, bridge_port, bridge_specific, bridge_vlans, inet,
+    ip_address, link, link_attribute, link_flags, link_in, link_information, macvlan, neighbour,
+    neighbour_attribute, observed, port_vlans, remove_link, remove_vlan, route, route_attribute,
+    route_message, rule, rule_attribute, set_bridge_port, vlan, vxlan,
 };
 use crate::attributes::{Malformed, NETWORK_ORDER, Writer};
 use crate::{CONTROL_DONE, CONTROL_ERROR, Heard, Payload, Readable, Requests, family};
