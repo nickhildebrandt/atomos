@@ -40,7 +40,7 @@ use super::desktop_overview::{course, watched};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as};
 use super::memory_budgets;
-use super::vm::{changed_in_its_project, looked_up_by_nobody};
+use super::vm::{changed_in_its_project, looked_up_as_recommended};
 use crate::common::fixtures::edited;
 
 /// The longest the screen may be black at the compositor's mode set, on
@@ -272,7 +272,7 @@ pub(crate) fn a_desktop_project(at: &Path, public: &str, choice: &str) -> PathBu
             edited(&fixture, EXAMPLE_KEY, public.trim())
         )
     });
-    looked_up_by_nobody(at);
+    looked_up_as_recommended(at);
     configuration
 }
 

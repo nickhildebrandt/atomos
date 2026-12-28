@@ -3,18 +3,28 @@
 //! The model held to any input (§7): a table and a history read back as
 //! themselves and refuse any other text without a panic, and the decision
 //! keeps its invariants whatever the tables hold -- nothing beyond what was
-//! asked, nothing by the project for what the person alone grants, no
-//! prompt for a service, and the person's word kept as said.
+//! asked, nothing by the project for what the person alone grants and no
+//! sensor of the project's on a machine with persons, no prompt for a
+//! service and none without the person present, no remembered answer for
+//! what nothing names again, a containment that never widens, and the
+//! person's word kept as said.
 
+use atomos_access::presence::{Absence, Channel, Facts, Focus, Requester, Screen, Session};
+use atomos_access::verdict::Grade;
 use atomos_peer::unit;
+use atomos_permissions::containment::Containment;
 use atomos_permissions::decision::{
-    Narrowing, Outcome, Reply, Source, Tables, Verdict, decide, narrowed, replied,
+    Granter, Narrowed, Narrowing, Outcome, Question, Refusal, Reply, Tables, decide, narrowed,
+    replied, verdict,
 };
 use atomos_permissions::history::{History, RECORDS, Record, WINDOW};
 use atomos_permissions::once::Once;
 use atomos_permissions::resource::{Access, Resource};
 use atomos_permissions::subject::{Error, Kind, Subject};
-use atomos_permissions::table::{Answer, Coarsenable, Key, Machine, Origin, Refused, Table};
+use atomos_permissions::table::{
+    Answer, Coarsenable, Key, Lasting, Machine, Origin, Refused, Table,
+};
+use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
 use proptest::prelude::{Just, Strategy, prop_assert, prop_assert_eq, prop_oneof, proptest};
 
 fn any_machine() -> impl Strategy<Value = Machine> {
@@ -31,7 +41,29 @@ fn any_subject() -> impl Strategy<Value = Subject> {
         "a name read as an app's is no unit of the person's",
         |(name, transient)| unit_of(&name, transient),
     );
-    prop_oneof![named, unit, any_executable()]
+    prop_oneof![named, unit, any_fleeting(), any_scoped_app()]
+}
+
+/// An app told by a transient scope of its name (`systemd-run --user
+/// --scope --unit=app-<id>-<n>.scope`): the app all the same, never
+/// remembered ([`Subject::app`]).
+fn any_scoped_app() -> impl Strategy<Value = Subject> {
+    (
+        "[a-z][a-z0-9_]{0,6}\\.[A-Za-z][A-Za-z0-9_]{0,8}",
+        1_u32..100,
+    )
+        .prop_map(|(id, n)| {
+            let scope = Unit {
+                id: format!("app-{id}-{n}.scope"),
+                load_state: LoadState::Loaded,
+                active_state: ActiveState::Active,
+                sub_state: "running".to_owned(),
+                transient: true,
+                fragment: String::new(),
+                drop_ins: Vec::new(),
+            };
+            Subject::app(&scope).expect("an app's scope")
+        })
 }
 
 /// The unit of the person's own named `name`, transient or not; `None`
@@ -178,25 +210,33 @@ fn the_app_s_unit_the_narrowing_property_drew_is_refused_and_left_out() {
     );
 }
 
-/// A program at any path the kernel may name, linked or not: its parts of
-/// any bytes but `/` and NUL.
-fn any_executable() -> impl Strategy<Value = Subject> {
-    let part = proptest::collection::vec(proptest::num::u8::ANY, 0..4).prop_map(|bytes| {
-        let mut part = vec![b'p'];
-        part.extend(bytes.into_iter().filter(|byte| *byte != b'/' && *byte != 0));
-        part
-    });
-    (proptest::collection::vec(part, 1..4), proptest::bool::ANY).prop_map(|(parts, deleted)| {
-        let mut path = Vec::new();
-        for part in parts {
-            path.push(b'/');
-            path.extend(part);
-        }
-        if deleted {
-            path.extend_from_slice(b" (deleted)");
-        }
-        Subject::executable(&path).expect("an executable")
-    })
+/// A subject nothing names again but a unit made at a call: a session of
+/// logind's, by its ID, or a terminal's tab, by its 128 bits.
+fn any_fleeting() -> impl Strategy<Value = Subject> {
+    prop_oneof![
+        "[A-Za-z0-9]{1,8}".prop_map(|id| (Kind::Session, id)),
+        "[0-9a-f]{32}".prop_map(|tab| (Kind::Terminal, tab)),
+    ]
+    .prop_map(|(kind, name)| Subject::new(kind, &name).expect("a subject"))
+}
+
+/// Why nobody is present to be asked: each clause of
+/// `atomos_access::presence` that holds no data, failed.
+fn any_absence() -> impl Strategy<Value = Absence> {
+    let absences = [
+        Absence::Stranger,
+        Absence::Ssh,
+        Absence::Remote,
+        Absence::Unseated,
+        Absence::Inactive,
+        Absence::Locked,
+        Absence::SwitchedAway,
+        Absence::RemoteInput,
+        Absence::Background,
+        Absence::OwnInput,
+        Absence::NoDialog,
+    ];
+    (0..absences.len()).prop_map(move |index| absences[index].clone())
 }
 
 fn any_resource() -> impl Strategy<Value = Resource> {
@@ -233,9 +273,69 @@ fn any_answer() -> impl Strategy<Value = Answer> {
 fn table_of(origin: Origin, grants: Vec<(Key, Answer)>) -> Table {
     let mut table = Table::new(origin);
     for (key, answer) in grants {
-        let _refused = table.set(key, answer);
+        let _refused = set(&mut table, key, answer);
     }
     table
+}
+
+/// Holds `answer` for `key` in `table`, where its subject names itself
+/// again and the table takes it.
+fn set(table: &mut Table, key: Key, answer: Answer) -> Result<(), Refused> {
+    table.set(Lasting::new(key)?, answer)
+}
+
+/// What `table` answers for `key`: nothing for a subject nothing names
+/// again, which no table is asked by.
+fn answer_of(table: &Table, key: &Key) -> Option<Answer> {
+    Lasting::new(key.clone())
+        .ok()
+        .and_then(|lasting| table.answer(&lasting))
+}
+
+/// "Only this time" of whatever of `grants` a reply keeps.
+fn once_of(grants: Vec<(Key, u64, Access)>) -> Once {
+    let mut held = Once::new();
+    let mut replies = Table::new(Origin::Person);
+    for (key, instance, access) in grants {
+        let _refused = replied(
+            &mut replies,
+            &mut held,
+            key,
+            instance,
+            Reply::OnlyThisTime(access),
+        );
+    }
+    held
+}
+
+/// The proof that the person is present: every clause of
+/// `atomos_access::presence` met, the requester's window in front.
+fn present() -> atomos_access::presence::Present {
+    atomos_access::presence::presence(&Facts {
+        requester: Requester {
+            process: 7_u32,
+            uid: 1000,
+            session: 7,
+            group: 7,
+        },
+        session: Some(Session {
+            uid: 1000,
+            class: "user",
+            service: "atomos-login",
+            remote: false,
+            seated: true,
+            active: true,
+        }),
+        screen: Some(Screen {
+            locked: false,
+            switched_away: false,
+            remote_input: false,
+        }),
+        focus: Some(Focus::Client(7)),
+        channel: Some(Channel::Dialog),
+        dialog: Some(true),
+    })
+    .expect("present")
 }
 
 proptest! {
@@ -297,40 +397,228 @@ proptest! {
     ) {
         let project = table_of(Origin::Project(machine), project);
         let person = table_of(Origin::Person, person);
-        let mut held = Once::new();
-        let mut replies = Table::new(Origin::Person);
-        for (key, instance, access) in once {
-            let _refused = replied(&mut replies, &mut held, key, instance, Reply::OnlyThisTime(access));
-        }
-        let tables = Tables::new(&project, &person, &held).expect("tables of their origins");
-        let verdict = decide(tables, &key, instance, asked);
-        match verdict {
-            Verdict::Granted(access, source) => {
+        let held = once_of(once);
+        let containment = Containment::new();
+        let tables =
+            Tables::new(&project, &person, &held, &containment).expect("tables of their origins");
+        let outcome = decide(tables, &key, instance, asked);
+        match outcome {
+            Outcome::Allowed(access, granter) => {
                 prop_assert!(access <= key.resource().given(asked));
                 prop_assert!(key.resource().coarsens() || access == Access::Whole);
-                if source == Source::Project {
-                    prop_assert!(!key.subject().consent_only());
-                    prop_assert!(project.answer(&key).is_some());
-                    if machine == Machine::WithPersons {
-                        prop_assert_eq!(key.subject().kind(), Kind::Service);
-                        prop_assert!(!key.resource().senses());
+                match granter {
+                    Granter::Project => {
+                        prop_assert!(!key.subject().consent_only());
+                        prop_assert!(answer_of(&project, &key).is_some());
+                        if machine == Machine::WithPersons {
+                            prop_assert_eq!(key.subject().kind(), Kind::Service);
+                            prop_assert!(!key.resource().senses());
+                        }
+                    }
+                    Granter::Person => prop_assert!(key.subject().remembered()),
+                    Granter::Held => {
+                        prop_assert!(held.held(&key).is_some());
                     }
                 }
             }
-            Verdict::Denied => {}
-            Verdict::Ask => {
+            Outcome::Once(access) => {
+                prop_assert!(access <= key.resource().given(asked));
+                prop_assert!(held.access(&key, instance).is_some());
+            }
+            Outcome::Refused(refusal) => {
+                prop_assert!(refusal != Refusal::Contained);
+            }
+            Outcome::Ask => {
                 prop_assert!(key.subject().asks_the_person());
-                prop_assert_eq!(person.answer(&key), None);
                 prop_assert_eq!(held.access(&key, instance), None);
+                if key.subject().remembered() {
+                    prop_assert_eq!(answer_of(&person, &key), None);
+                }
             }
         }
         if !key.subject().asks_the_person() {
-            prop_assert!(verdict != Verdict::Ask);
-            prop_assert!(!matches!(verdict, Verdict::Granted(_, Source::Person | Source::Once)));
+            prop_assert!(outcome != Outcome::Ask);
+            prop_assert!(!matches!(
+                outcome,
+                Outcome::Allowed(_, Granter::Person | Granter::Held) | Outcome::Once(_)
+            ));
         }
-        if project.answer(&key).is_none() && person.answer(&key) == Some(Answer::Denied) {
-            prop_assert_eq!(verdict, Verdict::Denied);
+        if !key.subject().remembered()
+            && let Outcome::Allowed(_, granter) = outcome
+        {
+            prop_assert_eq!(granter, Granter::Held);
         }
+        if answer_of(&project, &key).is_none() && answer_of(&person, &key) == Some(Answer::Denied) {
+            prop_assert_eq!(outcome, Outcome::Refused(Refusal::Denied));
+        }
+    }
+
+    /// Verifies: REQ-PERM-285.
+    ///
+    /// For any tables and any containment, what the tables answer with the
+    /// containment is never more than without it -- a refusal stays one, a
+    /// question is never turned into a grant, a grant never widens -- and
+    /// a pair it withdraws is refused (permissionseverywhere section 5's
+    /// invariant `decide(S + N) <= decide(S)`, section 8).
+    #[test]
+    fn a_containment_never_widens_and_refuses_what_it_withdraws(
+        project in proptest::collection::vec((any_key(), any_answer()), 0..8),
+        machine in any_machine(),
+        person in proptest::collection::vec((any_key(), any_answer()), 0..8),
+        once in proptest::collection::vec((any_key(), 0_u64..3, any_access()), 0..6),
+        withdrawn in proptest::collection::vec((any_subject(), any_resource()), 0..6),
+        own in proptest::bool::ANY,
+        key in any_key(),
+        instance in 0_u64..3,
+        asked in any_access(),
+    ) {
+        let project = table_of(Origin::Project(machine), project);
+        let person = table_of(Origin::Person, person);
+        let held = once_of(once);
+        let mut containment = Containment::new();
+        for (subject, resource) in withdrawn {
+            let _new = containment.withdraw(&subject, resource);
+        }
+        if own {
+            let _new = containment.withdraw(key.subject(), key.resource());
+        }
+        let none = Containment::new();
+        let free = Tables::new(&project, &person, &held, &none).expect("tables of their origins");
+        let contained =
+            Tables::new(&project, &person, &held, &containment).expect("tables of their origins");
+        let without = decide(free, &key, instance, asked);
+        let with = decide(contained, &key, instance, asked);
+        prop_assert!(with.grade() <= without.grade());
+        if let (Some(with), Some(without)) = (with.access(), without.access()) {
+            prop_assert!(with <= without);
+        }
+        if containment.withdraws(&key) {
+            prop_assert_eq!(with, Outcome::Refused(Refusal::Contained));
+        } else {
+            prop_assert_eq!(with, without);
+        }
+    }
+
+    /// Verifies: REQ-PERM-285.
+    ///
+    /// For any outcome -- of any tables, "only this time" and containment
+    /// -- a question is put only where the person is present, and every other
+    /// verdict is the outcome's grade whatever the presence or the absence
+    /// (permissionseverywhere section 5: "never ask without presence").
+    #[test]
+    fn no_question_is_put_without_the_person_present(
+        key in any_key(),
+        project in proptest::collection::vec((any_key(), any_answer()), 0..6),
+        machine in any_machine(),
+        person in proptest::collection::vec((any_key(), any_answer()), 0..6),
+        once in proptest::collection::vec((any_key(), 0_u64..2, any_access()), 0..4),
+        withdrawn in proptest::collection::vec((any_subject(), any_resource()), 0..3),
+        own in proptest::bool::ANY,
+        instance in 0_u64..2,
+        asked in any_access(),
+        absence in proptest::option::of(any_absence()),
+    ) {
+        let project = table_of(Origin::Project(machine), project);
+        let person = table_of(Origin::Person, person);
+        let once = once_of(once);
+        let mut containment = Containment::new();
+        for (subject, resource) in withdrawn {
+            let _new = containment.withdraw(&subject, resource);
+        }
+        if own {
+            let _new = containment.withdraw(key.subject(), key.resource());
+        }
+        let tables =
+            Tables::new(&project, &person, &once, &containment).expect("tables of their origins");
+        let absent = absence.is_some();
+        let presence = absence.map_or_else(|| Ok(present()), Err);
+        let question = Question { key: key.clone(), asked };
+        let (outcome, given) = verdict(tables, question, instance, presence);
+        prop_assert_eq!(outcome, decide(tables, &key, instance, asked));
+        if outcome == Outcome::Ask {
+            let expected = if absent { Grade::Refuse } else { Grade::Ask };
+            prop_assert_eq!(given.grade(), expected);
+        } else {
+            prop_assert_eq!(given.grade(), outcome.grade());
+        }
+    }
+
+    /// Verifies: REQ-PERM-283.
+    ///
+    /// Whatever a project declares for a machine without a person, its
+    /// table read for a machine with persons is refused where it holds a
+    /// sensor's grant or anything of an app's, and is read where it holds a
+    /// service's grant of what is no sensor alone; what a table of a
+    /// machine with persons holds is that alone. The owner's rule that a
+    /// project never sets or presupposes a person's privacy
+    /// (D-20261222-2231) holds by what the table can hold at all.
+    #[test]
+    fn no_project_s_table_of_a_machine_with_persons_holds_a_person_s_privacy(
+        grants in proptest::collection::vec((any_key(), any_answer()), 0..24),
+    ) {
+        let attended = Origin::Project(Machine::WithPersons);
+        let declared = table_of(Origin::Project(Machine::WithoutPerson), grants);
+        let private = declared
+            .grants()
+            .any(|(key, _)| key.subject().kind() != Kind::Service || key.resource().senses());
+        match Table::read(declared.written().as_bytes(), attended) {
+            Ok(read) => {
+                prop_assert!(!private);
+                prop_assert_eq!(read.written(), declared.written());
+                for (key, answer) in read.grants() {
+                    prop_assert_eq!(key.subject().kind(), Kind::Service);
+                    prop_assert!(!key.resource().senses(), "{}", key);
+                    prop_assert!(answer != Answer::Denied);
+                }
+            }
+            Err(refused) => {
+                prop_assert!(private, "{}", atomos_error::said(&refused));
+                prop_assert!(
+                    matches!(
+                        refused,
+                        atomos_permissions::table::Error::Refused {
+                            source: Refused::Privacy { .. },
+                            ..
+                        }
+                    ),
+                    "{}",
+                    atomos_error::said(&refused)
+                );
+            }
+        }
+    }
+
+    /// Verifies: REQ-PERM-284.
+    ///
+    /// Whatever is answered, a person's table holds no answer of a session
+    /// or a terminal's tab, nor of anything else nothing names again: no
+    /// remembered "allow" can reach one.
+    #[test]
+    fn no_person_s_table_holds_what_nothing_names_again(
+        grants in proptest::collection::vec((any_key(), any_answer()), 0..24),
+        replies in proptest::collection::vec(
+            (any_key(), prop_oneof![
+                any_access().prop_map(Reply::Always),
+                Just(Reply::Never),
+            ]),
+            0..12,
+        ),
+    ) {
+        let mut person = table_of(Origin::Person, grants);
+        let mut once = Once::new();
+        for (key, reply) in replies {
+            let _refused = replied(&mut person, &mut once, key, 0, reply);
+        }
+        for (key, _) in person.grants() {
+            prop_assert!(key.subject().remembered(), "{}", key);
+            prop_assert!(
+                !matches!(key.subject().kind(), Kind::Session | Kind::Terminal | Kind::Transient),
+                "{}",
+                key
+            );
+        }
+        let read = Table::read(person.written().as_bytes(), Origin::Person).expect("its one text");
+        prop_assert_eq!(read, person);
     }
 
     #[test]
@@ -355,19 +643,25 @@ proptest! {
         };
         let keepable = key.subject().asks_the_person()
             && said
-            && (key.subject().remembered() || matches!(reply, Reply::OnlyThisTime(_)));
+            && (key.subject().remembered() || !matches!(reply, Reply::Never));
         prop_assert_eq!(kept.is_ok(), keepable);
-        let tables = Tables::new(&project, &person, &once).expect("tables of their origins");
-        let verdict = decide(tables, &key, instance, Access::Whole);
+        let containment = Containment::new();
+        let tables =
+            Tables::new(&project, &person, &once, &containment).expect("tables of their origins");
+        let outcome = decide(tables, &key, instance, Access::Whole);
         let expected = match (kept, reply) {
-            (Err(_), _) if key.subject().asks_the_person() => Verdict::Ask,
-            (Err(_), _) | (Ok(()), Reply::Never) => Verdict::Denied,
-            (Ok(()), Reply::Always(access)) => Verdict::Granted(access, Source::Person),
-            (Ok(()), Reply::OnlyThisTime(access)) => Verdict::Granted(access, Source::Once),
+            (Err(_), _) if key.subject().asks_the_person() => Outcome::Ask,
+            (Err(_), _) => Outcome::Refused(Refusal::Ungranted),
+            (Ok(()), Reply::Never) => Outcome::Refused(Refusal::Denied),
+            (Ok(()), Reply::Always(access)) if key.subject().remembered() => {
+                Outcome::Allowed(access, Granter::Person)
+            }
+            (Ok(()), Reply::Always(access)) => Outcome::Allowed(access, Granter::Held),
+            (Ok(()), Reply::OnlyThisTime(access)) => Outcome::Once(access),
         };
-        prop_assert_eq!(verdict, expected);
+        prop_assert_eq!(outcome, expected);
         if matches!(reply, Reply::OnlyThisTime(_)) && keepable {
-            prop_assert_eq!(decide(tables, &key, instance + 1, Access::Whole), Verdict::Ask);
+            prop_assert_eq!(decide(tables, &key, instance + 1, Access::Whole), Outcome::Ask);
         }
     }
 
@@ -376,7 +670,7 @@ proptest! {
     /// otherwise the key is narrowed as said in the person's table and in
     /// every instance's "only this time", and nothing else changes -- a
     /// "never" of a subject nothing names again ending its grants and
-    /// saying so ([`Outcome::Ended`]) --; it
+    /// saying so ([`Narrowed::Ended`]) --; it
     /// never widens what any instance is given, nor lifts a denial, nor
     /// undoes the project's grant; and "approximate" is written only of a
     /// resource that has an approximate form. The key's own answer, its
@@ -401,29 +695,36 @@ proptest! {
         granted in proptest::option::weighted(0.5, any_answer()),
         answer in prop_oneof![Just(Some(Answer::Precise)), proptest::option::of(any_answer())],
         only_this_time in proptest::collection::vec(
-            (proptest::bool::ANY, any_key(), 0_u64..3, any_access()),
+            (proptest::bool::ANY, proptest::bool::ANY, any_key(), 0_u64..3, any_access()),
             0..6,
         ),
         to in 0_usize..3,
     ) {
         let mut project = table_of(Origin::Project(machine), project);
         if let Some(granted) = granted {
-            let _refused = project.set(key.clone(), granted);
+            let _refused = set(&mut project, key.clone(), granted);
         }
         let mut person = table_of(Origin::Person, person);
         if let Some(answer) = answer {
-            let _refused = person.set(key.clone(), answer);
+            let _refused = set(&mut person, key.clone(), answer);
         }
         let mut once = Once::new();
         let mut replies = Table::new(Origin::Person);
-        for (own, other, instance, access) in only_this_time {
+        for (own, lasting, other, instance, access) in only_this_time {
             let held = if own { key.clone() } else { other };
-            let reply = Reply::OnlyThisTime(access);
+            // What nothing names again is also held while it lasts.
+            let reply = if lasting && !held.subject().remembered() {
+                Reply::Always(access)
+            } else {
+                Reply::OnlyThisTime(access)
+            };
             let _refused = replied(&mut replies, &mut once, held, instance, reply);
         }
         let (person_before, once_before) = (person.clone(), once.clone());
+        let none = Containment::new();
         let verdicts = |person: &Table, once: &Once| {
-            let tables = Tables::new(&project, person, once).expect("tables of their origins");
+            let tables =
+                Tables::new(&project, person, once, &none).expect("tables of their origins");
             (0..3).map(|instance| decide(tables, &key, instance, Access::Whole)).collect::<Vec<_>>()
         };
         let before = verdicts(&person, &once);
@@ -442,10 +743,11 @@ proptest! {
             },
             _ => Narrowing::Never(key.clone()),
         };
-        let held = person_before.answer(&key);
-        let granted_once = once_before.grants().any(|(granted, _, _)| granted == &key);
+        let held = answer_of(&person_before, &key);
+        let granted_once = once_before.held(&key).is_some()
+            || once_before.grants().any(|(granted, _, _)| granted == &key);
         let refused = !key.subject().asks_the_person()
-            || (!key.subject().consent_only() && project.answer(&key).is_some())
+            || (!key.subject().consent_only() && answer_of(&project, &key).is_some())
             || match &narrowing {
                 Narrowing::Ask(_) => held == Some(Answer::Denied),
                 Narrowing::Approximate(_) => {
@@ -458,20 +760,22 @@ proptest! {
         let after = verdicts(&person, &once);
         prop_assert_eq!(result.is_err(), refused);
         if let Ok(outcome) = result {
-            prop_assert_eq!(outcome, if ended { Outcome::Ended } else { Outcome::Kept });
+            prop_assert_eq!(outcome, if ended { Narrowed::Ended } else { Narrowed::Kept });
             let mut expected = person_before.clone();
             match narrowing {
                 Narrowing::Ask(_) => {
-                    expected.remove(&key);
+                    if let Ok(lasting) = Lasting::new(key.clone()) {
+                        expected.remove(&lasting);
+                    }
                 }
                 Narrowing::Approximate(_) => {
                     if held == Some(Answer::Precise) {
-                        expected.set(key.clone(), Answer::Approximate).expect("a location");
+                        set(&mut expected, key.clone(), Answer::Approximate).expect("a location");
                     }
                 }
                 Narrowing::Never(_) => {
                     if key.subject().remembered() {
-                        expected.set(key.clone(), Answer::Denied).expect("a denial kept");
+                        set(&mut expected, key.clone(), Answer::Denied).expect("a denial kept");
                     }
                 }
             }
@@ -490,8 +794,19 @@ proptest! {
                 .map(|(granted, instance, access)| (granted.clone(), instance, access))
                 .collect();
             prop_assert_eq!(kept, expected);
+            let expected: Vec<(Key, Access)> = once_before
+                .holds()
+                .filter_map(|(granted, access)| match (granted == &key, approximate) {
+                    (false, _) => Some((granted.clone(), access)),
+                    (true, true) => Some((granted.clone(), Access::Approximate)),
+                    (true, false) => None,
+                })
+                .collect();
+            let held: Vec<(Key, Access)> =
+                once.holds().map(|(granted, access)| (granted.clone(), access)).collect();
+            prop_assert_eq!(held, expected);
             if ended {
-                prop_assert!(after.iter().all(|verdict| *verdict == Verdict::Ask));
+                prop_assert!(after.iter().all(|outcome| *outcome == Outcome::Ask));
             }
         } else {
             prop_assert_eq!(&person, &person_before);
@@ -499,10 +814,13 @@ proptest! {
         }
         for (was, is) in before.into_iter().zip(after) {
             match (was, is) {
-                (Verdict::Denied, is) => prop_assert_eq!(is, Verdict::Denied),
-                (Verdict::Ask, is) => prop_assert!(!matches!(is, Verdict::Granted(..))),
-                (Verdict::Granted(was, _), Verdict::Granted(is, _)) => prop_assert!(is <= was),
-                (Verdict::Granted(..), Verdict::Denied | Verdict::Ask) => {}
+                (Outcome::Refused(was), is) => prop_assert_eq!(is, Outcome::Refused(was)),
+                (was, is) => {
+                    prop_assert!(is.grade() <= was.grade());
+                    if let (Some(was), Some(is)) = (was.access(), is.access()) {
+                        prop_assert!(is <= was);
+                    }
+                }
             }
         }
     }

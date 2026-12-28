@@ -34,7 +34,7 @@ use super::building::{build_from, enrolled_firmware, started_from};
 use super::desktop::its_hardware;
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in_as, ssh_as, written_as};
-use super::vm::{changed_in_its_project, looked_up_by_nobody};
+use super::vm::{changed_in_its_project, looked_up_as_recommended};
 use crate::common::fixtures::edited;
 
 /// What starts every line of a measurement.
@@ -235,7 +235,7 @@ pub(crate) fn a_desktop_with(
             edited(&fixture, EXAMPLE_KEY, public.trim())
         )
     });
-    looked_up_by_nobody(at);
+    looked_up_as_recommended(at);
     build_from(at, &configuration.display().to_string());
     let (machine, port) = with_ssh_forwarded(|network| {
         let given = hardware(network);
