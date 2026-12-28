@@ -423,7 +423,7 @@ fn a_rehearsal_says_what_the_act_would_do_and_writes_and_asks_nothing() {
         ok && said.contains("Administrator would be appointed anew")
             && says_whole(&said, "Was full")
             && says_whole(&said, "Is diagnostics")
-            && says_whole(&said, "Signed by ada")
+            && says_whole(&said, "Would be signed by ada")
             && said.contains("encrypted anew without them"),
         "{said}"
     );
