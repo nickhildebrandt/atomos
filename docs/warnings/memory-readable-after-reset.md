@@ -58,7 +58,7 @@ machine of its own:
   where the firmware allows it: every image's command line asks for it
   (`mem_encrypt=on`, [hardening](../modules/hardening.md)), and the kernel
   keeps its feature `sme` only where it did. It is judged where the image
-  runs -- the installed machine, or the project's installer medium, which
+  runs -- the installed machine, or the project's installation medium, which
   starts the image's own UKI; where another system runs, it is said as not
   judged, naming `atomos doctor --image`.
 - **AMD's Transparent SME (TSME)** is switched on by the firmware alone and

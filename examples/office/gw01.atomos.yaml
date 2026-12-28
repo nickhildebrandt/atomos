@@ -1,9 +1,9 @@
-# The office's router, gw01. Everything not written here
-# is a default -- the hardening, the journal, the kernel and the rate limits are
-# not options and so do not appear; it is installed on its own disks and built
-# as a UKI -- or the project's: its name, its domain, its clock and its networks are in
-# atomos.project.yaml beside this file. `atomos validate` prints every default
-# it took.
+# The office's router, gw01. What is not written here is fixed by atomos --
+# the hardening, the journal, the kernel and the rate limits, which are not
+# options and so do not appear -- or the project's: its name, its domain, its
+# clock and its networks are in atomos.project.yaml beside this file. It is
+# installed on its own disks and built as a UKI. `atomos validate` prints
+# every decision it derived, with its reason.
 
 description: Gateway for the Berlin office
 

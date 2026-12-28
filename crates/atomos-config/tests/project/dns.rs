@@ -74,7 +74,7 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         ("desk", Some("52:54:00:00:32:01"))
     );
     // Every machine on `lan` but the router, which answers it -- a class's
-    // device by the lease its own name is on -- and `uplink` is nobody's in
+    // machine by the lease its own name is on -- and `uplink` is nobody's in
     // the project.
     let named: Vec<(&str, Vec<String>)> = machines
         .iter()
@@ -128,7 +128,7 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         ) && asked.contains("for d in 'lan';"),
         "{argv:?}"
     );
-    // A class's device asks by the name it made itself at boot, as its
+    // A class's machine asks by the name it made itself at boot, as its
     // lease's name is answered: qualified with the network's own domain
     // alone (decision 0076), which the router tells it.
     assert_eq!(

@@ -323,7 +323,7 @@ fn the_base_module_has_no_legacy_part() {
 ///
 /// `--print-config` reads the configuration, says what it understood and
 /// exits; pointed at this file and at empty directories, it reads nothing of
-/// the build machine's own. A line it cannot read is reported, and a value it
+/// the build host's own. A line it cannot read is reported, and a value it
 /// read differently shows in what it prints.
 ///
 /// The program is Debian's, as an image installs it, laid over the machine's

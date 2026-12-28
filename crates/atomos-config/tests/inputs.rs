@@ -278,7 +278,7 @@ fn an_ordinary_mode_on_an_ordinary_source_passes() {
 /// there, one that is not.
 #[test]
 fn an_absolute_source_is_refused_though_the_file_is_there() {
-    // A configuration takes no file from the build machine
+    // A configuration takes no file from the build host
     // (D-20261224-1424-2): level one refuses the spelling before anything
     // on the machine is looked at, there or not.
     let ws = Workspace::new("absolute");
@@ -296,7 +296,7 @@ fn an_absolute_source_is_refused_though_the_file_is_there() {
         };
         assert_eq!(invalid.field, "files.from", "{from}");
         assert_eq!(
-            invalid.problem, "a source on the build machine, outside the project",
+            invalid.problem, "a source on the build host, outside the project",
             "{from}"
         );
         assert!(invalid.remedy.contains("vault"), "{}", invalid.remedy);
@@ -390,7 +390,7 @@ fn a_link_out_of_the_project_on_the_way_to_a_source_is_refused_whatever_its_mode
             invalid.found
         );
         assert!(
-            invalid.remedy.contains("no file from the build machine")
+            invalid.remedy.contains("no file from the build host")
                 && invalid.remedy.contains("vault"),
             "both ways are said: {}",
             invalid.remedy
@@ -521,7 +521,7 @@ fn a_path_is_inside_its_directory_through_relative_links_alone() {
     };
     assert_eq!(
         refused("/etc/motd", true),
-        "/etc/motd is an absolute path, a file of the build machine"
+        "/etc/motd is an absolute path, a file of the build host"
     );
     assert_eq!(
         refused("../plain", true),

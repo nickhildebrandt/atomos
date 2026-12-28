@@ -22,7 +22,7 @@
 //! outside the harness's processes, outlives the bus, and kept the
 //! directory -- the document portal mounts its file system in it -- after
 //! every run (2026-12-20: 1,096 directories on the development host, and a
-//! build machine's `/tmp` out of inodes). Every connection may watch it
+//! build host's `/tmp` out of inodes). Every connection may watch it
 //! (`BecomeMonitor`), as on a test image's buses: a test of what an app
 //! sends watches the bus. The system bus a process on the display is given
 //! is the testkit's closed address ([`atomos_testkit::bus::CLOSED`]), so

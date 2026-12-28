@@ -4,7 +4,7 @@
 //!
 //! §14b in one file. A build starts by resolving every variable — a literal, a
 //! file of the project (read beneath its directory, D-20261224-1424-2), a
-//! command run on the build machine — and the configuration is
+//! command run on the build host — and the configuration is
 //! read with the values put in where `${name}` stands (`atomos_config`'s
 //! `substitution`, decision 0282). What comes out has nothing left to look up,
 //! and everything after it only executes.
@@ -28,7 +28,7 @@
 //! - **Never through a shell.** A program and an explicit argument list. The
 //!   program is an absolute path, which the check step enforces, so which program
 //!   ran does not depend on the `PATH` the build happened to have.
-//! - **On the build machine**, in the configuration's own directory unless the
+//! - **On the build host**, in the configuration's own directory unless the
 //!   declaration names another — the values an operator wants are the revision a
 //!   source tree is at or the name of a branch, and neither exists in an image.
 //! - **In a fixed environment**, so that what a command prints does not depend on
@@ -689,7 +689,7 @@ const LARGEST: u64 = 16 << 20;
 /// Opened beneath `beside` (`openat2(2)`, `RESOLVE_BENEATH`): a link on its
 /// way that leads out of the project is refused where it leads, as level one
 /// refuses an absolute path and a `..` -- a configuration takes no file from
-/// the build machine (D-20261224-1424-2, R68-10). A link that stays in the
+/// the build host (D-20261224-1424-2, R68-10). A link that stays in the
 /// project is followed.
 ///
 /// Opened without waiting: a named pipe opened for reading waits for
@@ -725,7 +725,7 @@ fn text_of(name: &str, (beside, within): (&Path, &Path), from: &str) -> Result<S
             unreadable(
                 "a link on its way leads out of the project, or names an absolute path, which \
                  depends on where the project lies: a configuration takes no file from the build \
-                 machine"
+                 host"
                     .to_owned(),
             )
         } else {

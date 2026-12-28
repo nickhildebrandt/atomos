@@ -4,7 +4,7 @@
 //!
 //! A configuration refers to files — a message of the day, a certificate, a
 //! whole directory of static pages — and those files live in the project,
-//! beside it: a configuration takes no file from the build machine, so that
+//! beside it: a configuration takes no file from the build host, so that
 //! one project is one image on every computer it is built on
 //! (D-20261224-1424-2; a secret file belongs in the vault). This is the only
 //! way a module reaches them, for the same reason [`crate::rootfs`] is the
@@ -33,7 +33,7 @@
 //! What a copy takes from the source's permissions is what Git records of
 //! them and nothing more: whether the owner may execute a file. A file is
 //! given [`FILE_MODE`] or, executable, [`EXECUTABLE_MODE`] ([`file_mode`]).
-//! The rest of a mode on the build machine is the umask of whoever checked
+//! The rest of a mode on the build host is the umask of whoever checked
 //! the project out -- 0664 under 002, 0644 under 022, 0600 under 077 -- and
 //! an image that carried it would differ by who built it (§13). A setuid,
 //! setgid or sticky bit is not carried either: Git cannot record one, and a
@@ -195,7 +195,7 @@ pub enum Error {
 
     /// A link on the way leads out of the configuration's directory, or
     /// names an absolute path: a configuration takes no file from the build
-    /// machine, only the project's (D-20261224-1424-2).
+    /// host, only the project's (D-20261224-1424-2).
     #[error("{path:?} is not a usable source: a link on its way leads out of the project")]
     Outside {
         /// The path as the configuration wrote it.
@@ -457,7 +457,7 @@ impl Sources {
     /// A source path, resolved against the configuration's directory.
     ///
     /// A path may not climb out of the directory the configuration lives in:
-    /// an absolute one names the build machine's file, and a `..` makes the
+    /// an absolute one names the build host's file, and a `..` makes the
     /// build depend on where the file happened to be checked out
     /// (D-20261224-1424-2).
     fn resolve(&self, path: &str) -> Result<PathBuf, Error> {
@@ -477,7 +477,7 @@ impl Sources {
         if path.starts_with('/') {
             return Err(Error::Unusable {
                 path: path.to_owned(),
-                why: "an absolute path; a configuration takes no file from the build machine, \
+                why: "an absolute path; a configuration takes no file from the build host, \
                       only the project's, by its path from the configuration's directory",
             });
         }
