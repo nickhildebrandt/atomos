@@ -199,7 +199,7 @@ fn blocks(stamps: &[String]) -> String {
 /// unit `local-fs.target` waits for is ordered after the keyring, or the
 /// keyring's stamps are not there.
 pub(crate) fn ordered(machine: &Machine, form: &str) {
-    let said = plain(&machine.until(&[SAID], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&[SAID], Timeout::Boot));
     let parts = said_parts(&said);
     let part = |name: &str| -> &[String] {
         let Some((_, lines)) = parts.iter().find(|(named, _)| named == name) else {
