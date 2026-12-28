@@ -86,7 +86,6 @@ mod tests {
     use std::time::SystemTime;
 
     use atomos_json::Value;
-    use atomos_json::Value;
     use atomos_report_oracles::stream::{Ended, read};
     use atomos_test_record::{Entry, Verdict};
     use atomos_testkit::timeout::Timeout;
