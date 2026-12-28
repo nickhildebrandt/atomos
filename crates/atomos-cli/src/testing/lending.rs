@@ -46,6 +46,7 @@ use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_qemu::launch::{Launched, Patience, Unsaid, Waiting, Wall, Watching, said_last};
 use atomos_qemu::serial::Log;
 use atomos_syscall::event::{EventfdFlags, eventfd};
+use atomos_test_world::answer::Speaker;
 
 use super::qemu::{Clock, Watched, followed, gone, transcribed};
 use super::report;
@@ -330,7 +331,7 @@ impl DaemonLine {
                     Err(_) if machine.log().halted() || taken.ended()? => continue,
                     Err(torn) => return Err(torn),
                 };
-                if report::summed_up(&said, "TESTD ") {
+                if report::summed_up(&said, Speaker::Machine) {
                     machine.heard();
                 }
             }
