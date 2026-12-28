@@ -235,6 +235,7 @@ members = [
     "crates/atomos-secret-patterns",
     "crates/atomos-dns",
     "crates/atomos-unbound-control",
+    "crates/atomos-trusted-list",
     "crates/atomos-hardware-harness",
     "crates/atomos-qr",
     "crates/atomos-microphones",
