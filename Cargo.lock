@@ -4139,6 +4139,7 @@ dependencies = [
 name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
+ "atomos-testkit",
  "proptest",
 ]
 
