@@ -11,7 +11,9 @@
 //! ```text
 //!   /                 the build environment, read-only
 //!   /releases         the recipe's release, those beside it, its crates:
-//!                     read-only, each by its file's name
+//!                     read-only, each by its file's name; a kernel's
+//!                     configuration and module certificate by their
+//!                     SHA-256 (`atomos_recipe_runner::handed`)
 //!   /inputs/<recipe>  each input's artefact, read-only; a `link` input
 //!                     noexec, a `run` input executable
 //!   /opt/llvm, ...    the compilers, read-only, executable
@@ -101,8 +103,12 @@ pub struct Realisation<'a> {
     /// The recipe's own release's file, unpacked into [`SOURCE`]; none for
     /// a plan that builds no release of its own.
     pub release: Option<&'a str>,
-    /// Every release laid under [`RELEASES`].
+    /// Every release laid under [`RELEASES`]: a kernel's configuration and
+    /// module certificate among them, each named by its SHA-256.
     pub releases: &'a [Release<'a>],
+    /// The SHA-256 of the certificate a kernel's modules are trusted by, a
+    /// file of `releases`; none for a build that is no kernel's.
+    pub certificate: Option<atomos_recipe::value::Sha256>,
     /// The crates a cargo build compiles, each a release of `releases`.
     pub crates: &'a [atomos_recipe_runner::Crate],
     /// The trees laid: the inputs, the compilers, a pass's carried places.
@@ -131,6 +137,8 @@ pub struct Realised {
 pub(super) struct Ordered {
     /// The recipe's own release's file.
     pub(super) release: Option<String>,
+    /// The SHA-256 of a kernel's module certificate.
+    pub(super) certificate: Option<atomos_recipe::value::Sha256>,
     /// Each crate: its directory, its file and its SHA-256.
     pub(super) crates: Vec<(String, String, String)>,
     /// The plan's variables, in order.
@@ -148,6 +156,7 @@ impl Ordered {
     pub(super) fn of(realisation: &Realisation<'_>) -> Self {
         Self {
             release: realisation.release.map(str::to_owned),
+            certificate: realisation.certificate,
             crates: (realisation.crates.iter())
                 .map(|each| {
                     (
@@ -181,6 +190,7 @@ impl Ordered {
             Path::new("/"),
             &atomos_recipe_runner::Order {
                 release: self.release.as_deref(),
+                certificate: self.certificate,
                 crates: &crates,
                 variables: &self.variables,
                 steps: &self.steps,
@@ -605,6 +615,7 @@ mod tests {
             plan,
             release: None,
             releases,
+            certificate: None,
             crates: &[],
             laid,
             jobs: 1,
