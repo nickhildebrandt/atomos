@@ -1,0 +1,24 @@
+# The files a source of the listing `files` names one by one (roadmap
+# M22.685), read by atomos_picture_lab::manifest: a photo of a collection
+# that publishes no archive, each by its source, its name and the URL it is
+# fetched from.
+# kind: data
+# columns:	source	name	origin
+raw-pixls	Canon-EOS-R6-3x2.CR3	https://raw.pixls.us/getfile.php/4662/nice/Canon%20-%20EOS%20R6%20-%203%3A2.CR3
+raw-pixls	Nikon-Z-6-14bit-14bit-lossless-compressed-3x2.NEF	https://raw.pixls.us/getfile.php/3582/nice/Nikon%20-%20Z%206%20-%2014bit%2014bit%20lossless%20compressed%20%283%3A2%29.NEF
+raw-pixls	Sony-ILCE-7M3-14bit-14bit-compressed-3x2.ARW	https://raw.pixls.us/getfile.php/2414/nice/Sony%20-%20ILCE-7M3%20-%2014bit%2014bit%20compressed%20%283%3A2%29.ARW
+raw-pixls	Fujifilm-X-T3-14bit-14bit-compressed-3x2.RAF	https://raw.pixls.us/getfile.php/2783/nice/Fujifilm%20-%20X-T3%20-%2014bit%2014bit%20compressed%20%283%3A2%29.RAF
+raw-pixls	Panasonic-DC-G9-4x3.RW2	https://raw.pixls.us/getfile.php/3219/nice/Panasonic%20-%20DC-G9%20-%204%3A3.RW2
+raw-pixls	Pentax-K-70-14bit-3x2.PEF	https://raw.pixls.us/getfile.php/1141/nice/Pentax%20-%20K-70%20-%2014bit%20%283%3A2%29.PEF
+raw-pixls	Olympus-E-M1MarkII-16bit-4x3.ORF	https://raw.pixls.us/getfile.php/1998/nice/Olympus%20-%20E-M1MarkII%20-%2016bit%20%284%3A3%29.ORF
+raw-pixls	Leica-M10-16bit-16bit-uncompressed-3x2.dng	https://raw.pixls.us/getfile.php/1603/nice/Leica%20-%20M10%20-%2016bit%2016bit%20uncompressed%20%283%3A2%29.dng
+raw-pixls	Samsung-NX500-14bit-14bit-lossless-compression-3x2.SRW	https://raw.pixls.us/getfile.php/3671/nice/Samsung%20-%20NX500%20-%2014bit%2014bit%20lossless%20compression%20%283%3A2%29.SRW
+raw-pixls	Sigma-fp-14bit-3x2.DNG	https://raw.pixls.us/getfile.php/7273/nice/Sigma%20-%20fp%20-%2014bit%20%283%3A2%29.DNG
+icc	sRGB2014.icc	https://registry.color.org/rgb-registry/profiles/sRGB2014.icc
+icc	sRGB_v4_ICC_preference.icc	https://registry.color.org/rgb-registry/profiles/sRGB_v4_ICC_preference.icc
+icc	sRGB_v4_ICC_preference_displayclass.icc	https://registry.color.org/rgb-registry/profiles/sRGB_v4_ICC_preference_displayclass.icc
+commons	A.jpg	https://upload.wikimedia.org/wikipedia/commons/a/a6/Aiguille_du_Fruit_and_C%C3%B4te_Brune_chairlift.jpg
+commons	B.jpg	https://upload.wikimedia.org/wikipedia/commons/8/87/Churchyard_of_St_Mary%27s_Church%2C_Rye_%28east_corner%29.jpg
+commons-pd	C.jpg	https://upload.wikimedia.org/wikipedia/commons/0/03/Death_of_Sardanapalus_by_Eug%C3%A8ne_Delacroix.jpg
+commons	D.jpg	https://upload.wikimedia.org/wikipedia/commons/5/54/Bolles_Lorbeertaube.jpg
+commons	E.jpg	https://upload.wikimedia.org/wikipedia/commons/d/d9/Bomunsa_Temple_18.jpg
