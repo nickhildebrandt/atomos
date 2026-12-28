@@ -12,6 +12,9 @@ description = "The one name of each compression method and its settings -- gzip,
 # The methods' names both sides of a stream select by: a leaf below the
 # one encoder and the one decoder.
 domain = "foundation"
+# The features a shipped program may turn on (C-CRYPTO-3): every family's
+# types, as the encoder and the decoder turn them on.
+shipped = ["brotli", "bzip2", "deflate", "xz", "zstd"]
 
 [package.metadata.atomos.origin]
 kind = "own"
