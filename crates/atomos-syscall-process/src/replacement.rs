@@ -714,11 +714,14 @@ fn named_without_replacing(
                 // The one made, filled meanwhile, is a name taken: said as
                 // `RENAME_NOREPLACE` says it, whatever the file system
                 // answers -- rename(2) onto a directory that is not empty
-                // fails with [EEXIST] or [ENOTEMPTY], POSIX allowing either
-                // (XFS answers the first, ext4 and tmpfs the second).
-                .map_err(|error| match error {
-                    Errno::NOTEMPTY => Errno::EXIST,
-                    other => other,
+                // fails with [EEXIST] or [ENOTEMPTY], POSIX allowing either,
+                // read as `Errno::is_directory_not_empty` reads them.
+                .map_err(|error| {
+                    if error.is_directory_not_empty() {
+                        Errno::EXIST
+                    } else {
+                        error
+                    }
                 })
         }
         Err(Errno::INVAL) => {

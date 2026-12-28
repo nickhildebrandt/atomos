@@ -441,7 +441,9 @@ impl Error {
 /// (`nautilus_report_error_renaming_file`).
 fn renaming(source: &io::Error) -> Message {
     match source.raw_os_error().map(Errno::from_raw_os_error) {
-        Some(Errno::EXIST | Errno::NOTEMPTY) => NAME_ALREADY_USED,
+        // A name taken: a file's, or a directory's that is not empty, by
+        // either number a file system answers for that.
+        Some(errno) if errno.is_directory_not_empty() => NAME_ALREADY_USED,
         Some(Errno::NOENT) => NO_SUCH_ITEM,
         Some(Errno::ACCESS | Errno::PERM) => NO_PERMISSION_TO_RENAME,
         Some(Errno::INVAL) => NAME_NOT_VALID,
@@ -1749,8 +1751,9 @@ fn removed_moved(
     }
     match atomos_syscall::fs::unlinkat(place.folder, place.name, AtFlags::REMOVEDIR) {
         Ok(()) => Ok(()),
-        // Holding what was left or came in after it was read, it stays.
-        Err(Errno::NOTEMPTY | Errno::EXIST) => {
+        // Holding what was left or came in after it was read, it stays:
+        // not empty, by either number a file system answers.
+        Err(error) if error.is_directory_not_empty() => {
             for name in names_in(&inner, place.path, bounds)? {
                 if taken.binary_search_by(|each| each.name.cmp(&name)).is_err() {
                     left.push(place.path.join(name));
