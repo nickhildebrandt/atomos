@@ -16,8 +16,8 @@
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
 use crate::schema::Config;
 use crate::schema::vault::{
-    CARRIED, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, KEYRING_UNIT, OPENED_UNIT, PROGRAM, SEALED,
-    Unlock,
+    CARRIED, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, KEYBOARD_OPTION, KEYRING_UNIT, OPENED_UNIT,
+    PROGRAM, SEALED, Unlock,
 };
 
 /// The vault's gate's unit, as the build writes it (Q-499).
@@ -266,7 +266,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             check: shows(
                 "ExecStart",
                 format!(
-                    "argv[]={PROGRAM} {}{} ;",
+                    "argv[]={PROGRAM} {}{}{} ;",
+                    // The layout a person types in, where one is asked,
+                    // which the question names.
+                    if way == Unlock::Passphrase {
+                        format!("{KEYBOARD_OPTION} {} ", config.keyboard.value)
+                    } else {
+                        String::new()
+                    },
                     way.word(),
                     if config.device_vault_pool().is_some() {
                         format!(" {DEVICE_VAULT_MOUNT}")

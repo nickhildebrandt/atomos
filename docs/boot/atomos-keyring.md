@@ -311,10 +311,46 @@ of the journal's catalogue, `keyring-periods`, its field `ATOMOS_PERIODS`
 `shipped` or `short`, the latter at notice: a machine keeping the long
 run's periods is seen to.
 
+## What a person is asked
+
+Where the vault opens with a passphrase, the keyring writes one question for
+systemd's password agents, the console's and the serial line's, which every
+agent shows as it is: one line, as the agents' protocol has one
+(`Message=` of the question's file, which systemd 257's agent reads as it
+stands). It names the keyboard layout the passphrase is typed in, by the
+configuration's code, before it asks, and the machine by its name:
+
+```text
+Keyboard layout: de (on a serial line, the terminal's). Enter the passphrase of the vault of intranet:
+```
+
+The layout is told the keyring by its unit, before its other arguments
+(`atomos-keyring --keyboard de passphrase`, `atomos-keyring --keyboard de
+early passphrase`), from the same `keyboard` the console's keymap
+is loaded from ([keyboard](../modules/keyboard.md)); a unit that names none
+asks nobody, and says why. On a serial line no keymap of the machine's
+applies: the terminal at its other end sends what its own layout types,
+which the question says, since every agent shows the one question. The
+early key is opened with the vault's passphrase, so its question is the
+vault's.
+
+What follows the question on the row is systemd's agent's own: ` (press TAB
+for no echo)`, then a mark for each character typed (`ask_password_tty`,
+systemd 257). The question asks with `Echo=0` and no `Silent=`, so that a
+person sees that each key arrives -- what tells a keyboard that types nothing
+from one that types another layout -- and may still press TAB to show
+nothing at all, where somebody beside them could count.
+
+Every unit that asks and every agent that reads the answer starts after the
+console's keymap is loaded, by an edge the unit builder writes
+([systemd-unit](../modules/systemd-unit.md), "What is typed at a console"):
+never by timing alone.
+
 ## The early key
 
 On a machine whose first pool is encrypted, the keyring is started once more
-before it opens the vault, as `atomos-keyring early <way>`, by
+before it opens the vault, as `atomos-keyring early <way>` (with the
+layout before it where a person is asked, as above), by
 `atomos-early-unlock.service` (Q-399): it opens the vault the image carries,
 `/usr/lib/atomos/vault`, the way the vault opens -- the unlock key it opens
 from the TPM's seal itself, as the keyring's unit does (below); the
@@ -458,6 +494,7 @@ credentials systemd keeps — with nothing a root process could otherwise do.
 | `StandardError=journal+console`, `TimeoutStartSec=infinity`, no `Before=` but, where it asks at the console, `Before=systemd-ask-password-wall.service` | Why a vault does not open is said where a person at the console reads it, and the machine runs on as it is (Q-499); a person at the console may be a while, and only what needs a secret waits -- behind the vault's gate, `atomos-vault-opened.service`, which fails in the keyring's place, and, where an administrator signs its versions, starts the version before on a version on trial -- and the agent that would stop the console's agent once logins are allowed; no console has a login prompt (D-20261226-1715) ([decision 0152](../decisions/0152-layer-isolation.md) §7 as amended 2026-12-26) |
 | `Slice=base-trust.slice` | The base's trust layer, under the base's floor of memory |
 | `After=systemd-tmpfiles-setup.service`, `Wants=` it | Whichever way the vault opens: the bus's directory, `/run/dbus`, which its `/run` of its own binds as it starts, is made by `/etc/tmpfiles.d/atomos-keyring.conf` (`d /run/dbus 0755 root root -`, as `dbus.socket` would make it) before it -- where the TPM opens the vault the keyring starts before `sysinit.target` and `dbus.socket` makes the directory only after it, and a bind left out would leave the agent a `/run` in which the bus never appears. systemd's tmpfiles run after `local-fs.target`, and nothing `local-fs.target` waits for waits for the keyring ([decision 0327](../decisions/0327-who-acts-on-the-service-manager.md) as amended 2026-12-28) |
+| `Wants=` and `After=keyboard-setup.service`, where it asks at the console | The unit builder's edge: what a person types is read once the console's keymap is loaded, or a passphrase typed on a German keyboard is another string under the kernel's US map ([systemd-unit](../modules/systemd-unit.md), "What is typed at a console") |
 | `After=dbus.service` | After the system bus -- but where the TPM opens the vault, before `sysinit.target`, which the bus comes after: there both orders would be a cycle -- so that at shutdown it stops before the bus does (systemd.unit(5): stopping is ordered in reverse) and a machine that stops never ends its NetworkManager agent. The agent asks the bus once; where the connection to the bus ends or fails the agent has ended, never followed, as Debian's `dbus.service` names no `Restart=` and a daemon its socket starts again holds none of the names the machine's services held. A bus that ended the connection between two whole messages ended it in order -- it stopped first, or died, which systemd says as `dbus.service`'s failure -- said once at notice; a message that could not be read, an answer not sent or the bus gone within a message is a fault, warned of once at error level with what answers NetworkManager again -- the machine started anew -- and shown as the unit's status (`NetworkManager is no longer answered: ...`), never mended by the keyring itself, the vault held for its other callers all the same ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md), amended 2026-12-23) |
 
 ## Cut to atomos
@@ -491,7 +528,7 @@ mechanism stage.
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `vault:held_open/<way>` | L3 | The keyring says the vault is open ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)) |
-| `vault:opened_by/<way>` | L2 | Its unit opens it the configured way |
+| `vault:opened_by/<way>` | L2 | Its unit opens it the configured way, told the keyboard layout first where a person is asked |
 | `vault:not_opened_stops_itself/<way>` | L2 | A vault that does not open stops what needs a secret and nothing else: the keyring's unit has no `FailureAction=`, systemd's default `none` ([decision 0152](../decisions/0152-layer-isolation.md), which replaced the halt of decision 0031; Q-499). Broken by `FailureAction=halt` |
 | `vault:not_opened_falls_back/<way>` | L2 | Where the version is on trial, a vault that does not open for a cause of the version's starts the version before: the vault's gate's `OnFailure=` names `atomos-update-fallback.service` (decision 0067; decision 0152 §7 as amended 2026-12-26). Broken by the gate's `OnFailure=` line taken out of its unit (a drop-in cannot take a dependency away), and the unit put back |
 | `vault:network_never_waits/<way>` | L2 | The network never waits for a person at the console: the unit is ordered before none of the units the network is up by (decision 0152). Broken by `Before=NetworkManager.service` |

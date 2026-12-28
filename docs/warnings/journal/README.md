@@ -349,6 +349,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-device-key-wrap-lacking`](#keyring-device-key-wrap-lacking) | `atomos-keyring` | An ESP of the boot set lacks the device key's wraps |
 | [`keyring-device-key-from-wraps`](#keyring-device-key-from-wraps) | `atomos-keyring` | The device's key is opened from its wraps |
 | [`keyring-passphrase-refused`](#keyring-passphrase-refused) | `atomos-keyring` | A passphrase typed does not open the vault |
+| [`keyring-machine-unnamed`](#keyring-machine-unnamed) | `atomos-keyring` | The question for the passphrase names no machine |
 | [`keyring-handed-key-opens-no-vault`](#keyring-handed-key-opens-no-vault) | `atomos-keyring` | The device's key the early unit reached opens no master wrap |
 | [`keyring-early-not-asked-for`](#keyring-early-not-asked-for) | `atomos-keyring` | The early key was not asked for in time, and is given to nobody |
 | [`keyring-early-given`](#keyring-early-given) | `atomos-keyring` | The early key or its passphrase was given to a unit |
@@ -4965,6 +4966,18 @@ A person was asked for the vault's passphrase, and the one typed does not open i
 ### What to do
 
 Type the vault's passphrase. Where nobody typed one, find who is at the machine.
+
+## keyring-machine-unnamed
+
+**The question for the passphrase names no machine.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b245fbb94d274c0291bd6789f42fe2e9`
+
+### What it says
+
+The keyring asks a person for the vault's passphrase by a question that names the machine by the kernel's node name, and the kernel gave none: the entry says why. The question names "this machine" instead, and is asked as ever.
+
+### What to do
+
+Nothing for the passphrase. A kernel that gives no node name is a fault of the version: report the entry.
 
 ## keyring-handed-key-opens-no-vault
 

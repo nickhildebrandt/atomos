@@ -59,7 +59,7 @@ module that needs it -- [dyndns](dyndns.md), [services](services.md), the
 
 | Function | What it does |
 | --- | --- |
-| `install(rootfs, &Service)` | Writes the unit through [system-file](system-file.md)'s `install_unit`, in a fixed order so the same description is the same bytes ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)), and links it into the unit its `activation` names ([below](#how-each-service-starts)); for a service that accepts connections, the template `<name>@.service` and its `.socket` unit, linked into `sockets.target.wants` |
+| `install(rootfs, &Service)` | Writes the unit through [system-file](system-file.md)'s `install_unit`, in a fixed order so the same description is the same bytes ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)), and links it into the unit its `activation` names ([below](#how-each-service-starts)); for a service that accepts connections, the template `<name>@.service` and its `.socket` unit, linked into `sockets.target.wants`; for a service whose program takes what is typed at a console, `Wants=` and `After=` the keymap's loader, and with one that asks the password agents the drop-in over systemd's console agent ([below](#what-is-typed-at-a-console)) |
 | `enable(rootfs, unit, target)` | Links a unit a package shipped, under `/usr/lib/systemd/system`, into `<target>.wants` |
 | `boot_check(rootfs, module, check, failed)` | Links a unit -- one of this project's, where `install` wrote it, or else one a package shipped -- into `boot-complete.target.requires`, as `systemctl add-requires` does, and orders it before the target by a drop-in of its own, `10-atomos-boot-check.conf` -- which a unit of `DefaultDependencies=no`, `nftables.service`, needs: a check of the boot's assessment (Q-383, [decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)) -- a version on trial whose such unit does not start is never marked good, and falls back. `check` is a `BootCheck`, as the module that makes the check declares it: the unit, and its `prerequisites`, each a `Prerequisite` -- `Tpm`, `tpm2.target` and `dev-tpmrm0.device`, for a check that reads the TPM -- which the drop-in has it want and be ordered after: what it needs comes before it. Its first verdict stands: the drop-in holds exactly `Before=boot-complete.target`, the fallback where it falls back, and the prerequisites' `Wants=` and `After=` -- no `Restart=`, no start limit, `RestartMode=` systemd's `normal`, so that its first failure passes through the failed state, failing the target and starting the fallback, whatever its unit's own `Restart=` (which stays the daemon's, for a crash; a unit whose own file set `RestartMode=` would keep it, which none does, and the claim `updates:checks_fall_back` holds `normal` on every machine). What follows a failure is `failed`, a `Failed`: `Said`, the unit failed and nothing more, or `FallsBack`, `OnFailure=atomos-update-fallback.service` in the same drop-in -- a version on trial started again at once, a try counted off. `Failed::of(config)` is `FallsBack` where an administrator signs versions for the machine; a step that makes a check carries it as the input `a check that fails for good` (`Failed::carried`), and its run reads it back (`Failed::declared`), so that a check from the cache is the check the configuration asks for. A unit of this project's own is required by a relative link (`../<unit>`), as `install` links what it enables; a package's by its absolute path, as `systemctl add-requires` links it. Called by the module that runs a unit that something the configuration names cannot do without, where it enables it: [updates](updates.md#the-boot-assessment-by-what-the-machine-runs) lists them, each with what it needs |
 | `upheld(rootfs, by, unit, because)` | A drop-in of `by`'s own, `10-atomos-upholds.conf`, saying `Upholds=unit`: while `by` is active, systemd starts `unit` whenever it finds it inactive or failed. For a device's unit, the unit started at every appearance of the device -- and again once a stop its going queued has run, though it came back before: a start the device wants (`SYSTEMD_WANTS`) is dropped against that stop, and a `systemctl restart` run from a udev rule runs before systemd has the device. A name no unit has, or a reason of more than one line, is refused. Called by [ingress](ingress.md) for each network's device |
@@ -820,6 +820,46 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   its reason. The feed of a
   home's changes is one today; a person's units lift the directive for the
   same property ([desktop](desktop.md)).
+
+### What is typed at a console
+
+The kernel's own keymap is a US keyboard's: a passphrase typed on another
+layout before the machine's keymap is loaded is another string, and the
+person with the right secret is refused -- the TPM counting the tries where
+it checks one (REQ-VAULT-98). So the builder orders every unit whose program
+takes what is typed at a console after the unit that loads the keymap,
+`systemd::KEYMAP_LOADED` -- console-setup's `keyboard-setup.service` today;
+the move to `systemd-vconsole-setup.service` (the coordinator's
+D-20261227-1347-3, roadmap M24.21) changes that one constant. Which units
+those are is read from the program's walls, not asked of the caller
+(`systemd::takes_what_is_typed`): one that may write a question for
+systemd's password agents (`/run/systemd/ask-password`, or a directory above
+it, among its writable paths or shown to write into a `/run` of its own,
+[decision 0327](../decisions/0327-who-acts-on-the-service-manager.md)), one
+granted the serial line a passphrase is asked on (`Device::SerialLine`), and
+a session that draws in text on a console (`Screen::Text`), which reads its
+keys from it. A program whose
+walls allow none of these cannot read a keystroke of the console's; a
+compositor's session reads its keyboard by its own layout. The edge is
+written into the unit's `Wants=` and `After=` whatever the caller listed,
+once -- the loader started where nothing else started it, and waited for;
+and with a unit that asks the agents, `install` lays a drop-in over
+systemd's own console agent,
+`systemd-ask-password-console.service.d/20-atomos-keymap-<service>.conf`,
+one for each unit that asks and named by it, so that two modules that ask
+never write one file (§11c), with the same `Wants=` and `After=` --
+systemd's unit orders it after `systemd-vconsole-setup`, which Debian's
+systemd does not ship. No unit that asks at a console is written without the
+edge; a test over every unit of every example's image reads the units as
+systemd merges them and holds each to it, with its breaker.
+
+A serial line takes no keymap of the machine's -- the terminal at its other
+end sends what its own layout types -- and its agent is ordered all the same:
+one rule for every reader of a question, at no cost, since the question
+itself waits for the keymap. No unit asks before the root: `atomos-init`
+asks nobody, and the early key's unit, the first to ask, runs in the root
+before the local filesystems, as `keyboard-setup.service` does (it orders
+itself before `local-fs-pre.target` and after nothing).
 
 ### Only this module writes a unit
 
