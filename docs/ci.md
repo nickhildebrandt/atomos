@@ -308,29 +308,37 @@ signal, the kernel's out-of-memory killer or a person's `kill`, failed. A
 run in which a job was cancelled or never ran, with no signal and no
 failure, does not pass.
 
-**What a run leaves.** `target/ci/<run>/` holds the plan, each job's log
-and `events.jsonl`, each job's start and end with its outcome, in
+**What a run leaves.** `target/ci/<run>/`, named by when the run started
+-- `<seconds>.<nanoseconds>-<process>`, the seconds since the epoch, the
+nanoseconds into that second and the driver's process ID -- and said by
+the run, whole from `/`, before any job
+(`note: the run's directory: ...`), holds the plan, each job's log and
+`events.jsonl`, each job's start and end with its outcome, in
 `atomos-pictures/<process>/` the pictures of every window test's
 comparison that failed -- the picture drawn, its reference and where they
 differ ([CONTRIBUTING §5d rule 32](../CONTRIBUTING.md)) --, and each
 failing case a property test kept during the run, by its file, which the
 run's output says too (CONTRIBUTING §5d rule 51) -- and each place under
-`crates/` the run could not read for them, which fails the run once
-every job's outcome is shown; and in `concordance/` what every image the
-run's acceptance tests built themselves carries (not yet those `atomos
-test` builds of a configuration itself: roadmap M15.130), a file each,
-which every later build of the run is held to, one build of each thing
-they share (decision 0318, `atomos_engine::carried`); every job is given
-the directory as `ATOMOS_CI_RUN`. The newest
-fifty runs are kept, the older removed as a run starts. A failure ends the
-jobs still running, every job that ran is shown whole at the end, and the
-failure names the command that runs it alone. `--keep-going` ends no job
-on another's failure: every job runs to its end, every failure is said at
-the end, and the run still fails -- the one way to a whole verdict, so
-that a run of the feature tier, stage 2, a lane's as a landing's, keeps
-going whether asked or not (archreview-r48 R48-5, the coordinator,
-2026-12-24 07:05); the plan's jobs depend on none of each other, so no job is left
-unrun by another's failure.
+`crates/` the run could not read for them, which fails the run once every
+job's outcome is shown; and in `concordance/` what every image the run's
+acceptance tests built themselves carries (not yet those `atomos test`
+builds of a configuration itself: roadmap M15.130), a file each, which
+every later build of the run is held to, one build of each thing they
+share (decision 0318, `atomos_engine::carried`); every job is given the
+directory, whole from `/` too, as `ATOMOS_CI_RUN`. The newest fifty runs
+are kept, the older removed as a run starts, ordered by the clock alone:
+a process ID tells no order, since the kernel hands them out again from
+the bottom past `pid_max`. Whatever reads a run takes its directory by
+what the run said (`atomos_ci::run::found`), never as the newest name. An
+entry there that is no run's is named in a note and left to its owner. A
+failure ends the jobs still running, every job that ran is shown whole at
+the end, and the failure names the command that runs it alone.
+`--keep-going` ends no job on another's failure: every job runs to its
+end, every failure is said at the end, and the run still fails -- the one
+way to a whole verdict, so that a run of the feature tier, stage 2, a
+lane's as a landing's, keeps going whether asked or not (archreview-r48
+R48-5, the coordinator, 2026-12-24 07:05); the plan's jobs depend on none
+of each other, so no job is left unrun by another's failure.
 
 **A test program that leaves a process running fails its step**
 (CONTRIBUTING §5d rule 50, REQ-CI-672; decision 0144, amended
