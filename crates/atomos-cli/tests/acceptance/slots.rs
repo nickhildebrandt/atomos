@@ -61,7 +61,7 @@ use super::vm::changed_in_its_project;
 use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
 use crate::common::fixtures;
-use minimum::{minimum_counted_to, minimum_kept, minimum_taken_away};
+use minimum::{counter_ran_ahead, minimum_counted_to, minimum_kept, minimum_taken_away};
 
 pub(crate) use super::said::{
     after_the_last, entries, has_entry, held, held_with_the_updater, of_the_start, until_said,
@@ -755,8 +755,11 @@ fn version_built_braked(
             .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
-    let version = atomos_engine::manifest::version(&record)
-        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let version = atomos_engine::recorded::Head::read(&record)
+        .unwrap_or_else(|unread| panic!("a build's record, {}: {record}", unread.why))
+        .version()
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"))
+        .to_owned();
     (image, version)
 }
 
@@ -1101,7 +1104,11 @@ fn as_published((slotted, at): (&Slotted, &Path)) -> PathBuf {
     let manifest = Manifest {
         project: project.to_owned(),
         machine: machine.to_owned(),
-        version: atomos_engine::manifest::version(&text).expect("a record that names its version"),
+        version: atomos_engine::recorded::Head::read(&text)
+            .expect("a build's record")
+            .version()
+            .expect("a record that names its version")
+            .to_owned(),
         requires: None,
         root_hash: atomos_update::release::root_hash(&uki)
             .expect("the UKI's command line names its root hash"),
@@ -2215,24 +2222,6 @@ pub(crate) fn with_a_counter_ahead(at: &Path) -> Updated {
     let update = updated(at, Update::AsBuilt);
     counter_ran_ahead(at, &days_before(&update.before, -31));
     update
-}
-
-/// The TPM of the machine started in `at` ([`seeded`]) given a counter of
-/// another program's, counted to the day of `version` and taken away: the
-/// counter atomos defines after it starts above it (decision 0078, "The
-/// residual risk").
-fn counter_ran_ahead(at: &Path, version: &str) {
-    let ahead = atomos_update::floor::day_of(version).expect("a day");
-    let other = "0x1800200";
-    let attributes = format!("{:#x}", atomos_tpm_model::NvIndex::Minimum.attributes());
-    let define = [other, "-C", "o", "-s", "8", "-a", attributes.as_str()];
-    let (increment, undefine) = (["-C", other, other], [other, "-C", "o"]);
-    let mut seed: Vec<(&str, &[&str])> = vec![("tpm2_nvdefine", &define)];
-    for _ in 0..atomos_image::floor::count(ahead.number()) {
-        seed.push(("tpm2_nvincrement", &increment));
-    }
-    seed.push(("tpm2_nvundefine", &undefine));
-    seeded(at, &seed);
 }
 
 /// What `started` -- [`with_a_counter_ahead`] -- said once the version

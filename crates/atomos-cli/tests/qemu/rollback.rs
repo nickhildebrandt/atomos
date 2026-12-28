@@ -168,8 +168,11 @@ fn armed(at: &Path) -> (PathBuf, String) {
         .to_owned()
     };
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
-    let version = atomos_engine::manifest::version(&record)
-        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let version = atomos_engine::recorded::Head::read(&record)
+        .unwrap_or_else(|unread| panic!("a build's record, {}: {record}", unread.why))
+        .version()
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"))
+        .to_owned();
     let uki = atomos_image::disk::boot_image(&version);
     let sort_key =
         atomos_image::boot_entries::of_uki(uki.rsplit('/').next().unwrap_or_default(), &fitted)
