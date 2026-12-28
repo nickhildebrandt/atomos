@@ -7,7 +7,7 @@
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::Entry;
 
-use super::{SHIPPED, WRITTEN, unit_files};
+use super::{SHIPPED, WRITTEN, laid_links, unit_files};
 
 /// What the rule of a program's last lines says of a tree of `files`: the
 /// unit, the program and the key that runs it, or nothing.
@@ -316,24 +316,17 @@ fn a_unit_whose_programs_of_atomos_s_serve_or_whose_ending_programs_are_another_
     ]);
     // Masked and enabled as the machine's directory says so, laid as a
     // package's tooling lays it: only the unit builder writes there.
-    for (path, target) in [
-        (socket.clone(), "/dev/null"),
-        (format!("{WRITTEN}/atomos-thing.timer"), "/dev/null"),
-        (
-            format!("{WRITTEN}/timers.target.wants/atomos-thing.timer"),
-            "../atomos-thing.timer",
-        ),
-    ] {
-        masked
-            .undergo(
-                &[],
-                vec![(
-                    path.trim_start_matches('/').to_owned(),
-                    Entry::symlink(target),
-                )],
-            )
-            .expect("laid as a package lays it");
-    }
+    laid_links(
+        &mut masked,
+        &[
+            (socket.as_str(), "/dev/null"),
+            (&format!("{WRITTEN}/atomos-thing.timer"), "/dev/null"),
+            (
+                &format!("{WRITTEN}/timers.target.wants/atomos-thing.timer"),
+                "../atomos-thing.timer",
+            ),
+        ],
+    );
     assert!(audit::every_ending_program_keeps_its_unit(&masked).is_ok());
 }
 
