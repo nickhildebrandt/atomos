@@ -574,7 +574,10 @@ const OBSERVER_RECOVERY: atomos_program_manifest::Recovery = atomos_program_mani
 /// §6.1, roadmap M5.74), written from its manifest (`observer_manifest`).
 #[must_use]
 pub fn observer() -> systemd::Service {
-    systemd::Service::declared(observer_manifest()).wanted_by("multi-user.target")
+    systemd::Service::declared(observer_manifest()).at_boot(
+        systemd::Stage::MultiUser,
+        "the networks kept apart are watched from the machine's start, with its networks",
+    )
 }
 
 /// atomos-node's observer of the networks kept apart, as the build knows
