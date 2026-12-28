@@ -174,9 +174,9 @@ fn an_acknowledgement_answers_the_facts_it_names_until_they_change_or_it_expires
         .to_string();
     assert!(
         told.contains(&format!(
-            "   = its acknowledgement answers it no more: the facts it was given for have \
+            "  = its acknowledgement answers it no more: the facts it was given for have \
              changed: it names the digest {other}, and theirs is now {digest}"
-        )) && told.contains(&format!("           digest: {digest}\n")),
+        )) && told.contains(&format!("          digest: {digest}\n")),
         "{told}"
     );
 
@@ -712,8 +712,8 @@ fn an_acknowledgement_answers_its_own_subject_s_finding_and_no_other() {
     assert_eq!(pools[0].warning.subject.as_deref(), Some("scratch"));
     let said = pools[0].to_string();
     let copied = format!(
-        "         - warning: pool-without-integrity\n           subject: scratch\n           \
-         digest: {}\n           because: <why it is right anyway>",
+        "        - warning: pool-without-integrity\n          subject: scratch\n          \
+         digest: {}\n          because: <why it is right anyway>",
         pools[0].warning.digest().expect("a held finding's")
     );
     for part in [

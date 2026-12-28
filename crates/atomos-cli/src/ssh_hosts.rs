@@ -37,7 +37,7 @@ use anyhow::{Context as _, Error};
 use atomos_config::expectations::SSH_CLIENT_POLICY;
 use atomos_config::schema::Config;
 use atomos_config::warnings::Warning;
-use atomos_output::{Output, Route, Summary};
+use atomos_output::{Output, Route, Summary, Verbatim};
 use atomos_vault::administrator::PublicKey;
 use atomos_vault::ssh::{HostAuthority, HostCertificate, Issuing, RENEWED_DAYS};
 use atomos_yaml_edit::{Operation, Path as At, Placement, Replacement, Value};
@@ -439,10 +439,10 @@ pub(crate) fn admit(
         ]);
     }
     summary.section("Next");
-    summary.row([
-        "atomos build".to_owned(),
-        format!("{machine}'s image carries the certificate of this key"),
-    ]);
+    summary.line(format!(
+        "Build {machine}, so that its image carries the certificate of this key:"
+    ));
+    summary.block(&Verbatim::new("atomos build"));
     output.summary(&summary);
     Ok(())
 }
@@ -475,19 +475,17 @@ pub(crate) fn revoke(project: &Path, machine: &str, output: &Output) -> Result<(
     summary.row(["Machine", machine]);
     summary.row(["Fingerprint", &key.fingerprint()]);
     summary.section("Next");
-    summary.row([
-        "atomos build",
-        "every machine: each image carries the revocation list, which its SSH client holds \
-         every host key to",
-    ]);
-    summary.row([
-        "atomos ssh trust",
-        "on every administrator's computer: its known_hosts refuses the key",
-    ]);
-    summary.row([
-        "atomos ssh admit",
-        "the key the machine makes next, once you read its fingerprint on its console",
-    ]);
+    summary.line(
+        "Build every machine, so that each image carries the revocation list its SSH client \
+         holds every host key to:",
+    );
+    summary.block(&Verbatim::new("atomos build"));
+    summary.line("Run on every administrator's computer, so that its known_hosts refuses the key:");
+    summary.block(&Verbatim::new("atomos ssh trust"));
+    summary.line(
+        "Admit the key the machine makes next, once you read its fingerprint on its console:",
+    );
+    summary.block(&Verbatim::new("atomos ssh admit"));
     output.summary(&summary);
     Ok(())
 }
@@ -817,14 +815,13 @@ pub(crate) fn retire(project: &Path, output: &Output) -> Result<(), Error> {
     let mut summary = Summary::new("SSH host authority retired");
     summary.row(["Authority", &previous.fingerprint()]);
     summary.section("Next");
-    summary.row([
-        "atomos build",
-        "every machine: each image trusts the project's authority alone",
-    ]);
-    summary.row([
-        "atomos ssh trust",
-        "on every administrator's computer: its client trusts the project's authority alone",
-    ]);
+    summary.line("Build every machine, so that each image trusts the project's authority alone:");
+    summary.block(&Verbatim::new("atomos build"));
+    summary.line(
+        "Run on every administrator's computer, so that its client trusts the project's \
+         authority alone:",
+    );
+    summary.block(&Verbatim::new("atomos ssh trust"));
     output.summary(&summary);
     Ok(())
 }

@@ -254,8 +254,10 @@ image, [`vulnerabilities-of-little-weight`](../warnings/vulnerabilities-of-littl
 and an advisory of maintenance -- a crate unmaintained, a notice -- is a
 hint of its own,
 [`component-unmaintained`](../warnings/component-unmaintained.md). The table
-says each vulnerability's `LEVEL` and its `SEVERITY` on the machine, the
-`RATING` its sources give beside.
+names its columns: each vulnerability's `Level`, its severity on the
+machine -- `Severity on <machine>`, or `on the most exposed` where none is
+named -- and the `Rating` its sources give beside, which the summary's
+`Found, by rating` counts.
 
 **The machine is named as every command names a machine of its project**,
 `atomos scan --machine <name> --bill-of-materials <image>.cdx.json` (and
@@ -280,15 +282,15 @@ a held finding stops a build, each with the item to copy:
 
 ```text
 error[finding-not-acknowledged]: ./gw.atomos.yaml: warning[vulnerable-package] holds the image back until it is acknowledged
-                                   --> ./gw.atomos.yaml
-                                    = gw: CVE-2026-6 of zfs-linux (OpenZFS 2.4.5), rated medium by its sources: 2.4.6 mends it
-                                    = severity: low -- what is at stake on the machine, against its project's scale
-                                    = mend it -- docs/warnings/vulnerable-package.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
-                                        acknowledge:
-                                          - warning: vulnerable-package
-                                            subject: zfs-linux 2.4.5
-                                            digest: 4e5759a9600e002f75b70393f670e166ebd54b2c68afbc4e5216c9473e9a7cba
-                                            because: <why it is right anyway>
+ --> ./gw.atomos.yaml
+  = gw: CVE-2026-6 of zfs-linux (OpenZFS 2.4.5), rated medium by its sources: 2.4.6 mends it
+  = severity: low -- what is at stake on the machine, against its project's scale
+  = mend it -- docs/warnings/vulnerable-package.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
+      acknowledge:
+        - warning: vulnerable-package
+          subject: zfs-linux 2.4.5
+          digest: 4e5759a9600e002f75b70393f670e166ebd54b2c68afbc4e5216c9473e9a7cba
+          because: <why it is right anyway>
 note: the software-advisory step holds the image back: it exits with 4
 ```
 

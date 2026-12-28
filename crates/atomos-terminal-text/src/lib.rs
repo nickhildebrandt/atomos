@@ -20,11 +20,17 @@
 //!   ([`UNICODE_VERSION`]), its files in this crate's
 //!   `data/character-database/`, by the rules glibc's `wcwidth(3)` follows,
 //!   and never narrower than a terminal draws it.
+//! - **Where a text breaks** into the lines a terminal of a given width
+//!   shows is one word wrap, [`wrap`]: at spaces alone, never inside a word
+//!   or at a no-break space, each paragraph keeping its own indentation and
+//!   its continuation a hanging step in, as its [`Margins`] say.
 
 #![forbid(unsafe_code)]
 
 mod columns;
 mod foreign;
+mod wrap;
 
 pub use columns::{Advances, UNICODE_VERSION, advances, columns, width};
 pub use foreign::{Control, Foreign, Piece, Pieces, unquoted};
+pub use wrap::{Margins, widest_word, wrap};

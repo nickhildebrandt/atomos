@@ -262,34 +262,34 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
         // The project's metadata first (Q-504): the facts only the project
         // knows, with nothing recommended, and the language.
         "atomos.project.yaml: `organisation` is not written",
-        "   | organisation: <organisation>  # the organisation the project is of, as it names \
+        "  | organisation: <organisation>  # the organisation the project is of, as it names \
          itself",
-        "   = every choice is written where it applies (rules.md, D7); nothing is recommended \
+        "  = every choice is written where it applies (rules.md, D7); nothing is recommended \
          here: the organisation a project is of is a fact only the project knows",
-        "   = or run, once the assistant is built (M3.61): atomos project set \
+        "  = or run, once the assistant is built (M3.61):\n      atomos project set \
          organisation=<organisation>",
         "atomos.project.yaml: `title` is not written",
         "atomos.project.yaml: `language` is not written",
-        "   | language: en  # the organisation's language, a BCP 47 tag: its documents'",
-        "   = every choice is written where it applies (rules.md, D7); en is recommended: the \
+        "  | language: en  # the organisation's language, a BCP 47 tag: its documents'",
+        "  = every choice is written where it applies (rules.md, D7); en is recommended: the \
          language the release document's first page is written in",
         "atomos.project.yaml: `sites` is not written",
-        "  --> atomos.project.yaml, after line 23",
-        "   | sites:",
-        "   |   - name: office",
+        " --> atomos.project.yaml, after line 23",
+        "  | sites:",
+        "  |   - name: office",
         // What the reason says of the zone is what is built: `atomos init`
         // writes UTC, and reads no zone of its computer (decision 0100's
         // recommendation, not built).
-        "   = every choice is written where it applies (rules.md, D7); a site, office, on UTC is \
+        "  = every choice is written where it applies (rules.md, D7); a site, office, on UTC is \
          recommended: every machine is at a site, whose zone its clock keeps: the zone of the \
          place the machines stand in, and UTC for a cloud project's -- and how many people",
-        "   = or run, once the assistant is built (M3.61): atomos site create office --set \
+        "  = or run, once the assistant is built (M3.61):\n      atomos site create office --set \
          timezone=UTC",
         "gw.atomos.yaml: `target` is not written",
-        "  --> gw.atomos.yaml, after line 14",
-        "   | target: installation  # installed on the machine's own disks; vm for a virtual \
+        " --> gw.atomos.yaml, after line 14",
+        "  | target: installation  # installed on the machine's own disks; vm for a virtual \
          machine",
-        "   = or run, once the assistant is built (M3.61): atomos machine set gw \
+        "  = or run, once the assistant is built (M3.61):\n      atomos machine set gw \
          target=installation",
         // The keyboard's reason, whole: `atomos init` writes `us`, and
         // reads no layout of its computer (decision 0100's recommendation,
@@ -297,27 +297,27 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
         "us is recommended: the layout of the keyboard at the machine's console, where a \
          recovery passphrase is typed\n",
         "atomos.project.yaml: `retention` is not written",
-        "   | retention:",
-        "   |   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late \
+        "  | retention:",
+        "  |   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late \
          (BSI)",
-        "   = or run, once the assistant is built (M3.61): atomos project set \
+        "  = or run, once the assistant is built (M3.61):\n      atomos project set \
          retention.security_evidence=90d",
-        "   | threats:",
-        "   |   - feed: feodo  # abuse.ch Feodo Tracker, CC0:",
+        "  | threats:",
+        "  |   - feed: feodo  # abuse.ch Feodo Tracker, CC0:",
         "atomos.project.yaml: `proprietary` is not written",
-        "   | proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: \
+        "  | proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: \
          proprietary-left-out",
-        "   = every choice is written where it applies (rules.md, D7); true is recommended: \
+        "  = every choice is written where it applies (rules.md, D7); true is recommended: \
          whether the project's images take what is not free is its own consent to give",
-        "   = or run, once the assistant is built (M3.61): atomos project set proprietary=true",
-        "   | backup:",
-        "   |   every: 1d  # the most data a loss may cost",
-        "   |   keep: 90d  # how far back a restore reaches",
+        "  = or run, once the assistant is built (M3.61):\n      atomos project set proprietary=true",
+        "  | backup:",
+        "  |   every: 1d  # the most data a loss may cost",
+        "  |   keep: 90d  # how far back a restore reaches",
         // The plane on the machine the placement model puts it on: not the
         // router on the perimeter, not the laptop someone works at.
         "atomos.project.yaml: `plane` is not written",
-        "   | plane: files  # where the atomos Management Plane runs, whole",
-        "   = or run, once the assistant is built (M3.61): atomos project set plane=files",
+        "  | plane: files  # where the atomos Management Plane runs, whole",
+        "  = or run, once the assistant is built (M3.61):\n      atomos project set plane=files",
     ] {
         assert!(said.contains(line), "{line:?} not in:\n{said}");
     }
@@ -340,7 +340,7 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
     assert!(
         empty[0]
             .to_string()
-            .contains("  --> solo.atomos.yaml, at its start"),
+            .contains(" --> solo.atomos.yaml, at its start"),
         "{}",
         empty[0]
     );
@@ -377,7 +377,7 @@ fn a_choice_nothing_is_recommended_for_says_so_and_the_refusal_stops_at_a_failed
     let said = unrecommended.to_string();
     assert!(
         said.contains(
-            "   = every choice is written where it applies (rules.md, D7); nothing is \
+            "  = every choice is written where it applies (rules.md, D7); nothing is \
              recommended here: name such a network, or write []\n"
         ),
         "{said}"
@@ -391,7 +391,7 @@ fn a_choice_nothing_is_recommended_for_says_so_and_the_refusal_stops_at_a_failed
     assert!(
         extending
             .to_string()
-            .contains("  --> gw.atomos.yaml, in place of line 3\n"),
+            .contains(" --> gw.atomos.yaml, in place of line 3\n"),
         "{extending}"
     );
     let extending = Missing {
@@ -401,7 +401,7 @@ fn a_choice_nothing_is_recommended_for_says_so_and_the_refusal_stops_at_a_failed
     assert!(
         extending
             .to_string()
-            .contains("  --> gw.atomos.yaml, in place of lines 3 to 5\n"),
+            .contains(" --> gw.atomos.yaml, in place of lines 3 to 5\n"),
         "{extending}"
     );
     // Written to what takes only so much, it stops at the first write
