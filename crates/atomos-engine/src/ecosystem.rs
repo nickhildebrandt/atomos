@@ -283,8 +283,7 @@ pub fn cargo(
                         source,
                     })?;
             // The one writer of a tree, as a recipe's crates are laid.
-            let tree = atomos_modulekit::rootfs::Rootfs::seeded(entries(members).collect())
-                .map_err(Error::Unplaced)?;
+            let tree = crate::sandbox::crates_tree(entries(members)).map_err(Error::Unplaced)?;
             let below = laying.join(CRATES);
             crate::sandbox::tree::materialise(&tree, &below)
                 .and_then(|manifest| crate::sandbox::tree::give_modes(&below, &manifest))
