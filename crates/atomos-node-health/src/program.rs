@@ -32,6 +32,10 @@ use std::time::Duration;
 
 use atomos_hardware::inventory::Unread;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::Message;
+use atomos_journal::message::node_health::{
+    HEALTH_MOMENT_NOT_KEPT, HEALTH_MOMENT_UNREAD, HEALTH_STOPPED,
+};
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
 
@@ -96,6 +100,7 @@ pub fn run(places: &Places) -> ExitCode {
     say(
         &mut journal,
         Priority::Error,
+        &HEALTH_STOPPED,
         &format!(
             "the hardware is not watched any more: {}",
             atomos_error::said(&error)
@@ -212,6 +217,7 @@ fn started(path: &Path, journal: &mut dyn Journal) -> Observed {
             say(
                 journal,
                 Priority::Warning,
+                &HEALTH_MOMENT_UNREAD,
                 &format!(
                     "the moment kept at {} cannot be read, and what stands is said anew: {why}",
                     path.display()
@@ -232,6 +238,7 @@ fn stored(path: &Path, now: &Observed, storing: bool, journal: &mut dyn Journal)
                 say(
                     journal,
                     Priority::Warning,
+                    &HEALTH_MOMENT_NOT_KEPT,
                     &format!(
                         "the moment cannot be kept at {}, and a restart says what stands anew: {}",
                         path.display(),
@@ -253,20 +260,16 @@ fn record(journal: &mut dyn Journal, said: &Said) {
         .map(|(name, value)| (name.clone(), value.as_str()))
         .collect();
     let text = format!("atomos-node-health: {}", said.text);
-    journal.record(
-        &Entry::new(said.priority, &text)
-            .of(said.message)
-            .with(&fields),
-    );
+    journal.record(&Entry::new(said.priority, said.message, &text).with(&fields));
 }
 
-/// Says `text` to `journal` at `priority`: the one place the program
-/// writes a line that is no message of the catalogue (§5d rule 27) -- that
-/// it cannot go on, or was started with words it does not take.
+/// Says `text` to `journal` at `priority`, an entry of `message`: that the
+/// program cannot go on, or was started with words it does not take, or
+/// what it keeps between its starts could not be read or kept.
 #[track_caller]
-pub fn say(journal: &mut dyn Journal, priority: Priority, text: &str) {
+pub fn say(journal: &mut dyn Journal, priority: Priority, message: &'static Message, text: &str) {
     let text = format!("atomos-node-health: {text}");
-    journal.record(&Entry::new(priority, &text));
+    journal.record(&Entry::new(priority, message, &text));
 }
 
 #[cfg(test)]

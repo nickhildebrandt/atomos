@@ -21,6 +21,7 @@ fn main() -> ExitCode {
         program::say(
             &mut atomos_journal::Process,
             Priority::Error,
+            &atomos_journal::message::node_health::HEALTH_WORDS_REFUSED,
             "it is run as `atomos-node-health`, without words",
         );
         return ExitCode::from(2);

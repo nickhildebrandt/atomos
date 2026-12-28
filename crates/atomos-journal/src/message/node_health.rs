@@ -165,4 +165,54 @@ messages! {
         remedy: "Nothing.",
         finding: None,
     };
+
+    /// The program was started with words; it takes none.
+    HEALTH_WORDS_REFUSED = Message {
+        id: 0xe7f6_dc9d_4a1a_479d_a40b_2593_6aa0_b018,
+        name: "node-health-words-refused",
+        subject: "The health watch was started with words it does not take",
+        explanation: "atomos-node-health is run as it is, without words, by its \
+                      unit; it was started with some, and watched nothing.",
+        remedy: "Start it as its unit does. Where a unit of atomos's started it \
+                 so, the image and the program are of different builds: install \
+                 the machine's image again.",
+        finding: None,
+    };
+
+    /// The watch could not go on, and ended.
+    HEALTH_STOPPED = Message {
+        id: 0xb17f_2e7b_2759_4982_a313_15b9_49e6_2d32,
+        name: "node-health-stopped",
+        subject: "The health watch stopped",
+        explanation: "atomos-node-health could not go on watching the hardware \
+                      monitors and the memory controllers, for the reason the \
+                      entry says, and ended; its unit starts it again.",
+        remedy: "Mend what the entry names. Until then nothing says a \
+                 temperature past its mark or a memory error.",
+        finding: None,
+    };
+
+    /// What stood when the watch last ran could not be read.
+    HEALTH_MOMENT_UNREAD = Message {
+        id: 0x30e5_b603_411a_461f_9e86_0962_a70f_54e9,
+        name: "node-health-moment-unread",
+        subject: "What the health watch kept could not be read",
+        explanation: "The health watch keeps what stood when it last looked, so \
+                      that a restart says only what changed. What it kept could \
+                      not be read, for the reason the entry says, and it says \
+                      everything that stands anew.",
+        remedy: "Nothing: the next entries say what stands.",
+        finding: None,
+    };
+
+    /// What stands could not be kept for the next start.
+    HEALTH_MOMENT_NOT_KEPT = Message {
+        id: 0xb3de_53ba_9117_4be2_8d57_c87b_4545_1b12,
+        name: "node-health-moment-not-kept",
+        subject: "What the health watch saw could not be kept",
+        explanation: "The health watch could not keep what stands, for the \
+                      reason the entry says; a restart says it all anew.",
+        remedy: "Where the machine's storage is full or read-only, mend that.",
+        finding: None,
+    };
 }
