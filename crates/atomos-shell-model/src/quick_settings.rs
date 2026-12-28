@@ -39,6 +39,7 @@
 
 use atomos_dbus::availability::ActionAvailability;
 use atomos_dbus::errors::Word;
+use atomos_programs::Program;
 
 /// The grid's columns (`N_QUICK_SETTINGS_COLUMNS`, `js/ui/panel.js`).
 pub const COLUMNS: u8 = 2;
@@ -48,9 +49,12 @@ pub const COLUMNS: u8 = 2;
 /// system row, then the sliders -- and the toggles after them. A later row
 /// adds its item here, where gnome-shell inserts it: the network's toggle
 /// before [`Item::DoNotDisturb`] and airplane mode after it (roadmap
-/// M22.12's third part), Bluetooth after the network (M22.20), the location
-/// before the network (M12.67) and the power profile after Bluetooth and
-/// before [`Item::KeepAwake`] (M12.51), which is beside it.
+/// M22.12's third part), the location before the network (M12.67) and the
+/// power profile before [`Item::KeepAwake`] (M12.51), which is beside it;
+/// Bluetooth has none, left out of atomos 1.0 (D-20261227-1045). Every
+/// variant is a row marked built of the rulebook's R21.9, the one list of
+/// the quick settings' tiles and buttons, built or not, which this module's
+/// tests read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Item {
     /// The system row: the battery, Settings, Lock and the power menu.
@@ -113,13 +117,43 @@ impl Item {
 
     /// Whether it opens a submenu under its row (`QuickSettingsItem`'s
     /// `hasMenu`): the system row its power menu, a volume's slider its
-    /// devices; a later menu toggle -- the network's, Bluetooth's, the power
+    /// devices; a later menu toggle -- the network's, the power
     /// profiles' -- its own.
     #[must_use]
     pub const fn has_submenu(self) -> bool {
         match self {
             Self::System | Self::Output | Self::Input => true,
             Self::Brightness | Self::DoNotDisturb | Self::KeepAwake => false,
+        }
+    }
+
+    /// The program whose service it acts through, by atomos's table of
+    /// programs (the rulebook's R21.9, its column "Program"): the settings
+    /// daemon's for the sliders, the notification daemon's for Do Not
+    /// Disturb, the session manager's for keep awake, which holds its
+    /// inhibition; none for the system row, whose buttons each have their
+    /// own owner and show themselves.
+    #[must_use]
+    pub const fn service(self) -> Option<&'static Program> {
+        match self {
+            Self::System => None,
+            Self::Output | Self::Input | Self::Brightness => Some(&atomos_programs::SETTINGSD),
+            Self::DoNotDisturb => Some(&atomos_programs::NOTIFICATIONS),
+            Self::KeepAwake => Some(&atomos_programs::SESSION_MANAGER),
+        }
+    }
+
+    /// Whether an image lays the service it acts through: an item whose
+    /// service no image lays is not shown, as it would do nothing (the
+    /// rulebook, R21.9). The system row has no service of its own and is
+    /// always laid. A slider is shown only once its service has said what
+    /// it shows, which a service no image lays never does; a toggle shown
+    /// whatever its owner says is shown only where this holds.
+    #[must_use]
+    pub const fn laid(self) -> bool {
+        match self.service() {
+            Some(program) => program.carried(),
+            None => true,
         }
     }
 }
@@ -887,7 +921,7 @@ mod tests {
             rows(&[Item::System, Item::KeepAwake]),
             [vec![Item::System], vec![Item::KeepAwake]],
             "a toggle alone in its row: the model's row of one, which the menu has no empty \
-             half beside until a toggle shown only sometimes comes (M12.51, M22.20)"
+             half beside until a toggle shown only sometimes comes (M12.51)"
         );
         assert_eq!(rows(&[]), Vec::<Vec<Item>>::new());
         assert_eq!(Span::Whole.columns(), 2);
@@ -1470,5 +1504,444 @@ mod tests {
         );
         sound.forgotten();
         assert_eq!(sound, Sound::default());
+    }
+
+    /// The rulebook's table of the quick settings (R21.9), held to the
+    /// model's items and to atomos's table of programs.
+    mod tiles {
+        use atomos_programs::Program;
+
+        use super::super::Item;
+
+        /// The desktop rulebook, whose R21.9 is the table.
+        const RULEBOOK: &str = include_str!("../../../docs/desktop/rules.md");
+
+        /// The table's header, which its rows follow.
+        const HEADER: &str = "| Tile or button | Item | Owner | Program | Laid | Roadmap | Carrier | State | Shows | Act |";
+
+        /// The states of a tile that is not built, each alone or before
+        /// its why.
+        const WAITING: [&str; 2] = ["planned", "out"];
+
+        /// How a built row whose program no image lays begins its "Shows":
+        /// the rule held.
+        const NOT_SHOWN: &str = "not shown in any image yet";
+
+        /// A row of the table: the cells the test reads.
+        struct Tile<'t> {
+            /// The tile or button.
+            name: &'t str,
+            /// Its item of the model, `-` for none.
+            item: &'t str,
+            /// The program that serves it, `-` for none.
+            program: &'t str,
+            /// The image that lays that program.
+            laid: &'t str,
+            /// The block that builds or lays what is missing.
+            carrier: &'t str,
+            /// Its state.
+            state: &'t str,
+            /// When it shows.
+            shows: &'t str,
+        }
+
+        /// The lines of the table that follows R21.9's lead in
+        /// `rulebook`, each a row: none where there is no R21.9.
+        fn table_rows(rulebook: &str) -> Vec<&str> {
+            rulebook
+                .split_once("- **R21.9 ")
+                .map_or_else(Vec::new, |(_, after)| {
+                    after
+                        .lines()
+                        .map(str::trim)
+                        .skip_while(|line| *line != HEADER)
+                        .skip(2)
+                        .take_while(|line| line.starts_with('|'))
+                        .collect()
+                })
+        }
+
+        /// The rows of `rulebook`'s table, or the first that is not ten
+        /// cells.
+        fn tiles(rulebook: &str) -> Result<Vec<Tile<'_>>, String> {
+            table_rows(rulebook)
+                .into_iter()
+                .map(|line| {
+                    let cells: Vec<&str> =
+                        line.trim_matches('|').split(" | ").map(str::trim).collect();
+                    match cells[..] {
+                        [name, item, _, program, laid, _, carrier, state, shows, _] => Ok(Tile {
+                            name,
+                            item,
+                            program,
+                            laid,
+                            carrier,
+                            state,
+                            shows,
+                        }),
+                        _ => Err(format!("{line}: {} cells, not ten", cells.len())),
+                    }
+                })
+                .collect()
+        }
+
+        /// The image that lays `program`, in the table's words, as atomos's
+        /// table of programs derives it.
+        fn image(program: &Program) -> &'static str {
+            if atomos_programs::every_image().contains(&program) {
+                "every image"
+            } else if atomos_programs::desktop().contains(&program) {
+                "desktop"
+            } else if program.carried() {
+                "by its module"
+            } else {
+                "none"
+            }
+        }
+
+        /// The model's item a row names, where it names one.
+        fn item_of(tile: &Tile<'_>) -> Option<Item> {
+            Item::ALL
+                .into_iter()
+                .find(|item| tile.item == format!("`Item::{item:?}`"))
+        }
+
+        /// What `tiles` says that the model and the table of programs do
+        /// not, each said once: nothing where the table holds.
+        fn findings(tiles: &[Tile<'_>]) -> Vec<String> {
+            let mut found = Vec::new();
+            for tile in tiles {
+                let name = tile.name;
+                let built = tile.state == "built";
+                let state = built
+                    || WAITING.iter().any(|word| {
+                        tile.state
+                            .strip_prefix(word)
+                            .is_some_and(|why| why.is_empty() || why.starts_with([':', ' ']))
+                    });
+                if !state {
+                    found.push(format!("{name}: `{}` is no state", tile.state));
+                }
+                if let Some((item, served)) =
+                    item_of(tile).and_then(|item| Some((item, item.service()?)))
+                    && tile.program != format!("`{}`", served.name)
+                {
+                    found.push(format!(
+                        "{name}: {} is not the program {item:?} acts through, `{}`",
+                        tile.program, served.name
+                    ));
+                }
+                match (item_of(tile), tile.item == "-") {
+                    (Some(_), _) if !built => {
+                        found.push(format!("{name}: names an item, and is not built"));
+                    }
+                    (None, true) if built => {
+                        found.push(format!("{name}: built, and names no item"));
+                    }
+                    (None, false) => {
+                        found.push(format!("{name}: {} is no item of the model", tile.item));
+                    }
+                    _ => {}
+                }
+                match tile.program {
+                    "-" if tile.laid != "-" => {
+                        found.push(format!("{name}: laid `{}` with no program", tile.laid));
+                    }
+                    "-" => {}
+                    program => match program
+                        .strip_prefix('`')
+                        .and_then(|program| program.strip_suffix('`'))
+                        .and_then(atomos_programs::program)
+                    {
+                        None => found.push(format!("{name}: {program} is no program of atomos's")),
+                        Some(served) if image(served) != tile.laid => found.push(format!(
+                            "{name}: {program} is laid `{}`, not `{}`",
+                            image(served),
+                            tile.laid
+                        )),
+                        Some(_) => {}
+                    },
+                }
+                if tile.laid == "none" && built && !tile.shows.starts_with(NOT_SHOWN) {
+                    found.push(format!(
+                        "{name}: its service is laid in no image, and it is shown"
+                    ));
+                }
+                if tile.carrier == "-" && (tile.state.starts_with("planned") || tile.laid == "none")
+                {
+                    found.push(format!("{name}: waits, and names no carrier"));
+                }
+                if tile.state.starts_with("out") && tile.shows != "never offered" {
+                    found.push(format!("{name}: out, and offered"));
+                }
+            }
+            let named: Vec<Item> = tiles.iter().filter_map(item_of).collect();
+            if named.windows(2).any(|pair| pair[0] > pair[1]) {
+                found.push(format!(
+                    "the table's items are out of the menu's order: {named:?}"
+                ));
+            }
+            let mut every = named;
+            every.sort_unstable();
+            every.dedup();
+            if every != Item::ALL {
+                found.push(format!(
+                    "the table's items are {every:?}, the model's {:?}",
+                    Item::ALL
+                ));
+            }
+            found
+        }
+
+        /// The rulebook's R21.9 with `rows` for its table's.
+        fn planted(rows: &[String]) -> String {
+            let mut text = format!("- **R21.9 The tiles.**\n\n  {HEADER}\n  | --- |\n");
+            for row in rows {
+                text.push_str("  ");
+                text.push_str(row);
+                text.push('\n');
+            }
+            text
+        }
+
+        /// The findings of the rulebook's table with `change` made to its
+        /// rows.
+        fn changed(change: impl FnOnce(&mut Vec<String>)) -> Vec<String> {
+            let mut rows: Vec<String> = table_rows(RULEBOOK)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            change(&mut rows);
+            let text = planted(&rows);
+            findings(&tiles(&text).unwrap_or_else(|why| panic!("{why}")))
+        }
+
+        /// The row of the tile `name` in `rows` with its first `from` made
+        /// `to`, which it must hold, so that no planted case is empty.
+        fn replaced(rows: &mut [String], name: &str, from: &str, to: &str) {
+            let mut named: Vec<&mut String> = rows
+                .iter_mut()
+                .filter(|row| row.starts_with(&format!("| {name} |")))
+                .collect();
+            assert_eq!(named.len(), 1, "the rows of {name}");
+            for row in &mut named {
+                assert!(row.contains(from), "{name}'s row has no {from}");
+                **row = row.replacen(from, to, 1);
+            }
+        }
+
+        /// Verifies: R21.9. Technique: partition. Oracle: specification.
+        #[test]
+        fn the_items_are_the_rulebook_s_built_tiles() {
+            // Every item of the model is a row marked built, in the menu's
+            // order; every row marked built is an item and no other row
+            // is; every program and the image that lays it are atomos's
+            // table of programs' own, an item's the program it acts
+            // through; every built row whose service no image lays is not
+            // shown; every tile that waits names its carrier.
+            let tiles = tiles(RULEBOOK).unwrap_or_else(|why| panic!("{why}"));
+            assert_eq!(findings(&tiles), Vec::<String>::new());
+            let built: Vec<&str> = tiles
+                .iter()
+                .filter(|tile| tile.state == "built")
+                .map(|tile| tile.name)
+                .collect();
+            assert_eq!(
+                built,
+                [
+                    "Battery",
+                    "Settings",
+                    "The power menu: Suspend, Restart, Power Off, Log Out",
+                    "Output volume",
+                    "Input volume",
+                    "Brightness",
+                    "Do Not Disturb",
+                    "Keep awake"
+                ]
+            );
+            // The built tiles the rule keeps from every image today: the
+            // settings daemon's and the notification daemon's.
+            let hidden: Vec<&str> = tiles
+                .iter()
+                .filter(|tile| tile.shows.starts_with(NOT_SHOWN))
+                .map(|tile| tile.name)
+                .collect();
+            assert_eq!(
+                hidden,
+                [
+                    "Battery",
+                    "Output volume",
+                    "Input volume",
+                    "Brightness",
+                    "Do Not Disturb"
+                ]
+            );
+            // The model's `laid` is the image the table of programs derives
+            // for the program an item acts through; the system row, which
+            // acts through none of its own, is laid.
+            for item in Item::ALL {
+                assert_eq!(
+                    item.laid(),
+                    item.service().is_none_or(|served| image(served) != "none"),
+                    "{item:?}"
+                );
+            }
+            assert_eq!(Item::System.service(), None);
+            assert!(Item::System.laid() && Item::KeepAwake.laid() && !Item::DoNotDisturb.laid());
+        }
+
+        /// Verifies: R21.9. Technique: partition. Oracle: specification
+        /// (each class of a table that departs from the model's items,
+        /// planted in the rulebook's own table).
+        #[test]
+        fn a_table_that_departs_from_the_model_s_items_is_found() {
+            // An item without a row: the menu's order is broken where it
+            // is missing.
+            let missing = changed(|rows| rows.retain(|row| !row.contains("`Item::DoNotDisturb`")));
+            assert_eq!(
+                missing,
+                [
+                    "the table's items are [System, Output, Input, Brightness, KeepAwake], the \
+                     model's [System, Output, Input, Brightness, DoNotDisturb, KeepAwake]"
+                ]
+            );
+            // The items out of the menu's order: an item's only row moved
+            // before the others, and a second row of an item after a later
+            // item's.
+            let swapped = changed(|rows| {
+                let keep = rows.len() - 3;
+                assert!(rows[keep].starts_with("| Keep awake |"), "{}", rows[keep]);
+                let moved = rows.remove(keep);
+                rows.insert(0, moved);
+            });
+            assert_eq!(
+                swapped,
+                [
+                    "the table's items are out of the menu's order: [KeepAwake, System, System, \
+                     System, Output, Input, Brightness, DoNotDisturb]"
+                ]
+            );
+            let late = changed(|rows| {
+                let settings = rows.remove(2);
+                assert!(settings.starts_with("| Settings |"), "{settings}");
+                rows.insert(6, settings);
+            });
+            assert_eq!(
+                late,
+                [
+                    "the table's items are out of the menu's order: [System, System, Output, \
+                     System, Input, Brightness, DoNotDisturb, KeepAwake]"
+                ]
+            );
+            // An item the model has not, and a waiting row naming an item.
+            let unknown = changed(|rows| {
+                replaced(rows, "Location", "| - |", "| `Item::Location` |");
+            });
+            assert_eq!(
+                unknown,
+                ["Location: `Item::Location` is no item of the model"]
+            );
+            let unbuilt = changed(|rows| {
+                replaced(rows, "Keep awake", "| built |", "| planned |");
+            });
+            assert_eq!(
+                unbuilt,
+                [
+                    "Keep awake: names an item, and is not built",
+                    "Keep awake: waits, and names no carrier"
+                ]
+            );
+            // A built row with no item, and a state of no word.
+            let itemless = changed(|rows| {
+                replaced(rows, "Screenshot", "| planned |", "| built |");
+                replaced(rows, "Lock", "| planned: withheld", "| built: withheld");
+            });
+            assert_eq!(
+                itemless,
+                [
+                    "Screenshot: built, and names no item",
+                    "Lock: `built: withheld until the compositor locks the screen, as a button \
+                     that looked as if it locked and did not would leave a machine open` is no \
+                     state",
+                ]
+            );
+        }
+
+        /// Verifies: R21.9. Technique: partition, decision-table. Oracle:
+        /// specification (each class of a table that departs from atomos's
+        /// table of programs, and each rule of a row's image, carrier and
+        /// state, planted in the rulebook's own table).
+        #[test]
+        fn a_table_that_departs_from_the_programs_or_the_rule_is_found() {
+            // A program atomos has not, an image that is not its own, an
+            // image with no program.
+            let programs = changed(|rows| {
+                replaced(rows, "Battery", "`atomos-settingsd`", "`atomos-upower`");
+                replaced(rows, "Power mode", "| every image |", "| by its module |");
+                replaced(rows, "Keep awake", "| desktop |", "| every image |");
+                replaced(
+                    rows,
+                    "Night light",
+                    "| - | - | - | - | - |",
+                    "| - | - | - | desktop | - |",
+                );
+            });
+            assert_eq!(
+                programs,
+                [
+                    "Battery: `atomos-upower` is no program of atomos's",
+                    "Power mode: `atomos-power` is laid `every image`, not `by its module`",
+                    "Keep awake: `atomos-session-manager` is laid `desktop`, not `every image`",
+                    "Night light: laid `desktop` with no program",
+                ]
+            );
+            // An item's row naming another program than the one it acts
+            // through.
+            let served = changed(|rows| {
+                replaced(
+                    rows,
+                    "Keep awake",
+                    "`atomos-session-manager`",
+                    "`atomos-compositor`",
+                );
+            });
+            assert_eq!(
+                served,
+                [
+                    "Keep awake: `atomos-compositor` is not the program KeepAwake acts through, \
+                     `atomos-session-manager`"
+                ]
+            );
+            // A program a module lays, in the table's word.
+            assert_eq!(image(&atomos_programs::CONNECTION_TABLE), "by its module");
+            // A built row whose service no image lays and that does not say
+            // how it stands to the rule; a tile that waits with no carrier;
+            // a tile that is out and offered.
+            let rule = changed(|rows| {
+                replaced(rows, "Lock", "| brief lockclient1 |", "| - |");
+                replaced(
+                    rows,
+                    "Brightness",
+                    "| not shown in any image yet; where laid,",
+                    "| shown",
+                );
+                replaced(rows, "Dark style", "| never offered |", "| always |");
+            });
+            assert_eq!(
+                rule,
+                [
+                    "Lock: waits, and names no carrier",
+                    "Brightness: its service is laid in no image, and it is shown",
+                    "Dark style: out, and offered",
+                ]
+            );
+            // A row of other cells than ten, and a rulebook with no R21.9.
+            let short = planted(&["| Battery | `Item::System` |".to_owned()]);
+            assert_eq!(
+                tiles(&short).err(),
+                Some("| Battery | `Item::System` |: 2 cells, not ten".to_owned())
+            );
+            assert_eq!(table_rows("- **R21.8 The search.**\n"), Vec::<&str>::new());
+        }
     }
 }

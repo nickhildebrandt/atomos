@@ -2707,6 +2707,7 @@ dependencies = [
  "atomos-matching",
  "atomos-namespace",
  "atomos-palette",
+ "atomos-programs",
  "jiff",
  "thiserror",
 ]

@@ -91,14 +91,15 @@ fn the_toggle_holds_the_screen_on_and_the_machine_awake_while_it_is_on() {
     // only on a person's input.
     let menu = quick_settings_opened(&panel);
     let (window, shown) = quick_settings_window(&model, &state);
-    // Off: the toggle beside Do Not Disturb, nothing held, no indicator.
+    // Off: the toggle alone in its row, Do Not Disturb not shown while no
+    // image lays its daemon (R21.9), nothing held, no indicator.
     assert_eq!(
         menu.laid(),
         [
             vec![Item::System],
             vec![Item::Output],
             vec![Item::Brightness],
-            vec![Item::DoNotDisturb, Item::KeepAwake]
+            vec![Item::KeepAwake]
         ]
     );
     let toggle = toggle_of(&shown);
