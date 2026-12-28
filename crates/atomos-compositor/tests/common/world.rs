@@ -29,6 +29,7 @@ use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::shell::HandedRole;
 use atomos_display_scale::Scale;
 use atomos_journal::Priority;
+use atomos_journal::detail::Detail;
 use atomos_journal::message::Message;
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
@@ -407,6 +408,17 @@ impl World {
         let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
         let mut session = Session::new(screen, us(), None).expect("a session");
         session.keep_lock(record);
+        Self::serving_stepped(session, clock)
+    }
+
+    /// A headless session of the tests' size at 60 Hz on a stepped clock
+    /// of its own, saying its diagnosis at `detail` rather than the
+    /// process's (`Session::set_detail`), and a client as [`World::new`]
+    /// makes it.
+    pub(crate) fn detailed(detail: Detail) -> Self {
+        let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
+        let mut session = Session::new(screen, us(), None).expect("a session");
+        session.set_detail(detail);
         Self::serving_stepped(session, clock)
     }
 

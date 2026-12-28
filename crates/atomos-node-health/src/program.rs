@@ -31,7 +31,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_hardware::inventory::Unread;
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::Entry;
 use atomos_journal::message::Message;
 use atomos_journal::message::node_health::{
     HEALTH_MOMENT_NOT_KEPT, HEALTH_MOMENT_UNREAD, HEALTH_STOPPED,
@@ -254,13 +254,8 @@ fn stored(path: &Path, now: &Observed, storing: bool, journal: &mut dyn Journal)
 /// `said` recorded in `journal`.
 #[track_caller]
 fn record(journal: &mut dyn Journal, said: &Said) {
-    let fields: Vec<(FieldName, &str)> = said
-        .fields
-        .iter()
-        .map(|(name, value)| (name.clone(), value.as_str()))
-        .collect();
     let text = format!("atomos-node-health: {}", said.text);
-    journal.record(&Entry::new(said.priority, said.message, &text).with(&fields));
+    journal.record(&Entry::new(said.priority, said.message, &text).with(&said.fields));
 }
 
 /// Says `text` to `journal` at `priority`, an entry of `message`: that the

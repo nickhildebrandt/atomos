@@ -36,6 +36,7 @@ use std::path::Path;
 
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::hardware_harness::{HARDWARE_CLAIM, HARDWARE_STEP};
 
 use crate::record::{Record, Verdict};
@@ -92,27 +93,20 @@ pub fn entry(record: &Record) -> Vec<u8> {
     let sentence = message(record);
     let requirements = record.requirements.join(" ");
     let line = record.line();
-    let measures: Vec<(FieldName, String)> = record
-        .measures
-        .iter()
-        .map(|measure| {
-            (
-                FieldName::derived(&MEASURE, &measure.name),
-                format!("{} {}", measure.value, measure.unit.word()),
-            )
-        })
-        .collect();
+    // A claim's record is the harness's own measures and verdicts: technical
+    // text, naming nobody.
     let mut fields = vec![
-        (CLAIM, record.claim.as_str()),
-        (VERDICT, record.verdict.word()),
-        (REQUIREMENTS, requirements.as_str()),
+        Field::new(CLAIM, &Technical(&record.claim)),
+        Field::new(VERDICT, &Technical(record.verdict.word())),
+        Field::new(REQUIREMENTS, &Technical(&requirements)),
     ];
-    fields.extend(
-        measures
-            .iter()
-            .map(|(name, value)| (name.clone(), value.as_str())),
-    );
-    fields.push((RECORD, line.as_str()));
+    fields.extend(record.measures.iter().map(|measure| {
+        Field::new(
+            FieldName::derived(&MEASURE, &measure.name),
+            &Technical(&format!("{} {}", measure.value, measure.unit.word())),
+        )
+    }));
+    fields.push(Field::new(RECORD, &Technical(&line)));
     Entry::new(priority(record.verdict), &HARDWARE_CLAIM, &sentence)
         .with(&fields)
         .native(IDENTIFIER)

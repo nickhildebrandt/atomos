@@ -26,6 +26,7 @@ use std::time::Duration;
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Personal};
 use atomos_journal::message::node::{TUNNEL_OVERLAP, TUNNEL_OVERLAP_CLEARED};
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_netlink::route::KernelAddress;
@@ -174,10 +175,10 @@ fn said_of(change: &Change, machine: &str, out: &mut dyn atomos_journal::Journal
     } = overlap;
     let (network, carried) = (network.to_string(), carried.to_string());
     let fields = [
-        (WAY_OUT, way.as_str()),
-        (WAY_OUT_NETWORK, network.as_str()),
-        (TUNNEL, tunnel.as_str()),
-        (CARRIED, carried.as_str()),
+        Field::new(WAY_OUT, &Personal(way.as_str())),
+        Field::new(WAY_OUT_NETWORK, &Personal(network.as_str())),
+        Field::new(TUNNEL, &Personal(tunnel.as_str())),
+        Field::new(CARRIED, &Personal(carried.as_str())),
     ];
     match change {
         Change::Raised(_) => {

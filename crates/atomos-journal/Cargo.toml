@@ -19,6 +19,11 @@ kind = "own"
 # 0200; and on whose side an error of a connection lies, which
 # `per_connection` ends an instance by (CONTRIBUTING §6).
 atomos-error = { workspace = true }
+# A span's trace and span identities as lower-case hexadecimal, as W3C
+# Trace Context writes them (decision 0053, 0352); and a file's identity and
+# an entry's sequence and boot, as journalctl prints them, in the reader's
+# tests.
+atomos-hexadecimal = { workspace = true }
 # atomos's own programs, from the one table derived from the workspace's
 # manifests (decision 0264): an entry's text names its message only where a
 # program of atomos's said it (`identity`).
@@ -31,9 +36,9 @@ atomos-syscall = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# A file's identity and an entry's sequence and boot, as journalctl prints
-# them, in the reader's tests.
-atomos-hexadecimal = { workspace = true }
+# The box a secret is held in, which no field takes: the field's
+# `compile_fail` example and its compiling twin (decision 0352).
+atomos-secret = { workspace = true }
 # Journal files journald wrote (systemd 257.13), which the reader is held
 # to; and the harness's named durations (§5d rule 35): how long journald,
 # started by the oracle, has to come up.

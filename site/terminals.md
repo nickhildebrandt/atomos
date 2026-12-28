@@ -168,6 +168,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                                security evidence, and the project's              │
 │                                                `retention.security_evidence` says 90 days, line  │
 │                                                40 of its file                                    │
+│ detail        normal: every program says what  nothing debugs by default, the standard           │
+│               somebody needs the morning       (CONTRIBUTING §12d): debug detail is personal     │
+│               after, and none debugs           detail, written for a search in the image file's  │
+│                                                `diagnostics`                                     │
 │ proprietary   both vendors' processor          every image carries the proprietary parts its     │
 │               microcode, loaded early; the     hardware needs, and building it agrees to their   │
 │               general firmware                 terms (manual/src/concepts/what-is-not-free.md)   │
@@ -248,7 +252,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, diagnostics, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
  --> docs/listings/refused/misspelled/gw.atomos.yaml:3:1
   |
 3 | keybord: ********

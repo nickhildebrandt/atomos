@@ -44,6 +44,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tpm::Device;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::{Message, update};
 use atomos_journal::{Journal, Priority, Process, say};
 use atomos_ledger::anchor::{self, Asked};
@@ -446,11 +447,10 @@ fn said_held(read: Result<Option<Peak>, peak::Error>, journal: &mut dyn Journal)
              own -- a group namespace of its own, or a group below its unit's",
         ),
         Ok(Some(peak)) => {
-            let bytes = peak.bytes.to_string();
             let text = peak.to_string();
             journal.record(
                 &Entry::new(Priority::Info, &update::UNIT_MEMORY_PEAK, &text)
-                    .with(&[(MEMORY_PEAK, &bytes)]),
+                    .with(&[Field::new(MEMORY_PEAK, &peak.bytes)]),
             );
         }
         Err(error) => journal.say(
@@ -474,6 +474,12 @@ fn started_by(starter: Starter) -> String {
         .collect::<Vec<_>>()
         .join(", ")
 }
+
+/// Why a debug line's matter went as it did.
+const CAUSE: FieldName = FieldName::new("ATOMOS_CAUSE");
+
+/// What the metrics say at debug where the ledger they read does not read.
+const UNREAD: &str = "atomos-update: the ledger the metrics read does not read";
 
 /// What the machine's hardware says of `version` as it is written
 /// (decision 0099): why its record was not read, at the highest priority,
@@ -1119,11 +1125,9 @@ fn provided(
         // at error, that the replies are no reading -- this line, at debug,
         // says why; `ClockAnchored` says the clock.
         let (ledger, declared, sensing) = braked(machine, context, false).map_err(|error| {
-            say(
-                Priority::Debug,
-                &update::BRAKE_UNREAD,
-                atomos_error::said(&error),
-            );
+            // Said whole on this path of a failure, whatever the detail.
+            let cause = atomos_error::said(&error);
+            atomos_journal::debug(UNREAD, || vec![Field::new(CAUSE, &Technical(&cause))]);
             std::io::Error::other(error)
         })?;
         let names: Vec<String> = declared

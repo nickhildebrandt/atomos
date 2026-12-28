@@ -310,7 +310,7 @@ The desktop-quality research of 2026-12-18 (DQ-22; its strands stability §2.3, 
     the record said as the session stops, counting the frames the session
     drew (liveness alone: QEMU draws in software). Its counts are taken
     from the one record of each frame, which, while detail is asked for
-    (`--frame-records` at the start), also holds FL-15's fields and is said whole at debug
+    (the compositor's detail debug as it starts, decision 0352), also holds FL-15's fields and is said whole at debug
     priority (roadmap M22.401): in the session each frame said as it was
     aimed, drawn, committed and shown, the bound, no signal but a stop doing anything, a frame on
     its way as its monitor goes, and the overview's passage over ten
@@ -498,13 +498,13 @@ The desktop-quality research of 2026-12-18 (DQ-22; its strands stability §2.3, 
   The check: a headless session checked frame by frame differs in no
   frame, and a buffer older than it says is caught, said and drawn whole
   again; it is asked at the start by `--check-every-frame`, and asked it
-  draws the first frame whole. The compositor's debug detail -- each
-  frame's record with the diagnosis -- is asked at the start by
-  `--frame-records`; both come from a test image's drop-in, never the
-  shipped unit, and no signal switches either while the compositor runs
-  (the coordinator's ruling of 2026-12-27, D-20261224-1421;
-  `DEBUG_INVOCATION` takes the records' argument's place at M7.73): at the
-  journal's debug level, each client whose connection ended, the surfaces
+  draws the first frame whole, from a test image's drop-in, never the
+  shipped unit. The compositor's debug detail -- each frame's record with
+  the diagnosis -- is on from its start where its detail is debug (the
+  image's `diagnostics` block, decision 0352); no signal switches either
+  while the compositor runs (the coordinator's ruling of 2026-12-27,
+  D-20261224-1421): at the journal's debug level, with typed fields, each
+  client whose connection ended, the surfaces
   with a picture destroyed with it, and every frame drawn with its time,
   damage, pixels drawn and elements (measurement 0329, roadmap M22.320).
   The keys a test counts are asked at the start by `--count-keys`, a
@@ -521,20 +521,19 @@ The desktop-quality research of 2026-12-18 (DQ-22; its strands stability §2.3, 
   A GBM back buffer's age, read by hand on a render node, and every
   decision around EGL's question (`atomos-graphics::age`).
 - Whom the frames are for (roadmap M22.426, `attribution`): the
-  compositor's debug detail, `--frame-records` above, given by a test
-  image's drop-in alone (the claim `desktop:compositor/as-shipped` holds
-  the shipped unit without it), switches on from the start, with the
+  compositor's debug detail above, raised by the image's `diagnostics`
+  block alone (decision 0352), switches on from the start, with the
   records and the diagnosis, the attribution of every
   frame a head dispatches -- drawn, or found to change nothing -- to a
   client's surface by its damage or by
   a frame callback alone, or to the compositor's own pointer, animation or
   scene, said each ten seconds in which anything was drawn or committed as
-  the catalogue's `frames-attributed` at debug priority (decision 0256's
-  amendment of 2026-12-25). Held by its unit and property tests (two
+  one debug line, `frames attributed to whom they are for`, its counts in
+  its fields (decision 0352). Held by its unit and property tests (two
   heads among them), the headless session's windows tests (a window that
   draws and a hidden one that only asks; how each client and surface is
-  named), the program's tests of the argument, the shipped unit's
-  claim, the GTK tests of a page whose
+  named), the program's tests of a start at debug detail, the shipped
+  unit's claim, the GTK tests of a page whose
   value changes under a resting pointer (a commit a sample, the kit's
   stopper of GTK's own motion, R22.11) and of what the stopper keeps
   (hover, cursor, tooltip), and in the desktop's QEMU suite a rest between

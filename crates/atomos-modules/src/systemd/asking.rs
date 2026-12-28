@@ -158,6 +158,7 @@ pub(super) fn agent_after_the_keymap(
             stop: &[],
             reloaded: &[],
             reload_cleared: false,
+            logs: None,
         },
     )
 }
