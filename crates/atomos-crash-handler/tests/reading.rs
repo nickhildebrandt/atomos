@@ -26,6 +26,7 @@ use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, RawFd};
 use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_confinement::launch::{self, Helper, Program};
@@ -41,9 +42,9 @@ use atomos_crash_handler::reading::{
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::process::Signal;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 use common::{Laid, START, holds, own_build_id, relinquished};
 
@@ -57,7 +58,7 @@ const LIST_FILE: &str = "data/system-calls";
 /// probe that never answers passes.
 const LATE: Duration = Duration::from_secs(1);
 
-fn main() {
+fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
         probe(arguments.get(2).map_or("", String::as_str));
@@ -96,7 +97,7 @@ fn main() {
             the_process_that_parses_holds_no_right_and_a_breaker_that_parses_unconfined_fails,
         ),
     ];
-    libtest_mimic::run(&Arguments::from_args(), tests).exit();
+    atomos_test_harness::main(Threads::Asked, |_| tests)
 }
 
 // ---------------------------------------------------------------------------
