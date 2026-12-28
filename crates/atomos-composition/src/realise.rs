@@ -290,7 +290,7 @@ pub enum Refusal {
 fn said(reads: &[Read]) -> String {
     reads
         .iter()
-        .map(|read| crate::term::Termed::term(read).text())
+        .map(crate::term::text)
         .collect::<Vec<_>>()
         .join(", ")
 }
