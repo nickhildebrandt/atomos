@@ -306,7 +306,9 @@ fn held_to_its_record(
         record.display(),
         kept_under.display()
     );
-    let named = atomos_engine::manifest::version(&text);
+    let named = atomos_engine::recorded::Head::read(&text)
+        .ok()
+        .and_then(|head| head.version().map(str::to_owned));
     anyhow::ensure!(
         named.as_deref() == Some(version),
         "{} is the record of {}, kept under {version}: take {} away and publish a build of the \
