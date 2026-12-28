@@ -883,7 +883,9 @@ mod tests {
         let port = published.server.address().port();
         // No TLS at all: the handshake fails.
         let mut plain = std::net::TcpStream::connect(("127.0.0.1", port)).expect("a port");
-        plain.write_all(b"GET / HTTP/1.1\r\n\r\n").expect("written");
+        plain
+            .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .expect("written");
         let _ = plain.read_to_end(&mut Vec::new());
         // TLS, and nothing asked: the client's half closed, and its end
         // waited for, the publisher's.

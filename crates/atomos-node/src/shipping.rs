@@ -93,7 +93,7 @@ pub fn judged(
         413 => Outcome::TooLarge,
         429 | 502 | 503 | 504 => Outcome::Later {
             after: retry_after
-                .and_then(|after| atomos_https::retry_after(after, now))
+                .and_then(|after| atomos_http_agent::retry_after(after, now))
                 .map(|seconds| Duration::from_secs(seconds).min(LONGEST_WAIT)),
             why: format!("the receiver answered {status}"),
         },
@@ -159,7 +159,7 @@ pub fn draw() -> f64 {
 }
 
 /// `body`, a request of OpenTelemetry's logs, sent to `url` by `client`
-/// -- one of the shipper's policy ([`atomos_https::policy::NODE`]), which
+/// -- one of the shipper's policy ([`atomos_http_agent::policy::NODE`]), which
 /// reaches `url`'s host: what came of it.
 #[must_use]
 pub fn sent(client: &atomos_https::Client, url: &str, body: &[u8], now: u64) -> Outcome {
@@ -193,8 +193,8 @@ pub fn sent(client: &atomos_https::Client, url: &str, body: &[u8], now: u64) -> 
 /// The most of a receiver's answer read, in the time a batch is given: the
 /// shipper's policy's deadline -- HTTPS alone, no redirect followed, a
 /// connection made in ten seconds and the whole of a batch in a minute.
-const ANSWER: atomos_https::Bound =
-    atomos_https::Bound::new(64 << 10, atomos_https::policy::NODE.deadline());
+const ANSWER: atomos_http_agent::Bound =
+    atomos_http_agent::Bound::new(64 << 10, atomos_http_agent::policy::NODE.deadline());
 
 #[cfg(test)]
 mod tests {

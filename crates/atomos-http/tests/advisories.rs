@@ -34,7 +34,7 @@ use atomos_http::{
     RequestLine, Response, Scheme, StatusLine, Unframed, client, server,
 };
 
-use common::LIMITS;
+use common::{LIMITS, idle};
 
 /// A request a client must never see read as one: what every smuggling
 /// attack below hides inside another request.
@@ -211,7 +211,7 @@ fn chunked(chunks: &[u8]) -> Vec<u8> {
 fn sent(forwarded: Forwarded) -> Vec<u8> {
     let mut out = Vec::new();
     let requesting = forwarded
-        .send(client::Idle::new(LIMITS))
+        .send(idle())
         .unwrap_or_else(|invalid| panic!("{}", said(&invalid)));
     let _sent = requesting.send(&mut out);
     out
@@ -326,7 +326,7 @@ fn nothing_after_an_offer_to_switch_is_taken_before_its_101_and_a_tunnel_is_the_
         Forwarded::request(&arrived.request, &via()).unwrap_or_else(|why| panic!("{}", said(&why)));
     assert_eq!(forwarded.upgrade(), Some("websocket"));
     let requesting = forwarded
-        .send(client::Idle::new(LIMITS))
+        .send(idle())
         .unwrap_or_else(|invalid| panic!("{}", said(&invalid)));
     let mut out = Vec::new();
     let client::Sent::Receiving(receiving) = requesting.send(&mut out) else {
@@ -403,7 +403,7 @@ fn nothing_after_an_offer_to_switch_is_taken_before_its_101_and_a_tunnel_is_the_
     let request = Request::new(RequestLine::new("GET", "/chat").expect("a line"))
         .with("Host", "a.test")
         .expect("a field");
-    let requesting = client::Idle::new(LIMITS)
+    let requesting = idle()
         .request(request, Framing::Empty)
         .unwrap_or_else(|invalid| panic!("{}", said(&invalid)));
     let client::Sent::Receiving(receiving) = requesting.send(&mut out) else {
@@ -1017,7 +1017,7 @@ fn asked() -> client::Receiving {
     let request = Request::new(RequestLine::new("GET", "/").expect("a line"))
         .with("Host", "a.test")
         .expect("a field");
-    let requesting = client::Idle::new(LIMITS)
+    let requesting = idle()
         .request(request, Framing::Empty)
         .unwrap_or_else(|invalid| panic!("{}", said(&invalid)));
     match requesting.send(&mut Vec::new()) {
@@ -1350,4 +1350,46 @@ fn a_length_that_is_no_number_of_digits_alone_is_refused() {
             &["POST /", "GET /next"],
         );
     }
+}
+
+/// ureq-proto 0.6.4, archreview-r80 R80-2 (fixed upstream in 0.7.0 by its
+/// PR #44, no advisory): its reader of a response's head expected a field
+/// name to fit in the reader's own table and aborted the reading process
+/// on one of 65,536 bytes -- a remote abort of any client that read a
+/// server's answer. Class: a field past the reader's limits taken for a
+/// broken invariant. atomos: the one reader of heads measures every line
+/// and counts every field against its limits before it holds one, and
+/// refuses an answer past them by name; nothing in it panics.
+#[test]
+fn a_field_past_the_reader_s_limits_is_refused_by_name_never_aborts() {
+    let long = format!("HTTP/1.1 200 OK\r\n{}: x\r\n\r\n", "N".repeat(65_536));
+    assert_eq!(
+        asked().read(long.as_bytes()).err(),
+        Some(client::Failed::Head(Error::Long {
+            line: 2,
+            most: Limits::STANDARD.line
+        }))
+    );
+    let crowded = format!("HTTP/1.1 200 OK\r\n{}\r\n", "A: 1\r\n".repeat(101));
+    assert_eq!(
+        asked().read(crowded.as_bytes()).err(),
+        Some(client::Failed::Head(Error::Crowded {
+            most: Limits::STANDARD.fields
+        }))
+    );
+
+    // The breaker: a name as long as a line may be, and as many fields as
+    // the limit allows, are read.
+    let name = "N".repeat(Limits::STANDARD.line - ": x".len());
+    let longest = format!("HTTP/1.1 200 OK\r\n{name}: x\r\nContent-Length: 0\r\n\r\n");
+    let (response, _) = final_after_interim(asked(), longest.as_bytes())
+        .unwrap_or_else(|failed| panic!("{}", said(&failed)));
+    assert_eq!(response.fields().text(&name), Some("x"));
+    let full = format!(
+        "HTTP/1.1 200 OK\r\n{}Content-Length: 0\r\n\r\n",
+        "A: 1\r\n".repeat(Limits::STANDARD.fields - 1)
+    );
+    let (response, _) = final_after_interim(asked(), full.as_bytes())
+        .unwrap_or_else(|failed| panic!("{}", said(&failed)));
+    assert_eq!(response.status(), 200);
 }

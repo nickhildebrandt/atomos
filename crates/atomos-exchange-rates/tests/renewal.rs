@@ -12,7 +12,7 @@ use atomos_exchange_rates::cache::{Cache, DOCUMENT};
 use atomos_exchange_rates::fetch::{Error, Fetcher, USER_AGENT};
 use atomos_exchange_rates::program;
 use atomos_exchange_rates::renewal::{Renewed, renew};
-use atomos_https::policy::EXCHANGE_RATES;
+use atomos_http_agent::policy::EXCHANGE_RATES;
 use atomos_testkit::published::{Document, Published};
 use jiff::civil::date;
 
@@ -128,11 +128,14 @@ fn the_request_says_only_its_user_agent_and_follows_no_redirect() {
     .expect("renewed");
     let heard = published.heard();
     assert_eq!(heard.len(), 1);
-    let names: Vec<String> = heard[0]
+    // Which fields, in any order: RFC 9110 section 5.3 gives the order of
+    // fields of different names no meaning.
+    let mut names: Vec<String> = heard[0]
         .headers
         .iter()
         .map(|(name, _)| name.to_ascii_lowercase())
         .collect();
+    names.sort_unstable();
     assert_eq!(
         names,
         ["accept", "host", "user-agent"],

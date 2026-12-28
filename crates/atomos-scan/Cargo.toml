@@ -45,6 +45,9 @@ atomos-debian = { workspace = true }
 atomos-engine = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # The one HTTPS client the feeds are fetched over.
 atomos-https = { workspace = true }
 # The one upstream watch's intake rule, which weighs a release by the

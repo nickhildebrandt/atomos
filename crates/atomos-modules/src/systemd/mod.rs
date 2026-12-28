@@ -868,10 +868,37 @@ fn environment(out: &mut String, service: &Service) {
 /// How `service` is stopped, as its unit says it: what its way of
 /// stopping needs ([`Stopped`]), and where `SIGTERM` reaches the first
 /// process of a PID namespace of its own, why, where the build's audit
-/// reads it ([`STOP_ANSWERED`]).
+/// reads it ([`STOP_ANSWERED`]). Judged by what its program does, not by
+/// the namespace alone: one that handles `SIGTERM` -- its way of
+/// stopping says so, or its case of root's
+/// ([`atomos_program_manifest::Root::answers_its_stop`]) -- is stopped by
+/// it there too, and only one that does not by `SIGKILL`.
+///
+/// **A stop by `SIGKILL` stands as a failure, and is never made a
+/// success** (no `SuccessExitStatus=SIGKILL`): a oneshot without a handler
+/// that a halt or a shutdown cuts short is failed in that boot's journal,
+/// which is true -- it did not do its work. Counted a success, it would
+/// hold the halt again: systemd 257 starts a oneshot's next `ExecStart=`
+/// when a step ends as a success during a stop, and signals that step
+/// not at all, so it runs under the stop bounded by the start limit alone
+/// -- measurement 0358's debug run read it in systemd's own lines,
+/// `Main process exited, code=killed, status=9/KILL (success)` and then
+/// `Running next main command for state stop-sigkill`, for a step whose
+/// failure was ignored (`ExecStart=-`). A step that fails by its
+/// `SIGKILL` ends the unit there, which is what keeps the halt at 1.58 s
+/// (measurement 0358).
 fn stopping(out: &mut String, service: &Service) {
+    let first = first_of_its_own(service);
+    let answered = service
+        .program
+        .stopped
+        .answered()
+        .or_else(|| match &service.program.user {
+            User::Root(case) => case.answers_its_stop(),
+            User::Dynamic | User::Fixed(_) => None,
+        });
     let lines: &[&str] = match service.program.stopped {
-        Stopped::AsAnything if first_of_its_own(service) => &["KillSignal=SIGKILL"],
+        Stopped::AsAnything if first && answered.is_none() => &["KillSignal=SIGKILL"],
         Stopped::AsAnything => &[],
         Stopped::AtOnce => &["KillSignal=SIGKILL"],
         Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
@@ -880,8 +907,8 @@ fn stopping(out: &mut String, service: &Service) {
     for line in lines {
         let _ = writeln!(out, "{line}");
     }
-    if let Some(why) = service.program.stopped.answered()
-        && first_of_its_own(service)
+    if let Some(why) = answered
+        && first
     {
         let _ = writeln!(out, "{STOP_ANSWERED}={why}");
     }

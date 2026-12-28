@@ -496,14 +496,14 @@ fn secret(directory: Option<&std::path::Path>) -> Result<SecretString, Error> {
     })
 }
 
-/// The HTTPS client of the service's policy ([`atomos_https::policy::DYNDNS`])
+/// The HTTPS client of the service's policy ([`atomos_http_agent::policy::DYNDNS`])
 /// with the machine's own trust store, over OpenSSL (Q-237), and over HTTPS
 /// alone -- a provider that redirects to plain HTTP would be handed the
 /// account's password in the clear -- reaching the hosts `settings` name
 /// and no other: the dyndns2 provider's server, and the service the
 /// address is asked of.
 fn client(settings: &Settings) -> atomos_https::Client {
-    let client = atomos_https::Client::new(atomos_https::policy::DYNDNS);
+    let client = atomos_https::Client::new(atomos_http_agent::policy::DYNDNS);
     let client = match &settings.keeping {
         Keeping::Dyndns2 { server, .. } => client.reaching(server),
         Keeping::Rfc2136 { .. } => client,
@@ -1129,7 +1129,7 @@ mod tests {
             clippy::disallowed_methods,
             reason = "the test's servers on the loopback, asked over plain HTTP within the harness's bound (CONTRIBUTING.md §5d rule 38)"
         )]
-        let policy = atomos_https::policy::DYNDNS
+        let policy = atomos_http_agent::policy::DYNDNS
             .plain("a test's server on the loopback")
             .within(Timeout::Answer.duration());
         let client = atomos_https::Client::new(policy)
@@ -1233,7 +1233,7 @@ mod tests {
             assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
             return;
         }
-        let client = atomos_https::Client::new(atomos_https::policy::DYNDNS);
+        let client = atomos_https::Client::new(atomos_http_agent::policy::DYNDNS);
         let limit = getrlimit(Resource::Nofile).expect("the limit");
         setrlimit(
             Resource::Nofile,
@@ -1510,7 +1510,7 @@ mod tests {
         let outcome = keeper.keep(
             "office.example.com",
             PUBLIC,
-            &atomos_https::Client::new(atomos_https::policy::DYNDNS),
+            &atomos_https::Client::new(atomos_http_agent::policy::DYNDNS),
             &mut heard,
         );
         serving.join().expect("served");

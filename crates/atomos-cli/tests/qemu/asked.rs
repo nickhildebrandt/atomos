@@ -45,6 +45,13 @@ const QUESTION_ENDED: [&str; 2] = [
 /// there: the end of what the line is read for in answer to it.
 const MARK: &str = "atomos-mark-after-the-carriage-return";
 
+/// What systemd says on the console once the boot's last job has ended:
+/// the test daemon's start, which ends once the daemon has said all it
+/// says after its summary -- every socket of the machine, on the serial
+/// line itself (docs/boot/testd.md, "What its sockets are"). Until then the
+/// line carries those, and systemd's word of each unit it starts.
+const BOOTED: &str = "systemd[1]: Startup finished in ";
+
 /// Requirement: REQ-LOGIN-169 -- no text login on any console, the serial
 /// line among them (D-20261226-1715). Technique: scenario -- after the whole
 /// boot, its vault opened by the passphrase typed on this line, a carriage

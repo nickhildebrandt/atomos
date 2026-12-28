@@ -30,7 +30,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use atomos_escl::client::{self, Patience};
-use atomos_https::Link;
+use atomos_http_agent::Link;
 use atomos_journal::Priority;
 use atomos_syscall_process::Errno;
 
@@ -56,7 +56,7 @@ pub const LET_GO_WITHIN: Duration = Duration::from_secs(4);
 pub const ANSWERED_WITHIN: Duration = LET_GO_WITHIN
     .saturating_add(PROBED_WITHIN)
     .saturating_add(PROBED_WITHIN)
-    .saturating_add(atomos_https::MADE_READY_WITHIN);
+    .saturating_add(atomos_http_agent::MADE_READY_WITHIN);
 
 /// What tells one plug of a device from another: its port, its bus and its
 /// number.
@@ -113,7 +113,7 @@ pub struct UsbScanners {
 /// a call refused `EBUSY` waits for it and misses none.
 #[derive(Default)]
 struct Live {
-    links: Mutex<BTreeMap<Plug, Weak<atomos_https::Links>>>,
+    links: Mutex<BTreeMap<Plug, Weak<atomos_http_agent::Links>>>,
     let_go: Condvar,
 }
 
@@ -275,7 +275,7 @@ impl UsbScanners {
                 );
                 if matches!(
                     error,
-                    client::Error::Unreachable(atomos_https::Failure::Late(_))
+                    client::Error::Unreachable(atomos_http_agent::Failure::Late(_))
                 ) {
                     Asked::Kept(None)
                 } else {
@@ -352,7 +352,8 @@ impl UsbScanners {
             );
             Refusal::Unreachable(attached.id.clone())
         })?;
-        let client = atomos_https::Client::over(atomos_https::policy::LINKED_SCANNER, links);
+        let client =
+            atomos_http_agent::Client::over(atomos_http_agent::policy::LINKED_SCANNER, links);
         let device = client::Scanner::new(client, USB_BASE);
         Ok(match model {
             Some(model) => device.with_quirks(atomos_escl::quirks::of(model)),
@@ -382,7 +383,11 @@ impl UsbScanners {
         clippy::disallowed_methods,
         reason = "a scanner's interface let go by its other holder, waited for until the service's let-go bound"
     )]
-    fn links(&self, attached: &Attached, first: bool) -> Result<Arc<atomos_https::Links>, Errno> {
+    fn links(
+        &self,
+        attached: &Attached,
+        first: bool,
+    ) -> Result<Arc<atomos_http_agent::Links>, Errno> {
         let plug = attached.plug();
         let until = Instant::now() + LET_GO_WITHIN;
         let mut live = locked(&self.live.links);
@@ -415,7 +420,7 @@ impl UsbScanners {
                 })
             })
             .collect();
-        let links = atomos_https::Links::new(claimed, attached.quirks.connection.value());
+        let links = atomos_http_agent::Links::new(claimed, attached.quirks.connection.value());
         live.retain(|_, links| links.strong_count() > 0);
         live.insert(plug, Arc::downgrade(&links));
         // The lock let go before the claim is: where no interface was
@@ -431,7 +436,7 @@ mod tests {
     use std::sync::{Arc, Condvar, Mutex, MutexGuard};
     use std::time::Instant;
 
-    use atomos_https::Link;
+    use atomos_http_agent::Link;
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
 

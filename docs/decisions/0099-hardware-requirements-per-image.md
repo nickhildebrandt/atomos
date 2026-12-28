@@ -185,7 +185,12 @@ for a session on the screen; the inventory's graphics cards)
 >   record reads its facts as `disk::Reading`, the judge's as
 >   `fact::Reading`; `fact::Reading` stays and `disk::Reading` goes, with
 >   one set of words (`not-reported`, `error`, `host`), as the first block
->   of the next line (the coordinator's ruling of 2026-12-27).
+>   of the next line (the coordinator's ruling of 2026-12-27). Built
+>   2026-12-28: a disk's facts are `fact::Reading`s, each not known with
+>   its reason -- an unread one's the file and its error, never what a
+>   file says -- which its record line writes as every line of the record
+>   writes a state, `not-reported:<why>`, `error:<why>` or `host`; the word
+>   `unread` is gone.
 > - **The update stays this decision's**: it refuses only a shortfall of
 >   the minimum it adds.
 >
