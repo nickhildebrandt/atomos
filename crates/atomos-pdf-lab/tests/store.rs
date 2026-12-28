@@ -339,3 +339,24 @@ fn a_store_that_cannot_be_written_keeps_nothing() {
     ));
     assert!(place.join("inside").is_dir());
 }
+
+/// Verifies: REQ-FORMAT-263. Technique: partition. Oracle: specification.
+/// A file a manifest pins is the same pin through a reference to it, so
+/// that a lab hands the store its entries or references to them alike.
+#[test]
+fn a_reference_to_a_pinned_file_pins_it_alike() {
+    use atomos_pdf_lab::store::Pinned;
+
+    let pinned = entry(
+        "set/a.pdf",
+        b"%PDF-a",
+        "https://e.org/set.zip",
+        Some("in/a.pdf"),
+    );
+    let through = &pinned;
+    assert_eq!(Pinned::path(&through), "set/a.pdf");
+    assert_eq!(Pinned::digest(&through), Digest::of(b"%PDF-a"));
+    assert_eq!(Pinned::size(&through), 6);
+    assert_eq!(Pinned::origin(&through), "https://e.org/set.zip");
+    assert_eq!(Pinned::member(&through), Some("in/a.pdf"));
+}
