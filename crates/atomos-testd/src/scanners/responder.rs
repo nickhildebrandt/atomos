@@ -491,7 +491,7 @@ mod tests {
             assert_eq!(instance.addresses, [std::net::IpAddr::V4(*scanner.at.ip())]);
             assert_eq!(
                 instance.text.value_text("UUID"),
-                Some(format!("00000000-0000-4000-8000-{:012}", scanner.index))
+                Some(format!("00000000-0000-4000-8000-{:012x}", scanner.index))
             );
             assert_eq!(instance.text.value_text("rs").as_deref(), Some("eSCL"));
             assert_eq!(

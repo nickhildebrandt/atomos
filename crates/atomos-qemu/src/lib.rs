@@ -25,8 +25,11 @@
 //! `atomos-dbus`, whose writer says its monitors' bus, on
 //! `atomos-event-loop`, whose one loop a wait on a running QEMU blocks in --
 //! its serial line's log and its daemon's transcript written, told by the
-//! loop's one watch of the file system, and its end, by its pidfd -- and on
-//! `atomos-syscall`, which reads away what else the wait listens to.
+//! loop's one watch of the file system, and its end, by its pidfd --, on
+//! `atomos-syscall`, which reads away what else the wait listens to, and on
+//! `atomos-hardware-address` and `atomos-uuid`, the one card address and the
+//! one UUID its cards and the firmware's GUIDs are held as (roadmap M3.339);
+//! it links nothing of the build side and not the harness.
 //!
 //! It starts a machine's programs, and nothing else: [`launch::launch`] is
 //! the one launch of a machine, which `atomos test` (§15.9) and the

@@ -48,6 +48,7 @@
 //! pools.
 
 use atomos_cryptography::digest::framed;
+use atomos_hardware_address::HardwareAddress;
 
 use crate::{Settings, Wiring};
 
@@ -62,7 +63,8 @@ const ADMINISTERED_UNICAST: u8 = 0b0010;
 
 /// The hardware address of the card the network `network` of the machine
 /// `machine` of the project `project` is on, as the settings and the kernel
-/// write one: six lowercase hex pairs.
+/// write one: six lowercase hex pairs, by the one writer of a hardware
+/// address.
 #[must_use]
 pub fn hardware_address(project: &str, machine: &str, network: &str) -> String {
     let digest = framed(
@@ -72,9 +74,7 @@ pub fn hardware_address(project: &str, machine: &str, network: &str) -> String {
     let mut octets = [0u8; 6];
     octets.copy_from_slice(&digest[..6]);
     octets[0] = (octets[0] & 0xf0) | ADMINISTERED_UNICAST;
-    octets
-        .map(|octet| atomos_hexadecimal::encode([octet]))
-        .join(":")
+    HardwareAddress(octets).to_string()
 }
 
 impl Settings {
@@ -107,6 +107,7 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
+    use atomos_hardware_address::HardwareAddress;
     use proptest::prelude::*;
 
     use super::{DOMAIN, hardware_address};
@@ -175,8 +176,9 @@ mod tests {
             network in name(),
         ) {
             let address = hardware_address(&project, &machine, &network);
-            prop_assert!(atomos_network_plan::is_hardware_address(&address), "{}", address);
-            let first = u8::from_str_radix(&address[..2], 16).expect("a hex pair");
+            let card = HardwareAddress::read_lower_case(&address);
+            prop_assert!(card.is_ok(), "{}", address);
+            let first = card.map_or(0, |HardwareAddress([first, ..])| first);
             prop_assert_eq!(first & 0b0001, 0, "unicast: {}", address);
             prop_assert_eq!(first & 0b0010, 0b0010, "locally administered: {}", address);
             prop_assert_eq!(first & 0b1100, 0, "the administrator's quadrant: {}", address);
