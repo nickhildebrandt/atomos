@@ -217,6 +217,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-palette | yes | no -- constants alone: the compositor's window tests read its background back from the screen, the portal's settings tests the accents it serves, and the desktop's QEMU test the backdrop and the accent | no -- reads nothing | no -- reads nothing |
 | atomos-event-loop | yes | yes | yes | no -- it reads no format: a signalfd record is read into the C library's structure inside `atomos-syscall`'s `raw` module, and every other event is a token epoll hands back as the loop gave it |
 | atomos-wake | yes | yes | yes | yes |
+| atomos-resident | yes | yes | yes | yes |
 | atomos-mdns | yes | yes | yes | yes |
 | atomos-escl | yes | yes | yes | yes |
 | atomos-device-simulator | yes | no -- its integration is its callers': the eSCL scanner and the IPP printer are served by it, and the scan and print services, atomos-https's links and the eSCL and IPP clients speak HTTP to it over TCP, TLS and IPP over USB end to end in their tests | no -- test code that answers what a client under test sends; what is held to any input is the clients' reading of its answers, by atomos-https's, atomos-escl's and atomos-ipp's property tests | no -- test code: what it reads comes from the client under test, whose own readers are fuzzed |

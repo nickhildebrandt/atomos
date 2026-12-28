@@ -388,6 +388,17 @@ impl Module for NetworkManager {
 
 #[cfg(test)]
 mod tests {
+    /// NetworkManager takes logind's delay lock on sleep: its unit is one
+    /// the way to sleep's files are derived from (decision 0400).
+    #[test]
+    fn the_unit_is_among_those_logind_waits_for() {
+        assert!(
+            atomos_resident::list::DELAYING
+                .iter()
+                .any(|delaying| delaying.unit == super::UNIT)
+        );
+    }
+
     #[test]
     fn a_slot_the_settings_do_not_fill_stops_the_build_saying_so() {
         let error = super::settings("{{ unset }}\n", &atomos_template::Context::new())

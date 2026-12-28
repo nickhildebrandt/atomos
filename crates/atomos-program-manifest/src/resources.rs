@@ -34,4 +34,11 @@ pub struct Limits {
     /// what it wrote and held at most, on a console that ends with it
     /// (measurement 0240).
     pub io_counted: bool,
+    /// How much memory it may lock in, as systemd writes a size
+    /// (`LimitMEMLOCK=`, soft and hard alike), the kernel's bound on what
+    /// `mlock(2)` takes; the calls that lock are `@system-service`'s own
+    /// (`@memlock` is in it in systemd 257), so no filter is added. For the
+    /// one service that holds files in memory (decision 0400); none locks
+    /// anything otherwise, and the bound is the kernel's default.
+    pub locked: Option<String>,
 }

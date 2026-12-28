@@ -581,6 +581,7 @@ dependencies = [
  "atomos-recovery",
  "atomos-removal",
  "atomos-report-oracles",
+ "atomos-resident",
  "atomos-scan",
  "atomos-secret",
  "atomos-security-documents",
@@ -1226,6 +1227,7 @@ dependencies = [
  "atomos-pools",
  "atomos-programs",
  "atomos-recipe",
+ "atomos-resident",
  "atomos-secret",
  "atomos-security-documents",
  "atomos-syscall",
@@ -1599,6 +1601,7 @@ dependencies = [
  "atomos-init",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-resident",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -2107,6 +2110,7 @@ dependencies = [
  "atomos-realtime",
  "atomos-recipe",
  "atomos-reflect",
+ "atomos-resident",
  "atomos-ruleset",
  "atomos-scand",
  "atomos-search-feed",
@@ -2958,6 +2962,22 @@ version = "0.1.0"
 dependencies = [
  "atomos-testkit",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-resident"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 

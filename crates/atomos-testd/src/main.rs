@@ -38,7 +38,9 @@
 //! own as `xdp-stopped`, which it stops and continues as the runs go on
 //! (`xdp-verdicts`). And, run by an operator's test of a measurement's, it
 //! times what reading the system from its slot costs, as `read-cost`
-//! ([`read_cost`]).
+//! ([`read_cost`]); and, for a test of the way to sleep, which of the
+//! system's files are in memory and which grew since a snapshot, as
+//! `resident-pages` ([`resident_pages`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -74,6 +76,7 @@ mod provider;
 mod quorum;
 mod radios;
 mod read_cost;
+mod resident_pages;
 mod scanners;
 mod service_manager;
 mod settling;
@@ -366,6 +369,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // What reading the system from its slot costs, for a measurement
         // (measurement 0196).
         Some("read-cost") => read_cost::read_cost(rest),
+        // Which of the system's files are in memory, and which grew since a
+        // snapshot: what the way to sleep read (decision 0400).
+        Some("resident-pages") => resident_pages::resident_pages(rest),
         // The kernel's PPP driven as a PPPoE client drives it, every
         // refusal on the way, in a QEMU test's guest (roadmap M21.7).
         Some("attach-ppp") => probe::ppp::attach_ppp(rest),
@@ -945,6 +951,7 @@ mod tests {
             "xdp-stopped",
             "horizon",
             "read-cost",
+            "resident-pages",
             "serve-scanners",
             "ask-scanner",
         ] {

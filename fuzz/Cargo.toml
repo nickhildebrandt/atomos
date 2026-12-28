@@ -391,9 +391,10 @@ atomos-frametrace = { path = "../crates/atomos-frametrace" }
 # interrupt counts (`read_hardware_interrupts`), ALSA's list of sound cards
 # (`read_sound_cards`), a process's files as its accounting reads them
 # (`account_processes`), the sockets' tables and the DRM core's atomic
-# state (`survey_kernel_tables`); and what its captures read: a display's EDID,
-# scrubbed of its serial (`scrub_edid`), and a TPM's public area
-# (`read_tpm_public`).
+# state (`survey_kernel_tables`), the system disk's reads around a lid
+# (`read_resident_list`, decision 0400); and what its captures read: a
+# display's EDID, scrubbed of its serial (`scrub_edid`), and a TPM's public
+# area (`read_tpm_public`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
 # (`read_proxy`), the heads atomos exchanges with a proxy
@@ -567,6 +568,9 @@ atomos-release-index = { path = "../crates/atomos-release-index" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
 atomos-wake = { path = "../crates/atomos-wake" }
+# The list of what the way to sleep reads, as the service that holds it
+# reads it (`read_resident_list`, decision 0400).
+atomos-resident = { path = "../crates/atomos-resident" }
 # A process's limits as the grant of realtime scheduling reads them
 # (`read_realtime_files`, decision 0253).
 atomos-realtime = { path = "../crates/atomos-realtime" }
@@ -1257,6 +1261,10 @@ path = "targets/read_link_fdinfo.rs"
 [[bin]]
 name = "read_wake_request"
 path = "targets/read_wake_request.rs"
+
+[[bin]]
+name = "read_resident_list"
+path = "targets/read_resident_list.rs"
 
 [[bin]]
 name = "read_signer_request"

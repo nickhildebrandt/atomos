@@ -8,7 +8,9 @@
 //! again every [`AGAIN`]. The latch is kept in the runtime directory, so a
 //! restart changes nothing of it; a `delay` inhibitor of sleep is held so
 //! that the round that remembers what is admitted at the sleep runs before
-//! the machine sleeps.
+//! the machine sleeps -- and since logind waits for it then, its own
+//! program and libraries are held in memory while it serves a seat, so that
+//! the round reads none of them from a disk that sleeps (decision 0400).
 
 use std::io::Write;
 use std::os::fd::{AsFd, OwnedFd};
@@ -21,6 +23,7 @@ use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
 use atomos_init::peripherals::drivers::Families;
 use atomos_journal::Priority;
+use atomos_resident::held::Held;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 
@@ -76,6 +79,25 @@ const MODULES: &str = "usr/lib/modules";
 /// until the machine stops.
 const RUNTIME: &str = "run/atomos-hotplug";
 
+/// Its own program and libraries held in memory (decision 0400), said in
+/// `journal`: what it holds, and each file it could not hold, with why.
+fn held(journal: &mut dyn Write) -> Held {
+    let (held, unheld) = Held::of_the_process();
+    for why in &unheld {
+        say(journal, Priority::Warning, said(why));
+    }
+    say(
+        journal,
+        Priority::Info,
+        format_args!(
+            "holds its own {} files, {} KiB, in memory while logind waits for it",
+            held.files(),
+            held.bytes() / 1024
+        ),
+    );
+    held
+}
+
 /// The program started with `words` on the machine whose root is `root`
 /// (`/` on a machine): `open`, every gate opened ([`opening::open`]); or
 /// `serve [--seat <seat>]`, the service on the kernel's announcements,
@@ -106,6 +128,9 @@ pub fn started<A: Announcements>(
             return 2;
         }
     };
+    // Where a person sits, logind waits for its delay lock on the way to
+    // sleep: its own pages held for as long as it serves.
+    let _held = seat.map(|_| held(journal));
     let announcements = match listen() {
         Ok(announcements) => announcements,
         Err(error) => {

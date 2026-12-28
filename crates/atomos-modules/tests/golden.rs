@@ -111,12 +111,12 @@ fn keyboard_writes_its_goldens() {
 #[test]
 fn sleep_writes_its_goldens() {
     built("sleep: never\n").golden("sleep", "sleep/never");
-    // Allowed, the default, said or not: nothing of atomos's about it.
-    for source in ["", "sleep: allowed\n"] {
-        let built = built(source);
-        assert!(!built.writers().contains(&"sleep"), "{source}");
-        assert!(built.written_by("sleep").is_empty(), "{source}");
-    }
+    // Allowed: the service that holds the way to sleep and back in memory
+    // (decision 0400), and neither of never's files.
+    built("sleep: allowed\n").golden("sleep", "sleep/allowed");
+    // Unsaid on a machine that provides nothing: allowed, the default, and
+    // the same service.
+    built("").golden("sleep", "sleep/allowed");
 }
 
 #[test]

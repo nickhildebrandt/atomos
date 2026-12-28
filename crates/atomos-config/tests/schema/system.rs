@@ -129,6 +129,20 @@ fn sleep_is_as_the_file_says_it() {
 }
 
 #[test]
+fn the_way_to_sleep_is_held_on_hardware_that_may_sleep_and_nowhere_else() {
+    let held = |body: &str| alone(body).expect("accepted").holds_the_way_to_sleep();
+    assert!(held("sleep: allowed\n"));
+    assert!(!held("sleep: never\n"));
+    // A virtual machine has no lid, and its disk is its hypervisor's.
+    assert!(!held("sleep: allowed\ntarget: vm\n"));
+    assert!(
+        alone("sleep: allowed\ntarget: vm\n")
+            .expect("accepted")
+            .may_sleep()
+    );
+}
+
+#[test]
 fn keyboard_layouts_must_be_layout_codes() {
     for bad in ["DE", "de_ch", "", "de nodeadkeys"] {
         let invalid = expect_invalid(&format!("keyboard: {bad:?}\n"));

@@ -124,6 +124,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-backup-", false, Layer::Agent),
     ("atomos-dyndns.service", true, Layer::Agent),
     ("atomos-feeds.service", true, Layer::Agent),
+    // And what holds the way to sleep and back in memory (decision 0400),
+    // which looks after the machine's sleep, the base's and no workload's.
+    ("atomos-resident.service", true, Layer::Agent),
 ];
 
 /// The units of a person's session that run in their account's slice,

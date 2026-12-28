@@ -1005,7 +1005,7 @@ pub(crate) mod tests {
         let slept = Slept {
             asleep: 58_500_000_000,
             resume: back() - alarm(),
-            hardware: 58_000_000,
+            hardware: Some(58_000_000),
             counted: true,
             uncertainty: 0,
             alarm: alarm(),

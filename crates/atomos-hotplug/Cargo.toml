@@ -26,6 +26,9 @@ atomos-error = { workspace = true }
 atomos-init = { workspace = true }
 # Its journal lines' priorities, and READY told to systemd (§5d rule 27).
 atomos-journal = { workspace = true }
+# Its own program and libraries held in memory where it takes logind's
+# delay lock, as the way to sleep's files are held (decision 0400).
+atomos-resident = { workspace = true }
 # The kernel: its announcements' netlink socket and the poll the service
 # waits in (decision 0125).
 atomos-syscall = { workspace = true }

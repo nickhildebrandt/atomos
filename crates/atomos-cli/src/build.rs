@@ -1600,6 +1600,15 @@ mod tests {
             "{:?}",
             read.keys()
         );
+        // The service that holds the way to sleep, read for every machine
+        // of hardware that may sleep and for no other (decision 0400); said
+        // apart too.
+        assert_eq!(
+            read.remove(atomos_programs::RESIDENT.name).is_some(),
+            config.holds_the_way_to_sleep(),
+            "{:?}",
+            read.keys()
+        );
         let runs = registry.runs(config);
         read.into_keys()
             .map(|name| {
@@ -1801,6 +1810,10 @@ mod tests {
             },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::TIME,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::RESIDENT,
                 path: std::path::PathBuf::from("/bin/true"),
             },
         ];
