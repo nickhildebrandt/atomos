@@ -70,7 +70,7 @@ fn the_sound_server_of_the_person_at_a_seat_s_screen_may_ask() {
     let pid = std::process::id();
     // PipeWire, and its server of PulseAudio's protocol.
     for unit in [SOUND_SERVER, PULSE_SERVER] {
-        let roots = rooted(directory.path(), &&unit.group(uid), SEATED);
+        let roots = rooted(directory.path(), &unit.group(uid), SEATED);
         assert_eq!(
             asker(&own_pidfd(), pid, uid, &roots).ok(),
             Some(Asker::SoundServer),
