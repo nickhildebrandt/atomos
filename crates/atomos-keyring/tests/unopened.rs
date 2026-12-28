@@ -21,13 +21,12 @@ fn the_keyring_with_no_vault_says_why_at_once() {
             "{place} on the machine that runs the test"
         );
     }
-    // The way alone, and with the device vault's place and a word more:
-    // three words that are neither `keep` nor `early` are the unit's too;
-    // and the way told the layout a person types in, before it, as the
-    // unit tells it where it asks.
+    // The way alone, and with the device vault's place; and the way told
+    // the layout a person types in, before it, as the unit tells it where
+    // it asks. A word more is its tree's to refuse (`tests/version.rs`).
     for words in [
         &["passphrase"][..],
-        &["hypervisor", "/run/atomos-vault", "x"],
+        &["hypervisor", "/run/atomos-vault"],
         &["--keyboard", "de", "passphrase", "/run/atomos-vault"],
     ] {
         let out = Run::new(env!("CARGO_BIN_EXE_atomos-keyring"))
