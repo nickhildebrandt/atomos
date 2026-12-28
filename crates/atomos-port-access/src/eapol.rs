@@ -22,6 +22,8 @@
 
 use std::fmt;
 
+use atomos_hardware_address::HardwareAddress;
+
 /// The `EtherType` of the Port Access Entity (IEEE 802.1X):
 /// every EAPOL frame's.
 pub const ETHER_TYPE: u16 = 0x888e;
@@ -54,13 +56,11 @@ impl Station {
     }
 }
 
+/// As the one hardware address writes its text (roadmap M3.339): six pairs
+/// of lower-case hexadecimal digits joined by colons.
 impl fmt::Display for Station {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let [first, second, third, fourth, fifth, sixth] = self.0;
-        write!(
-            formatter,
-            "{first:02x}:{second:02x}:{third:02x}:{fourth:02x}:{fifth:02x}:{sixth:02x}"
-        )
+        fmt::Display::fmt(&HardwareAddress(self.0), formatter)
     }
 }
 

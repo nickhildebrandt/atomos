@@ -21,7 +21,7 @@ use super::{Entry, Instances, Project, refused};
 use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::name::MachineName;
 use crate::schema::networks::Role;
-use crate::schema::units::{self, NETWORK_NAME};
+use crate::schema::units;
 use crate::schema::{Config, at};
 
 /// The UDP ports a link's port is led to by its name where it writes none
@@ -166,11 +166,10 @@ impl Project {
         crate::schema::once(path, &names, "links.name", "network or link name")?;
         let mut joined: Vec<([&MachineName; 2], &Link)> = Vec::new();
         for link in &self.links {
-            units::named(
+            units::interface_named(
                 path,
                 "links.name",
                 &link.name,
-                NETWORK_NAME,
                 "becomes the tunnel's interface on both ends",
             )?;
             units::not_a_pod_s(path, "links.name", &link.name)?;

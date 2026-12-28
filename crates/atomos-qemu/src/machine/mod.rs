@@ -111,6 +111,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use atomos_hardware_address::HardwareAddress;
 use jiff::civil::Date;
 
 use crate::directory::Unaddressed;
@@ -361,15 +362,6 @@ pub enum Error {
     NotUnicode {
         /// The path.
         path: PathBuf,
-    },
-    /// A hardware address that is not six lowercase hexadecimal pairs.
-    #[error(
-        "{address:?} is no hardware address: six pairs of lowercase hexadecimal digits, \
-         separated by colons"
-    )]
-    HardwareAddress {
-        /// What was given.
-        address: String,
     },
     /// A serial number a disk could not answer with whole.
     #[error(
@@ -815,7 +807,7 @@ impl FromStr for SerialNumber {
 /// has: a bond in LACP aggregates no link that cannot say either.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
-    /// Its hardware address.
+    /// Its hardware address, told to QEMU as its text (`mac=`).
     pub address: HardwareAddress,
     /// The slot it is bound to, where the machine's configuration binds a
     /// network to it by its slot (Q-119): `0x10` is `pci-0000:00:10.0`.
@@ -824,49 +816,6 @@ pub struct Card {
     pub network: Network,
     /// Where every frame through it is kept, where one is looked at.
     pub capture: Option<Capture>,
-}
-
-/// An Ethernet card's hardware address, written as the settings write one:
-/// six pairs of lowercase hexadecimal digits, separated by colons.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct HardwareAddress(pub [u8; 6]);
-
-impl FromStr for HardwareAddress {
-    type Err = Error;
-
-    fn from_str(address: &str) -> Result<Self, Error> {
-        let refused = || Error::HardwareAddress {
-            address: address.to_owned(),
-        };
-        let digit = |byte: u8| match byte {
-            b'0'..=b'9' => Some(byte - b'0'),
-            b'a'..=b'f' => Some(byte - b'a' + 10),
-            _ => None,
-        };
-        let mut octets = [0; 6];
-        let mut pairs = address.split(':');
-        for octet in &mut octets {
-            let pair = pairs.next().ok_or_else(refused)?;
-            let &[high, low] = pair.as_bytes() else {
-                return Err(refused());
-            };
-            *octet = digit(high)
-                .zip(digit(low))
-                .map(|(high, low)| high << 4 | low)
-                .ok_or_else(refused)?;
-        }
-        if pairs.next().is_some() {
-            return Err(refused());
-        }
-        Ok(Self(octets))
-    }
-}
-
-impl std::fmt::Display for HardwareAddress {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let pairs: Vec<String> = self.0.iter().map(|octet| hex::encode([*octet])).collect();
-        formatter.write_str(&pairs.join(":"))
-    }
 }
 
 /// What a card is plugged into.

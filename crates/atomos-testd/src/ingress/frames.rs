@@ -11,8 +11,9 @@
 use std::net::Ipv4Addr;
 
 use atomos_dhcp::datagram::{self, Checksum};
-use atomos_dhcp::message::{CLIENT_PORT, HardwareAddress, Kind, Message, Op, SERVER_PORT};
+use atomos_dhcp::message::{CLIENT_PORT, Kind, Message, Op, SERVER_PORT};
 use atomos_dhcp::{message, option};
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::arp::{self, Operation, Packet};
 use atomos_packet::ethernet::{self, Address, IPV4, Tag};
 use atomos_packet::frame::{self, Network, Transport};

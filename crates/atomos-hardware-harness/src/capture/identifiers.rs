@@ -37,6 +37,7 @@ use atomos_dbus::message::Message;
 use atomos_dbus::specified::{NAME_HAS_NO_OWNER, SERVICE_UNKNOWN};
 use atomos_dbus::value::Value as BusValue;
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_uuid::Uuid;
 
 use super::edid;
 use super::privacy::{Identifier, Kind, Value};
@@ -234,11 +235,17 @@ fn absent(error: &std::io::Error) -> bool {
     )
 }
 
-/// `text` as the value it is: a UUID, hexadecimal bytes apart by colons,
-/// dashes, dots or spaces or not at all, a decimal number, or text.
+/// `text` as the value it is: a UUID -- written `8-4-4-4-12`, in either
+/// case, as the one reader of them reads it, or as thirty-two digits
+/// together, as a machine's ID and any other 128 bits are written --
+/// hexadecimal bytes apart by colons, dashes, dots or spaces or not at all,
+/// a decimal number, or text.
 #[must_use]
 pub fn identifier(text: &str) -> Value {
     let text = text.trim();
+    if let Ok(uuid) = Uuid::read(text) {
+        return Value::Uuid(uuid);
+    }
     let digits: String = text
         .chars()
         .filter(|character| !matches!(character, ':' | '-' | '.' | ' '))
@@ -246,9 +253,8 @@ pub fn identifier(text: &str) -> Value {
     if let Ok(bytes) = hex::decode(&digits)
         && !digits.is_empty()
     {
-        let uuid_shaped = text.len() == 36 && text.matches('-').count() == 4;
         return match <[u8; 16]>::try_from(bytes.as_slice()) {
-            Ok(uuid) if uuid_shaped || text.len() == 32 => Value::Uuid(uuid),
+            Ok(uuid) if text.len() == 32 => Value::Uuid(Uuid::from_bytes(uuid)),
             _ if text.bytes().all(|byte| byte.is_ascii_digit()) => {
                 text.parse().map_or(Value::Bytes(bytes), Value::Number)
             }
@@ -846,6 +852,7 @@ mod tests {
     use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_testkit::bus::Bus;
     use atomos_testkit::timeout::Timeout;
+    use atomos_uuid::Uuid;
 
     use super::{
         BUS, SUPPLICANT, eui64, gathered, gathered_within, identifier, interface_identifier,
@@ -890,19 +897,23 @@ mod tests {
         gathered(machine).identifiers.contains(&identifier)
     }
 
+    /// Verifies: REQ-BOOT-232. Technique: partition. Oracle: specification
+    /// (RFC 9562 §4, the text `8-4-4-4-12` in either case; `machine-id(5)`,
+    /// thirty-two digits together), the bytes written out by hand.
     #[test]
     fn a_text_is_read_as_the_value_it_is() {
+        let uuid = Value::Uuid(Uuid::from_bytes([
+            0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab,
+            0xcd, 0xef,
+        ]));
+        assert_eq!(identifier(" 0123456789abcdef0123456789ABCDEF\n"), uuid);
+        assert_eq!(identifier("01234567-89ab-cdef-0123-456789abcdef"), uuid);
+        assert_eq!(identifier("01234567-89AB-CDEF-0123-456789ABCDEF"), uuid);
+        // Four hyphens elsewhere are no UUID's: its bytes.
         assert_eq!(
-            identifier(" 0123456789abcdef0123456789ABCDEF\n"),
-            Value::Uuid([
-                0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab,
-                0xcd, 0xef
-            ])
+            identifier("0123456789-ab-cdef-0123-456789abcdef"),
+            Value::Bytes(hex::decode("0123456789abcdef0123456789abcdef").expect("hexadecimal"))
         );
-        assert!(matches!(
-            identifier("01234567-89ab-cdef-0123-456789abcdef"),
-            Value::Uuid(_)
-        ));
         assert_eq!(
             identifier("3c:52:82:0a:bc:de"),
             Value::Bytes(vec![0x3c, 0x52, 0x82, 0x0a, 0xbc, 0xde])

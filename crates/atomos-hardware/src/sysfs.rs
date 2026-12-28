@@ -154,16 +154,14 @@ pub fn microcode(text: &str) -> Option<u32> {
 /// A GUID as the kernel writes one with `%pUl` -- an ESRT entry's
 /// `fw_class` (`drivers/firmware/efi/esrt.c`): five groups of eight, four,
 /// four, four and twelve lowercase hexadecimal digits, a hyphen between,
-/// a line's end after; the thirty-six characters without it.
+/// a line's end after; the thirty-six characters without it. Read by the
+/// one UUID's reader of the lower-case form (`atomos_uuid`).
 #[must_use]
 pub fn guid(text: &str) -> Option<&str> {
     let guid = text.strip_suffix('\n')?;
-    let groups: Vec<&str> = guid.split('-').collect();
-    let shaped = groups.iter().map(|group| group.len()).eq([8, 4, 4, 4, 12])
-        && groups
-            .iter()
-            .all(|group| lowercase_hexadecimal(group).is_some());
-    shaped.then_some(guid)
+    atomos_uuid::Uuid::read_lower_case(guid)
+        .is_ok()
+        .then_some(guid)
 }
 
 /// The unit serial number a SCSI disk's `vpd_pg80` holds: the page of vital

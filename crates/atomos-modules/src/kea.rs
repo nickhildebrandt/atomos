@@ -81,6 +81,7 @@ use atomos_config::expectations::{
     lease_names_file,
 };
 use atomos_config::layers::Layer;
+use atomos_interface_name::InterfaceName;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 
@@ -405,14 +406,15 @@ fn naming() -> systemd::Service {
 }
 
 /// Whether `name` is an interface's name Kea, a unit's condition and a
-/// device's unit can all say as it is: what the check step lets a network be
-/// called.
+/// device's unit can all say as it is: the one rule of an interface's name
+/// ([`InterfaceName::read`], systemd's), narrowed to letters, digits, `-`
+/// and `_`, the characters all three say unescaped -- what the check step
+/// lets a network be called.
 fn interface_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 15
+    InterfaceName::read(name).is_ok()
         && name
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
 /// The keyring's unit, which gives a member's Kea its certificate.

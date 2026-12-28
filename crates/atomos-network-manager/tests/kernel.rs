@@ -19,6 +19,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_ip_address::Family;
 use atomos_journal::notify::Told;
 use atomos_json::Value;
@@ -231,14 +232,10 @@ fn a_card_is_given_an_address_down_and_up_again_and_left_down_where_it_was() {
                 u64::from(hardware.index),
                 link["ifindex"].as_u64().expect("an index")
             );
-            // As `ip` says it: six bytes in hexadecimal, a colon between.
-            let said: Vec<u8> = link["address"]
-                .as_str()
-                .expect("an address")
-                .split(':')
-                .map(|byte| u8::from_str_radix(byte, 16).expect("a byte"))
-                .collect();
-            assert_eq!(hardware.address.map(Vec::from), Some(said));
+            // As `ip` says it: the one hardware address's text.
+            let said = HardwareAddress::read(link["address"].as_str().expect("an address"))
+                .expect("a hardware address");
+            assert_eq!(hardware.address, Some(said.0));
             // A pair of virtual wire has no maker's address.
             assert_eq!(hardware.permanent, None);
             assert!(hardware.up);

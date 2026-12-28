@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The one rule of an interface's name, which a device's name narrows
+# (roadmap M3.339): a pure leaf, so that the objects stay pure.
+atomos-interface-name = { workspace = true }
 # The one interface of serialisation the workspace shares (decision 0007):
 # each validated text written as its text and read by its own reader, so
 # that the composition's canonical term and any other format take the

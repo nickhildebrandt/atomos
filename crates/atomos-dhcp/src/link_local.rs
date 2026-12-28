@@ -24,11 +24,11 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_cryptography::random::Seeded;
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::arp::Packet;
 
 use crate::Randomness;
 use crate::acd::{self, Authority, Detector};
-use crate::message::HardwareAddress;
 
 /// The first address of the range (RFC 3927, section 2.1).
 const FIRST: u32 = u32::from_be_bytes([169, 254, 1, 0]);

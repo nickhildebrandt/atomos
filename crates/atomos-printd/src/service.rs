@@ -42,6 +42,7 @@ use atomos_journal::message::printd::{
     PRINTER_KEY_CHANGED, PRINTERS_NOT_BROWSED,
 };
 use atomos_journal::{Journal, Priority};
+use atomos_uuid::Uuid;
 
 use crate::directory::{self, Entry, Printers, Rights};
 use crate::jobs::{Job, Patience, State};
@@ -1319,25 +1320,14 @@ fn bounded(text: &str) -> String {
 }
 
 /// A new job's UUID, as `job-uuid` gives it: a `urn:uuid:` URI of a random
-/// UUID (RFC 9562 section 5.4).
+/// UUID (RFC 9562 section 5.4), made and written by the one UUID.
 ///
 /// # Errors
 ///
 /// [`Unavailable`](atomos_cryptography::random::Unavailable), where the
 /// machine produced no randomness.
 fn job_uuid() -> Result<String, atomos_cryptography::random::Unavailable> {
-    let mut bytes: [u8; 16] = atomos_cryptography::random::public_array()?;
-    bytes[6] = (bytes[6] & 0x0F) | 0x40;
-    bytes[8] = (bytes[8] & 0x3F) | 0x80;
-    let hex = hex::encode(bytes);
-    Ok(format!(
-        "urn:uuid:{}-{}-{}-{}-{}",
-        &hex[..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..]
-    ))
+    Ok(Uuid::new_v4(atomos_cryptography::random::public_array()?).urn())
 }
 
 /// A document read, remembering whether a read of it failed.
@@ -1510,10 +1500,7 @@ pub fn printer_attributes(entry: &Entry, standing: &Standing, queued: usize) -> 
         Attribute::new("uri-security-supported", vec![Value::keyword("none")]),
         Attribute::new("uri-authentication-supported", vec![Value::keyword("none")]),
         Attribute::new("auth-info-required", vec![Value::keyword("none")]),
-        Attribute::new(
-            "printer-uuid",
-            vec![Value::Uri(format!("urn:uuid:{}", entry.uuid))],
-        ),
+        Attribute::new("printer-uuid", vec![Value::Uri(entry.uuid.urn())]),
         Attribute::new("printer-state", vec![Value::Enum(state)]),
         Attribute::new(
             "printer-state-reasons",
@@ -1758,6 +1745,7 @@ mod tests {
     use atomos_journal::entry::FieldName;
     use atomos_journal::message::printd::{PRINT_DOCUMENT_NOT_REMOVED, PRINT_JOB_OVER};
     use atomos_journal::{Priority, Recorded, Recording, Sending};
+    use atomos_uuid::Uuid;
     use proptest::prelude::*;
 
     use super::{
@@ -1799,7 +1787,7 @@ mod tests {
     fn entry(default: bool) -> Entry {
         Entry {
             name: "office".to_owned(),
-            uuid: "4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81".to_owned(),
+            uuid: Uuid::read("4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81").expect("a UUID"),
             key: Fingerprint::from_str("SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU")
                 .expect("a key"),
             default,
@@ -2038,7 +2026,10 @@ mod tests {
     fn a_job_s_uuid_is_a_random_uuid_of_version_four() {
         let uuid = job_uuid().expect("a UUID");
         let digits = uuid.strip_prefix("urn:uuid:").expect("a URN");
-        assert!(crate::directory::is_uuid(digits), "{digits}");
+        assert_eq!(
+            Uuid::read_lower_case(digits).map(Uuid::urn),
+            Ok(uuid.clone())
+        );
         assert_eq!(&digits[14..15], "4");
         assert!(matches!(&digits[19..20], "8" | "9" | "a" | "b"), "{digits}");
         assert_ne!(job_uuid().expect("a UUID"), uuid);

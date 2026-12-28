@@ -18,10 +18,9 @@ mod common;
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
+use atomos_interface_name::InterfaceName;
 use atomos_json::{Value, json};
-use atomos_reflect::table::{
-    self, Error, LONGEST_NAME, Network, Pair, Port, Ports, Reach, Table, Transport,
-};
+use atomos_reflect::table::{self, Error, Network, Pair, Port, Ports, Reach, Table, Transport};
 use proptest::collection::{btree_set, vec};
 use proptest::prelude::*;
 
@@ -136,23 +135,32 @@ fn search_ports_of_ssdp_mdns_and_zero_are_refused() {
 #[test]
 fn network_names_no_interface_can_have_are_refused() {
     // Technique: boundary and partition (empty; the two dot names and three
-    // dots beside them; a slash, a colon, a space, a tab, a control byte,
-    // a non-ASCII letter; 15 bytes and 16). Oracle: the kernel's rules for
-    // an interface's name (`dev_valid_name`: not empty, not "." or "..",
-    // no '/', ':' or space, at most IFNAMSIZ less its NUL), and the module's
-    // stricter documented rule of visible ASCII alone.
-    let long_enough = "a".repeat(LONGEST_NAME);
-    let too_long = "a".repeat(LONGEST_NAME + 1);
+    // dots beside them; a slash, a colon, a percent sign, a space, a tab, a
+    // control byte, a non-ASCII letter; the sysctl directories `all` and
+    // `default`; an index, digits alone and a name of digits and a letter;
+    // 15 bytes and 16). Oracle: systemd v263's rule for an interface's name
+    // (`ifname_valid_full`: not empty, not "." or "..", not `all` or
+    // `default`, no index and not digits alone, bytes of visible ASCII but
+    // '%', ':' and '/', at most IFNAMSIZ less its NUL), the one rule of
+    // REQ-NET-827.
+    let long_enough = "a".repeat(InterfaceName::LONGEST);
+    let too_long = "a".repeat(InterfaceName::LONGEST + 1);
     for name in [
         "",
         ".",
         "..",
         "a/b",
         "eth0:1",
+        "eth%d",
         "a b",
         "a\tb",
         "a\u{7f}",
         "\u{e9}th0",
+        "all",
+        "default",
+        "7",
+        "0x7",
+        "00",
         too_long.as_str(),
     ] {
         let mut table = unpaired();
@@ -162,7 +170,15 @@ fn network_names_no_interface_can_have_are_refused() {
             "{name:?}"
         );
     }
-    for name in ["...", "e", "eth0.10", "br-lan_2", long_enough.as_str()] {
+    for name in [
+        "...",
+        "e",
+        "eth0.10",
+        "br-lan_2",
+        "99a",
+        "All",
+        long_enough.as_str(),
+    ] {
         let mut table = unpaired();
         table.networks[0].name = name.to_owned();
         assert_eq!(reread(&table).ok(), Some(table), "{name:?}");

@@ -270,6 +270,12 @@ atomos-error = { path = "../crates/atomos-error" }
 # (`check_edac_labels`) and the kernel's announcements of its devices
 # (`read_kernel_announcements`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
+# The one hardware address's reader and writer (`read_identifier`, roadmap
+# M3.339), and the card a capture is classified for and a DHCP client's
+# (`read_capture`, `drive_dhcp4_client`).
+atomos-hardware-address = { path = "../crates/atomos-hardware-address" }
+# The one rule of an interface's name (`read_identifier`, roadmap M3.339).
+atomos-interface-name = { path = "../crates/atomos-interface-name" }
 # The CRC32 a GPT's header and entry array carry, taken anew over a
 # mutated table so that the fuzzer reaches what lies behind them
 # (`read_partition_table`; archreview-r28 R28-8; C-CHECKSUMS-1).
@@ -854,6 +860,9 @@ atomos-scand = { path = "../crates/atomos-scand" }
 # interfaces of IPP over USB chosen of them (`read_usb_descriptors`,
 # decision 0305).
 atomos-usb = { path = "../crates/atomos-usb" }
+# The one UUID's reader and writer, its URN, its UEFI order and the
+# machine's ID (`read_identifier`, coretech-r5).
+atomos-uuid = { path = "../crates/atomos-uuid" }
 # The Document Scanner's draft index (`read_document_scanner_draft`) and a
 # page a scanner sent, decoded (`decode_scanned_page`).
 atomos-document-scanner-model = { path = "../crates/atomos-document-scanner-model" }
@@ -1179,6 +1188,10 @@ path = "targets/check_boot_entry.rs"
 [[bin]]
 name = "read_boot_count"
 path = "targets/read_boot_count.rs"
+
+[[bin]]
+name = "read_identifier"
+path = "targets/read_identifier.rs"
 
 [[bin]]
 name = "read_installation"

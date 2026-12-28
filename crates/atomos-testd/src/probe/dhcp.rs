@@ -1023,6 +1023,7 @@ mod tests {
     use std::fmt::Write as _;
     use std::os::unix::fs::PermissionsExt as _;
 
+    use atomos_hardware_address::HardwareAddress;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
@@ -1469,7 +1470,7 @@ mod tests {
                         (*hardware).to_owned()
                     } else {
                         self.given.set(self.given.get() + 1);
-                        format!("7e:00:00:00:00:{:02x}", self.given.get())
+                        HardwareAddress([0x7e, 0, 0, 0, 0, self.given.get()]).to_string()
                     };
                     held.push(Card {
                         namespace: Some((*namespace).to_owned()),

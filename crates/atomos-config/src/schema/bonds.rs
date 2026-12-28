@@ -66,11 +66,10 @@ pub(super) fn validate(path: &str, bonds: &[Bond]) -> Result<(), Error> {
     let mut seen: Vec<&str> = Vec::new();
     for bond in bonds {
         let name = &bond.name.value;
-        super::units::named(
+        super::units::interface_named(
             path,
             "bonds.name",
             &bond.name,
-            super::units::NETWORK_NAME,
             "becomes an interface's name, and a network's `socket` names the bond by it",
         )?;
         super::units::not_a_pod_s(path, "bonds.name", &bond.name)?;

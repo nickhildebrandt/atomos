@@ -144,6 +144,9 @@ atomos-feeds = { workspace = true }
 # Where the updater's units record the hardware the machine has, which its
 # writer holds a version to (decision 0099).
 atomos-hardware = { workspace = true }
+# The provider's hardware address a network kept apart answers with, read
+# for the observer of its isolation by the one reader (roadmap M3.339).
+atomos-hardware-address = { workspace = true }
 # The commands the updater's units keep the minimum version and the
 # ledger's anchor in the TPM with, and the partition types its udev rules
 # link the slots by (decisions 0078, 0097): one description between the
@@ -159,6 +162,9 @@ atomos-ingress-definition = { workspace = true }
 # What an image declares its installation lays out, which the setup module
 # writes into every image for atomos Setup (roadmap M8.29).
 atomos-installer = { workspace = true }
+# The one rule of a network interface's name, which a network Kea serves is
+# held to before Kea's narrower characters (roadmap M3.339).
+atomos-interface-name = { workspace = true }
 # The prefixes of the local networks a service is held to, and the scopes
 # the firewall and the resolver refuse addresses by (decision 0364).
 atomos-ip-address = { workspace = true }

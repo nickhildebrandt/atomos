@@ -29,6 +29,9 @@ atomos-journal = { workspace = true }
 atomos-syscall = { workspace = true }
 # The record's lock, let go by name the moment it is dropped (§5d rule 42).
 atomos-syscall-process = { workspace = true }
+# A member's partition GUID in the list, read by the one UUID in the form the
+# kernel says it and held in the order a GPT stores it (roadmap M3.339).
+atomos-uuid = { workspace = true }
 # A pool's layout as ZFS takes it, and its state as ZFS answers it, read
 # without ZFS's libraries.
 atomos-zfs-model = { workspace = true }

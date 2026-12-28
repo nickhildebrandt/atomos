@@ -15,13 +15,14 @@ mod common;
 use std::collections::{BTreeMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_json::json;
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{
     InetSetting, KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, UNICAST,
 };
 use atomos_network_manager::hosting::reply::{Neighbour, NeighbourKey};
-use atomos_network_manager::intended::{Facts, Hardware, LeaseRoute, Served, intended};
+use atomos_network_manager::intended::{Facts, LeaseRoute, Served, intended};
 use atomos_network_manager::kernel::{Devices, Kernel, MAIN};
 use atomos_network_manager::model::{
     CAUSES, Cause, CauseKind, Causes, Change, Delta, Enforced, Enforcement, EnforcementObject,
@@ -758,7 +759,7 @@ fn the_layers_objects_are_as_they_were_given() {
     facts.served.insert(
         (name("lan"), Ipv4Addr::new(192, 168, 10, 50)),
         Served {
-            hardware: Hardware([2, 0, 0, 0, 0, 1]),
+            hardware: HardwareAddress([2, 0, 0, 0, 0, 1]),
             hostname: Some("printer".to_owned()),
             expires: 1_800_003_600,
         },

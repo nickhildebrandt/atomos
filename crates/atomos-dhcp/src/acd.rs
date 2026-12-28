@@ -31,10 +31,10 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::arp::{Operation, Packet};
 
 use crate::Randomness;
-use crate::message::HardwareAddress;
 
 /// How many probes are sent.
 const PROBES: u8 = 3;

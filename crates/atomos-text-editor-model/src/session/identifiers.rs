@@ -17,15 +17,12 @@
 use std::fmt;
 use std::str::FromStr;
 
+use atomos_uuid::{Unread, Uuid};
 use serde::{Deserialize, Serialize};
 
 /// The length of a draft identifier: a UUID's 32 hexadecimal digits and
 /// its four hyphens.
 const DRAFT_ID_LENGTH: usize = 36;
-
-/// Where a draft identifier holds its hyphens: the canonical 8-4-4-4-12
-/// grouping of RFC 9562, section 4.
-const DRAFT_ID_HYPHENS: [usize; 4] = [8, 13, 18, 23];
 
 /// The longest URI a session holds, in bytes: three times Linux's
 /// `PATH_MAX` of 4096 bytes, since `g_file_get_uri` writes a byte of a path
@@ -69,7 +66,8 @@ pub enum Malformed {
         /// Where the character starts, in bytes.
         offset: usize,
     },
-    /// The characters are allowed, but not in this order.
+    /// The characters are allowed, but not in this order -- or, for a
+    /// draft's identifier, fewer than a UUID's 36.
     #[error("the value is not of its type's form")]
     Form,
 }
@@ -128,20 +126,17 @@ impl FromStr for DraftId {
                 longest: DRAFT_ID_LENGTH,
             });
         }
-        for (offset, byte) in word.bytes().enumerate() {
-            let fits = if DRAFT_ID_HYPHENS.contains(&offset) {
-                byte == b'-'
-            } else {
-                matches!(byte, b'0'..=b'9' | b'a'..=b'f')
-            };
-            if !fits {
-                return Err(Malformed::Character { offset });
-            }
+        // The one UUID's reader of the lower-case form, which refuses a
+        // word at its first wrong character, whatever its length: every
+        // character before it is ASCII, so its place, counted from 1, is one
+        // past its byte's.
+        match Uuid::read_lower_case(word) {
+            Ok(_) => Ok(Self(word.to_owned())),
+            Err(Unread::Character { at, .. }) => Err(Malformed::Character {
+                offset: at.saturating_sub(1),
+            }),
+            Err(Unread::Length(_) | Unread::Unprefixed) => Err(Malformed::Form),
         }
-        if word.len() < DRAFT_ID_LENGTH {
-            return Err(Malformed::Form);
-        }
-        Ok(Self(word.to_owned()))
     }
 }
 

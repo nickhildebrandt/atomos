@@ -178,6 +178,9 @@ atomos-feeds = { workspace = true }
 # the summary's profile, the installer's check before it writes, and
 # `atomos doctor` (Q-318).
 atomos-hardware = { workspace = true }
+# A card's hardware address, as `atomos test`'s plan draws one, the settings
+# bind one and QEMU is told it: read and written by the one type of them.
+atomos-hardware-address = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
@@ -278,6 +281,9 @@ atomos-tui = { workspace = true }
 # The manifest `atomos publish` signs, and the push and the report, as the
 # machine reads them (decisions 0067 and 0098).
 atomos-update = { workspace = true }
+# A UUID read by the one reader of them -- a disk the test stands in, found
+# by the UUID a mount names -- and one made as RFC 9562's version 8.
+atomos-uuid = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

@@ -52,13 +52,11 @@ use crate::acceptance::vaulted::atomos_installed;
 /// The serial the installed fixture's settings put its pool on.
 const SERIAL: &str = "TEST-DISK-1";
 
-/// systemd-boot's vendor GUID, its variables' (the Boot Loader Interface).
-const LOADER_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
-    0x4a67_b082,
-    0x0a4c,
-    0x41cf,
-    [0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f],
-);
+/// systemd-boot's vendor GUID, its variables' (the Boot Loader Interface):
+/// `4a67b082-0a4c-41cf-b6c7-440b29bb8c4f`.
+const LOADER_VARIABLES: atomos_uuid::Uuid = atomos_uuid::Uuid::from_bytes([
+    0x4a, 0x67, 0xb0, 0x82, 0x0a, 0x4c, 0x41, 0xcf, 0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f,
+]);
 
 /// How long Setup may take from the firmware's start to its reboot: a
 /// boot, and the system and the UKI written onto a disk and read back --

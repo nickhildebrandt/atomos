@@ -470,19 +470,16 @@ fn fits<'a>(
 }
 
 /// A fresh machine ID, as `machine-id(5)` writes one: 128 random bits, a
-/// version 4 UUID's, in lowercase hexadecimal, and a line break.
+/// version 4 UUID's, in lowercase hexadecimal, and a line break -- made by
+/// the one machine ID (`atomos_uuid::MachineId`).
 ///
 /// # Errors
 ///
 /// No randomness: the policy's (decision 0074).
 pub fn machine_id() -> Result<String, Error> {
-    let mut bytes =
+    let random =
         atomos_cryptography::random::public_array::<16>().said("drawing the machine's ID")?;
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let mut id = hex::encode(bytes);
-    id.push('\n');
-    Ok(id)
+    Ok(format!("{}\n", atomos_uuid::MachineId::new(random)))
 }
 
 /// The files every disk's ESP holds beside the UKI (Q-130, Q-370): the

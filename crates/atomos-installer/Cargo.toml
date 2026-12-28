@@ -51,6 +51,9 @@ atomos-settings = { workspace = true }
 # udev's links watched.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The machine's ID made as machine-id(5) writes it, by the one machine ID
+# (coretech-r5).
+atomos-uuid = { workspace = true }
 hex = { workspace = true }
 thiserror = { workspace = true }
 

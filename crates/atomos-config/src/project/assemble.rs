@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_yaml::Spanned;
 
 use super::check::{
@@ -494,7 +495,7 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
                 .iter()
                 .flat_map(|bond| bond.sockets.iter().map(|port| (port, "bonds.sockets"))),
         )
-        .find(|(port, _)| atomos_network_plan::is_hardware_address(&port.value));
+        .find(|(port, _)| HardwareAddress::read_lower_case(&port.value).is_ok());
     if let Some((port, field)) = card {
         return Err(refused(
             path,

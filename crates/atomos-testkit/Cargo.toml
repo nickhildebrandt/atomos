@@ -73,6 +73,9 @@ atomos-dns = { workspace = true }
 # that reader's own tests read back.
 atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
+# A test's card's hardware address, as a settings file binds a network to
+# it, read by the one reader of them (the qemu module's `card`).
+atomos-hardware-address = { workspace = true }
 # The heads of the requests the harness's one HTTP server reads and of the
 # answers it writes, by the one reader and writer of HTTP/1.1's heads in
 # atomos (decision 0336): what a test's server is held to is what the
@@ -248,6 +251,9 @@ atomos-network-manager = { workspace = true }
 atomos-network-plan = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# The vendors of the firmware's variables a QEMU test sets -- systemd-boot's,
+# a probe's own -- as the one UUID the variable store takes.
+atomos-uuid = { workspace = true }
 # A kernel module unpacked as Debian compresses it, by Debian's liblzma, so
 # that what it depends on, loads around itself and the devices it is for
 # are read out of its own `.modinfo`, as depmod reads them.

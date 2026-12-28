@@ -296,6 +296,7 @@ fn returned(
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
+    use atomos_hardware_address::HardwareAddress;
     use atomos_ingress::xdp::loader::source;
 
     use super::{refused, returned, verb};
@@ -355,7 +356,10 @@ mod tests {
 
         fn tried(&mut self, frame: &[u8], _: u32) -> Result<Vec<BTreeSet<[u8; 12]>>, String> {
             let hardware: [u8; 6] = frame[6..12].try_into().expect("a source");
-            Ok(vec![BTreeSet::from([source(self.judging, hardware)])])
+            Ok(vec![BTreeSet::from([source(
+                self.judging,
+                HardwareAddress(hardware),
+            )])])
         }
 
         fn shown(&mut self, _: &str) -> Result<String, String> {
