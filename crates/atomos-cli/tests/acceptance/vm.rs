@@ -129,6 +129,46 @@ pub(crate) fn assembled(machine: &Path) -> atomos_config::schema::Config {
         .expect("the machine is one of its project's")
 }
 
+/// `config` bound to its machine as `atomos test` binds it for the image
+/// it builds, on the sockets its file names (the CLI's `machine::bound`):
+/// each network on its socket, arriving tagged where the file says so. What
+/// the image claims is derived from the configuration bound; one not bound
+/// takes every network with a VLAN for tagged (`Config::tagged_vlan`), and
+/// would ask for claims of tags the machine never sees. Its networks'
+/// profiles, files no claim's id is derived from, are left out.
+pub(crate) fn bound_as_built(
+    mut config: atomos_config::schema::Config,
+) -> atomos_config::schema::Config {
+    let socketed: Vec<(String, String, bool)> = config
+        .networks
+        .iter()
+        .filter_map(|network| {
+            let socket = network.socket.as_ref()?;
+            let tagged = network.tagged.as_ref().is_some_and(|tagged| tagged.value);
+            Some((network.name.value.clone(), socket.value.clone(), tagged))
+        })
+        .collect();
+    let hostname = config.host_name().to_owned();
+    config
+        .bind(atomos_config::machine::Machine {
+            hostname,
+            profiles: Vec::new(),
+            bound: socketed.iter().map(|(name, _, _)| name.clone()).collect(),
+            tagged: socketed
+                .iter()
+                .filter(|(_, _, tagged)| *tagged)
+                .map(|(name, _, _)| name.clone())
+                .collect(),
+            bonds: Vec::new(),
+            sockets: socketed
+                .into_iter()
+                .map(|(name, socket, _)| (name, socket))
+                .collect(),
+        })
+        .expect("the machine's own name");
+    config
+}
+
 /// The UUID of the filesystem the virtual machine mounts by its UUID.
 pub(crate) const CACHE_UUID: &str = "0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b";
 

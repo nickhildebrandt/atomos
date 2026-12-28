@@ -24,7 +24,7 @@ use atomos_config::protection::{Held, Layer, held, holding};
 use super::atomos_test::{atomos_test_told, broken_and_mended, held_when_first_told};
 use super::prober::GATEWAY_CONFIGURATION;
 use super::vaulted::{PASSPHRASE, admitted};
-use super::vm::{assembled, changed_in_its_project};
+use super::vm::{assembled, bound_as_built, changed_in_its_project};
 
 /// What `atomos test` is told to leave unbroken so that the breaking run
 /// breaks the claims of `kept` alone: every other claim of `claims` by its
@@ -153,7 +153,9 @@ pub(crate) fn kept_on_while_it_runs(at: &Path) {
         tested
     });
     admitted(at.as_os_str());
-    let config = assembled(&gateway);
+    // Bound as its build binds it: the claims its image makes, not those of
+    // a gateway on which every network with a VLAN arrived tagged.
+    let config = bound_as_built(assembled(&gateway));
     let claims = atomos_config::expectations::derive(&config);
     let kept: Vec<String> = units
         .iter()
