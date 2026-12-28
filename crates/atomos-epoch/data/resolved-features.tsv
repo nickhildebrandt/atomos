@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	cdf233ec86892232
+inputs	6570c6937559a56a
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -88,6 +88,7 @@ workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
+workspace	atomos-dyndns-interface 0.1.0	-
 workspace	atomos-ecosystem 0.1.0	-
 workspace	atomos-elf 0.1.0	-
 workspace	atomos-encoding 0.1.0	-
@@ -262,6 +263,7 @@ workspace	atomos-text-editor-model 0.1.0	-
 workspace	atomos-text-location 0.1.0	-
 workspace	atomos-textdomain 0.1.0	-
 workspace	atomos-time 0.1.0	-
+workspace	atomos-time-interface 0.1.0	-
 workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
@@ -674,6 +676,7 @@ workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
+workspace-tests	atomos-dyndns-interface 0.1.0	-
 workspace-tests	atomos-ecosystem 0.1.0	-
 workspace-tests	atomos-elf 0.1.0	-
 workspace-tests	atomos-encoding 0.1.0	-
@@ -848,6 +851,7 @@ workspace-tests	atomos-text-editor-model 0.1.0	-
 workspace-tests	atomos-text-location 0.1.0	-
 workspace-tests	atomos-textdomain 0.1.0	-
 workspace-tests	atomos-time 0.1.0	-
+workspace-tests	atomos-time-interface 0.1.0	-
 workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
@@ -1210,6 +1214,7 @@ atomos-cli	atomos-display-scale 0.1.0	-
 atomos-cli	atomos-dns 0.1.0	-
 atomos-cli	atomos-doc-model 0.1.0	-
 atomos-cli	atomos-dyndns 0.1.0	-
+atomos-cli	atomos-dyndns-interface 0.1.0	-
 atomos-cli	atomos-ecosystem 0.1.0	-
 atomos-cli	atomos-elf 0.1.0	-
 atomos-cli	atomos-engine 0.1.0	-
@@ -1289,6 +1294,7 @@ atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-text-location 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
+atomos-cli	atomos-time-interface 0.1.0	-
 atomos-cli	atomos-time-record 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tree-digest 0.1.0	-
@@ -1417,6 +1423,7 @@ atomos-manual-build	atomos-display-scale 0.1.0	-
 atomos-manual-build	atomos-dns 0.1.0	-
 atomos-manual-build	atomos-doc-model 0.1.0	-
 atomos-manual-build	atomos-dyndns 0.1.0	-
+atomos-manual-build	atomos-dyndns-interface 0.1.0	-
 atomos-manual-build	atomos-ecosystem 0.1.0	-
 atomos-manual-build	atomos-elf 0.1.0	-
 atomos-manual-build	atomos-engine 0.1.0	-
@@ -1505,6 +1512,7 @@ atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-text-location 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
+atomos-manual-build	atomos-time-interface 0.1.0	-
 atomos-manual-build	atomos-time-record 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tree-digest 0.1.0	-
