@@ -2037,6 +2037,8 @@ at the rates that measurement assumes.
 | crates/atomos-peer/src/status.rs | major | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); M22.24; M22.29 | reads the users a process runs as from its status, the one reader of them, for the System Monitor's rows and the Console's colour; it judges no caller, and an error names a process's owner wrongly, visibly |
 | crates/atomos-peer/src/unit.rs | critical | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-LOGIN-82; REQ-PERM-78; REQ-PERM-82; REQ-PERM-84 | reads the unit a process runs in, the one reader of its cgroup file, so an error names a caller the unit it impersonates |
 | crates/atomos-permissions/ | major | [0274](../decisions/0274-one-permission-model-one-store-two-ways-to-grant.md) | the one permission model; its decisions are tested at the boundaries that apply them |
+| crates/atomos-permissions/src/account.rs | critical | REQ-PERM-287 | it implements critical requirements |
+| crates/atomos-permissions/src/containment.rs | critical | REQ-PERM-285 | it implements critical requirements |
 | crates/atomos-permissions/src/decision.rs | critical | REQ-PERM-222; REQ-PERM-223; REQ-PERM-226; REQ-PERM-230; REQ-PERM-231; REQ-PERM-235 | it implements critical requirements |
 | crates/atomos-permissions/src/history.rs | critical | REQ-PERM-226 | it implements critical requirements |
 | crates/atomos-permissions/src/lib.rs | major | [0274](../decisions/0274-one-permission-model-one-store-two-ways-to-grant.md) | a module of a crate with critical code, at its crate's level |
