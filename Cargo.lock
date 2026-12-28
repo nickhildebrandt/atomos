@@ -399,8 +399,6 @@ dependencies = [
 name = "atomos-cache"
 version = "0.1.0"
 dependencies = [
- "atomos-archive-decoder",
- "atomos-archive-encoder",
  "atomos-crc",
  "atomos-cryptography",
  "atomos-error",
@@ -589,7 +587,6 @@ dependencies = [
  "atomos-roadmap",
  "atomos-secret-patterns",
  "atomos-statistics",
- "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",
@@ -621,7 +618,6 @@ dependencies = [
  "atomos-code-coverage",
  "atomos-compositor-interface",
  "atomos-config",
- "atomos-conformance",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-directories",
@@ -668,7 +664,6 @@ dependencies = [
  "atomos-settings",
  "atomos-signer",
  "atomos-statistics",
- "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
@@ -940,6 +935,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-debian",
+ "atomos-directories",
  "atomos-dns",
  "atomos-doc-model",
  "atomos-error",
@@ -1456,7 +1452,6 @@ dependencies = [
  "atomos-catalogue",
  "atomos-composition",
  "atomos-config",
- "atomos-confinement",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-dbus",
@@ -4136,14 +4131,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-synthetic"
-version = "0.1.0"
-dependencies = [
- "atomos-testkit",
- "proptest",
-]
-
-[[package]]
 name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [
@@ -4339,9 +4326,9 @@ dependencies = [
  "atomos-error",
  "atomos-image",
  "atomos-image-names",
+ "atomos-init",
  "atomos-keyring",
  "atomos-modulekit",
- "atomos-program-manifest",
  "atomos-settings",
  "atomos-test-world",
  "atomos-testkit",
@@ -4928,7 +4915,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-config",
  "atomos-cryptography",
- "atomos-directories",
  "atomos-error",
  "atomos-json",
  "atomos-secret",
