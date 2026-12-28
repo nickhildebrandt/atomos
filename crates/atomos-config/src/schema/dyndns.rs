@@ -448,7 +448,7 @@ fn server(written: &str) -> bool {
         Some((host, port))
             if port
                 .parse::<u16>()
-                .is_ok_and(|port| port > 0 && port != super::dns::CLEAR_PORT) =>
+                .is_ok_and(|port| port > 0 && port != atomos_dns::PORT) =>
         {
             host
         }

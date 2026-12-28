@@ -29,11 +29,11 @@
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
+use atomos_dns::PORT;
 use atomos_dns::message::{CLASS_IN, Flag, Flags, Message, Question, TYPE_NS};
 use atomos_dns::name::Name;
 
 use crate::schema::Config;
-use crate::schema::dns::CLEAR_PORT;
 use crate::warnings::{self, Warning};
 
 /// How long to wait for a resolver before saying nothing came back.
@@ -99,7 +99,7 @@ fn resolvers_that_do_not_answer(
                     resolver
                         .value
                         .parse::<IpAddr>()
-                        .is_ok_and(|address| answering(SocketAddr::new(address, CLEAR_PORT)))
+                        .is_ok_and(|address| answering(SocketAddr::new(address, PORT)))
                 })
             })
             .collect();
@@ -187,7 +187,7 @@ mod tests {
 
     use atomos_dns::message::{self, Flag, Message};
 
-    use super::{CLEAR_PORT, QUERY_ID, answers, gather, query, resolvers_that_do_not_answer};
+    use super::{PORT, QUERY_ID, answers, gather, query, resolvers_that_do_not_answer};
 
     /// Something that listens on a port of its own and answers the first
     /// query of its first connection with what `reply` makes of it --
@@ -366,7 +366,7 @@ mod tests {
         asked.sort();
         assert_eq!(
             asked,
-            [1, 2, 3].map(|last| SocketAddr::from(([192, 0, 2, last], CLEAR_PORT)))
+            [1, 2, 3].map(|last| SocketAddr::from(([192, 0, 2, last], PORT)))
         );
         assert_eq!(noticed.len(), 2, "{noticed:?}");
         assert!(
