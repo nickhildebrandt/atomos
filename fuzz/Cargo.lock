@@ -1007,6 +1007,7 @@ dependencies = [
  "atomos-init",
  "atomos-installer",
  "atomos-intake",
+ "atomos-intrusion-detection",
  "atomos-ipp",
  "atomos-jinja",
  "atomos-journal",
@@ -1324,6 +1325,23 @@ name = "atomos-intake"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-intrusion-detection"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-confinement",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-namespace",
+ "atomos-network-plan",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-varlink",
+ "serde_json",
  "thiserror",
 ]
 

@@ -648,8 +648,8 @@ pub(crate) fn setsockopt_bytes(
     .map(drop)
 }
 
-/// `getsockopt(2)` of an option whose value is bytes (`TCP_CONGESTION`)
-/// into `bytes`: how many the kernel wrote.
+/// `getsockopt(2)` of an option whose value is bytes (`TCP_CONGESTION`,
+/// `PACKET_STATISTICS`'s structure) into `bytes`: how many the kernel wrote.
 pub(crate) fn getsockopt_bytes(
     socket: BorrowedFd<'_>,
     level: i32,
