@@ -40,7 +40,7 @@ use atomos_ingress_definition::units;
 
 use super::kernel_settings::{ALWAYS, KernelSetting, PtraceScope};
 use super::{
-    AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in,
+    AddedUnit, Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why, dropped_in,
     kernel_setting, quoted,
 };
 use crate::accounts::{MACHINE_PIDS, STOP_ANSWERED};
@@ -820,6 +820,7 @@ fn from_outside() -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("systemctl unmask --quiet {named}"),
                 mends: format!("systemctl mask --quiet {named}"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("hardening:unit_masked/{unit}"),
             level: Level::Two,
@@ -904,6 +905,7 @@ fn importers_absent() -> impl Iterator<Item = Expectation> {
                         added.laid(&[(Section::Service, "ImportCredential=network.*")])
                     ),
                     mends: format!("rm {} && systemctl daemon-reload", added.file()),
+                    outcome: Outcome::Otherwise,
                 },
                 id: format!("hardening:importer_not_shipped/{unit}"),
                 level: Level::Two,
@@ -933,6 +935,7 @@ fn no_snakeoil() -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("touch {SNAKEOIL_CERTIFICATE}"),
             mends: format!("rm -f {SNAKEOIL_CERTIFICATE}"),
+            outcome: Outcome::Otherwise,
         },
         id: "hardening:no_snakeoil".to_owned(),
         level: Level::Two,
@@ -1217,6 +1220,7 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
         breaker: Breaker::Commands {
             breaks: "systemd-run --quiet --unit=atomos-broken sleep 600".to_owned(),
             mends: "systemctl stop atomos-broken.service".to_owned(),
+            outcome: Outcome::Otherwise,
         },
         id: "hardening:exposure/every_unit_held".to_owned(),
         level: Level::Three,
@@ -1444,6 +1448,7 @@ fn every_process_profiled(config: &Config) -> Expectation {
         breaker: Breaker::Commands {
             breaks: "systemd-run --quiet --unit=atomos-broken-profile sleep 600".to_owned(),
             mends: "systemctl stop atomos-broken-profile.service".to_owned(),
+            outcome: Outcome::Otherwise,
         },
         id: "hardening:apparmor/every_process_profiled".to_owned(),
         level: Level::Three,
@@ -1531,6 +1536,7 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
                 SHARING.laid(&[(Section::Service, "Type=oneshot\nExecStart=/bin/true")])
             ),
             mends: format!("rm -f {} && systemctl daemon-reload", SHARING.file()),
+            outcome: Outcome::Otherwise,
         },
         id: "hardening:root_in_its_own_pids".to_owned(),
         level: Level::Three,
@@ -1578,6 +1584,7 @@ fn stops_reach_their_services(out: &mut Vec<Expectation>) {
                  {UNREACHED} && systemctl daemon-reload"
             ),
             mends: format!("rm -f {UNREACHED} && systemctl daemon-reload"),
+            outcome: Outcome::Otherwise,
         },
         id: "hardening:stops_reach_their_services".to_owned(),
         level: Level::Three,
@@ -1628,6 +1635,7 @@ fn manager_out_of_reach(config: &Config) -> Expectation {
             mends: format!(
                 "systemctl stop atomos-broken-manager; rm -f {REACHING} && systemctl daemon-reload"
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "hardening:manager_out_of_reach".to_owned(),
         level: Level::Three,
@@ -1704,7 +1712,7 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
                 // finds it gone -- a start that can replace the stop still
                 // running, which the daemon then asks again (atomos-testd's
                 // `held`).
-                super::stopped(unit)
+                super::stopped(unit, Outcome::Otherwise)
             },
             id: format!("hardening:running/{unit}"),
             level: Level::Three,
@@ -2281,6 +2289,7 @@ fn not_periodic(unit: &str) -> Expectation {
                 "systemctl disable --quiet {named} && rm -f {} && systemctl daemon-reload",
                 added.file()
             ),
+            outcome: Outcome::Otherwise,
         },
         id: format!("hardening:not_periodic/{unit}"),
         level: Level::Three,
@@ -2473,6 +2482,7 @@ fn modules() -> Vec<Expectation> {
         breaker: Breaker::Commands {
             breaks: format!("echo 'blacklist squashfs' > {SQUASHFS_BLOCKED}"),
             mends: format!("rm {SQUASHFS_BLOCKED}"),
+            outcome: Outcome::Otherwise,
         },
         id: "hardening:blocked/not_squashfs".to_owned(),
         level: Level::Two,
@@ -2546,6 +2556,7 @@ fn udf_read_only() -> Expectation {
                  {{ /usr/sbin/rmmod udf 2>/dev/null || true; }}"
             ),
             mends: format!("rm {UDF_BLOCKED}"),
+            outcome: Outcome::Otherwise,
         },
         id: "hardening:filesystems/udf_read_only".to_owned(),
         level: Level::Three,
@@ -2597,6 +2608,7 @@ fn module_tree() -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("touch {MODULE_TREE}/kernel/{module}.ko"),
                 mends: format!("rm {MODULE_TREE}/kernel/{module}.ko"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("hardening:not_shipped/{category}"),
             level: Level::Two,
@@ -2628,6 +2640,7 @@ fn module_tree() -> Vec<Expectation> {
             mends: format!(
                 "mv /run/atomos-broken-llc.ko.xz {MODULE_TREE}/kernel/net/llc/llc.ko.xz"
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "hardening:modules/needs_met".to_owned(),
         level: Level::Two,

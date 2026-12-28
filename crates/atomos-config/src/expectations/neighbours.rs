@@ -200,7 +200,8 @@ fn named(config: &Config) -> Vec<Expectation> {
 
 /// Every name this machine asks on `on` dropped before it leaves: over
 /// UDP, as the C library asks, and over TCP only for an answer too long for
-/// it.
+/// it. The claim's command meets another answer: it ends, under its own
+/// patience, with no address.
 fn dropped_on_the_way(on: &str) -> Breaker {
     dropped_on_the_way_out(&format!("oifname '\"{on}\"' udp dport 53"))
 }

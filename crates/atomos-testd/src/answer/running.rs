@@ -122,7 +122,7 @@ pub(crate) fn weighed_run(arguments: &[String]) -> Result<std::convert::Infallib
 /// an error names the thing it could not find -- `no such connection profile
 /// office` -- and a needle of `office` found there passed a claim about a
 /// profile that was not there. What it complained of is what a failure says.
-pub(super) fn output_of(argv: &[&str]) -> Result<Ran, String> {
+pub(super) fn output_of(argv: &[&str]) -> Result<Ran, Unran> {
     output_within(argv, patience_of(argv))
 }
 
@@ -240,6 +240,9 @@ fn started(argv: &[&str], pipe: fn() -> std::process::Stdio) -> Result<Running, 
 pub(crate) struct Ran {
     pub(crate) worked: bool,
     pub(super) status: String,
+    /// The status it exited with, where it exited rather than was ended by
+    /// a signal.
+    code: Option<i32>,
     /// What it printed: what a claim about its output is asked of.
     pub(crate) printed: String,
     /// That, and what it complained of: what a failure says.
@@ -256,9 +259,52 @@ impl Ran {
         &self.status
     }
 
+    /// The status it exited with -- none where a signal ended it.
+    pub(crate) const fn code(&self) -> Option<i32> {
+        self.code
+    }
+
     /// What it complained of: its standard error, after what it printed.
     pub(crate) fn complained(&self) -> &str {
         self.said.get(self.printed.len()..).unwrap_or_default()
+    }
+}
+
+/// Why a program a claim asks said nothing to judge it by: it could not be
+/// started -- the machine's own answer that it has no such program, another
+/// answer ([`Outcome::Otherwise`](super::Outcome::Otherwise)) -- or it did
+/// not end within its patience, no answer
+/// ([`Outcome::Silent`](super::Outcome::Silent)). Kept apart as types, so
+/// that a breaking run tells a question that went unanswered from one
+/// answered otherwise (M3.226).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Unran {
+    /// It could not be started, and why.
+    Unstarted(String),
+    /// It did not end within its patience: what was asked, and how long it
+    /// was given.
+    Unanswered(String),
+}
+
+impl std::fmt::Display for Unran {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unstarted(why) | Self::Unanswered(why) => formatter.write_str(why),
+        }
+    }
+}
+
+impl From<Unran> for String {
+    fn from(unran: Unran) -> Self {
+        unran.to_string()
+    }
+}
+
+impl From<Unran> for super::Answer {
+    /// The claim's answer where its program said nothing: failed, as its
+    /// outcome is ([`super::Failing`]'s, the one mapping).
+    fn from(unran: Unran) -> Self {
+        super::Failing::from(unran).answer()
     }
 }
 
@@ -266,18 +312,18 @@ impl Ran {
 /// of the limit does not wait a minute -- every command the daemon runs, run
 /// so: a journal read among them is read whole where it can be
 /// ([`crate::journal::read_whole`]).
-pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Result<Ran, String> {
+pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Result<Ran, Unran> {
     crate::journal::read_whole(argv, patience, crate::journal::PAUSE)
 }
 
 /// `argv` run once, within `patience`: how it ended, and what it said.
-pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<Ran, String> {
+pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<Ran, Unran> {
     use std::io::Read as _;
     use std::process::Stdio;
 
     let (program, arguments) = argv
         .split_first()
-        .ok_or("a command with no program in it")?;
+        .ok_or_else(|| Unran::Unstarted("a command with no program in it".to_owned()))?;
     let mut child = weighed(program, arguments)
         .and_then(|mut command| {
             command
@@ -286,7 +332,9 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
                 .stderr(Stdio::piped())
                 .spawn()
         })
-        .map_err(|error| format!("{program} could not be run: {}", said(&error)))?;
+        .map_err(|error| {
+            Unran::Unstarted(format!("{program} could not be run: {}", said(&error)))
+        })?;
 
     // Read while it runs: a program that fills a pipe nobody empties waits
     // for ever, and so would this.
@@ -310,11 +358,11 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
         if started.elapsed() > patience {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!(
+            return Err(Unran::Unanswered(format!(
                 "{} did not answer within {} seconds",
                 super::command(argv),
                 patience.as_secs()
-            ));
+            )));
         }
         #[expect(
             clippy::disallowed_methods,
@@ -331,6 +379,7 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
     Ok(Ran {
         worked: status.success(),
         status: status.to_string(),
+        code: status.code(),
         printed,
         said,
         whole: true,

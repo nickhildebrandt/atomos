@@ -337,7 +337,7 @@ fn the_claim() -> (String, String, String) {
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("{}: {:?}", claim.id, claim.check);
     };
-    let Breaker::Commands { breaks, mends } = claim.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = claim.breaker else {
         panic!("{}: {:?}", claim.id, claim.breaker);
     };
     let asked = argv

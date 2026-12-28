@@ -206,7 +206,7 @@ unescaped is part of the field it is in.
 | `http-node`, `http-node-not` | the fields of `http` up to the content, then an RFC 9535 JSONPath query and a value where one is written (M3.150); the claim is that the page so asked is answered with the status and a JSON document in which the query selects a node -- with the value, one that is it: a string by its text, a number by its decimal form, `true`, `false`, `null` by that word -- or, `http-node-not`, with the status and a JSON document in which it selects none such. An answer of another status, or no JSON document, fails either |
 | `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the instance's root trusts, where the prober has it -- or, `tls-not`, one it does not trust. Trusted is a handshake OpenSSL's client says it established, held to the root and the name, whatever the server does after it: the clock's key exchange, `atomos-time serve`'s, completes its handshake with a client that offers no protocol by ALPN, as RFC 7301 allows, and closes the connection at once, as it serves `ntske/1` alone (RFC 8915 section 4). A port that serves no certificate fails either. A fifth field, seconds, is a horizon (`valid_for`, M3.150): the certificate a trusted handshake was served with is judged again by the daemon's own TLS checker, `atomos-testd horizon`, and holds where its `notAfter` is that many seconds from now at least |
 | `clocked`, `not-clocked` | network, the network whose address of this machine is asked; the claim is that its clock answers a time request sent from that network -- the daemon asking it in the network's namespace, `ask-time`, which prints what the clock answered (its leap indicator, stratum, mode and length) as the claim's raw answer -- or, `not-clocked`, that nothing answers |
-| `nts-time` | network, the name, the port; the claim is that the machine's clock, at its address on that network, serves a client there over NTS (RFC 8915) as a client takes it: the daemon, run again in the network's namespace as `ask-nts <address> <name> <port> <roots>`, agrees keys on the port naming the name, the server's certificate verified for it against the instance's root alone, and sends one time request with the first cookie the exchange handed, sealed under the client-to-server key -- its own client, composed of atomos-ntp's records and packets and atomos-cryptography's `NtsClient`, never the time service's synchroniser. It holds where the answer is authenticated -- opened under the server-to-client key, the request's unique identifier and origin back, and no negative acknowledgement (`NTSN`) -- its leap indicator not the alarm (3), its stratum 1 to 15 (one a clock read straight from a reference -- the world's true clock, or a machine's hypervisor's --, sixteen unsynchronised), its root distance -- its root dispersion and half its root delay -- within RFC 5905's MAXDIST of one second (section 7.2), beyond which no client takes a clock -- and within 100 ms at stratum 1, a machine on its hypervisor's clock, which leaves it no offset to slew once it is marked synchronised (decision 0207, amended 2026-12-24) --, and its offset (RFC 5905 section 8) within its root dispersion, half its root delay, half the round trip and the 10 ms the prober's clock is kept to of the true one ([the world's clock](#the-worlds-clock)); it fails saying which, and what the answer said. The connection, the key exchange and the time request are given ten seconds each. Asked only as a claim that should hold |
+| `nts-time` | network, the name, the port; the claim is that the machine's clock, at its address on that network, serves a client there over NTS (RFC 8915) as a client takes it: the daemon, run again in the network's namespace as `ask-nts <address> <name> <port> <roots>`, agrees keys on the port naming the name, the server's certificate verified for it against the instance's root alone, and sends one time request with the first cookie the exchange handed, sealed under the client-to-server key -- its own client, composed of atomos-ntp's records and packets and atomos-cryptography's `NtsClient`, never the time service's synchroniser. It holds where the answer is authenticated -- opened under the server-to-client key, the request's unique identifier and origin back, and no negative acknowledgement (`NTSN`) -- its leap indicator not the alarm (3), its stratum 1 to 15 (one a clock read straight from a reference -- the world's true clock, or a machine's hypervisor's --, sixteen unsynchronised), its root distance -- its root dispersion and half its root delay -- within RFC 5905's MAXDIST of one second (section 7.2), beyond which no client takes a clock -- and within 100 ms at stratum 1, a machine on its hypervisor's clock, which leaves it no offset to slew once it is marked synchronised (decision 0207, amended 2026-12-24) --, and its offset (RFC 5905 section 8) within its root dispersion, half its root delay, half the round trip and the 10 ms the prober's clock is kept to of the true one ([the world's clock](#the-worlds-clock)); it fails saying which, and what the answer said. The connection, the key exchange and the time request are given ten seconds each. `ask-nts` says on its one line either what the answer said or how it got none a client takes -- `silent`, a step waited out; `refused`, a connection refused or reset or a negative acknowledgement; `otherwise`, an answer a client does not take -- a colon and why, and ends well in both: it was asked to its end, and the claim fails with that outcome. Asked only as a claim that should hold |
 | `leased`, `not-leased` | network, where the address is to be: `any`, or a run of addresses `first-last`; the claim is that a DHCP client on that network, busybox's, is handed an address within it by this machine -- or, `not-leased`, is handed none within it |
 | `apart` | network; the claim is that the machine under test, a class's device, and another device of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, the first to ask for it while that lease lasts, and a second device of the same name is answered by none |
 | `neighbour-told`, `neighbour-untold` | link, network; the claim is that the atomos Network Manager's model -- its objects of the kind `neighbour`, as `Subscribe` lists them to root at `/run/atomos-network-manager/de.ts13.atomos.NetworkManager` -- holds on that link a neighbour that describes itself, by LLDP's system description, as `the prober on <network>`: the prober's LLDP agent on that network's wire, which every side's listener runs wherever a claim of either kind is handed to the prober; or, `neighbour-untold`, holds none -- another wire's agent is never told on this link. The machine answers it, asked again while it settles; a model it cannot ask answers neither (roadmap M21.6, REQ-NET-809) |
@@ -224,7 +224,7 @@ unescaped is part of the field it is in.
 | `window-scaled` | network, `tcp/<port>`, a window scale of 0 to 14; the claim is that an honest SYN under no flood, at that port of the machine's address on the network, is answered by a listening socket -- below the SYN proxy's threshold the SYN is tracked, and the socket answers it itself, with every option the client offered -- announcing that window scale, the one the SYN proxy announces: the proxy does not rewrite the server's scale when it hands a connection over, so a listener that announced another would have its windows read wrong. The prober, inside the network's namespace, watches on a packet socket for any TCP segment to its own address at a port of its own, and only then sends one SYN from there to the port, as `synproxied`'s are made: asked as `watch-segments <own> <its port> -- <program> send-syn <own> <its port> <address> <port>`. It holds where a SYN-ACK comes within three seconds whose window is not the SYN proxy's 1 and whose scale is the claim's; it fails saying no answer came, an answer that was no SYN-ACK and what it was, a window of 1 -- the SYN proxy answered a SYN under no flood, so the port has no threshold -- a window of none, the same and without the firewall's window, or a scale that differs, or none, and what it was. A scale that is no number of 0 to 14 is not asked |
 | `unspoofed` | network, `as`, a network of the machine's other than it, `tcp/<port>`; the claim is that a packet sent from the network whose source is an address of `as` is dropped as it arrives, as reverse-path filtering drops it. The prober first sends a SYN from its own address on the network to the port at the machine's address there, which is to be answered there -- a SYN-ACK or a reset -- or the claim fails as not asked, since a port that answers nothing would pass it. Then the prober tells the machine its card on `as` by an ARP request from its address there (`busybox arping`), which the machine is to answer -- or the claim fails as not asked -- so that an answer the machine sends there needs no ARP request of its own, which would ask with its address on the network as the sender and which a namespace with no route back to that address ignores. Then a packet socket in the namespace of `as` watches for any TCP segment, from anybody, to the prober's own address on `as` at the port it is about to send from, as it arrives on the wire -- before that namespace's own routing, whose reverse-path filter would drop an answer from an address it has no route to -- and only then does the prober send, from the network's namespace, a SYN to the port whose source is that address and port: the claim holds where nothing comes in three seconds. Without the filter the machine sends its answer to the forged source out of its card on `as`, where the prober has that address and sees it. Asked as `watch-segments <own on as> <its port> -- ip netns exec <the network's namespace> <program> send-syn <own on as> <its port> <address> <port>` inside the namespace of `as` |
 | `bogon-refused` | network, `tcp/<port>`; on a network the internet reaches into, where the machine's own address is globally reachable, the claim is that a handshake from a source no internet sender has is refused. After the same control as `unspoofed`'s, the prober, which stands for the internet on the network and so is where the machine's way out leads, holds `192.0.2.66/32` -- of TEST-NET-1 (RFC 5737), a special-purpose block -- on its wire there for the while, sends a SYN from it to the port at the machine's address, and watches three seconds for anything to `192.0.2.66` at the port it sent from; it takes the address away again whatever came of it, and a claim whose address it could not take away fails saying so. It holds where nothing comes: the machine answers a source it does not know by its way out, so an answer that is not dropped reaches the prober. A network where the prober does not stand for the internet is not asked |
-| `dhcp-flood-withstood` | network, which Kea serves, and the manner of the flood: `made-up`, `spoofed-source` or `double-tagged`; the claim is that a DHCP starvation takes no more leases than the ingress program's newcomers' budget lets through (decision 0086), that a client with a lease is served during it, and that a new client after it finds a free address. The prober first has a client of its own leased an address -- each manner's own, `02:00:00:00:a7:01` for `made-up`, `:a7:02` for `spoofed-source` and `:a7:03` for `double-tagged`, so that no flood spends the budget of another's client (every fixed address of the prober's has one user, a table a test holds: `probe::hardware`); Kea writes the lease before it answers, and `atomos-ingress-clients`, woken by Kea's writing, makes the client known to the program at once, so the acknowledgement is all the prober waits for; then it sends, for ten seconds, 2,500 made-up hardware addresses a second on its wire, each asking twice -- locally administered, salted afresh for each run, with the broadcast flag set so that every answer comes back to the wire -- and takes every offer to them with a request, counting offers and acknowledgements. A second into the flood its client asks again; after the flood a new client of its own, on a hardware address drawn afresh, asks -- and gives its lease back as it ends, so that a run that asks the flood again and again leaves the pool as it found it, each manner's known client's one address aside. It holds where both are leased and the flood took no more leases than one for every two messages the newcomers' budget per port lets through -- 16 at once and 4 a second, over the flood and two seconds after -- with five for the answers still on their way -- and was answered with no more offers than one for every message that budget lets through, and five: on a pool smaller than what a flood let through whole would take, the pool runs out before the leases pass their bound, offers raced for by many flooders (a pool of 51 gave 249 offers and 34 leases with the former `atomos-node` stopped), and the offers say it; the answer says how many discoveries went out, and how many offers and leases came back. `spoofed-source` sends every frame from the hardware address of its own client that holds a lease, `02:00:00:00:a7:02`, each still asking for a made-up address in its `chaddr`: the program holds it to one newcomer's budget, 4 at once and 30 a minute, so it may take at most ten leases, while the client, asking for itself, keeps its own budget. `double-tagged` adds a priority tag (VLAN 0) within the tag the prober's card on a tagged network adds, so that the machine's VLAN interface strips a second tag and hands the frame to Kea's socket there as untagged: it is held to the VLAN's newcomers' budget per port, as `made-up` is |
+| `dhcp-flood-withstood` | network, which Kea serves, and the manner of the flood: `made-up`, `spoofed-source` or `double-tagged`; the claim is that a DHCP starvation takes no more leases than the ingress program's newcomers' budget lets through (decision 0086), that a client with a lease is served during it, and that a new client after it finds a free address. The prober first has a client of its own leased an address -- each manner's own, `02:00:00:00:a7:01` for `made-up`, `:a7:02` for `spoofed-source` and `:a7:03` for `double-tagged`, so that no flood spends the budget of another's client (every fixed address of the prober's has one user, a table a test holds: `probe::hardware`); Kea writes the lease before it answers, and `atomos-ingress-clients`, woken by Kea's writing, makes the client known to the program at once, so the acknowledgement is all the prober waits for; then it sends, for ten seconds, 2,500 made-up hardware addresses a second on its wire, each asking twice -- locally administered, salted afresh for each run, with the broadcast flag set so that every answer comes back to the wire -- and takes every offer to them with a request, counting offers and acknowledgements. A second into the flood its client asks again; after the flood a new client of its own, on a hardware address drawn afresh, asks -- and gives its lease back as it ends, so that a run that asks the flood again and again leaves the pool as it found it, each manner's known client's one address aside. It holds where both are leased and the flood took no more leases than one for every two messages the newcomers' budget per port lets through -- 16 at once and 4 a second, over the flood and two seconds after -- with five for the answers still on their way -- and was answered with no more offers than one for every message that budget lets through, and five: on a pool smaller than what a flood let through whole would take, the pool runs out before the leases pass their bound, offers raced for by many flooders (a pool of 51 gave 249 offers and 34 leases with the former `atomos-node` stopped), and the offers say it; the answer says how many discoveries went out, and how many offers and leases came back. It fails on the budget first -- the leases, then the offers -- and only then on a client leased nothing, which a flood past the budget may leave the pool too dry to serve: another answer where the budget was passed, no answer or a refusal as the client's server met it. `spoofed-source` sends every frame from the hardware address of its own client that holds a lease, `02:00:00:00:a7:02`, each still asking for a made-up address in its `chaddr`: the program holds it to one newcomer's budget, 4 at once and 30 a minute, so it may take at most ten leases, while the client, asking for itself, keeps its own budget. `double-tagged` adds a priority tag (VLAN 0) within the tag the prober's card on a tagged network adds, so that the machine's VLAN interface strips a second tag and hands the frame to Kea's socket there as untagged: it is held to the VLAN's newcomers' budget per port, as `made-up` is |
 | `dhcp-alone` | the VLAN asked from and the network its port carries untagged, each of which Kea serves; the claim is that the untagged network's DHCP server hears nothing a host on the VLAN sends (roadmap M5.270, measurement 0487): the kernel hands a frame arriving on a port to the port's packet sockets before the VLAN's interface, so a server whose socket is on the port and that does not refuse a frame whose tag the kernel took off serves the VLAN's hosts as its own -- its addresses, its whole pool, and its clients' leases released or declined. The prober asks from its card that carries both, in the untagged network's namespace, where this daemon again (`ask-from-vlan`) sends from `02:00:00:00:a1:01` a discovery untagged, as the network's own client asks, and a discovery and a request for the last address of the network's range naming its server -- the identifier the server handed the prober's lease, or else the machine's address there -- each tagged with the VLAN's id, and hears the answers on the same card: the network's server's come back untagged and the VLAN's own server's tagged, and the kernel hands both to the card's packet socket. A round is the three messages and two seconds of answers, three rounds at most, the last the first in which the network's server answered the untagged discovery and a server what was sent tagged, so that a round the ingress program dropped -- the VLAN's newcomers' budget spent by a flood just before -- is asked again. It holds where the network's server answered the untagged discovery and nothing sent tagged, and the VLAN's own server what was sent tagged -- both said; any answer to a tagged message with the network's server's identifier -- an offer, an acknowledgement, a refusal -- fails it, said with the answers; where the network's server answered not even the untagged discovery, or nothing answered what was sent tagged, the network's server's silence is not told from a frame lost, and it fails too. Not asked where no card of the prober's carries the network untagged and the VLAN tagged. Where the network's server acknowledges the request, the prober's host holds that one address, the same each time |
 | `reflected` | `mdns` or `ssdp`, the network announced on, the network heard on, what is to be seen and what is not, each `-` for nothing or a port, `tcp/<port>` or `udp/<port>`, and where it is announced at a machine of the project's address rather than the announcing device's own, `@` and that address: `tcp/22@10.0.1.20`; the claim is that the machine's reflector (roadmap M5.68) passes into the second network what is announced on the first only where its clients may reach it. The prober stands as a device on the first network -- at its own address there -- and as a client on the second, which hears the protocol's group from its own address there for what the machine sends from its own (what a device on that wire sent itself is not a reflection) and says each datagram it heard: `hear-reflections`, given a second's lead to join its group. By multicast DNS each device announces itself (`announce`) as RFC 6762 section 8.3 asks, three unsolicited responses a second apart from port 5353, each its service's PTR (`_atomos-probe._tcp.local` or `._udp`) and its instance's SRV and TXT and its host's A record, the last three with the cache-flush bit, the SRV at the port and the A record at the address; the claim holds where the seen device's SRV at its port, its TXT and its host's A record at its address were all heard, and no record naming the unseen device or pointing at it. By SSDP each device announces itself three times a second apart, `NOTIFY` `ssdp:alive` with its `LOCATION` at the port of the address, as a media server, and answers every search it hears for six seconds after, to the searcher alone; beside the seen device an Internet Gateway Device announces itself at the same port; the client searches for every device (`ssdp:all`, `MX: 1`) from a port of its own four and five seconds in; the claim holds where the seen device's announcement and its answer to the client's search were both heard, and nothing of the unseen device or the gateway. Each device is named by a label of the asking's own -- `seen-`, `unseen-`, `gateway-` and eight hexadecimal digits of the moment -- so that nothing an earlier asking left in a cache answers for it. A port by SSDP is TCP, a description's; a claim of a UDP port is not asked |
 | `reflected-under-flood` | the network announced on, the network heard on, and what is announced, written as `reflected` writes it; the claim is that a flood of one device's multicast DNS announcements is held to the reflector's budget for one sender -- 50 at once and 20 a second (`atomos_reflect::limit::PER_SENDER`) -- while another device's announcement during it still passes. The prober hears as `reflected` does; from its own address on the first network it sends 200 announcements of one device, paced over two and a half seconds -- 80 a second, below the firewall's own ceiling for a sender of the reflector's, so that the reflector's budget is what holds it -- and says how many it sent and how long that took (`flood-announcements`); a second into it another device beside it, a card of `02:00:00:00:7e:01` in a namespace of its own, leased where the machine hands out addresses and otherwise at the next address below the prober's own that is not the machine's, announces itself as `reflected`'s devices do. It holds where the flood sent more than its budget lets through, at least one of its announcements and no more than 50 and 20 for every second it took begun and one more were heard reflected, and the other device's SRV was heard; the answer says how many of how many passed |
@@ -761,23 +761,25 @@ require them are left running (`--job-mode=ignore-dependencies`), or
 held, as a mount taken away lazily from under whatever holds a file in it,
 which a stop of its unit refuses -- the units a space apart, the script run
 once they are held and stopped and the one run before they are started
-again, each empty where the module has none; either with `voter` after it
-where its breaking takes this server's voter of its cluster, which is broken
-only while the other voters keep the quorum (above, *A voter is taken only
-while the others keep the quorum*); and for each that has no breaker, its
-id, `unbreakable` and why:
-while the others keep the quorum*); for each whose break is a refusal of
-an enforcer's, its id, `refusing`, the two scripts, and the refusal the break
-provokes -- the enforcer (`apparmor`, `seccomp`, `landlock`, `systemd`,
-`mediator`), the wall that refuses and what it refuses, each as the failure
-of `nothing-refused` names it (roadmap M4.97, M4.283) -- which the
-breaking run [wants and excuses](#breaking-what-it-asked); and for each that
-has no breaker, its id, `unbreakable` and why:
+again, each empty where the module has none; each of these with how the
+fault it plants makes the claim fail after it -- `otherwise` (another
+answer), `refused` (a refusal), `silent` (no answer) or `stopped` (a stopped
+unit), the one way of failing a breaking run counts as the claim shown able
+to fail -- and `voter` after that where its breaking takes this server's
+voter of its cluster, which is broken only while the other voters keep the
+quorum (above, *A voter is taken only while the others keep the quorum*);
+for each whose break is a refusal of an enforcer's, its id, `refusing`, the
+two scripts, the outcome as above, and the refusal the break provokes -- the
+enforcer (`apparmor`, `seccomp`, `landlock`, `systemd`, `mediator`), the wall
+that refuses and what it refuses, each as the failure of `nothing-refused`
+names it (roadmap M4.97, M4.283) -- which the breaking run [wants and
+excuses](#breaking-what-it-asked); and for each that has no breaker, its id,
+`unbreakable` and why:
 
 ```
-system:hostname/live	commands	hostname broken-by-a-test	hostname 'gw01'
+system:hostname/live	commands	hostname broken-by-a-test	hostname 'gw01'	otherwise
 system:locale/live	unbreakable	the daemon's own environment, which systemd gave it at boot from the configured locale: no command changes it for a process that is running
-memory:zram/swap	stopped	dev-zram0.swap systemd-zram-setup@zram0.service		for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm settle
+memory:zram/swap	stopped	dev-zram0.swap systemd-zram-setup@zram0.service		for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm settle	otherwise
 ```
 
 A unit a breaker stops is held stopped while its claim is asked: a stop
@@ -858,45 +860,45 @@ of zones (`dns:nothing_in_the_clear`).
 A claim on no line is broken as its kind is, and put back as it was — a claim
 about something not built yet as the claim inside it:
 
-| Kind | Broken by |
-| --- | --- |
-| `file-equals`, `file-contains` | Its content replaced |
-| `file-mode` | Others' execute flipped |
-| `file-owner`, `file-group` | Made nobody's, or root's where it was nobody's |
-| `file-acl` | Its access control list taken away, and put back |
-| `path-is` | Moved aside |
-| `symlink-ends-with` | Pointed elsewhere |
-| `no-private-keys` | A key put where none may be |
-| `no-log-files` | A log file put where none may be |
-| `timezone` | Another zone, whose offset is no other zone's |
-| `keymap` | Another keymap |
-| `machine-id-kept` | Another machine ID |
-| `writes-declared` | A path no start may write put into its record of the layer |
-| `unit-steady` | Each run ended three seconds after it starts, which its `Restart=on-failure` starts again and its manager counts: a sixth file of the test layer, `/usr/lib/atomos/ended-after.conf`, which the build writes beside the daemon's unit -- `RuntimeMaxSec=3s` (systemd.service(5): the run's result `timeout`, a failure `on-failure` restarts) and `TimeoutStopSec=1s`, so that a program slow to stop is killed a second after it is told to --, copied over the service as `atomos-broken.conf` in its directory under `/run/systemd/system`, systemd told to read its units again and the service restarted, no shell: the first restart comes within the five seconds a break is patient whatever the program does, and its starts stay below the five in ten seconds that would leave it failed. Mended by taking the copy away -- one already gone is gone --, reading the units again, restarting the service and telling its manager to forget its failures, which sets its count of restarts back to nought: each step taken whatever the one before it came to, so that no service is left ended over and over for the claims asked after it |
-| `sockets-attributed` | A socket no rule owns: a VXLAN device brought up by a transient service that then ends (`systemd-run --wait`) -- the daemon's own `vxlan`, which asks the kernel over route netlink, so that an image without `ip` is broken too --, whose UDP socket the kernel keeps, held by no process and made in a group that is gone -- at the first port from 4799 that no tunnel of the claim's is at, which would make it that interface's; the device taken away by the daemon's own `unlink` to mend it |
-| `listeners-declared` | A TCP listener at the wildcard on the first port from 9 that no network of the claim declares, served or not: the daemon's own `listen` run as a transient service of the system's slice, outside the test's; stopped to mend it |
-| `kernel-setting` | The last setting the name matches, in the order of their paths -- an interface's where it matches every interface's, `all` and `default` sorting first -- given another value the kernel takes: a number one less, one more where it is nought or less, and for a text the word `atomos-broken`; and given back what it held -- and, for the forwarding of every interface, after it what the kernel derived from its change: each interface's `forwarding`, and for IPv4's `conf/all/accept_redirects`, which forwarding put back off turns on (Linux's `inet_forward_change` and `addrconf_fixup_forwarding`) |
-| `kernel-setting-not` | The last setting the name matches given the value itself, and given back what it held |
-| `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes, in a table of the breaker's own -- but DHCP's, `udp/67`, on the network it serves, which the prober asks as a client does: broken as `leased` is, Kea's answers dropped as they leave, since Kea hears its client on a packet socket a drop on the way in never reaches (at 4ddb22d9 `services:dhcp/<network>` held while broken so) |
-| `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
-| `echo-answered` | Its echo dropped as it arrives from the network, in a table of the breaker's own, as `port-open` |
-| `echo-unanswered` | Its echo let in from the network ahead of atomos's own rules, for the kernel to answer |
-| `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own |
-| `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross; mended with forwarding put back and then `conf/all/accept_redirects`, which forwarding put back off turns on |
-| `echoed` | Its echo dropped on its way through, in a table of the breaker's own |
-| `http`, `http-node` | Refused with a TCP reset on its way in at the page's port from the network it is asked from, in a table of the breaker's own -- the client hears it at once, where a drop would leave it waiting out its patience |
-| `tls`, `tls-audited` | Refused with a TCP reset on its way in from the network it is asked from, at the certificate's port or the audited server's, in a table of the breaker's own, as `http` -- a horizon too, which a certificate not served is not held to; and before that, a prober's horizon asked one second past the last instant it lasts ([`beyond <id>`](#asked-on-its-line)), where the `horizon` verb must say it does not |
-| `clocked` | Dropped on its way in from the network it is asked from, at 123, in a table of the breaker's own |
-| `leased` | Kea's answers dropped as they leave the network's device, from 67, at nftables' `egress` hook in a `netdev` table of the breaker's own: Kea hears a client on a packet socket, which a frame reaches before any ingress or input rule ([measurement 0095](../measurements/0095-what-a-packet-socket-sees-before-the-filters.md)) |
-| `exposed` | A port more than the ones named answered from the network, by the breaker's own listener, ahead of atomos's own rules |
-| `exposed-not` | The first port named answered from the network, by the breaker's own listener, ahead of atomos's own rules |
-| `encrypted` | Its port answered in the clear, by the breaker's own listener, ahead of atomos's own rules |
-| `latency` | Dropped on its way in at the port from the network it is asked from, in a table of the breaker's own |
-| `not-echoed` | Its echo let through ahead of atomos's own rules |
-| `answers-not-for` | Answered for after all, by a proxy entry for the address |
-| `wireguard-listens` | Moved to the other port its line names, and back to the port the kernel held, over WireGuard's generic family |
-| `wireguard-keyed` | The private key taken away -- nought written, which the kernel holds as none -- and the key the kernel held written back, kept meanwhile in the daemon's memory alone, never said |
-| `wireguard-peer` | The peer taken away, and put back as the kernel held it: its preshared key, endpoint, keepalive and prefixes -- last among the device's peers, and the endpoint it was last heard from written as its own |
+| Kind | Broken by | Its claim meets |
+| --- | --- | --- |
+| `file-equals`, `file-contains` | Its content replaced | `otherwise`: another answer |
+| `file-mode` | Others' execute flipped | `otherwise`: another answer |
+| `file-owner`, `file-group` | Made nobody's, or root's where it was nobody's | `otherwise`: another answer |
+| `file-acl` | Its access control list taken away, and put back | `otherwise`: another answer |
+| `path-is` | Moved aside | `otherwise`: another answer |
+| `symlink-ends-with` | Pointed elsewhere | `otherwise`: another answer |
+| `no-private-keys` | A key put where none may be | `otherwise`: another answer |
+| `no-log-files` | A log file put where none may be | `otherwise`: another answer |
+| `timezone` | Another zone, whose offset is no other zone's | `otherwise`: another answer |
+| `keymap` | Another keymap | `otherwise`: another answer |
+| `machine-id-kept` | Another machine ID | `otherwise`: another answer |
+| `writes-declared` | A path no start may write put into its record of the layer | `otherwise`: another answer |
+| `unit-steady` | Each run ended three seconds after it starts, which its `Restart=on-failure` starts again and its manager counts: a sixth file of the test layer, `/usr/lib/atomos/ended-after.conf`, which the build writes beside the daemon's unit -- `RuntimeMaxSec=3s` (systemd.service(5): the run's result `timeout`, a failure `on-failure` restarts) and `TimeoutStopSec=1s`, so that a program slow to stop is killed a second after it is told to --, copied over the service as `atomos-broken.conf` in its directory under `/run/systemd/system`, systemd told to read its units again and the service restarted, no shell: the first restart comes within the five seconds a break is patient whatever the program does, and its starts stay below the five in ten seconds that would leave it failed. Mended by taking the copy away -- one already gone is gone --, reading the units again, restarting the service and telling its manager to forget its failures, which sets its count of restarts back to nought: each step taken whatever the one before it came to, so that no service is left ended over and over for the claims asked after it | `otherwise`: another answer |
+| `sockets-attributed` | A socket no rule owns: a VXLAN device brought up by a transient service that then ends (`systemd-run --wait`) -- the daemon's own `vxlan`, which asks the kernel over route netlink, so that an image without `ip` is broken too --, whose UDP socket the kernel keeps, held by no process and made in a group that is gone -- at the first port from 4799 that no tunnel of the claim's is at, which would make it that interface's; the device taken away by the daemon's own `unlink` to mend it | `otherwise`: another answer |
+| `listeners-declared` | A TCP listener at the wildcard on the first port from 9 that no network of the claim declares, served or not: the daemon's own `listen` run as a transient service of the system's slice, outside the test's; stopped to mend it | `otherwise`: another answer |
+| `kernel-setting` | The last setting the name matches, in the order of their paths -- an interface's where it matches every interface's, `all` and `default` sorting first -- given another value the kernel takes: a number one less, one more where it is nought or less, and for a text the word `atomos-broken`; and given back what it held -- and, for the forwarding of every interface, after it what the kernel derived from its change: each interface's `forwarding`, and for IPv4's `conf/all/accept_redirects`, which forwarding put back off turns on (Linux's `inet_forward_change` and `addrconf_fixup_forwarding`) | `otherwise`: another answer |
+| `kernel-setting-not` | The last setting the name matches given the value itself, and given back what it held | `otherwise`: another answer |
+| `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes, in a table of the breaker's own -- but DHCP's, `udp/67`, on the network it serves, which the prober asks as a client does: broken as `leased` is, Kea's answers dropped as they leave, since Kea hears its client on a packet socket a drop on the way in never reaches (at 4ddb22d9 `services:dhcp/<network>` held while broken so) | `silent`: no answer |
+| `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it | `otherwise`: another answer |
+| `echo-answered` | Its echo dropped as it arrives from the network, in a table of the breaker's own, as `port-open` | `silent`: no answer |
+| `echo-unanswered` | Its echo let in from the network ahead of atomos's own rules, for the kernel to answer | `otherwise`: another answer |
+| `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own | `silent`: no answer |
+| `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross; mended with forwarding put back and then `conf/all/accept_redirects`, which forwarding put back off turns on | `otherwise`: another answer |
+| `echoed` | Its echo dropped on its way through, in a table of the breaker's own | `silent`: no answer |
+| `http`, `http-node` | Refused with a TCP reset on its way in at the page's port from the network it is asked from, in a table of the breaker's own -- the client hears it at once, where a drop would leave it waiting out its patience | `refused`: a refusal |
+| `tls`, `tls-audited` | Refused with a TCP reset on its way in from the network it is asked from, at the certificate's port or the audited server's, in a table of the breaker's own, as `http` -- a horizon too, which a certificate not served is not held to; and before that, a prober's horizon asked one second past the last instant it lasts ([`beyond <id>`](#asked-on-its-line)), where the `horizon` verb must say it does not | `refused`: a refusal |
+| `clocked` | Dropped on its way in from the network it is asked from, at 123, in a table of the breaker's own | `silent`: no answer |
+| `leased` | Kea's answers dropped as they leave the network's device, from 67, at nftables' `egress` hook in a `netdev` table of the breaker's own: Kea hears a client on a packet socket, which a frame reaches before any ingress or input rule ([measurement 0095](../measurements/0095-what-a-packet-socket-sees-before-the-filters.md)) | `silent`: no answer |
+| `exposed` | A port more than the ones named answered from the network, by the breaker's own listener, ahead of atomos's own rules | `otherwise`: another answer |
+| `exposed-not` | The first port named answered from the network, by the breaker's own listener, ahead of atomos's own rules | `otherwise`: another answer |
+| `encrypted` | Its port answered in the clear, by the breaker's own listener, ahead of atomos's own rules | `otherwise`: another answer |
+| `latency` | Dropped on its way in at the port from the network it is asked from, in a table of the breaker's own | `silent`: no answer |
+| `not-echoed` | Its echo let through ahead of atomos's own rules | `otherwise`: another answer |
+| `answers-not-for` | Answered for after all, by a proxy entry for the address | `otherwise`: another answer |
+| `wireguard-listens` | Moved to the other port its line names, and back to the port the kernel held, over WireGuard's generic family | `otherwise`: another answer |
+| `wireguard-keyed` | The private key taken away -- nought written, which the kernel holds as none -- and the key the kernel held written back, kept meanwhile in the daemon's memory alone, never said | `otherwise`: another answer |
+| `wireguard-peer` | The peer taken away, and put back as the kernel held it: its preshared key, endpoint, keepalive and prefixes -- last among the device's peers, and the endpoint it was last heard from written as its own | `otherwise`: another answer |
 
 The kinds the prober asks are broken when the daemon is told to, [on its
 line](#asked-on-its-line), while the prober asks. Every other kind it
@@ -926,10 +928,11 @@ what was asked, the raw answer of one that held and when -- and a summary:
 
 ```
 TESTD ok system:hostname/live [hostname:4:11]		took=1	kind=file-equals	asked=/etc/hostname\tgw	raw=gw	at=1798134594123
-TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12:14]	nothing in the output matched "198.41.0.4": it printed nothing; the command: dig +short @127.0.0.53 root-servers.net	took=2004	kind=command-contains	asked=198.41.0.4\tdig\t+short\t@127.0.0.53\troot-servers.net	at=1798134596127
+TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12:14]	nothing in the output matched "198.41.0.4": it printed nothing; the command: dig +short @127.0.0.53 root-servers.net	took=2004	kind=command-contains	asked=198.41.0.4\tdig\t+short\t@127.0.0.53\troot-servers.net	at=1798134596127	outcome=otherwise
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20:20]	a port is answered from a network, not from here	took=0	kind=port-open	asked=private\t22	at=1798134596128
 TESTD unbuilt example:claim [example.field:-]	what it waits for	took=2	kind=unbuilt	asked=what it waits for\tpath-is\t/srv/x\tanything	at=1798134596130
-TESTD failed tests:forwarding-off [tests.sysctl:14:7]	/proc/sys/net/ipv4/ip_forward holds "1"	took=3	expected=0	found=1	kind=file-equals	asked=/proc/sys/net/ipv4/ip_forward\t0	at=1798134596133
+TESTD failed tests:forwarding-off [tests.sysctl:14:7]	/proc/sys/net/ipv4/ip_forward holds "1"	took=3	expected=0	found=1	kind=file-equals	asked=/proc/sys/net/ipv4/ip_forward\t0	at=1798134596133	outcome=otherwise
+TESTD failed system:journal/live [journal.storage:3]	journalctl --header did not answer within 60 seconds	took=60004	kind=command-succeeds	asked=journalctl\t--header	at=1798134596190	outcome=silent
 TESTD ok networks:dns/lan [networks.dns:9:10]		took=12	kind=command-contains	asked=nameserver 10.0.0.1\tcat\t/etc/resolv.conf	raw-digest=57 sha256:99c6c08d24b77f11d7ad88454a3557c80f9caeb80b277d13524475ee895efd03	at=1798134596145
 TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt, 0 unjudged
 ```
@@ -979,7 +982,24 @@ definition the daemon writes it by and `atomos test` reads it by):
   - `at=` -- when the verdict was given, in milliseconds since the Unix
     epoch by the realtime clock of whoever answered: the machine's, the
     clock its journal dates its lines by, for the daemon's lines, and the
-    prober's host's for a prober's.
+    prober's host's for a prober's;
+  - `outcome=` -- on every `failed` line but a prober's `not asked: ...`
+    (it could not ask: no wire on the network, a client of its own not
+    made -- nothing was seen of the machine), how the claim failed: `otherwise`,
+    another answer -- what was asked answered, and said something other
+    than the claim (another value or state, a file that is not there, a
+    program that ended and said otherwise); `refused`, a refusal -- what
+    was asked turned the asker away (a connection reset or refused, an
+    unreachable, a TLS alert, a resolver's `REFUSED`, access denied);
+    `silent`, no answer -- nothing came back within the asker's patience
+    (a question dropped on its way, a program that never ended); or
+    `stopped`, a stopped unit -- the claim's own reading of a service's
+    state found it not running. Said where the failure arises, by what
+    was met -- a socket's error, a program's exit status, or where a tool
+    says it in no status, its own report (dig's `communications error`,
+    busybox's `no lease`) -- never read back out of the answer's reason: the
+    [breaking run](#breaking-what-it-asked) holds it to the outcome a
+    claim's breaker plants, and a line without one is never that outcome.
 
 The evidence is said of every answer, held or not, so that a run that
 passed can be read back claim by claim -- what was asked and what was
@@ -1283,7 +1303,7 @@ journald reads its `/proc` leaves them without `_SYSTEMD_UNIT`
 all the same, by `UNIT=`:
 
 ```
-TESTD failed services:running/greeter [services.name:12:13]	greeter.service is failed (failed): its last run ended start-limit-hit, its main process with exit status 1; started again by its manager 4 times in this boot; its manager logged its last main process's end as exited, status 1; it said last: "greeter: cannot read /etc/greeter/greeter.toml: No such file or directory (os error 2)" | "greeter.service: Main process exited, code=exited, status=1/FAILURE"	took=31	expected=active	found=failed	kind=unit-active	asked=greeter.service	at=1798134596145
+TESTD failed services:running/greeter [services.name:12:13]	greeter.service is failed (failed): its last run ended start-limit-hit, its main process with exit status 1; started again by its manager 4 times in this boot; its manager logged its last main process's end as exited, status 1; it said last: "greeter: cannot read /etc/greeter/greeter.toml: No such file or directory (os error 2)" | "greeter.service: Main process exited, code=exited, status=1/FAILURE"	took=31	expected=active	found=failed	kind=unit-active	asked=greeter.service	at=1798134596145	outcome=otherwise
 ```
 
 The console carries the lines until the result record keeps a journal
@@ -1351,9 +1371,10 @@ summary:
 ```
 TESTD broken failed system:hostname/live [hostname:4:11]	nothing in the output of hostname matched "gw01": broken-by-a-test	took=212	at=1798134601123
 TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken	took=5310	at=1798134601240
+TESTD broken unproven system:journal/live [journal.storage:3]	failed, but not for this fault: no answer where its fault makes another answer: journalctl --header did not answer within 60 seconds	took=65120	at=1798134601301
 TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: root's password field holds a hash, which a password opens	took=30412	at=1798134601377
 TESTD broken none dns:forwards [dns.upstream:12:14]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot	took=0	at=1798134601380
-TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
+TESTD broken summary 61 failed as they should, 3 did not, 30 without a breaker
 ```
 
 Each line ends, after a tab past `took=`, with `at=` and when the breaking
@@ -1362,9 +1383,21 @@ clock; the reason before them is empty where there is nothing to say. `atomos te
 keeps it with what the first round asked and the breaking verdict as the
 entry's evidence (roadmap M0.268).
 
-`failed` is as it should be: the claim failed while it was broken and held
-again once mended, and it says why the claim failed while broken -- what it
-found instead, as its answer said it. `held` is a claim that proves nothing;
+Every breaker plants a fault, and the fault makes one outcome of its claim
+-- another answer, a refusal, no answer or a stopped unit, the words of the
+answer line's `outcome=` -- which the breaker names: the module's in the
+breakers file, beside its commands; the daemon's own by the claim's kind,
+in the [table above](#how-each-claim-is-broken). Each is filled in from
+what the fault does, never from what a run showed. While the claim is
+broken it is asked until it fails so, within the breaking's patience; a
+failure of another kind before that -- the first question asked while a
+service the breaker started again was still starting -- is no answer to
+the fault yet.
+
+`failed` is as it should be: the claim failed while it was broken as its
+fault makes it fail, and held again once mended, and it says why the claim
+failed while broken -- what it found instead, as its answer said it. `held`
+is a claim that proves nothing;
 where its breaker held units stopped, the line says what PID 1 said since
 the daemon held them, read from the journal after a cursor taken before:
 each of their lines, with the three starts of other units just before it
@@ -1377,10 +1410,15 @@ starts of other units since:
 TESTD broken held tests:web-runs [tests.name:14:11]	it held while it was broken; since web.service was held, the manager said: at 52.104 s, web.service: Stopping web.service - Web...; at 52.130 s, web.service: Stopped web.service - Web.; at 52.171 s, timer-of-web.service: Starting timer-of-web.service...; at 52.172 s, web.service: web.service - Web skipped, unmet condition check ConditionPathExists=!/run/systemd/system/web.service.d/atomos-held.conf	took=5402	at=1798134652180
 ```
 
-`unmended` is a
-breaker that is wrong — one that did not mend what it broke, or could not
-break it, as its kind says or by its module's commands; both make the exit
-status non-zero. A line of either says first in its why what the
+`unproven` is one that failed while broken, but never as its fault makes
+it fail -- a silence beside a fault that changes an answer shows nothing of
+the breaker, which may not work at all -- said as `failed, but not for this
+fault:`, what was seen, what the fault makes, and why it failed so; and
+`unmended` a breaker that is wrong — one that did not mend what it broke, or
+could not break it, as its kind says or by its module's commands; all three
+make the exit status non-zero. A claim about what is not built is asked,
+while it is broken and once mended, as the claim inside it, whose answer
+says how it failed. A line of any of them says first in its why what the
 machine's host took while the claim was broken, asked, mended and asked
 again, as a failed answer does, and the two values after `took=`, as an
 answer says them ([What the host took](#what-the-host-took)). A breaker
@@ -1500,7 +1538,7 @@ two:
 ```
 TESTD round 2
 TESTD ok system:hostname/live [hostname:4:11]		took=1	kind=file-equals	asked=/etc/hostname\tgw	raw=gw	at=1798134654123
-TESTD failed networks:up/private [networks.address:32:14]	nothing in the output matched "LOWER_UP"	took=4	kind=command-contains	asked=LOWER_UP\tip\tlink\tshow\tprivate	at=1798134654131
+TESTD failed networks:up/private [networks.address:32:14]	nothing in the output matched "LOWER_UP"	took=4	kind=command-contains	asked=LOWER_UP\tip\tlink\tshow\tprivate	at=1798134654131	outcome=otherwise
 TESTD summary 40 answered, 1 failed, 45 elsewhere, 1 unbuilt, 0 unjudged
 ```
 
@@ -1555,10 +1593,13 @@ prober can finish asking first. **`break <id>`** and **`mend <id>`** break one
 claim and mend it again — as its module says, or as [its
 kind](#how-each-claim-is-broken) is — which is how a claim the prober asks
 is broken: the machine breaks it, the prober asks it, the machine mends it,
-the prober asks it again. Each says what came of it:
+the prober asks it again. Each says what came of it -- a claim broken
+with the outcome its fault makes of it, after a space, which the prober's
+answer while it is broken is held to (`atomos test` asks it again until it
+fails so, and says the claim unproven where it never does):
 
 ```
-TESTD broke ssh:reachable/private
+TESTD broke ssh:reachable/private silent
 TESTD mended ssh:reachable/private
 TESTD broke system:locale/live	the daemon's own environment, which systemd gave it at boot from the configured locale: no command changes it for a process that is running
 ```
@@ -2132,7 +2173,7 @@ fifteen seconds after the router took its lease):
 TESTD probing: on every wire, waiting for the machine
 TESTD probed ok ssh:reachable/private [ssh.reachable_from:47:20]		from=private	took=31	kind=port-open	asked=private\t22\tgw	raw=answers	at=1798134702311
 TESTD probed ok firewall:closed/uplink->private [firewall.routes:-]		from=uplink	took=3004	kind=port-closed	asked=uplink\t22\tprivate	raw=does not answer	at=1798134705320
-TESTD probed failed services:ntp/dmz [networks.role:31:11]	udp/123 at 172.16.20.1 does not answer from dmz	from=dmz	took=3002	kind=port-open	asked=dmz\tudp/123\tgw	at=1798134708324
+TESTD probed failed services:ntp/dmz [networks.role:31:11]	udp/123 at 172.16.20.1 does not answer from dmz	from=dmz	took=3002	kind=port-open	asked=dmz\tudp/123\tgw	at=1798134708324	outcome=silent
 TESTD probed summary 45 answered, 1 failed
 ```
 
@@ -2340,11 +2381,9 @@ Every TLS server a machine runs -- the keys of its clock on 4460 -- is audited f
 <name> <root|-> <page|bare|nts> <excepted|strict>` -- which server it is,
 and whether the project excepts its name, said by the claim that knows, and
 never guessed from the port or read on the prober -- a finding a line
-and none where it found none. Where no connection to the server is made,
-it is not audited: why, on its standard error after `audit-tls: `, as
-`audit-ssh` says it, and a claim fails either way round -- a finding
-would let an audit asked to find something hold of a server nothing
-reaches.
+and none where it found none; where it reached no server, one line of how
+-- `refused` or `silent`, a colon and why -- which the prober fails the
+claim with.
 What it holds a server to is deliberately narrow:
 
 | Asked | Holds where |
@@ -2429,8 +2468,11 @@ saying why on its standard error after `ask-https: `.
 Every SSH server a machine runs is audited from each network it answers on
 by the daemon's own auditor, run in the namespace it asks from as
 `audit-ssh <address> <port>`: a finding a line on its standard output, and
-none where it found none; where it could not audit, why, on its standard
-error after `audit-ssh: `, and a claim fails either way -- as it does where
+none where it found none; where it reached no server, how, on its one
+line of standard output -- `refused`, its connection turned away, or
+`silent`, nothing answered it within ten seconds, a colon and why, the
+outcome the prober fails the claim with; where it could not audit
+otherwise, why, on its standard error after `audit-ssh: `, and a claim fails either way -- as it does where
 the auditor did not pass and complained of anything on its standard error,
 or could not be run. It opens one connection, says its identification,
 `SSH-2.0-atomos_testd`, and reads what the server says to every client

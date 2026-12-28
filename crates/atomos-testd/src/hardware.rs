@@ -31,19 +31,23 @@ pub(crate) const KIND: &str = "hardware-seen";
 const PATIENCE: Duration = Duration::from_secs(60);
 
 /// What the machine is asked by: the command that starts a unit and waits
-/// for its end, followed by the unit; the journal, which says what the unit
-/// said once it is started ([`crate::journal::said_since`]); and the root
-/// the reader reads the machine under.
+/// for its end, followed by the unit, and how long it is given; the
+/// journal, which says what the unit said once it is started
+/// ([`crate::journal::said_since`]); and the root the reader reads the
+/// machine under.
 struct Asking<'a> {
     starting: &'a [&'a str],
+    within: Duration,
     journal: crate::journal::Asking<'a>,
     root: &'a Path,
 }
 
-/// The machine's own: systemd's, the journal's, and `/`.
+/// The machine's own: systemd's, given [`PATIENCE`], the journal's, and
+/// `/`.
 fn machine() -> Asking<'static> {
     Asking {
         starting: &["systemctl", "start"],
+        within: PATIENCE,
         journal: crate::journal::Asking::machine(),
         root: Path::new("/"),
     }
@@ -94,17 +98,26 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
     };
     let mut starting = asking.starting.to_vec();
     starting.push(unit);
-    match output_within(&starting, PATIENCE) {
+    match output_within(&starting, asking.within) {
         Ok(started) if started.worked => {}
         Ok(_) => return Answer::Failed(format!("{unit} did not end well: {}", said())),
-        Err(why) => return Answer::Failed(format!("{unit} was not started: {why}")),
+        // Unstarted, or not ended within its patience: no answer.
+        Err(why) => {
+            return Answer::from(why).reworded(|why| format!("{unit} was not started: {why}"));
+        }
     }
-    let Ok(recorded) = std::fs::read_to_string(record) else {
-        return Answer::Failed(format!(
-            "{unit} ended well and recorded nothing at {}: {}",
-            record.display(),
-            said()
-        ));
+    let recorded = match std::fs::read_to_string(record) {
+        Ok(recorded) => recorded,
+        Err(error) => {
+            return Answer::failed_by(
+                error.kind(),
+                format!(
+                    "{unit} ended well and recorded nothing at {}: {}",
+                    record.display(),
+                    said()
+                ),
+            );
+        }
     };
     let processor = atomos_hardware::cpuid::Processor::detected();
     let command_line = atomos_hardware::vulnerability::command_line_under(asking.root);
@@ -276,6 +289,7 @@ mod tests {
     fn asking<'a>(ended: &'a [&'a str], journalctl: &'a str, root: &'a Path) -> Asking<'a> {
         Asking {
             starting: ended,
+            within: super::PATIENCE,
             journal: crate::journal::tests::asking(journalctl),
             root,
         }
@@ -407,6 +421,26 @@ mod tests {
             panic!("held");
         };
         assert!(why.starts_with("reader.service was not started: "), "{why}");
+        // Started, and never ended within its patience: no answer
+        // (M3.226).
+        let waiting = tempfile::tempdir().expect("a directory of the test's own");
+        let (_journal, journalctl) = journal("the unit said\n", "");
+        let waited = seen(
+            "reader.service",
+            &waiting.path().join("inventory"),
+            &Asking {
+                within: std::time::Duration::ZERO,
+                ..asking(&["sh", "-c", "exec sleep 30"], &journalctl, Path::new("/"))
+            },
+        );
+        let Answer::Silent(why) = waited else {
+            panic!("a start that never ended was answered: {waited:?}");
+        };
+        assert_eq!(
+            why,
+            "reader.service was not started: sh -c exec sleep 30 reader.service did not answer \
+             within 0 seconds"
+        );
         // A journal that could not be asked says so in its place.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let unread = seen(

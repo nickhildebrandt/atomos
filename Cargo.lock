@@ -3621,6 +3621,7 @@ dependencies = [
  "atomos-system-settings-model",
  "atomos-template",
  "atomos-test-harness",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-text-editor-model",
  "atomos-text-location",

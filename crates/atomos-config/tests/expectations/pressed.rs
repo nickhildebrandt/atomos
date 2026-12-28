@@ -22,7 +22,7 @@ fn the_workload_s_pressing_is_broken_by_a_refused_start_and_recorded_by_every_at
         .iter()
         .find(|claim| claim.id == "layers:workload_unpressed")
         .expect("claimed");
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("{:?}", claim.breaker);
     };
     // A unit of the workload whose start the kernel refuses for its

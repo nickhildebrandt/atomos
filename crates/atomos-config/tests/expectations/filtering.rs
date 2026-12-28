@@ -6,6 +6,7 @@
 use atomos_config::expectations::{Breaker, Check, Expectation, Level};
 use atomos_config::openings::Of;
 use atomos_config::schema::firewall::{Port, Protocol};
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -93,6 +94,7 @@ fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
         Breaker::Commands {
             breaks: "echo '16777216' > '/proc/sys/net/core/rmem_max'".to_owned(),
             mends: "echo '212992' > '/proc/sys/net/core/rmem_max'".to_owned(),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         }
     );
     // No port of the network the machine serves is proxied.
@@ -455,9 +457,10 @@ fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
         "{}",
         breaks(first)
     );
-    let Breaker::Commands { mends, .. } = &first.breaker else {
+    let Breaker::Commands { mends, outcome, .. } = &first.breaker else {
         panic!("{:?}", first.breaker);
     };
+    assert_eq!(*outcome, Outcome::Silent);
     assert_eq!(
         mends,
         "{ echo 'add table inet atomos'; echo 'delete table inet atomos'; cat \

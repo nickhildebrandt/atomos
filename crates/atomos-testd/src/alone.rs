@@ -252,6 +252,7 @@ pub(crate) fn state(machine: &Machine<'_>, unit: &str) -> String {
         ],
         PATIENCE,
     )
+    .map_err(String::from)
     .and_then(|ran| {
         if ran.worked {
             Ok(ran.printed)

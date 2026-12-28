@@ -6,6 +6,7 @@
 use atomos_config::expectations::{
     Action, Breaker, Check, Expectation, Level, PACKAGE_LIST, Stopped,
 };
+use atomos_test_world::answer::Outcome;
 use atomos_test_world::steps::Role;
 
 use super::common::claims::{claims, claims_on};
@@ -76,16 +77,21 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
         not_there.breaker,
         Breaker::Commands {
             breaks: "touch '/usr/sbin/telnetd'".to_owned(),
-            mends: "rm '/usr/sbin/telnetd'".to_owned()
+            mends: "rm '/usr/sbin/telnetd'".to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     let quiet = test_claim(
         "  - name: quiet\n    file: /etc/motd\n    contains: Debian\n    holds: false\n",
         "quiet",
     );
-    let Breaker::Commands { breaks, .. } = &quiet.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &quiet.breaker
+    else {
         panic!("{quiet:?}");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.ends_with("printf '%s\\n' 'Debian' >> '/etc/motd'"),
         "{breaks}"
@@ -95,20 +101,20 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
         "running",
     );
     assert!(
-        matches!(&running.breaker, Breaker::Commands { breaks, .. } if breaks.starts_with("systemctl start")),
+        matches!(&running.breaker, Breaker::Commands { breaks, outcome: Outcome::Otherwise, .. } if breaks.starts_with("systemctl start")),
         "{running:?}"
     );
     let wiki = test_claim("  - name: wiki\n    unit: wiki.service\n", "wiki");
     assert_eq!(wiki.level, Level::Three);
     assert_eq!(
         wiki.breaker,
-        Breaker::Stopped(Stopped::units(["wiki.service"]))
+        Breaker::Stopped(Stopped::units(["wiki.service"], Outcome::Otherwise))
     );
     // A mount by its unit, as systemd escapes the path into its name.
     let kept = test_claim("  - name: kept\n    mount: /srv/a-b\n", "kept");
     assert_eq!(
         kept.breaker,
-        Breaker::Stopped(Stopped::units(["srv-a\\x2db.mount"]))
+        Breaker::Stopped(Stopped::units(["srv-a\\x2db.mount"], Outcome::Otherwise))
     );
     let stopped = test_claim(
         "  - name: wiki\n    unit: wiki.service\n    holds: false\n",
@@ -296,7 +302,8 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
                 .to_owned(),
             mends: "/usr/lib/atomos/atomos-testd view-local-zone-remove 'dmz' \
                     'wiki.example.org.'"
-                .to_owned()
+                .to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     // Written whole, with the root's dot, the same name.
@@ -326,7 +333,8 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
                 .to_owned(),
             mends: "/usr/lib/atomos/atomos-testd view-local-zone-remove 'lan' \
                     'intranet.example.org.'"
-                .to_owned()
+                .to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     // Turned round, with no address: at one of TEST-NET-1's.
@@ -334,9 +342,13 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
         "  - name: n\n    resolves: intranet.example.org\n    from: lan\n    holds: false\n",
         "n",
     );
-    let Breaker::Commands { breaks, .. } = &nowhere.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &nowhere.breaker
+    else {
         panic!("{nowhere:?}");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.ends_with(" view-local-data 'lan' 'intranet.example.org.' '192.0.2.53'"),
         "{breaks}"
@@ -662,7 +674,7 @@ fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
         }
     );
     assert!(
-        matches!(&ssh.breaker, Breaker::Commands { breaks, .. } if breaks.contains("hmac-sha1")),
+        matches!(&ssh.breaker, Breaker::Commands { breaks, outcome: Outcome::Otherwise, .. } if breaks.contains("hmac-sha1")),
         "{ssh:?}"
     );
     let elsewhere = claim("  - name: t\n    audit: shop.example.net\n    from: lan\n");
@@ -859,9 +871,15 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
         "  - name: t\n    link: /etc/alternatives/x\n    to: y\n",
         "t",
     );
-    let Breaker::Commands { breaks, mends } = &link.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &link.breaker
+    else {
         panic!("{link:?}");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert_eq!(
         breaks,
         "mv -T -- '/etc/alternatives/x' '/etc/alternatives/x.atomos-broken'"
