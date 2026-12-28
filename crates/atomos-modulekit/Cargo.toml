@@ -56,6 +56,9 @@ atomos-ruleset = { workspace = true }
 # roadmap M3.403): a resource a module names, read to its bound; and, in the
 # tests, the error numbers that walk answers with.
 atomos-syscall-process = { workspace = true }
+# A text written by hand in a migration's canonical text, written in the
+# one escape of a table's column (roadmap M0.296).
+atomos-tsv = { workspace = true }
 # A unit's `[Install]` read by the one reader of systemd's unit files: a
 # leaf.
 atomos-unit-file = { workspace = true }

@@ -219,10 +219,9 @@ fn read_list(bytes: &[u8]) -> Result<(Rows, Vec<Finding>), Finding> {
     // A row the lists' reader refuses is the lists' rule's to say.
     let (read, _) = rows(text, &declaration);
     for row in read {
-        // The subject is the path and the literal, a tab between: the
-        // declared columns the reader joins.
+        // The subject is the path and the literal: the declared columns.
         let path = row.first.as_str();
-        let literal = row.subject.get(path.len() + 1..).unwrap_or_default();
+        let literal = row.named().nth(1).unwrap_or_default();
         let key = (path.to_owned(), literal.to_owned());
         if let Some(first) = listed.get(&key) {
             findings.push(finding(
