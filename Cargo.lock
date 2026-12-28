@@ -893,6 +893,7 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "serde",
  "tempfile",
  "thiserror",
 ]
@@ -3073,8 +3074,10 @@ name = "atomos-objects"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-json",
  "atomos-testkit",
  "proptest",
+ "serde",
  "thiserror",
 ]
 

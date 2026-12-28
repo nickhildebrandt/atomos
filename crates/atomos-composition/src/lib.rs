@@ -41,7 +41,11 @@
 //!   written; the locked core marked ([`atomos_objects::Core`]).
 //! - [`Catalogue`]: a machine's declarations with their [`Provenance`] in
 //!   one canonical text and its SHA-256; [`Effect`]: what publication does
-//!   outside the image.
+//!   outside the image. Each value's canonical term is written and read
+//!   through serde's data model, the workspace's one interface of
+//!   serialisation (decision 0007): every type derives its place in it,
+//!   and the term is this crate's serialiser and deserialiser, refusing a
+//!   text that spells no value with a [`NoTerm`] that names the part.
 //! - [`Composition::met`]: the interfaces a composition's components meet,
 //!   the query an artefact is held to what the graph derives by.
 //! - [`module@realise`]: the realisers' interface -- each kind's
@@ -69,7 +73,6 @@ pub mod realise;
 pub mod realisers;
 mod reason;
 mod record;
-mod record_term;
 pub mod resource;
 mod term;
 
@@ -84,3 +87,4 @@ pub use node::{
 };
 pub use reason::{Derivation, Field, NoReason, Priority, Reason};
 pub use record::{Attributes, Builder, Composition, Error, FileKind, Malformed};
+pub use term::NoTerm;

@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use atomos_objects::{Aggregate, Name, NormalPath, Object, PackageName, ProjectPath};
+use serde::{Deserialize, Serialize};
 
 use crate::declaration::Resource;
 use crate::node::Interface;
@@ -47,7 +48,8 @@ impl Claim {
 
 /// What a realisation reads, whose content enters its key (decision 0275
 /// point 7): listings and absences are reads too.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Read {
     /// A path's entry and content.
     Path(NormalPath),
@@ -127,7 +129,8 @@ impl Place {
 /// type: a build has no network -- what a command needs arrives as a pinned
 /// download through the lock (Nick, 2026-12-23 06:41 and 06:53) -- and no
 /// device is ever handed in, so neither is a member to grant.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[serde(rename = "grants")]
 pub struct Grants {
     /// The vault's secrets it is handed, by their references, each as a
     /// file in the sandbox and never in its environment.
@@ -245,7 +248,10 @@ impl Resolved {
 
 #[cfg(test)]
 mod tests {
-    use super::Place;
+    use atomos_objects::{Aggregate, Name, NormalPath, Object, PackageName, ProjectPath};
+
+    use super::{Place, Read};
+    use crate::term;
 
     /// Verifies: REQ-RESOURCE-13. Technique: partition, every variant. Oracle:
     /// specification.
@@ -254,5 +260,53 @@ mod tests {
         // Partition: every place. Oracle: decision 0275 points 1 and 8.
         let words: Vec<&str> = Place::EVERY.into_iter().map(Place::word).collect();
         assert_eq!(words, ["computed", "image-sandbox", "facility", "outside"]);
+    }
+
+    /// Verifies: REQ-RESOURCE-13, REQ-RESOURCE-14. Technique: partition,
+    /// every variant. Oracle: the known answer -- each text as the writer
+    /// before serde wrote it of the same read (termserde, on 0e1ce673f80),
+    /// so that every key made of a read is the key it was.
+    #[test]
+    fn every_read_s_text_is_its_word_and_what_it_reads() {
+        fn valid<T, E: std::error::Error>(read: Result<T, E>) -> T {
+            read.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        }
+        let cases = [
+            (
+                Read::Path(valid(NormalPath::read("/etc/hosts"))),
+                "(path /etc/hosts)",
+            ),
+            (
+                Read::Listing(valid(NormalPath::read("/srv/a b"))),
+                "(listing \"/srv/a b\")",
+            ),
+            (
+                Read::Absence(valid(NormalPath::read("/etc/nologin"))),
+                "(absence /etc/nologin)",
+            ),
+            (
+                Read::Object(valid(Object::read("account:kea"))),
+                "(object account:kea)",
+            ),
+            (
+                Read::Project(valid(ProjectPath::read("certs/ca.pem"))),
+                "(project certs/ca.pem)",
+            ),
+            (
+                Read::Contributions(valid(Aggregate::read("firewall"))),
+                "(contributions firewall)",
+            ),
+            (Read::Pin(valid(Name::read("kea"))), "(pin kea)"),
+            (Read::Tree, "tree"),
+            (
+                Read::Closure(valid(PackageName::read("libc6"))),
+                "(closure libc6)",
+            ),
+            (Read::SourceDate, "source-date"),
+        ];
+        for (read, text) in cases {
+            assert_eq!(term::text(&read), text);
+            assert_eq!(term::read::<Read>(text), Ok(read));
+        }
     }
 }
