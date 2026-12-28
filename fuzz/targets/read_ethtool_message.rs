@@ -29,7 +29,7 @@ fn exercise(data: &[u8]) {
     let asked = ethtool::features_of(Device::Index(2))
         .expect("a header")
         .to(0x14);
-    let mut answer = requests.framed(asked, 0).answer();
+    let mut answer = requests.framed(&asked, 0).answer();
     let mut said: Vec<Ethtool> = Vec::new();
     if answer
         .read(data, |message: Generic<Ethtool>| said.push(message.message))
