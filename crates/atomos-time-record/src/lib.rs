@@ -72,11 +72,22 @@ pub mod waiting;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::Path;
+use std::time::Duration;
 
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Where the record is.
 pub const FILE: &str = "/run/atomos-time/status";
+
+/// How old a record may be and still say the clock: twice the longest
+/// `atomos-time synchronise` waits between two records (its `LAST_RETRY`,
+/// 1024 s), so that a live synchroniser is never taken for a dead one,
+/// while one that died is found within 35 minutes. The one bound of every
+/// reader of the record -- `atomos-time serve`, which answers the
+/// network's clients with the alarm past it, and the status agent, which
+/// says the clock unknown past it -- so that two readers of one record
+/// never disagree.
+pub const STALE_AFTER: Duration = Duration::from_secs(2048);
 
 /// What the time service knows.
 #[derive(Debug, Clone, PartialEq, Eq)]

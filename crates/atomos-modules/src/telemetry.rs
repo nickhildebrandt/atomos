@@ -2,7 +2,25 @@
 
 //! `telemetry` -- the machine's journal shipped to the project's telemetry
 //! receiver (roadmap M7.5), by `atomos-node ship-journal`, a program of
-//! atomos's own (`atomos_node::program`).
+//! atomos's own (`atomos_node::program`) -- and, on every machine, the
+//! machine's status, judged by the same program (decision 0302, roadmap
+//! M17.45).
+//!
+//! What the build writes on every machine:
+//!
+//! - **The libraries the program is linked against**: Debian's OpenSSL,
+//!   the two decompressors of what journald compressed, and the zlib whose
+//!   gzip a receiver outside the project's domain is sent.
+//! - **The status agent's unit and socket**: `atomos-node serve-status`,
+//!   a user of the moment, local sockets alone, no capability and no
+//!   network, which judges the machine by the runtime catalogue's checks
+//!   once a minute and as soon as the time service's record is written,
+//!   and answers `de.ts13.atomos.Status` on
+//!   [`atomos_node::status::SOCKET`] -- systemd's socket, every user's to
+//!   connect to, from `sockets.target` on; the agent judges each caller by
+//!   the user the kernel names. Watched by systemd: it says it is alive
+//!   once each half of the watchdog's time, never more often, and a hang
+//!   or a failure is a restart.
 //!
 //! What the build writes for it, where the machine ships its journal
 //! ([`Config::ships_its_journal`]):
@@ -36,9 +54,8 @@
 //! - **The keyring's table** for it: the unit's credential is the machine's
 //!   own entry of the project's vault (`telemetry_<machine>`), and nothing
 //!   else is given it.
-//! - **Debian's libraries**: the OpenSSL it speaks TLS with, and the two
-//!   decompressors of what journald compressed. Not Debian's
-//!   `ca-certificates`: no authority of the machine's store is one the
+//! - **Its account**, beside the libraries every machine has: not Debian's
+//!   `ca-certificates` -- no authority of the machine's store is one the
 //!   shipper takes the receiver by.
 //!
 //! - **The metrics' unit**, where the machine runs a program of atomos's own
@@ -68,7 +85,8 @@ use atomos_config::layers::Layer;
 use atomos_config::project::Trust;
 use atomos_config::schema::journal::GROUP;
 use atomos_config::schema::telemetry::{
-    AUTHORITY, Account as Owner, METRICS_UNIT, Provider, UNIT, entry, provider, providers,
+    AUTHORITY, Account as Owner, METRICS_UNIT, Provider, STATUS_UNIT, UNIT, entry, provider,
+    providers,
 };
 use atomos_config::schema::vault::GIVE;
 use atomos_config::schema::{Config, at};
@@ -82,13 +100,14 @@ use atomos_modulekit::step::Step;
 use atomos_node::program::MEMORY;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
 use atomos_program_manifest::{
-    Directories, Kind, Limits, Network, ProgramManifest, Recovery, Restart, Root, Shown, User,
+    Directories, Enforcement, Kind, Limits, Network, ProgramManifest, Recovery, Restart, Root,
+    Shown, User,
 };
 use atomos_vault::CREDENTIAL_TABLES;
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Accepting, Address, Answers, Service, Stage};
+use crate::systemd::{self, Accepting, Address, Answers, Framing, Listening, Service, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -97,8 +116,9 @@ pub const ID: ModuleId = ModuleId::new("telemetry");
 /// The libraries the program is linked against (decision 0039): Debian's
 /// OpenSSL, its Zstandard and XZ, which journald compresses a field with,
 /// and its zlib, whose gzip a receiver outside the project's domain is
-/// sent (Zstandard the project's own stores; roadmap M7.72).
-const PACKAGES: [&str; 4] = ["libssl3t64", "libzstd1", "liblzma5", "zlib1g"];
+/// sent (Zstandard the project's own stores; roadmap M7.72). Every image
+/// carries the program, so every image carries them.
+pub const LINKS: &[&str] = &["libssl3t64", "libzstd1", "liblzma5", "zlib1g"];
 
 /// A store of the project's own that the shipper sends to (decision 0122;
 /// roadmap M7.6 sets them up): the release the project runs, and the
@@ -179,6 +199,22 @@ const RECOVERY: Recovery = Recovery {
     steps: 6,
     last: "1min",
 };
+
+/// How long the status agent may go without a sign of life before systemd
+/// takes it for hung: it says one at every round, at least every half of
+/// this, and a round reads local files alone.
+const STATUS_WATCHDOG: &str = "2min";
+
+/// The input of the libraries' step that makes the shipper's account
+/// too, where the machine ships its journal.
+const ACCOUNT: &str = "account";
+
+/// The input naming a step's part, where it is not the shipper's: the
+/// status agent's ([`STATUS_PART`]).
+const PART: &str = "part";
+
+/// The status agent's part.
+const STATUS_PART: &str = "status";
 
 /// The input naming the receiver.
 const TO: &str = "to";
@@ -296,6 +332,59 @@ fn metrics_manifest() -> ProgramManifest {
     }
 }
 
+/// The status agent's unit (decision 0302): `atomos-node serve-status` as a
+/// user of the moment, local sockets alone, no capability, no network,
+/// handed systemd's socket -- [`atomos_node::status::SOCKET`], a stream for
+/// Varlink's messages, every user's to connect to -- and started at boot
+/// all the same: what it judges is judged whether anyone asks or not, and
+/// a finding is raised in the journal as it is found.
+#[must_use]
+pub fn status_unit() -> Service {
+    let mut service = Service::declared(
+        ProgramManifest {
+            own: Some(&atomos_programs::NODE),
+            start: vec!["serve-status".to_owned()],
+            kind: Kind::Notify,
+            watchdog: Some(STATUS_WATCHDOG.to_owned()),
+            restart: Restart::Recovering(RECOVERY),
+            // What it reads, said here and never in its profile alone
+            // (decision 0411): the time service's record, in the directory
+            // the time service makes, and the kernel's list of power
+            // supplies, each with `-` -- and the device tree their links
+            // lead to, where `AppArmor` judges what is read
+            // ([`crate::subsystem::DEVICE_TREE`]). The root's room is asked
+            // by `statfs(2)`, which opens nothing; it writes nothing.
+            readable: atomos_node::status::readings::Places::machine()
+                .read()
+                .iter()
+                .map(|path| format!("-{}", path.display()))
+                .chain([crate::subsystem::DEVICE_TREE.to_owned()])
+                .collect(),
+            // Its profile is enforced from its first start, compiled from
+            // this manifest (roadmap M4.9).
+            apparmor: Enforcement::Enforced,
+            ..ProgramManifest::new(
+                STATUS_UNIT.trim_end_matches(".service"),
+                "Judge the machine's status and answer de.ts13.atomos.Status",
+            )
+        }
+        .reaching(Network::Unix),
+    )
+    .in_layer(Layer::Agent)
+    .at_boot(
+        Stage::MultiUser,
+        "what the machine is judged by is judged whether anyone asks or not, and a finding \
+         is raised in the journal as it is found",
+    );
+    service.listening = Some(Listening {
+        path: atomos_node::status::SOCKET.to_owned(),
+        framing: Framing::Stream,
+        mode: 0o666,
+        owner: None,
+    });
+    service
+}
+
 /// A provider's socket and its service, an instance a connection, written
 /// from its one declaration ([`Provider`]): the socket at
 /// `/run/systemd/report/<interface>`, the metrics shipper's account's alone
@@ -348,7 +437,7 @@ impl Module for Telemetry {
         &[systemfile::ID, systemd::ID, apt::ID, account::ID]
     }
 
-    /// `atomos-node`, everyone's to run.
+    /// `atomos-node`, every machine's.
     fn programs(&self) -> &'static [Runs] {
         &[Runs {
             program: &atomos_programs::NODE,
@@ -356,15 +445,14 @@ impl Module for Telemetry {
         }]
     }
 
-    /// Where the machine runs the agent: where it ships its journal, the
-    /// condition this module's units are written on; where it observes a
-    /// network kept apart, whose unit the networks module writes
-    /// (`crate::networks`); or where it is a member of a site's cluster,
-    /// whose units of k3s's run it to lay the cluster's authorities down
-    /// (decision 0148). One module lays the program, whichever of its parts
-    /// the machine runs.
-    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
-        config.runs_node()
+    /// On every machine, which says its status by it (decision 0302) --
+    /// and ships its journal by it where it does, observes a network kept
+    /// apart by it where it is a client of one, whose unit the networks
+    /// module writes (`crate::networks`), or lays a site's cluster's
+    /// authorities down by it where it is a member (decision 0148). One
+    /// module lays the program, whichever of its parts the machine runs.
+    fn runs(&self, _: &Config, _: &atomos_programs::Program) -> bool {
+        true
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -374,16 +462,36 @@ impl Module for Telemetry {
 
 impl Legacy for Telemetry {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
+        // On every machine: the libraries, in a step of their own, which
+        // the plan can put first -- another receiver is not a package
+        // installed again (Q-106) -- and the status agent.
+        let libraries = apt::installing(
+            Step::new(
+                ID,
+                "Install the OpenSSL, Zstandard and XZ atomos-node links",
+                crate::limits::INSTALLS,
+            ),
+            LINKS.iter().copied(),
+        );
+        let mut status = systemd::presets::deciding(Step::new(
+            ID,
+            "Serve the machine's status (atomos-node serve-status)",
+            crate::limits::WRITES,
+        ))
+        .with(PART, STATUS_PART);
+        for place in systemd::written_by(&status_unit()) {
+            status = status.writes(place);
+        }
         // A project that names a receiver, a machine whose vault opens at
         // boot -- nothing else would give the program its certificate --
-        // and no class's device: elsewhere nothing of it is written, and
-        // the warning `unbuilt-telemetry` says so.
+        // and no class's device: elsewhere nothing of the shipper is
+        // written, and the warning `unbuilt-telemetry` says so.
         let Some(telemetry) = config
             .telemetry
             .as_ref()
             .filter(|_| config.ships_its_journal())
         else {
-            return Ok(Vec::new());
+            return Ok(vec![libraries, status]);
         };
         let to = &telemetry.value.to;
         // Where journald keeps it: on the pool the machine keeps its journal
@@ -430,20 +538,13 @@ impl Legacy for Telemetry {
                 }
             }
         }
-        // The packages in a step of their own, which the plan can put first:
-        // another receiver is not a package installed again (Q-106) -- and
-        // the account with them, whose files the step declares it writes.
+        // The shipper's account made with the libraries, whose files their
+        // step declares it writes.
         Ok(vec![
-            apt::installing(
-                Step::new(
-                    ID,
-                    "Install the OpenSSL, Zstandard and XZ atomos-node links, and make its \
-                     account",
-                    crate::limits::INSTALLS,
-                ),
-                PACKAGES,
-            )
-            .declared("telemetry.to", at(to)),
+            libraries
+                .declared("telemetry.to", at(to))
+                .with(ACCOUNT, CURSOR.user),
+            status,
             step,
         ])
     }
@@ -451,11 +552,16 @@ impl Legacy for Telemetry {
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if !step.installs.is_empty() {
             apt::install(build, &Request::declared(step)?)?;
-            account::install(
-                build.image,
-                &Account::service(&atomos_config::accounts::JOURNAL_SHIPPER),
-            )?;
+            if step.inputs.contains_key(ACCOUNT) {
+                account::install(
+                    build.image,
+                    &Account::service(&atomos_config::accounts::JOURNAL_SHIPPER),
+                )?;
+            }
             return Ok(());
+        }
+        if step.inputs.get(PART).map(String::as_str) == Some(STATUS_PART) {
+            return systemd::install(build.image, ID, &status_unit());
         }
         let input = |name: &str| {
             step.inputs.get(name).ok_or_else(|| Error::Unsupported {

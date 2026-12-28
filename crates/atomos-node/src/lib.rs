@@ -43,6 +43,14 @@
 //!   bounded.
 //! - [`sampling`]: `atomos-node ship-metrics`, a reading every minute --
 //!   two on the battery -- sent, or kept until the receiver takes it.
+//!
+//! And its third, the machine's status (decision 0302, roadmap M17.45):
+//!
+//! - [`status`]: `atomos-node serve-status`, the one evaluator of what the
+//!   machine says of itself -- each reading judged by the runtime
+//!   catalogue's checks, the open findings kept -- served read-only as the
+//!   Varlink interface `de.ts13.atomos.Status`, each caller told what its
+//!   tier sees.
 
 #![forbid(unsafe_code)]
 
@@ -61,5 +69,6 @@ pub mod selection;
 pub mod settings;
 pub mod shipping;
 pub mod sources;
+pub mod status;
 pub mod supervised;
 pub mod watching;

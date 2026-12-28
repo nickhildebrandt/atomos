@@ -157,6 +157,11 @@ fn cause_text(cause: &Cause) -> String {
 /// the tier sees it.
 fn statement(item: &Item, tier: Tier, lead: bool) -> Statement {
     let lead = lead.then(|| name(item, tier));
+    // Above the caller's tier, or only its verdict told.
+    let withheld = || {
+        let said = item.verdict().map_or("not known here", Verdict::word);
+        vec![format!("{said}; details for {}", item.tier().word())]
+    };
     let parts = if item.seen_by(tier) {
         match item.judged().assessment() {
             Assessment::Judged { facts, .. } => facts.iter().map(Fact::text).collect(),
@@ -165,13 +170,13 @@ fn statement(item: &Item, tier: Tier, lead: bool) -> Statement {
             }
             Assessment::Absent(absence) => vec![
                 "not known here".to_owned(),
-                absence.because.to_owned(),
+                Foreign::from(absence.because.as_ref()).escaped(),
                 format!("see {}", Foreign::from(absence.look.as_str()).escaped()),
             ],
+            Assessment::Withheld(_) => withheld(),
         }
     } else {
-        let said = item.verdict().map_or("not known here", Verdict::word);
-        vec![format!("{said}; details for {}", item.tier().word())]
+        withheld()
     };
     Statement { lead, parts }
 }
@@ -449,7 +454,7 @@ pub fn item_page(status: &Status, id: &ItemId, columns: usize) -> Option<String>
     let (details, withheld) = item.details_for(tier).unwrap_or_default();
     let mut rows: Vec<(String, String)> = details
         .iter()
-        .map(|detail| (detail.fact.term.to_owned(), detail.fact.value.text()))
+        .map(|detail| (detail.fact.term_text(), detail.fact.value.text()))
         .collect();
     if let (true, Assessment::Judged { at, as_of, .. }) =
         (item.seen_by(tier), item.judged().assessment())

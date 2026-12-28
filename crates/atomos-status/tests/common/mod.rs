@@ -50,6 +50,16 @@ pub(crate) static ENTRY: Entry = Entry {
     check: Some(&CHECK),
 };
 
+/// The entry of the catalogue `id` names, the tests' own among them: what
+/// a view of the tests' statuses is read back by.
+pub(crate) fn entries(id: &str) -> Option<&'static Entry> {
+    if id == ENTRY.id {
+        Some(&ENTRY)
+    } else {
+        runtime::entries::entry(id)
+    }
+}
+
 /// The tests' check: [`REMEDY`] is what to do at a warning and a fault,
 /// and where its source was not read within its bounds.
 static CHECK: Check = Check {
@@ -189,8 +199,8 @@ impl Rule<Vec<Fact>> for Stating {
     }
 
     fn state(&self, value: &Vec<Fact>) -> Option<&'static str> {
-        value.iter().find_map(|fact| match fact.value {
-            atomos_status::Value::Word(word) => Some(word),
+        value.iter().find_map(|fact| match &fact.value {
+            atomos_status::Value::Word(std::borrow::Cow::Borrowed(word)) => Some(*word),
             _ => None,
         })
     }

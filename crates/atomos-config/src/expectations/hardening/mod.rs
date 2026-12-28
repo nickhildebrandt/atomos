@@ -231,7 +231,9 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
 /// vault's two units (D-20261225-0413-3), the observer of overlaps, a
 /// unit that came after the rule that a new unit brings its own profile
-/// (D-20261230-0038-3), and the atomos Network Manager, which holds
+/// (D-20261230-0038-3), the status agent every machine runs (decision 0302;
+/// the coordinator's ruling of 2026-12-30: no debt row, a profile of its
+/// own), and the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
 /// debt row): each runs under its profile,
@@ -253,16 +255,19 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::vault::KEPT_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
+    crate::schema::telemetry::STATUS_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
-/// unit comes from -- the device vault's, the observer of overlaps, what
-/// owns the links and the sizing units -- and not the whole list, which
-/// every machine's claims and its hardening module's packages ask this of.
+/// unit comes from -- the device vault's, the status agent every machine
+/// runs, the observer of overlaps, what owns the links and the sizing
+/// units -- and not the whole list, which every machine's claims and its
+/// hardening module's packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
+    units.push(crate::schema::telemetry::STATUS_UNIT.to_owned());
     units.extend(overlap_observer(config));
     units.extend(links_owner(config));
     units.extend(sizing(config));
@@ -1975,7 +1980,8 @@ fn radios(config: &Config) -> Vec<String> {
 /// The shipper of the journal, where it is shipped, and of the metrics of
 /// atomos's own programs, where one reports them, each with its ceiling.
 fn shipping(config: &Config) -> Vec<String> {
-    let mut daemons = Vec::new();
+    // The status agent, on every machine (decision 0302).
+    let mut daemons = vec![crate::schema::telemetry::STATUS_UNIT.to_owned()];
     if config.ships_its_journal() {
         daemons.push(crate::schema::telemetry::UNIT.to_owned());
         if !crate::schema::telemetry::providers(config).is_empty() {
