@@ -741,10 +741,9 @@ is untouched.
 **What the machine draws with is found before each start of the session,
 by `atomos-drawing.service`** (the coordinator's ruling of 2026-12-24). It
 runs the compositor's own program, `atomos-compositor --drawing`, as an
-account of its own in the render group, which decides as the compositor
-decides as it opens its screen: the card's driver and render node, read
-from `/sys/class/drm`, and a renderer made on the render node, Mesa's own
-driver for it or none. A card that is not there yet -- none, or only the
+account of its own in the render group, which decides: the card's driver
+and render node, read from `/sys/class/drm`, and a renderer made on the
+render node, Mesa's own driver for it or none, let go once it answered. A card that is not there yet -- none, or only the
 firmware's framebuffer (`simpledrm`, `efifb`) -- is waited for, ten seconds
 at most, on udev's word that a DRM device came, so that a GPU whose driver
 binds late does not leave its machine in software; during the boot alone,
@@ -759,7 +758,8 @@ cairo renderer there, as GSK's GL renderer on softpipe costs each about
 190 MiB of address space and seconds per frame (measurement 0193's
 amendment of 2026-12-24). Once its file is written it tells systemd it is
 ready (`Type=notify`), and the session starts; it holds the render node it
-opened until the compositor has the card, and then exits. The kernel counts
+opened until the compositor has the card, and then exits -- a hold that
+draws nothing (`drawing::Hold`), for the one reason that follows. The kernel counts
 the opens of a DRM device across all its nodes, the render node's among
 them, and at the last close restores the console's own picture over the
 screen (`drm_release`, `drm_lastclose`, the fbdev emulation's restore,
@@ -776,9 +776,12 @@ that each start job of the session's unit -- its own restart after a crash
 among them -- runs it again once it exited; the session's unit restarts
 directly (`RestartMode=direct`), which propagates no restart to a unit
 part of it, so a unit that stays up would not. A part that restarts
-alone reads the file as it stands. Where the compositor's own finding
-differs from the file's, it says both in one warning; the next session
-starts both as the compositor found it. Where it fails -- a GPU's driver
+alone reads the file as it stands. The compositor itself opens no node of
+the GPU before the card: it waits for the card as the unit does, makes its
+renderer on the card logind hands it, and where that renderer is not what
+the file was written for -- software where the unit found the GPU, or the
+other way round -- it says both in one warning; the next session starts
+both as the unit then finds it. Where it fails -- a GPU's driver
 that crashes or hangs as the renderer is made, past its thirty seconds --
 the session's start job fails by dependency, which systemd answers with
 the session's own `OnFailure=` as it answers a failure of the session's
@@ -816,7 +819,7 @@ fails on any line of Mesa's about a shader cache (decision 0263).
 
 **Where there is a GPU, an app's pixels reach the screen without a copy.**
 The compositor serves `zwp_linux_dmabuf_v1` (version 5) and names in it the
-device it draws on -- the GPU's render node, or the card where it has
+GPU it draws on by its render node, or by the card where it has
 none; Mesa in each app opens that device's render node, draws there, and hands the compositor each finished frame as DMA-BUFs --
 buffers in the card's memory -- which the compositor samples where they lie
 and gives back once nothing on the screen still shows them. Where the
@@ -920,15 +923,22 @@ S3).
 
 **Its devices come from logind alone**
 (`atomos_program_manifest::Screen::NodesFromLogind`): its `/dev` holds the
-pseudo devices and the GPUs' render nodes and nothing else of the seat's --
-no card, no `/dev/input`, nothing but its console -- so the one descriptor it holds of
-the graphics card or a keyboard is the one logind's `TakeDevice` hands over
-and takes back while another session is in front, never one it opened
-itself. No person is granted a card's node anyway: the `hardening` module's
-udev rule takes Debian's `uaccess` tag off every `/dev/dri/card*`, which a
-process that becomes DRM's master would otherwise read every session's
-framebuffers through ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
-rule 1). It holds no terminal and has no console in its `/dev`: the kernel
+pseudo devices and the GPUs' nodes and nothing else of the seat's -- no
+`/dev/input`, no console -- so the one descriptor it holds of the graphics
+card or a keyboard is the one logind's `TakeDevice` hands over and takes
+back while another session is in front, never one it opened itself. No
+person is granted a card's node: the `hardening` module's udev rule takes
+Debian's `uaccess` tag off every `/dev/dri/card*`, which a process that
+becomes DRM's master would otherwise read every session's framebuffers
+through ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
+rule 1). So the cards' nodes, `card0` to `card63`, are bound into the
+compositor's `/dev` beside the render nodes and it can open none of them;
+they are there because Mesa names a GPU's driver by the node of the
+descriptor it draws on. The compositor draws and scans out on the card's
+descriptor logind handed over, with the renderer Mesa makes for the card --
+one way for every GPU, as Mutter's -- and opens no node of the GPU before
+it: the first it holds is logind's. A monitor connected to a second GPU is
+not shown, which the compositor says as it opens the screen. It holds no terminal and has no console in its `/dev`: the kernel
 lets the process whose terminal a console is switch the consoles, and gives
 a console no session holds to the next leader of a session that opens it --
 any process of the person's, whose file logind made the console. So the

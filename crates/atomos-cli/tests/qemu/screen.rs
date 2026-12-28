@@ -13,12 +13,14 @@ use crate::common::fixtures::{KIOSK_CONFIGURATION, office_left_to_the_settings};
 
 /// The claims of the kiosk that need a screen to hold: its compositor runs
 /// on the machine's display, its browser shows the page there, and what it
-/// asks of devices is refused there (docs/modules/kiosk.md).
-const ON_ITS_SCREEN: [&str; 4] = [
+/// asks of devices is refused there (docs/modules/kiosk.md), the cards
+/// among them.
+const ON_ITS_SCREEN: [&str; 5] = [
     "kiosk:running",
     "kiosk:shows",
     "kiosk:display",
     "kiosk:devices",
+    "kiosk:cards",
 ];
 
 #[test]
