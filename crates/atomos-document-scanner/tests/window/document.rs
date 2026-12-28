@@ -16,6 +16,7 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
+use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{self, Services};
@@ -35,8 +36,8 @@ use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_DOCUMENT_NOT_SAV
 use super::editing::with_pages;
 use super::service::{ScanService, Script, Shade};
 use super::{
-    act, alert, chooser_answered, dialog_of, dismissed, display_variable, documents, drained,
-    fresh_settings, idle, opened, registered, respond, said, scanned, scratch, text, until,
+    act, alert, chooser_answered, dialog_of, dismissed, documents, drained, fresh_settings, idle,
+    opened, registered, respond, said, scanned, scratch, text, until,
 };
 
 /// The tests of this module that run before any other names the Documents
@@ -88,6 +89,10 @@ pub(crate) fn document_tests() -> Vec<Test> {
         Test::new("a_new_document_with_changes_asks_first", new_changed),
         Test::new("closing_with_changes_asks_first", closing),
         Test::new("the_session_s_end_is_held_off_while_unsaved", inhibited),
+        Test::new(
+            "a_window_destroyed_while_its_save_dialog_waits_is_freed",
+            destroyed_while_asking,
+        ),
         Test::new("the_draft_brings_the_document_back", drafted),
         Test::new(
             "a_draft_that_cannot_be_read_is_left_alone",
@@ -373,7 +378,8 @@ fn save_dialog() {
 
 /// Without a folder saved in and without a Documents folder named -- as
 /// the display starts, before any test names one -- the save dialog is
-/// given no first folder of its own.
+/// given no first folder of its own: GTK's chooser begins in the working
+/// directory, as it does without one (`switch_to_cwd`).
 fn save_dialog_without_documents() {
     assert_eq!(
         glib::user_special_dir(glib::UserDirectory::Documents),
@@ -384,9 +390,9 @@ fn save_dialog_without_documents() {
     let window = with_pages(&service, &[Shade::Blue], false);
     act(&window, "win.save", None);
     let offered = chooser_answered(gtk::ResponseType::Cancel, None, None);
-    assert_ne!(
+    assert_eq!(
         offered.folder,
-        Some(display_variable("HOME").join("Documents"))
+        Some(std::env::current_dir().unwrap_or_else(|error| panic!("{}", said(&error))))
     );
     assert_eq!(
         offered.name,
@@ -607,7 +613,13 @@ fn inhibited() {
         why: text(messages::UNSAVED),
         flags: Reason::Unsaved.flags().bits(),
     };
-    assert_eq!(services.held(), []);
+    // GTK gives an inhibition back without waiting for the session
+    // manager's answer (`gtk_application_impl_dbus_uninhibit`), so the test
+    // before may have given its last one back still on its way: its coming
+    // wakes the wait (measurement 0461).
+    until("the session holds nothing of the tests before", || {
+        services.held().is_empty()
+    });
     scanned(&window, "single");
     scanned(&window, "single");
     until("the session holds the document's inhibition", || {
@@ -627,6 +639,43 @@ fn inhibited() {
         services.held().is_empty()
     });
     window.destroy();
+}
+
+/// Verifies: R23.15. Technique: state-transition. Oracle: observation.
+/// A window destroyed with its document unsaved under its save dialog,
+/// which still waits for an answer, is freed, and the session's end it
+/// held off goes with it: the window is held weakly across each wait, as
+/// the Text Editor's is (roadmap M0.351, measurement 0461; the session
+/// manager's fake observes the session). A failed test's window, which
+/// the harness destroys, so holds the session off for none of the tests
+/// after it.
+fn destroyed_while_asking() {
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let service = ScanService::serving(Script::one_scanner());
+    services.forget();
+    let window = with_pages(&service, &[Shade::Blue], false);
+    let held = session::Inhibition {
+        application: SCHEMA.word().to_owned(),
+        why: text(messages::UNSAVED),
+        flags: Reason::Unsaved.flags().bits(),
+    };
+    until("the session holds the document's inhibition", || {
+        services.held() == [held.clone()]
+    });
+    act(&window, "win.save", None);
+    let asking = Chooser::only();
+    let freed = window.downgrade();
+    // As a failed test's window goes: destroyed, and its test's hold of it
+    // dropped, while the save dialog's answer is awaited.
+    window.destroy();
+    drop(window);
+    until("the window is freed under its save dialog", || {
+        freed.upgrade().is_none()
+    });
+    until("the session lets it go as the window goes", || {
+        services.held().is_empty()
+    });
+    asking.answered(gtk::ResponseType::Cancel);
 }
 
 /// Runs the main loop until `done`, woken by what the draft's worker
