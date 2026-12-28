@@ -806,7 +806,7 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
     );
     assert!(
         log.said().iter().any(|line| line.is(&SNAPSHOT_ASKED)
-            && line.priority == Priority::Debug
+            && matches!(line.priority, Priority::Debug(_))
             && line.text == said),
         "{said}"
     );

@@ -19,6 +19,7 @@ use atomos_cryptography::secret_service::Exchange;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::entry::FieldName;
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::Message as Catalogued;
 use atomos_journal::message::secret_service::{
     APP, COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_PORTAL_REFUSED,
@@ -55,8 +56,8 @@ fn audit_field<'a>(audit: &'a Audit, name: &FieldName) -> Vec<&'a str> {
     audit
         .fields
         .iter()
-        .filter(|(field, _)| field == name)
-        .map(|(_, value)| value.as_str())
+        .filter(|field| field.name() == name)
+        .map(Field::value)
         .collect()
 }
 
@@ -1926,10 +1927,14 @@ fn every_refusal_has_its_name_on_the_bus() {
     );
     // Its fields hold data alone, which a reader selects by: the
     // program's unit, or a word for none; the connection's unique name or
-    // number -- why a program could not be told is the text's.
+    // number -- why a program could not be told is the text's. The
+    // program is personal detail, the connection technical.
     assert_eq!(
         caller.fields(),
-        [(PROGRAM, "untold".to_owned()), (CONNECTION, "1".to_owned())]
+        [
+            Field::new(PROGRAM, &Personal("untold")),
+            Field::new(CONNECTION, &Technical("1"))
+        ]
     );
     assert_eq!(Program::Outside.field(), "outside");
     assert_eq!(

@@ -260,7 +260,7 @@ fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
         log.said()
             .iter()
             .any(|line| line.is(&DOWNLOAD_SOURCE_PINNED)
-                && line.priority == Priority::Debug
+                && matches!(line.priority, Priority::Debug(_))
                 && line.text == said),
         "{said:?} was not said"
     );

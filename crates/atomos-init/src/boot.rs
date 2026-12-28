@@ -20,6 +20,8 @@
 //! differ. A kernel started without the image's
 //! hardening never starts the system.
 
+use atomos_journal::Priority;
+
 /// The target atomos Setup starts into (storage design §9.1, roadmap
 /// M8.24): the image's own system, its initialisation (`sysinit.target`)
 /// and nothing that opens the vault, listens, reaches a network or takes a
@@ -341,15 +343,16 @@ fn as_the_kernel_reads(token: &str, quoted: bool) -> (&str, Option<&str>) {
 
 /// Whether the kernel puts a line of its log of this `priority` on the
 /// console itself: where the priority's number is below the console's level,
-/// the first number `/proc/sys/kernel/printk` holds. Unread, it is taken as
-/// not -- a line said twice is better than a line not said at all.
+/// the first number `/proc/sys/kernel/printk` holds -- a level past debug's
+/// shows every priority. Unread, it is taken as not -- a line said twice is
+/// better than a line not said at all.
 #[must_use]
-pub fn echoed(priority: u8, printk: &str) -> bool {
+pub fn echoed(priority: Priority, printk: &str) -> bool {
     printk
         .split_whitespace()
         .next()
         .and_then(|level| level.parse::<u8>().ok())
-        .is_some_and(|level| priority < level)
+        .is_some_and(|level| Priority::of_level(level).is_none_or(|console| priority < console))
 }
 
 /// Whether the kernel's line `cmdline` ends in atomos Setup's
@@ -1224,18 +1227,24 @@ mod tests {
 
     #[test]
     fn the_kernel_says_a_line_on_the_console_only_above_the_console_s_level() {
-        use super::echoed;
+        use super::{Priority, echoed};
+        // Debug, as a reader has it: made by atomos-journal alone.
+        let debug = || Priority::of_level(7).expect("syslog's debug");
         // Debian's kernel as it comes: the console at 7, everything but
         // debugging said there.
-        assert!(echoed(6, "7\t4\t1\t7\n"));
-        assert!(echoed(2, "7\t4\t1\t7\n"));
-        assert!(!echoed(7, "7\t4\t1\t7\n"));
+        assert!(echoed(Priority::Info, "7\t4\t1\t7\n"));
+        assert!(echoed(Priority::Critical, "7\t4\t1\t7\n"));
+        assert!(!echoed(debug(), "7\t4\t1\t7\n"));
         // `quiet`: the console at 4, what was done is not said there by the
         // kernel, and atomos-init says it itself; a machine stopping is.
-        assert!(!echoed(6, "4\t4\t1\t7\n"));
-        assert!(echoed(2, "4\t4\t1\t7\n"));
+        assert!(!echoed(Priority::Info, "4\t4\t1\t7\n"));
+        assert!(echoed(Priority::Critical, "4\t4\t1\t7\n"));
+        // `ignore_loglevel`'s console, past debug's level: every priority.
+        assert!(echoed(debug(), "8\t4\t1\t7\n"));
+        // The console at 0: nothing is said there by the kernel.
+        assert!(!echoed(Priority::Emergency, "0\t4\t1\t7\n"));
         // Nothing read: said by atomos-init, rather than not at all.
-        assert!(!echoed(2, ""));
-        assert!(!echoed(2, "garbage"));
+        assert!(!echoed(Priority::Critical, ""));
+        assert!(!echoed(Priority::Critical, "garbage"));
     }
 }

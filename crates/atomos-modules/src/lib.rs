@@ -21,6 +21,7 @@ pub mod browser;
 pub mod bus;
 pub mod deb;
 pub mod desktop;
+pub mod diagnostics;
 pub mod drivers;
 pub mod dyndns;
 pub mod files;

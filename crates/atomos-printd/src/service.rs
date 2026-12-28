@@ -889,11 +889,7 @@ impl Service {
     fn announced(&self, over: Option<&Job>) {
         if let Some(job) = over {
             let line = outcome::line(job);
-            let values = outcome::fields(job);
-            let fields: Vec<_> = values
-                .iter()
-                .map(|(name, value)| (name.clone(), value.as_str()))
-                .collect();
+            let fields = outcome::fields(job);
             self.journal(|journal| {
                 journal.record(
                     &atomos_journal::entry::Entry::new(Priority::Notice, &PRINT_JOB_OVER, &line)

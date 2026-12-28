@@ -6,11 +6,13 @@
 //! picture -- with it, at the wait's end without it, or with none
 //! connected at once.
 
-use atomos_compositor::desktop::{Drawn, OVERVIEW_AWAITED_US, ShellSurface};
-use atomos_journal::Priority;
-use atomos_journal::message::compositor::{
-    COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED, COMPOSITOR_OVERVIEW_READY,
+use atomos_compositor::desktop::{
+    Drawn, Found, OVERVIEW_AWAITED_US, OVERVIEW_COMPONENT, OVERVIEW_HELD_READY, OVERVIEW_OPENED,
+    OverviewSaid, ShellSurface,
 };
+use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_OVERVIEW_LATE;
+use atomos_testkit::timeout::Timeout;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::{
     xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
@@ -21,6 +23,28 @@ use wayland_client::protocol::{wl_compositor, wl_surface};
 
 use super::common::{self, world::World};
 use super::{BTN_LEFT, KEY_LEFTMETA, component, part};
+
+/// What the session keeps to say at debug of the overview's component
+/// since it was last asked (`OverviewSaid`, decision 0352).
+fn overview_said(world: &mut World) -> Vec<OverviewSaid> {
+    world.session.desktop_mut().take_overview_said()
+}
+
+/// Pumps until the session keeps `wanted` to say at debug of the
+/// overview's component, as `World::said_until` waits for an entry.
+fn overview_said_until(world: &mut World, wanted: OverviewSaid) {
+    let mut said = Vec::new();
+    let started = std::time::Instant::now();
+    while !said.contains(&wanted) {
+        world.pump();
+        said.extend(overview_said(world));
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "never said {wanted:?}: {said:?}"
+        );
+        world.rest();
+    }
+}
 
 /// Linux's code of the left Shift key.
 const SHIFT: u32 = 42;
@@ -66,15 +90,12 @@ fn the_overview_s_component_held_ready_draws_unseen_and_opens_with_the_overview(
     let overview_id = overview.surface.id().protocol_id();
     assert!(!world.session.desktop().is_overview_shown());
     assert!(!overview_component_drawn(world));
-    let said = common::named(world.session.take_said());
-    assert!(
-        said.contains(&(
-            Priority::Debug,
-            COMPOSITOR_OVERVIEW_READY.name,
-            "the overview's component is held ready: its first picture drawn unseen".to_owned()
-        )),
-        "{said:?}"
-    );
+    let said = overview_said(world);
+    assert!(said.contains(&OverviewSaid::HeldReady), "{said:?}");
+    // Said at debug as a line of no catalogue's message: its text a
+    // constant, its facts in its fields (decision 0352).
+    assert_eq!(OverviewSaid::HeldReady.text(), OVERVIEW_HELD_READY);
+    assert_eq!(OverviewSaid::HeldReady.fields(), Vec::new());
     // Hidden, it draws: each frame it asks for is answered.
     world.as_guest(&mut guest, |world| {
         world.show(&overview.surface, 320, 240, 0x0000_00ff);
@@ -114,14 +135,18 @@ fn the_overview_s_component_held_ready_draws_unseen_and_opens_with_the_overview(
         "the passage under way",
     );
     assert!(overview_component_drawn(world));
-    let said = common::named(world.session.take_said());
-    assert!(
-        said.contains(&(
-            Priority::Debug,
-            COMPOSITOR_OVERVIEW_OPENED.name,
-            "the overview opened with its component's picture ready".to_owned()
-        )),
-        "{said:?}"
+    let said = overview_said(world);
+    let ready = OverviewSaid::Opened(Found::Ready);
+    assert!(said.contains(&ready), "{said:?}");
+    assert_eq!(ready.text(), OVERVIEW_OPENED);
+    let fields: Vec<(String, String)> = ready
+        .fields()
+        .iter()
+        .map(|field| (field.name().word().to_owned(), field.value().to_owned()))
+        .collect();
+    assert_eq!(
+        fields,
+        [(OVERVIEW_COMPONENT.word().to_owned(), "ready".to_owned())]
     );
     let heard = world.as_guest(&mut guest, |world| {
         world.pump();
@@ -288,16 +313,24 @@ fn an_opening_awaits_its_component_s_first_picture_and_opens_with_it() {
         |session| session.desktop().overview_progress() > 0.0,
         "the passage under way",
     );
-    let said = common::named(world.session.take_said());
-    assert!(
-        said.iter()
-            .any(|(priority, name, text)| *priority == Priority::Debug
-                && *name == COMPOSITOR_OVERVIEW_OPENED.name
-                && text.starts_with(
-                    "the overview opened after its component's first picture was awaited "
-                )
-                && text.ends_with(" us, key events or modifier changes held for it meanwhile")),
-        "{said:?}"
+    let said = overview_said(world);
+    let awaited = said.iter().find_map(|said| match said {
+        OverviewSaid::Opened(Found::Awaited { typed: true, .. }) => Some(*said),
+        _ => None,
+    });
+    let awaited = awaited.unwrap_or_else(|| panic!("no awaited opening said: {said:?}"));
+    let fields: Vec<String> = awaited
+        .fields()
+        .iter()
+        .map(|field| field.name().word().to_owned())
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            "ATOMOS_OVERVIEW_COMPONENT",
+            "ATOMOS_OVERVIEW_AWAITED_USEC",
+            "ATOMOS_OVERVIEW_TYPED_HELD"
+        ]
     );
     let overview_id = overview.surface.id().protocol_id();
     let heard = world.as_guest(&mut guest, |world| {
@@ -454,21 +487,15 @@ fn the_overview_s_component_is_configured_once_the_content_is_revealed_or_as_it_
                 |session| session.desktop().overview_progress() > 0.0,
                 "the passage under way",
             );
-            let said = common::named(world.session.take_said());
+            let said = overview_said(world);
             assert!(
                 said.iter()
-                    .any(|(_, name, text)| *name == COMPOSITOR_OVERVIEW_OPENED.name
-                        && text.starts_with(
-                            "the overview opened after its component's first picture was awaited "
-                        )),
+                    .any(|said| matches!(said, OverviewSaid::Opened(Found::Awaited { .. }))),
                 "{said:?}"
             );
         } else {
             assert!(!world.session.desktop().is_overview_shown());
-            world.said_until(
-                &COMPOSITOR_OVERVIEW_READY,
-                "the overview's component is held ready",
-            );
+            overview_said_until(world, OverviewSaid::HeldReady);
         }
     }
 }
@@ -541,13 +568,9 @@ fn an_opening_opens_without_its_component_at_the_wait_s_end_and_awaits_none_unco
         |session| session.desktop().overview_progress() > 0.0,
         "the passage under way",
     );
-    let said = common::named(world.session.take_said());
+    let said = overview_said(world);
     assert!(
-        said.contains(&(
-            Priority::Debug,
-            COMPOSITOR_OVERVIEW_OPENED.name,
-            "the overview opened with no component connected".to_owned()
-        )),
+        said.contains(&OverviewSaid::Opened(Found::Unconnected)),
         "{said:?}"
     );
 }
