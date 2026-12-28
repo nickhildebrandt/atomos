@@ -186,21 +186,16 @@ impl Stood {
         })
     }
 
-    /// Its `page` line again, each field escaped as the world writes it.
+    /// Its `page` line again, each field in the one escape of a table's
+    /// column, as the world writes it (`atomos_tsv::escape`).
     pub(crate) fn line(&self) -> String {
-        let escaped = |field: &str| {
-            field
-                .replace('\\', "\\\\")
-                .replace('\t', "\\t")
-                .replace('\n', "\\n")
-        };
         format!(
             "page\t{}\t{}\t{}\t{}\t{}\n",
-            escaped(&self.host),
+            atomos_tsv::escape(&self.host),
             self.port,
-            escaped(&self.path),
+            atomos_tsv::escape(&self.path),
             self.status,
-            escaped(&self.contains)
+            atomos_tsv::escape(&self.contains)
         )
     }
 }
@@ -215,7 +210,7 @@ pub(crate) fn stood(text: &str) -> Result<Vec<Stood>, String> {
     text.lines()
         .filter(|line| !line.trim().is_empty())
         .map(|line| {
-            let fields: Vec<String> = line.split('\t').map(crate::claim::unescape).collect();
+            let fields = crate::claim::fields(line)?;
             match fields.split_first() {
                 Some((kind, rest)) if kind == "page" => Stood::read(rest),
                 _ => None,
@@ -380,6 +375,14 @@ mod tests {
             stood(&format!("{line}\n{line}")),
             Ok(vec![status(), status()])
         );
+        // A carriage return at a field's end, which a line's reading would
+        // take off with the line's end, written `\r` and read back.
+        let returned = Stood {
+            contains: "all well\r".to_owned(),
+            ..status()
+        };
+        assert!(returned.line().ends_with("\tall well\\r\n"));
+        assert_eq!(stood(&returned.line()), Ok(vec![returned]));
         for not_one in [
             "name\tstatus.example.net\t-",
             "page\tstatus.example.net\t8443\t/\t200",

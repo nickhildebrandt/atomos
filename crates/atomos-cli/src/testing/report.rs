@@ -13,6 +13,7 @@
 //! kernel and the journal say, and the journal says a line again when it
 //! forwards it. A claim answered twice is answered by its last line.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
@@ -21,7 +22,6 @@ use atomos_output::Outcome;
 use atomos_test_world::answer::{
     ATTACK, Answer as Line, Said, Speaker, THE_ATTACK_ROUND, THE_CLUSTER_AWAY, Verdict,
 };
-use atomos_test_world::unescape;
 
 /// The run's own console, in its directory: the lines `atomos test` says of
 /// the claims it answers itself (`TESTD run ...`, [`told_by_the_run`]),
@@ -200,24 +200,28 @@ pub(crate) fn told_by_the_run(
 /// The kind of the claim `id` in the claims file `claims_file` and its
 /// fields after it -- after its id, its liveness and its origin -- each
 /// unescaped, as the daemons read them; none where the file holds no such
-/// claim.
+/// claim, or holds it with an escape none of the one escape's four, which
+/// the daemons report as no claim (`atomos_tsv::unescape`).
 fn fields_of(claims_file: &str, id: &str) -> (String, Vec<String>) {
     claims_file
         .lines()
         .map(|line| line.split('\t').collect::<Vec<_>>())
         .find(|fields| fields.first() == Some(&id))
-        .map_or_else(Default::default, |fields| {
-            (
-                fields.get(3).copied().map_or_default(unescape),
+        .and_then(|fields| {
+            let unescaped = |field: &str| atomos_tsv::unescape(field).ok().map(Cow::into_owned);
+            Some((
+                fields
+                    .get(3)
+                    .map_or(Some(String::new()), |kind| unescaped(kind))?,
                 fields
                     .get(4..)
                     .unwrap_or_default()
                     .iter()
-                    .copied()
-                    .map(unescape)
-                    .collect(),
-            )
+                    .map(|field| unescaped(field))
+                    .collect::<Option<_>>()?,
+            ))
         })
+        .unwrap_or_default()
 }
 
 /// A value an answer is given by -- what was asked, a raw answer -- said
@@ -321,7 +325,7 @@ fn parts(line: &str) -> Option<(&str, &str, &str, String, Option<u64>)> {
         word,
         id,
         origin.trim_end().trim_end_matches(']'),
-        atomos_test_world::unescape(why),
+        atomos_tsv::unescape(why).ok()?.into_owned(),
         at,
     ))
 }
@@ -500,7 +504,7 @@ pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken, took: Duration)
     };
     format!(
         "TESTD broken {word} {id} [{origin}]\t{}\ttook={}",
-        atomos_test_world::escape(why),
+        atomos_tsv::escape(why),
         took.as_millis()
     )
 }
@@ -706,6 +710,27 @@ mod tests {
             .find(|claim| claim.id == id)
             .unwrap_or_else(|| panic!("{id} has an answer"))
             .answer
+    }
+
+    /// Technique: partition over a claim's line in the claims file -- its
+    /// fields escaped, a field with an escape none of the four, and no such
+    /// claim. Oracle: specification (docs/boot/testd.md: a line with an
+    /// unknown escape is no claim, as the daemons read it).
+    #[test]
+    fn a_claim_s_kind_and_fields_are_read_unescaped_or_as_none() {
+        let claims = "a\t3\tf:1\tfile-equals\t/etc/x\tone\\ttwo\n\
+                      b\t3\tf:2\tfile-equals\t/etc/x\tbad\\q\n\
+                      c\t3\tf:3\tfi\\qle-equals\t/etc/x\n";
+        assert_eq!(
+            super::fields_of(claims, "a"),
+            (
+                "file-equals".to_owned(),
+                vec!["/etc/x".to_owned(), "one\ttwo".to_owned()]
+            )
+        );
+        assert_eq!(super::fields_of(claims, "b"), (String::new(), Vec::new()));
+        assert_eq!(super::fields_of(claims, "c"), (String::new(), Vec::new()));
+        assert_eq!(super::fields_of(claims, "d"), (String::new(), Vec::new()));
     }
 
     /// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification.

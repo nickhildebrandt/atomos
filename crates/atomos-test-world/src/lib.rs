@@ -17,17 +17,21 @@
 //! field had drifted the same way, apart on what a backslash before any other
 //! character is. No crate both sides may reach held either (§5d rule 28), so
 //! this one holds both: each kind of line, by its word and the number of its
-//! fields, and how a field is escaped. It depends on nothing of this project.
+//! fields. How a field is escaped is now every table's, the one escape of
+//! `atomos-tsv`, which this crate writes and reads its fields by
+//! (roadmap M0.579); of this project it depends on that and the one
+//! archive decoder.
 //!
 //! ## The line
 //!
 //! Fields separated by a tab, the line ended by a newline. A field holds any
-//! text: a backslash, a tab, a newline and a carriage return in it are
-//! written as a backslash before `\`, `t`, `n` and `r` ([`escape`]), so that
-//! no reader that ends a line at either kind of break -- the claims file's
-//! is not [`read`] -- takes a field apart; read back, a backslash before any
-//! other character, or at the very end of a field, is itself
-//! ([`unescape`]).
+//! text, written in the one escape of a table's column
+//! (`atomos_tsv::escape`): a backslash, a tab, a newline and a carriage
+//! return as a backslash before `\`, `t`, `n` and `r`, so that no reader
+//! that ends a line at either kind of break -- the claims file's is not
+//! [`read`] -- takes a field apart. Read back (`atomos_tsv::unescape`), a
+//! backslash before any other character, or at the very end of a field, is
+//! no escape: the line is refused, never guessed at.
 //!
 //! ## The world
 //!
@@ -97,6 +101,8 @@
 //! placed in, never by a unit's name.
 
 #![forbid(unsafe_code)]
+
+use std::borrow::Cow;
 
 pub mod answer;
 pub mod clock;
@@ -318,6 +324,14 @@ pub enum Error {
         /// The word it starts with.
         word: String,
     },
+    /// A line with a field whose escape is none of the one escape's four.
+    #[error("world, line {line}: a field {unknown}")]
+    Escape {
+        /// The line, counted from one.
+        line: usize,
+        /// The escape that is none.
+        unknown: atomos_tsv::UnknownEscape,
+    },
     /// A line of a kind, with another number of fields than the kind has.
     #[error("world, line {line}: a `{}` line has {} field(s) after its word, not {given}", kind.word(), kind.fields())]
     Fields {
@@ -347,7 +361,7 @@ pub fn written(kind: Kind, fields: &[&str]) -> String {
     let mut out = String::from(kind.word());
     for field in fields {
         out.push('\t');
-        out.push_str(&escape(field));
+        out.push_str(&atomos_tsv::escape(field));
     }
     out.push('\n');
     out
@@ -370,7 +384,15 @@ pub fn read(world: &str) -> Result<Vec<Line>, Error> {
         // several machines' may hold one between them.
         .filter(|(_, text)| !text.is_empty())
         .map(|(index, text)| {
-            let mut fields = text.split('\t').map(unescape);
+            let fields = text
+                .split('\t')
+                .map(|field| atomos_tsv::unescape(field).map(Cow::into_owned))
+                .collect::<Result<Vec<String>, _>>()
+                .map_err(|unknown| Error::Escape {
+                    line: index + 1,
+                    unknown,
+                })?;
+            let mut fields = fields.into_iter();
             let first = fields.next().unwrap_or_default();
             let kind = Kind::named(&first).ok_or(Error::Unknown {
                 line: index + 1,
@@ -397,48 +419,6 @@ pub fn read(world: &str) -> Result<Vec<Line>, Error> {
 #[must_use]
 pub fn offset(field: &str) -> Option<i64> {
     field.parse().ok()
-}
-
-/// A field, with the four characters that would break a line taken out.
-#[must_use]
-pub fn escape(field: &str) -> String {
-    let mut out = String::with_capacity(field.len());
-    for character in field.chars() {
-        match character {
-            '\\' => out.push_str("\\\\"),
-            '\t' => out.push_str("\\t"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            _ => out.push(character),
-        }
-    }
-    out
-}
-
-/// A field as it was before [`escape`]: a backslash before `\`, `t`, `n`
-/// and `r` is a backslash, a tab, a newline and a carriage return; before anything else, or at the
-/// very end of a field, it is itself, and takes nothing with it.
-#[must_use]
-pub fn unescape(field: &str) -> String {
-    let mut out = String::with_capacity(field.len());
-    let mut characters = field.chars();
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            out.push(character);
-            continue;
-        }
-        match characters.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some('\\') | None => out.push('\\'),
-            Some(other) => {
-                out.push('\\');
-                out.push(other);
-            }
-        }
-    }
-    out
 }
 
 /// The slice every unit of a test's own runs in (see the crate's
@@ -549,7 +529,7 @@ pub const SETUP_NV_OWN: &str = "own";
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Error, Kind, Line, escape, offset, read, unescape, written};
+    use super::{Error, Kind, Line, offset, read, written};
 
     #[test]
     fn an_offset_is_a_signed_count_of_nanoseconds_and_nothing_else() {
@@ -733,17 +713,27 @@ mod tests {
 
     #[test]
     fn a_field_is_escaped_and_read_back_as_it_was() {
-        assert_eq!(escape("a\\b\tc\nd\re"), "a\\\\b\\tc\\nd\\re");
-        assert_eq!(unescape("a\\\\b\\tc\\nd\\re"), "a\\b\tc\nd\re");
-        // A backslash before anything else, or at the end, is itself.
-        assert_eq!(unescape("C:\\x"), "C:\\x");
-        assert_eq!(unescape("end\\"), "end\\");
+        // A world's field is written in the one escape of a table's column,
+        // atomos-tsv's, whose four escapes the claims file shares.
+        assert_eq!(atomos_tsv::escape("a\\b\tc\nd\re"), "a\\\\b\\tc\\nd\\re");
+        assert_eq!(
+            atomos_tsv::unescape("a\\\\b\\tc\\nd\\re").as_deref(),
+            Ok("a\\b\tc\nd\re")
+        );
         assert_eq!(
             written(
                 Kind::Page,
                 &["status.example", "443", "/", "200", "all\twell\n"]
             ),
             "page\tstatus.example\t443\t/\t200\tall\\twell\\n\n"
+        );
+        // A field whose escape is none of the four is no field of a world.
+        assert_eq!(
+            read("vault\tkey\\q\n")
+                .expect_err("an unknown escape")
+                .to_string(),
+            "world, line 1: a field has the unknown escape `\\q`: write a backslash as `\\\\`, \
+             a tab as `\\t`, a line feed as `\\n` and a carriage return as `\\r`"
         );
     }
 

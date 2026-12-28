@@ -759,10 +759,10 @@ mod tests {
     use std::sync::Arc;
     use std::time::Instant;
 
-    use atomos_conformance::lists::debt::Debt;
     use atomos_conformance::lists::identity::{Target, TestIdentity};
     use atomos_conformance::quarantine::{Admitted, Captured, Entry, admit, signature};
     use atomos_conformance::{Day, Tree};
+    use atomos_roadmap::Debt;
     use atomos_syscall_process::supervision::Stop;
 
     use super::{
@@ -831,7 +831,7 @@ mod tests {
             owner: "00-windowflakes".to_owned(),
             entered: day("2026-12-23"),
             debt: Debt {
-                until: day("2026-12-30"),
+                until: day("2026-12-30").date(),
                 row: "M0.180".to_owned(),
                 granted: None,
             },
