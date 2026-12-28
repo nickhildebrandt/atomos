@@ -31,6 +31,7 @@ use atomos_calculator_model::session::{Finished, Outcome, Session};
 use atomos_calculator_model::text::Text;
 use atomos_calculator_model::units::value::Notation;
 use atomos_journal::Priority;
+use atomos_journal::message::calculator::CALCULATOR_RANDOM_NOT_DRAWN;
 use atomos_journal::message::desktop::APP_WORK_PANICKED;
 use atomos_syscall_process::Errno;
 
@@ -516,10 +517,13 @@ impl Editor {
         let job = match self.names.solve(&mut self.session, random) {
             Ok(job) => job,
             Err(error) => {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Error,
-                    "a solve's random numbers could not be drawn",
-                    &error,
+                    &CALCULATOR_RANDOM_NOT_DRAWN,
+                    format_args!(
+                        "a solve's random numbers could not be drawn: {}",
+                        atomos_error::said(&error)
+                    ),
                 );
                 self.set_failure(Text::of(messages::CALCULATION_FAILED));
                 None
