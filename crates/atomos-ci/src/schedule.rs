@@ -83,6 +83,11 @@ pub enum Place {
     GateMachines,
     /// The router's VM, which runs it as a service of its own.
     RouterVm,
+    /// Every gate machine, beside its gates at the least priority the
+    /// machine has -- a gate always first -- each a share of the work of
+    /// its own; not the router's VM, whose disk does not hold it beside
+    /// fuzzing.
+    Idle,
     /// The release VM, which runs the release lane's steps as units of
     /// their own (decision 0115).
     ReleaseVm,
@@ -99,6 +104,11 @@ impl Place {
         match self {
             Self::GateMachines => "every machine that runs stages 1 and 2",
             Self::RouterVm => "the router's VM",
+            Self::Idle => {
+                "every gate machine at the least priority it has \
+                 (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; \
+                 each machine its own share `<i>/<n>`"
+            }
             Self::ReleaseVm => "the release VM, `atomos-build4`",
             Self::TestLaptop => {
                 "the test laptop, which keeps the release key, a file the owner looks after"
@@ -127,6 +137,10 @@ pub enum Work {
     /// its locks pin, read for newer releases, each a dated work item
     /// ([`crate::watch`]): the items said, and every source not read.
     Watch,
+    /// A step of a continuous job, its command as a person types it: run
+    /// one after another by the unit of the place it runs on, never by
+    /// `schedule run`.
+    Step(&'static str),
 }
 
 /// A scheduled job of the CI.
@@ -157,7 +171,7 @@ impl Job {
                 format!("cargo xtask schedule run {}", self.name)
             }
             Work::Stage(stage) => format!("cargo xtask ci {stage}"),
-            Work::Lane(command) => command.to_owned(),
+            Work::Lane(command) | Work::Step(command) => command.to_owned(),
         }
     }
 
@@ -179,15 +193,18 @@ pub const FUZZING: Job = Job {
     place: Place::RouterVm,
 };
 
-/// The mutants, around the clock.
+/// Every crate's mutants, around the clock (decision 0059 as amended
+/// 2026-12-23): [`crate::continuous::mutate`].
 pub const MUTATION: Job = Job {
     name: "mutation",
     title: "Mutation",
-    does: "the mutants, `ATOMOS_MUTATION_SCOPE=all`",
-    work: Work::Stage("mutation"),
+    does: "the next part of every crate's mutants, the crates by risk -- the core, \
+           cryptography, the readers of what comes from outside, the rest -- each run again \
+           only where what decides its mutants moved, recorded in the results' `mutation.tsv`",
+    work: Work::Step("cargo xtask continuous mutate <results> [<i>/<n>]"),
     schedule: Schedule::Continuous,
-    needs: "`cargo-mutants`",
-    place: Place::RouterVm,
+    needs: "`cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`)",
+    place: Place::Idle,
 };
 
 /// The whole tree's coverage on `develop`, at least once a day (decision
@@ -703,7 +720,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         }
         ["check", name] => match job(name)?.work {
             Work::Refresh(kind) => Ok(Command::Check(kind)),
-            Work::Stage(_) | Work::Lane(_) | Work::Looks | Work::Watch => {
+            Work::Stage(_) | Work::Lane(_) | Work::Looks | Work::Watch | Work::Step(_) => {
                 Err(Misused::NoSnapshot((*name).to_owned()))
             }
         },
@@ -830,7 +847,7 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
                 })
             }
         }
-        Work::Lane(_) => Err(Failed::Elsewhere {
+        Work::Lane(_) | Work::Step(_) => Err(Failed::Elsewhere {
             job: job.name,
             place: job.place.said(),
         }),

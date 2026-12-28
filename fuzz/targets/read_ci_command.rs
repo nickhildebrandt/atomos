@@ -4,8 +4,9 @@
 //! `bless`, `hardware`, `schedule`, `continuous` and `bench`, as the CI's
 //! driver reads them (decisions 0200, 0225, 0252 and 0263, roadmap
 //! M15.49): the words a person, a hook, a script or a QEMU suite hands it,
-//! a line each. Whatever they are, `ci`'s is a run, a plan, the list or the
-//! fix -- asked by `--fix` with the lint stage at most -- its arguments the
+//! a line each. Whatever they are, `ci`'s is a run, a plan, a bound --
+//! asked by `--bound` --, the list or the fix -- asked by `--fix` with the
+//! lint stage at most -- its arguments the
 //! commit stage's alone, a list of gaps written by the coverage stage named
 //! alone and in no tier, or a usage error; `setup`'s is whether to look and
 //! the stages to set up for, never none, or a usage error; a scope of
@@ -49,6 +50,16 @@ fn exercise(data: &[u8]) {
     let words: Vec<String> = text.split('\n').map(str::to_owned).collect();
     match read_command(&words) {
         Ok(Command::Run(asked) | Command::Plan(asked)) => {
+            assert!(
+                asked.arguments.is_empty() || asked.stages == [Stage::Commit],
+                "only the commit stage takes arguments: {asked:?}"
+            );
+        }
+        Ok(Command::Bound(asked)) => {
+            assert!(
+                words.iter().any(|word| word == "--bound"),
+                "a bound is asked by --bound: {words:?}"
+            );
             assert!(
                 asked.arguments.is_empty() || asked.stages == [Stage::Commit],
                 "only the commit stage takes arguments: {asked:?}"

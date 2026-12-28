@@ -615,7 +615,10 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Program {
             .arg(job.id())
             .args(own.handed())
             .env(crate::inputs::SKIPS, &slot.skips)
-            .env(crate::inputs::WORK, &slot.work),
+            .env(crate::inputs::WORK, &slot.work)
+            // The cores the allotment granted it, which the mutation job
+            // runs its mutants on (decision 0144).
+            .env(crate::inputs::JOB_CORES, job.need.cores.to_string()),
     };
     setting
         .environment
