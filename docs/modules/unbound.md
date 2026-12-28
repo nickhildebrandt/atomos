@@ -649,8 +649,8 @@ nowhere (`atomos-testd view-local-zone <network> <name>. always_nxdomain`,
 Unbound's `view_local_zone`) -- or, for a test that the name does not
 resolve, or not to an address, that it is there alone, at that address or
 at one of TEST-NET-1's (`atomos-testd view-local-zone <network> <name>.
-static`, then `atomos-testd view-local-data <network> '<name>. A
-<address>'`, Unbound's `view_local_data`). The mend takes that zone away
+static`, then `atomos-testd view-local-data <network> <name>. <address>`,
+Unbound's `view_local_data` of the record `<name>. 300 IN A <address>`). The mend takes that zone away
 again, with what it was given (`atomos-testd view-local-zone-remove`), which
 leaves the view as it was written; a view Unbound has not fails the breaker,
 where Debian's client called it done. Nothing is read again: the resolver

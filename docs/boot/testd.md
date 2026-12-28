@@ -763,10 +763,12 @@ A script that tells the resolver something for a moment runs the daemon's
 own verbs, over Unbound's control socket by atomos's own client -- no image
 carries Debian's `unbound-control` (decision 0313):
 `atomos-testd view-local-zone VIEW ZONE TYPE` sets a zone in a network's
-view, `atomos-testd view-local-zone-remove VIEW ZONE` takes it away again,
-each ended well only where Unbound answered `ok` and a failure naming what
-it answered otherwise -- a view it has not among them, which Unbound's own
-client called done. A claim's command asks the same way:
+view (`always_nxdomain` or `static`), `atomos-testd view-local-data VIEW
+NAME ADDRESS` adds the name's IPv4 address to the view, kept five minutes,
+and `atomos-testd view-local-zone-remove VIEW ZONE` takes the zone away
+again with what it was given, each ended well only where Unbound answered
+`ok` and a failure naming what it answered otherwise -- a view it has not
+among them, which Unbound's own client called done. A claim's command asks the same way:
 `atomos-testd flush-infra all` or `atomos-testd flush-infra ADDRESS` has
 Unbound forget what it learnt of every server it asks, or of the one at the
 address and DNS's port 53, ended well only where it answered `ok`; `atomos-testd

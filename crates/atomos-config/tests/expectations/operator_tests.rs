@@ -260,9 +260,12 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
     assert_eq!(
         found.breaker,
         Breaker::Commands {
-            breaks: "unbound-control view_local_zone 'dmz' 'wiki.example.org.' always_nxdomain"
+            breaks: "/usr/lib/atomos/atomos-testd view-local-zone 'dmz' 'wiki.example.org.' \
+                     always_nxdomain"
                 .to_owned(),
-            mends: "unbound-control view_local_zone_remove 'dmz' 'wiki.example.org.'".to_owned()
+            mends: "/usr/lib/atomos/atomos-testd view-local-zone-remove 'dmz' \
+                    'wiki.example.org.'"
+                .to_owned()
         }
     );
     // Written whole, with the root's dot, the same name.
@@ -286,11 +289,12 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
     assert_eq!(
         refused.breaker,
         Breaker::Commands {
-            breaks: "unbound-control view_local_zone 'lan' 'intranet.example.org.' static && \
-                     unbound-control view_local_data 'lan' 'intranet.example.org. A \
-                     192.168.50.5'"
+            breaks: "/usr/lib/atomos/atomos-testd view-local-zone 'lan' 'intranet.example.org.' \
+                     static && /usr/lib/atomos/atomos-testd view-local-data 'lan' \
+                     'intranet.example.org.' '192.168.50.5'"
                 .to_owned(),
-            mends: "unbound-control view_local_zone_remove 'lan' 'intranet.example.org.'"
+            mends: "/usr/lib/atomos/atomos-testd view-local-zone-remove 'lan' \
+                    'intranet.example.org.'"
                 .to_owned()
         }
     );
@@ -303,7 +307,7 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
         panic!("{nowhere:?}");
     };
     assert!(
-        breaks.ends_with(" 'lan' 'intranet.example.org. A 192.0.2.53'"),
+        breaks.ends_with(" view-local-data 'lan' 'intranet.example.org.' '192.0.2.53'"),
         "{breaks}"
     );
 }

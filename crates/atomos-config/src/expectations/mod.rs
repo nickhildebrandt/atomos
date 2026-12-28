@@ -2117,22 +2117,24 @@ fn told_the_resolver(lines: &[&str]) -> Breaker {
 /// asks while the name is broken is told the name does not exist, or the
 /// address, and is never left without an answer; and the service that
 /// tells Unbound the leases' names, which tells the server alone, leaves the
-/// view as the breaker made it.
+/// view as the breaker made it. Told by the test daemon, over the
+/// resolver's control socket by atomos's own client: no image carries
+/// Debian's `unbound-control` (decision 0313).
 fn told_the_view(network: &str, name: &str, address: Option<&str>) -> Breaker {
     // A name written whole, with its root's dot, is the same name.
     let name = name.strip_suffix('.').unwrap_or(name);
     let (view, zone) = (quoted(network), quoted(&format!("{name}.")));
-    let control = "unbound-control";
+    let testd = reading::TESTD;
     Breaker::Commands {
         breaks: match address {
-            None => format!("{control} view_local_zone {view} {zone} always_nxdomain"),
+            None => format!("{testd} view-local-zone {view} {zone} always_nxdomain"),
             Some(address) => format!(
-                "{control} view_local_zone {view} {zone} static && {control} view_local_data \
-                 {view} {}",
-                quoted(&format!("{name}. A {address}"))
+                "{testd} view-local-zone {view} {zone} static && {testd} view-local-data {view} \
+                 {zone} {}",
+                quoted(address)
             ),
         },
-        mends: format!("{control} view_local_zone_remove {view} {zone}"),
+        mends: format!("{testd} view-local-zone-remove {view} {zone}"),
     }
 }
 
