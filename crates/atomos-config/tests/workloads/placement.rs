@@ -279,7 +279,7 @@ fn a_workload_without_local_entries_is_spread() {
     let source = project_of_machines(
         2,
         &format!(
-            "workloads:\n  - name: web\n    image: {IMAGE}\n    replicas: 2\n    memory: 64MiB\n"
+            "workloads:\n  - name: web\n    image: {IMAGE}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    memory: 64MiB\n"
         ),
     );
     let project = taken_as_valid(&source);
@@ -324,7 +324,7 @@ fn a_workload_that_uses_a_store_alone_is_spread() {
         &format!(
             "key_value_stores:\n  - name: jobs\n    memory: 64MiB\n    evicting: false\n    \
              machines: [gamma]\nworkloads:\n  - name: app\n    image: {IMAGE}\n    memory: \
-             64MiB\n    replicas: 2\n    key_value_stores: [jobs]\n"
+             64MiB\n    minimum_replicas: 2\n    maximum_replicas: 2\n    key_value_stores: [jobs]\n"
         ),
     );
     let project = taken_as_valid(&source);

@@ -162,6 +162,21 @@ pub struct Observed<'a> {
     /// The port its login guards (`forward_auth`, roadmap M5.95): none,
     /// until a block says a workload's login.
     pub guarded: Option<u16>,
+    /// How its copies are counted ([`Counted`]).
+    pub counted: Counted,
+}
+
+/// How a workload's copies are counted, which decides whether its dashboard
+/// shows them (decision 0431).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Counted {
+    /// Once on each machine that has it: a native service.
+    OnEachMachine,
+    /// Once, where the volume it mounts is.
+    Once,
+    /// Between its fewest and its most copies, by the cluster's
+    /// autoscaler: every workload that mounts no volume, a fixed count too.
+    Bounded,
 }
 
 impl<'a> Observed<'a> {
@@ -184,6 +199,7 @@ impl<'a> Observed<'a> {
                 metrics: service.metrics.as_ref(),
                 dashboards: &service.dashboards,
                 guarded: None,
+                counted: Counted::OnEachMachine,
             })
             .collect()
     }
@@ -212,6 +228,11 @@ impl<'a> Observed<'a> {
             metrics: workload.metrics.as_ref(),
             dashboards: &workload.dashboards,
             guarded: None,
+            counted: if workload.mounts.is_empty() {
+                Counted::Bounded
+            } else {
+                Counted::Once
+            },
         }
     }
 

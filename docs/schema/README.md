@@ -1423,7 +1423,8 @@ buckets:
 workloads:
   - name: wiki
     image: registry.example.org/wiki@sha256:3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b
-    replicas: 2
+    minimum_replicas: 2
+    maximum_replicas: 6
     memory: 512MiB
     database: wiki
     migrations: { command: [/app/bin/migrate] }
@@ -1450,13 +1451,22 @@ workloads:
   stores that do not evict stand on one placement -- its state is restored
   as one snapshot of one pool -- and its database cluster may stand
   anywhere.
-- **Copies.** `replicas` is a choice, 2 recommended; a workload that mounts
-  a volume runs once, where the volume is, and `replicas` beside a mount is
-  refused. Its `memory`, the memory one copy is granted, is a choice
-  nothing recommends. Its `command` is the program and its arguments where
-  not the image's own, and `own_access: false` says the application keeps
-  no access rules of its own -- no users or roles a restore brings back --
-  where the conservative answer assumes it does.
+- **Copies.** `minimum_replicas` and `maximum_replicas` are choices, the
+  fewest copies 2 recommended, the most the operator's bound, which nothing
+  recommends (decision 0431). Between the two, the workload's processor and
+  memory use decide: Kubernetes' autoscaler, which k3s runs, adds copies as
+  they rise and gives them back as they fall, slowly enough not to flap, and
+  never starts a copy the machines have no room for beside what each keeps
+  for itself; equal, that many run always. What each copy uses is measured
+  by k3s's metrics server, which comes with the cluster's images (roadmap
+  M5.9); until it runs, the copies are held within the bounds alone. A
+  workload that mounts a volume runs once, where the volume is, and either
+  bound beside a mount is refused: copies cannot share the volume, so it
+  gets no more copies under load either. Its `memory`, the memory one copy
+  is granted, is a choice nothing recommends. Its `command` is the program
+  and its arguments where not the image's own, and `own_access: false` says
+  the application keeps no access rules of its own -- no users or roles a
+  restore brings back -- where the conservative answer assumes it does.
 - **A database's own lines.** Its `extensions`, each created in it, named as
   `CREATE EXTENSION` takes them, from the reviewed list (DAS-108); its
   `connection_limit`, its share of the cluster's connections, a choice where

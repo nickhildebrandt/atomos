@@ -23,12 +23,13 @@
 //!
 //! **What it leaves alone, so that the cluster works as k3s is meant to**
 //! (Q-550, CONTRIBUTING §15.17): every other subresource -- `status` and
-//! `scale` of a controller, `binding`, `eviction`, `ephemeralcontainers`,
-//! `exec`, `log`, `portforward` -- since a rule that names a resource
-//! matches none of its subresources; and every kind the applier does not
-//! write, among them what controllers derive from its objects (Pods,
-//! `ReplicaSets`, `EndpointSlices`, Events, Leases) and an installed
-//! operator's own kinds.
+//! `scale` of a controller (the way an autoscaler's count reaches a
+//! Deployment, and an administrator's), `binding`, `eviction`,
+//! `ephemeralcontainers`, `exec`, `log`, `portforward` -- since a rule that
+//! names a resource matches none of its subresources; and every kind the
+//! applier does not write, among them what controllers derive from its
+//! objects (Pods, `ReplicaSets`, `EndpointSlices`, Events, Leases) and an
+//! installed operator's own kinds.
 //!
 //! **What it does not claim:** an object of a kind the applier does not
 //! write -- a Pod, a Job, a `CronJob`, a `DaemonSet`, a `ReplicaSet`, an
@@ -54,7 +55,13 @@
 //! each change the object itself, not a subresource -- since a change by
 //! hand is one the applier never reconciles. What a workload runs is
 //! changed in the project and published ([`REFUSAL`] says so); a scale, an
-//! eviction, `exec`, `logs` and `debug` stay the administrator's.
+//! eviction, `exec`, `logs` and `debug` stay the administrator's -- a scale
+//! of a workload's Deployment outside its bounds lasting until the
+//! autoscaler's next round, which brings it back within them, and once the
+//! autoscaler scales by load (roadmap M5.9's metrics server), any scale
+//! until the count the load asks is set again -- but a scale to 0, which
+//! the autoscaler stands aside from until a scale above 0, as Kubernetes
+//! makes it (decision 0431).
 
 /// The policy's name, its binding's too.
 pub const POLICY: &str = "atomos-workload-objects";
@@ -97,6 +104,10 @@ pub enum Applied {
     /// A workload's controller where its copies keep an identity of their
     /// own (M5.87).
     StatefulSet,
+    /// What adds a workload's copies under load and gives them back
+    /// (decision 0431); its count reaches the Deployment through `scale`,
+    /// a subresource the policy leaves alone.
+    HorizontalPodAutoscaler,
     /// What a workload is reached by (M5.92).
     Service,
     /// What a workload is configured by (M5.89).
@@ -118,10 +129,11 @@ pub enum Applied {
 
 impl Applied {
     /// Every kind, in the order the policy lists them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Namespace,
         Self::Deployment,
         Self::StatefulSet,
+        Self::HorizontalPodAutoscaler,
         Self::Service,
         Self::ConfigMap,
         Self::Secret,
@@ -139,6 +151,7 @@ impl Applied {
             Self::Namespace => "Namespace",
             Self::Deployment => "Deployment",
             Self::StatefulSet => "StatefulSet",
+            Self::HorizontalPodAutoscaler => "HorizontalPodAutoscaler",
             Self::Service => "Service",
             Self::ConfigMap => "ConfigMap",
             Self::Secret => "Secret",
@@ -161,6 +174,7 @@ impl Applied {
             | Self::PersistentVolumeClaim
             | Self::ServiceAccount => "",
             Self::Deployment | Self::StatefulSet => "apps",
+            Self::HorizontalPodAutoscaler => "autoscaling",
             Self::Role | Self::RoleBinding => "rbac.authorization.k8s.io",
             Self::NetworkPolicy => "networking.k8s.io",
         }
@@ -173,6 +187,7 @@ impl Applied {
             Self::Namespace => "namespaces",
             Self::Deployment => "deployments",
             Self::StatefulSet => "statefulsets",
+            Self::HorizontalPodAutoscaler => "horizontalpodautoscalers",
             Self::Service => "services",
             Self::ConfigMap => "configmaps",
             Self::Secret => "secrets",
@@ -268,6 +283,11 @@ mod tests {
                 ("", "namespaces", "Namespace"),
                 ("apps", "deployments", "Deployment"),
                 ("apps", "statefulsets", "StatefulSet"),
+                (
+                    "autoscaling",
+                    "horizontalpodautoscalers",
+                    "HorizontalPodAutoscaler"
+                ),
                 ("", "services", "Service"),
                 ("", "configmaps", "ConfigMap"),
                 ("", "secrets", "Secret"),

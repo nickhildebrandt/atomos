@@ -354,8 +354,14 @@ pub struct Declaration<'a, T> {
 /// How many copies of a workload run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Copies {
-    /// As its `replicas` says.
-    Written(u32, Location),
+    /// Between its `minimum_replicas` and its `maximum_replicas`, as its
+    /// load asks (decision 0431): that many always where the two are equal.
+    Bounded {
+        /// The fewest, and the line that writes it.
+        least: (u32, Location),
+        /// The most, and the line that writes it.
+        most: (u32, Location),
+    },
     /// One, as it mounts the volume named at that line: a consequence.
     One {
         /// The volume.
@@ -363,16 +369,27 @@ pub enum Copies {
         /// Where the workload mounts it.
         at: Location,
     },
-    /// Not written where it is a choice: refused by [`choices`].
+    /// Either bound not written where it is a choice: refused by
+    /// [`choices`].
     Unwritten,
 }
 
 impl Copies {
-    /// How many, where known.
+    /// The fewest that run, where known.
     #[must_use]
-    pub fn count(&self) -> Option<u32> {
+    pub fn least(&self) -> Option<u32> {
         match self {
-            Self::Written(count, _) => Some(*count),
+            Self::Bounded { least, .. } => Some(least.0),
+            Self::One { .. } => Some(1),
+            Self::Unwritten => None,
+        }
+    }
+
+    /// The most that run, where known.
+    #[must_use]
+    pub fn most(&self) -> Option<u32> {
+        match self {
+            Self::Bounded { most, .. } => Some(most.0),
             Self::One { .. } => Some(1),
             Self::Unwritten => None,
         }
@@ -519,8 +536,23 @@ impl<'a> Platform<'a> {
         plane: Option<&Machine<'_>>,
     ) -> Result<Running<'a>, Error> {
         namespaced(one.file, workload)?;
-        let copies = match (workload.mounts.first(), &workload.replicas) {
-            (Some(mount), Some(replicas)) => {
+        let written = workload
+            .minimum_replicas
+            .as_ref()
+            .map(|least| (least, "workloads.minimum_replicas"))
+            .or_else(|| {
+                workload
+                    .maximum_replicas
+                    .as_ref()
+                    .map(|most| (most, "workloads.maximum_replicas"))
+            });
+        let copies = match (
+            workload.mounts.first(),
+            written,
+            &workload.minimum_replicas,
+            &workload.maximum_replicas,
+        ) {
+            (Some(mount), Some((replicas, field)), _, _) => {
                 return Err(contradiction(
                     one.file,
                     format!(
@@ -530,7 +562,7 @@ impl<'a> Platform<'a> {
                     ),
                     (
                         at(replicas),
-                        "workloads.replicas",
+                        field,
                         "how many copies run: a consequence here",
                     ),
                     vec![anchor(
@@ -538,16 +570,22 @@ impl<'a> Platform<'a> {
                         "workloads.mounts.volume",
                         "a volume on one machine's pool, mounted by one copy alone",
                     )],
-                    "take `replicas` out: a workload that mounts a volume runs once, where the \
-                     volume is, and copies sharing one volume cannot be (the owner, 2026-12-20)",
+                    "take `minimum_replicas` and `maximum_replicas` out: a workload that keeps \
+                     its state on a volume runs once, where the volume is, and copies sharing \
+                     one volume cannot be (the owner, 2026-12-20; decision 0378) -- so it gets \
+                     no more copies under load either (decision 0431); keep its state in a \
+                     database, a key-value store or a bucket, and it may",
                 ));
             }
-            (Some(mount), None) => Copies::One {
+            (Some(mount), None, _, _) => Copies::One {
                 volume: mount.volume.value.clone(),
                 at: at(&mount.volume),
             },
-            (None, Some(replicas)) => Copies::Written(replicas.value, at(replicas)),
-            (None, None) => Copies::Unwritten,
+            (None, _, Some(least), Some(most)) => Copies::Bounded {
+                least: (least.value, at(least)),
+                most: (most.value, at(most)),
+            },
+            (None, _, _, _) => Copies::Unwritten,
         };
         let placement = match (placement::of_workload(self, one.file, workload)?, plane) {
             (Placement::Spread, Some(plane)) => Placement::Plane {

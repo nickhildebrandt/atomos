@@ -48,12 +48,12 @@ fn a_reference_to_what_nobody_wrote_is_refused_at_its_line() {
             "orders",
         ),
         (
-            "    key_value_stores: [sessions]\n    replicas: 2\n",
+            "    key_value_stores: [sessions]\n    minimum_replicas: 2\n    maximum_replicas: 2\n",
             "workloads.key_value_stores",
             "sessions",
         ),
         (
-            "    buckets: [photos]\n    replicas: 2\n",
+            "    buckets: [photos]\n    minimum_replicas: 2\n    maximum_replicas: 2\n",
             "workloads.buckets",
             "photos",
         ),
@@ -63,7 +63,7 @@ fn a_reference_to_what_nobody_wrote_is_refused_at_its_line() {
             "uploads",
         ),
         (
-            "    replicas: 2\n    uses:\n      - workload: billing\n",
+            "    minimum_replicas: 2\n    maximum_replicas: 2\n    uses:\n      - workload: billing\n",
             "workloads.uses.workload",
             "billing",
         ),
@@ -110,11 +110,11 @@ fn an_entry_is_one_workload_s() {
             "workloads.database",
         ),
         (
-            "    key_value_stores: [cache]\n    replicas: 2\n",
+            "    key_value_stores: [cache]\n    minimum_replicas: 2\n    maximum_replicas: 2\n",
             "workloads.key_value_stores",
         ),
         (
-            "    buckets: [media]\n    replicas: 2\n",
+            "    buckets: [media]\n    minimum_replicas: 2\n    maximum_replicas: 2\n",
             "workloads.buckets",
         ),
     ] {
@@ -157,13 +157,13 @@ fn a_cluster_s_databases_are_one_consistency_group_s() {
                 workload(
                     "shop",
                     &format!(
-                        "    replicas: 2\n    database: shop\n    migrations: {{ at_start: true }}\n    \
+                        "    minimum_replicas: 2\n    maximum_replicas: 2\n    database: shop\n    migrations: {{ at_start: true }}\n    \
                          uses:\n      - workload: billing\n{restore}"
                     )
                 ),
                 workload(
                     "billing",
-                    "    replicas: 2\n    database: billing\n    migrations: { at_start: true }\n"
+                    "    minimum_replicas: 2\n    maximum_replicas: 2\n    database: billing\n    migrations: { at_start: true }\n"
                 )
             ),
         )
@@ -190,9 +190,9 @@ fn restore_is_written_only_where_both_keep_backed_up_data() {
             "workloads:\n{}{}",
             workload(
                 "web",
-                "    replicas: 2\n    uses:\n      - workload: api\n        restore: together\n"
+                "    minimum_replicas: 2\n    maximum_replicas: 2\n    uses:\n      - workload: api\n        restore: together\n"
             ),
-            workload("api", "    replicas: 2\n")
+            workload("api", "    minimum_replicas: 2\n    maximum_replicas: 2\n")
         ),
     );
     let invalid = refusal_of_project(&source);
@@ -208,7 +208,10 @@ fn a_workload_does_not_use_itself() {
         1,
         &format!(
             "workloads:\n{}",
-            workload("web", "    replicas: 2\n    uses:\n      - workload: web\n")
+            workload(
+                "web",
+                "    minimum_replicas: 2\n    maximum_replicas: 2\n    uses:\n      - workload: web\n"
+            )
         ),
     );
     assert_eq!(refusal_of_project(&source).field, "workloads.uses.workload");
@@ -230,7 +233,7 @@ fn a_password_is_for_an_outside_system_alone() {
             "{cluster}workloads:\n{}",
             workload(
                 "shop",
-                "    replicas: 2\n    database: shop\n    migrations: { at_start: true }\n"
+                "    minimum_replicas: 2\n    maximum_replicas: 2\n    database: shop\n    migrations: { at_start: true }\n"
             )
         ),
     );
@@ -266,7 +269,10 @@ fn a_database_is_reached_from_a_network_of_the_project() {
 fn a_project_with_workloads_writes_its_domain() {
     let source = project_of_machines(
         1,
-        &format!("workloads:\n{}", workload("web", "    replicas: 2\n")),
+        &format!(
+            "workloads:\n{}",
+            workload("web", "    minimum_replicas: 2\n    maximum_replicas: 2\n")
+        ),
     )
     .replace("domain: office.example.com\n", "")
     .replace("    subdomain: hq\n", "");
@@ -290,7 +296,10 @@ fn the_plane_and_the_project_never_share_an_entry() {
         1,
         &format!(
             "buckets:\n  - name: telemetry-traces\nworkloads:\n{}",
-            workload("shop", "    replicas: 2\n    buckets: [telemetry-traces]\n")
+            workload(
+                "shop",
+                "    minimum_replicas: 2\n    maximum_replicas: 2\n    buckets: [telemetry-traces]\n"
+            )
         ),
     ));
     let plane_source = both.buckets;
@@ -373,15 +382,15 @@ fn a_workload_that_keeps_nothing_joins_no_consistency_group() {
             referable(&["shop", "billing"]),
             workload(
                 "shop",
-                "    replicas: 2\n    database: shop\n    migrations: { at_start: true }\n    \
+                "    minimum_replicas: 2\n    maximum_replicas: 2\n    database: shop\n    migrations: { at_start: true }\n    \
                  uses:\n      - workload: auth\n"
             ),
             workload(
                 "billing",
-                "    replicas: 2\n    database: billing\n    migrations: { at_start: true }\n    \
+                "    minimum_replicas: 2\n    maximum_replicas: 2\n    database: billing\n    migrations: { at_start: true }\n    \
                  uses:\n      - workload: auth\n"
             ),
-            workload("auth", "    replicas: 2\n")
+            workload("auth", "    minimum_replicas: 2\n    maximum_replicas: 2\n")
         ),
     );
     let contradiction = contradiction_of(&source);
@@ -441,7 +450,7 @@ fn a_workload_with_a_database_is_named_short_enough_for_its_derived_names() {
                 referable(&["shop"]),
                 workload(
                     &name,
-                    "    replicas: 2\n    database: shop\n    migrations: { at_start: true }\n"
+                    "    minimum_replicas: 2\n    maximum_replicas: 2\n    database: shop\n    migrations: { at_start: true }\n"
                 )
             ),
         )
@@ -460,7 +469,13 @@ fn the_plane_takes_the_names_reserved_for_it() {
     for name in ["atomos-mail-relay", "id"] {
         let mut renamed = taken_as_valid(&project_of_machines(
             1,
-            &format!("workloads:\n{}", workload("relay", "    replicas: 2\n")),
+            &format!(
+                "workloads:\n{}",
+                workload(
+                    "relay",
+                    "    minimum_replicas: 2\n    maximum_replicas: 2\n"
+                )
+            ),
         ))
         .workloads;
         renamed[0].name.value = name.to_owned();
@@ -503,7 +518,7 @@ fn restore_applies_beside_every_entry_that_is_backed_up() {
                 ),
                 workload(
                     "api",
-                    "    replicas: 2\n    database: api\n    migrations: { at_start: true }\n"
+                    "    minimum_replicas: 2\n    maximum_replicas: 2\n    database: api\n    migrations: { at_start: true }\n"
                 )
             ),
         )
@@ -515,8 +530,9 @@ fn restore_applies_beside_every_entry_that_is_backed_up() {
     };
     let bucket = |more: &str| format!("buckets:\n  - name: media\n{more}");
     let volume = |more: &str| format!("volumes:\n  - name: files\n{more}");
-    let stores = "    replicas: 2\n    key_value_stores: [queue]\n";
-    let buckets = "    replicas: 2\n    buckets: [media]\n";
+    let stores =
+        "    minimum_replicas: 2\n    maximum_replicas: 2\n    key_value_stores: [queue]\n";
+    let buckets = "    minimum_replicas: 2\n    maximum_replicas: 2\n    buckets: [media]\n";
     let mounts = "    mounts:\n      - volume: files\n        path: /srv/files\n";
     for (keeping, entries) in [
         (stores, store("")),
@@ -527,7 +543,7 @@ fn restore_applies_beside_every_entry_that_is_backed_up() {
     }
     for (keeping, entries) in [
         (
-            "    replicas: 2\n    key_value_stores: [cache]\n",
+            "    minimum_replicas: 2\n    maximum_replicas: 2\n    key_value_stores: [cache]\n",
             "key_value_stores:\n  - name: cache\n    memory: 64MiB\n    evicting: true\n"
                 .to_owned(),
         ),
@@ -556,11 +572,11 @@ fn a_use_joins_its_two_workloads_whichever_writes_it() {
             referable(&["shop", "billing"]),
             workload(
                 "shop",
-                "    replicas: 2\n    database: shop\n    migrations: { at_start: true }\n"
+                "    minimum_replicas: 2\n    maximum_replicas: 2\n    database: shop\n    migrations: { at_start: true }\n"
             ),
             workload(
                 "billing",
-                "    replicas: 2\n    database: billing\n    migrations: { at_start: true }\n    \
+                "    minimum_replicas: 2\n    maximum_replicas: 2\n    database: billing\n    migrations: { at_start: true }\n    \
                  uses:\n      - workload: shop\n        restore: together\n"
             )
         ),
@@ -582,9 +598,12 @@ fn a_workload_uses_no_workload_of_the_other_trust_class() {
             "workloads:\n{}{}",
             workload(
                 "shop",
-                "    replicas: 2\n    uses:\n      - workload: collector\n"
+                "    minimum_replicas: 2\n    maximum_replicas: 2\n    uses:\n      - workload: collector\n"
             ),
-            workload("collector", "    replicas: 2\n")
+            workload(
+                "collector",
+                "    minimum_replicas: 2\n    maximum_replicas: 2\n"
+            )
         ),
     ));
     let (ours, theirs): (Vec<Workload>, Vec<Workload>) = both
@@ -626,7 +645,10 @@ fn an_unresolved_reference_names_what_is_written_of_its_kind() {
             1,
             &format!(
                 "{entries}workloads:\n{}",
-                workload("web", "    replicas: 2\n    buckets: [photos]\n")
+                workload(
+                    "web",
+                    "    minimum_replicas: 2\n    maximum_replicas: 2\n    buckets: [photos]\n"
+                )
             ),
         ))
     };

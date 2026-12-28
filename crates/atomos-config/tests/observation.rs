@@ -783,3 +783,134 @@ fn a_section_without_its_producer_has_an_empty_row() {
     assert_eq!(dashboard.rows[0].title, Section::Traffic.title());
     assert_eq!(dashboard.rows[0].panels, []);
 }
+
+/// Verifies: REQ-APPOBS-2. Technique: partition -- a workload whose load
+/// decides its copies, one of a fixed count. Oracle: decision 0431 ("the
+/// monitoring shows each change and says when the bound is reached") and
+/// decision 0278 section 4 as it amends it: both, whose autoscaler holds
+/// their copies, have a row of them -- how many run and are asked for
+/// between the fewest and the most, whether its load asks for more than
+/// its most, and how many the scheduler cannot place -- every query of its
+/// own series.
+#[test]
+fn a_workload_whose_load_decides_its_copies_shows_them_and_its_bounds() {
+    let plans = studio_plans(|source| source);
+    let wiki = plans
+        .iter()
+        .find(|plan| plan.name == "wiki")
+        .unwrap_or_else(|| panic!("no plan of wiki"));
+    let row = wiki
+        .dashboard
+        .rows
+        .iter()
+        .find(|row| row.title == Section::Copies.title())
+        .unwrap_or_else(|| panic!("no row of copies: {:?}", wiki.dashboard.rows));
+    let titles: Vec<&str> = row
+        .panels
+        .iter()
+        .map(|panel| panel.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Copies", "At its most", "Copies without room"]);
+    let legends: Vec<Option<&str>> = row.panels[0]
+        .queries
+        .iter()
+        .map(|query| query.legend.as_deref())
+        .collect();
+    assert_eq!(
+        legends,
+        [
+            Some("running"),
+            Some("asked for"),
+            Some("fewest"),
+            Some("most")
+        ]
+    );
+    for (panel, series) in row.panels.iter().zip([
+        "kube_horizontalpodautoscaler_status_current_replicas",
+        "kube_horizontalpodautoscaler_status_target_metric",
+        "kube_pod_status_unschedulable",
+    ]) {
+        assert!(
+            panel.queries[0].expression.contains(series),
+            "{}: {}",
+            panel.title,
+            panel.queries[0].expression
+        );
+        for query in &panel.queries {
+            assert!(
+                query.expression.contains("workload=\"wiki\""),
+                "{}",
+                query.expression
+            );
+        }
+        let companion = panel.companion.as_ref().expect("a companion");
+        assert_eq!(companion.producer, "kube-state-metrics");
+    }
+    // At its most: all its most copies running, and a use measured above
+    // the target its autoscaler keeps it at by more than Kubernetes'
+    // tolerance of a tenth -- each measure against its own target, so an
+    // idle fixed count, clamped up to its fewest, which is its most, says
+    // 0, and a use within the tolerance, which adds no copy, says 0 too.
+    let at_most = &row.panels[1].queries[0].expression;
+    for part in [
+        "max(kube_horizontalpodautoscaler_status_current_replicas{workload=\"wiki\"}) >= bool \
+         max(kube_horizontalpodautoscaler_spec_max_replicas{workload=\"wiki\"})",
+        "kube_horizontalpodautoscaler_status_target_metric{workload=\"wiki\"}) > bool on \
+         (metric_name, metric_target_type)",
+        "(max by (metric_name, metric_target_type) \
+         (kube_horizontalpodautoscaler_spec_target_metric{workload=\"wiki\"}) * 110 / 100)",
+    ] {
+        assert!(at_most.contains(part), "{part}\n{at_most}");
+    }
+    // Fixed, its autoscaler holds the count all the same: the row, whose
+    // copies without room say the machines' bound below the project's.
+    let fixed = studio_plans(|source| source.replace("maximum_replicas: 6", "maximum_replicas: 2"));
+    let wiki = fixed
+        .iter()
+        .find(|plan| plan.name == "wiki")
+        .unwrap_or_else(|| panic!("no plan of wiki"));
+    let copies = wiki
+        .sections
+        .iter()
+        .find(|(section, _)| *section == Section::Copies)
+        .map(|(_, presence)| *presence);
+    assert_eq!(copies, Some(Presence::Present));
+    let row = wiki
+        .dashboard
+        .rows
+        .iter()
+        .find(|row| row.title == Section::Copies.title())
+        .unwrap_or_else(|| panic!("no row of copies: {:?}", wiki.dashboard.rows));
+    assert_eq!(row.panels.len(), 3);
+}
+
+/// Verifies: REQ-APPOBS-2. Technique: partition -- a workload that mounts
+/// a volume, a native service. Oracle: decision 0431 and decision 0278
+/// section 4 as it amends it: neither has an autoscaler, so neither has a
+/// row of copies, each saying why.
+#[test]
+fn a_workload_that_runs_once_or_on_each_machine_has_no_row_of_copies_and_says_why() {
+    // One that mounts a volume runs once, where the volume is.
+    let project = atomos_config::project::read(
+        atomos_config::project::FILE,
+        &common::projects::project_of(
+            "domain: home.example.org\nvolumes:\n  - name: index\nworkloads:\n  - name: \
+             search\n    image: registry.example.org/search@sha256:\
+             9e0a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeef\n    memory: \
+             1GiB\n    mounts:\n      - volume: index\n        path: /srv/index\n",
+        ),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let observed = Observed::workloads(atomos_config::project::FILE, &project.workloads);
+    assert_eq!(
+        Section::Copies.presence(&observed[0]),
+        Presence::Absent("the workload mounts a volume, and runs once, where the volume is")
+    );
+    // A native service runs once on each machine.
+    let config = machine_accepted(&service_one(""));
+    let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
+    assert_eq!(
+        Section::Copies.presence(&observed[0]),
+        Presence::Absent("a native service runs once on each of its machines")
+    );
+}

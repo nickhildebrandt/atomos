@@ -74,8 +74,9 @@ fn every_entry_is_named_once() {
             atomos_error::said(&error)
         );
     }
-    let workload =
-        format!("  - name: web\n    image: {IMAGE}\n    replicas: 2\n    memory: 64MiB\n");
+    let workload = format!(
+        "  - name: web\n    image: {IMAGE}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    memory: 64MiB\n"
+    );
     let source = project_of_machines(2, &format!("workloads:\n{workload}{workload}"));
     let error = read_source(&source).expect_err("two workloads of one name");
     assert!(atomos_error::said(&error).contains("web"));
@@ -86,7 +87,7 @@ fn workload_called(name: &str) -> String {
     project_of_machines(
         2,
         &format!(
-            "workloads:\n  - name: {name}\n    image: {IMAGE}\n    replicas: 2\n    memory: 64MiB\n"
+            "workloads:\n  - name: {name}\n    image: {IMAGE}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    memory: 64MiB\n"
         ),
     )
 }

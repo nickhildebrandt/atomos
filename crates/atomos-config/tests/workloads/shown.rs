@@ -10,7 +10,7 @@ use std::path::Path;
 
 use atomos_config::workload::shown;
 
-use super::{IMAGE, project_of_machines, taken_as_valid};
+use super::{IMAGE, line_of, project_of_machines, taken_as_valid};
 
 /// A shop on two machines: a cluster, a store of each kind, a bucket, a
 /// volume, and a workload that refers to each, beside a mailer it uses;
@@ -59,7 +59,8 @@ workloads:
   - name: mailer
     image: {IMAGE}
     memory: 128MiB
-    replicas: 2
+    minimum_replicas: 2
+    maximum_replicas: 4
 "
         ),
     )
@@ -285,7 +286,8 @@ volumes:
 workloads:
   - name: shop
     image: {IMAGE}
-    replicas: 2
+    minimum_replicas: 2
+    maximum_replicas: 2
     memory: 64MiB
     database: shop
     migrations: {{ command: [/app/migrate] }}
@@ -313,4 +315,55 @@ workloads:
     ] {
         assert!(has(&said), "{said}\n{lines:#?}");
     }
+}
+
+/// Technique: equivalence partitioning of the copies -- following the
+/// load, fixed, once with a volume. Oracle: decision 0431 and decision
+/// 0100 ("derived, and printed with the line it follows from"): a workload
+/// whose most copies are more than its fewest is said to run between the
+/// two by its processor and memory use, at the line of its most, and to be
+/// given its autoscaler; one of equal bounds runs that many, at the line
+/// of its fewest, its autoscaler holding the count; and the scheduler's
+/// memory is summed at the most copies.
+#[test]
+fn a_workload_whose_load_decides_its_copies_is_said_to_run_between_its_bounds() {
+    let source = shop_with_mailer();
+    let lines = said_lines(&source);
+    let has = |text: &str| lines.iter().any(|line| line.contains(text));
+    let runs = format!(
+        "workload mailer  runs  2 to 4 copies, as their processor and memory use ask, never more \
+         than the machines carry beside what each keeps for itself (decision 0431) (:{})",
+        line_of(&source, "maximum_replicas: 4")
+    );
+    assert!(has(&runs), "{runs}\n{lines:#?}");
+    assert!(
+        has("HorizontalPodAutoscaler workload-mailer/mailer"),
+        "{lines:#?}"
+    );
+    // Four copies of 128MiB at the most, and the cache's 256MiB.
+    assert!(
+        has("the scheduler  memory  768MiB at the most copies"),
+        "{lines:#?}"
+    );
+    let fixed = source.replace("maximum_replicas: 4", "maximum_replicas: 2");
+    let lines = said_lines(&fixed);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("the scheduler  memory  512MiB at the most copies")),
+        "{lines:#?}"
+    );
+    let runs = format!(
+        "workload mailer  runs  2 copies (:{})",
+        line_of(&fixed, "minimum_replicas: 2")
+    );
+    assert!(lines.contains(&runs), "{runs}\n{lines:#?}");
+    // Its objects the namespace, the Deployment and the autoscaler.
+    assert!(
+        lines.iter().any(|line| line.starts_with(
+            "workload mailer  objects  Namespace workload-mailer, Deployment \
+             workload-mailer/mailer, HorizontalPodAutoscaler workload-mailer/mailer; its image"
+        )),
+        "{lines:#?}"
+    );
 }
