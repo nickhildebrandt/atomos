@@ -50,6 +50,16 @@ pub(crate) static ENTRY: Entry = Entry {
     check: Some(&CHECK),
 };
 
+/// The entry of the catalogue `id` names, the tests' own among them: what
+/// a view of the tests' statuses is read back by.
+pub(crate) fn entries(id: &str) -> Option<&'static Entry> {
+    if id == ENTRY.id {
+        Some(&ENTRY)
+    } else {
+        runtime::entries::entry(id)
+    }
+}
+
 /// The tests' check: [`REMEDY`] is what to do at a warning and a fault,
 /// and where its source was not read within its bounds.
 static CHECK: Check = Check {

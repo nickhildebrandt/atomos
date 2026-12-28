@@ -3,7 +3,8 @@
 //! `atomos-node`: the agent every machine runs (Q-366). `atomos-node
 //! ship-journal` ships the machine's journal ([`atomos_node::program`]) and
 //! `atomos-node ship-metrics` the metrics of atomos's own programs
-//! ([`atomos_node::sampling`]), each as its unit runs it; on a member of a
+//! ([`atomos_node::sampling`]) and `atomos-node serve-status` the machine's
+//! status ([`atomos_node::status`]), each as its unit runs it; on a member of a
 //! site's cluster, `atomos-node cluster-authorities` lays the cluster's
 //! authorities down and `atomos-node cluster-join` says how k3s joins
 //! ([`atomos_node::cluster`]), and `atomos-node cluster-pods` the addresses
@@ -29,6 +30,7 @@ fn main() -> ExitCode {
             &mut atomos_journal::Process,
             None,
         ),
+        [command] if command == "serve-status" => serve_status(),
         [command] if command == "cluster-authorities" => cluster_authorities(),
         [command, range, seconds] if command == "cluster-pods" => {
             match (
@@ -58,10 +60,32 @@ fn main() -> ExitCode {
 )]
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: atomos-node ship-journal | ship-metrics | cluster-authorities | cluster-join \
-         founder|member <address>... | cluster-pods <range> <seconds>"
+        "usage: atomos-node ship-journal | ship-metrics | serve-status | cluster-authorities | \
+         cluster-join founder|member <address>... | cluster-pods <range> <seconds>"
     );
     ExitCode::from(2)
+}
+
+/// The machine's status served on the socket systemd hands the agent as
+/// its standard input (`atomos-node-status.socket`).
+fn serve_status() -> ExitCode {
+    use std::os::fd::AsFd as _;
+
+    use atomos_node::status::{Kernel, SystemClock, readings::Places, serve};
+    // Its last line, that systemd asked it to stop, comes right before it
+    // ends: the stream its unit hands the journal names the unit as it is
+    // opened (decision 0256).
+    said_by_the_stream();
+    // systemd's word to stop blocked first, before any thread is started.
+    let kernel = Kernel::open();
+    ExitCode::from(serve(
+        &Places::machine(),
+        std::io::stdin().as_fd().try_clone_to_owned(),
+        &mut atomos_journal::notify::Systemd::of_the_process(),
+        kernel,
+        &SystemClock,
+        &mut atomos_journal::Process,
+    ))
 }
 
 /// The cluster's authorities, from the credential the keyring gave the unit,

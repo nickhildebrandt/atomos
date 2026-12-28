@@ -77,6 +77,10 @@ pub const PROGRAM: &str = atomos_programs::NODE.path;
 /// Its unit.
 pub const UNIT: &str = "atomos-node-journal.service";
 
+/// The unit of the machine's status agent, `atomos-node serve-status`, on
+/// every machine (decision 0302); its socket has its name.
+pub const STATUS_UNIT: &str = "atomos-node-status.service";
+
 /// The unit that ships the machine's metrics, where it has a provider
 /// ([`providers`]).
 pub const METRICS_UNIT: &str = "atomos-node-metrics.service";
