@@ -2140,6 +2140,7 @@ can test.
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
 | `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to a printer of the device directory by the key confirmed for it, its outcome said on the journal |
+| `atomos-printer-raster` | The printers' raster formats: PWG Raster and Apple Raster, written page by page from 8-bit bands |
 | `atomos-identity` | atomos Identity's engine, with no input or output (decision 0388): the directory's persons, groups, devices and assignments of roles, the role catalogue and the system accounts' names the published configuration gives it, and every act on them a decision that keeps the references whole or a refusal that names its rule |
 | `atomos-port-access` | Port-based network access control as a router's port authenticates (decision 0433): EAPOL's PDUs (IEEE 802.1X) and EAP's packets as an authenticator in pass-through reads them (RFC 3748), read and written once, and the authenticator of a port -- its port access control and RFC 4137's pass-through backend for each station -- as a state machine that decides and does nothing |
 | `atomos-device-simulator` | A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, its port kept refusing once it is gone, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped |
@@ -4191,6 +4192,14 @@ inherited from the workspace, each by the crate it is:
   every program; nothing depends on it but the fuzz targets of what a
   caller sends and of the directory it is handed ([decision
   0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
+- `atomos-printer-raster` depends on nothing of this project, of the
+  libraries on `thiserror` alone: it writes PWG Raster (PWG 5102.4) and
+  Apple Raster into any `Write` it is handed, band by band, and reads
+  nothing, so that the print service writes a page as its tests do and a
+  printer's own reader is no part of it. The one reader of the two
+  formats is the IPP printer simulator's, in `atomos-testkit`, written
+  apart from the writer so that the two do not share a mistake (roadmap
+  M12.119).
 - `atomos-intake` depends on `atomos-json` alone, the workspace's one JSON
   library, whose error says a JSON fault in its one wording: the one upstream
   watch's intake rule (roadmap M24.9) -- an upstream's

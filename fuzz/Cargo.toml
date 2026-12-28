@@ -858,6 +858,11 @@ atomos-ipp = { path = "../crates/atomos-ipp" }
 # printers and the print rights it is handed (`read_print_request`,
 # `read_print_directory`, decision 0249).
 atomos-printd = { path = "../crates/atomos-printd" }
+# A page described to the printers' raster writer, judged and written
+# (`check_printer_raster_page`), and any stream read by the IPP printer
+# simulator's reader and written again (`read_printer_raster`, roadmap
+# M12.119).
+atomos-printer-raster = { path = "../crates/atomos-printer-raster" }
 # atomos's own YAML reader: its events, its typed reading and its places
 # (`read_yaml`), and the judge the editor's target holds the editor to
 # (`edit`), independent of the editor's model of the text.
@@ -3418,3 +3423,11 @@ path = "targets/read_eapol_pdu.rs"
 [[bin]]
 name = "drive_port_authenticator"
 path = "targets/drive_port_authenticator.rs"
+
+[[bin]]
+name = "check_printer_raster_page"
+path = "targets/check_printer_raster_page.rs"
+
+[[bin]]
+name = "read_printer_raster"
+path = "targets/read_printer_raster.rs"

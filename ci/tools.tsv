@@ -88,7 +88,7 @@ package	libxml2-utils	-	tests	xmllint, libxml2's reader: the oracle of the JUnit
 package	libgweather-4-common	-	tests	libgweather's Locations.xml, the table the places the Clocks and the Weather read are held to (decisions 0108 and 0206)
 package	python3-jinja2	-	tests	Jinja2, the oracle of atomos-jinja's templates (decision 0030)
 package	bubblewrap	-	tests	bwrap, the container the print service is reached from at libcups's default path, as a person's development environment reaches it (decision 0249)
-package	cups-ipp-utils	-	tests	ipptool and its IPP suites, the oracle the IPP printer simulator and the print service are held to (decision 0249, roadmap M12.76); a test tool of the build machines alone, nothing of it in an image
+package	cups-ipp-utils	-	tests	ipptool and its IPP suites, the oracle the IPP printer simulator and the print service are held to (decision 0249, roadmap M12.76), and ippeveps, libcups's reader of the printers' raster formats, the oracle of atomos-printer-raster's streams (roadmap M12.119); a test tool of the build machines alone, nothing of it in an image
 package	cups-client	-	tests	lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image
 package	linux-libc-dev	-	tests	the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157), and atomos-syscall-process's tests its error numbers' names
 package	gnome-calculator	-	tests	GNOME Calculator, the Calculator's oracle and the measure its start-up is compared with (decision 0106)
