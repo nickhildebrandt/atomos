@@ -30,6 +30,7 @@ use atomos_objects::{
     Aggregate, Aspect, DropInTarget, Invalid, Name, NormalPath, Object, SocketKey, TreePath,
     decimal,
 };
+use atomos_unit_file::command;
 
 use crate::footprint::{Claim, Footprint, Grants, Need, Place, Read};
 use crate::node::{Interface, ResourceIdentity, ResourceKind};
@@ -286,13 +287,13 @@ impl Derived {
                 };
                 match (directive.text(), value.0.first()) {
                     (executed, Some(Piece::Text(line))) if EXECUTED.contains(&executed) => {
-                        let program = line
-                            .text()
-                            .split_whitespace()
-                            .next()
-                            .unwrap_or_default()
-                            .trim_start_matches(['@', '-', ':', '+', '!', '|']);
-                        if let Ok(path) = NormalPath::read(program) {
+                        // The program: the command's first word as systemd
+                        // reads it, unquoted, its prefixes taken off.
+                        let mut rest = line.text();
+                        if let Ok(Some(first)) = command::word(&mut rest)
+                            && let Some(program) = first.strip_prefix(command::prefixes(&first))
+                            && let Ok(path) = NormalPath::read(program)
+                        {
                             self.need(Interface::Path(path));
                         }
                     }

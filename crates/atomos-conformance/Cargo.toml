@@ -34,6 +34,10 @@ atomos-roadmap = { workspace = true }
 # table's rows by the form its reader declares once (decision 0200): a
 # leaf.
 atomos-tsv = { workspace = true }
+# A unit's sections in a string of the product's code, read as systemd
+# reads a unit file by the one reader of unit files, which the hardening
+# rules find a unit's writer by (C-HARDENING-2): a leaf.
+atomos-unit-file = { workspace = true }
 # The desktop's interface definitions, for the signals they bind on a search
 # entry (R23.4), and its schemas, whose keys the table of the desktop's
 # settings is held to (R1.8), read by atomos's one XML reader (decision

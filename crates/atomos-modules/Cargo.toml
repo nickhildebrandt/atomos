@@ -256,6 +256,9 @@ atomos-unbound-control = { workspace = true }
 # (decision 0367); and the program whose readers read the administrators
 # the updates module writes, and whose socket and generator its units name.
 atomos-update = { workspace = true }
+# Every unit the modules write, written from its typed form and read back
+# by the one reader and writer of systemd's unit files: a leaf.
+atomos-unit-file = { workspace = true }
 # The project's SSH host certificates and revocation list (decision 0268):
 # the host authority's key and the keys it revoked, written as
 # atomos-vault's `ssh` module reads them.

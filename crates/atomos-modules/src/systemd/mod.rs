@@ -50,13 +50,10 @@ mod sockets;
 mod targets;
 mod timers;
 
-mod escaping;
 pub mod exposure;
 mod sayable;
 // A package's services of a person's, confined by a drop-in.
 mod user_daemon;
-
-use std::fmt::Write as _;
 
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, MANAGER_BY_BUS, STOP_ANSWERED};
 use atomos_config::expectations::GENERATORS;
@@ -74,10 +71,10 @@ use atomos_program_manifest::{
     SESSION_UNSET, Screen, Session, Shown, Slice, Stopped, Succeeding, User, facts,
 };
 use atomos_secret::credential::NOT_GIVEN;
+use atomos_unit_file::written::{Line, Part, Unit, command_line, listed, literal, quoted};
 
 use crate::systemfile::{self, SystemFile};
 use drop_ins::unloadable;
-use escaping::{command_line, listed, quoted};
 use sayable::{left_behind, unsayable};
 
 pub use accepting::{Accepting, Address, Answers};
@@ -289,12 +286,6 @@ pub enum Starts {
     },
 }
 
-/// What a condition checks, `value`, as the unit says it: a `%` the value
-/// holds doubled, so that systemd reads it as it is and no specifier.
-fn literal(value: &str) -> String {
-    value.replace('%', "%%")
-}
-
 impl Service {
     /// The unit of the program `program` describes (decision 0323): the
     /// program as its manifest says it, and everything a unit alone says at
@@ -365,48 +356,53 @@ impl Service {
 const SHUTDOWN: &str = "shutdown.target";
 
 /// Render a service as a unit file, once [`unsayable`] has found nothing in
-/// it.
+/// it: its typed form ([`Unit`]), which [`text_or_refusal`] says as text.
 ///
 /// Everything is in a fixed order, so that the same description produces the
 /// same bytes and a unit can be compared between builds (§13).
-fn render(service: &Service) -> String {
-    let mut out = String::new();
-    what_it_is(&mut out, service);
-    what_it_does(&mut out, service);
-    what_was_decided(&mut out, service);
+fn render(service: &Service) -> Unit {
+    let is = what_it_is(service);
+    let mut does = what_it_does(service);
+    what_was_decided(&mut does, service);
     // Its ceiling, derived from everything above: what the walls it says
-    // score, which the running machine holds it to.
-    let ceiling = exposure::ceiling_line(&[&out]);
-    out.push_str(&ceiling);
-    out.push_str(&service.activation.install_section());
-    out
+    // score, which the running machine holds it to. A text that cannot be
+    // said is refused where it is written, and says no ceiling.
+    if let Ok(walls) = unit_of([is.clone(), does.clone()]).text() {
+        does.directive(
+            atomos_config::expectations::CEILING,
+            exposure::exposure(&[&walls]).to_string(),
+        );
+    }
+    let mut unit = Unit::new();
+    unit.push(is);
+    unit.push(does);
+    if let Some(install) = service.activation.install_section() {
+        unit.push(install);
+    }
+    unit
 }
 
 /// The `[Unit]` half: what it is and what it waits for.
-fn what_it_is(out: &mut String, service: &Service) {
-    let _ = writeln!(out, "[Unit]");
-    let _ = writeln!(
-        out,
-        "Description={}",
-        service.program.description.replace('%', "%%")
-    );
+fn what_it_is(service: &Service) -> Part {
+    let mut part = Part::new("Unit");
+    part.directive("Description", literal(&service.program.description));
     if service.ordering.drops_the_defaults() {
-        let _ = writeln!(out, "DefaultDependencies=no");
+        part.directive("DefaultDependencies", "no");
     }
     match service.program.failing {
         Failing::Said => {}
         Failing::Halts => {
-            let _ = writeln!(out, "FailureAction=halt");
+            part.directive("FailureAction", "halt");
         }
         Failing::FallsBack => {
-            let _ = writeln!(out, "OnFailure={}", atomos_config::schema::update::FALLBACK);
+            part.directive("OnFailure", atomos_config::schema::update::FALLBACK);
         }
     }
     if service.program.succeeding == Succeeding::Restarts {
-        let _ = writeln!(out, "SuccessAction=reboot");
+        part.directive("SuccessAction", "reboot");
     }
     if matches!(service.program.kind, Kind::Held | Kind::Holding) {
-        let _ = writeln!(out, "StopWhenUnneeded=yes");
+        part.directive("StopWhenUnneeded", "yes");
     }
     if service.starts == Starts::Unlimited
         || matches!(
@@ -414,19 +410,18 @@ fn what_it_is(out: &mut String, service: &Service) {
             Restart::Recovering(_) | Restart::Persisting(_)
         )
     {
-        let _ = writeln!(out, "StartLimitIntervalSec=0");
+        part.directive("StartLimitIntervalSec", "0");
     }
     if service.program.restart == Restart::OnceABoot {
-        let _ = writeln!(out, "StartLimitIntervalSec=infinity\nStartLimitBurst=1");
+        part.directive("StartLimitIntervalSec", "infinity")
+            .directive("StartLimitBurst", "1");
     }
     if let Starts::AtMost { starts, seconds } = service.starts {
-        let _ = writeln!(
-            out,
-            "StartLimitIntervalSec={seconds}\nStartLimitBurst={starts}"
-        );
+        part.directive("StartLimitIntervalSec", seconds.to_string())
+            .directive("StartLimitBurst", starts.to_string());
     }
     if let Some(then) = &service.then_starts {
-        let _ = writeln!(out, "OnSuccess={then}.service");
+        part.directive("OnSuccess", format!("{then}.service"));
     }
     let shutdown: Vec<String> = if service.ordering.drops_the_defaults() {
         vec![SHUTDOWN.to_owned()]
@@ -449,16 +444,17 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("OnFailure", &service.on_failure),
     ] {
         if !units.is_empty() {
-            let _ = writeln!(out, "{directive}={}", units.join(" "));
+            part.directive(directive, units.join(" "));
         }
     }
     for (directive, value) in &service.conditions {
-        let _ = writeln!(out, "{directive}={}", literal(value));
+        part.directive(directive, literal(value));
     }
     if service.listening.is_some() || service.serving.is_some() {
         // Its socket unit, which hands it its sockets.
-        let _ = writeln!(out, "Requires={}.socket", service.program.name);
-        let _ = writeln!(out, "After={}.socket", service.program.name);
+        let socket = format!("{}.socket", service.program.name);
+        part.directive("Requires", &socket)
+            .directive("After", socket);
     }
     let credentials = || {
         service
@@ -472,21 +468,22 @@ fn what_it_is(out: &mut String, service: &Service) {
         &service.program.optional_credentials,
         every_command(service).any(hands_over),
     ) {
-        vault_opened(out);
+        vault_opened(&mut part);
     } else if waits_for_the_vault(credentials(), &service.program.optional_credentials) {
-        vault_looked_at(out);
+        vault_looked_at(&mut part);
     }
     if let Some(session) = &service.program.session {
         // The session starts once logins are allowed at all.
-        let _ = writeln!(out, "After=systemd-user-sessions.service");
+        part.directive("After", "systemd-user-sessions.service");
         if session.screen == Screen::NodesFromLogind {
             // A compositor's console is its holder's, which the session
             // lives no longer than (`console::console_holder`).
             let holder = format!("{}.service", console::holder_name(&service.program.name));
-            let _ = writeln!(out, "BindsTo={holder}");
-            let _ = writeln!(out, "After={holder}");
+            part.directive("BindsTo", &holder)
+                .directive("After", holder);
         }
     }
+    part
 }
 
 /// Whether a unit given `credentials` -- each its name and where it is read
@@ -528,9 +525,9 @@ pub(crate) fn waits_for_the_vault<'a>(
 /// The lines of a unit that [`waits_for_the_vault`]: it wants the vault's
 /// gate ([`OPENED_UNIT`]) and starts after it, whether it ended well or
 /// not.
-pub(crate) fn vault_looked_at(out: &mut String) {
-    let _ = writeln!(out, "Wants={OPENED_UNIT}");
-    let _ = writeln!(out, "After={OPENED_UNIT}");
+pub(crate) fn vault_looked_at(part: &mut Part) {
+    part.directive("Wants", OPENED_UNIT)
+        .directive("After", OPENED_UNIT);
 }
 
 /// Every command `service` runs, each its program and its arguments: its
@@ -568,15 +565,15 @@ pub(crate) fn hands_over(command: &[impl AsRef<str>]) -> bool {
 /// the gate failed, and a condition unmet where the gate ended with the
 /// status declared its success, the machine's measured state keeping the
 /// vault shut (Q-499).
-pub(crate) fn vault_opened(out: &mut String) {
-    let _ = writeln!(out, "Requires={OPENED_UNIT}");
-    let _ = writeln!(out, "After={OPENED_UNIT}");
-    let _ = writeln!(out, "ConditionPathExists={GIVE}");
+pub(crate) fn vault_opened(part: &mut Part) {
+    part.directive("Requires", OPENED_UNIT)
+        .directive("After", OPENED_UNIT)
+        .directive("ConditionPathExists", GIVE);
 }
 
 /// The directories `service` is given, each by its directive, and the mark
 /// of a service the operator declares beside them.
-fn directories(out: &mut String, service: &Service) {
+fn directories(part: &mut Part, service: &Service) {
     for (directive, paths) in [
         ("StateDirectory", &service.program.directories.state),
         ("RuntimeDirectory", &service.program.directories.runtime),
@@ -586,42 +583,41 @@ fn directories(out: &mut String, service: &Service) {
         ),
     ] {
         if !paths.is_empty() {
-            let _ = writeln!(out, "{directive}={}", listed(paths));
+            part.directive(directive, listed(paths));
         }
     }
     match service.program.directories.runtime_preserved {
         Preserved::No => {}
         Preserved::Restart => {
-            let _ = writeln!(out, "RuntimeDirectoryPreserve=restart");
+            part.directive("RuntimeDirectoryPreserve", "restart");
         }
         Preserved::Yes => {
-            let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
+            part.directive("RuntimeDirectoryPreserve", "yes");
         }
     }
     if service.program.directories.alone.runtime {
-        let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+        part.directive("RuntimeDirectoryMode", "0700");
     }
     if service.program.directories.alone.state {
-        let _ = writeln!(out, "StateDirectoryMode=0700");
+        part.directive("StateDirectoryMode", "0700");
     }
     match service.program.directories.group_access {
         GroupAccess::None => {}
         GroupAccess::Read => {
-            let _ = writeln!(out, "StateDirectoryMode=0750\nRuntimeDirectoryMode=0750");
+            part.directive("StateDirectoryMode", "0750")
+                .directive("RuntimeDirectoryMode", "0750");
         }
         GroupAccess::RuntimeRequests => {
-            let _ = writeln!(out, "RuntimeDirectoryMode=0770");
+            part.directive("RuntimeDirectoryMode", "0770");
         }
         GroupAccess::Connect => {
-            let _ = writeln!(out, "RuntimeDirectoryMode=0750");
+            part.directive("RuntimeDirectoryMode", "0750");
         }
     }
     if service.program.directories.operator_service {
-        let _ = writeln!(
-            out,
-            "{}={}",
+        part.directive(
             atomos_config::state::OPERATOR_SERVICE,
-            service.program.name
+            &service.program.name,
         );
     }
 }
@@ -645,32 +641,32 @@ pub(crate) fn outside_setup() -> (String, String) {
 /// socket starts, and what it says to the journal -- left to systemd, its
 /// output would go where its input comes from, the socket; and its errors
 /// to the console as well where somebody at the machine has to read them.
-fn streams(out: &mut String, service: &Service) {
+fn streams(part: &mut Part, service: &Service) {
     let to_console = service.program.failing == Failing::Halts
         || service.program.standard_error == Output::JournalAndConsole;
     if to_console {
         // A word that has to leave the machine, where somebody at it reads
         // it.
-        let _ = writeln!(out, "StandardError=journal+console");
+        part.directive("StandardError", "journal+console");
     }
     if service.program.standard_output == Output::JournalAndConsole {
         // The result, where somebody at the machine reads it.
-        let _ = writeln!(out, "StandardOutput=journal+console");
+        part.directive("StandardOutput", "journal+console");
     }
     if service.listening.is_some() {
-        let _ = writeln!(out, "StandardInput=socket");
+        part.directive("StandardInput", "socket");
         if service.program.standard_output == Output::Journal {
-            let _ = writeln!(out, "StandardOutput=journal");
+            part.directive("StandardOutput", "journal");
         }
         if !to_console {
-            let _ = writeln!(out, "StandardError=journal");
+            part.directive("StandardError", "journal");
         }
     }
     if let Some(accepting) = &service.accepting {
-        accepting.streams(out, to_console);
+        accepting.streams(part, to_console);
     }
     if let Some(why) = by_the_stream(service, to_console) {
-        why.said(out);
+        why.said(part);
     }
 }
 
@@ -759,59 +755,54 @@ impl ByTheStream {
     /// withheld ([`atomos_journal::STREAM`]), and why. Where it is withheld,
     /// atomos's programs keep the stream -- and systemd's own, which the
     /// variable tells the same.
-    pub(super) fn said(self, out: &mut String) {
-        let _ = writeln!(out, "# By its stream (decision 0256): {}.", self.why());
-        let _ = writeln!(out, "UnsetEnvironment={}", atomos_journal::STREAM);
+    pub(super) fn said(self, part: &mut Part) {
+        part.comment(format!("By its stream (decision 0256): {}.", self.why()))
+            .directive("UnsetEnvironment", atomos_journal::STREAM);
     }
 }
 
 /// The commands of `[Service]`, in the order systemd runs them: before
 /// the start, the start, after it, after the stop -- and the one a reload
 /// runs.
-fn commands(out: &mut String, service: &Service) {
+fn commands(part: &mut Part, service: &Service) {
     for condition in &service.run_if {
-        out.push_str(&commands::said(condition, "ExecCondition"));
+        commands::said(part, condition, "ExecCondition");
     }
     for before in &service.program.start_before {
-        let _ = writeln!(out, "ExecStartPre={}", command_line(before));
+        part.directive("ExecStartPre", command_line(before));
     }
     let start = service.program.argv();
     if !start.is_empty() {
-        let _ = writeln!(out, "ExecStart={}", command_line(&start));
+        part.directive("ExecStart", command_line(&start));
     }
     for step in &service.program.commands {
-        out.push_str(&commands::said(step, "ExecStart"));
+        commands::said(part, step, "ExecStart");
     }
     for after in &service.program.start_after {
-        let _ = writeln!(out, "ExecStartPost={}", command_line(after));
+        part.directive("ExecStartPost", command_line(after));
     }
     for after in &service.program.stop_after {
-        let _ = writeln!(out, "ExecStopPost={}", command_line(after));
+        part.directive("ExecStopPost", command_line(after));
     }
     if !service.program.reload.is_empty() {
-        let _ = writeln!(out, "ExecReload={}", command_line(&service.program.reload));
+        part.directive("ExecReload", command_line(&service.program.reload));
     }
 }
 
 /// The slice `service` runs in ([`Slice`]): its layer's, the account's
 /// own beside the person's session, or the account's session slice.
-fn its_slice(out: &mut String, service: &Service) {
-    match service.program.slice {
-        Slice::Layer => {
-            let _ = writeln!(out, "Slice={}", service.layer.slice());
-        }
-        Slice::Account(uid) => {
-            let _ = writeln!(out, "Slice=user-{uid}.slice");
-        }
-        Slice::Session(uid) => {
-            let _ = writeln!(out, "Slice={}", atomos_peer::unit::session_slice(uid));
-        }
-    }
+fn its_slice(part: &mut Part, service: &Service) {
+    let slice = match service.program.slice {
+        Slice::Layer => service.layer.slice().to_owned(),
+        Slice::Account(uid) => format!("user-{uid}.slice"),
+        Slice::Session(uid) => atomos_peer::unit::session_slice(uid),
+    };
+    part.directive("Slice", slice);
 }
 
 /// When `service` is started again, and how long it waits each time.
-fn restarting(out: &mut String, service: &Service) {
-    let _ = writeln!(out, "Restart={}", service.program.restart.directive());
+fn restarting(part: &mut Part, service: &Service) {
+    part.directive("Restart", service.program.restart.directive());
     // What fails for good alone starts [`Service::on_failure`]: a crash a
     // restart answers passes no failed state (`RestartMode=direct`), and
     // so starts none of them; and a client that restarts alone
@@ -820,11 +811,11 @@ fn restarting(out: &mut String, service: &Service) {
         || !service.on_failure.is_empty())
         && !matches!(service.program.restart, Restart::Never)
     {
-        let _ = writeln!(out, "RestartMode=direct");
+        part.directive("RestartMode", "direct");
     }
     let waits = match service.program.restart {
         Restart::Backing(backoff) => {
-            let _ = writeln!(out, "RestartForceExitStatus={}", backoff.status);
+            part.directive("RestartForceExitStatus", backoff.status.to_string());
             Some((backoff.first, backoff.steps, backoff.last))
         }
         Restart::Recovering(recovery) | Restart::Persisting(recovery) => {
@@ -837,90 +828,84 @@ fn restarting(out: &mut String, service: &Service) {
         | Restart::OnFailureAfter(_) => None,
     };
     if let Restart::OnFailureAfter(wait) = service.program.restart {
-        let _ = writeln!(out, "RestartSec={wait}");
+        part.directive("RestartSec", wait);
     }
     if let Some((first, steps, last)) = waits {
-        let _ = writeln!(out, "RestartSec={first}");
-        let _ = writeln!(out, "RestartSteps={steps}");
-        let _ = writeln!(out, "RestartMaxDelaySec={last}");
+        part.directive("RestartSec", first)
+            .directive("RestartSteps", steps.to_string())
+            .directive("RestartMaxDelaySec", last);
     }
 }
 
 /// The part of `[Service]` the caller described, and its layer's slice,
 /// which protects the base or bounds it (decision 0152).
-fn what_it_does(out: &mut String, service: &Service) {
-    let _ = writeln!(out, "\n[Service]");
-    let _ = writeln!(out, "Type={}", service.program.kind.directive());
-    its_slice(out, service);
-    streams(out, service);
+fn what_it_does(service: &Service) -> Part {
+    let mut part = Part::new("Service");
+    part.directive("Type", service.program.kind.directive());
+    its_slice(&mut part, service);
+    streams(&mut part, service);
     if matches!(service.program.kind, Kind::Standing | Kind::Held) {
-        let _ = writeln!(out, "RemainAfterExit=yes");
+        part.directive("RemainAfterExit", "yes");
     }
-    commands(out, service);
-    restarting(out, service);
+    commands(&mut part, service);
+    restarting(&mut part, service);
     if let Some(watchdog) = &service.program.watchdog {
-        let _ = writeln!(out, "WatchdogSec={watchdog}");
+        part.directive("WatchdogSec", watchdog);
         // The first of a PID namespace is given no signal it has no handler
         // for (pid_namespaces(7)) but `SIGKILL`: systemd's `SIGABRT` would
         // fall on nothing, and a hung service would be killed only once
         // the abort's time had passed as well.
         if first_of_its_own(service) {
-            let _ = writeln!(out, "WatchdogSignal=SIGKILL");
+            part.directive("WatchdogSignal", "SIGKILL");
         }
     }
     if let Some(kept) = service.program.kept_descriptors {
-        let _ = writeln!(out, "FileDescriptorStoreMax={kept}");
+        part.directive("FileDescriptorStoreMax", kept.to_string());
         // Written whatever the kind: the store is told by the main process
         // alone, said where it is kept, not left to a kind's default.
-        let _ = writeln!(out, "NotifyAccess=main");
+        part.directive("NotifyAccess", "main");
     }
-    stopping(out, service);
+    stopping(&mut part, service);
     if let Some(status) = service.program.declared_status {
-        let _ = writeln!(out, "SuccessExitStatus={status}");
+        part.directive("SuccessExitStatus", status.to_string());
     }
     if let Some(patience) = service.program.start_patience {
         let span = match patience {
             Patience::Span(span) => span,
             Patience::APerson | Patience::ItsReadiness => "infinity",
         };
-        let _ = writeln!(out, "TimeoutStartSec={span}");
+        part.directive("TimeoutStartSec", span);
     }
 
-    who(out, service);
+    who(&mut part, service);
     if let Some(weight) = service.program.oom_score_adjust {
         if service.program.console.is_some() {
-            let _ = writeln!(out, "# {}", atomos_program_manifest::UNKILLED);
+            part.comment(atomos_program_manifest::UNKILLED);
         }
-        let _ = writeln!(out, "OOMScoreAdjust={weight}");
+        part.directive("OOMScoreAdjust", weight.to_string());
     }
     if matches!(service.program.slice, Slice::Account(_)) {
-        let _ = writeln!(out, "OOMPolicy=kill");
+        part.directive("OOMPolicy", "kill");
     }
     if !service.program.groups.is_empty() {
-        let _ = writeln!(
-            out,
-            "SupplementaryGroups={}",
-            service.program.groups.join(" ")
-        );
+        part.directive("SupplementaryGroups", service.program.groups.join(" "));
     }
     if let Some(session) = &service.program.session {
-        session_on_its_console(out, session, service.program.directories.group_access);
+        session_on_its_console(&mut part, session, service.program.directories.group_access);
     }
     if let Some(console) = service.program.console {
-        for line in atomos_program_manifest::console_held(console) {
-            let _ = writeln!(out, "{line}");
-        }
+        said(&mut part, atomos_program_manifest::console_held(console));
     }
 
-    environment(out, service);
+    environment(&mut part, service);
 
-    directories(out, service);
-    what_it_sees(out, service);
+    directories(&mut part, service);
+    what_it_sees(&mut part, service);
     if !service.program.writable.is_empty() {
-        let _ = writeln!(out, "ReadWritePaths={}", listed(&service.program.writable));
+        part.directive("ReadWritePaths", listed(&service.program.writable));
     }
     if !service.program.readable.is_empty() {
-        let _ = writeln!(out, "ReadOnlyPaths={}", listed(&service.program.readable));
+        part.directive("ReadOnlyPaths", listed(&service.program.readable));
     }
     if !service.program.hidden.is_empty() {
         // Each where it is: one not made yet -- another service's runtime
@@ -932,51 +917,53 @@ fn what_it_does(out: &mut String, service: &Service) {
             .iter()
             .map(|path| format!("-{path}"))
             .collect();
-        let _ = writeln!(out, "InaccessiblePaths={}", listed(&hidden));
+        part.directive("InaccessiblePaths", listed(&hidden));
     }
 
-    limited(out, &service.program.limits, service.program.kind);
+    limited(&mut part, &service.program.limits, service.program.kind);
+    part
+}
+
+/// The lines a program's manifest gives its unit, typed as the unit's
+/// own ([`Line`]), each after the others of `part`, as the manifest typed
+/// it.
+fn said(part: &mut Part, lines: impl IntoIterator<Item = Line>) {
+    for line in lines {
+        part.line(line);
+    }
 }
 
 /// What `service`'s processes start in and are told: the directory, the
 /// variables -- its own, a file's, the boot's identifier and the person's
 /// own it sees -- and the credentials its manager hands it.
-fn environment(out: &mut String, service: &Service) {
+fn environment(part: &mut Part, service: &Service) {
     if let Some(directory) = &service.program.working_directory {
         // The rest of the line as it stands, quotes and backslashes included:
         // a specifier is the one thing systemd reads into it.
-        let _ = writeln!(out, "WorkingDirectory={}", directory.replace('%', "%%"));
+        part.directive("WorkingDirectory", literal(directory));
     }
     for (name, value) in &service.program.environment {
-        let _ = writeln!(
-            out,
-            "Environment={}",
-            quoted(&format!("{name}={value}"), false)
-        );
+        part.directive("Environment", quoted(&format!("{name}={value}"), false));
     }
     if let Some(file) = &service.program.environment_file {
-        let _ = writeln!(out, "EnvironmentFile={}", file.replace('%', "%%"));
+        part.directive("EnvironmentFile", literal(file));
     }
     for (name, source) in &service.program.credentials {
-        let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
+        part.directive("LoadCredential", format!("{name}:{}", literal(source)));
     }
     for name in &service.program.optional_credentials {
-        let _ = writeln!(out, "SetCredential={name}:{NOT_GIVEN}");
+        part.directive("SetCredential", format!("{name}:{NOT_GIVEN}"));
     }
     for name in &service.program.imported_credentials {
-        let _ = writeln!(out, "ImportCredential={name}");
+        part.directive("ImportCredential", name);
     }
     if let Some(name) = &service.program.boot_in {
         // The boot's identifier, which systemd puts in as it loads the unit.
-        let _ = writeln!(out, "Environment={name}=%b");
+        part.directive("Environment", format!("{name}=%b"));
     }
     if let (Some(own), Some(at)) = (&service.program.persons_own, own_runtime(service)) {
         for (name, value) in own.environment(&at) {
-            let _ = writeln!(
-                out,
-                "Environment={}",
-                quoted(&format!("{name}={value}"), false)
-            );
+            part.directive("Environment", quoted(&format!("{name}={value}"), false));
         }
     }
 }
@@ -1003,7 +990,7 @@ fn environment(out: &mut String, service: &Service) {
 /// failure was ignored (`ExecStart=-`). A step that fails by its
 /// `SIGKILL` ends the unit there, which is what keeps the halt at 1.58 s
 /// (measurement 0358).
-fn stopping(out: &mut String, service: &Service) {
+fn stopping(part: &mut Part, service: &Service) {
     let first = first_of_its_own(service);
     let answered = service
         .program
@@ -1013,19 +1000,19 @@ fn stopping(out: &mut String, service: &Service) {
             User::Root(case) => case.answers_its_stop(),
             User::Dynamic | User::Fixed(_) => None,
         });
-    let lines: &[&str] = match service.program.stopped {
-        Stopped::AsAnything if first && answered.is_none() => &["KillSignal=SIGKILL"],
+    let directives: &[(&str, &str)] = match service.program.stopped {
+        Stopped::AsAnything if first && answered.is_none() => &[("KillSignal", "SIGKILL")],
         Stopped::AsAnything | Stopped::HeldOff => &[],
-        Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
-        Stopped::WithinSeconds => &["TimeoutStopSec=5s"],
+        Stopped::AsAnSshAgent => &[("SuccessExitStatus", "2")],
+        Stopped::WithinSeconds => &[("TimeoutStopSec", "5s")],
     };
-    for line in lines {
-        let _ = writeln!(out, "{line}");
+    for (directive, value) in directives {
+        part.directive(*directive, *value);
     }
     if let Some(why) = answered
         && first
     {
-        let _ = writeln!(out, "{STOP_ANSWERED}={why}");
+        part.directive(STOP_ANSWERED, why);
     }
 }
 
@@ -1043,75 +1030,69 @@ fn first_of_its_own(service: &Service) -> bool {
 }
 
 /// Who `service` runs as, as its unit says it.
-fn who(out: &mut String, service: &Service) {
+fn who(part: &mut Part, service: &Service) {
     match &service.program.user {
         User::Dynamic => {
-            let _ = writeln!(out, "DynamicUser=yes");
+            part.directive("DynamicUser", "yes");
             if let Some(why) = &service.program.leaves_nothing {
-                let _ = writeln!(out, "{LEAVES_NOTHING}={why}");
+                part.directive(LEAVES_NOTHING, why);
             }
         }
         User::Fixed(name) => {
-            let _ = writeln!(out, "User={name}");
-            let _ = writeln!(out, "Group={name}");
+            part.directive("User", name).directive("Group", name);
             if let Pids::Callers(why) = service.program.pids {
-                let _ = writeln!(out, "{MACHINE_PIDS}={why}");
+                part.directive(MACHINE_PIDS, why);
             }
         }
         User::Root(case) => {
-            let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
-            let _ = writeln!(out, "User=root");
-            let _ = writeln!(out, "Group=root");
+            part.comment(format!("As root (§12b): this unit {}.", case.because()))
+                .directive("User", "root")
+                .directive("Group", "root");
             // Why it reaches the manager over the bus, where the claim
             // `hardening:manager_out_of_reach` reads it.
             if let Some(why) = case.acts_on_the_manager() {
-                let _ = writeln!(out, "{MANAGER_BY_BUS}={why}");
+                part.directive(MANAGER_BY_BUS, why);
             }
             // A user namespace of its own for a case that may open a local
             // socket: no other process's root opens to it (decision 0327).
             if case.local_sockets() {
-                let _ = writeln!(out, "PrivateUsers=yes");
+                part.directive("PrivateUsers", "yes");
             }
             // Among the machine's processes, and why, where the build's
             // audit reads it; else each command it runs the first process
             // of a PID namespace of its own (§12b): `kill(-1)` from root reaches
             // every process of root's, the keyring and PID 1 among them.
             if let Some(why) = case.shares_processes() {
-                let _ = writeln!(out, "{MACHINE_PIDS}={why}");
+                part.directive(MACHINE_PIDS, why);
             }
         }
     }
     if first_of_its_own(service) {
-        let _ = writeln!(out, "PrivatePIDs=yes");
+        part.directive("PrivatePIDs", "yes");
     }
 }
 
 /// What of the machine's `/run` and `/dev` `service` sees, where it sees
 /// less than the baseline leaves it.
-fn what_it_sees(out: &mut String, service: &Service) {
+fn what_it_sees(part: &mut Part, service: &Service) {
     if let Some(shown) = run_shown(service) {
-        let _ = writeln!(out, "TemporaryFileSystem=/run");
+        part.directive("TemporaryFileSystem", "/run");
         for path in shown {
-            let _ = writeln!(
-                out,
-                "{}={}{}",
+            part.directive(
                 if path.writable {
                     "BindPaths"
                 } else {
                     "BindReadOnlyPaths"
                 },
-                if path.needed { "" } else { "-" },
-                path.path
+                format!("{}{}", if path.needed { "" } else { "-" }, path.path),
             );
         }
     }
     if service.program.dev == DevSeen::ReadOnly {
-        let _ = writeln!(out, "BindReadOnlyPaths=/dev");
+        part.directive("BindReadOnlyPaths", "/dev");
     }
     if let (Some(own), Some(at)) = (&service.program.persons_own, own_runtime(service)) {
-        for bind in own.binds(&at) {
-            let _ = writeln!(out, "{bind}");
-        }
+        said(part, own.binds(&at));
     }
 }
 
@@ -1132,20 +1113,24 @@ fn own_runtime(service: &Service) -> Option<String> {
 /// and of a person's alike ([`atomos_program_manifest::Limits::unswapped`]):
 /// none of its memory to a swap device or the kernel's compressed cache of
 /// one, and no core dump.
-pub(crate) const UNSWAPPED: &str = "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0";
+pub(crate) const UNSWAPPED: [(&str, &str); 3] = [
+    ("MemorySwapMax", "0"),
+    ("MemoryZSwapMax", "0"),
+    ("LimitCORE", "0"),
+];
 
 /// How much of the machine a service of `kind` may use, as its unit says it.
-fn limited(out: &mut String, limits: &Limits, kind: Kind) {
+fn limited(part: &mut Part, limits: &Limits, kind: Kind) {
     for (directive, value) in [
         ("MemoryMax", limits.memory.as_ref()),
         ("CPUQuota", limits.cpu.as_ref()),
     ] {
         if let Some(value) = value {
-            let _ = writeln!(out, "{directive}={value}");
+            part.directive(directive, value);
         }
     }
     if let Some(tasks) = limits.tasks {
-        let _ = writeln!(out, "TasksMax={tasks}");
+        part.directive("TasksMax", tasks.to_string());
     }
     if let Some(time) = &limits.time {
         // A oneshot's start is its run; any other's run begins once it
@@ -1157,16 +1142,18 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
                 "RuntimeMaxSec"
             }
         };
-        let _ = writeln!(out, "{directive}={time}");
+        part.directive(directive, time);
     }
     if let Some(files) = limits.files {
-        let _ = writeln!(out, "LimitNOFILE={files}");
+        part.directive("LimitNOFILE", files.to_string());
     }
     if limits.unswapped {
-        let _ = writeln!(out, "{UNSWAPPED}");
+        for (directive, value) in UNSWAPPED {
+            part.directive(directive, value);
+        }
     }
     if limits.io_counted {
-        let _ = writeln!(out, "IOAccounting=yes");
+        part.directive("IOAccounting", "yes");
     }
 }
 
@@ -1178,34 +1165,33 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
 /// ([`console::console_holder`], decision 0293, rule 2), and the session's
 /// unit leaves the console alone: a hang-up of its own would take the
 /// console from the holder.
-fn session_on_its_console(out: &mut String, session: &Session, group_access: GroupAccess) {
+fn session_on_its_console(part: &mut Part, session: &Session, group_access: GroupAccess) {
     let tty = format!("tty{}", session.console);
-    let _ = writeln!(out, "PAMName={}", session.pam);
-    let _ = writeln!(out, "TTYPath=/dev/{tty}");
+    part.directive("PAMName", &session.pam)
+        .directive("TTYPath", format!("/dev/{tty}"));
     if session.screen == Screen::Text {
         for directive in ["TTYReset", "TTYVHangup", "TTYVTDisallocate"] {
-            let _ = writeln!(out, "{directive}=yes");
+            part.directive(directive, "yes");
         }
         // It has to be the console's, or it is not the session on the screen.
-        let _ = writeln!(out, "StandardInput=tty-fail");
+        part.directive("StandardInput", "tty-fail");
     }
     // What it makes under /run is the account's alone, as a session's runtime
     // directory is -- but where its group is given more, in its directories.
     if group_access == GroupAccess::None {
-        let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+        part.directive("RuntimeDirectoryMode", "0700");
     }
-    let _ = writeln!(
-        out,
-        "StandardOutput={}",
+    part.directive(
+        "StandardOutput",
         if session.screen == Screen::Text {
             "tty"
         } else {
             "journal"
-        }
-    );
-    let _ = writeln!(out, "StandardError=journal");
-    let _ = writeln!(out, "UtmpIdentifier={tty}");
-    let _ = writeln!(out, "UtmpMode=user");
+        },
+    )
+    .directive("StandardError", "journal")
+    .directive("UtmpIdentifier", tty)
+    .directive("UtmpMode", "user");
     // PAM sets the session's runtime directory and bus last of all, over
     // the unit's own variables, to the person's under /run/user, which the
     // baseline hides from the session (`ProtectHome=`). systemd takes them
@@ -1215,7 +1201,7 @@ fn session_on_its_console(out: &mut String, session: &Session, group_access: Gro
     // `UnsetEnvironment=` takes the unit's own `Environment=` of those names
     // with it (systemd.exec(5)), which is why a session's service sets
     // neither (`sayable`).
-    let _ = writeln!(out, "UnsetEnvironment={}", SESSION_UNSET.join(" "));
+    part.directive("UnsetEnvironment", SESSION_UNSET.join(" "));
 }
 
 /// The address families a service may open a socket in, as its walls say
@@ -1224,28 +1210,34 @@ fn families(service: &Service) -> Vec<AddressFamily> {
     service.program.walls().families()
 }
 
-/// The part of `[Service]` this project decided, and the caller did not.
-fn what_was_decided(out: &mut String, service: &Service) {
-    let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
+/// The part of `[Service]` this project decided, and the caller did not:
+/// after a blank line, the comment that says so, then the walls.
+fn what_was_decided(part: &mut Part, service: &Service) {
+    part.blank()
+        .comment("Decided by atomos, not by the service (§12).");
     if service.program.exception == Some(Exception::ContainerHost) {
-        container_host::container_host(out);
-        excepted(out, Exception::ContainerHost);
+        container_host::container_host(part);
+        excepted(part, Exception::ContainerHost);
         return;
     }
-    for line in service.program.walls().lines() {
-        let _ = writeln!(out, "{line}");
-        if line.starts_with("RestrictAddressFamilies=") {
+    for line in service.program.walls().said() {
+        let families = matches!(
+            &line,
+            Line::Directive { name, .. } if name == "RestrictAddressFamilies"
+        );
+        part.line(line);
+        if families {
             // Where it answers on the network, the addresses its sockets
             // take packets from.
-            serving::what_it_may_be_sent(out, service);
+            serving::what_it_may_be_sent(part, service);
         }
     }
 
     if let Some(home) = own_home(service) {
-        let _ = writeln!(out, "BindPaths={home}");
+        part.directive("BindPaths", home);
     }
     if let Some(exception) = service.program.exception {
-        excepted(out, exception);
+        excepted(part, exception);
     }
 }
 
@@ -1262,17 +1254,15 @@ fn own_home(service: &Service) -> Option<String> {
 /// What a unit excepted from the baseline says of it: the case, with what
 /// is lifted and why, and the whole of `/proc` said where the build's audit
 /// reads it -- the one way a unit of an image sees it.
-fn excepted(out: &mut String, exception: Exception) {
-    let _ = writeln!(
-        out,
-        "\n# Excepted from the baseline (§12, §5a): this unit {}.",
+fn excepted(part: &mut Part, exception: Exception) {
+    part.blank().comment(format!(
+        "Excepted from the baseline (§12, §5a): this unit {}.",
         exception.because()
-    );
+    ));
     if exception.lifts("ProcSubset") {
-        let _ = writeln!(
-            out,
-            "{}=a granted exception of CONTRIBUTING §15",
-            atomos_config::accounts::WHOLE_PROC
+        part.directive(
+            atomos_config::accounts::WHOLE_PROC,
+            "a granted exception of CONTRIBUTING §15",
         );
     }
 }
@@ -1390,8 +1380,11 @@ impl Builder {
 /// says why: the one way any unit text reaches the image, noted in the
 /// tree's record of units ([`Rootfs::placed_units`]).
 ///
-/// Refused, before anything is written, where the text says a directive the
-/// shipped systemd does not know in its section ([`unknown_to_systemd`]).
+/// Refused, before anything is written, where systemd would read the text
+/// otherwise than written -- refuse it, pass over a line of it -- or where
+/// it says a directive the shipped systemd does not know in its section
+/// ([`unknown_to_systemd`], which reads it with the one reader of unit
+/// files).
 fn write_unit(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
     if let Some(problem) = unknown_to_systemd(&file.contents) {
         return Err(Error::Unsupported {
@@ -1400,6 +1393,34 @@ fn write_unit(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
         });
     }
     systemfile::install_unit(rootfs, file, Builder::issued())
+}
+
+/// Write `file`, the image's presets -- a file of systemd's directories,
+/// noted in the tree's record of units as [`write_unit`] notes a unit, but
+/// no unit: `enable` and `disable` lines and no section
+/// (systemd.preset(5)), which the reader of unit files would read past.
+fn write_presets(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
+    systemfile::install_unit(rootfs, file, Builder::issued())
+}
+
+/// The text of `unit` -- a unit, a drop-in or a manager's configuration,
+/// which `what` names -- or this module's refusal of it, naming it, where
+/// its typed form holds what the text of a unit cannot carry as it is: the
+/// one way a refusal of the typed form becomes this module's error.
+pub(super) fn text_or_refusal(unit: &Unit, what: &str) -> Result<String, Error> {
+    unit.text().map_err(|unsaid| Error::Unsupported {
+        module: ID,
+        problem: format!("{what}: {}", atomos_error::said(&unsaid)),
+    })
+}
+
+/// A unit of the sections `parts`, in order, with nothing before them.
+pub(super) fn unit_of(parts: impl IntoIterator<Item = Part>) -> Unit {
+    let mut unit = Unit::new();
+    for part in parts {
+        unit.push(part);
+    }
+    unit
 }
 
 /// Make the link `link` to `target` in systemd's directories -- one that
@@ -1515,7 +1536,10 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
         });
     }
     let file = file_of(service);
-    let unit = render(service);
+    let unit = text_or_refusal(
+        &render(service),
+        &format!("the {} service", service.program.name),
+    )?;
     let socket_unit = service.socket_unit();
 
     write_unit(
@@ -1541,8 +1565,12 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
     if let Some(holder) = console::console_holder(service) {
         install(rootfs, module, &holder)?;
     }
-    if let Some(contents) = socket_unit {
+    if let Some(socket_unit) = socket_unit {
         let socket = format!("{}.socket", service.program.name);
+        let contents = text_or_refusal(
+            &socket_unit,
+            &format!("the socket of the {} service", service.program.name),
+        )?;
         write_unit(
             rootfs,
             &SystemFile {
@@ -1619,31 +1647,46 @@ pub(super) fn socket_target(service: &Service) -> &'static str {
     }
 }
 
-/// The first directive of `unit`, a unit file's text, that the shipped
-/// systemd does not know in its section, said, if any
-/// ([`facts::systemd_knows`]): systemd would read past it with a warning,
-/// and the wall it says would be missing with no error at all.
+/// What of `unit`, a unit file's text read by the one reader of unit
+/// files, the shipped systemd would not read as written, said, if any: a
+/// line it refuses the unit for, a line it passes over, or the first
+/// directive it does not know in its section ([`facts::systemd_knows`]) --
+/// systemd would read past it with a warning, and the wall it says would
+/// be missing with no error at all.
 fn unknown_to_systemd(unit: &str) -> Option<String> {
-    let mut section = "";
-    for line in unit.lines() {
-        if let Some(header) = line
-            .strip_prefix('[')
-            .and_then(|line| line.strip_suffix(']'))
-        {
-            section = header;
-        } else if let Some((directive, _)) = line.split_once('=')
-            && !line.starts_with('#')
-            && !facts::systemd_knows(section, directive)
-        {
+    let file = match atomos_unit_file::UnitFile::read(unit) {
+        Ok(file) => file,
+        Err(refused) => {
             return Some(format!(
-                "{directive}= in [{section}] is not a directive {} knows (its \
-                 `systemd --dump-configuration-items`): it would read past it, and the unit \
-                 would run without it",
-                facts::SYSTEMD
+                "{}: systemd would load none of it",
+                atomos_error::said(&refused)
             ));
         }
+    };
+    if let Some(line) = file.passed_over().first() {
+        return Some(format!(
+            "{}:{}: {}, which systemd would read past",
+            line.at.line(),
+            line.at.column(),
+            line.why
+        ));
     }
-    None
+    file.sections().iter().find_map(|section| {
+        section
+            .assignments
+            .iter()
+            .find(|assignment| !facts::systemd_knows(&section.name, &assignment.key))
+            .map(|assignment| {
+                format!(
+                    "{}= in [{}] is not a directive {} knows (its \
+                     `systemd --dump-configuration-items`): it would read past it, and the unit \
+                     would run without it",
+                    assignment.key,
+                    section.name,
+                    facts::SYSTEMD
+                )
+            })
+    })
 }
 
 /// The module, for the registry.
@@ -1719,6 +1762,57 @@ pub(crate) mod tests {
             .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
         let (whole, tenth) = level.split_once('.').expect("one decimal");
         whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
+    }
+
+    /// Requirement: a typed form the text of a unit cannot carry is this
+    /// module's refusal, naming what it is. Technique: one value of the
+    /// class the writer refuses. Oracle: the writer's refusal.
+    #[test]
+    fn a_unit_its_text_cannot_carry_is_refused_naming_it() {
+        let mut part = atomos_unit_file::written::Part::new("Service");
+        part.directive("Environment", "A=1 ");
+        let refused = super::text_or_refusal(&super::unit_of([part]), "the unit a.service")
+            .expect_err("a blank the reader would strip");
+        assert!(
+            matches!(
+                &refused,
+                super::Error::Unsupported { problem, .. }
+                    if problem.starts_with("the unit a.service: in [Service], the value \"A=1 \"")
+            ),
+            "{refused:?}"
+        );
+    }
+
+    /// Requirement: a unit systemd would read otherwise than written is
+    /// refused at its place. Technique: one case per way systemd reads a
+    /// unit otherwise than written. Oracle: systemd.syntax(7) and the
+    /// shipped systemd's directives.
+    #[test]
+    fn a_unit_systemd_would_read_otherwise_is_said_with_its_place() {
+        for (unit, said) in [
+            (
+                "[Unit\nDescription=a\n",
+                Some(
+                    "1:1: the section header \"[Unit\" does not end in `]`: systemd would load none of it",
+                ),
+            ),
+            (
+                "[Unit]\nDescription=a\nWants\n",
+                Some("3:1: a line without `=`, which systemd would read past"),
+            ),
+            (
+                "[Unit]\nDescription=a \\\n  b\n[Service]\nExecStart=/bin/a\n",
+                None,
+            ),
+        ] {
+            assert_eq!(super::unknown_to_systemd(unit).as_deref(), said, "{unit:?}");
+        }
+        let unknown = super::unknown_to_systemd("[Unit]\nDescription=a\n[Service]\nNoSuch=b\n")
+            .expect("refused");
+        assert!(
+            unknown.starts_with("NoSuch= in [Service] is not a directive systemd"),
+            "{unknown}"
+        );
     }
 
     /// Requirement: a generator of atomos's is placed one way, a link of its
@@ -1837,7 +1931,13 @@ pub(crate) mod tests {
                 ))
                 .expect("the drop-in");
             let text = String::from_utf8_lossy(text);
-            assert!(text.ends_with(super::drop_ins::KEPT_ON_LINES), "{unit}");
+            assert!(
+                text.ends_with(
+                    "[Unit]\nDocumentation=file:///etc/systemd/system/%n.d/\
+                     10-atomos-kept-on.conf\nRefuseManualStop=yes\nIgnoreOnIsolate=yes\n"
+                ),
+                "{unit}"
+            );
             // Its documentation the drop-in itself, wherever the unit's own
             // directory is, by the name systemd gives the unit.
             assert!(

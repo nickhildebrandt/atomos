@@ -36,7 +36,7 @@
 //! unit changes the table, and names there the check it opened.
 
 use atomos_config::expectations::CEILING;
-use atomos_modulekit::unit_file;
+use atomos_unit_file::UnitFile;
 
 /// One of systemd's checks: its `json_field`, its weight and its range,
 /// as `security_assessor_table` says them.
@@ -1109,10 +1109,10 @@ pub enum Reading {
 pub fn badnesses(texts: &[&str], reading: Reading) -> Vec<(&'static str, Option<u64>)> {
     let mut assessed = Assessed::new();
     for text in texts {
-        for (key, value) in unit_file::assignments(text, "Unit") {
+        for (key, value) in assigned(text, "Unit") {
             assessed.unit(&key, &value);
         }
-        for (key, value) in unit_file::assignments(text, "Service") {
+        for (key, value) in assigned(text, "Service") {
             assessed.service(&key, &value);
         }
     }
@@ -1159,7 +1159,8 @@ pub fn ceiling_line(texts: &[&str]) -> String {
 /// key said twice; none where it says none, or something that is no score.
 #[must_use]
 pub fn said(text: &str) -> Option<Exposure> {
-    let value = unit_file::last(text, "Service", CEILING)?;
+    let read = UnitFile::read(text).ok()?;
+    let value = read.last("Service", CEILING)?;
     let (whole, tenth) = value.split_once('.')?;
     if tenth.len() != 1 {
         return None;
@@ -1169,21 +1170,35 @@ pub fn said(text: &str) -> Option<Exposure> {
     ))
 }
 
+/// The assignments of the sections of `text` named `section`, in order,
+/// as systemd reads them (`atomos-unit-file`): each key and its value, an
+/// empty value too; none of a text systemd would not load.
+fn assigned(text: &str, section: &str) -> Vec<(String, String)> {
+    UnitFile::read(text).map_or_else(
+        |_| Vec::new(),
+        |read| {
+            read.assigned(section)
+                .map(|assignment| (assignment.key.clone(), assignment.value.clone()))
+                .collect()
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        Assessed, Calls, Exposure, Reading, TABLE, c, capability_check, ceiling_line, exposure,
-        said, unit_file,
+        Assessed, Calls, Exposure, Reading, TABLE, assigned, c, capability_check, ceiling_line,
+        exposure, said,
     };
 
     /// What systemd's checks read of `text`, a unit's service and unit
     /// sections, once it has read them and patched the contexts.
     fn assessed(text: &str) -> Assessed {
         let mut assessed = Assessed::new();
-        for (key, value) in unit_file::assignments(text, "Unit") {
+        for (key, value) in assigned(text, "Unit") {
             assessed.unit(&key, &value);
         }
-        for (key, value) in unit_file::assignments(text, "Service") {
+        for (key, value) in assigned(text, "Service") {
             assessed.service(&key, &value);
         }
         assessed.patched()

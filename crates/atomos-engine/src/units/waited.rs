@@ -16,8 +16,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use atomos_modulekit::boot_targets::{NETWORK_ONLINE, THE_BOOT_S};
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modulekit::unit_file::{NETWORK_ONLINE, THE_BOOT_S};
 
 use super::reader::file_name;
 use super::{Loaded, Manager, services, targets, yes};

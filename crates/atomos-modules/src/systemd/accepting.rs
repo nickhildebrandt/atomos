@@ -6,7 +6,7 @@
 //! or, for a service that knows its connection by number, the connection
 //! the one descriptor systemd hands it and none of its standard streams.
 
-use std::fmt::Write as _;
+use atomos_unit_file::written::{Part, Unit, literal};
 
 /// The connections systemd accepts for a service ([`super::Service::accepting`]):
 /// a stream socket it listens on, and an instance of the service's template
@@ -138,70 +138,64 @@ impl Accepting {
     /// it is known by its descriptor alone, and what it says where
     /// [`Answers`] puts it -- its errors to the journal unless `to_console`
     /// already said where.
-    pub(super) fn streams(&self, out: &mut String, to_console: bool) {
+    pub(super) fn streams(&self, part: &mut Part, to_console: bool) {
         if self.answers != Answers::ByItsDescriptor {
-            let _ = writeln!(out, "StandardInput=socket");
+            part.directive("StandardInput", "socket");
         }
         let output = match self.answers {
             Answers::OverTheConnection => "socket",
             Answers::InTheJournal | Answers::ByItsDescriptor => "journal",
         };
-        let _ = writeln!(out, "StandardOutput={output}");
+        part.directive("StandardOutput", output);
         if !to_console {
-            let _ = writeln!(out, "StandardError=journal");
+            part.directive("StandardError", "journal");
         }
     }
 
     /// The `.socket` unit, described as `description`.
-    pub(super) fn unit(&self, description: &str) -> String {
-        let mut out = format!(
-            "[Unit]\n\
-             Description=The socket of: {}\n\
-             \n\
-             [Socket]\n",
-            description.replace('%', "%%")
+    pub(super) fn unit(&self, description: &str) -> Unit {
+        let mut what = Part::new("Unit");
+        what.directive(
+            "Description",
+            format!("The socket of: {}", literal(description)),
         );
+        let mut socket = Part::new("Socket");
+        let connections = self.connections.to_string();
         match &self.at {
             Address::Port { port, per_source } => {
-                let _ = write!(
-                    out,
-                    "ListenStream={port}\n\
-                     Accept=yes\n\
-                     MaxConnections={}\n\
-                     MaxConnectionsPerSource={per_source}\n\
-                     NoDelay=yes\n\
-                     KeepAlive=yes\n",
-                    self.connections
-                );
+                socket
+                    .directive("ListenStream", port.to_string())
+                    .directive("Accept", "yes")
+                    .directive("MaxConnections", connections)
+                    .directive("MaxConnectionsPerSource", per_source.to_string())
+                    .directive("NoDelay", "yes")
+                    .directive("KeepAlive", "yes");
             }
             Address::Path { path, account } => {
-                let _ = write!(
-                    out,
-                    "ListenStream={path}\n\
-                     Accept=yes\n\
-                     SocketUser={account}\n\
-                     SocketGroup={account}\n\
-                     SocketMode=0600\n\
-                     DirectoryMode=0755\n\
-                     MaxConnections={}\n",
-                    self.connections
-                );
+                socket
+                    .directive("ListenStream", path)
+                    .directive("Accept", "yes")
+                    .directive("SocketUser", account)
+                    .directive("SocketGroup", account)
+                    .directive("SocketMode", "0600")
+                    .directive("DirectoryMode", "0755")
+                    .directive("MaxConnections", connections);
             }
             Address::Shared { path, per_account } => {
-                let _ = write!(
-                    out,
-                    "ListenStream={path}\n\
-                     Accept=yes\n\
-                     SocketMode=0666\n\
-                     DirectoryMode=0755\n\
-                     MaxConnections={}\n\
-                     MaxConnectionsPerSource={per_account}\n",
-                    self.connections
-                );
+                socket
+                    .directive("ListenStream", path)
+                    .directive("Accept", "yes")
+                    .directive("SocketMode", "0666")
+                    .directive("DirectoryMode", "0755")
+                    .directive("MaxConnections", connections)
+                    .directive("MaxConnectionsPerSource", per_account.to_string());
             }
         }
-        out.push_str("\n[Install]\nWantedBy=sockets.target\n");
-        out
+        let mut install = Part::new("Install");
+        install.directive("WantedBy", "sockets.target");
+        let mut unit = Unit::new();
+        unit.push(what).push(socket).push(install);
+        unit
     }
 }
 
@@ -216,9 +210,23 @@ mod tests {
     use atomos_modulekit::effects::Place;
     use atomos_modulekit::rootfs::{Content, Rootfs};
     use atomos_program_manifest::{Output, ProgramManifest};
+    use atomos_unit_file::written::{Part, Unit};
 
     use super::{Accepting, Address, Answers};
     use crate::systemd::{Framing, Listening, Service, install, written_by};
+
+    /// The streams `accepting` says in an instance's `[Service]`, its
+    /// errors already said where `to_console`, as a unit's text says them.
+    fn streams(accepting: &Accepting, to_console: bool) -> String {
+        let mut part = Part::new("Service");
+        accepting.streams(&mut part, to_console);
+        let mut unit = Unit::new();
+        unit.push(part);
+        let text = unit.text().expect("a unit's text");
+        text.strip_prefix("[Service]\n")
+            .expect("its header first")
+            .to_owned()
+    }
 
     /// A port of the machine's, four connections at once, two from one
     /// address.
@@ -374,18 +382,18 @@ mod tests {
     /// `StandardError=` alone.
     #[test]
     fn an_instance_reads_its_connection_and_answers_where_it_was_described_to() {
-        let mut out = String::new();
-        at_a_port().streams(&mut out, false);
         assert_eq!(
-            out,
+            streams(&at_a_port(), false),
             "StandardInput=socket\nStandardOutput=socket\nStandardError=journal\n"
         );
-        let mut out = String::new();
-        at_a_path().streams(&mut out, true);
-        assert_eq!(out, "StandardInput=socket\nStandardOutput=journal\n");
-        let mut out = String::new();
-        by_its_descriptor().streams(&mut out, false);
-        assert_eq!(out, "StandardOutput=journal\nStandardError=journal\n");
+        assert_eq!(
+            streams(&at_a_path(), true),
+            "StandardInput=socket\nStandardOutput=journal\n"
+        );
+        assert_eq!(
+            streams(&by_its_descriptor(), false),
+            "StandardOutput=journal\nStandardError=journal\n"
+        );
     }
 
     /// Requirement: a socket that accepts connections is a socket unit of
@@ -399,13 +407,16 @@ mod tests {
     #[test]
     fn the_socket_unit_says_where_it_listens_whose_it_is_and_how_many_it_serves() {
         assert_eq!(
-            at_a_port().unit("A thing at 100%"),
+            at_a_port()
+                .unit("A thing at 100%")
+                .text()
+                .expect("a unit's text"),
             "[Unit]\nDescription=The socket of: A thing at 100%%\n\n[Socket]\n\
              ListenStream=9999\nAccept=yes\nMaxConnections=4\nMaxConnectionsPerSource=2\n\
              NoDelay=yes\nKeepAlive=yes\n\n[Install]\nWantedBy=sockets.target\n"
         );
         assert_eq!(
-            at_a_path().unit("A thing"),
+            at_a_path().unit("A thing").text().expect("a unit's text"),
             "[Unit]\nDescription=The socket of: A thing\n\n[Socket]\n\
              ListenStream=/run/thing/socket\nAccept=yes\nSocketUser=thing\nSocketGroup=thing\n\
              SocketMode=0600\nDirectoryMode=0755\nMaxConnections=3\n\n\
@@ -413,7 +424,10 @@ mod tests {
         );
         // Root's socket, every account's to connect to: no SocketUser=.
         assert_eq!(
-            at_a_shared_path().unit("A shared thing"),
+            at_a_shared_path()
+                .unit("A shared thing")
+                .text()
+                .expect("a unit's text"),
             "[Unit]\nDescription=The socket of: A shared thing\n\n[Socket]\n\
              ListenStream=/run/thing/shared\nAccept=yes\nSocketMode=0666\nDirectoryMode=0755\n\
              MaxConnections=8\nMaxConnectionsPerSource=2\n\n\

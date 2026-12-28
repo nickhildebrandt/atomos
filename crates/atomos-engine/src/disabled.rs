@@ -133,13 +133,16 @@ fn left_disabled(image: &Rootfs, shipping: &BTreeMap<String, String>) -> Vec<Str
             let Some((_, text)) = preset::unit_file(image, unit) else {
                 return false;
             };
-            let install = Install::read(&text);
-            let instanced =
-                preset::split_instance(unit).is_none_or(|_| install.default_instance.is_some());
-            install.links()
-                && instanced
-                && !preset::masked(image, unit)
-                && presets.verdict(unit) == Verdict::Disable
+            // A unit systemd loads nothing of links nothing: applying the
+            // presets refuses it before.
+            Install::read(&text).is_ok_and(|install| {
+                let instanced =
+                    preset::split_instance(unit).is_none_or(|_| install.default_instance.is_some());
+                install.links()
+                    && instanced
+                    && !preset::masked(image, unit)
+                    && presets.verdict(unit) == Verdict::Disable
+            })
         })
         .cloned()
         .collect()

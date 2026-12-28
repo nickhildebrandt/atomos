@@ -1690,6 +1690,9 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "Requires=atomos-vault-opened.service",
             "After=atomos-vault-opened.service",
             "ConditionPathExists=/run/atomos-keyring/give",
+            // A blank line before every section but the first: the one
+            // shape of a unit's text (atomos-unit-file, roadmap M3.340).
+            "",
             "[Service]",
             // Where it stands (decision 0152), first.
             "Slice=base-agent.slice",
@@ -1736,7 +1739,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
     assert!(
         written.contains(
             "[Unit]\nRequires=atomos-vault-opened.service\nAfter=atomos-vault-opened.service\n\
-             ConditionPathExists=/run/atomos-keyring/give\n[Service]\nLoadCredential=k:/run/atomos-keyring/give\n"
+             ConditionPathExists=/run/atomos-keyring/give\n\n[Service]\nLoadCredential=k:/run/atomos-keyring/give\n"
         ),
         "{written}"
     );
