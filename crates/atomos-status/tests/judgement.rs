@@ -236,7 +236,7 @@ fn pool_check() -> &'static Check {
 
 /// What the catalogue says to do about a pool in the state `word`, from
 /// its table of states.
-fn said_of(word: &str) -> Option<&'static str> {
+fn said_of(word: &str) -> Option<runtime::Action> {
     let runtime::Rule::States(states) = &pool_check().rule else {
         panic!("a pool's health is judged by its states");
     };
@@ -293,4 +293,72 @@ fn what_to_do_is_asked_of_the_entry_for_the_state_the_source_was_read_in() {
     assert_eq!(unreadable.state(), None);
     assert_eq!(unreadable.remedy(), Some(pool_check().unreadable));
     assert_ne!(unreadable.remedy(), unlisted.remedy());
+}
+
+/// Verifies: the review of outputforms, finding 2 (decision 0028,
+/// 2026-12-28). Technique: boundary -- the narrowest terminal and a wide
+/// one. Oracle: the catalogue's command for a faulted pool, the pool's own
+/// identifier in place of its pattern.
+///
+/// What to do names the command to run apart from its text: on a line of
+/// its own a step in, whole at any width, the item it is about named as
+/// this page names it -- never a placeholder a shell takes for a
+/// redirection.
+#[test]
+fn an_item_s_page_lays_the_command_to_run_whole_under_what_to_do() {
+    let id = atomos_status::table::ItemId::read("storage.pool.tank").expect("the pool");
+    let faulted = Reading::Read {
+        value: vec![Fact {
+            term: "state",
+            value: Value::Word("FAULTED"),
+        }],
+        at: ago(5),
+        as_of: None,
+    };
+    let unread = Reading::Unreadable(Unreadable::Source {
+        why: "permission denied".to_owned(),
+    });
+    // A faulted pool names its own item; one not read names every pool,
+    // a command of no item's pattern, as the catalogue writes it.
+    for (reading, command) in [
+        (&faulted, "      atomos status storage.pool.tank"),
+        (&unread, "      atomos status storage"),
+    ] {
+        let status = atomos_status::Status {
+            via: atomos_status::Via::Here,
+            machine: "store".to_owned(),
+            version: "20261216T0200Z".to_owned(),
+            tier: atomos_status::Tier::Root,
+            at: now(),
+            agent: atomos_status::Agent::Answered,
+            items: vec![atomos_status::Item::new(
+                id.clone(),
+                judge(reading, &PoolHealth, now()),
+            )],
+        };
+        pages_name(&status, &id, command);
+    }
+}
+
+/// What [`an_item_s_page_lays_the_command_to_run_whole_under_what_to_do`]
+/// holds of the page of `id` in `status`: `command` alone, whole, at forty
+/// and at a hundred and twenty columns, and what is said around it inside
+/// the terminal.
+fn pages_name(status: &atomos_status::Status, id: &atomos_status::table::ItemId, command: &str) {
+    for columns in [40, 120] {
+        let page = atomos_status::item_page(status, id, columns).expect("the pool's page");
+        let commands: Vec<&str> = page
+            .lines()
+            .filter(|line| line.contains("atomos status"))
+            .collect();
+        assert_eq!(commands, [command], "{columns} columns:\n{page}");
+        let what = page.find("What to do:").expect("what to do");
+        assert!(
+            page[what..]
+                .lines()
+                .filter(|line| !line.contains("atomos status"))
+                .all(|line| line.len() <= columns),
+            "{columns} columns:\n{page}"
+        );
+    }
 }

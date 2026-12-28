@@ -211,7 +211,12 @@ mod tests {
             let id = format!("ingress:judged/{network}");
             (
                 claimed.claims.iter().any(|claim| claim.id == id),
-                claimed.protection.said().contains(&format!("`{id}`")),
+                claimed
+                    .protection
+                    .rows
+                    .iter()
+                    .flat_map(|row| &row.cells)
+                    .any(|(_, cell)| cell.said().contains(&format!("`{id}`"))),
             )
         };
         // Unbound, every VLAN is a tag on its socket.

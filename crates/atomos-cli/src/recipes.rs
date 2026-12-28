@@ -59,11 +59,7 @@ pub(crate) fn built(
     let registry = atomos_modules::registry().context("building the module registry")?;
     let route = output.route(format!("Recipes of {}", place.file().display()));
     let (display, prebuilt) = made(place, (cache, fresh), (&registry, &opened), &route)?;
-    let mut summary = Summary::new("Recipes");
-    for row in said(&display, &prebuilt) {
-        summary.row(row);
-    }
-    output.summary(&summary);
+    output.summary(&said(&display, &prebuilt));
     Ok(())
 }
 
@@ -139,32 +135,35 @@ fn made(
 /// What `prebuilt` found of the recipes of the configuration `display`
 /// names, in plain words, a row each: a recipe, in the cache or built, and a
 /// step whose whole result was in the cache.
-fn said(display: &str, prebuilt: &Prebuilt) -> Vec<Vec<String>> {
-    let row = |cells: &[&str]| cells.iter().map(|cell| (*cell).to_owned()).collect();
-    let mut rows = vec![row(&["File", display])];
+fn said(display: &str, prebuilt: &Prebuilt) -> Summary {
+    let mut summary = Summary::new("Recipes");
+    summary.row(["File", display]);
     if prebuilt.steps == 0 {
-        rows.push(row(&[
-            "Recipes",
-            "none: no step of its plan builds from source",
-        ]));
-        return rows;
+        summary.row(["Recipes", "none: no step of its plan builds from source"]);
+        return summary;
     }
-    rows.push(row(&["Steps run", &prebuilt.steps.to_string()]));
-    for asked in &prebuilt.asked {
-        let key = hex::encode(asked.digest);
-        let made = match asked.made {
-            Made::Kept => "in the cache",
-            Made::Built => "built, and kept in the cache",
-        };
-        rows.push(row(&[&asked.what, made, key.get(..12).unwrap_or(&key)]));
+    summary.row(["Steps run", &prebuilt.steps.to_string()]);
+    if !prebuilt.asked.is_empty() {
+        let mut table = summary.table(["Recipe", "Where it came from", "Key"]);
+        for asked in &prebuilt.asked {
+            let key = hex::encode(asked.digest);
+            let made = match asked.made {
+                Made::Kept => "in the cache",
+                Made::Built => "built, and kept in the cache",
+            };
+            table.row([asked.what.as_str(), made, key.get(..12).unwrap_or(&key)]);
+        }
     }
-    for (module, step) in &prebuilt.kept {
-        rows.push(row(&[
-            &format!("{module}: {step}"),
-            "in the cache, its step's whole result with its recipes",
-        ]));
+    if !prebuilt.kept.is_empty() {
+        summary.section("Steps kept whole");
+        for (module, step) in &prebuilt.kept {
+            summary.row([
+                format!("{module}: {step}"),
+                "in the cache, its step's whole result with its recipes".to_owned(),
+            ]);
+        }
     }
-    rows
+    summary
 }
 
 #[cfg(test)]
@@ -355,27 +354,32 @@ mod tests {
             > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
             let route = atomos_output::Output::new(false).route("Recipes of gw");
             made(&place, (Some(&cache), fresh), (&registry, &opening), &route)
-                .map(|(display, prebuilt)| said(&display, &prebuilt))
+                .map(|(display, prebuilt)| (said(&display, &prebuilt), display))
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
-        let rows = |made: &str| -> Vec<Vec<String>> {
-            [
-                ["Steps run", "2"].as_slice(),
-                &["the test's recipe", made, "090909090909"],
-            ]
-            .iter()
-            .map(|row| row.iter().map(|cell| (*cell).to_owned()).collect())
-            .collect()
+        let rows = |(said, display): (atomos_output::Summary, String), made: &str| {
+            let mut summary = atomos_output::Summary::new("Recipes");
+            summary
+                .row(["File", display.as_str()])
+                .row(["Steps run", "2"]);
+            summary.table(["Recipe", "Where it came from", "Key"]).row([
+                "the test's recipe",
+                made,
+                "090909090909",
+            ]);
+            assert_eq!(said, summary);
         };
-        let built = ran(compiling(false), false).expect("built");
-        assert_eq!(built[1..], rows("built, and kept in the cache"));
-        assert_eq!(built[0][0], "File");
+        rows(
+            ran(compiling(false), false).expect("built"),
+            "built, and kept in the cache",
+        );
         // Every run's db key its own: the step runs again, and its recipe,
         // keyed by its inputs alone, is found.
-        let found = ran(compiling(false), false).expect("found");
-        assert_eq!(found[1..], rows("in the cache"));
-        let fresh = ran(compiling(false), true).expect("built again");
-        assert_eq!(fresh[1..], rows("built, and kept in the cache"));
+        rows(ran(compiling(false), false).expect("found"), "in the cache");
+        rows(
+            ran(compiling(false), true).expect("built again"),
+            "built, and kept in the cache",
+        );
         let why = ran(compiling(true), false).expect_err("failed");
         assert!(
             why.contains(": building its recipes")
@@ -405,31 +409,26 @@ mod tests {
             ],
             kept: vec![(ModuleId::new("zfs"), "Build OpenZFS".to_owned())],
         };
-        let rows = said("gw.atomos.yaml", &prebuilt);
-        assert_eq!(
-            rows,
-            [
-                vec!["File", "gw.atomos.yaml"],
-                vec!["Steps run", "7"],
-                vec![
-                    "OpenZFS 2.4.5 for 6.12.57+deb13-amd64",
-                    "built, and kept in the cache",
-                    "abababababab"
-                ],
-                vec!["the XDP ingress program", "in the cache", "abababababab"],
-                vec![
-                    "zfs: Build OpenZFS",
-                    "in the cache, its step's whole result with its recipes"
-                ],
-            ]
-        );
-        let none = said("kiosk.atomos.yaml", &Prebuilt::default());
-        assert_eq!(
-            none,
-            [
-                vec!["File", "kiosk.atomos.yaml"],
-                vec!["Recipes", "none: no step of its plan builds from source"],
-            ]
-        );
+        let mut expected = atomos_output::Summary::new("Recipes");
+        expected
+            .row(["File", "gw.atomos.yaml"])
+            .row(["Steps run", "7"]);
+        expected
+            .table(["Recipe", "Where it came from", "Key"])
+            .row([
+                "OpenZFS 2.4.5 for 6.12.57+deb13-amd64",
+                "built, and kept in the cache",
+                "abababababab",
+            ])
+            .row(["the XDP ingress program", "in the cache", "abababababab"]);
+        expected.section("Steps kept whole").row([
+            "zfs: Build OpenZFS",
+            "in the cache, its step's whole result with its recipes",
+        ]);
+        assert_eq!(said("gw.atomos.yaml", &prebuilt), expected);
+        let mut none = atomos_output::Summary::new("Recipes");
+        none.row(["File", "kiosk.atomos.yaml"])
+            .row(["Recipes", "none: no step of its plan builds from source"]);
+        assert_eq!(said("kiosk.atomos.yaml", &Prebuilt::default()), none);
     }
 }

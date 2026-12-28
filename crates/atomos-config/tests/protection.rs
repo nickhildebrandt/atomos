@@ -567,7 +567,7 @@ fn the_matrix_of_every_configuration_is_its_golden_copy() {
         }
         let (project, file) = name.split_once('/').unwrap_or(("", name.as_str()));
         let said = projects.entry(project.to_owned()).or_default();
-        let _ = write!(said, "# {file}\n\n{}\n", matrix_of(&name, &config).said());
+        let _ = write!(said, "# {file}\n\n{}\n", golden(&matrix_of(&name, &config)));
     }
     for (project, said) in projects {
         atomos_testkit::golden::held(
@@ -576,6 +576,26 @@ fn the_matrix_of_every_configuration_is_its_golden_copy() {
             said,
         );
     }
+}
+
+/// A matrix as its golden copy keeps it: each flow, and each of its cells
+/// by its layer's abbreviation, short and in full -- the matrix's data, which
+/// the command line lays out as a table (`atomos protection show`).
+fn golden(matrix: &Matrix) -> String {
+    let mut said = String::new();
+    for row in &matrix.rows {
+        let _ = writeln!(said, "{} ({})", row.flow, row.flow.class.named());
+        for (layer, cell) in &row.cells {
+            let _ = writeln!(
+                said,
+                "  {:4} {:10} {}",
+                layer.abbreviation(),
+                cell.short(),
+                cell.said()
+            );
+        }
+    }
+    said
 }
 
 /// A generated project: `served` networks the router `gw` provides, each

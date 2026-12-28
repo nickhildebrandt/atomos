@@ -151,3 +151,16 @@ terminal wraps under itself rather than ending in `…`. What is still cut is
 what is drawn in place and drawn again: a running step's name and what it is
 doing now, on the lines under the route -- the step's own line, once it ends,
 says its name whole.
+
+**2026-12-28.** "Crowd" is measured in lines (the coordinator's ruling on
+the review of 04-outputforms, finding 3): the columns before the last keep
+their widest cells wherever the table then takes fewer lines than with the
+room shared, so that a table whose cells fit is one line a row (clarity
+round 17, A17-4) -- a long word of the last column is then set on lines of
+its own in its row alone. Where sharing takes fewer lines, the room is
+shared as 2026-12-13 says: by need, no column more than a third of it, and
+all of them no more than leaves the last a third. And a command a summary
+tells a person to run -- its `Next` section's, a check's remedy -- is a
+block of its own under the line that says what it does, laid out as it is
+and never wrapped (the same review, finding 2): a command is there to be
+copied, and one longer than the terminal runs past its edge whole.

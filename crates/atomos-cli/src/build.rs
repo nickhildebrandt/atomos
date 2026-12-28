@@ -1261,8 +1261,9 @@ fn summary(
 
     // Each file the build wrote.
     summary.section("Files");
+    let mut table = summary.table(["File", "Size", "Path"]);
     for row in files_said(named, built) {
-        summary.row(row);
+        table.row(row);
     }
     summary
 }
@@ -1419,7 +1420,7 @@ fn kept(
     if !written.is_empty() {
         summary.section("Written");
         for path in written {
-            summary.row([path.display().to_string()]);
+            summary.line(path.display().to_string());
         }
     }
     summary
@@ -1659,6 +1660,27 @@ mod tests {
             written,
             [kept_in.join("ssh-nick"), kept_in.join("ssh-nick.pub")]
         );
+        // Said as kept: the pair made now, then each file written on a
+        // line of its own under `Written`.
+        let said = super::kept(&kept_in, &material, &written).to_string();
+        let lines: Vec<&str> = said
+            .lines()
+            .skip_while(|line| !line.contains(" Written "))
+            .skip(1)
+            .take(2)
+            .map(|line| {
+                line.trim_matches(|character: char| character == '\u{2502}' || character == ' ')
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                kept_in.join("ssh-nick").display().to_string(),
+                kept_in.join("ssh-nick.pub").display().to_string()
+            ],
+            "{said}"
+        );
+        assert!(said.contains("made now -- this is the only copy"), "{said}");
         // Somewhere no directory can be made: said, naming where.
         let blocked = directory.path().join("a-file");
         std::fs::write(&blocked, "").expect("written");

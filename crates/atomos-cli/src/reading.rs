@@ -1291,11 +1291,12 @@ impl Read {
             }
         }
         summary.section("Decisions");
+        let mut table = summary.table(["Decision", "Decided", "Why"]);
         for decision in atomos_config::decisions::derive(&self.config) {
-            summary.row([
+            table.row([
                 decision.about,
                 decision.decided.as_str(),
-                &format!("because {}", decision.because),
+                decision.because.as_str(),
             ]);
         }
         crate::protection::summed(&claimed.protection, summary);
@@ -1947,13 +1948,24 @@ pub(crate) fn failed(output: &Output, error: &anyhow::Error) {
         if let Some(refused) = cause.downcast_ref::<atomos_config::error::Error>() {
             let source = |file: &str| READ.with_borrow(|read| read.get(file).cloned());
             let diagnostics = refused.diagnostics();
+            let context = above.join(": ");
             for diagnostic in &diagnostics {
-                let rendered = diagnostic.rendered(&source);
-                above.push(rendered.header);
-                output.diagnostic(diagnostic.entry, &above.join(": "), &rendered.body);
-                above.pop();
+                output.diagnostic(
+                    diagnostic.entry,
+                    &diagnostic.rendered(&source).within(&context),
+                );
             }
             output.error(&counted(diagnostics.len()));
+            return;
+        }
+        if let Some(held) = cause.downcast_ref::<atomos_hardware::judged::Unmet>()
+            && let Some(diagnostic) = crate::doctor::unacknowledged(held)
+        {
+            output.diagnostic(
+                &atomos_config::warnings::FINDING_NOT_ACKNOWLEDGED,
+                &diagnostic.within(&above.join(": ")),
+            );
+            output.error(&counted(1));
             return;
         }
         above.push(cause.to_string());
