@@ -20,10 +20,13 @@ role = "helper"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["file-roller"]
+family = "GNOME"
 follows = "44.8"
 licence = "GPL-2.0-or-later"
 name = "file-roller"
 source = "git+https://gitlab.gnome.org/GNOME/file-roller"
+title = "File Roller"
 version = "44.8"
 
 # The trace, the breakers and their controls, on the test binary as the

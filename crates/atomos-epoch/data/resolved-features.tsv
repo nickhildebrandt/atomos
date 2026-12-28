@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	419e2bd063b6893b
+inputs	357c76c9f8ed573a
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -34,6 +34,7 @@ workspace	atomos-archive-read 0.1.0	-
 workspace	atomos-archive-reader 0.1.0	-
 workspace	atomos-arguments 0.1.0	-
 workspace	atomos-attestation 0.1.0	-
+workspace	atomos-attribution 0.1.0	-
 workspace	atomos-authority-model 0.1.0	-
 workspace	atomos-backup 0.1.0	-
 workspace	atomos-backup-moment 0.1.0	-
@@ -751,6 +752,7 @@ workspace-tests	atomos-archive-read 0.1.0	-
 workspace-tests	atomos-archive-reader 0.1.0	-
 workspace-tests	atomos-arguments 0.1.0	-
 workspace-tests	atomos-attestation 0.1.0	-
+workspace-tests	atomos-attribution 0.1.0	-
 workspace-tests	atomos-authority-model 0.1.0	-
 workspace-tests	atomos-backup 0.1.0	-
 workspace-tests	atomos-backup-moment 0.1.0	-
@@ -1305,6 +1307,7 @@ workspace-tests	num-modular 0.6.5	-
 workspace-tests	num-order 1.2.0	default
 workspace-tests	num-rational 0.4.2	-
 workspace-tests	num-traits 0.2.19	default,i128,std
+workspace-tests	num-traits 0.2.19	default,std
 workspace-tests	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
 workspace-tests	oid 0.2.1	default,serde,serde_support,std
 workspace-tests	once_cell 1.21.4	alloc,default,race,std
@@ -1472,6 +1475,7 @@ release	atomos-archive-read 0.1.0	-
 release	atomos-archive-reader 0.1.0	-
 release	atomos-arguments 0.1.0	-
 release	atomos-attestation 0.1.0	-
+release	atomos-attribution 0.1.0	-
 release	atomos-backup 0.1.0	-
 release	atomos-backup-moment 0.1.0	-
 release	atomos-base-line 0.1.0	-
