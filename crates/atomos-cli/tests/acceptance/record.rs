@@ -124,7 +124,8 @@ pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str, at: &Path) {
     let sbom: atomos_json::Value = atomos_json::from_str(sbom).expect("the SBOM is JSON");
     let record: atomos_json::Value = atomos_json::from_str(record).expect("the record is JSON");
     assert_eq!(sbom["bomFormat"], "CycloneDX");
-    assert_eq!(sbom["specVersion"], atomos_engine::sbom::SPEC_VERSION);
+    // The version of the schema it is held to below.
+    assert_eq!(sbom["specVersion"], atomos_cyclonedx::VERSION);
     let schema = atomos_cyclonedx::published()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let violations = schema
