@@ -520,6 +520,42 @@ fn a_judge_over_a_history_of_an_older_form_says_its_level_begins_anew_once() {
     assert!(said.output.ends_with("100\tt\n"), "{said:?}");
 }
 
+// Requirement: as above, for the acceptance runner's history of what each
+// test held in memory: kept in an older form, it is left behind, and the
+// runner says once that its level begins anew. Technique: example (a
+// history of an older form, no test named). Oracle: the words the ruling
+// asks, counted in the run's whole output.
+#[test]
+fn the_acceptance_runner_over_a_memory_of_an_older_form_says_its_level_begins_anew() {
+    let fixture = Fixture::new(TOOLS);
+    let memory = fixture.directory.path().join("memory.tsv");
+    std::fs::write(&memory, "1\tfeature\tc1\t100.0\tok\tt\n").expect("written");
+    let results = fixture.directory.path().join("results");
+    std::fs::create_dir_all(&results).expect("made");
+    let (memory, results) = (memory.display().to_string(), results.display().to_string());
+    let directory = fixture.directory.path().display().to_string();
+    let said = judged_by(
+        &fixture,
+        &[
+            "acceptance",
+            &memory,
+            "feature",
+            "1",
+            "-",
+            &directory,
+            "no-binary",
+            &results,
+        ],
+        b"",
+    );
+    assert_eq!(
+        said.all().matches("its level begins anew").count(),
+        1,
+        "{said:?}"
+    );
+    assert!(said.all().contains(&memory), "{said:?}");
+}
+
 // Requirement: a stage's level must not vanish silently: where the
 // machine kept its stages' history in an older form, the run leaves it
 // behind, kept aside, begins the history anew in the one form, and says
