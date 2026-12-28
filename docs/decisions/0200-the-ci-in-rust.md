@@ -78,7 +78,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-accounts` | the one reader of the account databases' lines ([decision 0290](0290-one-reader-of-the-account-databases.md)): subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads them, which the host's check of the build sandbox's range asks; atomos-accounts is a leaf with thiserror alone, so the driver still builds while the product does not, which is what the rule protects; one reader is right (amendment of 2026-12-28) | `thiserror` |
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long beneath a command tree declared as data, from which the help, the completion and the surface are written; `cargo xtask`'s tree and the conformance checks over it (decision 0285; amendment of 2026-12-29) | `thiserror` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest moved to `atomos-cargo-workspace` (amendment of 2026-12-28); the lock read strictly, line by line as cargo writes it, its one reader, which a shipped program's build of a project reads too (amended the same day) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
-| `atomos-cargo-workspace` | a manifest and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28); the origin a manifest declares (amendment of 2026-12-30), its repository's URL read by the one reader of URI references | `atomos-cargo`, `atomos-fnmatch`, `atomos-uri`; `thiserror`, `toml` |
+| `atomos-cargo-workspace` | a manifest and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28); the origin a manifest declares (amendment of 2026-12-30), its repository's URL read by the one reader of URI references, the day of the commit it follows held to the one calendar (amendment of 2027-01-01) | `atomos-cargo`, `atomos-fnmatch`, `atomos-uri`; `jiff`, `thiserror`, `toml` |
 | `atomos-cddl` | CDDL (RFC 8610) read once, and the codecs its rules describe generated from it, which `atomos-conformance`'s C-GENERATED-3 generates again and compares with the tree's (amendment of 2026-12-28; roadmap M22.701) | `atomos-checksum`, `atomos-secret-patterns`, `atomos-text-location`; `thiserror` |
 | `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-arguments`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-cddl`, `atomos-ecmascript-pattern`, `atomos-error`, `atomos-fnmatch`, `atomos-gettext`, `atomos-hexadecimal`, `atomos-intake`, `atomos-lexical-path`, `atomos-manual-pictures`, `atomos-namespace`, `atomos-openapi`, `atomos-programs`, `atomos-roadmap`, `atomos-secret-patterns`, `atomos-toolchain-file`, `atomos-tree-digest`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`, `atomos-xml`; `jiff`, `memchr`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
@@ -1689,3 +1689,14 @@ reach a terminal or a journal through them. The reader links that form's
 crate, `atomos-terminal-text`, which the driver linked already through
 `atomos-output`: a leaf of no dependency, so that nothing more is built or
 linked than before.
+
+## Amendment of 2027-01-01: the day an origin's upstream committed, asked of the calendar (M22.682, block aboutorigin2)
+
+An origin that follows an upstream's commit says the day of that commit,
+`YYYY-MM-DD`. `atomos-cargo-workspace` holds the text to that shape and
+then asks `jiff`, the workspace's one calendar (decision 0107), whether
+the calendar has that day, where a hand-written leap rule and table of
+month lengths stood (coretech-r149, the coordinator's ruling 3: "jiff asks
+for the day"). The table above names `jiff` in its links. `jiff` is a
+leaf the driver already links through `atomos-conformance`, so what the
+leaves are for still holds.

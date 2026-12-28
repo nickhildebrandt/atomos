@@ -46,6 +46,7 @@ pub mod encoding;
 pub mod gitignore;
 pub mod keeping;
 pub mod modeline;
+pub mod origin;
 pub mod path;
 pub mod position;
 pub mod search;
