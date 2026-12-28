@@ -190,6 +190,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-programs",
  "atomos-syscall-process",
@@ -453,6 +454,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-namespace",
  "atomos-programs",
@@ -516,6 +518,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-layout",
  "atomos-microphones",
  "atomos-namespace",
  "atomos-qr",
@@ -785,6 +788,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-namespace",
  "atomos-palette",
@@ -1252,6 +1256,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-motion",
  "atomos-mounts",
@@ -1263,6 +1268,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",
+ "atomos-wayland-protocols",
  "futures-channel",
  "gio",
  "glib",
@@ -1287,6 +1293,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-palette",
  "atomos-png",
@@ -1438,6 +1445,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-json",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-scanner-interface",
  "atomos-syscall-process",
@@ -1755,6 +1763,7 @@ dependencies = [
  "atomos-files-thumbnailer",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-mounts",
  "atomos-namespace",
@@ -1765,6 +1774,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-trash",
  "gio",
  "gio-unix",
  "glib",
@@ -1782,7 +1792,6 @@ dependencies = [
  "atomos-arguments",
  "atomos-backup-moment",
  "atomos-confinement",
- "atomos-desktop-entry",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -1790,6 +1799,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-trash",
  "jiff",
  "proptest",
  "tempfile",
@@ -2457,6 +2467,15 @@ dependencies = [
  "proptest",
  "serde",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-layout"
+version = "0.1.0"
+dependencies = [
+ "atomos-motion",
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
@@ -3521,10 +3540,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-app-id",
  "atomos-dbus",
- "atomos-desktop-entry",
  "atomos-directories",
  "atomos-error",
  "atomos-journal",
+ "atomos-mounts",
  "atomos-namespace",
  "atomos-palette",
  "atomos-peer",
@@ -3532,8 +3551,8 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-trash",
  "atomos-version",
- "hex",
  "jiff",
  "proptest",
  "tempfile",
@@ -4185,6 +4204,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-semantics"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-serving"
 version = "0.1.0"
 dependencies = [
@@ -4385,6 +4415,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-layout",
  "atomos-microphones",
  "atomos-namespace",
  "atomos-sound-recorder-model",
@@ -4527,6 +4558,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-syscall-process",
  "atomos-system-monitor-model",
@@ -4568,6 +4600,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-json",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-picture",
  "atomos-picture-loader",
@@ -4857,6 +4890,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-namespace",
  "atomos-shell-interface",
@@ -4985,6 +5019,22 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "hex",
+]
+
+[[package]]
+name = "atomos-trash"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-entry",
+ "atomos-error",
+ "atomos-mounts",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "jiff",
+ "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -5206,6 +5256,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-motion",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -5281,6 +5332,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-json",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-places",
  "atomos-shell-interface",
@@ -8312,6 +8364,21 @@ checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
 dependencies = [
  "tinyvec",
 ]
+
+[[package]]
+name = "utf8_iter"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af3bd9d3e571c26fcce9d033b87ea5ab061b8d2ffe9b7a5675d810d68f03edf0"
+dependencies = [
+ "utf_types",
+]
+
+[[package]]
+name = "utf_types"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
 name = "vcpkg"

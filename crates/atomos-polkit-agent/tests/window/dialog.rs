@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program;
 use atomos_desktop_kit::translation::bind_or_warn;
+use atomos_desktop_kit::{clipboard, program};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{pseudolocale, translations};
 use atomos_polkit_agent::dialog::Dialog;
@@ -29,6 +29,10 @@ pub(crate) fn dialog_tests() -> Vec<Test> {
         Test::new(
             "an_echoed_prompt_shows_what_is_typed",
             an_echoed_prompt_shows_what_is_typed,
+        ),
+        Test::new(
+            "a_password_shown_and_copied_is_copied_as_a_secret",
+            a_password_shown_and_copied_is_copied_as_a_secret,
         ),
         Test::new("the_dialog_in_german", the_dialog_in_german),
         Test::new(
@@ -137,6 +141,46 @@ fn the_dialog_keeps_r9_7_in_both_pseudo_locales() {
         found[0].starts_with("in ar-XB, GtkPasswordEntry entry does not mirror GtkText at 0,0 "),
         "{found:?}"
     );
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+///
+/// Hidden, a copy of the password leaves the clipboard as it was; shown,
+/// it is copied as a secret, which the clipboard's history never keeps.
+/// The hidden half holds GTK's own refusal, which the kit's guard
+/// repeats; only the shown half, copied marked, shows the guard at work.
+fn a_password_shown_and_copied_is_copied_as_a_secret() {
+    let dialog = asking();
+    let entry = dialog.entry();
+    entry.set_text("hunter2");
+    let typed = entry
+        .delegate()
+        .and_downcast::<gtk::Text>()
+        .unwrap_or_else(|| panic!("the entry types into a text"));
+    let held = || {
+        let board = entry.clipboard();
+        let text = glib::MainContext::default()
+            .block_on(board.read_text_future())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        (
+            text.map(String::from),
+            clipboard::is_secret(&board.formats()),
+        )
+    };
+    entry.clipboard().set_text("before");
+    drained();
+    typed.select_region(0, -1);
+    typed.emit_by_name::<()>("copy-clipboard", &[]);
+    drained();
+    assert_eq!(held(), (Some("before".to_owned()), false));
+    typed
+        .activate_action("misc.toggle-visibility", None)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    typed.select_region(0, -1);
+    typed.emit_by_name::<()>("copy-clipboard", &[]);
+    drained();
+    assert_eq!(held(), (Some("hunter2".to_owned()), true));
+    dialog.finish();
 }
 
 fn the_dialog_in_german() {
