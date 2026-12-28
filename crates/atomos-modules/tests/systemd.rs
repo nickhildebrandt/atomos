@@ -1702,8 +1702,10 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             // shape of a unit's text (atomos-unit-file, roadmap M3.340).
             "",
             "[Service]",
-            // Where it stands (decision 0152), first.
+            // Where it stands (decision 0152), first, and how the kernel
+            // weighs it there (§5 as amended 2026-12-27).
             "Slice=base-agent.slice",
+            "OOMScoreAdjust=-999",
             // Each run before the command, which none resets.
             "ExecStartPre=/usr/lib/atomos/atomos-keyring ready k",
             // The package's command reset first: a drop-in's is otherwise
