@@ -92,7 +92,7 @@ status, quality, level and verification beside them.
 | CBOR | CBOR: the one codec, its reader and writer and their forms | `REQ-CBOR-<n>` | [cbor.md](cbor.md) | `atomos-cbor` |
 | ACME | ACME for both ends: the objects, the JWS and its verification, the client and the server, renewal information, device-attest-01 and External Account Binding | `REQ-ACME-<n>` | [acme.md](acme.md) | `atomos-acme` |
 | ECOSYSTEM | A project's dependencies from its ecosystem's own lock: each entry pinned or refused, fetched through the one cache and laid where the ecosystem's tool reads it offline | `REQ-ECOSYSTEM-<n>` | [ecosystem.md](ecosystem.md) | `atomos-ecosystem`, `crates/atomos-engine/src/ecosystem.rs` |
-| DATABASE | The PostgreSQL pooler and its protocol | `REQ-DATABASE-<n>` | [database.md](database.md) | `atomos-pooler`, `atomos-pgwire` |
+| DATABASE | PostgreSQL as atomos runs it: what every service shares of its database, the pooler and its protocol | `REQ-DATABASE-<n>` | [database.md](database.md) | `atomos-db`, `atomos-database-terms`, `atomos-pooler`, `atomos-pgwire` |
 | SYSCALL | The kernel's interface as atomos calls it | `REQ-SYSCALL-<n>` | [syscall.md](syscall.md) | `atomos-syscall`, `atomos-syscall-process` |
 | FILE | A file's content replaced and a name moved, the one way, and a program's temporary directory | `REQ-FILE-<n>` | [files.md](files.md) | `crates/atomos-syscall-process/src/replacement.rs`, `crates/atomos-syscall-process/src/temporary.rs` |
 | TEST | The test tooling | `REQ-TEST-<n>` | [test-tooling.md](test-tooling.md) | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace`, `atomos-test-harness` |
@@ -2071,6 +2071,16 @@ at the rates that measurement assumes.
 | crates/atomos-pooler/src/engine/ | critical | [0158](../decisions/0158-the-postgresql-pooler.md) | lends a server connection a transaction at a time and routes its answers, so an error hands one session another's rows or transaction |
 | crates/atomos-pooler/src/fence.rs | critical | [0158](../decisions/0158-the-postgresql-pooler.md) | resolves whether a commit in flight at a failover committed, so an error reports a lost transaction committed or replays a committed one |
 | crates/atomos-pooler/src/lib.rs | major | [0158](../decisions/0158-the-postgresql-pooler.md) | declares the modules |
+| crates/atomos-database-terms/ | major | [0230](../decisions/0230-the-database-standards.md); M5.29 | the names and phases the configuration, the module kit and `atomos-db` share; its one module is critical and named below |
+| crates/atomos-database-terms/src/lib.rs | critical | [0230](../decisions/0230-the-database-standards.md); REQ-DATABASE-188; REQ-DATABASE-191 | a workload's role names and the order of a contract; an error names a role the preparation never grants, or runs a contract before the expand it completes |
+| crates/atomos-db/ | major | [0230](../decisions/0230-the-database-standards.md); M5.29 | what every service shares of its database; the modules that decide what a service may do and what it answers are critical and named below |
+| crates/atomos-db/src/document.rs | critical | [0230](../decisions/0230-the-database-standards.md); REQ-DATABASE-197; REQ-DATABASE-198 | a jsonb document bound and read; a misread hands a service a document its type does not write, or a refusal quotes personal data |
+| crates/atomos-db/src/failure.rs | critical | [0230](../decisions/0230-the-database-standards.md); REQ-DATABASE-195; REQ-DATABASE-196 | every SQLSTATE's answer and retry; an error retries a commit that may have committed, or answers a conflict as a success |
+| crates/atomos-db/src/ledger.rs | critical | [0230](../decisions/0230-the-database-standards.md); REQ-DATABASE-199 | the ledger's tables and their privileges; an error lets the runtime change an entry of the record |
+| crates/atomos-db/src/lib.rs | major | M5.29 | declares the modules |
+| crates/atomos-db/src/migration.rs | critical | [0230](../decisions/0230-the-database-standards.md); REQ-DATABASE-189 to REQ-DATABASE-191 | a migration set and its phases; an error runs a contract before the roll, while the old release still needs what it removes |
+| crates/atomos-db/src/name.rs | critical | [0230](../decisions/0230-the-database-standards.md); REQ-DATABASE-188 | the names written into SQL; an error lets a name end the statement it stands in |
+| crates/atomos-db/src/preparation.rs | critical | [0230](../decisions/0230-the-database-standards.md); REQ-DATABASE-192 to REQ-DATABASE-194 | a database's privileges, its roles' defaults and the pooler's event trigger; an error opens a database to every role, or hides a change of its catalogue from the pooler |
 | crates/atomos-pools/ | major | Q-370 | the check before a pool is created at the first start; every module of it is critical and named below |
 | crates/atomos-pools/src/arc.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); M19.21 | the ARC's most, its share of the memory, written at every start; a wrong share starves services, visibly |
 | crates/atomos-pools/src/configuration.rs | critical | Q-370 | reads whose pool a label is of, so an error takes another machine's pool for empty |
@@ -2532,6 +2542,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/pairwise.rs | minor | CONTRIBUTING §7a | pairwise combinations |
 | crates/atomos-testkit/src/peers.rs | minor | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | the files a peer test stands the machine in by |
 | crates/atomos-testkit/src/polled.rs | minor | CONTRIBUTING §5d | a poll bounded by a deadline |
+| crates/atomos-testkit/src/postgres.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); [0158](../decisions/0158-the-postgresql-pooler.md) | the PostgreSQL the pooler's and atomos-db's oracle tests share, and its connection |
 | crates/atomos-testkit/src/prefaced.rs | minor | CONTRIBUTING §7 | a relay that says a preface |
 | crates/atomos-testkit/src/processes.rs | minor | CONTRIBUTING §7 | a process's children |
 | crates/atomos-testkit/src/programs.rs | minor | M3.41 | a directory of atomos's programs a test hands `--programs` |

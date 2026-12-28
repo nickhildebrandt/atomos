@@ -1839,6 +1839,8 @@ can test.
 | `atomos-kubernetes` | The one client of Kubernetes' API (decision 0389): synchronous, over the one HTTPS client by its caller's policy, with the cluster's servers' authority as its only anchor and a client certificate the cluster's clients' authority issued, no redirect followed and every request bounded; the API's Status read as the refusal it is, and the objects atomos reads -- a Lease, a node, a pod -- each a view of its own on the one reader, and an object written back whole as it was read |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
+| `atomos-database-terms` | What a workload's database and its migrations are called, said once for the configuration, the modules' migration declarations and atomos-db: a workload's role names, each hyphen an underscore, within PostgreSQL's identifiers; a migration's phase, a contract naming the expand it completes; and the one rule that a contract completes an expand that runs before it |
+| `atomos-db` | What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, and the ledger's tables |
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies: a thread per processor, each with its own listener and event loop, every connection's buffers and deadlines bounded, TLS without blocking, and datagrams steered to the thread that holds their connection |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
@@ -2037,9 +2039,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-node-health`,
   `atomos-forecasts`, `atomos-tpm`, `atomos-signer`, `atomos-device-signer`,
-  `atomos-device-plugin`, `atomos-kubernetes`, `atomos-exchange-rates`,
-  `atomos-installer`, `atomos-setup`, `atomos-instance-channel` and
-  `atomos-instance-listener` depend on nothing from the build side.
+  `atomos-device-plugin`, `atomos-kubernetes`, `atomos-db`,
+  `atomos-exchange-rates`, `atomos-installer`, `atomos-setup`,
+  `atomos-instance-channel` and `atomos-instance-listener` depend on nothing
+  from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
@@ -2262,6 +2265,27 @@ inherited from the workspace, each by the crate it is:
   actions out -- so that the program that will run it (roadmap M5.139)
   holds the sockets, and the tests and the fuzz target drive it whole
   (decision 0158).
+- `atomos-database-terms` depends on nothing of this project, nor on any
+  library: the configuration, the module kit and `atomos-db` each derive
+  a workload's role names and hold a set of migrations to the order of a
+  contract by it -- one derivation and one vocabulary of phases (DAS-100,
+  DAS-900), which the build side and a service alike reach. It runs on
+  the build machine and on the target.
+- `atomos-db` depends on `atomos-database-terms`, whose role names,
+  phases and order of contracts it shares with the configuration and the
+  module kit, on `atomos-pgwire`, whose lexer counts a migration's
+  statements as the server reads them, on `atomos-pooler`, whose event
+  trigger every database is made with (decision 0158), and on
+  `atomos-json`, which writes and reads a document's JSON (decision 0007,
+  roadmap M3.104); of the libraries, on Diesel's PostgreSQL backend
+  without its libpq binding (D-20261223-0140; the binding is atomos's
+  own, D-20261227-1953-5), whose `jsonb` its document is bound to and
+  read from, on `serde`, which describes a document's type to its JSON,
+  and on `thiserror`. It
+  holds no connection: its migrations, statements, table of SQLSTATEs,
+  document and ledger tables are data and pure functions, which the
+  connection, the pool and the migration runner of the second part
+  (roadmap M5.29) carry out. It runs on the target, in every service.
 - `atomos-reactor` depends on `atomos-event-loop`, whose loop each of its
   threads runs (decision 0381), on `atomos-syscall` and
   `atomos-syscall-process`, whose sockets, their options, the threads'
@@ -3921,7 +3945,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-netlink`, the one reading of netlink (decision 0312). A
   simulation's failing seed is named with the commit the test was built
   from, as every program says it: `atomos-version` (decision 0068, roadmap
-  M0.139). It is never linked
+  M0.139). The PostgreSQL the pooler's and `atomos-db`'s tests share is
+  the harness's, and its connection reads the server's protocol by
+  `atomos-pgwire`, the pooler's codec (decision 0158; M5.29). It is never linked
   the other way: no crate depends on it but as a development dependency,
   except `atomos-desktop-testkit`, a harness built on it for the timeouts
   every test of atomos waits by, itself a development dependency alone
@@ -4843,7 +4869,7 @@ it.
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, compliance, config, confinement,
-    cryptography, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
+    cryptography, db, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
     network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-text, uri. A crate may
