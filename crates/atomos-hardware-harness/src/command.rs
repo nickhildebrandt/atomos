@@ -124,11 +124,14 @@ pub enum Claim {
     /// How long the base's start takes while a fork bomb fills the
     /// workload ([`crate::claims::storm`]).
     Storm,
+    /// What the kernel's delay accounting costs its scheduler: a hand-over
+    /// between two threads timed with it off and on.
+    DelayAccounting,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -157,6 +160,7 @@ impl Claim {
         Self::AttackSurface,
         Self::AppMemory,
         Self::Storm,
+        Self::DelayAccounting,
     ];
 
     /// The word the claim is asked by.
@@ -191,6 +195,7 @@ impl Claim {
             Self::AttackSurface => "attack-surface",
             Self::AppMemory => "app-memory",
             Self::Storm => crate::claims::storm::CLAIM,
+            Self::DelayAccounting => "delay-accounting",
         }
     }
 }
@@ -227,6 +232,7 @@ impl Claim {
             Self::AttackSurface => &["person-processes"],
             Self::AppMemory => &["pss-largest"],
             Self::Storm => &["start-longest"],
+            Self::DelayAccounting => &["hand-over-cost-per-mille"],
         }
     }
 }
@@ -251,7 +257,8 @@ impl FromStr for Claim {
 /// it was not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Settings {
-    /// How many times to repeat what the claim does: sleep cycles.
+    /// How many times to repeat what the claim does: sleep cycles, or
+    /// `delay-accounting`'s rounds a setting.
     pub cycles: Option<u32>,
     /// How long to measure, in seconds: a sleep, an idle or a load.
     pub seconds: Option<u32>,

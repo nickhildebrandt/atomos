@@ -12,6 +12,7 @@ pub mod app_memory;
 pub mod boot_authority;
 pub mod camera;
 pub mod cursor;
+pub mod delay_accounting;
 pub mod gestures;
 pub mod gpu;
 pub mod idle;
@@ -78,6 +79,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::AttackSurface => surface::run(machine, settings),
         Claim::AppMemory => app_memory::run(machine, settings),
         Claim::Storm => storm::run(machine, settings),
+        Claim::DelayAccounting => delay_accounting::run(machine, settings),
     }
 }
 
@@ -121,6 +123,7 @@ mod tests {
             (Claim::AttackSurface, include_str!("surface.rs")),
             (Claim::AppMemory, include_str!("app_memory.rs")),
             (Claim::Storm, include_str!("storm.rs")),
+            (Claim::DelayAccounting, include_str!("delay_accounting.rs")),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {
