@@ -4204,20 +4204,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-session-driver"
-version = "0.1.0"
-dependencies = [
- "atomos-compositor-interface",
- "atomos-json",
- "atomos-syscall",
- "atomos-syscall-process",
- "atomos-testkit",
- "atomos-varlink",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
 name = "atomos-session-manager"
 version = "0.1.0"
 dependencies = [
@@ -4781,7 +4767,6 @@ dependencies = [
  "atomos-reflect",
  "atomos-secret",
  "atomos-serving",
- "atomos-session-driver",
  "atomos-signer",
  "atomos-syscall",
  "atomos-syscall-process",

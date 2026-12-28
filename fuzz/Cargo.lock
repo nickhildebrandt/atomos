@@ -2951,7 +2951,6 @@ dependencies = [
  "atomos-peer",
  "atomos-secret",
  "atomos-serving",
- "atomos-session-driver",
  "atomos-signer",
  "atomos-syscall",
  "atomos-syscall-process",
