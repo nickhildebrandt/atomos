@@ -4,10 +4,9 @@
 //! `bless`, `hardware`, `schedule`, `continuous` and `bench`, as the CI's
 //! driver reads them (decisions 0200, 0225, 0252 and 0263, roadmap
 //! M15.49): the words a person, a hook, a script or a QEMU suite hands it,
-//! a line each. Whatever they are, `ci`'s is a run, a plan, the list or the
-//! fix -- asked by `--fix` with the lint stage at most -- its arguments the
-//! commit stage's alone, a list of gaps written by the coverage stage named
-//! alone and in no tier, or a usage error; `setup`'s is whether to look and
+//! a line each. Whatever they are, `ci`'s is a run, a plan or the list --
+//! its arguments the commit stage's alone -- a list of gaps written by the
+//! coverage stage named alone and in no tier, or a usage error; `setup`'s is whether to look and
 //! the stages to set up for, never none, or a usage error; a scope of
 //! `--for` names stages or is refused; `frametrace`'s is a command of the
 //! harness whose judges are given a trace at least and whose trigger has a
@@ -61,15 +60,6 @@ fn exercise(data: &[u8]) {
                     && !words.iter().any(|word| word == "--tier"),
                 "the list of gaps is written by the coverage stage named alone, never a gate: \
                  {words:?}"
-            );
-        }
-        Ok(Command::Fix) => {
-            let others: Vec<&String> = words.iter().filter(|word| *word != "--fix").collect();
-            assert!(
-                others.len() < words.len()
-                    && others.iter().all(|word| *word == "lint")
-                    && others.len() <= 1,
-                "a fix is asked by --fix and names no stage but lint, once: {words:?}"
             );
         }
         Ok(Command::List) | Err(_) => {}

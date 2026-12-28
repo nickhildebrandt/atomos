@@ -136,6 +136,7 @@ pub mod deps;
 pub mod derive;
 pub mod evidence;
 pub mod features;
+pub mod fix;
 pub mod flakes;
 pub mod fold;
 pub mod frametrace;
