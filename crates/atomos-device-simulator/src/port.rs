@@ -339,7 +339,7 @@ mod tests {
     /// Verifies: M0.454. Technique: error guessing -- the two binds that fail.
     /// Oracle: bind(2): `EADDRINUSE`, and `EADDRNOTAVAIL` for an address of
     /// TEST-NET-1 (RFC 5737), which no card has and which the kernel binds only
-    /// where `ip_nonlocal_bind` is set, as no build machine sets it.
+    /// where `ip_nonlocal_bind` is set, as no build host sets it.
     #[test]
     fn a_listener_at_a_taken_address_or_one_no_card_has_says_what_the_kernel_said() {
         let taken = TcpListener::bind("127.0.0.1:0").expect("listening");

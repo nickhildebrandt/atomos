@@ -669,7 +669,7 @@ mod tests {
         // A tick of the user's 100 Hz, `USER_HZ`, in microseconds: 10 000,
         // or within the tenth either side a discipline may move it to
         // (`ntp_validate_timex` of the kernel's `ntp.c`) -- a build
-        // machine's own time daemon may have.
+        // host's own time daemon may have.
         assert!((9_000..=11_000).contains(&read.tick), "{read:?}");
         assert!(read.maxerror >= 0 && read.esterror >= 0 && read.precision >= 1);
         // Synchronised or not, as the status says (`is_error_status` of

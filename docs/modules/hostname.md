@@ -41,12 +41,12 @@ ordinary entry point and starts with the two lines saying atomos wrote it.
 Without a `domain`, the second line of `/etc/hosts` names the host alone —
 `127.0.1.1 gw01` — and no domain is invented for it.
 
-**A class's devices** ([Q-273](../QUESTIONS.md)): a machine of a project
+**A class's machines** ([Q-273](../QUESTIONS.md)): a machine of a project
 entered `instances: many` is any number of devices of one image, and each
 needs a name of its own. The build writes the class's name with a `?` for
 each digit the device adds -- `kiosk-????????` in `/etc/hostname`, and
 `127.0.1.1 kiosk-????????.office.example.com kiosk-????????` -- and
-[`atomos-init`](../boot/atomos-init.md#a-classs-devices-name) fills them with
+[`atomos-init`](../boot/atomos-init.md#a-classs-machines-name) fills them with
 the first eight digits of the device's machine ID before systemd starts. The
 ID is kept on the ESP, so a device has its name at every boot, whoever
 installed it. A class's name is 54 characters at most, so that its devices'
@@ -79,14 +79,14 @@ knowing:
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `system:hostname/file` | L1 | `/etc/hostname` equals the name — on a class's device, the class's name and its eight digits, broken by writing over the file and mended with what it said | That the file says it — never proof on its own ([§7](../../CONTRIBUTING.md#the-level-hierarchy)) |
+| `system:hostname/file` | L1 | `/etc/hostname` equals the name — on a class's machine, the class's name and its eight digits, broken by writing over the file and mended with what it said | That the file says it — never proof on its own ([§7](../../CONTRIBUTING.md#the-level-hierarchy)) |
 | `system:hostname/live` | L3 | `hostname` prints the name, compared whole — `host` is in `localhost` | The running kernel took the name the image carries |
 | `system:fqdn` | L3 | `hostname -f` prints `<hostname>.<domain>`, compared whole | The name resolves on the machine itself, which is what `/etc/hosts` is for. Derived only when `domain` is written |
 
 The three are said of the machine's entry in the project file — its
 `machines.name` line — which is where the name is written.
 
-On a class's device the three are asked of the name it has: the class's name
+On a class's machine the three are asked of the name it has: the class's name
 and the first eight digits of `/etc/machine-id`, in the file, as the kernel
 has it, and with the domain -- all three at L3, as the file is the device's
 own. Broken as a single machine's are, and mended to the name its file says.

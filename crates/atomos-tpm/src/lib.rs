@@ -67,7 +67,7 @@ pub enum Error {
         "nothing is kept at the TPM's handle {handle:#010x}, where the storage key goes, and the \
          TPM's owner hierarchy has an authorization nothing on this machine was given -- another \
          system set it: no storage key is made, and atomos Setup lays none of atomos's NV \
-         indices, until the TPM is cleared in the firmware's setup"
+         indices, until the TPM is cleared in the firmware settings"
     )]
     OwnerElsewhere {
         /// The storage parent's handle.

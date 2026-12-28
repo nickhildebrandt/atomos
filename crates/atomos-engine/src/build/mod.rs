@@ -644,7 +644,7 @@ pub struct Prepared {
     /// its builds share: one of a scheduler of the build's own where none is
     /// given.
     pub(crate) fetcher: Option<atomos_oci::fetch::Fetcher>,
-    /// What the build machine says of where it reaches Debian's archives
+    /// What the build host says of where it reaches Debian's archives
     /// (decision 0357): none, for a build that races nothing and takes them
     /// from Debian's network -- a test's.
     pub(crate) reaching: Option<crate::mirror::race::Setting>,
@@ -667,7 +667,7 @@ impl Prepared {
         Self { locking, ..self }
     }
 
-    /// The same build, reaching Debian's archives as the build machine's
+    /// The same build, reaching Debian's archives as the build host's
     /// `setting` says: from the mirrors it names, and the raced archive from
     /// the mirror a race chose ([`crate::mirror::race`]).
     #[must_use]
@@ -1869,7 +1869,7 @@ const UNRECORDED: &str = "the steps were run for no record of a build";
 /// Run the steps of `prepared`'s plan the first through the last that builds
 /// from source in the facility (decision 0056), and say what each recipe
 /// they asked for was: in the cache, or built and kept there -- so that a
-/// build machine's cache holds them before the builds that need them start.
+/// build host's cache holds them before the builds that need them start.
 /// Nothing is made of the result: no image, no record. A plan with no such
 /// step runs nothing.
 ///
@@ -2130,7 +2130,7 @@ fn said_beside(
     }
 }
 
-/// Where the build machine reaches Debian's archives -- raced, where it
+/// Where the build host reaches Debian's archives -- raced, where it
 /// names no `setting` of the release's mirrors, among the candidates of its
 /// own place (decision 0357), by `fetcher` -- and what the plan of a build
 /// `taken` as it is installs from there. Nothing is raced by a build that
