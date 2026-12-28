@@ -267,7 +267,7 @@ pub(crate) static HARDWARE: std::sync::LazyLock<atomos_hardware::inventory::Inve
         atomos_hardware::inventory::read(
             "memory 4294967296\ncores 2\ncapabilities x86-64-v3,tpm-2.0,uefi,secure-boot\n\
              capabilities-not-known none\nsecure-boot on\nflaws known\ndisk vda 34359738368 \
-             [vda] hdd 512/512 write-back not-reported not-reported no-raid\n\
+             [vda] hdd 512/512 write-back not-reported:none not-reported:none no-raid\n\
              port enp0s2\nport enp0s3\n",
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
