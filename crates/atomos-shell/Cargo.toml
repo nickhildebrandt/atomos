@@ -129,10 +129,10 @@ atomos-testkit = { workspace = true }
 # The protocol's server side, the compositor's, which the client is tested
 # against.
 atomos-wayland = { workspace = true }
+# The server's display the client test connects to.
+atomos-wayland-server = { workspace = true }
 # The directories the tests write into (§5d rule 31).
 tempfile = { workspace = true }
-# The server's display the client test connects to.
-wayland-server = { workspace = true }
 
 [lints]
 workspace = true

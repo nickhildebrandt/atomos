@@ -2,7 +2,7 @@
 
 //! A client of the compositor, driven by the input (§7: every parser
 //! boundary; roadmap M22.8): every request it makes goes through the
-//! protocol's decoder -- `wayland-backend`'s wire parser -- and then the
+//! protocol's decoder -- `atomos_wayland_server`'s wire reader -- and then the
 //! compositor's own handlers, as one dispatched client among others
 //! (`atomos_wayland::clients`). The requests are made from the interfaces'
 //! own signatures, so that every global the compositor serves is reached
@@ -40,34 +40,27 @@
 //! -- and such a request ends its client, while every other request of
 //! it, whatever its numbers, is obeyed or ignored. Which part a surface
 //! plays the target does not follow, so every `set_caption` may be
-//! refused, and `role` is judged only once one was sent. `wayland-backend`
-//! posts its
-//! own refusals on `wl_display`, so an error on the shell's object is its
-//! handler's. Where the client sent bytes that may frame a request it did
+//! refused, and `role` is judged only once one was sent. The server's side
+//! of the wire posts its own refusals on `wl_display`, so an error on the
+//! shell's object is its handler's. Where the client sent bytes that may frame a request it did
 //! not make -- raw bytes, a size word replaced -- the error is not judged.
 //!
 //! A request is judged so only where the wire's decoder reads it, and the
 //! target says where that is from the wire format itself ([`Framing`]): a
 //! message's size word bounds its arguments, and a decoder reads messages
-//! in order, each with the descriptors it takes. Two messages it cannot
-//! read hold the decoder at them, as `wayland-backend` 0.3.17 reads them
-//! (the porting record's D-1, found by this target, 2026-12-23): one whose
-//! arguments run past its own frame -- a string's or array's length larger
-//! than what is left of it -- which it reads as data still to come and
-//! waits at for good, and one sent without the descriptors it takes, which
-//! it waits at until a later message's descriptors come and are taken in
-//! their place. libwayland ends the client at either with
-//! `wl_display.error` (`invalid_method`); once the backend is atomos's
-//! (roadmap M22.5) so does the compositor, and the target then holds that
-//! instead. What the client sends behind such a message is never read, so
-//! **while the decoder is held and the client served, the desktop does not
-//! change**, no error comes for anything sent behind it, and **another
-//! client connected then is served**. The client may be ended meanwhile --
-//! the backend's read buffer of 4 KiB full behind the message ends it --
-//! and takes its windows with it. Behind raw bytes or a replaced size word
-//! the decoder's place is not known, and nothing is held. A message the wire refuses outright -- a string not ended
-//! by its one nul or not UTF-8, a null where the protocol allows none -- ends its client
-//! (told nothing, D-1), and the client that sent one is no longer served.
+//! in order, each with the descriptors it takes. A message the wire
+//! refuses -- an argument that runs past its own frame (a string's or
+//! array's length larger than what is left of it, a number where nothing
+//! is left), a string not ended by its one nul or not UTF-8, a null where
+//! the protocol allows none -- **ends its client**, told `wl_display.error`
+//! `invalid_method` at the turn that read it, as libwayland ends it, and
+//! nothing behind it is read; so does a message whose descriptors never
+//! came, once the decoder reaches it with none left. wayland-backend 0.3.17
+//! waited at the first two kinds, the first for good (the porting record's
+//! D-1, found by this target on 2026-12-23, closed by the adopted backend
+//! of roadmap M22.5). A request sent behind one is not judged. Behind raw
+//! bytes or a replaced size word the decoder's place is not known, and
+//! nothing is judged.
 //!
 //! The input is a run of instructions, each a byte and what it takes:
 //!
@@ -79,8 +72,8 @@
 //! | 3 | the client hangs up, and a new one connects, served as bits 2 to 5 choose among [`ROLES`], counted round: of the public socket, or in a role whose privileged globals it sees besides the public ones -- the input method, the top bar, the overview, the switcher, notifications, the lock screen, the greeter, the close dialog -- or in the protected dialog's, whose windows the compositor places above everything (roadmap M22.227) | |
 //!
 //! A request's upper bits make it wrong where the wire's decoder must
-//! refuse it -- `wayland-backend`'s malformed, missing-descriptor,
-//! short-size and unaligned-size paths -- rather than where a handler must:
+//! refuse it -- the wire's malformed, missing-descriptor, short-size and
+//! unaligned-size paths -- rather than where a handler must:
 //!
 //! | Bits 2 to 4 | The request | Takes, besides |
 //! | --- | --- | --- |
@@ -111,7 +104,6 @@
 //! Checksums: none.
 
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
@@ -130,7 +122,9 @@ use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland_protocols::WireString;
-use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::{self, AtomosDesktopShellV1};
+use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::{
+    self, AtomosDesktopShellV1,
+};
 use atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
 use atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;
@@ -142,8 +136,8 @@ use atomos_wayland_protocols::wayland::server::{
     wl_seat::WlSeat, wl_shm::WlShm, wl_subcompositor::WlSubcompositor,
 };
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
-use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface, MessageDesc};
-use wayland_server::{Display, Resource as _};
+use atomos_wayland_server::protocol::{AllowNull, ArgumentType, Interface, MessageDesc};
+use atomos_wayland_server::{Display, Resource as _};
 
 /// The registry's id on every connection: the client asks for it first.
 const REGISTRY: u32 = 2;
@@ -290,9 +284,6 @@ struct Client {
     unframed: bool,
     /// Where the wire's decoder stands in what it sent.
     decoding: Decoding,
-    /// The desktop as it was when the decoder was first held at a message
-    /// of it: while it is held, nothing it sends behind changes it.
-    held_at: Option<String>,
     /// Whether the compositor closed its connection: the end of the file
     /// read, or the connection reset, as the kernel tells a peer that was
     /// closed before it read all that was sent. A client ended takes its
@@ -407,7 +398,6 @@ impl Driven {
         self.client.hear();
         self.hold_invariants();
         self.hold_the_shell_s_errors();
-        self.hold_the_held_decoder();
     }
 
     /// The desktop's invariants, whatever was asked of it.
@@ -500,8 +490,9 @@ impl Driven {
     /// A request `atomos_desktop_shell_v1`'s specification refuses ends the client
     /// that made it: where the client made one the decoder read, and sent
     /// nothing that may frame a request it did not make, it was ended by a
-    /// protocol error. A message the wire refuses outright, read, ended its
-    /// client, which is no longer served.
+    /// protocol error. A message the wire refuses, read -- or one whose
+    /// descriptors never came -- ended its client, which is no longer
+    /// served.
     fn hold_the_shell_s_refusals(&self) {
         if self.client.unframed {
             return;
@@ -512,6 +503,10 @@ impl Driven {
                 0,
                 "a message the wire refuses did not end its client"
             );
+            assert!(
+                self.client.closed,
+                "a client the wire refused was not shut at the turn that read it"
+            );
         }
         if self.client.decoding.refusable_read().next().is_some() {
             assert!(
@@ -519,105 +514,6 @@ impl Driven {
                 "atomos_desktop_shell_v1 obeyed a request its specification refuses"
             );
         }
-    }
-
-    /// While the decoder is held at a message of the client's, what it
-    /// sent behind is not read: the desktop stays as it was.
-    fn hold_the_held_decoder(&self) {
-        if self.client.unframed || self.client.closed {
-            return;
-        }
-        if let Some(held_at) = &self.client.held_at {
-            assert_eq!(
-                &self.fingerprint(),
-                held_at,
-                "a request sent behind a message the decoder is held at took effect"
-            );
-        }
-    }
-
-    /// While the decoder is held at a message of the client's, another
-    /// client connected is served: its `wl_display.sync` answered. It
-    /// hangs up after.
-    fn hold_others_served(&mut self) {
-        const CALLBACK: u32 = 2;
-        let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
-        let _served = self
-            .clients
-            .insert(
-                &mut self.display.handle(),
-                ours,
-                Arc::new(ClientAccess::public()),
-            )
-            .expect("served");
-        theirs
-            .write_all(&wire::sync(CALLBACK))
-            .expect("the sync written");
-        self.dispatch();
-        let answered = wire::read_events(&mut theirs)
-            .expect("its events")
-            .iter()
-            .any(|event| (event.object, event.opcode) == (CALLBACK, 0));
-        assert!(
-            answered,
-            "a client connected while another's decoder is held was not served"
-        );
-        drop(theirs);
-        self.dispatch();
-    }
-
-    /// The desktop as a client's requests change it: each window -- its
-    /// place, workspace, layout, title, identifier and its surfaces'
-    /// places --, each popup, the focus, the lock, the
-    /// overview, the switcher and the workspaces. What only time changes,
-    /// an animation's progress, is left out: the target drives no clock.
-    fn fingerprint(&self) -> String {
-        let desktop = &self.desktop;
-        let mut text = String::new();
-        for window in desktop.windows() {
-            let _ = writeln!(
-                text,
-                "window {} at {:?} on {} {:?} full {} minimised {} floating {:?} part {:?} \
-                 mapped {} {:?} {:?} surfaces at {:?}",
-                window.number.0,
-                window.location,
-                window.workspace,
-                window.mode,
-                window.fullscreen,
-                window.minimised,
-                window.floating,
-                window.part,
-                window.toplevel.is_mapped(),
-                window.toplevel.title(),
-                window.toplevel.app_id(),
-                compositor::surface_tree(window.toplevel.wl_surface())
-                    .iter()
-                    .map(|(_, at)| *at)
-                    .collect::<Vec<_>>(),
-            );
-        }
-        for popup in desktop.popups() {
-            let _ = writeln!(
-                text,
-                "popup at {:?} {:?} mapped {}",
-                popup.location,
-                popup.size,
-                popup.popup.is_mapped()
-            );
-        }
-        let workspaces = desktop.workspaces();
-        let _ = writeln!(
-            text,
-            "active {:?} locked {} overview {} switcher {} workspaces {} {} work area {:?}",
-            desktop.active(),
-            desktop.is_locked(),
-            desktop.is_overview_shown(),
-            desktop.is_switcher_shown(),
-            workspaces.count(),
-            workspaces.active(),
-            desktop.work_area()
-        );
-        text
     }
 
     /// A protocol error on `atomos_desktop_shell_v1` is the one its specification
@@ -690,9 +586,6 @@ impl Driven {
     fn hang_up(&mut self) {
         self.turn();
         self.hold_the_shell_s_refusals();
-        if self.client.decoding.is_held() && !self.client.closed {
-            self.hold_others_served();
-        }
         drop(std::mem::replace(&mut self.client, Client::connecting()));
         // Its hang-up read, and its objects destroyed.
         self.turn();
@@ -858,7 +751,7 @@ impl Driven {
             .map(|code| (object, code));
         self.client.captioned |= interface.name == AtomosDesktopShellV1::interface().name
             && request.name == "set_caption";
-        let hold_again = self.decode(
+        self.client.decoding.next(
             framing(request.signature, &words),
             files.len(),
             if left_out { 0 } else { files.len() },
@@ -869,51 +762,10 @@ impl Driven {
         } else {
             self.send_with(&bytes, &files);
         }
-        if hold_again {
-            self.turn();
-            self.client.held_at = Some(self.fingerprint());
-        }
         if request.is_destructor {
             self.client.held.retain(|(id, _)| *id != object);
         }
         self.client.held.extend(made);
-    }
-
-    /// The decoder's reading of the next message, `framing` and taking
-    /// `taken` descriptors of which `sent` come with it, `refusable` the
-    /// shell's object and the error where the shell's specification
-    /// refuses it. Where it holds the decoder, what was sent before it is
-    /// dispatched first, and the desktop as that left it is what stays. Once held, the decoder
-    /// stays held -- a message past its frame is never read, and each
-    /// message sends all its descriptors or none, so what is owed never
-    /// shrinks -- but descriptors sent behind may free messages before the
-    /// one it waits at next, which take effect: then the answer is true,
-    /// and the desktop they leave is what stays once the message was sent
-    /// and dispatched. Behind bytes the target cannot frame, the decoder's
-    /// place is not known, and nothing is held.
-    fn decode(
-        &mut self,
-        framing: Framing,
-        taken: usize,
-        sent: usize,
-        refusable: Option<(u32, u32)>,
-    ) -> bool {
-        let was_held = self.client.decoding.is_held();
-        let freed = self.client.decoding.next(framing, taken, sent, refusable);
-        if self.client.unframed {
-            return false;
-        }
-        if !was_held && self.client.decoding.is_held() {
-            // Dispatched before the message is queued: what was sent
-            // before it, which the decoder reads.
-            self.turn();
-            self.client.held_at = Some(self.fingerprint());
-            return false;
-        }
-        if freed {
-            self.client.held_at = None;
-        }
-        freed
     }
 }
 
@@ -926,15 +778,11 @@ impl Driven {
 enum Framing {
     /// Its arguments read inside its frame.
     Read,
-    /// Its arguments read inside its frame, and refused: a string not
-    /// ended by its one nul or not UTF-8, or a null string where the
-    /// protocol allows none. The decoder ends the client.
+    /// Refused: an argument runs past its frame -- a length larger than
+    /// what is left of it, or a number where nothing is left --, or a
+    /// string is not ended by its one nul or is not UTF-8, or is null where
+    /// the protocol allows none. The decoder ends the client.
     Refused,
-    /// An argument runs past its frame: a length larger than what is left
-    /// of it, or a number where nothing is left. A decoder refuses it;
-    /// `wayland-backend` 0.3.17 reads it as data still to come, and is
-    /// held at it for good (D-1).
-    Past,
 }
 
 /// How a decoder frames a message whose arguments are `words`, of
@@ -946,7 +794,7 @@ fn framing(signature: &[ArgumentType], words: &[u32]) -> Framing {
             continue;
         }
         let Some(&word) = words.get(at) else {
-            return Framing::Past;
+            return Framing::Refused;
         };
         at += 1;
         let (ArgumentType::Str(_) | ArgumentType::Array) = argument else {
@@ -955,7 +803,7 @@ fn framing(signature: &[ArgumentType], words: &[u32]) -> Framing {
         let length = usize::try_from(word).unwrap_or(usize::MAX);
         let padded = length.div_ceil(4);
         let Some(body) = words.get(at..).and_then(|left| left.get(..padded)) else {
-            return Framing::Past;
+            return Framing::Refused;
         };
         at += padded;
         if let ArgumentType::Str(allow) = argument {
@@ -977,21 +825,17 @@ fn framing(signature: &[ArgumentType], words: &[u32]) -> Framing {
 }
 
 /// Where the wire's decoder stands in what a client sent: messages are
-/// read in order, each once the descriptors it and those before it take
-/// have come -- with it or with any message sent after, whose descriptors
-/// are taken in their order -- and none behind the first it cannot read.
+/// read in order, each with the descriptors that came before it and with
+/// it, and none behind the first it refuses.
 #[derive(Debug, Default)]
 struct Decoding {
     /// The descriptors the messages sent take, all together.
     taken: usize,
     /// The descriptors sent.
     sent: usize,
-    /// The messages before any cut that wait for descriptors: the
-    /// descriptors taken up to each, in order.
-    waiting: Vec<usize>,
-    /// The first message the decoder cannot read, and the descriptors
-    /// taken up to it: nothing behind it is read.
-    cut: Option<(Framing, usize)>,
+    /// Whether a message the wire refuses was sent: nothing behind it is
+    /// read.
+    cut: bool,
     /// Each `atomos_desktop_shell_v1` object a request its specification refuses
     /// was sent to and the error it names, before any cut, and the
     /// descriptors taken up to it.
@@ -1001,45 +845,27 @@ struct Decoding {
 impl Decoding {
     /// The next message sent: `framing`, taking `taken` descriptors of
     /// which `sent` came with it, `refusable` its object and error where the
-    /// shell's specification refuses it. Whether its descriptors freed a
-    /// message that waited for them.
-    fn next(
-        &mut self,
-        framing: Framing,
-        taken: usize,
-        sent: usize,
-        refusable: Option<(u32, u32)>,
-    ) -> bool {
+    /// shell's specification refuses it.
+    fn next(&mut self, framing: Framing, taken: usize, sent: usize, refusable: Option<(u32, u32)>) {
         self.sent += sent;
-        let waited = self.waiting.len();
-        let have = self.sent;
-        self.waiting.retain(|owed| *owed > have);
-        let freed = self.waiting.len() < waited;
         self.taken += taken;
-        if self.cut.is_some() {
-            return freed;
+        if self.cut {
+            return;
         }
-        if self.taken > self.sent {
-            self.waiting.push(self.taken);
+        match framing {
+            Framing::Read => self
+                .refusable
+                .extend(refusable.map(|(object, code)| (object, code, self.taken))),
+            Framing::Refused => self.cut = true,
         }
-        if framing == Framing::Read {
-            self.refusable
-                .extend(refusable.map(|(object, code)| (object, code, self.taken)));
-        } else {
-            self.cut = Some((framing, self.taken));
-        }
-        freed
     }
 
-    /// Whether the decoder is held at a message: one past its frame, or
-    /// one whose descriptors have not all come.
-    fn is_held(&self) -> bool {
-        !self.waiting.is_empty() || matches!(self.cut, Some((Framing::Past, _)))
-    }
-
-    /// Whether the decoder reached a message it refuses.
+    /// Whether the decoder, having read all that was sent, reached a
+    /// message it refuses: one the wire refuses, or one whose descriptors
+    /// never came, which leaves the decoder without one where it takes
+    /// one.
     fn refused_read(&self) -> bool {
-        matches!(self.cut, Some((Framing::Refused, taken)) if taken <= self.sent)
+        self.cut || self.taken > self.sent
     }
 
     /// The objects of the refusable requests the decoder reached, and the
@@ -1117,7 +943,6 @@ impl Client {
             unframed: false,
             captioned: false,
             decoding: Decoding::default(),
-            held_at: None,
             closed: false,
             error: None,
         }

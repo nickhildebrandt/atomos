@@ -349,13 +349,14 @@ const COMPOSITOR_OWN_FILES: usize = 1024;
 /// descriptor its clients may have it hold at once
 /// (`atomos_wayland::quota::HELD_DESCRIPTORS`: each of its
 /// `CONNECTIONS` at its bound of `DESCRIPTORS` kept, its own two and what
-/// waits to be sent it, and every security context's), and its own
-/// besides. Derived here and nowhere else, so that the clients' bounds and
+/// waits to be sent it with one event's past that bound, one read's
+/// installed before it is counted, and every security context's), and its
+/// own besides. Derived here and nowhere else, so that the clients' bounds and
 /// the compositor's own never exceed it: no client can fill its table by
-/// any road the bounds close and keep another's descriptor from arriving.
-/// The one road still open is the backend's: the descriptors a client sends
-/// beside messages that take none, which it queues uncounted (the porting
-/// record's D-1).
+/// any road the bounds close and keep another's descriptor from arriving --
+/// the descriptors a client sends beside messages that take none among
+/// them, which wait counted against its bound (roadmap M22.5, closing the
+/// porting record's D-1).
 #[expect(
     clippy::cast_possible_truncation,
     reason = "held to u32's range by the assertion before it, which the constant's evaluation runs"
