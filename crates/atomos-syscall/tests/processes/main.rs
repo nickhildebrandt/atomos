@@ -29,6 +29,7 @@ mod adversarial;
 mod io;
 mod mount;
 mod net;
+mod packet;
 mod process;
 mod seccomp;
 mod signal;
@@ -38,11 +39,12 @@ mod time;
 mod wire;
 
 /// Each topic's tests and child parts, as its module lists them.
-const TOPICS: [(&[Test], &[Part]); 10] = [
+const TOPICS: [(&[Test], &[Part]); 11] = [
     (adversarial::TESTS, adversarial::PARTS),
     (io::TESTS, io::PARTS),
     (mount::TESTS, mount::PARTS),
     (net::TESTS, net::PARTS),
+    (packet::TESTS, packet::PARTS),
     (process::TESTS, process::PARTS),
     (seccomp::TESTS, seccomp::PARTS),
     (signal::TESTS, signal::PARTS),
