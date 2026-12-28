@@ -2045,9 +2045,28 @@ mod tests {
         .expect_err("unacknowledged");
         let said = unacknowledged.to_string();
         assert!(
-            said.contains("processors: 8 processors at the recommended")
-                && said.contains("`acknowledge: [{ warning: below-recommended-processors"),
+            said.contains("processors: 8 processors at the recommended"),
             "{said}"
+        );
+        // What to acknowledge is named by identifier, as data beside the
+        // text, never as YAML inside it: the command lays the lines to copy
+        // out as a block of their own. Written as the machine's file takes
+        // them, they acknowledge what was held.
+        let ids = unacknowledged.unacknowledged();
+        assert_eq!(ids, ["below-recommended-processors"]);
+        assert!(
+            said.ends_with("right anyway: below-recommended-processors") && !said.contains('\n'),
+            "{said}"
+        );
+        let block = format!(
+            "acknowledge:\n  - warning: {}\n    because: measured fast enough here",
+            ids[0]
+        );
+        assert!(
+            super::acknowledged(&config(&format!("{block}\n")))
+                .reasons
+                .contains_key("below-recommended-processors"),
+            "{block}"
         );
         let acknowledging = config(
             "acknowledge:\n  - warning: below-recommended-processors\n    because: a router of \
@@ -2128,9 +2147,10 @@ mod tests {
                 "the machine's hardware raises what the configuration does not \
                            acknowledge -- the kernel says the processor is affected, and no \
                            mitigation in effect, by spec_store_bypass (Vulnerable) --"
-            ) && said.contains("`acknowledge: [{ warning: processor-vulnerable"),
+            ) && said.ends_with("right anyway: processor-vulnerable"),
             "{said}"
         );
+        assert_eq!(refused.unacknowledged(), ["processor-vulnerable"]);
         atomos_testkit::golden::held(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/golden/processor-vulnerable/held.txt"),

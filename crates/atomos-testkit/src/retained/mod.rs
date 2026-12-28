@@ -725,21 +725,24 @@ impl fmt::Display for Retention {
     /// The checkpoints as a table, the heap's slope, and each place kept
     /// with its stack.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(
-            formatter,
-            "repetitions  heap bytes  heap blocks  descriptors  threads"
-        )?;
+        let mut checkpoints = atomos_output::Summary::new("Checkpoints");
+        let mut table = checkpoints.table([
+            "Repetitions",
+            "Heap bytes",
+            "Heap blocks",
+            "Descriptors",
+            "Threads",
+        ]);
         for checkpoint in &self.checkpoints {
-            writeln!(
-                formatter,
-                "{:>11}  {:>10}  {:>11}  {:>11}  {:>7}",
-                checkpoint.repetitions,
-                checkpoint.bytes,
-                checkpoint.blocks,
-                checkpoint.descriptors.len(),
-                checkpoint.threads
-            )?;
+            table.row([
+                checkpoint.repetitions.to_string(),
+                checkpoint.bytes.to_string(),
+                checkpoint.blocks.to_string(),
+                checkpoint.descriptors.len().to_string(),
+                checkpoint.threads.to_string(),
+            ]);
         }
+        write!(formatter, "{checkpoints}")?;
         match self.slope() {
             Some(slope) => writeln!(formatter, "the heap's slope: {slope:.1} bytes a repetition")?,
             None => writeln!(formatter, "the heap's slope: none, of one checkpoint")?,
@@ -1770,16 +1773,33 @@ mod tests {
             spread: Vec::new(),
         };
         let said = retention.to_string();
+        // The checkpoints a table of atomos-output's, its columns named,
+        // each as wide as its widest cell.
+        let lines: Vec<&str> = said
+            .lines()
+            .map(|line| line.trim_end_matches(['\u{2502}', ' ']))
+            .collect();
+        assert!(
+            lines[0].starts_with("\u{250c}\u{2500} Checkpoints "),
+            "{said}"
+        );
+        assert_eq!(
+            lines[1..4],
+            [
+                "\u{2502} Repetitions  Heap bytes  Heap blocks  Descriptors  Threads",
+                "\u{2502} 1            100         0            5            2",
+                "\u{2502} 2            164         0            6            3",
+            ],
+            "{said}"
+        );
+        assert!(lines[4].starts_with('\u{2514}'), "{said}");
         let head = [
-            "repetitions  heap bytes  heap blocks  descriptors  threads",
-            "          1         100            0            5        2",
-            "          2         164            0            6        3",
             "the heap's slope: 64.0 bytes a repetition",
             "kept in every round: [64] bytes in [1] blocks, allocated",
             "    frame 0",
         ]
         .join("\n");
-        assert!(said.starts_with(&head), "{said}");
+        assert!(said.contains(&head), "{said}");
         // The stack as far as a person reads it.
         assert!(said.contains("    frame 15\n"), "{said}");
         assert!(!said.contains("frame 16"), "{said}");

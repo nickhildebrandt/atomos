@@ -41,9 +41,10 @@ pub(super) fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summa
         summary.row([Outcome::NotJudged.heading(), unjudged.to_string()]);
     }
     let listed = |summary: &mut Summary, which: fn(&Answer) -> Option<&str>| {
+        let mut table = summary.table(["Claim", "Derived from", "Why"]);
         for claim in claims {
             if let Some(why) = which(&claim.answer) {
-                summary.row([claim.id.as_str(), claim.origin.as_str(), why]);
+                table.row([claim.id.as_str(), claim.origin.as_str(), why]);
             }
         }
     };
@@ -112,16 +113,24 @@ mod tests {
             .row(["Failed", "1"])
             .row(["Not asked", "1"])
             .row(["Not built", "1"])
-            .section("Failed")
-            .row([
-                "b:failed",
-                "ssh.reachable_from:20",
-                "tcp/23 does not answer",
-            ])
-            .section("Not asked")
-            .row(["e:unasked", "ssh.reachable_from:20", "about the raw"])
-            .section("Not built")
-            .row(["f:unbuilt", "ssh.reachable_from:20", "Q-130"]);
+            .section("Failed");
+        expected.table(["Claim", "Derived from", "Why"]).row([
+            "b:failed",
+            "ssh.reachable_from:20",
+            "tcp/23 does not answer",
+        ]);
+        expected.section("Not asked");
+        expected.table(["Claim", "Derived from", "Why"]).row([
+            "e:unasked",
+            "ssh.reachable_from:20",
+            "about the raw",
+        ]);
+        expected.section("Not built");
+        expected.table(["Claim", "Derived from", "Why"]).row([
+            "f:unbuilt",
+            "ssh.reachable_from:20",
+            "Q-130",
+        ]);
         assert_eq!(summary("gw.efi", 3, &claims), expected);
     }
 
@@ -146,8 +155,12 @@ mod tests {
             .row(["Not asked", "0"])
             .row(["Not built", "0"])
             .row(["Not judged", "1"])
-            .section("Not judged")
-            .row(["exhaustion:log_flood", "ssh.reachable_from:20", why]);
+            .section("Not judged");
+        expected.table(["Claim", "Derived from", "Why"]).row([
+            "exhaustion:log_flood",
+            "ssh.reachable_from:20",
+            why,
+        ]);
         assert_eq!(summary("gw.efi", 0, &claims), expected);
     }
 

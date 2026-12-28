@@ -61,7 +61,7 @@ fn every_runtime_entry_is_an_operational_check_of_an_item_of_a_category() {
             entry.id,
             check.item
         );
-        for text in [entry.title, check.explanation, check.unreadable] {
+        for text in [entry.title, check.explanation, check.unreadable.text] {
             assert!(text.len() > 10 && text.is_ascii(), "{}: {text:?}", entry.id);
         }
         assert!(!check.inputs.is_empty(), "{}", entry.id);
@@ -91,7 +91,7 @@ fn every_problem_verdict_a_check_can_give_says_what_to_do() {
             let remedy = check.remedy(&vector.observed);
             if vector.verdict.is_problem() {
                 assert!(
-                    remedy.is_some_and(|text| text.len() > 10 && text.is_ascii()),
+                    remedy.is_some_and(|action| action.text.len() > 10 && action.text.is_ascii()),
                     "{id}: {vector:?}"
                 );
             } else if vector.verdict == Verdict::Fine {
@@ -118,7 +118,7 @@ fn every_problem_verdict_a_check_can_give_says_what_to_do() {
         );
         if let Rule::States(states) = check.rule {
             assert!(!states.because.is_empty(), "{id}");
-            assert!(states.unlisted.len() > 10, "{id}");
+            assert!(states.unlisted.text.len() > 10, "{id}");
             assert_eq!(
                 check.remedy(&Observed::State("a word no source says")),
                 Some(states.unlisted),
@@ -164,7 +164,7 @@ fn every_row_s_bounds_lie_in_order_the_worse_way_and_its_vectors_hold() {
         }
         for (verdict, bound) in &bounds {
             assert!(
-                bound.remedy.len() > 10 && bound.remedy.is_ascii(),
+                bound.remedy.text.len() > 10 && bound.remedy.text.is_ascii(),
                 "{}",
                 row.name
             );
@@ -467,7 +467,7 @@ fn made(worse: Worse, bounds: [Option<i64>; 3]) -> Threshold {
     let bound = |at: Option<i64>| {
         at.map(|at| Bound {
             at: Exact::whole(at),
-            remedy: "what to do",
+            remedy: super::Action::said("what to do"),
         })
     };
     Threshold {
@@ -541,17 +541,10 @@ fn a_row_with_a_notice_gives_it_and_a_row_without_a_bound_gives_none() {
 #[test]
 fn no_text_of_what_to_do_names_a_tool_that_changes_the_machine_by_hand() {
     // Every remedy, every unread and unlisted text, of every check and row.
-    let mut texts: Vec<&str> = THRESHOLDS
-        .iter()
-        .flat_map(|row| row.bounds().into_iter().map(|(_, bound)| bound.remedy))
+    let texts: Vec<&str> = actions()
+        .into_iter()
+        .flat_map(|action| std::iter::once(action.text).chain(action.run))
         .collect();
-    for (_, check) in checks() {
-        texts.extend(check.rule.remedies().iter().map(|remedy| remedy.text));
-        texts.push(check.unreadable);
-        if let Rule::States(states) = check.rule {
-            texts.push(states.unlisted);
-        }
-    }
     for text in texts {
         for tool in ["zpool", "zfs ", "systemctl", "chronyc", "timedatectl"] {
             assert!(!text.contains(tool), "{tool}: {text}");
@@ -818,4 +811,56 @@ fn a_service_s_result_is_said_as_systemd_documents_it() {
         source,
     );
     assert_eq!(results.source, "systemd");
+}
+
+/// Every text of what to do, of every check and row: each bound's, each
+/// remedy of a rule, and each check's for what it cannot read or a word its
+/// states do not name.
+fn actions() -> Vec<super::Action> {
+    let mut actions: Vec<super::Action> = THRESHOLDS
+        .iter()
+        .flat_map(|row| row.bounds().into_iter().map(|(_, bound)| bound.remedy))
+        .collect();
+    for (_, check) in checks() {
+        actions.extend(check.rule.remedies().iter().map(|remedy| remedy.action));
+        actions.push(check.unreadable);
+        if let Rule::States(states) = check.rule {
+            actions.push(states.unlisted);
+        }
+    }
+    actions
+}
+
+/// Verifies: the review of outputforms, finding 2 (decision 0028,
+/// 2026-12-28). Technique: exhaustive over every text of what to do.
+/// Oracle: the programs a person runs to look -- atomos and its `ls`
+/// tools.
+///
+/// A command a text of what to do names is apart from it, a line to copy
+/// that every surface lays out whole under the text, never a code span
+/// inside a sentence a terminal wraps: the text names it as "this".
+#[test]
+fn a_command_to_run_stands_apart_from_the_text_of_what_to_do() {
+    let actions = actions();
+    for action in &actions {
+        for program in ["`atomos ", "`ls"] {
+            assert!(!action.text.contains(program), "{program}: {action:?}");
+        }
+        if let Some(run) = action.run {
+            assert!(
+                (run.starts_with("atomos ") || run.starts_with("ls"))
+                    && !run.contains('\n')
+                    && action.text.to_lowercase().contains("this"),
+                "{action:?}"
+            );
+        }
+    }
+    assert!(actions.iter().any(|action| action.run.is_some()));
+    assert_eq!(
+        super::Action::run("this shows them", "atomos logs"),
+        super::Action {
+            text: "this shows them",
+            run: Some("atomos logs"),
+        }
+    );
 }

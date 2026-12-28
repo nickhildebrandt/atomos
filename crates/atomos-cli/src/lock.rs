@@ -340,8 +340,9 @@ pub(crate) fn said(path: &Path, changes: &Changes) -> Summary {
     }
     if !changes.upgraded.is_empty() {
         summary.section("Upgraded");
+        let mut table = summary.table(["Package", "Version", "Update"]);
         for upgrade in &changes.upgraded {
-            summary.row([
+            table.row([
                 format!("{} ({})", upgrade.name, upgrade.architecture),
                 format!("{} -> {}", upgrade.from, upgrade.to),
                 if upgrade.from_security {
@@ -404,8 +405,9 @@ fn downloads_said(summary: &mut Summary, downloads: &DownloadChanges) {
             continue;
         }
         summary.section(heading);
+        let mut table = summary.table(["Download", "File", "Images"]);
         for download in pinned {
-            summary.row([
+            table.row([
                 download.name.clone(),
                 file(&download.pin),
                 download
@@ -948,18 +950,18 @@ mod tests {
                 "dbip-country-lite-2026-11.csv.gz (aaaaaaaaaaaa) -> \
                  dbip-country-lite-2026-12.csv.gz (bbbbbbbbbbbb)",
             ])
-            .section("Downloads added")
-            .row([
-                "dbip-asn-lite",
-                "dbip-asn-lite-2026-12.csv.gz (cccccccccccc)",
-                "gw",
-            ])
-            .section("Downloads removed")
-            .row([
-                "dbip-city-lite",
-                "dbip-city-lite-2026-11.csv.gz (dddddddddddd)",
-                "gw, nas",
-            ]);
+            .section("Downloads added");
+        expected.table(["Download", "File", "Images"]).row([
+            "dbip-asn-lite",
+            "dbip-asn-lite-2026-12.csv.gz (cccccccccccc)",
+            "gw",
+        ]);
+        expected.section("Downloads removed");
+        expected.table(["Download", "File", "Images"]).row([
+            "dbip-city-lite",
+            "dbip-city-lite-2026-11.csv.gz (dddddddddddd)",
+            "gw, nas",
+        ]);
         assert_eq!(said(path, &changes), expected);
         let moved = Changes {
             downloads: DownloadChanges {
@@ -981,12 +983,12 @@ mod tests {
                 "Downloads",
                 "0 repinned, 0 added, 0 removed, 1 for other images",
             ])
-            .section("Downloads for other images")
-            .row([
-                "dbip-asn-lite",
-                "dbip-asn-lite-2026-12.csv.gz (cccccccccccc)",
-                "nas",
-            ]);
+            .section("Downloads for other images");
+        alone.table(["Download", "File", "Images"]).row([
+            "dbip-asn-lite",
+            "dbip-asn-lite-2026-12.csv.gz (cccccccccccc)",
+            "nas",
+        ]);
         assert_eq!(summary, alone);
     }
 
@@ -1035,13 +1037,16 @@ mod tests {
                 "2 upgraded, 1 added, 0 removed, 1 for other images",
             ])
             .row(["Security", "a change comes from the security archive"])
-            .section("Upgraded")
+            .section("Upgraded");
+        expected
+            .table(["Package", "Version", "Update"])
             .row([
                 "libssl3t64 (amd64)",
                 "3.5.1-1 -> 3.5.1-1+deb13u1",
                 "security",
             ])
-            .row(["tzdata (all)", "2025a -> 2025b", ""])
+            .row(["tzdata (all)", "2025a -> 2025b", ""]);
+        expected
             .section("Added")
             .row(["vim 2:9.1 (amd64)", "gw, nas"])
             .section("For other images")

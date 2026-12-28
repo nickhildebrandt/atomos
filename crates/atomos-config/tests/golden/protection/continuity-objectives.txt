@@ -1,4 +1,3 @@
 # alpha.atomos.yaml
 
-Flow ADM       ISO       NFT       LST       XDP       IDS       DEC       RL        HOST
 

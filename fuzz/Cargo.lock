@@ -516,6 +516,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-objects",
  "atomos-oci",
+ "atomos-output",
  "atomos-password-policy",
  "atomos-program-manifest",
  "atomos-programs",

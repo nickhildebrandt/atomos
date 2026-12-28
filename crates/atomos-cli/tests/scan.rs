@@ -254,7 +254,7 @@ fn an_image_s_findings_are_said_as_tables_weighed_as_on_the_most_exposed_machine
         "9 source packages, 3 crates"
     );
     assert_eq!(
-        report_line(&tables, "Found"),
+        report_line(&tables, "Found, by rating"),
         "1 critical, 1 high, 3 medium, 1 low, 1 negligible, 1 not rated"
     );
     // No machine named: weighed as on the most exposed, every finding of

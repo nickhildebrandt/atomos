@@ -36,7 +36,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_config::schema::administrators::change::{self, Admission, Change};
-use atomos_output::{Output, Summary};
+use atomos_output::{Output, Summary, Verbatim};
 use atomos_vault::administrator::rights::{Grants, Right};
 use atomos_vault::administrator::{
     self, Administrator, Admitted, Appointment, Day, PrivateKey, PublicKey,
@@ -397,10 +397,10 @@ pub(crate) fn init(
         ]);
     } else {
         summary.section("Next");
-        summary.row([
-            "An administrator".to_owned(),
-            format!("runs `atomos admin add {name} --right …` on this entry, once it is committed"),
-        ]);
+        summary.line("An administrator runs this on the entry, once it is committed:");
+        summary.block(&Verbatim::new(&format!(
+            "atomos admin add {name} --right <right>"
+        )));
     }
     if let Some(config) = repository {
         summary.row(["Git signs with it", &config.display().to_string()]);

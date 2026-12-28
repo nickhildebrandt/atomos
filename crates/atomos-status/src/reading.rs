@@ -227,7 +227,7 @@ impl Judged {
     /// not read within its bounds, said with the check's text for that;
     /// none for what the machine cannot know, or an entry without a check.
     #[must_use]
-    pub fn remedy(&self) -> Option<&'static str> {
+    pub fn remedy(&self) -> Option<runtime::Action> {
         let check = self.entry?.check?;
         let verdict = self.verdict()?;
         let mut said = check.rule.remedies().into_iter().filter(|remedy| {
@@ -236,7 +236,7 @@ impl Judged {
                     || self.state.is_none_or(|word| remedy.state == Some(word)))
         });
         match (said.next(), said.next()) {
-            (Some(remedy), None) => Some(remedy.text),
+            (Some(remedy), None) => Some(remedy.action),
             (None, _) if verdict == Verdict::Unknown => Some(match (self.state, &check.rule) {
                 (Some(_), runtime::Rule::States(states)) => states.unlisted,
                 _ => check.unreadable,
