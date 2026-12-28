@@ -148,7 +148,7 @@ pub fn read(text: &str) -> Result<Resolved, Refused> {
             Err(Misfit::Empty(_)) if !line.trim().is_empty() => {
                 return Err(refused("a row with an empty field"));
             }
-            Err(Misfit::CarriageReturn(_)) => {
+            Err(Misfit::CarriageReturn) => {
                 return Err(refused("a row with a control character"));
             }
             Err(_) => {
