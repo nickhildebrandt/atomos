@@ -73,7 +73,12 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 >   the vault's passphrase are written through their roles; the units
 >   that still open the TPM without one -- the keyring's seal and mark of
 >   the vault's passphrase, SSH's sealing units, the update floor's and
->   brake's -- go with the blocks that replace them.
+>   brake's -- go with the blocks that replace them. *(Amended
+>   2026-12-28, the coordinator's ruling of that day:)* the brake's clock,
+>   which holds the device, reads the brake's ledger on the ESP that a
+>   push's writers wrote, so bytes of earlier pushes reach a process that
+>   holds the TPM once a writer has taken them; the ledger is to be read
+>   by a unit without the TPM, as the three units get their role.
 
 > **Amended 2026-12-23** (D-20261223-0242, by
 > [decision 0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) as

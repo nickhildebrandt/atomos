@@ -97,6 +97,17 @@ the seal needs: a sealed data object's template and creation, a trial
 session whose digest the TPM reports (`TPM2_PolicyGetDigest`), and a
 policy reference in `PolicyAuthorize`.
 
+*Amended 2026-12-28* (the coordinator's ruling of that day, decision 0078
+as amended 2026-12-26): `atomos-update` links libtss2 too, since it reads,
+counts and writes the minimum version's counter, the record of the last
+version marked good and the brake ledger's anchor through `atomos-tpm`
+itself, where a shell with `tpm2-tools` acted on the same device. The rule
+stands as it reads -- only a program that asks the TPM links it -- and the
+programs of a machine's image that ask it today are the device signer, the
+keyring and the update. `atomos test`'s stand-in for atomos Setup,
+`atomos-test-setup`, links it as well to seal a test machine's vault; the
+test lays it in a test's layer alone, and no machine's image carries it.
+
 | Module | Holds | Moved from |
 | --- | --- | --- |
 | `policy` | the standard as data: each purpose's row (algorithm, parameters, sources, the standing exception it is, and where the code stands -- `Held` with the profile the code reads, `Planned` with the plan item and what the code does today, `Delegated` to the software that chooses, or `Unbuilt`), the standing exceptions EX-1 to EX-9 with their constraint and their end, and the typed profiles the modules read: `SEAL`, `PASSWORD`, `KEY_DERIVATION`, `MAC`, `TLS_CLIENT`, and `TLS_SERVER` (added 2026-12-14 by the scan's block: the standard's server rows, still `Planned`, read by the test server alone) | new |

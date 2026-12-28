@@ -160,11 +160,37 @@ const FACTS: [&str; 16] = [
 /// The prefix of every shared object of the TPM Software Stack.
 const TPM_SOFTWARE_STACK: &str = "libtss2-";
 
-/// The two programs that link the TPM Software Stack: the device signer,
-/// and the keyring, which opens the vault's seal through it (decision 0074
-/// as amended 2026-12-23, decision 0258 as amended 2026-12-23,
-/// D-20261223-0242, REQ-TPM-11).
-const TPM_LINKERS: [&str; 2] = ["atomos-device-signer", "atomos-keyring"];
+/// The programs of a machine's image that link the TPM Software Stack:
+/// those alone that ask the TPM themselves (decision 0074 as amended
+/// 2026-12-28, REQ-TPM-11), a closed list.
+const TPM_LINKERS: [&str; 3] = [
+    // The device signer signs with the device's anchor key, which the TPM
+    // holds (decision 0074).
+    "atomos-device-signer",
+    // The keyring opens the vault's seal itself, in its own units before
+    // `sysinit.target` (decision 0258 as amended 2026-12-23,
+    // D-20261223-0242).
+    "atomos-keyring",
+    // The update reads, counts and writes the minimum version's counter,
+    // the record of the last version marked good and the brake ledger's
+    // anchor through `atomos-tpm` itself, where a shell with tpm2-tools
+    // did (decision 0078 as amended 2026-12-26, roadmap M18.4).
+    "atomos-update",
+];
+
+/// `atomos test`'s stand-in for atomos Setup, which seals a test machine's
+/// vault through `atomos-tpm`'s one seal function (decision 0258 as amended
+/// 2026-12-23): it links the TPM Software Stack, but is no program of a
+/// machine's image -- the test lays it in a test's layer alone, and no
+/// module runs it (atomos-modules' `tests/contract.rs`,
+/// `the_programs_beside_the_command_line_are_the_modules_and_the_init_and_the_test_layer`).
+const TPM_TEST_STAND_IN: &str = "atomos-test-setup";
+
+/// Whether `program` may link the TPM Software Stack: one that asks the
+/// TPM itself, or the test's stand-in for Setup.
+fn links_the_tpm(program: &str) -> bool {
+    TPM_LINKERS.contains(&program) || program == TPM_TEST_STAND_IN
+}
 
 /// The shared objects `package` declares its program `name` needs, where it
 /// declares them; or why they are refused. A program a release ships
@@ -212,12 +238,12 @@ fn libraries(
     if let Some(library) = libraries
         .iter()
         .find(|library| library.starts_with(TPM_SOFTWARE_STACK))
-        .filter(|_| !TPM_LINKERS.contains(&package))
+        .filter(|_| !links_the_tpm(package))
     {
         return Err(format!(
-            "{package} declares the library `{library}`, of the TPM Software Stack, which {} \
-             alone link (REQ-TPM-11)",
-            TPM_LINKERS.join(" and ")
+            "{package} declares the library `{library}`, of the TPM Software Stack, which the \
+             programs that ask the TPM alone link, {} (REQ-TPM-11)",
+            TPM_LINKERS.join(", ")
         ));
     }
     Ok(libraries.clone())
@@ -1264,15 +1290,19 @@ fn a_shipped_program_declares_its_libraries_and_no_other_program_does() {
 /// Verifies: REQ-TPM-11. Technique: partition. Oracle: specification.
 ///
 /// The half of the requirement a declaration holds: no program a release
-/// ships but the device signer and the keyring, which opens the vault's
-/// seal through it (D-20261223-0242), declares a shared object of the TPM
-/// Software Stack -- the breaker, a shipped row that names one, refused
-/// naming its package; no other row of the table names one, and the
-/// keyring's does. Each one's own linkage is held by the release's bytes
-/// (`tests/qemu/linked.rs` of atomos-cli) once an image carries it, since
-/// a carried program without `libraries` is refused.
+/// ships but those that ask the TPM themselves -- the device signer, the
+/// keyring, which opens the vault's seal through it (D-20261223-0242), and
+/// the update, which keeps its floor and its brake's anchor there
+/// (decision 0078 as amended 2026-12-26) -- and the test's stand-in for
+/// Setup, which no machine's image carries, declares a shared object of
+/// the TPM Software Stack -- the breaker, a shipped row that names one,
+/// refused naming its package and the three; no other row of the table
+/// names one, and the keyring's and the update's do. Each one's own
+/// linkage is held by the release's bytes (`tests/qemu/linked.rs` of
+/// atomos-cli) once an image carries it, since a carried program without
+/// `libraries` is refused.
 #[test]
-fn no_program_but_the_device_signer_and_the_keyring_declares_the_tpm_software_stack() {
+fn no_program_but_those_that_ask_the_tpm_declares_the_tpm_software_stack() {
     let breaker = tempfile_workspace(
         "role = \"service\"\nlibraries = [\"libc.so.6\", \"libtss2-esys.so.0\"]\n",
         true,
@@ -1281,7 +1311,8 @@ fn no_program_but_the_device_signer_and_the_keyring_declares_the_tpm_software_st
     assert!(
         why.contains(
             "atomos-a declares the library `libtss2-esys.so.0`, of the TPM Software Stack, which \
-             atomos-device-signer and atomos-keyring alone link"
+             the programs that ask the TPM alone link, atomos-device-signer, atomos-keyring, \
+             atomos-update (REQ-TPM-11)"
         ),
         "{why}"
     );
@@ -1293,18 +1324,19 @@ fn no_program_but_the_device_signer_and_the_keyring_declares_the_tpm_software_st
                 .map(move |library| (row.program, *library))
         })
         .filter(|(program, library)| {
-            library.starts_with(TPM_SOFTWARE_STACK) && !TPM_LINKERS.contains(program)
+            library.starts_with(TPM_SOFTWARE_STACK) && !links_the_tpm(program)
         })
         .collect();
     assert_eq!(named, Vec::<(&str, &str)>::new());
-    let keyring = linkage("atomos-keyring").expect("the keyring ships");
-    assert!(
-        keyring
-            .libraries
-            .iter()
-            .any(|library| library.starts_with(TPM_SOFTWARE_STACK)),
-        "{keyring:?}"
-    );
+    for asking in ["atomos-keyring", "atomos-update"] {
+        let row = linkage(asking).unwrap_or_else(|| panic!("{asking} ships"));
+        assert!(
+            row.libraries
+                .iter()
+                .any(|library| library.starts_with(TPM_SOFTWARE_STACK)),
+            "{row:?}"
+        );
+    }
 }
 
 /// Verifies: REQ-OBSERVE-6. Technique: partition. Oracle: specification.

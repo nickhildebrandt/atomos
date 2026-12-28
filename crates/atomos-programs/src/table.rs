@@ -18,26 +18,7 @@ pub const ARCHIVE_MANAGER: Program = Program {
     set: Some(Set::Utilities),
     needs: &[&ARCHIVE_READER],
     packages: &["libbz2-1.0", "liblzma5", "libzstd1", "zlib1g"],
-    opens: &[
-        "application/epub+zip",
-        "application/vnd.android.package-archive",
-        "application/x-bzip",
-        "application/x-bzip-compressed-tar",
-        "application/x-cbz",
-        "application/x-compressed-tar",
-        "application/x-ear",
-        "application/x-gzip",
-        "application/x-java-archive",
-        "application/x-lzma",
-        "application/x-lzma-compressed-tar",
-        "application/x-tar",
-        "application/x-war",
-        "application/x-xz",
-        "application/x-xz-compressed-tar",
-        "application/x-zstd-compressed-tar",
-        "application/zip",
-        "application/zstd",
-    ],
+    opens: &["application/epub+zip", "application/vnd.android.package-archive", "application/x-bzip", "application/x-bzip-compressed-tar", "application/x-cbz", "application/x-compressed-tar", "application/x-ear", "application/x-gzip", "application/x-java-archive", "application/x-lzma", "application/x-lzma-compressed-tar", "application/x-tar", "application/x-war", "application/x-xz", "application/x-xz-compressed-tar", "application/x-zstd-compressed-tar", "application/zip", "application/zstd"],
     carried: true,
     tested_on_machines: false,
     plane: false,
@@ -1229,13 +1210,7 @@ pub const WEATHER: Program = Program {
     role: Role::App,
     path: "/usr/bin/atomos-weather",
     identifier: Some(atomos_namespace::name!("Weather")),
-    data: &[
-        Datum::Entry,
-        Datum::Icons,
-        Datum::Schema,
-        Datum::Catalogue,
-        Datum::Activation,
-    ],
+    data: &[Datum::Entry, Datum::Icons, Datum::Schema, Datum::Catalogue, Datum::Activation],
     desktop: false,
     set: Some(Set::Utilities),
     needs: &[],
@@ -1414,7 +1389,10 @@ pub const LINKAGE: &[Linkage] = &[
     },
     Linkage {
         program: "atomos-clipboard-history",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-clocks",
@@ -1463,7 +1441,10 @@ pub const LINKAGE: &[Linkage] = &[
     },
     Linkage {
         program: "atomos-connection-table",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-console",
@@ -1483,7 +1464,10 @@ pub const LINKAGE: &[Linkage] = &[
     },
     Linkage {
         program: "atomos-console-host",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-dyndns",
@@ -1521,7 +1505,10 @@ pub const LINKAGE: &[Linkage] = &[
     },
     Linkage {
         program: "atomos-files-thumbnailer",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-greeter",
@@ -1537,15 +1524,24 @@ pub const LINKAGE: &[Linkage] = &[
     },
     Linkage {
         program: "atomos-hotplug",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-ingress",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-init",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-keyring",
@@ -1561,7 +1557,10 @@ pub const LINKAGE: &[Linkage] = &[
     },
     Linkage {
         program: "atomos-lease-names",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-login",
@@ -1585,39 +1584,71 @@ pub const LINKAGE: &[Linkage] = &[
     },
     Linkage {
         program: "atomos-node-health",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-operations",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-picture-loader",
-        libraries: &["libc.so.6", "libgcc_s.so.1", "libm.so.6"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+            "libm.so.6",
+        ],
     },
     Linkage {
         program: "atomos-pools",
-        libraries: &["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libcrypto.so.3",
+            "libgcc_s.so.1",
+            "libnvpair.so.3",
+            "libzfs.so.7",
+            "libzfs_core.so.3",
+        ],
     },
     Linkage {
         program: "atomos-power",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-realtime",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-reflect",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-search",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-search-feed",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-secret-service",
@@ -1630,7 +1661,10 @@ pub const LINKAGE: &[Linkage] = &[
     },
     Linkage {
         program: "atomos-session-manager",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-setup",
@@ -1703,6 +1737,18 @@ pub const LINKAGE: &[Linkage] = &[
         ],
     },
     Linkage {
+        program: "atomos-test-setup",
+        libraries: &[
+            "libc.so.6",
+            "libcrypto.so.3",
+            "libgcc_s.so.1",
+            "libssl.so.3",
+            "libtss2-esys.so.0",
+            "libtss2-mu.so.0",
+            "libtss2-tctildr.so.0",
+        ],
+    },
+    Linkage {
         program: "atomos-testd",
         libraries: &[
             "libc.so.6",
@@ -1741,11 +1787,17 @@ pub const LINKAGE: &[Linkage] = &[
     },
     Linkage {
         program: "atomos-trial-generator",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-unbound-reload",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
     Linkage {
         program: "atomos-update",
@@ -1754,11 +1806,17 @@ pub const LINKAGE: &[Linkage] = &[
             "libcrypto.so.3",
             "libgcc_s.so.1",
             "libssl.so.3",
+            "libtss2-esys.so.0",
+            "libtss2-mu.so.0",
+            "libtss2-tctildr.so.0",
         ],
     },
     Linkage {
         program: "atomos-wake",
-        libraries: &["libc.so.6", "libgcc_s.so.1"],
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
     },
 ];
 
@@ -1770,4 +1828,6 @@ pub const HARDWARE_HARNESS: Tool = Tool {
 };
 
 /// Every tool of the build host's a machine's test runs, by name.
-pub const TESTED_TOOLS: &[Tool] = &[HARDWARE_HARNESS];
+pub const TESTED_TOOLS: &[Tool] = &[
+    HARDWARE_HARNESS,
+];
