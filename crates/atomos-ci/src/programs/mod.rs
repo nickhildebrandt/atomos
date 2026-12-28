@@ -30,11 +30,13 @@
 //!   again since;
 //! - `run --jobs COUNT --floor SECONDS --ceiling SECONDS --history FILE
 //!   --timings FILE --tier TIER --commit COMMIT --results DIRECTORY
-//!   --machine-bound FILE --jobserver environment|none`: every program of
-//!   the steps its standard input names, side by side ([`schedule`]), each
-//!   admitted from the run's jobserver its environment names ([`pool`]) --
-//!   `none` where it is started outside a run, by a test -- and run in the
-//!   network [`bound`] says, made as [`network`] makes it;
+//!   --machine-bound FILE --jobserver environment|none --forking FILE`:
+//!   every program of the steps its standard input names, side by side
+//!   ([`schedule`]), each admitted from the run's jobserver its environment
+//!   names ([`pool`]) -- `none` where it is started outside a run, by a
+//!   test -- and run in the network [`bound`] says, made as [`network`]
+//!   makes it, and each of its tests that starts a process alone, in a
+//!   process of its own ([`forking`]);
 //! - `enter [--runner ID] --network own|machine [--ports LOW-HIGH] --
 //!   PROGRAM [ARGUMENT...]`: the stage of the driver's own every program is
 //!   started through, in its
@@ -44,6 +46,7 @@
 //!   which it turns into ([`stage::bond`]).
 
 pub mod bound;
+pub mod forking;
 pub mod kept;
 pub mod network;
 pub mod pool;
@@ -60,8 +63,8 @@ use std::time::Duration;
 use atomos_arguments::{Command, Invocation};
 use atomos_output::Output;
 use atomos_task_grammar::programs::{
-    AGAIN, BOND, CEILING, ENTER, JOBS, JOBSERVER, MACHINE_BOUND, RECORD, RESULTS, STALE, TARGETS,
-    TIMINGS,
+    AGAIN, BOND, CEILING, ENTER, FORKING, JOBS, JOBSERVER, MACHINE_BOUND, RECORD, RESULTS, STALE,
+    TARGETS, TIMINGS,
 };
 
 use crate::model::Kept;
@@ -131,7 +134,8 @@ pub enum Error {
     /// The driver's own program, the namespace's stage, cannot be named.
     #[error("the driver's own program cannot be named")]
     Driver(#[source] std::io::Error),
-    /// The list of the tests that need the machine could not be read.
+    /// The list of the tests that need the machine, or of those that start
+    /// a process, could not be read.
     #[error(transparent)]
     Bound(#[from] bound::Error),
     /// The steps could not be run.
@@ -176,6 +180,8 @@ pub struct Asked {
     pub bound: PathBuf,
     /// The jobserver each program is admitted from.
     pub jobserver: Jobserver,
+    /// The list of the tests that start a process.
+    pub forking: PathBuf,
 }
 
 /// A command of `__programs`, as the tree read it.
@@ -280,6 +286,7 @@ fn asked(invocation: &Invocation) -> Result<Task, Misread> {
             results: task::required(invocation, &RESULTS)?,
             bound: task::required(invocation, &MACHINE_BOUND)?,
             jobserver: task::required(invocation, &JOBSERVER)?,
+            forking: task::required(invocation, &FORKING)?,
         })
     })
 }
@@ -401,6 +408,7 @@ fn run_steps(asked: &Asked, output: &Output) -> Result<ExitCode, Error> {
         results: asked.results.clone(),
         driver: std::env::current_exe().map_err(Error::Driver)?,
         bound: bound::MachineBound::read(&asked.bound)?,
+        forking: forking::Forking::read(&asked.forking)?,
         order: schedule::Order::Slowest,
         ends_at_red: false,
     };
@@ -455,7 +463,7 @@ mod tests {
     }
 
     /// The words of `__programs run`, each flag with its value.
-    const RUN: [&str; 22] = [
+    const RUN: [&str; 24] = [
         "__programs",
         "run",
         "--jobs",
@@ -478,6 +486,8 @@ mod tests {
         "b",
         "--jobserver",
         "none",
+        "--forking",
+        "f",
     ];
 
     /// Verifies: REQ-CI-673. Technique: state transition. Oracle:
@@ -562,6 +572,7 @@ mod tests {
             results: PathBuf::from("r"),
             bound: PathBuf::from("b"),
             jobserver: Jobserver::Unused,
+            forking: PathBuf::from("f"),
         };
         assert_eq!(read(&RUN).expect("read"), Task::Run(whole.clone()));
         // The run's jobserver, as a stage of the run names it.
