@@ -1593,6 +1593,10 @@ name = "read_device_key_escrow"
 path = "targets/read_device_key_escrow.rs"
 
 [[bin]]
+name = "read_device_key_wrap"
+path = "targets/read_device_key_wrap.rs"
+
+[[bin]]
 name = "read_protection"
 path = "targets/read_protection.rs"
 

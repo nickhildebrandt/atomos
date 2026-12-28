@@ -923,8 +923,11 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
     // Nothing held but what the configuration acknowledges with its reason
     // -- a build stops at any other (decision 0154) -- and beside it what
     // is about the run or information, never acknowledged: the archive's
-    // packages without a checksum. The record keeps each by its identifier
-    // in the catalogue, and what it said (decision 0042).
+    // packages without a checksum; and what is said without holding the
+    // build, as `unbuilt-tpm-staging` is where a passphrase or the
+    // hypervisor opens the vault (the coordinator's ruling of 2026-12-28).
+    // The record keeps each by its identifier in the catalogue, and what it
+    // said (decision 0042).
     let warnings = manifest["warnings"].as_array().expect("a list of warnings");
     assert!(
         warnings.iter().all(|warning| {
@@ -934,7 +937,8 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
             let unheld = warning["id"]
                 .as_str()
                 .and_then(atomos_config::warnings::entry)
-                .is_some_and(|entry| entry.kind != atomos_catalogue::Kind::Held);
+                .is_some_and(|entry| entry.kind != atomos_catalogue::Kind::Held)
+                || warning["said_alone"] == true;
             acknowledged || unheld
         }),
         "{warnings:?}"

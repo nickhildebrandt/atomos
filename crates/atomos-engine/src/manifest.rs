@@ -281,6 +281,12 @@ pub struct Warning {
     /// The configuration's reason, where it acknowledged it (Q-225).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acknowledged: Option<String>,
+    /// Said without holding the build, though its entry is one a build is
+    /// held by (`atomos_config::warnings::Warning::said_alone`):
+    /// `unbuilt-tpm-staging` where a passphrase or the hypervisor opens the
+    /// vault (the coordinator's ruling of 2026-12-28). Written only then.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub said_alone: bool,
 }
 
 /// The file a machine boots.

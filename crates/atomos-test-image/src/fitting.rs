@@ -258,14 +258,17 @@ pub struct TestFitting<'a> {
     /// ([`Fitting::Radios`]).
     pub aired: &'a [Aired<'a>],
     /// The stand-in for atomos Setup ([`Fitting::SetupStandIn`]),
-    /// `atomos-test-setup`'s program, for an image whose TPM opens its vault
-    /// (decision 0258 as amended 2026-12-23): at the machine's first start,
-    /// the unlock key of the test's copy of the vault, handed as the
-    /// credential [`SETUP_CREDENTIAL`], sealed once by the TPM under the
-    /// moment of the next start, on the ESP, and the machine started again,
-    /// so that the keyring opens it there at every start as it opens what
-    /// Setup seals.
-    pub setup: Option<&'a [u8]>,
+    /// `atomos-test-setup`'s program, and the way the image's vault opens,
+    /// for an image whose vault opens at boot (decision 0258 as amended
+    /// 2026-12-23, D-20261224-0120): at the machine's first start, the
+    /// device's own key made and the vault installed with the unlock key of
+    /// the test's copy, handed as the credential [`SETUP_CREDENTIAL`] -- the
+    /// key sealed once by the TPM under the moment of the next start where
+    /// the TPM opens the vault, wrapped under the copy's key where a
+    /// passphrase does -- on the ESP, and the machine started again where
+    /// the TPM's seal asks for the next start, so that the keyring opens it
+    /// there at every start as it opens what Setup installs.
+    pub setup: Option<(&'a [u8], atomos_config::schema::vault::Unlock)>,
     /// The stand-in for atomos Setup's definition of atomos's NV indices
     /// ([`Fitting::SetupStandIn`]), for an image that takes updates
     /// (decision 0094 as amended 2026-12-26): `atomos-test-setup`'s program
@@ -334,7 +337,7 @@ impl<'a> TestFitting<'a> {
     }
 
     /// This fitting with the stand-ins for atomos Setup `stand_ins`: the
-    /// one that seals the vault ([`TestFitting::setup`]) and the one that
+    /// one that installs the device's key ([`TestFitting::setup`]) and the one that
     /// defines atomos's NV indices ([`TestFitting::provisioning`]).
     #[must_use]
     pub fn stood_in(self, (setup, provisioning): StandIns<'a>) -> Self {
@@ -530,21 +533,24 @@ pub fn simulated_radio(index: usize) -> String {
     )
 }
 
-/// The credential the test hands a machine whose TPM opens its vault, which
-/// it stands in for atomos Setup with ([`TestFitting::setup`]): the unlock
-/// key of the test's copy of the vault, its 32 bytes, as Setup seals it
-/// (decision 0258, as amended 2026-12-23) -- handed as a binary credential,
-/// derived on the test's side, so that the machine derives nothing from a
+/// The credential the test hands a machine whose vault opens at boot,
+/// which it stands in for atomos Setup with ([`TestFitting::setup`]): the
+/// unlock key of the test's copy of the vault, its 32 bytes, as the
+/// administrators hand Setup the image's key (decision 0258, as amended
+/// 2026-12-23; Q-484) -- handed as a binary credential, derived on the
+/// test's side, so that the installation derives nothing from a
 /// passphrase.
 pub const SETUP_CREDENTIAL: &str = "atomos.test.setup";
 
 /// Whether a test stands in for atomos Setup ([`TestFitting::setup`]) for
 /// an image whose vault opens `unlock` at boot -- `None` where it opens at
-/// none: where its TPM opens it, which Setup seals it to (decision 0258).
+/// none: on every way a vault opens at boot, since every installed device's
+/// vault opens with its own key, which Setup makes (D-20261224-0120) --
+/// sealed to the TPM, or wrapped under the image's key a passphrase gives.
 /// Decided here once, for `atomos test` and the acceptance tests alike.
 #[must_use]
 pub fn stands_in_for_setup(unlock: Option<atomos_config::schema::vault::Unlock>) -> bool {
-    unlock == Some(atomos_config::schema::vault::Unlock::Tpm)
+    unlock.is_some()
 }
 
 /// Whether a machine whose claims are `claims` -- a line each, its id
@@ -565,7 +571,7 @@ pub fn takes_updates(claims: &str) -> bool {
 /// What the stand-in for atomos Setup says once the seal is on the ESP, as
 /// the machine starts again: the line after which a test lets a reboot it
 /// asks for end it again.
-pub const SETUP_SEALED: &str = atomos_test_world::SETUP_SEALED;
+pub const SETUP_INSTALLED: &str = atomos_test_world::SETUP_INSTALLED;
 
 /// The stand-in for atomos Setup's definition of atomos's NV indices
 /// ([`TestFitting::provisioning`]): `atomos-test-setup`'s program, and the
@@ -573,9 +579,13 @@ pub const SETUP_SEALED: &str = atomos_test_world::SETUP_SEALED;
 pub type Provisioning<'a> = (&'a [u8], u64);
 
 /// The stand-ins for atomos Setup a machine is given, each where it needs
-/// it: the program that seals its vault ([`TestFitting::setup`]) and the
-/// definition of atomos's NV indices ([`TestFitting::provisioning`]).
-pub type StandIns<'a> = (Option<&'a [u8]>, Option<Provisioning<'a>>);
+/// it: the program that installs the device's key, with the way its vault
+/// opens ([`TestFitting::setup`]), and the definition of atomos's NV
+/// indices ([`TestFitting::provisioning`]).
+pub type StandIns<'a> = (
+    Option<(&'a [u8], atomos_config::schema::vault::Unlock)>,
+    Option<Provisioning<'a>>,
+);
 
 /// Where the stand-in for atomos Setup's program goes, beside the test's
 /// daemon.
@@ -797,15 +807,16 @@ mod tests {
 
     /// Verifies: REQ-TESTIMAGE-8. Technique: exhaustive. Oracle: specification.
     ///
-    /// Every way a vault opens; decision 0258 stands in for Setup where the
-    /// TPM alone opens it.
+    /// Every way a vault opens; the test stands in for Setup wherever the
+    /// vault opens at boot (decision 0258, D-20261224-0120), and nowhere
+    /// else.
     #[test]
-    fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_alone() {
+    fn a_test_stands_in_for_setup_wherever_the_vault_opens_at_boot() {
         use atomos_config::schema::vault::Unlock;
-        assert!(stands_in_for_setup(Some(Unlock::Tpm)));
-        for unlock in [Some(Unlock::Hypervisor), Some(Unlock::Passphrase), None] {
-            assert!(!stands_in_for_setup(unlock), "{unlock:?}");
+        for unlock in [Unlock::Tpm, Unlock::Hypervisor, Unlock::Passphrase] {
+            assert!(stands_in_for_setup(Some(unlock)), "{unlock:?}");
         }
+        assert!(!stands_in_for_setup(None));
     }
 
     /// Verifies: REQ-TPM-22. Technique: partition -- the minimum's claim
@@ -833,11 +844,12 @@ mod tests {
     /// was.
     #[test]
     fn a_fitting_stood_in_for_holds_the_stand_ins_it_is_given() {
+        use atomos_config::schema::vault::Unlock;
         let daemon = b"the daemon";
         let program = &b"the stand-in"[..];
         for stand_ins in [
-            (Some(program), Some((program, 7))),
-            (Some(program), None),
+            (Some((program, Unlock::Tpm)), Some((program, 7))),
+            (Some((program, Unlock::Passphrase)), None),
             (None, Some((program, 7))),
             (None, None),
         ] {

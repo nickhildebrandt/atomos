@@ -226,6 +226,10 @@ machine, and the image's master key is wrapped under K beside the seal. An image
 opens the vault on every installation, and each installation's pools with
 its own K alone. Where a passphrase or the hypervisor opens the vault, K is
 the passphrase's, the image's, until those ways are removed (M20.4).
+**Amended 2026-12-27** (devicekeypassphrase, decision 0258 as amended): on
+those ways K is the device's own as well, kept beside the master wrap
+under the image's unlock key, which the passphrase gives and which opens
+that wrap alone; no pool's key is the image's on any way.
 
 ## Q-132 — How WireGuard and the exposure block are written
 

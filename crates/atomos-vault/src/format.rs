@@ -103,14 +103,43 @@ pub enum Error {
     )]
     Unlock,
 
-    /// The vault's master key a device keeps does not open with the unlock
-    /// key its TPM keeps (D-20261224-0120).
+    /// The vault's master key a device keeps does not open with the
+    /// device's own unlock key -- the one its TPM keeps, or the one its key
+    /// wrap holds (D-20261224-0120).
     #[error(
-        "the vault's master key this device keeps does not open with the unlock key its TPM \
-         keeps: its installation was cut short, or its files are another installation's. Install \
+        "the vault's master key this device keeps does not open with this device's own unlock \
+         key: its installation was cut short, or its files are another installation's. Install \
          it again with atomos Setup, or recover its key from the escrow"
     )]
     DeviceMaster,
+
+    /// The passphrase gives the image's unlock key, which opens the vault
+    /// the image carries, and no key wrap the device keeps opens with it to
+    /// a key its master wrap opens with (D-20261224-0120): the passphrase
+    /// is right, and the device's files are not whole.
+    #[error(
+        "the passphrase is this image's, and no key wrap this device keeps opens with it to a key \
+         its master wrap opens with: its installation was cut short, or its files were changed \
+         or are another installation's. Install it again with atomos Setup, or recover its key \
+         from the escrow"
+    )]
+    DeviceKey,
+
+    /// The passphrase gives the image's unlock key, which opens the vault
+    /// the image carries, and none of the key wraps the device keeps opens
+    /// with it (D-20261224-0120). Two causes look alike, as a key wrap opens
+    /// only with the key it was made under and a changed one opens with
+    /// none: a vault made anew since the device was installed -- under
+    /// another salt, so another image's key -- or key wraps that were
+    /// changed. Each has its way back (decision 0258 as amended 2026-12-27).
+    #[error(
+        "the passphrase is this image's, and none of the key wraps this device keeps opens with \
+         it: either the vault was made anew since the device was installed -- the version before \
+         opens it, and a vault made anew reaches the device by installing it again \
+         (D-20261224-0123) -- or the key wraps on its ESPs were changed -- install it again with \
+         atomos Setup, or recover its key from the escrow"
+    )]
+    KeyWrapsUnopened,
 
     /// The vault an image carries is sealed under another master key than
     /// the one a device was installed with (D-20261224-0120).

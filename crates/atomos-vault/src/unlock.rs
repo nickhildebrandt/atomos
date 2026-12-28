@@ -7,9 +7,10 @@
 //! 2026-12-22, decision 0258 as amended).
 //!
 //! ```text
-//! passphrase --Argon2id, the header's cost and salt--> unlock key K   (a person types)
+//! passphrase --Argon2id, the header's cost and salt--> the image's unlock key   (typed, or handed over)
 //! kernel's and TPM's generators --HKDF---------------> unlock key K   (installation, a device's own)
-//! TPM ---------------------unsealed as it is---------> unlock key K   (the device starts)
+//! TPM ---------------------unsealed as it is---------> unlock key K   (the TPM's way)
+//! the image's unlock key --opens the key wrap--------> unlock key K   (a passphrase's way)
 //!
 //! K --HKDF "atomos vault wrapping"--> the key the vault's master key is wrapped with
 //! K --HKDF "atomos early key"-------> the early key (Q-399), on no disk
@@ -17,15 +18,18 @@
 //! K --HKDF "atomos pool <pool>"-----> each pool's key (Q-131)
 //! ```
 //!
-//! Where a person types the passphrase -- or the hypervisor hands it over --
-//! K is derived from it at the cost the vault's header in the
-//! verity-protected image says, the one derivation a start makes. Where the
-//! TPM opens the vault, K is the device's own: random, made once by the
+//! Every installed device's K is its own: random, made once by the
 //! installation ([`UnlockKey::combined`], D-20261224-0120), the vault's
-//! master key wrapped under it ([`crate::MasterWrap`]), and sealed; what the
-//! TPM unseals is the key, and nothing on that path derives from a
-//! passphrase or reads a cost ([`UnlockKey::unsealed`] takes the bytes
-//! alone). Argon2id is spent only on what a person types (decision 0001).
+//! master key wrapped under it ([`crate::MasterWrap`]). Where the TPM opens
+//! the vault, the installation seals K, and what the TPM unseals is the
+//! key: nothing on that path derives from a passphrase or reads a cost
+//! ([`UnlockKey::unsealed`] takes the bytes alone). Where a person types
+//! the passphrase -- or the hypervisor hands it over -- the installation
+//! wraps K under the image's unlock key ([`crate::KeyWrap`]), and a start
+//! derives the image's key from the passphrase at the cost the vault's
+//! header in the verity-protected image says, the one derivation it makes:
+//! that key opens the wrap, and nothing a start uses is derived from it.
+//! Argon2id is spent only on what a person types (decision 0001).
 
 use atomos_secret::{KEY, Key, SecretBox};
 
@@ -82,6 +86,11 @@ impl UnlockKey {
         header: &str,
     ) -> Result<Self, Error> {
         format::derive(passphrase, header).map(Self)
+    }
+
+    /// The unlock key `key` is, as a key wrap held it.
+    pub(crate) fn from_key(key: Key) -> Self {
+        Self(key)
     }
 
     /// The unlock key as the TPM unsealed it: exactly [`UNLOCK_KEY`] bytes,

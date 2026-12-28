@@ -63,12 +63,12 @@ fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<(), Er
 }
 
 /// The stand-in for atomos Setup, where the machine -- its vault's way is
-/// `way`, its claims `carried`'s -- or a neighbour needs one: where its TPM
-/// opens the vault, the program that seals it at the first start (decision
-/// 0258 as amended 2026-12-23); where it takes updates, the one that
-/// defines atomos's NV indices before the minimum is read (decision 0094 as
-/// amended 2026-12-26). Found as every program of atomos's is; none where
-/// no machine the test boots needs it.
+/// `way`, its claims `carried`'s -- or a neighbour needs one: where its
+/// vault opens at boot, the program that installs the device's own key at
+/// the first start (decision 0258 as amended 2026-12-27); where it takes
+/// updates, the one that defines atomos's NV indices before the minimum is
+/// read (decision 0094 as amended 2026-12-26). Found as every program of
+/// atomos's is; none where no machine the test boots needs it.
 fn stand_in(
     asked: &Asked<'_>,
     (way, carried): (Option<atomos_config::schema::vault::Unlock>, &Carried),
@@ -679,12 +679,13 @@ mod tests {
 
     /// Verifies: REQ-TPM-19, REQ-TPM-22. Technique: partition. Oracle:
     /// specification. The stand-in for atomos Setup is read from the
-    /// directory of atomos's programs only where a TPM opens a vault the
-    /// test boots, or a machine it boots takes updates -- the machine's own
-    /// or a neighbour's -- and is said missing, by its place, where it is
-    /// not there.
+    /// directory of atomos's programs only where a vault the test boots
+    /// opens at boot -- by its TPM, a passphrase or its hypervisor -- or a
+    /// machine it boots takes updates -- the machine's own or a
+    /// neighbour's -- and is said missing, by its place, where it is not
+    /// there.
     #[test]
-    fn the_stand_in_is_read_only_where_a_tpm_opens_a_vault_or_a_machine_takes_updates() {
+    fn the_stand_in_is_read_only_where_a_vault_opens_at_boot_or_a_machine_takes_updates() {
         let at = tempfile::Builder::new()
             .prefix("atomos-test-stand-in-")
             .tempdir()
@@ -697,8 +698,8 @@ mod tests {
             "base:hostname\tgw\nupdates:floor\tthe minimum\n",
             Vec::new(),
         );
-        // No TPM opens a vault, and nothing takes updates: nothing read, not
-        // even where nothing is.
+        // No vault opens at boot, and nothing takes updates: nothing read,
+        // not even where nothing is.
         let asking = crate::vault::Asking::new(true);
         let asked = super::super::Asked {
             building: crate::program::Where {
@@ -707,16 +708,14 @@ mod tests {
             },
             ..asked_plainly(&asking)
         };
-        for way in [None, Some(Unlock::Passphrase), Some(Unlock::Hypervisor)] {
-            assert!(
-                super::stand_in(&asked, (way, &plain))
-                    .expect("nothing asked")
-                    .is_none()
-            );
-        }
-        // The machine's own vault the TPM opens, or it takes updates: the
-        // program in the directory, held to be one the machine runs -- this
-        // test's own.
+        assert!(
+            super::stand_in(&asked, (None, &plain))
+                .expect("nothing asked")
+                .is_none()
+        );
+        // The machine's own vault opens at boot, on each way, or it takes
+        // updates: the program in the directory, held to be one the machine
+        // runs -- this test's own.
         let program = std::fs::read(std::env::current_exe().expect("this test")).expect("read");
         std::fs::write(&named, &program).expect("written");
         let asked = super::super::Asked {
@@ -726,18 +725,21 @@ mod tests {
             },
             ..asked_plainly(&asking)
         };
-        assert_eq!(
-            super::stand_in(&asked, (Some(Unlock::Tpm), &plain)).expect("where it is"),
-            Some(program.clone())
-        );
+        for way in [Unlock::Tpm, Unlock::Passphrase, Unlock::Hypervisor] {
+            assert_eq!(
+                super::stand_in(&asked, (Some(way), &plain)).expect("where it is"),
+                Some(program.clone()),
+                "{way:?}"
+            );
+        }
         assert_eq!(
             super::stand_in(&asked, (None, &updated)).expect("where it is"),
             Some(program.clone())
         );
         assert!(atomos_test_image::fitting::takes_updates(&updated.claims));
         assert!(!atomos_test_image::fitting::takes_updates(&plain.claims));
-        // A neighbour that takes updates, the machine itself none and its
-        // vault not the TPM's: read for the neighbour.
+        // A neighbour that takes updates, the machine itself none and no
+        // vault of its opening at boot: read for the neighbour.
         let project = super::super::tests::a_project_s_directory(&["keeper"]);
         let mut neighbour = super::super::tests::a_machine_beside(
             &project.path().join("keeper"),

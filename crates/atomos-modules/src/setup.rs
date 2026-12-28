@@ -123,9 +123,10 @@ pub fn declared(config: &Config) -> Declared {
             })
             .map(|network| network.name.value.clone())
             .collect(),
-        sealed: config.vault.as_ref().is_some_and(|vault| {
-            vault.value.unlock.value == atomos_config::schema::vault::Unlock::Tpm
-        }),
+        // Every way a vault opens at boot opens it with the device's own
+        // key (D-20261224-0120): the one check the build's
+        // `unbuilt-tpm-staging` asks too.
+        keyed: config.vault_opened_at_boot().is_some(),
         hardware: atomos_config::requirements::asked(config, atomos_image::disk::BOOT_DISK),
         acknowledged: atomos_config::requirements::acknowledged_findings(config),
         configuration: atomos_config::requirements::configuration(config),
