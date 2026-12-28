@@ -88,7 +88,7 @@ pub struct Reach {
 
 /// Whether the network called `name` takes part in reflection: one of
 /// the links the machine provides ([`Config::provided_links`]: on a wire,
-/// at a fixed address), the internet not behind it.
+/// at a static address), the internet not behind it.
 fn takes_part(config: &Config, name: &str) -> bool {
     config
         .provided_links()

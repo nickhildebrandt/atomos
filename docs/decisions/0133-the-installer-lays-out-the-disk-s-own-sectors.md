@@ -18,7 +18,7 @@ virtual and `atomos write-image`, [0028](0028-one-way-of-speaking.md)'s
 example of `write-image`, [the requirements](../requirements.md)' boot disk
 of 512-byte sectors · **Paragraphs:** §6a, §6b, §7 · roadmap M8.27, M8.11,
 M3.44, M8.28 · [the
-CLI](../../manual/src/concepts/how-a-machine-is-installed.md#the-installer-medium) · **Amended by:**
+CLI](../../manual/src/concepts/how-a-machine-is-installed.md#the-installation-medium) · **Amended by:**
 [0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md);
 [0285](0285-the-command-line-standard.md)
 
@@ -91,7 +91,7 @@ CLI](../../manual/src/concepts/how-a-machine-is-installed.md#the-installer-mediu
 > 2026-12-29, that nobody confirms another's erasure by the habit of
 > typing the machine they install; roadmap M8.50 as amended 2026-12-29
 > and 2026-12-30): the choice of a machine in the medium's menu is the
-> consent to write over the disks its settings name only where they are
+> consent to erase the disks its settings name only where they are
 > blank -- no table, no format's signature, the first and last mebibyte
 > noughts. Anything a disk holds is written over only after its word is
 > typed out at the console, one question per word: the name of the

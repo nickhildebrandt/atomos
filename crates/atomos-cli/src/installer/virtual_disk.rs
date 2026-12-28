@@ -759,7 +759,7 @@ mod tests {
             None,
             (true, Some("sdb")),
         ));
-        assert!(said.contains("--yes=sdb names a device"), "{said}");
+        assert!(said.contains("--yes=sdb names a disk to erase"), "{said}");
         assert!(!at.join("runner.img").exists());
         assert!(!at.join("runner.vmdk").exists());
         // A file of the build it is written from.

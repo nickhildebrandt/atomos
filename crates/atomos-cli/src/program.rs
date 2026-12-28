@@ -225,7 +225,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
 }
 
 /// Refused where `--yes` is given a name and the command confirms nothing
-/// by one -- a device written over, a machine's vault deleted, an
+/// by one -- a disk erased, a machine's vault deleted, an
 /// infrastructure machine locked: a name nothing reads is a confirmation
 /// nobody checked.
 fn named_only_where_a_name_confirms(cli: &Cli) -> Result<(), Error> {
@@ -242,9 +242,12 @@ fn named_only_where_a_name_confirms(cli: &Cli) -> Result<(), Error> {
         )
         | (None, _) => Ok(()),
         (Some(name), _) => anyhow::bail!(
-            "--yes={name} names a device to write over, a machine whose vault is deleted or an \
-             infrastructure machine to lock, and this command confirms none of these: --yes \
-             alone says nobody is there"
+            "--yes={name} names a {} to {}, a {} whose vault is deleted or an infrastructure {} \
+             to lock, and this command confirms none of these: --yes alone says nobody is there",
+            atomos_terms::DISK,
+            atomos_terms::ERASE,
+            atomos_terms::MACHINE,
+            atomos_terms::MACHINE
         ),
     }
 }

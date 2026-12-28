@@ -15,10 +15,33 @@ use atomos_journal::{Priority, Recording};
 use super::{
     EXHAUSTED, MODES, Mode, NOT_RAISED, RESTARTED, Starter, Unbraked, Unsaid, blocked_by_the_brake,
     decided, marked_good_judged, not_held, outstanding_judged, passed_late, passed_the_brake,
-    refusal, restart_by_word, said_held, started_by, stayed_said, unconnected, unmarked_said,
+    refusal, restart_by_word, said_held, started_by, stayed_said, unconnected, unenforced,
+    unmarked_said,
 };
 use crate::braked::{Blocked, Kept, Passed};
 use crate::machine::Restart;
+
+#[test]
+fn secure_boot_off_sends_a_person_to_the_firmware_settings_in_the_terminologys_word() {
+    // Technique: example, both states that are said. Oracle: the term
+    // of atomos-terms (CONTRIBUTING §8a) where a person turns it on.
+    for state in [
+        atomos_hardware::sysfs::SecureBoot::Off,
+        atomos_hardware::sysfs::SecureBoot::SetupMode,
+    ] {
+        let said = unenforced(state);
+        assert!(said.starts_with(&format!(
+            "Secure Boot is {state} in this machine's firmware: "
+        )));
+        assert!(
+            said.ends_with(&format!(
+                "-- turn Secure Boot on in the {}",
+                atomos_terms::FIRMWARE_SETTINGS
+            )),
+            "{said}"
+        );
+    }
+}
 
 #[test]
 fn the_administrator_s_word_on_the_quorum_risks_it_only_where_it_says_so() {

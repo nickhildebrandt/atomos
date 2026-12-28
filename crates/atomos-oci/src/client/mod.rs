@@ -2,7 +2,7 @@
 
 //! Talking to a registry.
 //!
-//! The one place with network load on the build machine (§14): this crate
+//! The one place with network load on the build host (§14): this crate
 //! downloads what a build fetches, images here and Debian's archive in
 //! `archive` -- every download atomos makes is listed in
 //! [docs/downloads.md](../../../../docs/downloads.md). (`validate` also knocks

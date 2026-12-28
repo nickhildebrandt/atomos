@@ -238,7 +238,7 @@ impl<'a> Context<'a> {
     /// project is read.
     ///
     /// The machines that may hold a workload's data are its single
-    /// machines that provide no network. A class's devices have no
+    /// machines that provide no network. A class's machines have no
     /// identity to place data on (rules.md, "Single machine or class"); a
     /// router pair holds no workload's data, but for the plane's own on the
     /// one member `plane` names (`of_the_plane`); and a router never depends

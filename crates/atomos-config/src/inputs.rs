@@ -70,7 +70,7 @@ pub fn check(
                     location,
                     field: "files.from".to_owned(),
                     problem: "the source is not there".to_owned(),
-                    expected: "a readable file on the build machine".to_owned(),
+                    expected: "a readable file on the build host".to_owned(),
                     found: format!("{}: {}", resolved.display(), atomos_error::said(&error)),
                     remedy: "paths are relative to the configuration file. This is checked \
                              before anything is built, so the build has not started"
@@ -233,7 +233,7 @@ fn placed(named_in: &Path, file: &crate::schema::operator_tests::TestFile) -> Re
             location,
             field: "tests.files.from".to_owned(),
             problem: "the source is not there".to_owned(),
-            expected: "a readable file on the build machine".to_owned(),
+            expected: "a readable file on the build host".to_owned(),
             found: format!("{}: {}", resolved.display(), atomos_error::said(&error)),
             remedy: "paths are relative to the file that names the test. This is checked \
                      before anything is built, so the build has not started"
@@ -682,7 +682,7 @@ fn held_to(
         let bytes = read_at_most(&resolved, attachment::BYTES).map_err(|unread| {
             refused(
                 "the document cannot be read",
-                "a readable file of a supplier's document on the build machine".to_owned(),
+                "a readable file of a supplier's document on the build host".to_owned(),
                 format!("{}: {}", resolved.display(), atomos_error::said(&unread)),
                 subject.resolved(),
             )

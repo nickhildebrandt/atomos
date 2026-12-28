@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The machine a recipe's build sees (roadmap M24.72): the same on every
-//! build machine by construction, and described by the sandbox itself.
+//! build host by construction, and described by the sandbox itself.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -62,7 +62,7 @@ const SEEN_ENVIRONMENT: [&str; 12] = [
 /// requirement's scenario -- a program reads each thing basebuildplan §4
 /// names of the machine (the kernel's names, procfs's files, the
 /// processors, the memory, the account, its home, the places it writes,
-/// its environment) -- and partition across build machines: every value
+/// its environment) -- and partition across build hosts: every value
 /// is a constant, whatever this machine's kernel, processors and memory
 /// are. Oracle: the floor's release, Linux 6.6 (Q-308); the machine the
 /// sandbox's own description (`Sandbox::described`) records for the same
@@ -166,11 +166,11 @@ pub(super) fn a_recipe_sees_the_description_s_machine(work: &Path) {
 }
 
 /// Verifies: REQ-BUILD-720. Technique: boundary -- the first and last
-/// numbers past the floor's last call that the build machine's kernel has,
+/// numbers past the floor's last call that the build host's kernel has,
 /// and a call of the floor near its end. Oracle: Linux 6.6's table
 /// (Q-308): `futex_wake` (454, Linux 6.7) and `mseal` (462, Linux 6.10) are
 /// answered as calls the kernel does not have (`ENOSYS`), on a build
-/// machine whose kernel has them, and `futex_waitv` (449) is answered by
+/// host whose kernel has them, and `futex_waitv` (449) is answered by
 /// the kernel, whatever it says of the arguments. `uretprobe` (335), which
 /// a kernel that has it runs before any filter sees it, is named in the
 /// sandbox's documentation as not hidden.

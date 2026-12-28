@@ -142,7 +142,7 @@ pub(crate) fn has(extensions: &str, name: &str) -> bool {
 
 /// The render node of the process's surfaceless display, or why it names
 /// none, learned once, as the display is first had and initialised. Mesa
-/// (25.0.7, measured on the build machines) forgets the display's device
+/// (25.0.7, measured on the build hosts) forgets the display's device
 /// when it is had and initialised again in the process --
 /// `eglQueryDisplayAttribEXT` then answers with no device and no error --
 /// and EGL keeps one surfaceless display a process, never terminated
@@ -382,7 +382,7 @@ mod tests {
         let again = Display::surfaceless().expect("the surfaceless display, again");
         assert_eq!(again.inner.node, first.inner.node);
         // The device's answer: its render node, or none it names (every
-        // build machine's software device).
+        // build host's software device).
         assert!(
             matches!(again.inner.node, Ok(_) | Err(Nodeless::NoRenderNode { .. })),
             "{:?}",

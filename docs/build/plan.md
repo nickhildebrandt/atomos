@@ -159,7 +159,7 @@ cost an afternoon of images that looked built and were not.
 Anything a step depends on that the configuration does not contain. Two kinds,
 and they are one idea: what comes from outside and must therefore reach the key.
 
-**A file on the build machine**, most often.
+**A file on the build host**, most often.
 
 Without them, a step that copies a file would cache on the file's **name**, and
 editing the file would leave the build serving the old contents. So a step

@@ -135,7 +135,7 @@ purpose says is policy of the CA, and belongs beside it.
   `localhost`, whose constraint would permit every name below it). It
   waits on the test world: atomos-node's tests reach their receiver as
   `https://localhost:<port>`, and a name under `home.arpa` resolves on no
-  build machine; how they reach it by such a name is asked.
+  build host; how they reach it by such a name is asked.
 - **Revocation lists** (M18.3's CRLs, M18.15): `atomos-openssl` binds
   none of OpenSSL's CRL calls yet; the encoder gains them in its one
   pattern (a generated declaration, one checked wrapper).

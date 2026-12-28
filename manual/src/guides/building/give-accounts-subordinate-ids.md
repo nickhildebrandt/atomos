@@ -15,7 +15,7 @@ one their source gives the person.
 
 ## Before you begin
 
-- Root on the build machine, and `uidmap` installed (Fedora: `shadow-utils`).
+- Root on the build host, and `uidmap` installed (Fedora: `shadow-utils`).
 - Where the accounts come from a directory: that directory's highest
   `uidNumber` and `gidNumber`, and the ranges of ids it hands out, so that no
   range given here overlaps an id an account has or may be given.
@@ -45,7 +45,7 @@ machine or of its directory has or may be given, and every range ends below
 - **A directory's accounts** take ranges higher than the directory's highest
   `uidNumber` and `gidNumber` and past the end of every range of ids it
   hands out, in steps of 65,536, one block per account. Write the plan down
-  once, for every build machine of the directory, so that an account has the
+  once, for every build host of the directory, so that an account has the
   same range on each.
 - **FreeIPA** plans its own: each account's range has 65,536 ids, from
   2,147,483,648 upward, apart from the ids FreeIPA gives accounts. Use these,
@@ -63,7 +63,7 @@ The start is the next free block of the plan.
 
 With FreeIPA, give each account its range in the directory with
 `ipa subid-generate --owner <user>`, and name SSSD as the source on every
-build machine, the `subid:` line of `/etc/nsswitch.conf` reading:
+build host, the `subid:` line of `/etc/nsswitch.conf` reading:
 
 ```text
 subid:          sss
@@ -77,7 +77,7 @@ most: where the library is missing, `newuidmap` reads `/etc/subuid` and
 
 A directory that serves no ranges, LDAP or Active Directory through SSSD's
 other providers, takes lines in `/etc/subuid` and `/etc/subgid` instead,
-written by your configuration management the same on every build machine,
+written by your configuration management the same on every build host,
 each account by its name, with no `subid:` line naming another source:
 
 ```text

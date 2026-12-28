@@ -564,7 +564,7 @@ guests -- for now, one whose DHCP pool hands an address to any device --
 and one whose clients are kept apart where the machine has no address of
 its own: never a network somebody else runs, such as a provider's or a
 cafe's. Written empty, it leaves the machine on no network for its
-receiver: the machine runs none, takes its versions by its installer stick
+receiver: the machine runs none, takes its versions by its installation medium
 alone, and the warning `updates-by-stick-alone` holds its build until it is
 acknowledged with why. `atomos publish` refuses such a machine before it
 asks anything.
@@ -575,14 +575,14 @@ by its TPM, which atomos Setup seals the vault to when it installs the
 machine, and a virtual machine's by its hypervisor's credential. A machine
 with no vault has nothing to give, and neither has one whose vault fails to
 open. Such a machine runs no receiver, the build warns (`unbuilt-receiver`),
-and `atomos publish` refuses to push to it. Its installer stick does not
+and `atomos publish` refuses to push to it. Its installation medium does not
 update it yet: started on the installed machine, atomos Setup says what it
 found -- the machine, the version installed, its pools -- offers first the
 update that keeps the machine's data, says that it does not make that
 update yet, and writes nothing. Installing the machine anew from the stick
 is a second, separate choice that erases its disks, made only by the
 machine's name typed out at its console
-([how a machine is installed](how-a-machine-is-installed.md#the-installer-medium)).
+([how a machine is installed](how-a-machine-is-installed.md#the-installation-medium)).
 
 ## What this protects, and what it does not
 
@@ -626,7 +626,7 @@ machine's name typed out at its console
 - **Built**: the two system slots; the hand-in by `atomos publish` to the
   machine's receiver on the networks `updates.reachable_from` names, with
   the writer's checks, the hops and the cluster's quorum; versions by the
-  installer stick alone where the file names no network; the trial, the
+  installation medium alone where the file names no network; the trial, the
   fallback and the try Setup gives back; the minimum version in the TPM.
   Until the atomos Management Plane is built, a managed project's machines
   take their versions in the same way. A machine restarts into a version as

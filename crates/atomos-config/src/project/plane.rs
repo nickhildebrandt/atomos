@@ -380,7 +380,7 @@ impl Project {
                 ),
                 format!("{:?}, a class", named.value),
                 "the plane runs on one machine, with its own keys in its own TPM: a class's \
-                 devices are any number",
+                 machines are any number",
             )),
             Instances::Pair => {
                 let [a, b] = Member::BOTH.map(|member| member.of(&named.value));

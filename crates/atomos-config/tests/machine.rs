@@ -13,7 +13,7 @@ use atomos_config::schema::Config;
 use common::projects::{machine, on};
 
 /// The machine `name` of a project of kiosks on the office's network, as
-/// many as `instances` says: one, named so, or a class, whose devices'
+/// many as `instances` says: one, named so, or a class, whose machines'
 /// names the installer settles.
 fn kiosk_of(name: &str, instances: &str) -> Config {
     let project = format!(
@@ -86,7 +86,7 @@ fn the_settings_name_the_machine_when_the_configuration_does_not() {
 
 #[test]
 fn a_machine_with_two_names_is_refused() {
-    // A class's device is named by the class, its digits from its machine
+    // A class's machine is named by the class, its digits from its machine
     // ID at boot (Q-273): settings that call it otherwise give it a second
     // name.
     let mut config = kiosk_of("kiosk", "many");
