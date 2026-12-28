@@ -1299,3 +1299,111 @@ fn a_resource_two_modules_declare_is_one_action_s_the_least_module_s() {
         "every module that declared it, whichever realises it"
     );
 }
+
+/// The base module that alone declares groups, in the ownership test.
+const OWNER: ModuleId = ModuleId::new("owner");
+
+/// Its framing, owning the kind group.
+static OWNING: Framing = Framing::owning(OWNER, &[atomos_composition::ResourceKind::Group]);
+
+/// A module that declares the group `in_frame` through [`OWNER`]'s frame,
+/// as a caller of its constructor, and `outside` in its own.
+struct Owned {
+    in_frame: Option<&'static str>,
+    outside: Option<&'static str>,
+}
+
+impl Module for Owned {
+    fn id(&self) -> ModuleId {
+        USER
+    }
+
+    fn declare(&self, _: &Input<'_>, out: &mut Declarations<'_>) -> Result<(), Error> {
+        if let Some(text) = self.in_frame {
+            out.within(&OWNING, None, |out| {
+                out.declare(group(text));
+                Ok(())
+            })?;
+        }
+        if let Some(text) = self.outside {
+            out.declare(group(text));
+        }
+        out.declare(directory("/srv/own"));
+        Ok(())
+    }
+}
+
+/// Verifies: REQ-RESOURCE-62. Technique: partition. Oracle: specification.
+///
+/// A kind a base module owns (decision 0275 point 3: its standard applies
+/// to every resource of its kind) declared through its frame, by the
+/// base module in its own, and by another module in its own frame; a kind
+/// no base owns declared anywhere; and two base modules owning one kind.
+#[test]
+fn a_kind_a_base_module_owns_is_declared_in_its_frame_alone() {
+    // A second base module owning the kind the first owns.
+    static SECOND: Framing = Framing::owning(BASE, &[atomos_composition::ResourceKind::Group]);
+    let composed_with = |module: Box<dyn Module>, selected: &[ModuleId]| {
+        let registry = Registry::new(
+            vec![module, declaring(OWNER, vec![group("owners")])],
+            |_| Derived::new([1; 32], false),
+        )
+        .and_then(|registry| registry.with_bases([Base::new(&OWNING)]))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            registry.owner(atomos_composition::ResourceKind::Group),
+            Some(OWNER)
+        );
+        assert_eq!(
+            registry.owner(atomos_composition::ResourceKind::Directory),
+            None
+        );
+        let instances = registry.instances(|id| selected.contains(&id));
+        compose(&registry, &instances, &config(""), &Facts::default())
+            .map(|finished| finished.resources().len())
+            .map_err(|error| atomos_error::said(&error))
+    };
+    // Through its frame, and the owner in its own: declared.
+    assert_eq!(
+        composed_with(
+            Box::new(Owned {
+                in_frame: Some("kea"),
+                outside: None
+            }),
+            &[USER, OWNER]
+        ),
+        Ok(3)
+    );
+    // Another module's own frame: refused, naming the module, the kind and
+    // its owner.
+    assert_eq!(
+        composed_with(
+            Box::new(Owned {
+                in_frame: Some("kea"),
+                outside: Some("adm")
+            }),
+            &[USER]
+        ),
+        Err(
+            "user: declares a resource of the kind group, which owner alone declares; ask \
+             owner's constructors for it"
+                .to_owned()
+        )
+    );
+    // Two base modules owning one kind.
+    assert_eq!(
+        Registry::new(
+            vec![declaring(OWNER, Vec::new()), declaring(BASE, Vec::new())],
+            |_| Derived::new([1; 32], false)
+        )
+        .and_then(|registry| registry.with_bases([Base::new(&OWNING), Base::new(&SECOND)]))
+        .map(|registry| registry.len())
+        .map_err(|error| atomos_error::said(&error)),
+        Err("owner and base both own the kind group: one kind, one base module".to_owned())
+    );
+    assert_eq!(OWNING.kinds(), [atomos_composition::ResourceKind::Group]);
+    // Made at run time as well as in a static's initialiser.
+    let made = Framing::owning(OWNER, &[atomos_composition::ResourceKind::Group]);
+    assert_eq!(made.kinds(), OWNING.kinds());
+    assert_eq!(BASE_FRAMING.kinds(), []);
+}
