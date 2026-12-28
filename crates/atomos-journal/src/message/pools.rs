@@ -290,4 +290,198 @@ messages! {
                  is well.",
         finding: None,
     };
+
+    /// A dataset a pool's record says was made or found is not there (the
+    /// owner's D-20261225-0413-3): said by `atomos-pools lost`, the pool's
+    /// unit without root, from the facts the import and the key units laid,
+    /// and never made again, empty.
+    DATASET_MISSING = Message {
+        id: 0xc8a6_05f1_6778_f8c1_0fa9_ed48_d059_1b5e,
+        name: "dataset-missing",
+        subject: "A dataset of a pool is missing",
+        explanation: "The pool's record of its datasets -- the user property \
+                      atomos:made of its root dataset -- says that ATOMOS_DATASET was \
+                      made or found on the pool ATOMOS_POOL, and the pool does not have \
+                      it: what it kept was lost, or a person destroyed it. atomos does \
+                      not make it again, empty, which would start its services on \
+                      nothing: its mount is held, and every service that keeps its \
+                      state there is not started. Everything else on the machine \
+                      starts.",
+        remedy: "Bring the data back by a restore of the pool from its backups: atomos \
+                 restore orders it, and the machine's next image carries the order. \
+                 Where no backup holds it and its data is given up, it cannot be made \
+                 anew, empty, by atomos yet. Where the dataset is there under another \
+                 name, it was renamed by hand: give it back its name.",
+        finding: None,
+    };
+
+    /// Whether a dataset of a pool is there was not asked.
+    DATASET_NOT_ASKED = Message {
+        id: 0x543d_ae4d_2b09_4519_8b16_a1bb_bf96_5e5d,
+        name: "dataset-not-asked",
+        subject: "A dataset of a pool was not asked whether it is there",
+        explanation: "ZFS was not asked whether a dataset the image gives the pool is there: \
+                      the entry says why. Nothing is made on the pool at this start, as \
+                      nothing tells a dataset never made from one lost, and the act fails.",
+        remedy: "Read the pool's other entries and ZFS's: where the pool is well, report it as \
+                 a fault of atomos.",
+        finding: None,
+    };
+
+    /// A dataset the pool's record plans was not made.
+    DATASET_NOT_MADE = Message {
+        id: 0x9a4e_b20e_8196_4d84_8102_c0d1_bf3b_cde2,
+        name: "dataset-not-made",
+        subject: "A dataset of a pool is not made",
+        explanation: "The pool's record plans a dataset the image gives it, and ZFS did not \
+                      make it: the entry says why. Nothing is mounted from it, and the act \
+                      fails; the record keeps it planned, so that the next start makes it.",
+        remedy: "Read why the entry gives; where the pool is full, free room on it or give it \
+                 more.",
+        finding: None,
+    };
+
+    /// A dataset below one the pool lost is not made.
+    DATASET_BELOW_LOST = Message {
+        id: 0xe4ee_b606_267c_45c9_a758_49ab_d4a3_c412,
+        name: "dataset-below-lost",
+        subject: "A dataset of a pool is not made below one lost",
+        explanation: "The image gives the pool a dataset that is not there, inside a dataset \
+                      the pool lost (said before it as dataset-missing): it is not made, as it \
+                      would be made into the lost one's place. Its mount is held with the lost \
+                      one's.",
+        remedy: "Bring the lost dataset back, as its own entry says: this one is made at the \
+                 start after.",
+        finding: None,
+    };
+
+    /// The record of a pool's datasets was not read.
+    DATASET_RECORD_NOT_READ = Message {
+        id: 0x5344_8e38_338b_471c_9a41_8827_389e_28d8,
+        name: "dataset-record-not-read",
+        subject: "The record of a pool's datasets was not read",
+        explanation: "The pool's record of the datasets it was given -- the user property \
+                      atomos:made of its root dataset -- could not be read, or does not read \
+                      as one: the entry says why. Nothing is made on the pool at this start, \
+                      as nothing tells a dataset never made from one lost; each that is there \
+                      is used as it is.",
+        remedy: "Read why the entry gives. Where the property was changed by hand, set it back \
+                 from the pool's backups.",
+        finding: None,
+    };
+
+    /// A pool carries no record of the datasets it was given.
+    DATASET_RECORD_ABSENT = Message {
+        id: 0x88aa_09cf_fd91_4348_8ffb_a250_49d6_6699,
+        name: "dataset-record-absent",
+        subject: "A pool carries no record of its datasets",
+        explanation: "The pool's root dataset carries no record of the datasets it was given \
+                      (the user property atomos:made), which atomos writes as it creates a \
+                      pool: the pool was made otherwise, or the property removed. Nothing is \
+                      made on it, as nothing tells a dataset never made from one lost; each \
+                      that is there is used as it is.",
+        remedy: "Restore the pool from its backups, or have atomos create it anew.",
+        finding: None,
+    };
+
+    /// A dataset the pool lost is held, never made again.
+    DATASET_HELD = Message {
+        id: 0xf5d3_9a6a_c2fc_4aab_9c1f_de4d_0e6a_5c5b,
+        name: "dataset-held",
+        subject: "A dataset a pool lost is held",
+        explanation: "The pool's record says a dataset the image gives it was made or found, \
+                      and it is not there: it is not made again, empty, and its mount is held. \
+                      The pool's unit that says what it lost says it as dataset-missing.",
+        remedy: "Read the entry dataset-missing of the same dataset.",
+        finding: None,
+    };
+
+    /// A dataset made before a start ended is recorded now.
+    DATASET_RECORDED_LATE = Message {
+        id: 0x3035_f407_7c91_4789_87a9_ca9d_637a_11f0,
+        name: "dataset-recorded-late",
+        subject: "A dataset made at a start cut short is recorded",
+        explanation: "A start made a dataset of the pool and ended before it recorded it as \
+                      made: it is recorded now, and used as it is.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A dataset is made on a pool.
+    DATASET_MAKING = Message {
+        id: 0x5183_75ee_74dc_4ac7_bb9b_0bdb_a8c4_9472,
+        name: "dataset-making",
+        subject: "A dataset of a pool is made",
+        explanation: "The image gives the pool a dataset its record never had, or one a start \
+                      planned and ended, or was refused, before it was made: it is made now, \
+                      and recorded as made.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A dataset atomos did not make is recorded as found.
+    DATASET_FOUND = Message {
+        id: 0x3390_89c6_3eb8_44f5_9fa7_a72d_f406_c0d8,
+        name: "dataset-found",
+        subject: "A dataset atomos did not make is recorded as found",
+        explanation: "The image gives the pool a dataset that is there, and that the pool's \
+                      record never had: atomos did not make it. It is used as it is, and \
+                      recorded as found, so that it is never made again, empty, once it is \
+                      lost.",
+        remedy: "Nothing, where the dataset is the one meant. Where it is not, rename it and \
+                 restart the machine.",
+        finding: None,
+    };
+
+    /// The record of a pool's datasets was not written.
+    DATASET_RECORD_NOT_WRITTEN = Message {
+        id: 0x7e5d_6332_7bf1_4c38_aa84_6d30_6cec_7b82,
+        name: "dataset-record-not-written",
+        subject: "The record of a pool's datasets was not written",
+        explanation: "The pool's record of the datasets it was given could not be written: ZFS \
+                      refused it, or it would be longer than ZFS keeps of a property. Nothing \
+                      more is made on the pool at this start, and the act fails.",
+        remedy: "Read why the entry gives. Where the record is too long, give the pool fewer \
+                 datasets.",
+        finding: None,
+    };
+
+    /// The fact that a dataset is held was not laid or taken away.
+    DATASET_HOLD_NOT_LAID = Message {
+        id: 0xbb36_741b_4cff_4a8c_b2c2_7b9a_58a9_14af,
+        name: "dataset-hold-not-laid",
+        subject: "The fact that a dataset is held was not laid",
+        explanation: "The act that gives a pool its datasets lays a file for each it holds -- \
+                      lost, or below one lost -- which the dataset's mount asserts is not \
+                      there, and takes it away when the dataset is there again; that file \
+                      could not be laid or taken away: the entry says why. The dataset's mount \
+                      is not held as it should be, and the act fails.",
+        remedy: "Read why the entry gives: /run/atomos-pools/held is in memory, so it is a \
+                 fault of atomos where the machine is well.",
+        finding: None,
+    };
+
+    /// A pool lost none of the datasets it was given.
+    DATASET_NONE_LOST = Message {
+        id: 0x5db2_a2a5_0ffe_4014_8d6e_5617_f091_e7a4,
+        name: "dataset-none-lost",
+        subject: "A pool lost none of its datasets",
+        explanation: "The pool's unit that says what the pool lost found none of the datasets \
+                      it was given lost.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The facts of what a pool lost were not read.
+    DATASET_HOLDS_NOT_READ = Message {
+        id: 0xe9f7_8766_9dc9_4f43_8139_a054_9cd5_13f1,
+        name: "dataset-holds-not-read",
+        subject: "What a pool lost was not read",
+        explanation: "The pool's unit that says what the pool lost could not read the facts \
+                      the acts that give it datasets laid: the entry says why, and the unit \
+                      fails.",
+        remedy: "Read why the entry gives; where the machine is well, report it as a fault of \
+                 atomos.",
+        finding: None,
+    };
 }

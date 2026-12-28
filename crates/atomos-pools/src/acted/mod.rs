@@ -9,6 +9,7 @@
 //! ci/coverage-machines.tsv.
 
 mod create;
+mod datasets;
 mod import;
 mod keys;
 mod upkeep;
@@ -45,15 +46,20 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             room,
         } => opened().and_then(|zfs| upkeep::reserved(&zfs, (pool, *journal), room, &mut told)),
         Act::Key {
+            pool,
             encryption,
             datasets,
-            ..
-        } => opened().and_then(|zfs| keys::loaded(&zfs, *encryption, datasets)),
+        } => opened().and_then(|zfs| keys::loaded(&zfs, (pool, *encryption), datasets, &mut told)),
         Act::Scrub(pool) => opened().and_then(|zfs| upkeep::scrubbed(&zfs, pool, &mut told)),
         Act::Trim(pool) => opened().and_then(|zfs| upkeep::trimmed(&zfs, pool, &mut told)),
         Act::Health(pool) => opened().and_then(|zfs| upkeep::checked(&zfs, pool, &mut told)),
         Act::Room { pool, full } => {
             opened().and_then(|zfs| upkeep::watched(&zfs, (pool, *full), &mut told))
+        }
+        // Read from the facts the acts left: no ZFS, and no root.
+        Act::Lost(pool) => {
+            datasets::lost(pool, &mut told);
+            Ok(())
         }
     };
     if let Err(why) = done {

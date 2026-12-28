@@ -2109,6 +2109,7 @@ at the rates that measurement assumes.
 | crates/atomos-pools-model/src/arc.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); M19.21 | the ARC's most, its share of the memory, written at every start; a wrong share starves services, visibly |
 | crates/atomos-pools-model/src/configuration.rs | critical | Q-370 | reads whose pool a label is of, so an error takes another machine's pool for empty |
 | crates/atomos-pools-model/src/creating.rs | critical | Q-370; [0054](../decisions/0054-zfs-the-one-filesystem.md) | lays the members out and keeps the GUID of the pool created, so an error creates a pool that survives fewer disks than asked, or another pool again |
+| crates/atomos-pools-model/src/datasets/ | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md); REQ-ZFS-20 | reads and writes the pool's record of the datasets it was given and decides which one is made, so an error makes a lost dataset again, empty, and starts its service on nothing |
 | crates/atomos-pools-model/src/labels.rs | critical | Q-370 | reads ZFS's four labels on a member, so an error overwrites a pool that holds data |
 | crates/atomos-pools-model/src/lib.rs | critical | Q-370 | decides whether a pool is created on its members and how its members are laid out, so an error destroys the data on a disk |
 | crates/atomos-pools-model/src/members.rs | critical | Q-370 | the partitions the machine may create pools on, listed on the ESP, so an error lets the machine create a pool on a disk nobody marked |
@@ -2881,6 +2882,7 @@ at the rates that measurement assumes.
 | crates/atomos-yaml/src/spanned.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a value with its place; a fault names another place |
 | crates/atomos-yaml/src/tree.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a text's nodes with their places; a fault refuses or misreads a text, visibly |
 | crates/atomos-zfs-model/ | major | [0054](../decisions/0054-zfs-the-one-filesystem.md) | what crosses into ZFS's libraries and back, without them; the modules that read the kernel's and libzfs's bytes or lay a pool out are critical and named below |
+| crates/atomos-zfs-model/src/answer.rs | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md); REQ-ZFS-20 | reads a dataset's user properties from libzfs's answer, the pool's record of its datasets among them, so a misread takes a dataset made for one never made |
 | crates/atomos-zfs-model/src/encryption.rs | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md); REQ-ZFS-7 | the one encryption a dataset is made with, named by its word; a misread asks no key act, which is refused |
 | crates/atomos-zfs-model/src/history.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md) | reads a pool's history; a misread names a wrong past act |
 | crates/atomos-zfs-model/src/lib.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md) | declares the modules |

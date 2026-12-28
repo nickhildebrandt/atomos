@@ -591,6 +591,11 @@ pub(crate) enum Update {
     /// file broken -- which a check of the boot's assessment meets on trial
     /// (decision 0078, amended 2026-12-23).
     LaidOver(&'static [(&'static str, &'static str)]),
+    /// As it was built, the version before it laying these files over
+    /// itself, each a path and its text: a fault of that version's own --
+    /// a dataset its stop destroys -- which the version after meets on
+    /// trial.
+    BeforeLaying(&'static [(&'static str, &'static str)]),
 }
 
 /// What the hypervisor hands `slotted`, of the project in `at`'s `first`,
@@ -863,9 +868,11 @@ fn updated_from(
 ) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [_, _, later] = versions();
-    let laid_over = match update {
-        Update::LaidOver(files) => files,
-        Update::AsBuilt | Update::Spoiled => &[],
+    let none: &'static [(&'static str, &'static str)] = &[];
+    let (laid_before, laid_over) = match update {
+        Update::LaidOver(files) => (none, files),
+        Update::BeforeLaying(files) => (files, none),
+        Update::AsBuilt | Update::Spoiled => (none, none),
     };
     let fitted_as = |breaking, laid_over| Fitted {
         pushed: true,
@@ -876,7 +883,7 @@ fn updated_from(
     let (fitted, before) = version_built_braked(
         (slotted, &first),
         "",
-        (fitted_as(breaking[0], &[]), earlier),
+        (fitted_as(breaking[0], laid_before), earlier),
         &Braking::default(),
     );
     one_project(&first, &second);
@@ -908,14 +915,14 @@ fn updated_from(
     }
 }
 
-/// Two builds of one machine in `at` as [`updated`] makes them, each
-/// version as `slotted` says -- the one before, the one after -- on a disk
-/// the installer lays out: the one disk a pool their forms declare is made
-/// on at the first start.
-pub(crate) fn updated_on_a_pool(at: &Path, slotted: [&Slotted; 2]) -> Updated {
+/// Two builds of one machine in `at` as [`updated`] makes them, the update
+/// as `update` says, each version as `slotted` says -- the one before, the
+/// one after -- on a disk the installer lays out: the one disk a pool their
+/// forms declare is made on at the first start.
+pub(crate) fn updated_on_a_pool(at: &Path, update: Update, slotted: [&Slotted; 2]) -> Updated {
     updated_from(
         at,
-        (Update::AsBuilt, [false, false]),
+        (update, [false, false]),
         (&versions()[1], Size::Bytes512, Laying::ByTheInstaller),
         slotted,
     )

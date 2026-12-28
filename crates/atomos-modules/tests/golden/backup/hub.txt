@@ -1160,6 +1160,7 @@ enable atomos-power.socket
 enable atomos-device-errors-backups.timer
 enable atomos-pool-create-backups.service
 enable atomos-pool-import-backups.service
+enable atomos-pool-lost-backups.service
 enable atomos-pool-reserve-backups.service
 enable atomos-pool-room-backups.timer
 enable atomos-scrub-backups.timer
