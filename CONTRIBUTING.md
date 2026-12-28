@@ -6199,7 +6199,9 @@ rule.
    "Shipping"), for `atomos-cli` alone `[package.metadata.deb]` (the
    Debian package, decision 0069), `[[bin]]`
    and `[[test]]`, `[dependencies]`, `[dev-dependencies]`,
-   `[build-dependencies]`, `[features]`, `[lints]`, in that order, keys sorted within each as the Rust
+   `[target.'cfg(loom)'.dev-dependencies]` (a crate's loom models' alone,
+   §7a rule 13, decision 0435), `[build-dependencies]`, `[features]`,
+   `[lints]`, in that order, keys sorted within each as the Rust
    Style Guide's "Cargo.toml conventions" says (C-FORM-1): in `[package]`
    `name` and `version` first, `description` last, the rest version-sorted
    between; in every other table -- an inline one, whose `features`
@@ -11138,6 +11140,34 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     -- to what one thread reading alone gave (`relation`), as
     `atomos-pdf-syntax`'s `tests/concurrency.rs` does.
 
+    **A loom model is of the protocol's own code** ([decision
+    0435](docs/decisions/0435-loom-the-model-checker-of-interleavings.md)).
+    The protocol's operations are an item of their own -- a type over its
+    atomics, `atomos-giac`'s `Seat`, or a function its threads call,
+    `atomos-testkit`'s `walked` -- which the product's code and the model
+    both call; never a copy written for the model. Its module takes the
+    atomic types from loom where its tests are compiled with `--cfg loom`
+    and from the standard library everywhere else, by one pair of imports
+    (`#[cfg(all(test, loom))] use loom::sync::atomic::AtomicBool;` and
+    `#[cfg(not(all(test, loom)))]` the standard library's), and a `static`
+    of them is a `loom::lazy_static!` under the first; `Ordering` stays the
+    standard library's, which loom's is. The models are a module
+    `interleavings` within the file's `mod tests`, under `#[cfg(loom)]`:
+    threads of `loom::thread`, shared by `loom::sync::Arc`, each a model
+    `loom::model` explores -- whole, as the `loom` job takes loom's
+    `LOOM_*` bounds out of its environment, and never by a
+    `loom::model::Builder`, which `clippy.toml` refuses; a model too large
+    for its stage is made smaller, never cut short -- and what plain
+    memory would hold, a
+    relaxed atomic of loom's, so that the protocol's own orderings alone
+    order it, as an `UnsafeCell` would ask `unsafe`. Its trace names the
+    requirement the protocol serves, `Technique: exhaustive` and `Oracle:
+    invariant` or `specification`; a model's breaker, a fixture of the
+    protocol with an ordering weakened, `Technique: fault-injection`. The
+    crate takes `loom` under `[target.'cfg(loom)'.dev-dependencies]`, which
+    places its models in the loom suite and the `loom` jobs (§10), whose
+    run fails a crate it names that ran no model.
+
 ### Escapes, flaky tests and reviews
 
 14. **Every defect that escaped its stage is an entry of [the escape
@@ -12583,8 +12613,8 @@ than after a QEMU boot, and the tiers that run each:
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
 | `models` | every formal model of `models/` proven by ProVerif as written and without each of its guards, each verdict its announcement's (§7 formal models) | release |
-| `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` | feature |
-| `mechanism` | every L1--L2 test, every target over the network among them -- the PDF corpus the parse-level gate reads laid before it by a job of the driver's own (`pdf-corpus lay`), every file of the gate in this tier (a sample of 300 in `affected`), each held to its SHA-256, the lay bounded by the bytes it fetches or the job's deadline of an hour and three quarters, whichever is the shorter, and its time written down unjudged, and the gate read offline in a network of its own (§5d rule 33); and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270) | release |
+| `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` --; and the loom models of every crate that holds one, a job of the driver's own (`loom`, §7a rule 13, [decision 0435](docs/decisions/0435-loom-the-model-checker-of-interleavings.md)): the libraries' tests of the crates `atomos_ci::plan::LOOM_CRATES` names held to clippy under `--cfg loom` with the `clippy` stage's lints -- the one place the code under `cfg(loom)` is linted -- then compiled with `--cfg loom` and every warning an error into `target/loom` -- `RUSTFLAGS` and its kin and loom's `LOOM_*` bounds taken out of cargo's environment, as they would replace the flag or cut a model short -- and of each crate the modules `interleavings` run alone; a crate whose run names no model passed fails it, never a pass of nothing | feature |
+| `mechanism` | every L1--L2 test, every target over the network among them -- the PDF corpus the parse-level gate reads laid before it by a job of the driver's own (`pdf-corpus lay`), every file of the gate in this tier (a sample of 300 in `affected`), each held to its SHA-256, the lay bounded by the bytes it fetches or the job's deadline of an hour and three quarters, whichever is the shorter, and its time written down unjudged, and the gate read offline in a network of its own (§5d rule 33); and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270); and the loom models, as `affected` runs them | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
 | `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: seven rounds, one a row, within 20 minutes, beside `affected`), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
 | `effect` | the acceptance tests, L3--L4, machines booted: the test targets gated on `qemu` | release |
@@ -12622,6 +12652,7 @@ runs in its stages:
 | by hand | `kms` | none: a guest with a vkms card, decision 0157, until roadmap M22.31 makes them a gate |
 | documentation | a library's examples | `docbuild` (2, 3) |
 | corpus | a fuzz target | `replay` (2, 3) |
+| loom | `cfg(loom)`: a crate that takes `loom` as a development dependency under it, its models | the `loom` jobs of `affected` (2) and `mechanism` (3) |
 
 The stages of the shell script ask the driver for the targets of their
 suite (`cargo xtask suites network|effect|measurements|feature-gated [<crate>...]`;
@@ -12659,6 +12690,11 @@ since no stage turns the two on together, and so are tests behind
 `real-world` within a library, whose measurements build only the test
 targets they name. An ignored test is §5d rule 33's: an oracle a group
 runs, built with the gate its file needs, or a measurement run by hand.
+A crate's loom models are compiled under `cfg(loom)` alone, which no
+feature turns on: a crate that takes `loom` as a development dependency
+under it is a unit of the loom suite, and the contract stage fails one
+that `atomos_ci::plan::LOOM_CRATES`, the crates the `loom` jobs build,
+does not name.
 
 ### The snapshots, portable jobs
 
