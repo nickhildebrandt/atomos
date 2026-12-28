@@ -183,6 +183,29 @@ messages! {
         finding: None,
     };
 
+    /// The bus let a connection go for how it was closed, the client's own
+    /// hang-up aside.
+    BUS_CONNECTION_CLOSED = Message {
+        id: 0xc222_604e_4ed1_4589_a35f_8c22_b303_84b9,
+        name: "bus-connection-closed",
+        subject: "The bus closed a connection",
+        explanation: "The bus closed one connection, alone, never the bus, \
+                      because a read or a write of it failed: the client shut \
+                      its reading while the bus had something to write it, \
+                      a write or a read failed with the error the entry \
+                      names, or what it passed was cut. The entry names the \
+                      connection, its unit and its user, and why; it is said \
+                      before the connection's socket is closed, so that a \
+                      client that finds its connection closed finds the \
+                      reason said. A client's own hang-up is said by nobody.",
+        remedy: "Nothing, where the client went away or stopped reading on \
+                 purpose. Where a program of the image is let go again and \
+                 again, read why: an error the entry names other than a \
+                 broken pipe points to the kernel's limits of the bus or of \
+                 the client's user.",
+        finding: None,
+    };
+
     /// The bus refused a connection its user had no room for.
     BUS_CONNECTION_REFUSED = Message {
         id: 0xc910_14c4_0910_43c6_adcb_c6a5_149c_9b30,
@@ -191,8 +214,10 @@ messages! {
         explanation: "The bus refused one connection as it came, alone, never \
                       the bus: its user held as many connections as one user \
                       may, or its share of the bus's descriptors left no room \
-                      for the connection's own. The entry names the user and \
-                      what it held.",
+                      for the connection's own, or the bus had no descriptor \
+                      left for the process at its other end, or who is at \
+                      its other end could not be read. The entry names the \
+                      user and what it held, or why.",
         remedy: "Nothing, where a program opens connections without end. \
                  Where a person's programs are refused again and again, \
                  read which of them holds the connections.",
