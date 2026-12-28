@@ -13,6 +13,7 @@ Before=atomos-early-key.service shutdown.target
 [Service]
 Type=notify
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 ExecStartPre=/bin/sh -c "/usr/sbin/zfs get -H -o value atomos:early-key data > /run/atomos-early/sealed"
 ExecStart=/usr/lib/atomos/atomos-keyring early hypervisor /run/atomos-early/sealed
@@ -72,6 +73,7 @@ After=dbus.service var-lib-atomos\x2dkeyring-vault.mount
 [Service]
 Type=notify
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-keyring hypervisor /var/lib/atomos-keyring/vault
 Restart=no

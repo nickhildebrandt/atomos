@@ -95,6 +95,10 @@ pub struct Contribution {
     /// of the UKI among it: the most of the phases is needed, not their
     /// sum.
     pub phases: BTreeMap<Phase, InPhase>,
+    /// What it holds while the machine runs as measured, without the
+    /// quarter its minimum spares ([`Measured::held_by`]): what the
+    /// workload's bound leaves the machine of its own ([`own`]).
+    pub held: u64,
 }
 
 /// When a measured part holds its peak.
@@ -193,16 +197,22 @@ pub static FLOORS: &[Floor] = &[
         holds: plane,
     },
     Floor {
-        name: "the workload's declared need",
-        basis: "Memory: on a machine whose workload declares what it needs -- k3s on a \
-                member of a site's cluster, as measured (measurement 0136) -- the least \
-                memory whose workload's bound holds it, by the rule `atomos-init` bounds the \
-                workload by at every start: the memory less the base's floor, the room kept \
-                with the workload's swap, and the floors and protections the image's other \
-                slices keep -- a seat session's logins' and services' among them (decision \
-                0152 as amended 2026-12-26, measurement 0412); nothing where the workload \
-                declares nothing, as a kiosk's and a desktop's do not",
-        holds: declared_need,
+        name: "the machine's own beside its workload",
+        basis: "Memory: the least memory on which what the machine holds of its own while it \
+                runs -- the rest of the machine and every part above that peaks while it runs, \
+                as measured, with the shares of the memory they keep -- the workload's swap, \
+                held whole in compressed memory where what the workload swaps does not \
+                compress, and the floors and protections the image's other slices keep leave \
+                the workload a bound, and one that holds what its workload declares it needs -- \
+                k3s on a member of a site's cluster, as measured (measurement 0136) -- by the \
+                rule `atomos-init` bounds the workload by at every start (decision 0152 §5 as \
+                amended 2026-12-27): below it, the machine's own and its workload together \
+                would hold more than the memory, and the kernel's killer, which weighs a \
+                process and not its slice, would take the base's services for a workload \
+                that filled its bound. Every image is held so to a bound at all; a workload \
+                that declares what it needs holds the machine to more, the floor a test boots \
+                it on",
+        holds: own_beside_the_workload,
     },
 ];
 
@@ -224,33 +234,90 @@ fn declared_workload(config: &Config) -> u64 {
     }
 }
 
-/// What the workload of the machine `config` describes holds the machine
-/// to: the least memory whose workload's bound holds what it declares
-/// ([`least_memory_holding`]), the image's slices keeping what its shares keep
-/// ([`crate::memory::Shares::kept`]); nothing where it declares nothing.
-fn declared_need(config: &Config) -> Level {
+/// What the machine `config` describes holds of its own while it runs,
+/// beside its workload, as the requirements measured it: what every
+/// contributor holds on a machine that runs, as measured and without the
+/// quarter its minimum spares ([`Contribution::held`]) -- the boot image
+/// and the phases a part peaks in alone left out, which come before the
+/// workload or beside a push -- less what its workload declares, which is
+/// the workload's; the shares
+/// of the memory they keep; and what the rest of the machine holds above
+/// 2 GiB and the kernel keeps before `MemTotal`, by which `atomos-init`
+/// reckons it within a machine's `MemTotal` (decision 0152 §5, amended
+/// 2026-12-27).
+#[must_use]
+pub fn own(config: &Config) -> crate::layers::Own {
+    let (mut held, mut kept) = (0_u64, Vec::new());
+    for contributor in CONTRIBUTORS {
+        let contribution = (contributor.contributes)(config, 0);
+        held = held.saturating_add(contribution.held);
+        kept.extend(
+            contribution
+                .kept
+                .map(|share| (share.parts.get(), share.least)),
+        );
+    }
+    // What the workload declares, as measured, is the workload's.
+    let declared = if config.cluster.is_some() {
+        K3S.held_by(1)
+    } else {
+        0
+    };
+    crate::layers::Own {
+        held: held.saturating_sub(declared),
+        kept,
+        above: (BELOW_FOUR_GIB, ABOVE_FOUR_GIB),
+        before: (BEFORE_MEM_TOTAL, BEFORE_MEM_TOTAL_PARTS, BOUNCE_BUFFERS),
+    }
+}
+
+/// What the machine `config` describes is held to beside its workload where
+/// its workload declares what it needs: the least memory on which its own,
+/// its workload's swap and what its other slices keep leave its workload a
+/// bound that holds it ([`least_memory_holding`]); nothing for nothing,
+/// where [`derived`] holds every image to a bound at all.
+fn own_beside_the_workload(config: &Config) -> Level {
+    let needs = declared_workload(config);
+    if needs == 0 {
+        return Level::default();
+    }
     Level {
         memory: least_memory_holding(
-            declared_workload(config),
+            needs,
             crate::memory::Shares::of(config).kept(),
+            &own(config),
         ),
         ..Level::default()
     }
 }
 
-/// The least memory, in quarters of a gibibyte, whose workload's bound
-/// ([`crate::layers::workload_most`]) holds `needs` bytes where the image's
-/// other slices keep `kept` percent of it: nothing for nothing, and the most
-/// there is where no machine up to [`SEARCH_MOST`] does.
-fn least_memory_holding(needs: u64, kept: u8) -> u64 {
-    if needs == 0 {
-        return 0;
-    }
+/// The least memory, in quarters of a gibibyte, whose workload's bound at
+/// its `MemTotal` ([`mem_total`], [`crate::layers::workload_room`]) is
+/// there, leaves its throttle a process
+/// ([`crate::layers::throttle_holds_a_process`]) and holds `needs` bytes,
+/// where the image's other slices keep `kept`
+/// percent of it and its own hold `own`, and at every machine's above it:
+/// the most there is where no machine up to [`SEARCH_MOST`] does.
+///
+/// The bound grows with the memory everywhere but past
+/// [`BELOW_FOUR_GIB`], where the kernel's bounce buffers and what the rest
+/// holds above it ([`ABOVE_FOUR_GIB`]) come at once: a least memory at or
+/// below it holds there too, at the least machine above it, a page more.
+fn least_memory_holding(needs: u64, kept: u8, own: &crate::layers::Own) -> u64 {
+    let holds = |memory: u64| {
+        let total = mem_total(memory);
+        crate::layers::throttle_holds_a_process(total, kept, own)
+            && crate::layers::workload_room(total, kept, own).is_some_and(|room| room >= needs)
+    };
+    let past_the_step = holds(BELOW_FOUR_GIB + PAGE);
     (1..=SEARCH_MOST / SEARCH_STEP)
         .map(|steps| steps * SEARCH_STEP)
-        .find(|memory| crate::layers::workload_most(*memory, kept) >= needs)
+        .find(|memory| holds(*memory) && (*memory > BELOW_FOUR_GIB || past_the_step))
         .unwrap_or(u64::MAX)
 }
+
+/// A page of memory, the least a machine's memory differs by.
+const PAGE: u64 = 4096;
 
 /// A unit of the workload, and the most tasks its files let it hold: its
 /// `TasksMax=`, times the instances a socket of its may start at once
@@ -305,18 +372,23 @@ pub fn mem_total(installed: u64) -> u64 {
 /// ([`crate::layers::workload_tasks`]) on a machine of the image's least
 /// memory `memory`, worked out of its `MemTotal` ([`mem_total`]) as
 /// `atomos-init` works it out, the image's other slices keeping `kept`
-/// percent of it, as
-/// `declared_need` holds the workload's memory: each unit named with its
+/// percent of it and its own holding `own` ([`own`]), as
+/// `own_beside_the_workload` holds the workload's memory: each unit named with its
 /// ceiling, the bound, and the least memory at which the sum fits; and each
 /// unit that declares none named as sharing what is left -- never refused
 /// for it, as it declares nothing to hold it to. None where the sum fits.
 #[must_use]
-pub fn tasks_beyond_the_bound(units: &[Tasking], memory: u64, kept: u8) -> Option<Warning> {
+pub fn tasks_beyond_the_bound(
+    units: &[Tasking],
+    memory: u64,
+    kept: u8,
+    own: &crate::layers::Own,
+) -> Option<Warning> {
     let sum = units
         .iter()
         .filter_map(|unit| unit.most)
         .fold(0_u64, u64::saturating_add);
-    let bound = crate::layers::workload_tasks(mem_total(memory), kept);
+    let bound = crate::layers::workload_tasks(mem_total(memory), kept, own);
     if sum <= bound {
         return None;
     }
@@ -329,7 +401,7 @@ pub fn tasks_beyond_the_bound(units: &[Tasking], memory: u64, kept: u8) -> Optio
         .filter(|unit| unit.most.is_none())
         .map(|unit| unit.unit.as_str())
         .collect();
-    let fits = least_memory_tasking(sum, kept);
+    let fits = least_memory_tasking(sum, kept, own);
     let fits = if fits == u64::MAX {
         "on no machine".to_owned()
     } else {
@@ -401,12 +473,17 @@ pub fn ceilings_below_their_starts(units: &[Starting]) -> Option<Warning> {
 /// The least memory, in quarters of a gibibyte, whose workload's bound of
 /// tasks ([`crate::layers::workload_tasks`]) at its `MemTotal`
 /// ([`mem_total`]) holds `tasks` where the image's other slices keep `kept`
-/// percent of it: the most there is where no machine up to [`SEARCH_MOST`]
-/// does.
-fn least_memory_tasking(tasks: u64, kept: u8) -> u64 {
+/// percent of it and its own hold `own`: the most there is where no machine
+/// up to [`SEARCH_MOST`] does.
+///
+/// As [`least_memory_holding`], at every machine's above it too: the bound
+/// shrinks a page past [`BELOW_FOUR_GIB`].
+fn least_memory_tasking(tasks: u64, kept: u8, own: &crate::layers::Own) -> u64 {
+    let holds = |memory: u64| crate::layers::workload_tasks(mem_total(memory), kept, own) >= tasks;
+    let past_the_step = holds(BELOW_FOUR_GIB + PAGE);
     (1..=SEARCH_MOST / SEARCH_STEP)
         .map(|steps| steps * SEARCH_STEP)
-        .find(|memory| crate::layers::workload_tasks(mem_total(*memory), kept) >= tasks)
+        .find(|memory| holds(*memory) && (*memory > BELOW_FOUR_GIB || past_the_step))
         .unwrap_or(u64::MAX)
 }
 
@@ -417,6 +494,26 @@ pub fn floor(config: &Config) -> Level {
     FLOORS.iter().fold(Level::default(), |floor, each| {
         floor.at_least(&(each.holds)(config))
     })
+}
+
+/// What the image of the machine `config` describes is held to at least,
+/// and carries for atomos Setup to hold its machine to
+/// (`/etc/atomos/hardware-floor`): its [`floor`], its memory raised to the
+/// least on which its own, its workload's swap and what its other slices
+/// keep leave its workload a bound whose throttle starts a unit, at that
+/// memory and every memory above it (`least_memory_holding`; decision 0152
+/// §5 as amended 2026-12-27). The floor alone is what a test boots
+/// the machine on (Q-513): the image's needs are above this anyway, which
+/// a test of every example holds.
+#[must_use]
+pub fn held_to(config: &Config) -> Level {
+    let mut held = floor(config);
+    held.memory = held.memory.max(least_memory_holding(
+        0,
+        crate::memory::Shares::of(config).kept(),
+        &own(config),
+    ));
+    held
 }
 
 /// A part of a machine atomos builds, as the acceptance runs measured it
@@ -499,6 +596,23 @@ impl Measured {
             .saturating_mul(MIB);
         spared
             .saturating_add(self.exact)
+            .saturating_mul(u64::from(count))
+    }
+
+    /// What it held as measured for `count` of what it is counted by:
+    /// for each, what it held beyond what is exact, without the quarter
+    /// [`Measured::share`] spares, and what is exact. The spare is the
+    /// hardware minimum's alone, against the spread between runs; what the
+    /// workload's bound leaves the machine of its own counts what the
+    /// machine holds (decision 0152 §5 as amended 2026-12-27).
+    #[must_use]
+    pub fn held_by(&self, count: u32) -> u64 {
+        let measured = self.held.saturating_sub(self.exact);
+        let each = match self.counted {
+            Counted::Once | Counted::InTurn => measured,
+            Counted::Each { measured: runs, .. } => measured.div_ceil(u64::from(runs.get())),
+        };
+        each.saturating_add(self.exact)
             .saturating_mul(u64::from(count))
     }
 
@@ -1070,12 +1184,12 @@ fn known(waits: Waits) -> String {
 
 /// What the image of the machine `config` describes, built as `image`,
 /// needs: what its configuration asks ([`asked`]), closed over the UKI it
-/// was built with and raised to its [`floor`] by the one rule
+/// was built with and raised to what it is held to ([`held_to`]) by the one rule
 /// ([`atomos_hardware::asked::Asked::needs`]) -- which the build records,
 /// and atomos Setup holds a machine to from what the image declares.
 #[must_use]
 pub fn derived(config: &Config, image: &Image) -> Requirements {
-    asked(config, image.fixed).needs(&floor(config), image.uki)
+    asked(config, image.fixed).needs(&held_to(config), image.uki)
 }
 
 /// What the configuration `config` asks of its machine's hardware, every
@@ -1243,6 +1357,8 @@ fn system(_: &Config, _: u64) -> Contribution {
         kept: Some(THE_REST_GROWS),
         copies: BOOT_COPIES,
         phases: BTreeMap::new(),
+        // The boot image's copies are the boot's alone, gone once it runs.
+        held: THE_REST.held_by(1),
     }
 }
 
@@ -1279,6 +1395,7 @@ fn storage(config: &Config, fixed: u64) -> Contribution {
         kept: None,
         copies: 0,
         phases: BTreeMap::new(),
+        held: 0,
     }
 }
 
@@ -1318,6 +1435,7 @@ fn networks(config: &Config, _: u64) -> Contribution {
         kept: None,
         copies: 0,
         phases: BTreeMap::new(),
+        held: 0,
     }
 }
 
@@ -1335,6 +1453,7 @@ fn measured<const N: usize>(parts: [(&Measured, usize); N]) -> Contribution {
             Peaks::Running => {
                 contribution.minimum.memory = contribution.minimum.memory.saturating_add(share);
                 contribution.copies = contribution.copies.saturating_add(copies);
+                contribution.held = contribution.held.saturating_add(part.held_by(count));
             }
             Peaks::In(phase) => {
                 let adds = contribution.phases.entry(phase).or_default();
@@ -1494,6 +1613,15 @@ mod tests {
 
     const MIB: u64 = 1 << 20;
     const GIB: u64 = 1 << 30;
+
+    /// A machine whose own hold nothing beyond the base's floor and the
+    /// room: the rule before its amendment of 2026-12-27.
+    const NOTHING: crate::layers::Own = crate::layers::Own {
+        held: 0,
+        kept: Vec::new(),
+        above: (u64::MAX, 0),
+        before: (0, 0, 0),
+    };
 
     /// The fixed share of every boot disk, as atomos-image lays one out.
     const FIXED: u64 = 18_794_676_224;
@@ -2172,33 +2300,269 @@ mod tests {
     /// Requirement: decision 0152 as amended 2026-12-26 (measurement 0412)
     /// -- a workload that declares what it needs holds the machine to the
     /// least memory whose workload's bound holds it, the image's other
-    /// slices keeping what its shares keep; a workload that declares
-    /// nothing, a kiosk's, raises nothing. Technique: boundary value, a
-    /// quarter of a gibibyte below the least. Oracle: the rule worked out
-    /// apart for k3s, 836 MiB with its quarter, at 1.75 GiB: a floor of
-    /// 224 MiB, a room of 448 MiB with 224 MiB of swap, 896 MiB left.
+    /// slices keeping what its shares keep (here with nothing of the
+    /// machine's own above them, the rule as it was then); a workload that
+    /// declares nothing raises nothing where its parts need more than the
+    /// least memory its own leave a bound beside (as amended 2026-12-27).
+    /// Technique: boundary value, a
+    /// quarter of a gibibyte below the least, each at its `MemTotal`, as
+    /// atomos-init reads it. Oracle: the rule worked out apart for k3s,
+    /// 836 MiB with its quarter, at 1.75 GiB, a `MemTotal` of 1,763,049,472
+    /// bytes: a floor of 220,381,184, a room of 440,762,368, as much swap
+    /// as the floor, 881,524,736 left; with a seat session from 5.25 GiB;
+    /// a bound at all, of nothing, from 768 MiB -- 39,158,416 bytes, whose
+    /// throttle of 3,775,530 starts no unit -- and one whose throttle does
+    /// from 1 GiB, 55,225,877 bytes.
     #[test]
     fn the_workload_s_declared_need_is_held_beside_what_the_slices_keep() {
+        use super::mem_total;
+        use crate::layers::workload_most;
         use crate::memory::Shares;
         const MIB: u64 = 1 << 20;
         let k3s = super::K3S.share(1);
         assert_eq!(k3s, 836 * MIB);
         assert_eq!(
-            super::least_memory_holding(0, Shares::WITH_SEAT_SESSION.kept()),
-            0
+            super::least_memory_holding(0, Shares::WITH_SEAT_SESSION.kept(), &NOTHING),
+            1024 * MIB
         );
-        for (kept, least) in [(0, 1792 * MIB), (Shares::WITH_SEAT_SESSION.kept(), 5 << 30)] {
-            let least_held = super::least_memory_holding(k3s, kept);
-            assert_eq!(least_held, least, "{kept}%");
-            assert!(crate::layers::workload_most(least_held, kept) >= k3s);
-            assert!(crate::layers::workload_most(least_held - 256 * MIB, kept) < k3s);
-        }
-        assert_eq!(super::least_memory_holding(u64::MAX, 100), u64::MAX);
-        let bare = config("");
         assert_eq!(
-            super::declared_need(&bare),
+            workload_most(mem_total(1792 * MIB), 0, &NOTHING),
+            881_524_736
+        );
+        for (kept, least) in [
+            (0, 1792 * MIB),
+            (Shares::WITH_SEAT_SESSION.kept(), 5376 * MIB),
+        ] {
+            let least_held = super::least_memory_holding(k3s, kept, &NOTHING);
+            assert_eq!(least_held, least, "{kept}%");
+            assert!(workload_most(mem_total(least_held), kept, &NOTHING) >= k3s);
+            assert!(workload_most(mem_total(least_held - 256 * MIB), kept, &NOTHING) < k3s);
+        }
+        assert_eq!(
+            super::least_memory_holding(u64::MAX, 100, &NOTHING),
+            u64::MAX
+        );
+        // A workload that declares nothing raises no floor; every image of
+        // it is held to the least memory its own leave a bound beside, and
+        // to what its parts need.
+        let bare = config("");
+        let own = super::own(&bare);
+        let least = super::least_memory_holding(0, 0, &own);
+        assert!(crate::layers::workload_room(mem_total(least), 0, &own).is_some());
+        assert!(crate::layers::workload_room(mem_total(least - 256 * MIB), 0, &own).is_none());
+        assert_eq!(
+            super::own_beside_the_workload(&bare),
             atomos_hardware::requirements::Level::default()
         );
+        let unbooted = super::Image { uki: 0, fixed: 0 };
+        let held = super::derived(&bare, &unbooted).minimum.memory;
+        assert!(held >= least, "{held} against {least}");
+        assert!(
+            held >= super::asked(&bare, 0)
+                .needs(&super::floor(&bare), 0)
+                .minimum
+                .memory
+        );
+    }
+
+    /// Verifies: REQ-BOOT-220. Requirement: decision 0152 §5 as amended
+    /// 2026-12-27 -- the workload's bound leaves the machine what its own
+    /// services, system and kernel
+    /// hold within its `MemTotal`, its workload's swap whole and what its
+    /// other slices keep. Technique: boundary value, at the flagship's
+    /// `MemTotal` and past 2 GiB, and a sweep of installed sizes. Oracle:
+    /// the rule worked out apart, by hand in Python, for 700 MB held and a
+    /// 39th: at the flagship's 1,235,243,008 bytes, 1,342,064,763 installed,
+    /// 627,590,162 its own within it, 453,247,470 the bound and 682 tasks.
+    #[test]
+    fn the_workload_s_bound_leaves_what_the_machine_holds_of_its_own() {
+        use crate::layers::{Own, workload_most, workload_room, workload_tasks};
+        let own = Own {
+            held: 700_000_000,
+            kept: vec![(39, 0)],
+            above: (super::BELOW_FOUR_GIB, 148_897_792),
+            before: (
+                super::BEFORE_MEM_TOTAL,
+                super::BEFORE_MEM_TOTAL_PARTS,
+                super::BOUNCE_BUFFERS,
+            ),
+        };
+        let flagship = 1_235_243_008;
+        assert_eq!(own.installed(flagship), 1_342_064_763);
+        assert_eq!(own.within(flagship), 627_590_162);
+        assert_eq!(workload_most(flagship, 0, &own), 453_247_470);
+        assert_eq!(workload_tasks(flagship, 0, &own), 682);
+        // A `MemTotal` both a size below 2 GiB and one above it give is
+        // read as the one above, whose own hold more within it.
+        let two = super::mem_total(2 * GIB);
+        assert_eq!(own.installed(two), 2_215_759_307);
+        assert_eq!(own.within(two), 716_850_235);
+        assert_eq!(own.within(4_125_569_024), 735_108_392);
+        // Where its own are less than the floor and the room, the bound is
+        // the rule's before the amendment.
+        assert_eq!(
+            workload_most(16 * GIB, 0, &own),
+            workload_most(16 * GIB, 0, &NOTHING)
+        );
+        // Where its own, the swap and the slices' share are more than the
+        // memory, no bound is there, and the build reckons none.
+        assert_eq!(workload_room(flagship, 100, &own), None);
+        assert_eq!(workload_most(flagship, 100, &own), 0);
+        // Every installed size with a `MemTotal` at all, read back from it,
+        // is one that gives it, and its own reckoned within it are never
+        // less than what they hold of it less what the kernel keeps before
+        // it.
+        for installed in (2..=256)
+            .map(|steps| steps * 64 * MIB + 4096 * (steps % 5))
+            .chain([2 * GIB, 2 * GIB + 4096, u64::MAX >> 12])
+        {
+            let total = super::mem_total(installed);
+            assert_eq!(super::mem_total(own.installed(total)), total, "{installed}");
+            assert!(
+                own.within(total)
+                    >= own
+                        .of_installed(installed)
+                        .saturating_sub(installed - total),
+                "{installed}"
+            );
+        }
+        // What the machine holds of its own is counted as measured, without
+        // the quarter the hardware minimum spares: the rest as the gateway
+        // held it, Kea for each of the two networks the run measured it on
+        // as its half.
+        assert_eq!(super::THE_REST.held_by(1), 595_343_892);
+        assert_eq!(super::THE_REST.share(1), 744_488_960);
+        assert_eq!(super::KEA.held_by(2), 17_543_168);
+        assert_eq!(super::KEA.share(2), 23_068_672);
+        let gateway = config("");
+        let spared = CONTRIBUTORS
+            .iter()
+            .map(|contributor| (contributor.contributes)(&gateway, 0).minimum.memory)
+            .fold(0, u64::saturating_add);
+        let measured = super::own(&gateway).held;
+        assert!(
+            measured >= 595_343_892 && measured < spared,
+            "{measured} of {spared}"
+        );
+        // And the image carries it as atomos-init reads it, word for word.
+        assert_eq!(
+            own.text(),
+            "held 700000000\nkept 39 0\nabove 2147483648 148897792\nbefore 83886080 35 67108864\n"
+        );
+    }
+
+    /// Verifies: REQ-BOOT-220. Requirement: decision 0152 §5 as amended
+    /// 2026-12-27 -- a machine's least memory is one whose own, its
+    /// workload's swap and its other
+    /// slices' share leave its workload a bound, at it and at every size
+    /// above it, the step past 2 GiB too. Technique: boundary value, a page
+    /// past 2 GiB. Oracle: the rule worked out apart in Python for 1,700
+    /// MiB held: a bound of 30,920,139 bytes at 2 GiB, none a page past it,
+    /// 206,487,517 at 2.25 GiB.
+    #[test]
+    fn the_least_memory_leaves_a_bound_at_every_size_above_it() {
+        use crate::layers::{Own, workload_room};
+        // What the rest holds past 2 GiB comes at once: a machine whose
+        // bound is there at 2 GiB and not a page past it is held above it.
+        let own = Own {
+            held: 1_700 * MIB,
+            kept: Vec::new(),
+            above: (super::BELOW_FOUR_GIB, super::ABOVE_FOUR_GIB),
+            before: (
+                super::BEFORE_MEM_TOTAL,
+                super::BEFORE_MEM_TOTAL_PARTS,
+                super::BOUNCE_BUFFERS,
+            ),
+        };
+        let at = |memory: u64| workload_room(super::mem_total(memory), 0, &own);
+        assert_eq!(at(2 * GIB), Some(30_920_139));
+        assert_eq!(at(2 * GIB + 4096), None);
+        assert_eq!(at(2 * GIB + 256 * MIB), Some(206_487_517));
+        let least = super::least_memory_holding(0, 0, &own);
+        assert_eq!(least, 2 * GIB + 256 * MIB);
+        for memory in (least / (4 * MIB)..=(16 * GIB) / (4 * MIB)).map(|steps| steps * 4 * MIB) {
+            assert!(at(memory).is_some(), "{memory}");
+        }
+    }
+
+    /// The own of a gateway's measured kind -- nothing kept, what the rest
+    /// holds past 2 GiB and before `MemTotal` as measured -- holding
+    /// `held` bytes.
+    fn gateway_holding(held: u64) -> crate::layers::Own {
+        crate::layers::Own {
+            held,
+            kept: Vec::new(),
+            above: (super::BELOW_FOUR_GIB, super::ABOVE_FOUR_GIB),
+            before: (
+                super::BEFORE_MEM_TOTAL,
+                super::BEFORE_MEM_TOTAL_PARTS,
+                super::BOUNCE_BUFFERS,
+            ),
+        }
+    }
+
+    /// Verifies: REQ-BOOT-220. Requirement: an image's least memory leaves
+    /// its workload a throttle that holds a process, not a bound alone
+    /// (the review of 2026-12-27: a bound of 31 MB under a twentieth of
+    /// 101 MB booted with `MemoryHigh=0`), and one a unit starts under, not
+    /// one process's cost (the self-review of 2026-12-27: a throttle of
+    /// 1 MiB started none). Technique: boundary value, the size where the
+    /// bound is there and its throttle is not, and the one where the
+    /// throttle holds a process's cost and not a unit's start. Oracle: the
+    /// rule worked out apart by hand for 1,373,212,800 bytes held: a bound
+    /// of about 50 MB at 1.5 GiB, under its twentieth of 75 MB; 285 MB at
+    /// 1.75 GiB, its throttle 197 MB; and for 1,568,417,348 bytes held, a
+    /// throttle of 2,097,152 bytes at 1.75 GiB -- more than the 573,440 of
+    /// two processes, less than the 4 MiB a unit starts under -- and of
+    /// 143,737,121 at 2 GiB.
+    #[test]
+    fn the_least_memory_leaves_the_workload_s_throttle_a_process() {
+        use crate::layers::{throttle_holds_a_process, workload_room};
+        let own = gateway_holding(1_373_212_800);
+        let total = |memory: u64| super::mem_total(memory);
+        let at = |memory: u64| workload_room(total(memory), 0, &own);
+        let bound = at(3 * GIB / 2).expect("a bound at 1.5 GiB");
+        assert!(
+            bound < total(3 * GIB / 2) / crate::layers::THROTTLE_PARTS,
+            "{bound}"
+        );
+        assert!(!throttle_holds_a_process(total(3 * GIB / 2), 0, &own));
+        assert!(throttle_holds_a_process(total(7 * GIB / 4), 0, &own));
+        assert_eq!(super::least_memory_holding(0, 0, &own), 7 * GIB / 4);
+        // No bound, no throttle.
+        assert!(at(5 * GIB / 4).is_none());
+        assert!(!throttle_holds_a_process(total(5 * GIB / 4), 0, &own));
+        // A throttle that holds two processes' cost and starts no unit.
+        let own = gateway_holding(1_568_417_348);
+        let throttle = |memory: u64| {
+            workload_room(total(memory), 0, &own).expect("a bound")
+                - total(memory) / crate::layers::THROTTLE_PARTS
+        };
+        assert_eq!(throttle(7 * GIB / 4), 2 * MIB);
+        assert!(!throttle_holds_a_process(total(7 * GIB / 4), 0, &own));
+        assert_eq!(throttle(2 * GIB), 143_737_121);
+        assert!(throttle_holds_a_process(total(2 * GIB), 0, &own));
+        assert_eq!(super::least_memory_holding(0, 0, &own), 2 * GIB);
+    }
+
+    /// Verifies: REQ-BOOT-212. Requirement: as the least memory, the least
+    /// memory whose bound of tasks holds the workload's ceilings holds them
+    /// at every size above it, the step past 2 GiB too (the review of
+    /// 2026-12-27). Technique: boundary value, a page past 2 GiB. Oracle:
+    /// the rule worked out apart by hand for 1,644,121,472 bytes held: 259
+    /// tasks at 2 GiB, 20 a page past it, 407 at 2.25 GiB.
+    #[test]
+    fn the_least_memory_for_the_workload_s_tasks_holds_them_past_the_step() {
+        use crate::layers::workload_tasks;
+        let own = gateway_holding(1_644_121_472);
+        let tasks = |memory: u64| workload_tasks(super::mem_total(memory), 0, &own);
+        assert!(tasks(2 * GIB) >= 100, "{}", tasks(2 * GIB));
+        assert!(tasks(2 * GIB + 4096) < 100, "{}", tasks(2 * GIB + 4096));
+        let least = super::least_memory_tasking(100, 0, &own);
+        assert_eq!(least, 2 * GIB + 256 * MIB);
+        for memory in (least / (4 * MIB)..=(16 * GIB) / (4 * MIB)).map(|steps| steps * 4 * MIB) {
+            assert!(tasks(memory) >= 100, "{memory}");
+        }
     }
 
     /// Verifies: REQ-BOOT-212. Technique: boundary. Oracle: specification.
@@ -2225,13 +2589,16 @@ mod tests {
             unit("atomos-wake.service", Some(2)),
             unit("web.service", None),
         ];
-        assert_eq!(tasks_beyond_the_bound(&desktop, 5 << 30, seat), None);
-        assert_eq!(crate::layers::workload_tasks(3 << 30, seat), 393);
         assert_eq!(
-            crate::layers::workload_tasks(super::mem_total(5 << 30), seat),
+            tasks_beyond_the_bound(&desktop, 5 << 30, seat, &NOTHING),
+            None
+        );
+        assert_eq!(crate::layers::workload_tasks(3 << 30, seat, &NOTHING), 393);
+        assert_eq!(
+            crate::layers::workload_tasks(super::mem_total(5 << 30), seat, &NOTHING),
             988
         );
-        let refused = tasks_beyond_the_bound(&desktop, 2 << 30, seat).expect("refused");
+        let refused = tasks_beyond_the_bound(&desktop, 2 << 30, seat, &NOTHING).expect("refused");
         assert_eq!(refused.id(), "workload-tasks-beyond-its-bound");
         assert_eq!(
             refused.text,
@@ -2240,22 +2607,26 @@ mod tests {
              its bound holds 247 at the image's least memory, 2048 MiB: the sum fits from 2304 \
              MiB on; web.service declares no ceiling and shares what the others leave"
         );
-        assert!(crate::layers::workload_tasks(super::mem_total(2304 << 20), seat) >= 264);
-        assert!(crate::layers::workload_tasks(super::mem_total(2048 << 20), seat) < 264);
+        assert!(crate::layers::workload_tasks(super::mem_total(2304 << 20), seat, &NOTHING) >= 264);
+        assert!(crate::layers::workload_tasks(super::mem_total(2048 << 20), seat, &NOTHING) < 264);
         // Exactly the bound the machine gets fits; one task more, still
         // within the bound of the installed memory -- 262 --, is refused.
         let at_the_bound = [unit("a.service", Some(247))];
-        assert_eq!(tasks_beyond_the_bound(&at_the_bound, 2 << 30, seat), None);
-        assert_eq!(crate::layers::workload_tasks(2 << 30, seat), 262);
+        assert_eq!(
+            tasks_beyond_the_bound(&at_the_bound, 2 << 30, seat, &NOTHING),
+            None
+        );
+        assert_eq!(crate::layers::workload_tasks(2 << 30, seat, &NOTHING), 262);
         let past_it = [unit("a.service", Some(248))];
-        assert!(tasks_beyond_the_bound(&past_it, 2 << 30, seat).is_some());
+        assert!(tasks_beyond_the_bound(&past_it, 2 << 30, seat, &NOTHING).is_some());
         // Two units that declare no ceiling are named together.
         let two_sharing = [
             unit("a.service", Some(248)),
             unit("k3s.service", None),
             unit("web.service", None),
         ];
-        let refused = tasks_beyond_the_bound(&two_sharing, 2 << 30, seat).expect("refused");
+        let refused =
+            tasks_beyond_the_bound(&two_sharing, 2 << 30, seat, &NOTHING).expect("refused");
         assert!(
             refused.text.ends_with(
                 "; k3s.service, web.service declare no ceiling and share what the others leave"
@@ -2263,8 +2634,8 @@ mod tests {
             "{}",
             refused.text
         );
-        let nowhere =
-            tasks_beyond_the_bound(&[unit("a.service", Some(2))], 1 << 30, 100).expect("refused");
+        let nowhere = tasks_beyond_the_bound(&[unit("a.service", Some(2))], 1 << 30, 100, &NOTHING)
+            .expect("refused");
         assert!(
             nowhere.text.ends_with("the sum fits on no machine"),
             "{}",
