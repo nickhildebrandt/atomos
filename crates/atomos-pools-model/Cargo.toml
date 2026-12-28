@@ -21,9 +21,10 @@ atomos-error = { workspace = true }
 # What carries a member's disk: the one definition the installer and the
 # machine's inventory share (Q-370, decision 0099).
 atomos-hardware = { workspace = true }
-# A GPT's entries, read by PID 1's own reader, which finds the ESP with it.
-atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
+# Which partitions are a pool's members, as atomos marks and lists them,
+# and each partition's GPT entry.
+atomos-pool-members = { workspace = true }
 # The memory the kernel counts, which the ARC's most is a share of, by
 # sysinfo(2): ProcSubset=pid shows the ARC's unit no /proc/meminfo.
 atomos-syscall = { workspace = true }
