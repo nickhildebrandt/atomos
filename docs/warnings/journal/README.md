@@ -21,6 +21,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`bus-controller-failed`](#bus-controller-failed) | `atomos-bus-launch` | The bus's broker and its launcher could not talk |
 | [`bus-call-refused`](#bus-call-refused) | `atomos-bus-launch` | The bus refused a call for access |
 | [`bus-connection-ended`](#bus-connection-ended) | `atomos-bus-launch` | The bus ended a connection |
+| [`bus-connection-closed`](#bus-connection-closed) | `atomos-bus-launch` | The bus closed a connection |
 | [`bus-connection-refused`](#bus-connection-refused) | `atomos-bus-launch` | The bus refused a connection |
 | [`bus-name-starting`](#bus-name-starting) | `atomos-bus-launch` | A name of the bus is started by its unit |
 | [`bus-name-started`](#bus-name-started) | `atomos-bus-launch` | The unit that owns a name of the bus started |
@@ -1046,13 +1047,25 @@ The bus ended one connection, alone, never the bus: it broke the protocol, sent 
 
 Nothing, where the client was faulty or hostile. Where a program of the image is ended again and again, read why: one not judged in time points to the launcher's load.
 
+## bus-connection-closed
+
+**The bus closed a connection.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c222604e4ed14589a35f8c22b30384b9`
+
+### What it says
+
+The bus closed one connection, alone, never the bus, because a read or a write of it failed: the client shut its reading while the bus had something to write it, a write or a read failed with the error the entry names, or what it passed was cut. The entry names the connection, its unit and its user, and why; it is said before the connection's socket is closed, so that a client that finds its connection closed finds the reason said. A client's own hang-up is said by nobody.
+
+### What to do
+
+Nothing, where the client went away or stopped reading on purpose. Where a program of the image is let go again and again, read why: an error the entry names other than a broken pipe points to the kernel's limits of the bus or of the client's user.
+
 ## bus-connection-refused
 
 **The bus refused a connection.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c91014c4091043c6adcbc6a5149c9b30`
 
 ### What it says
 
-The bus refused one connection as it came, alone, never the bus: its user held as many connections as one user may, or its share of the bus's descriptors left no room for the connection's own. The entry names the user and what it held.
+The bus refused one connection as it came, alone, never the bus: its user held as many connections as one user may, or its share of the bus's descriptors left no room for the connection's own, or the bus had no descriptor left for the process at its other end, or who is at its other end could not be read. The entry names the user and what it held, or why.
 
 ### What to do
 
