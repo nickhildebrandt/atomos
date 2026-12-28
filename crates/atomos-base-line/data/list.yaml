@@ -211,12 +211,16 @@ gstreamer1.0:
     libraries: [libgstbase-1.0.so.0, libgstreamer-1.0.so.0]
   development: [libgstreamer1.0-dev]
 
-# The desktop sources the first list lacked: Giac, and VTE for GTK 4
-# (M24.25).
+# The desktop sources the first list lacked: Giac with the libraries it
+# links of the line, GSL and MPFI (M24.25, block giacfamily), and VTE for
+# GTK 4.
 giac:
-  planned:
-    row: M24.25
+  recipe: [giac]
   development: [libgiac-dev]
+gsl:
+  recipe: [gsl]
+mpfi:
+  recipe: [mpfi]
 vte2.91:
   planned:
     row: M24.25

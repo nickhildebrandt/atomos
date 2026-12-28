@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use atomos_base_line::BASE;
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
-use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
+use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
 use atomos_recipe::reason::Reason;
@@ -278,7 +278,7 @@ fn switch_blocks(text: &str) -> Vec<(usize, usize)> {
 
 /// The digest of `recipe`'s key in `line`, built in an environment whose
 /// output digest is `environment` by code that carries a plan out at
-/// `protocol`, from no input.
+/// `protocol`, from each input it declares as `built_inputs` gives it.
 fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]) -> [u8; 32] {
     let environment = Environment {
         output: *environment,
@@ -289,7 +289,7 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
         gcc: [2; 32],
         rust: [3; 32],
     };
-    let inputs = std::collections::BTreeMap::new();
+    let inputs = built_inputs(recipe);
     let given = Given {
         protocol,
         environment: &environment,
@@ -298,6 +298,22 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
         module_certificate: Some(&TEST_CERTIFICATE),
     };
     *recipe.keyed(line, &given).expect("keyed").key().digest()
+}
+
+/// An artefact for each input `recipe` declares, built once with fixed
+/// digests: a recipe of the line is keyed only with what it is built from.
+fn built_inputs(recipe: &Recipe) -> std::collections::BTreeMap<String, Digests> {
+    recipe
+        .inputs
+        .iter()
+        .map(|input| {
+            let digests = Digests {
+                output: [4; 32],
+                interface: [5; 32],
+            };
+            (input.recipe.to_string(), digests)
+        })
+        .collect()
 }
 
 /// The key of `recipe` in the line, and its check's where it runs one,
@@ -312,7 +328,7 @@ fn keys(recipe: &Recipe) -> ([u8; 32], Option<[u8; 32]>) {
         gcc: [2; 32],
         rust: [3; 32],
     };
-    let inputs = std::collections::BTreeMap::new();
+    let inputs = built_inputs(recipe);
     let given = Given {
         protocol: &[0; 32],
         environment: &environment,
@@ -2404,7 +2420,9 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("brotli".to_owned(), 1_792_610_854),
             ("curl".to_owned(), 1_796_798_847),
             ("expat".to_owned(), 1_795_456_668),
+            ("giac".to_owned(), 1_797_573_821),
             ("gmp".to_owned(), 1_690_719_513),
+            ("gsl".to_owned(), 1_796_085_342),
             ("jemalloc".to_owned(), 1_789_669_890),
             ("kbd".to_owned(), 1_779_694_828),
             ("libbz2-rs".to_owned(), 1_797_362_862),
@@ -2418,6 +2436,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("libxcrypt".to_owned(), 1_762_795_951),
             ("linux".to_owned(), 1_797_684_761),
             ("lz4".to_owned(), 1_794_289_748),
+            ("mpfi".to_owned(), 1_648_904_265),
             ("mpfr".to_owned(), 1_742_462_545),
             ("ncurses".to_owned(), 1_767_174_573),
             ("openssl".to_owned(), 1_796_135_136),
