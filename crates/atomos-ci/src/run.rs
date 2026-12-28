@@ -95,6 +95,203 @@ pub const RECORDS_VARIABLE: &str = "ATOMOS_CI_RECORDS";
 /// hundreds of megabytes of them at most, not fifty runs' worth.
 pub const RECORDS_KEPT_FOR: Duration = Duration::from_hours(7 * 24);
 
+/// A run's name, its directory's: when the run started and the driver
+/// that runs it, `<seconds>.<nanoseconds>-<process>` -- the seconds since
+/// the epoch, the nanoseconds into that second in nine digits, and the
+/// driver's process ID -- the one place a run's name is made and read.
+///
+/// The runs kept are ordered by the clock alone, to the nanosecond, here
+/// and nowhere else ([`pruned`]): a process ID says nothing of when, since
+/// the kernel hands them out again from the bottom once they reach
+/// `pid_max` (on 2026-12-27 a test that took the newest of two runs of one
+/// second by their process IDs read the first, its processes' IDs at
+/// 4,151,403 of 4,194,304). The process ID only keeps apart two runs of
+/// one instant, whose order is then no one's. A name has no order of its
+/// own to find a run by: a run says its directory as it starts
+/// ([`said`]), and a reader takes it by that ([`found`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Name {
+    /// Seconds since the epoch.
+    seconds: u64,
+    /// Nanoseconds into that second, below a billion.
+    nanoseconds: u32,
+    /// The driver's process ID.
+    process: u32,
+}
+
+impl Name {
+    /// A run of this process, starting now; at the epoch where the clock
+    /// stands before it.
+    #[must_use]
+    pub fn now() -> Self {
+        let since = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default();
+        Self::at(since, std::process::id())
+    }
+
+    /// A run of the driver `process`, started `since` the epoch.
+    #[must_use]
+    pub const fn at(since: Duration, process: u32) -> Self {
+        Self {
+            seconds: since.as_secs(),
+            nanoseconds: since.subsec_nanos(),
+            process,
+        }
+    }
+
+    /// The seconds since the epoch it started at.
+    #[must_use]
+    pub const fn seconds(self) -> u64 {
+        self.seconds
+    }
+
+    /// What the runs kept are ordered by: when each started, the process
+    /// ID only between two of one instant.
+    const fn order(self) -> (u64, u32, u32) {
+        (self.seconds, self.nanoseconds, self.process)
+    }
+}
+
+/// A name of a directory that is no run's: not named as a run names its
+/// own.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "a run's directory is named <seconds>.<nanoseconds>-<process>, nine digits of nanoseconds \
+     and no leading zero elsewhere: not {0:?}"
+)]
+pub struct Unnamed(pub String);
+
+/// The start a run's directory is named by, where it is named as a run
+/// names its own, byte for byte -- nine digits of nanoseconds, no leading
+/// zero elsewhere, no sign: the name made again from what was read is the
+/// one check.
+impl std::str::FromStr for Name {
+    type Err = Unnamed;
+
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
+        let read = || {
+            let (stamp, process) = name.split_once('-')?;
+            let (seconds, nanoseconds) = stamp.split_once('.')?;
+            let nanoseconds = nanoseconds
+                .parse::<u32>()
+                .ok()
+                .filter(|nanoseconds| *nanoseconds < 1_000_000_000)?;
+            let since = Duration::new(seconds.parse().ok()?, nanoseconds);
+            let named = Self::at(since, process.parse().ok()?);
+            (named.to_string() == name).then_some(named)
+        };
+        read().ok_or_else(|| Unnamed(name.to_owned()))
+    }
+}
+
+impl std::fmt::Display for Name {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{}.{:09}-{}",
+            self.seconds, self.nanoseconds, self.process
+        )
+    }
+}
+
+/// What a run says before its directory, as it starts: a note of its own
+/// (`note: `, [`atomos_output::Output::note`]), before any job's line.
+pub const SAID: &str = "the run's directory: ";
+
+/// The note a run whose directory is `directory` says of it as it starts.
+/// The output escapes what would move a terminal's cursor
+/// (`atomos_terminal_text::Foreign::escaped`), so that a directory whose
+/// path holds a control character, a backslash or bytes that are no UTF-8
+/// is said in a form that does not read back as it, which [`found`]
+/// refuses.
+#[must_use]
+pub fn said(directory: &Path) -> String {
+    format!("{SAID}{}", directory.display())
+}
+
+/// Why a run's directory is not found in its output ([`found`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unfound {
+    /// No line of the output is the run's note of its directory.
+    #[error("the output says no run's directory: no line begins `note: {SAID}`")]
+    Unsaid,
+    /// The note says a path that does not read back as the directory's.
+    #[error(
+        "the run's directory was said as {said:?}, which does not read back as its path: it holds {holds}"
+    )]
+    Unreadable {
+        /// The path as the note says it.
+        said: String,
+        /// What in it does not read back.
+        holds: Unreadable,
+    },
+}
+
+/// What in a said path does not read back as the path's own: the output's
+/// escaping or the path's display stands in for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unreadable {
+    /// U+FFFD, the display's stand-in for bytes that are no UTF-8.
+    #[error("U+FFFD, which stands for bytes of the path that are no UTF-8")]
+    Replacement,
+    /// An escape the output writes for a control character: `\t`, `\r`,
+    /// `\x` and two digits, `\u{..}`.
+    #[error(
+        "a control character's escape (\\t, \\r, \\x.., \\u{{..}}), which stands for the character"
+    )]
+    Escape,
+    /// A backslash, which the output doubles where an escape could be read
+    /// after it.
+    #[error("a backslash, which the output doubles where an escape could be read after it")]
+    Backslash,
+}
+
+/// The directory of the run whose output is `output`, as it said it
+/// ([`said`]): the first line that is that note -- the run says it before
+/// any job's line, and a job's own lines, relayed after it, may hold
+/// another run's. Its output read as a program reads it, not a terminal's,
+/// which breaks a long line to its width.
+///
+/// # Errors
+///
+/// [`Unfound::Unsaid`]: no line is the note; [`Unfound::Unreadable`]: the
+/// path said holds what the output or the path's display stands in for,
+/// so that it is not the directory's.
+pub fn found(output: &str) -> Result<PathBuf, Unfound> {
+    let said = output
+        .lines()
+        .find_map(|line| line.strip_prefix("note: ")?.strip_prefix(SAID))
+        .ok_or(Unfound::Unsaid)?;
+    match unreadable(said) {
+        Some(holds) => Err(Unfound::Unreadable {
+            said: said.to_owned(),
+            holds,
+        }),
+        None => Ok(PathBuf::from(said)),
+    }
+}
+
+/// What in the path `said` does not read back as the path's own, the
+/// first found of U+FFFD, a control character's escape and a backslash;
+/// none where it reads back whole.
+fn unreadable(said: &str) -> Option<Unreadable> {
+    if said.contains('\u{fffd}') {
+        return Some(Unreadable::Replacement);
+    }
+    let mut characters = said.chars();
+    let mut backslash = false;
+    while let Some(character) = characters.next() {
+        if character == '\\' {
+            if matches!(characters.next(), Some('t' | 'r' | 'x' | 'u')) {
+                return Some(Unreadable::Escape);
+            }
+            backslash = true;
+        }
+    }
+    backslash.then_some(Unreadable::Backslash)
+}
+
 /// How a job came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -993,54 +1190,55 @@ fn relay(
     Ok(head)
 }
 
+/// What [`pruned`] removed, and what it found that is no run's.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Pruned {
+    /// The directories removed: runs past the newest kept, and the QEMU
+    /// records of runs kept.
+    pub removed: Vec<PathBuf>,
+    /// Each entry not named as a run names its own ([`Name`]), left as it
+    /// is for its owner to remove, since nothing here knows it for a run.
+    pub unnamed: Vec<PathBuf>,
+}
+
 /// The runs' directories in `runs` past the newest `keep`, removed: each a
-/// directory named as a run names its own, `<seconds>-<process>`, ordered
-/// by when it started; anything else there is left alone. And of the runs
+/// directory named as a run names its own ([`Name`]), ordered by when it
+/// started; anything else there is left alone, and named. And of the runs
 /// kept, the QEMU tests' records (`qemu/`, [`RECORDS`]) of each that
 /// started before `records_before`, seconds since the epoch: what the
 /// directories hold beyond their plans, events and logs, kept for
-/// [`RECORDS_KEPT_FOR`]. The directories removed.
+/// [`RECORDS_KEPT_FOR`].
 ///
 /// # Errors
 ///
 /// What the file system answered, but a directory that is gone already.
-pub fn pruned(
-    runs: &Path,
-    keep: usize,
-    records_before: u64,
-) -> Result<Vec<PathBuf>, std::io::Error> {
+pub fn pruned(runs: &Path, keep: usize, records_before: u64) -> Result<Pruned, std::io::Error> {
     let entries = match std::fs::read_dir(runs) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Pruned::default());
+        }
         Err(error) => return Err(error),
     };
-    let number = |text: &str| {
-        if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
-        text.parse::<u64>().ok()
-    };
-    let mut named: Vec<((u64, u64), PathBuf)> = Vec::new();
+    let mut named: Vec<(Name, PathBuf)> = Vec::new();
+    let mut unnamed = Vec::new();
     for entry in entries {
         let entry = entry?;
         let name = entry.file_name();
-        let started = name
-            .to_str()
-            .and_then(|name| name.split_once('-'))
-            .and_then(|(seconds, process)| Some((number(seconds)?, number(process)?)));
-        if let Some(started) = started
-            && entry.file_type()?.is_dir()
-        {
-            named.push((started, entry.path()));
+        let started = name.to_str().and_then(|name| name.parse::<Name>().ok());
+        match started {
+            Some(started) if entry.file_type()?.is_dir() => named.push((started, entry.path())),
+            _ => unnamed.push(entry.path()),
         }
     }
-    named.sort();
+    named.sort_by_key(|(started, _)| started.order());
+    unnamed.sort();
     let past = named.len().saturating_sub(keep);
     let mut removed = Vec::new();
-    for (index, ((seconds, _), directory)) in named.into_iter().enumerate() {
+    for (index, (started, directory)) in named.into_iter().enumerate() {
         let gone = if index < past {
             directory
-        } else if seconds < records_before {
+        } else if started.seconds() < records_before {
             directory.join(RECORDS)
         } else {
             continue;
@@ -1051,7 +1249,7 @@ pub fn pruned(
             Ok(()) => removed.push(gone),
         }
     }
-    Ok(removed)
+    Ok(Pruned { removed, unnamed })
 }
 
 /// One line of the run's events: a job started or ended.
@@ -1238,8 +1436,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Done, Outcome, Overrun, Setting, Slot, Supervised, closed, divided, ended, event,
-        outcome_of, placed, places, program, pruned, relay, start,
+        Done, Name, Outcome, Overrun, SAID, Setting, Slot, Supervised, closed, divided, ended,
+        event, outcome_of, placed, places, program, pruned, relay, start,
     };
     use crate::allotment::{Allotment, Tokens};
     use crate::deadline::{Basis, Deadline};
@@ -1870,7 +2068,7 @@ mod tests {
                 basis: Basis::Measured { runs: 5 },
             },
             ran: Duration::from_secs(902),
-            log: PathBuf::from("target/ci/1-2/coverage-legacy.log"),
+            log: PathBuf::from("target/ci/1.000000000-2/coverage-legacy.log"),
         };
         let outcome = Outcome::Overran(overrun);
         assert_eq!(outcome.word(), "overran");
@@ -1879,7 +2077,7 @@ mod tests {
             Some(
                 "it ran past its deadline of 15 min 00 s (three times the most its last 5 \
                  runs here took) and was ended after 15 min 02 s (log \
-                 target/ci/1-2/coverage-legacy.log)"
+                 target/ci/1.000000000-2/coverage-legacy.log)"
             )
         );
         assert_eq!(
@@ -2184,33 +2382,54 @@ mod tests {
         assert_eq!(slots[2].relayed, 18);
     }
 
+    /// Verifies: REQ-CI-377, REQ-CI-6144. Technique: partition, boundary.
+    /// Oracle: specification. Partition of the names -- a run's, and each
+    /// way one is not, `<seconds>-<process>` among them -- and boundary of the order: two runs of one second, the later's
+    /// process ID wrapped past `pid_max`, which is the newer by the clock.
     #[test]
     fn the_newest_runs_are_kept_and_nothing_else_is_touched() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let runs = directory.path().join("ci");
         assert_eq!(
             pruned(&runs, 2, 0).expect("nothing to prune"),
-            Vec::<std::path::PathBuf>::new()
+            super::Pruned::default()
         );
         for name in [
-            "1797800000-9",
-            "1797800000-10",
-            "1797800100-3",
-            "1797900000-1",
+            "1797800000.000000100-4194303",
+            "1797800000.000000200-7",
+            "1797800100.000000000-3",
+            "1797900000.999999999-1",
         ] {
             std::fs::create_dir_all(runs.join(name)).expect("made");
             std::fs::write(runs.join(name).join("events.jsonl"), "").expect("written");
         }
-        // Not a run's: kept whatever their age.
-        std::fs::create_dir_all(runs.join("notes")).expect("made");
-        std::fs::create_dir_all(runs.join("-1")).expect("made");
-        std::fs::create_dir_all(runs.join("12-x")).expect("made");
-        std::fs::write(runs.join("1-1"), "a file").expect("written");
-        let removed = pruned(&runs, 2, 0).expect("pruned");
-        // Ordered by when each started, then by its process: 10 after 9.
+        // Not a run's: kept whatever their age, and named.
+        let others = [
+            "-1",
+            "1.000000000-1",
+            "12-x",
+            "1797700000-1",
+            "1797700000.5-1",
+            "notes",
+        ];
+        for name in others {
+            std::fs::create_dir_all(runs.join(name)).expect("made");
+        }
+        // A file named as a run is no run's either.
+        std::fs::remove_dir(runs.join("1.000000000-1")).expect("removed");
+        std::fs::write(runs.join("1.000000000-1"), "a file").expect("written");
+        let named =
+            |names: &[&str]| -> Vec<PathBuf> { names.iter().map(|name| runs.join(name)).collect() };
         assert_eq!(
-            removed,
-            vec![runs.join("1797800000-9"), runs.join("1797800000-10")]
+            pruned(&runs, 3, 0).expect("pruned"),
+            super::Pruned {
+                removed: named(&["1797800000.000000100-4194303"]),
+                unnamed: named(&others),
+            }
+        );
+        assert_eq!(
+            pruned(&runs, 2, 0).expect("pruned").removed,
+            named(&["1797800000.000000200-7"])
         );
         let mut left: Vec<String> = std::fs::read_dir(&runs)
             .expect("read")
@@ -2223,16 +2442,196 @@ mod tests {
             })
             .collect();
         left.sort();
+        let mut kept = others.to_vec();
+        kept.extend(["1797800100.000000000-3", "1797900000.999999999-1"]);
+        kept.sort_unstable();
+        assert_eq!(left, kept);
         assert_eq!(
-            left,
-            ["-1", "1-1", "12-x", "1797800100-3", "1797900000-1", "notes"]
-        );
-        assert_eq!(
-            pruned(&runs, 2, 0).expect("pruned again"),
-            Vec::<std::path::PathBuf>::new()
+            pruned(&runs, 2, 0).expect("pruned again").removed,
+            Vec::<PathBuf>::new()
         );
         // A directory that cannot be read is said.
-        assert!(pruned(&runs.join("1-1"), 2, 0).is_err());
+        assert!(pruned(&runs.join("1.000000000-1"), 2, 0).is_err());
+    }
+
+    /// Verifies: REQ-CI-6144. Technique: partition, boundary. Oracle:
+    /// specification. A run is named by when it started,
+    /// `<seconds>.<nanoseconds>-<process>`, the one name read back as
+    /// itself: partition of the names (a run's; each way one is not) and
+    /// boundary of each number (the nanoseconds' ends, the process IDs'
+    /// ends and past them, `pid_max`'s wrap in the order).
+    #[test]
+    fn a_run_is_named_by_when_it_started_and_ordered_by_the_clock_alone() {
+        let started = Name::at(Duration::new(1_797_800_000, 7), 4_194_303);
+        assert_eq!(started.to_string(), "1797800000.000000007-4194303");
+        assert_eq!(started.seconds(), 1_797_800_000);
+        assert_eq!("1797800000.000000007-4194303".parse(), Ok(started));
+        for name in [
+            "0.000000000-0",
+            "1797800000.999999999-4294967295",
+            "18446744073709551615.000000000-1",
+        ] {
+            let read: Name = name.parse().expect(name);
+            assert_eq!(read.to_string(), name);
+        }
+        // A process ID wrapped within a second is no older for it.
+        let wrapped = Name::at(Duration::new(1_797_800_000, 8), 300);
+        assert!(started.order() < wrapped.order());
+        // At one instant, the process IDs keep the two apart.
+        assert!(
+            Name::at(Duration::new(1, 0), 1).order() < Name::at(Duration::new(1, 0), 2).order()
+        );
+        for name in [
+            "",
+            "1797800000-1",
+            "1797800000.1-1",
+            "1797800000.0000000001-1",
+            "1797800000.1000000000-1",
+            "01797800000.000000000-1",
+            "1797800000.000000000-01",
+            "1797800000.000000000-4294967296",
+            "18446744073709551616.000000000-1",
+            "+1.000000000-1",
+            "1.000000000-+1",
+            "1.00000000a-1",
+            ".000000000-1",
+            "1.000000000-",
+            "1.000000000",
+            "1.000000000-1-2",
+        ] {
+            assert_eq!(
+                name.parse::<Name>(),
+                Err(super::Unnamed(name.to_owned())),
+                "{name:?}"
+            );
+        }
+        assert!(
+            super::Unnamed("x".to_owned())
+                .to_string()
+                .contains("<seconds>.<nanoseconds>-<process>")
+        );
+        // Now is this process's, and reads back as itself.
+        let now = Name::now();
+        assert_eq!(now.to_string().parse(), Ok(now));
+        assert!(
+            now.to_string()
+                .ends_with(&format!("-{}", std::process::id()))
+        );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-6144. Technique: property. Oracle:
+        /// specification -- every start's name reads back as it.
+        #[test]
+        fn every_start_s_name_reads_back_as_it(
+            seconds: u64,
+            nanoseconds in 0..1_000_000_000_u32,
+            process: u32,
+        ) {
+            let started = Name::at(Duration::new(seconds, nanoseconds), process);
+            proptest::prop_assert_eq!(started.to_string().parse::<Name>(), Ok(started));
+        }
+
+        /// Verifies: REQ-CI-6144. Technique: property. Oracle:
+        /// specification -- a name is read only where it is a run's, byte
+        /// for byte: what was read, named again, is the text.
+        #[test]
+        fn a_name_read_is_made_again_byte_for_byte(name in "\\PC{0,40}|[0-9]{1,20}\\.[0-9]{9}-[0-9]{1,10}") {
+            if let Ok(started) = name.parse::<Name>() {
+                proptest::prop_assert_eq!(started.to_string(), name);
+            }
+        }
+    }
+
+    /// Verifies: REQ-CI-6144. Technique: partition. Oracle: specification.
+    /// A run's directory is found by the note the run said of it before
+    /// any job's line: none said; another note; the run's own; a job's
+    /// relayed line after it holding another run's note, and the same
+    /// words inside a line that is no note, neither taken.
+    #[test]
+    fn a_run_s_directory_is_found_by_what_it_said() {
+        use super::{Unfound, found, said};
+        assert_eq!(found(""), Err(Unfound::Unsaid));
+        assert_eq!(
+            found("note: the change's base: abc\n"),
+            Err(Unfound::Unsaid)
+        );
+        let own = Path::new("/w/target/ci/1797800000.000000200-7");
+        let relayed = Path::new("/tmp/.tmpAbc/target/ci/1797800000.000000100-4194303");
+        assert_eq!(
+            found(&format!("Said {{ errors: \"note: {}\" }}\n", said(own))),
+            Err(Unfound::Unsaid)
+        );
+        let output = format!(
+            "note: {}\n== effect\nnote: {}\nevery job ran and passed\n",
+            said(own),
+            said(relayed)
+        );
+        assert_eq!(found(&output).as_deref(), Ok(own));
+        assert_eq!(found(&format!("note: {}", said(own))).as_deref(), Ok(own));
+        assert!(
+            Unfound::Unsaid
+                .to_string()
+                .contains("no line begins `note: the run's directory: `")
+        );
+    }
+
+    /// Verifies: REQ-CI-6144. Technique: partition. Oracle: specification
+    /// -- atomos-terminal-text's escaped form, which the output writes a
+    /// note in. A said path that does not read back as the directory's is
+    /// refused with what it holds: U+FFFD for bytes that are no UTF-8, a
+    /// control character's escape, a backslash, single or doubled; and a
+    /// backslash before a letter no escape begins with is one too.
+    #[test]
+    fn a_said_path_that_does_not_read_back_is_refused_with_why() {
+        use std::os::unix::ffi::OsStrExt as _;
+
+        use super::{Unfound, Unreadable, found, said};
+        let refused = |output: String, text: &str, holds: Unreadable| {
+            assert_eq!(
+                found(&output),
+                Err(Unfound::Unreadable {
+                    said: text.to_owned(),
+                    holds,
+                }),
+                "{output}"
+            );
+        };
+        // Bytes that are no UTF-8: the path's display writes U+FFFD.
+        let undecoded = Path::new(std::ffi::OsStr::from_bytes(b"/srv/a\xffb"));
+        refused(
+            format!("note: {}", said(undecoded)),
+            "/srv/a\u{fffd}b",
+            Unreadable::Replacement,
+        );
+        // ESC and a tab: the output writes `\x1b` and `\t`.
+        for text in ["/srv/a\\x1bb", "/srv/a\\tb", "/srv/a\\u{9b}b", "/srv/a\\rb"] {
+            refused(format!("note: {SAID}{text}"), text, Unreadable::Escape);
+        }
+        // A backslash before `x`, which the output doubles; and one before
+        // a letter no escape begins with, which it does not.
+        for text in ["/srv/a\\\\x", "/srv/a\\b"] {
+            refused(format!("note: {SAID}{text}"), text, Unreadable::Backslash);
+        }
+        let why = Unfound::Unreadable {
+            said: "/srv/a\\b".to_owned(),
+            holds: Unreadable::Backslash,
+        }
+        .to_string();
+        assert!(
+            why.contains(r#"said as "/srv/a\\b""#) && why.contains("it holds a backslash"),
+            "{why}"
+        );
+        for (holds, words) in [
+            (Unreadable::Replacement, "U+FFFD"),
+            (
+                Unreadable::Escape,
+                r"a control character's escape (\t, \r, \x.., \u{..})",
+            ),
+        ] {
+            assert!(holds.to_string().contains(words), "{holds}");
+        }
     }
 
     // Requirement: roadmap M0.268, review finding 8 -- the records' place
@@ -2265,10 +2664,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let runs = directory.path().join("ci");
         for name in [
-            "1797800000-1",
-            "1797800099-1",
-            "1797800100-1",
-            "1797800200-1",
+            "1797800000.000000000-1",
+            "1797800099.999999999-1",
+            "1797800100.000000000-1",
+            "1797800200.000000000-1",
         ] {
             let records = runs
                 .join(name)
@@ -2279,22 +2678,23 @@ mod tests {
             std::fs::write(records.join("timeline.json"), "[\n").expect("written");
             std::fs::write(runs.join(name).join("events.jsonl"), "").expect("written");
         }
-        std::fs::create_dir_all(runs.join("1797700000-1")).expect("a run without records");
-        let removed = pruned(&runs, 10, 1_797_800_100).expect("pruned");
+        std::fs::create_dir_all(runs.join("1797700000.000000000-1"))
+            .expect("a run without records");
+        let removed = pruned(&runs, 10, 1_797_800_100).expect("pruned").removed;
         assert_eq!(
             removed,
             vec![
-                runs.join("1797800000-1").join("qemu"),
-                runs.join("1797800099-1").join("qemu")
+                runs.join("1797800000.000000000-1").join("qemu"),
+                runs.join("1797800099.999999999-1").join("qemu")
             ]
         );
-        for name in ["1797800000-1", "1797800099-1"] {
+        for name in ["1797800000.000000000-1", "1797800099.999999999-1"] {
             assert!(
                 runs.join(name).join("events.jsonl").is_file(),
                 "{name} kept"
             );
         }
-        for name in ["1797800100-1", "1797800200-1"] {
+        for name in ["1797800100.000000000-1", "1797800200.000000000-1"] {
             assert!(
                 runs.join(name).join("qemu").is_dir(),
                 "{name}'s records kept"
@@ -2308,10 +2708,10 @@ mod tests {
 
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let runs = directory.path().join("ci");
-        let locked = runs.join("1797800000-9").join("locked");
+        let locked = runs.join("1797800000.000000000-9").join("locked");
         std::fs::create_dir_all(&locked).expect("made");
         std::fs::write(locked.join("events.jsonl"), "").expect("written");
-        std::fs::create_dir_all(runs.join("1797900000-1")).expect("made");
+        std::fs::create_dir_all(runs.join("1797900000.000000000-1")).expect("made");
         // A file in a folder its owner may not write to cannot be taken
         // out of it.
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("set");
@@ -2321,6 +2721,9 @@ mod tests {
             refused.map_err(|error| error.kind()),
             Err(std::io::ErrorKind::PermissionDenied)
         );
-        assert!(runs.join("1797900000-1").is_dir(), "the newest is kept");
+        assert!(
+            runs.join("1797900000.000000000-1").is_dir(),
+            "the newest is kept"
+        );
     }
 }
