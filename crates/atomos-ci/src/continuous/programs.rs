@@ -482,10 +482,18 @@ esac
     /// seed alike, by the stage's measurement): a target written as a
     /// script that panics -- as Rust writes a panic, its message on the
     /// line after its place, or on the same line -- aborts, keeps the
-    /// processor busy, waits, or passes, by what its input says. Oracle:
-    /// each script's own behaviour -- a fixed count of a shell's loop,
-    /// seconds of the processor on any machine, and a sleep, which takes
-    /// none, past the budget of waiting (`ci/fuzz-seeds.py`, 250 ms).
+    /// processor busy, or passes, by what its input says. Oracle: each
+    /// script's own behaviour -- a fixed count of a shell's loop, seconds
+    /// of the processor on any machine, which no load makes fewer: an
+    /// input the measurement refuses is no seed here. Which inputs the
+    /// measurement refuses is its own to prove, by its breakers
+    /// (`ci/fuzz-seeds.py breakers`): one that waits is among them, proven
+    /// there by a sleep in ten pieces and by one that waits for good,
+    /// ended at its deadline. A single sleep, as this test once had, is
+    /// missed now and then (the kernel's account of a wait for a
+    /// processor at times holds a whole sleep, measurement 0170): it was
+    /// judged `Passes` in the coverage stage of train K's 449e8a82a7 and in
+    /// train O's affected stage of 2026-12-27, a proof by chance.
     #[test]
     fn the_built_programs_judge_by_how_each_run_ended() {
         let (directory, root, cargo) = checkout();
@@ -500,7 +508,6 @@ esac
              *inline*) echo \"thread 'main' panicked at x.rs:2:2: old\" >&2; exit 101 ;;\n\
              *abort*) echo 'first' >&2; echo 'killed it' >&2; kill -ABRT $$ ;;\n\
              *busy*) i=0; while [ $i -lt 1000000 ]; do i=$((i + 1)); done ;;\n\
-             *waits*) sleep 1 ;;\n\
              esac\n",
             0o755,
         );
@@ -511,7 +518,7 @@ esac
             Timeout::Answer.duration(),
         )
         .expect("a scratch");
-        let inputs: Vec<PathBuf> = ["fine", "crash", "inline", "abort", "busy", "waits"]
+        let inputs: Vec<PathBuf> = ["fine", "crash", "inline", "abort", "busy"]
             .iter()
             .map(|text| input(directory.path(), text, text))
             .collect();
@@ -522,7 +529,6 @@ esac
                 Verdict::Crashes("panicked at x.rs:1:1: boom".to_owned()),
                 Verdict::Crashes("panicked at x.rs:2:2: old".to_owned()),
                 Verdict::Crashes("ended with status 134: killed it".to_owned()),
-                Verdict::NoSeed,
                 Verdict::NoSeed,
             ]
         );

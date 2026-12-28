@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
-use atomos_journal::message as catalogue;
+use atomos_journal::message::{self as catalogue, AUTHENTICATION_STEP_MISSING};
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::normalisation;
 use atomos_password_policy::policy::Policy;
@@ -686,7 +686,19 @@ impl Connection<'_> {
                 })
             }
             Ok(Event::Ended { notes, outcome }) => self.ended(account, notes, outcome, &secrets),
-            Err(_) => Reply::Error(Error::Unavailable),
+            Err(silent) => {
+                crate::record(
+                    Priority::Warning,
+                    &AUTHENTICATION_STEP_MISSING,
+                    &[],
+                    format_args!(
+                        "{} asked to authenticate {account}: {}",
+                        self.who(),
+                        authentication::silent_said(silent, self.daemon.step_within)
+                    ),
+                );
+                Reply::Error(Error::Unavailable)
+            }
         }
     }
 
