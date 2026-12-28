@@ -24,11 +24,13 @@ pub mod service;
 use std::fmt::Display;
 use std::io::Write;
 
-use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::{Journal as _, Priority};
 
 /// Says `text` to `journal` at `priority`: the one place the program writes
-/// a line (§5d rule 27).
+/// a line (§5d rule 27), as the journal's facade writes an entry on a
+/// stream.
+#[track_caller]
 pub fn say(journal: &mut dyn Write, priority: Priority, text: impl Display) {
-    // A journal that cannot be written to has nobody to tell.
-    let _ = writeln!(journal, "{priority}atomos-hotplug: {text}");
+    journal.record(&Entry::new(priority, &format!("atomos-hotplug: {text}")));
 }

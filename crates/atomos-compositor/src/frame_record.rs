@@ -94,6 +94,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::panic::Location;
 
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::{FRAME_RATE_FELL, FRAMES_PRESENTED, Message};
 use atomos_journal::{Journal, Priority};
 
@@ -748,10 +749,19 @@ pub struct Record {
 impl Record {
     /// Says it in `journal`, from the line that made it.
     pub fn say(&self, journal: &mut dyn Journal) {
-        let fields: Vec<(FieldName, &str)> = self
+        // The class goes by the field: the application a person ran is
+        // personal detail (the coordinator, 2026-12-27 18:26), its output,
+        // counts and durations technical.
+        let fields: Vec<Field> = self
             .fields
             .iter()
-            .map(|(name, value)| (name.clone(), value.as_str()))
+            .map(|(name, value)| {
+                if *name == APP_ID {
+                    Field::new(name.clone(), &Personal(value.as_str()))
+                } else {
+                    Field::new(name.clone(), &Technical(value))
+                }
+            })
             .collect();
         journal.record(&Entry {
             priority: self.priority,
@@ -1161,9 +1171,11 @@ fn fell(
     app_id: &impl Fn(WindowNumber) -> Option<String>,
 ) -> Record {
     let application = judged.fallen.and_then(|(window, _)| app_id(window));
+    // The application is said by its field alone, personal detail, never
+    // in the text.
     let why = match (judged.fallen, application.as_deref()) {
-        (Some((_, before)), Some(app)) => format!(
-            "{}: the window of {app}, after {} the second before",
+        (Some((_, before)), Some(_)) => format!(
+            "{}: the window of the application ATOMOS_APP_ID names, after {} the second before",
             cause.said(),
             counted(before, "frame", "frames")
         ),
@@ -1277,6 +1289,7 @@ fn presented(
 mod tests {
     use atomos_display_scale::Scale;
     use atomos_journal::entry::Entry;
+    use atomos_journal::field::Class;
     use atomos_journal::message::{FRAME_RATE_FELL, FRAMES_PRESENTED};
     use atomos_journal::{Journal, Priority};
     use proptest::prelude::{prop_assert, proptest};
@@ -1847,6 +1860,26 @@ mod tests {
 
     #[test]
     fn a_window_whose_rate_fell_is_named_by_its_application() {
+        /// Each field's name and class, and the fields as journald takes
+        /// them.
+        #[derive(Default)]
+        struct Classes(Vec<(String, Class)>, Vec<String>);
+        impl Journal for Classes {
+            fn record(&mut self, entry: &Entry<'_>) {
+                self.0.extend(
+                    entry
+                        .fields
+                        .iter()
+                        .map(|field| (field.name().word().to_owned(), field.class())),
+                );
+                self.1.extend(
+                    entry
+                        .journal_fields()
+                        .into_iter()
+                        .map(|(name, value)| format!("{name}={value}")),
+                );
+            }
+        }
         let mut record = record(Renderer::Gpu);
         let window = WindowNumber(7);
         let at = steady(&mut record, T0, 120, Some(window));
@@ -1856,11 +1889,32 @@ mod tests {
         let records = said(&mut record);
         assert_eq!(fell(&records), ["client"]);
         assert_eq!(records[0].field("ATOMOS_APP_ID"), Some("org.example.Game"));
+        // Said as personal detail, and named so; its output technical.
+        let mut classes = Classes::default();
+        records[0].say(&mut classes);
+        assert!(
+            classes
+                .0
+                .contains(&("ATOMOS_APP_ID".to_owned(), Class::Personal))
+                && classes
+                    .0
+                    .contains(&("ATOMOS_OUTPUT".to_owned(), Class::Technical)),
+            "{:?}",
+            classes.0
+        );
+        assert!(
+            classes
+                .1
+                .contains(&"ATOMOS_PERSONAL_FIELDS=ATOMOS_APP_ID".to_owned()),
+            "{:?}",
+            classes.1
+        );
         assert!(
             records[0].text.contains(
                 "a window gave its frames slower while the compositor kept up: the window of \
-                 org.example.Game, after "
-            ) && records[0].text.ends_with(" frames the second before"),
+                 the application ATOMOS_APP_ID names, after "
+            ) && records[0].text.ends_with(" frames the second before")
+                && !records[0].text.contains("org.example.Game"),
             "{}",
             records[0].text
         );

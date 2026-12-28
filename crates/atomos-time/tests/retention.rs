@@ -219,6 +219,7 @@ fn machine(root: &Path) -> (Retained, PathBuf) {
         ],
         machine: root.join("machine-id"),
         accounts: put(root, "passwd", PASSWD.as_bytes()),
+        namespaces: Vec::new(),
     };
     (retained, journal)
 }
@@ -391,6 +392,56 @@ fn the_boot_a_year_behind_is_kept_and_what_is_older_than_the_days_kept_goes() {
         )),
         "{said}"
     );
+}
+
+/// Verifies: decision 0352 (the coordinator's ruling on the review's
+/// finding 3). Technique: equivalence-partitioning. Oracle: specification.
+///
+/// A namespace named beside the journal -- the diagnostic record -- is kept
+/// for its own days, in its own directory of each of the journal's: a file
+/// past them goes and is said with the namespace's days, one within them
+/// stays; a namespace in none of the directories yet is not said missing.
+#[test]
+fn a_namespace_named_beside_the_journal_is_kept_for_its_own_days() {
+    let workspace = workspace();
+    let (mut retained, journal) = machine(workspace.path());
+    let record = workspace
+        .path()
+        .join("persistent")
+        .join(format!("{MACHINE}.atomos-record"));
+    std::fs::create_dir(&record).expect("a directory");
+    put(&record, "system@set.journal", SET);
+    put(&record, "system@stepped.journal", STEPPED);
+    retained.namespaces = vec![
+        program::Namespace::named("atomos-record=2").expect("a namespace"),
+        program::Namespace::named("elsewhere=9").expect("a namespace"),
+    ];
+    let (_, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + DAY + 600 * SECOND);
+    assert_eq!(left(&record), ["system@stepped.journal"], "{said}");
+    assert!(
+        said.contains(&format!(
+            "<6>atomos-time: removed {}: its newest entry was written {} s since 1970 (as \
+             stamped), more than the namespace atomos-record's 2 days ago\n",
+            record.join("system@set.journal").display(),
+            SET_NEWEST / SECOND
+        )),
+        "{said}"
+    );
+    assert!(!said.contains("elsewhere"), "{said}");
+    assert!(
+        !left(&journal).contains(&"system@set.journal".to_owned()),
+        "{said}"
+    );
+    for (word, read) in [
+        ("atomos-record=90", true),
+        ("atomos-record=0", false),
+        ("=90", false),
+        ("a/b=90", false),
+        ("atomos-record", false),
+        ("atomos-record=ninety", false),
+    ] {
+        assert_eq!(program::Namespace::named(word).is_some(), read, "{word}");
+    }
 }
 
 #[test]

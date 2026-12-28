@@ -14,17 +14,17 @@ use atomos_device_signer::program;
 use atomos_device_signer::serving::IDLE;
 use atomos_journal::Priority;
 
-/// A line to the journal, its priority first, as systemd reads standard
-/// error.
-#[expect(
-    clippy::print_stderr,
-    reason = "a line for the journal, which systemd reads from the program's standard error (CONTRIBUTING.md §6b)"
-)]
+/// A line to the journal at `priority`: the one place the program writes
+/// one (§5d rule 27), through the journal's facade, on the stream the
+/// program keeps -- it ends once no connection came for a while, and a
+/// stream keeps its unit where a datagram sent as it ends would not.
+#[track_caller]
 fn say(priority: Priority, text: impl std::fmt::Display) {
-    eprintln!("<{}>atomos-device-signer: {text}", priority.level());
+    atomos_journal::say(priority, &format!("atomos-device-signer: {text}"));
 }
 
 fn main() -> std::process::ExitCode {
+    atomos_journal::keep_the_stream();
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {

@@ -135,7 +135,17 @@ pub(crate) fn pooled_built(at: &Path) -> String {
 /// where there is anything to lay ([`laying`]): what a test sets aside of
 /// the image for itself, at every start.
 pub(crate) fn pooled_built_laying(at: &Path, laid: &[atomos_test_image::fitting::Laid]) -> String {
-    let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
+    pooled_built_changed(at, |fixture| fixture, laid)
+}
+
+/// [`pooled_built_laying`], the machine's file as `changed` makes it of the
+/// fixture's: what a test adds to the pooled machine for itself.
+pub(crate) fn pooled_built_changed(
+    at: &Path,
+    changed: impl FnOnce(String) -> String,
+    laid: &[atomos_test_image::fitting::Laid],
+) -> String {
+    let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, changed);
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
     built_answering(

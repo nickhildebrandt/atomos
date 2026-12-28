@@ -133,12 +133,13 @@ The machine's `systemctl` had returned at 146 ms.
   wlroots' scene do, is roadmap M22.345; a part of the shell that keeps
   its place while it is started again, M22.346. Not measured here.
 - **The lines are kept.** What the probes said is the compositor's own
-  diagnosis since (roadmap M22.320): `SIGUSR2` switches on, and off
-  again, lines at the journal's debug level -- each client whose
+  diagnosis since (roadmap M22.320): where its detail is debug (decision
+  0352; `SIGUSR2` switched it until block diagnosticdetail), lines at the
+  journal's debug level -- each client whose
   connection ended, by its process; how many surfaces with a picture were
   destroyed with it, which always asks every head for a frame; every
-  frame drawn, with its time, damage, pixels drawn and elements. Off as
-  the session starts.
+  frame drawn, with its time, damage, pixels drawn and elements. Not made
+  at the normal detail.
 - **Not measured:** a person's wait on real hardware, which is measured on
   a quiet machine (CONTRIBUTING.md §5d rule 45); which client drew the
   0.48 million pixels a frame (by shellinimage's run, the System

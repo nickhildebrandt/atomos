@@ -18,6 +18,7 @@ pub mod cache;
 pub mod database_clusters;
 mod delivery;
 pub mod desktop;
+pub mod diagnostics;
 pub mod dns;
 pub mod dyndns;
 pub(crate) mod files;
@@ -166,6 +167,11 @@ pub struct Config {
 
     /// Remote access. Absent means SSH is off.
     pub ssh: Option<Ssh>,
+
+    /// The components whose programs say their debug entries, and until
+    /// when (decision 0352): the image file's. Absent means none does --
+    /// nothing debugs by default.
+    pub diagnostics: Option<Spanned<diagnostics::Diagnostics>>,
 
     /// The devices that may join a network from anywhere, over `WireGuard`
     /// (Q-132): the tunnels of the project's networks this machine provides,
@@ -1110,6 +1116,9 @@ impl Config {
         }
         if let Some(desktop) = &self.desktop {
             desktop::validate(path, desktop)?;
+        }
+        if let Some(diagnostics) = &self.diagnostics {
+            diagnostics::validate(path, diagnostics)?;
         }
 
         // Level two runs only once every declaration is valid on its own

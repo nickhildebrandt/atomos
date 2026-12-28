@@ -1,6 +1,6 @@
 # 0256 -- One standard of logging and diagnosis: structured entries, a catalogue of messages, checks that say what is wrong
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22: the standard as
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22: the standard as
 such, its reach (every component, read centrally through atomos's own
 tools, the desktop telling its person) by the owner's voice (~09:05, the
 laptop's desktop drawn in software without a word); the facade, the
@@ -8,7 +8,10 @@ transport, the limit and the catalogue's shape the builder's, within it ·
 **Builds on:** [0122](0122-the-journal-shipped-by-atomos-node.md),
 [0154](0154-one-taxonomy-of-findings.md) · **Paragraphs:** §5d rule 27,
 §6a, §12d · [the journal module](../modules/journal.md), roadmap M0.127
-(built here), M0.112, M7.16, M7.18, M17.14, M17.40, M22.12
+(built here), M0.112, M7.16, M7.18, M17.14, M17.40, M22.12 ·
+**Amended by:** [0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md)
+(§1: a debug entry is sent without waiting; §4: a debug level, raised by
+the image; §5: the journal split by person; "Open": no switch at run time)
 
 ## Context
 
@@ -83,6 +86,11 @@ identity or fields, from its one `say` (rule 27):
   while journald's queue is full, as a write to its stream waits and as
   `sd_journal_send` does: journald's pace holds the program back, and no
   entry is dropped on the way.
+
+  > **Amended 2026-12-27** (diagnosticdetail, [decision 0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md) §5):
+  > a debug entry, and every entry of a latency-bound thread's unwaiting
+  > journal, is sent without waiting, and dropped and counted where
+  > journald is behind.
 - **A test's journal is any `std::io::Write`.** The programs that hand
   their journal through their code (`&mut dyn Journal`) are given
   `atomos_journal::Process` by `main` and a `Vec<u8>` by a test, which
@@ -212,6 +220,11 @@ no debug level, because no program has debug lines, and nothing debugs by
 default. A switch per component in the project file is not built: see
 "Open" below.
 
+> **Amended 2026-12-27** (diagnosticdetail, [decision 0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md)):
+> debug is a level of every program, off unless the image's `diagnostics`
+> block raises the program's component, and its entries go to the
+> diagnostic record, journald's namespace `atomos-record`.
+
 ### 5. Reading it centrally (the next steps; designed here, built later)
 
 - **One query model** over journald's files, read by
@@ -225,7 +238,13 @@ default. A switch per component in the project file is not built: see
   setting: a person's file of its own breaks the seals), and only root and
   the members of `systemd-journal` and `adm` read it; a person is given
   neither group (the owner, voice, 2026-12-22 ~13:05, the journalseal
-  block). There is no read path for a person's entries: no wrapper and no
+  block).
+
+  > **Amended 2026-12-27** (diagnosticdetail, [decision 0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md) §9):
+  > no longer so. The journal module writes `SplitMode=uid` (Q-557,
+  > D-20261222-2155-2) and seals nothing (roadmap M4.123): each person
+  > reads the entries of their own programs, and administrators, through
+  > `adm`, all of them. There is no read path for a person's entries: no wrapper and no
   service that filters by `_UID` (the owner, ~10:55: no home-made read
   path). An administrator reads everything, through `atomos doctor` or
   `journalctl`.
@@ -311,6 +330,13 @@ notification, and a finding already shown is not shown again.
   line for one `-v`. Where a component gains detail worth asking for, the
   standard is a switch at run time, as systemd's own services take one
   (`systemctl service-log-level`), not a rebuild.
+
+  > **Amended 2026-12-27** (diagnosticdetail, [decision 0352](0352-one-switch-for-a-machine-s-diagnostic-detail.md)):
+  > answered the other way. The owner asked for a debug mode of the whole
+  > system (D-20261224-1439, which overtakes the coordinator's "not now",
+  > D-20261222-2332-2), and a running machine's state is never changed by
+  > hand (D-20261224-1421): the switch is the image's `diagnostics` block,
+  > and there is none at run time.
 
 > **Amended 2026-12-26** (journalreaders): the trusted fields of §1 are
 > journald's, never the program's, but "no program can forge" them holds

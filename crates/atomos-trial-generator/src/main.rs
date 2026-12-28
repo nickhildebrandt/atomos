@@ -45,6 +45,7 @@ use std::path::{Path, PathBuf};
 use atomos_init::esp::trial::Trial;
 use atomos_init::{boot, esp, slot};
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -85,7 +86,10 @@ fn say(priority: Priority, message: &str) {
     reason = "a generator answers systemd, which reads its standard error where the kernel's log cannot be written, never a person (CONTRIBUTING.md §6b)"
 )]
 fn said(log: &Path, priority: Priority, message: &str) -> bool {
-    let line = format!("{priority}{}: {message}\n", env!("CARGO_BIN_NAME"));
+    let line = format!(
+        "{}\n",
+        Entry::new(priority, &format!("{}: {message}", env!("CARGO_BIN_NAME"))).kernel_record()
+    );
     let logged = std::fs::OpenOptions::new()
         .write(true)
         .open(log)
@@ -583,7 +587,7 @@ mod tests {
         assert!(said(&log, Priority::Info, "laid"));
         assert_eq!(
             std::fs::read_to_string(&log).expect("read"),
-            format!("{}atomos-trial-generator: laid\n", Priority::Info)
+            "<6>atomos-trial-generator: laid\n"
         );
         assert!(!said(&at.path().join("none/kmsg"), Priority::Info, "laid"));
     }

@@ -12,6 +12,8 @@ fn ran(arguments: &[&str], cache: Option<&std::path::Path>, input: &[u8]) -> (Op
     let mut run = Run::new(env!("CARGO_BIN_EXE_atomos-exchange-rates"))
         .args(arguments)
         .env_remove("CACHE_DIRECTORY")
+        // Raised, so that what it says at Debug is said (decision 0352).
+        .env("DEBUG_INVOCATION", "1")
         .stdin(input.to_vec());
     if let Some(cache) = cache {
         run = run.env("CACHE_DIRECTORY", cache);
@@ -68,10 +70,8 @@ fn each_run_says_what_it_lacks() {
     // well.
     let (status, said) = ran(&["answer"], Some(directory.path()), b"{}\0");
     assert_eq!(status, Some(0));
-    assert!(
-        said.starts_with(
-            "<7>atomos-exchange-rates: the connection was ended: the connection's socket failed: "
-        ),
-        "{said}"
+    assert_eq!(
+        said,
+        "<7>atomos-exchange-rates: a caller's connection was ended\n"
     );
 }

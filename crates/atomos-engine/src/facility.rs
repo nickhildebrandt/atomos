@@ -901,9 +901,23 @@ mod tests {
             .keep_recipe_result(&[4; 32], b"no layer")
             .expect("kept");
         assert!(super::built(&cache, &[4; 32]).is_none(), "nothing read");
+        // Each place read-only, and each folder of keys already in it (its
+        // name a key's first two digits; the staging folder stays): a key
+        // whose first two digits are a folder's kept above -- the epoch is
+        // in every recipe's key -- would be kept there otherwise.
         for place in ["blobs", "recipes"] {
             let at = directory.path().join(place);
             std::fs::create_dir_all(&at).expect("its place");
+            for folder in std::fs::read_dir(&at).expect("its folders") {
+                let folder = folder.expect("a folder").path();
+                let named = folder.file_name().and_then(|name| name.to_str());
+                if named.is_some_and(|name| {
+                    name.len() == 2 && name.chars().all(|digit| digit.is_ascii_hexdigit())
+                }) {
+                    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o500))
+                        .expect("read-only");
+                }
+            }
             std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
                 .expect("read-only");
         }

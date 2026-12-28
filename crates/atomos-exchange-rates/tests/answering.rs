@@ -20,7 +20,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use serde_json::{Map, Value, json};
 
-use common::{Said, at, directory, fetched, unsaid};
+use common::{Said, at, directory, fetched, raised, unsaid};
 
 /// How long a test lets a quiet caller be.
 const SHORT: Duration = Duration::from_millis(50);
@@ -274,7 +274,7 @@ fn the_answerer_says_only_its_own_faults_and_never_a_caller() {
         theirs.write_all(sent).expect("sent");
         theirs.shutdown(std::net::Shutdown::Write).expect("ended");
         let said = Said::default();
-        let mut journal = said.clone();
+        let mut journal = raised(&said);
         let status = program::answer(
             cache,
             Ok(OwnedFd::from(ours)),
@@ -303,8 +303,7 @@ fn the_answerer_says_only_its_own_faults_and_never_a_caller() {
     assert_eq!(status, 0);
     assert_eq!(
         said,
-        "<7>atomos-exchange-rates: the connection was ended: the peer ended the connection in the \
-         middle of a message\n"
+        "<7>atomos-exchange-rates: a caller's connection was ended\n"
     );
     std::fs::write(
         held.join(atomos_exchange_rates::cache::DOCUMENT),
@@ -315,10 +314,9 @@ fn the_answerer_says_only_its_own_faults_and_never_a_caller() {
     let (status, said, reply) = run(&[&call[..], &call[..]].concat(), Some(held.clone()));
     assert_eq!(status, 0);
     assert_eq!(said.lines().count(), 1, "{said}");
-    assert!(
-        said.starts_with("<7>atomos-exchange-rates: the rates held are no day's reference rates: ")
-            && said.ends_with("; a caller was answered that none are held\n"),
-        "{said}"
+    assert_eq!(
+        said,
+        "<7>atomos-exchange-rates: a caller was answered that no rates are held\n"
     );
     assert_eq!(
         reply
@@ -335,7 +333,7 @@ fn the_answerer_says_only_its_own_faults_and_never_a_caller() {
          systemd named none (CACHE_DIRECTORY)\n"
     );
     let said = Said::default();
-    let mut journal = said.clone();
+    let mut journal = raised(&said);
     let status = program::answer(
         Some(held),
         Err(std::io::Error::from_raw_os_error(9)),

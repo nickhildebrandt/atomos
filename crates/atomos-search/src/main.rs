@@ -57,14 +57,11 @@ const OPENING: Duration = Duration::from_secs(5);
 /// home is no faster (measurement 0151); fewer where the machine has fewer.
 const WALKERS: usize = 4;
 
-/// Says `text` to the journal at `priority`, on standard error, which
-/// journald reads: the one place the program writes a line (§5d rule 27).
-#[expect(
-    clippy::print_stderr,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// Says `text` to the journal at `priority`, through the journal's facade:
+/// the one place the program writes a line (§5d rule 27).
+#[track_caller]
 fn say(priority: Priority, text: &str) {
-    eprintln!("{priority}atomos-search: {text}");
+    atomos_journal::say(priority, &format!("atomos-search: {text}"));
 }
 
 fn main() -> ExitCode {

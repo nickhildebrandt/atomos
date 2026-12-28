@@ -28,8 +28,9 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_event_loop::{EventLoop, EventSource, Generic, PostAction, TimeoutAction, Timer};
-use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
 use atomos_journal::notify::Supervisor;
+use atomos_journal::{Journal as _, Priority};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketAddrAny, SocketType, sockopt};
 use atomos_syscall_process::Errno;
@@ -158,6 +159,7 @@ impl Settings {
 /// `text` said on `journal` at `priority`, as every line of the
 /// reflector's: on one line, whatever a device put into it -- a control
 /// character, a line's end among them, written as a space.
+#[track_caller]
 pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
     let text: String = text
         .to_string()
@@ -170,7 +172,7 @@ pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Dis
             }
         })
         .collect();
-    let _ = writeln!(journal, "{priority}atomos-reflect: {text}");
+    journal.record(&Entry::new(priority, &format!("atomos-reflect: {text}")));
 }
 
 /// What was counted since it was last said.

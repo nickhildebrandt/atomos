@@ -49,7 +49,8 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Argument, Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::{Journal as _, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::Roots;
 
@@ -226,10 +227,11 @@ pub struct Settings<'a> {
 }
 
 /// Says `text` to the journal, `journal` -- standard error, which journald
-/// reads -- at `priority`.
+/// reads -- at `priority`, as the journal's facade writes an entry on a
+/// stream.
+#[track_caller]
 pub fn say(journal: &mut dyn Write, priority: Priority, text: std::fmt::Arguments<'_>) {
-    // A journal that cannot be written to has nobody to tell.
-    let _ = writeln!(journal, "{priority}atomos-realtime: {text}");
+    journal.record(&Entry::new(priority, &format!("atomos-realtime: {text}")));
 }
 
 /// The journal, shared by the service's threads: a line is written whole

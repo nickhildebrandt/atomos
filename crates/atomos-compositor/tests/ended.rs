@@ -22,7 +22,9 @@ use std::os::unix::net::UnixStream;
 use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::{Headless, NAME};
 use atomos_compositor::session::Session;
-use atomos_journal::Priority;
+use atomos_journal::detail::Detail;
+use atomos_journal::entry::Entry;
+use atomos_journal::{Journal, Priority};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_positioner, xdg_wm_base};
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
@@ -274,57 +276,90 @@ fn a_client_whose_connection_a_copy_still_holds_keeps_its_picture_until_the_copy
     gone_with_the_next_frame(&mut world, copy, &[GREEN_READ]);
 }
 
-/// Verifies: REQ-COMPOSITOR-2. Technique: state-transition. Oracle: specification.
+/// Verifies: REQ-COMPOSITOR-2. Technique: equivalence-partitioning. Oracle: specification.
 ///
-/// The diagnosis (measurement 0329): switched on, the end of a client is
-/// said at the journal's debug level by its process, then the surfaces
-/// with a picture destroyed with it and the frame asked for, then the
-/// frame drawn without them -- its time, damage, pixels and elements;
-/// switched off, as the session starts, none of it is said.
+/// The diagnosis (measurement 0329, decision 0352): where the session's
+/// detail is debug, the end of a client is said at the journal's debug
+/// level with its process, then the surfaces with a picture destroyed with
+/// it, then the frame drawn without them -- its output, time, damage,
+/// pixels and elements; at the normal detail, as a session of a machine
+/// without the `diagnostics` block starts, none of it is made.
 #[test]
-fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_while_it_is_on() {
-    let mut world = World::new(60_000);
-    let pid = std::process::id();
-    for on in [false, true] {
-        world.session.set_diagnosing(on);
-        assert_eq!(world.session.is_diagnosing(), on);
+fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_at_debug() {
+    let pid = std::process::id().to_string();
+    for detail in [Detail::Normal, Detail::Debug] {
+        let mut world = World::detailed(detail);
         let mut guest = world.guest();
         world.as_guest(&mut guest, |world| {
             let _window = world.shown(100, 80, GREEN);
         });
         idle(&mut world);
-        let switched = world.session.take_said();
-        let now = if on { "on" } else { "off" };
-        assert!(
-            switched.contains(&(
-                Priority::Notice,
-                format!("the diagnosis of clients' ends and of each frame is {now}")
-            )),
-            "{switched:?}"
-        );
+        world.session.say_diagnosed(&mut Told::default());
         gone_with_the_next_frame(&mut world, guest, &[GREEN_READ]);
-        let debug: Vec<String> = world
-            .session
-            .take_said()
-            .into_iter()
-            .filter(|(priority, _)| *priority == Priority::Debug)
-            .map(|(_, line)| line)
-            .collect();
-        if !on {
-            assert_eq!(debug, Vec::<String>::new());
+        let mut told = Told::default();
+        world.session.say_diagnosed(&mut told);
+        if detail == Detail::Normal {
+            assert_eq!(told.0, Vec::new());
             continue;
         }
-        assert_eq!(debug.len(), 3, "{debug:?}");
+        assert_eq!(told.0.len(), 3, "{:?}", told.0);
         assert_eq!(
-            debug[0],
-            format!("the client of process {pid} ended its connection")
+            told.0[0],
+            (
+                "a client ended its connection".to_owned(),
+                vec![("ATOMOS_CLIENT_PID".to_owned(), pid.clone())]
+            )
         );
-        assert_eq!(debug[1], "1 surface(s) showing a picture destroyed");
+        assert_eq!(
+            told.0[1],
+            (
+                "surfaces showing a picture were destroyed".to_owned(),
+                vec![("ATOMOS_SURFACES".to_owned(), "1".to_owned())]
+            )
+        );
+        let (message, fields) = &told.0[2];
+        assert_eq!(message, "a frame was drawn");
+        let names: Vec<&str> = fields.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "ATOMOS_OUTPUT",
+                "ATOMOS_TOOK_US",
+                "ATOMOS_PIXELS_DAMAGED",
+                "ATOMOS_PIXELS_DRAWN",
+                "ATOMOS_ELEMENTS"
+            ]
+        );
+        assert_eq!(fields[0].1, NAME);
         assert!(
-            debug[2].starts_with(&format!("a frame of {NAME} drawn in "))
-                && debug[2].contains(" us: ")
-                && debug[2].ends_with(" element(s)"),
-            "{debug:?}"
+            fields[2].1.parse::<u64>().expect("a count of pixels") > 0,
+            "{fields:?}"
         );
+    }
+}
+
+/// A journal at debug that keeps what it is told: each entry's message and
+/// its own fields, at the debug level only.
+#[derive(Default)]
+struct Told(Vec<(String, Vec<(String, String)>)>);
+
+impl Journal for Told {
+    fn record(&mut self, entry: &Entry<'_>) {
+        assert_eq!(
+            Some(entry.priority),
+            Priority::of_level(7),
+            "{}",
+            entry.message
+        );
+        let fields = entry
+            .fields
+            .iter()
+            .map(|field| (field.name().word().to_owned(), field.value().to_owned()))
+            .collect();
+        self.0.push((entry.message.to_owned(), fields));
+    }
+
+    fn detail(&self) -> Detail {
+        Detail::Debug
     }
 }

@@ -646,6 +646,13 @@ pub struct Changed<'a> {
     /// the package's own: a reload of nftables' ruleset, which empties the
     /// firewall's sets, has them filled again.
     pub reloaded: &'a [&'a [&'a str]],
+    /// The directory under `/var/log` systemd gives the service in place of
+    /// the package's (`LogsDirectory=`, its list emptied first) and its
+    /// mode (`LogsDirectoryMode=`, which the emptied list takes back to
+    /// systemd's `0755`): its name, one word, never a path -- a dataset's
+    /// mountpoint, which systemd mounts first and gives the unit's group.
+    /// `None` keeps the package's.
+    pub logs: Option<(&'a str, u32)>,
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -720,6 +727,7 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
             environment: &[],
             groups: &[],
             reloaded: &[],
+            logs: None,
         },
     )
 }
@@ -778,6 +786,12 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
         return Some(format!(
             "the group {group:?} is not a group's name: a lower-case letter or `_` first, then \
              lower-case letters, digits, `_` and `-`"
+        ));
+    }
+    if let Some((logs, _)) = changed.logs.filter(|(logs, _)| !group_name(logs)) {
+        return Some(format!(
+            "the directory of its logs {logs:?} is not one name under /var/log: a lower-case \
+             letter or `_` first, then lower-case letters, digits, `_` and `-`"
         ));
     }
     unloadable(changed.credentials.iter().copied())
@@ -1042,6 +1056,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.environment.is_empty()
         || !changed.groups.is_empty()
         || !changed.reloaded.is_empty()
+        || changed.logs.is_some()
     {
         out.push_str("[Service]\n");
         if let Some(layer) = changed.slice {
@@ -1068,6 +1083,13 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         for reloaded in changed.reloaded {
             let _ = writeln!(out, "ExecReload={}", command(reloaded));
+        }
+        if let Some((logs, mode)) = changed.logs {
+            let _ = write!(
+                out,
+                "LogsDirectory=\nLogsDirectory={logs}\nLogsDirectoryMode={:04o}\n",
+                mode & 0o7777
+            );
         }
     }
 

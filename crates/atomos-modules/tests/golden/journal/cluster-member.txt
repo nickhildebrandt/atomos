@@ -106,6 +106,14 @@ A mediator of atomos -- the authority, a consent, an admission -- decided whethe
 
 What to do: Nothing, where the decision was the one meant. Where a request was refused that should have been granted, the source names what decided it: the project's signed configuration, a package's rule, the person's answer or a failure, which the mediator's entries around this one name.
 
+-- 835d4d3e00c04f1d887ac29016e87dec
+Subject: The program says its debug entries
+Defined-By: atomos
+
+The machine's image raises the detail of the component this program is part of (its diagnostics block), and the program says its debug entries into the diagnostic record until the day ATOMOS_DIAGNOSTICS_EXPIRES names, or for this run alone where systemd raised it after a failure and no day is named. Said once, as the program's journal is made.
+
+What to do: Nothing, while somebody looks for a fault on purpose. Once it is found, roll out the image without the diagnostics block.
+
 -- fdace22a75b84508b6bb5001fb225e10
 Subject: Entries left out for their number
 Defined-By: atomos
@@ -113,6 +121,14 @@ Defined-By: atomos
 One line of the program's source said more entries within the interval than the journal takes from it, and the rest were left out, counted. The entry names the line, how many were left out and in how long. A program that says the same thing that often is usually caught in a loop: something it needs failing again at once, such as a permission refused or a peer that is not there.
 
 What to do: Read the entries of the same program just before this one: the first of the run says what failed. Mend that cause; the entries stop by themselves.
+
+-- 7a6dcf1e2181404c86402a71691d64d9
+Subject: Entries left out that journald did not take at once
+Defined-By: atomos
+
+The program sent entries without waiting -- its debug entries, or every entry of a thread whose deadline does not allow it to wait, such as the compositor's frame -- and journald did not take some at once: its queue was full, or an entry was larger than one datagram holds. Those were left out and counted. ATOMOS_LEFT_OUT is how many were left out since the last that went through.
+
+What to do: Nothing, where it is rare. Where it is often, journald is behind for long: read what else the machine says at that time, and how busy its processor and its disk are. Where it is every time one entry is said, that entry is too large: say less in it.
 
 -- f9834de1e7614eccb1c71c8a25767664
 Subject: An output showed fewer than half the frames of its refresh

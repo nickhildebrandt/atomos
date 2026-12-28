@@ -70,6 +70,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use atomos_graphics::{Readbacks, Rect, Ticket};
+use atomos_journal::detail::Detail;
 use atomos_journal::{Journal, Priority};
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
@@ -112,14 +113,14 @@ use crate::shell::{self, HandedRole};
 use crate::statistics::{Statistics, is_late};
 use crate::time::callback_time;
 use first_frames::FirstShown;
-use switches::Switched;
+use switches::{Diagnosed, Switched};
 
 pub use captures::watch_read_backs;
 pub use questions::watch_questions;
 pub use screen::{Drawing, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen};
 pub use serving::{
-    CHECK_SIGNAL, DIAGNOSIS_SIGNAL, event_loop, listen, listen_on_sandboxes, serve, serve_clients,
-    signals, turn, wait_of, watch_seat,
+    CHECK_SIGNAL, event_loop, listen, listen_on_sandboxes, serve, serve_clients, signals, turn,
+    wait_of, watch_seat,
 };
 
 /// Where the session is, as the compositor's unit told it: by systemd's
@@ -380,6 +381,10 @@ pub struct Session<S> {
     /// Each output's frames, drops and their causes.
     frames: FrameRecord,
     switched: Switched,
+    /// How much the session says: its diagnosis at debug.
+    detail: Detail,
+    /// The diagnosis's lines made and not said yet, made only at debug.
+    diagnosed: Vec<Diagnosed>,
     said: Vec<(Priority, String)>,
     stopping: bool,
     /// When the session began giving the screen up, asked to stop: the
@@ -460,6 +465,8 @@ impl<S: Screen> Session<S> {
             statistics: Statistics::new(),
             frames,
             switched: Switched::default(),
+            detail: atomos_journal::detail::process(),
+            diagnosed: Vec::new(),
             said: untold,
             stopping: false,
             stop_asked_us: None,
@@ -1102,9 +1109,7 @@ impl<S: Screen> Session<S> {
         self.place_cursor(None);
         self.desktop.send_pings(now_us);
         self.want_frames(now_us);
-        if self.switched.diagnosing {
-            self.diagnose_ends(&ended, pictures_gone);
-        }
+        self.diagnose_ends(&ended, pictures_gone);
         self.flush();
         Ok(())
     }
@@ -2137,14 +2142,12 @@ impl<S: Screen> Session<S> {
     }
 
     /// What the frame just drawn on the head at `index`, of `output`
-    /// pixels, cost in `took_us`, counted: said where the diagnosis is on,
-    /// toward the pace unless it drew the handover frame alone
-    /// (`neutral`), and in the frame statistics.
+    /// pixels, cost in `took_us`, counted: said where the session's
+    /// detail is debug, toward the pace unless it drew the handover frame
+    /// alone (`neutral`), and in the frame statistics.
     fn count_drawn(&mut self, index: usize, neutral: bool, took_us: i64, output: u64) {
         let painted = self.screen.painted(index);
-        if self.switched.diagnosing {
-            self.diagnose_frame(index, took_us, &painted);
-        }
+        self.diagnose_frame(index, took_us, &painted);
         // A frame of the handover frame alone hides what it covers and
         // draws little: it tells nothing of the pace. One of a part of an
         // output tells a screen too slow alone (`Pace::judged`).

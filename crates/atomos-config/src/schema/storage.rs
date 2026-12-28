@@ -867,6 +867,26 @@ impl super::Config {
                     pool.name.value
                 ),
             });
+            if self.diagnostics.is_some() {
+                out.push(MountedDataset {
+                    pool,
+                    name: super::journal::RECORD_DATASET,
+                    path: super::journal::RECORD_DIRECTORY,
+                    noexec: true,
+                    // Its journald listens from the start, as the journal's.
+                    encrypted: pool.is_encrypted().then_some(Key::Early),
+                    owner: Owner {
+                        user: "root",
+                        group: super::journal::GROUP,
+                        mode: 0o2755,
+                    },
+                    because: format!(
+                        "The diagnostic record, in a dataset of its own on the pool {} (decision \
+                         0352)",
+                        pool.name.value
+                    ),
+                });
+            }
         }
         if let Some((pool, cluster)) = self.state_holder().zip(self.cluster.as_ref()) {
             out.push(MountedDataset {
@@ -954,6 +974,9 @@ impl super::Config {
             .datasets()
             .into_iter()
             .filter(|one| one.pool.name.value == pool)
+            // Personal detail, kept on the machine for its days alone
+            // (decision 0352): a backup would keep it for the backups'.
+            .filter(|one| one.name != super::journal::RECORD_DATASET)
             .map(|one| (one.name, one.path))
             .collect();
         if self
@@ -979,7 +1002,8 @@ impl super::Config {
     /// The datasets of the state pool that keep room of their own (Q-287),
     /// as ZFS names them, and how much: the journal's, none of its own here,
     /// which the machine sizes by the pool, [`journal_reservation`]
-    /// (decision 0100: no field) -- the
+    /// (decision 0100: no field) -- the diagnostic record's where the image
+    /// raises detail, [`super::journal::RECORD_ROOM`] (decision 0352), the
     /// device vault's where the machine keeps one, [`KEYRING_RESERVATION`],
     /// and each place the services keep state in,
     /// its own ([`crate::state::Place::reservation`], decision 0094). None
@@ -991,6 +1015,12 @@ impl super::Config {
         };
         let name = &pool.name.value;
         let mut out = vec![(dataset(name, super::journal::DATASET), None)];
+        if self.diagnostics.is_some() {
+            out.push((
+                dataset(name, super::journal::RECORD_DATASET),
+                Some(super::journal::RECORD_ROOM),
+            ));
+        }
         if self.device_vault_pool().is_some() {
             out.push((
                 dataset(name, super::vault::DEVICE_VAULT_DATASET),
@@ -1011,6 +1041,24 @@ impl super::Config {
             ));
         }
         out
+    }
+
+    /// The datasets of the state pool bounded by a quota of their own, as
+    /// ZFS names them, and how much: the diagnostic record's, where the
+    /// image raises detail (decision 0352), at its room. None without a
+    /// pool.
+    #[must_use]
+    pub fn bounded(&self) -> Vec<(String, u64)> {
+        self.journal_pool()
+            .filter(|_| self.diagnostics.is_some())
+            .map(|pool| {
+                (
+                    dataset(&pool.name.value, super::journal::RECORD_DATASET),
+                    super::journal::RECORD_ROOM,
+                )
+            })
+            .into_iter()
+            .collect()
     }
 
     /// How many write in `place` at once on this machine: Kea's leases one
@@ -1081,7 +1129,8 @@ impl super::Config {
     }
 
     /// The datasets the early key opens (Q-399), as ZFS names them: the
-    /// journal's, each place the services keep state in (decision 0094), and the
+    /// journal's, the diagnostic record's where the image raises detail,
+    /// each place the services keep state in (decision 0094), and the
     /// device vault's, which a machine with an encrypted pool always keeps,
     /// as only a vault gives a pool its keys (`coherence::vault`), and a
     /// cluster member's k3s's (decision 0148), which keeps room of its own as
@@ -1094,6 +1143,9 @@ impl super::Config {
         };
         let name = &pool.name.value;
         let mut out = vec![dataset(name, super::journal::DATASET)];
+        if self.diagnostics.is_some() {
+            out.push(dataset(name, super::journal::RECORD_DATASET));
+        }
         out.extend(
             self.state_places()
                 .into_iter()

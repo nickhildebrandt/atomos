@@ -337,12 +337,15 @@ pub fn told(sized: &Result<Sized, Unasked>) -> (String, String, i32) {
         ),
         Err(why) => (
             String::new(),
-            format!(
-                "{}atomos-connection-table: the connection table keeps the least size, {LEAST} \
-                 entries, as {}\n",
+            atomos_journal::entry::Entry::new(
                 atomos_journal::Priority::Error,
-                atomos_error::said(why)
-            ),
+                &format!(
+                    "atomos-connection-table: the connection table keeps the least size, \
+                     {LEAST} entries, as {}",
+                    atomos_error::said(why)
+                ),
+            )
+            .text(),
             1,
         ),
     }

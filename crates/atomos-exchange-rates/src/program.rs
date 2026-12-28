@@ -15,8 +15,9 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 use atomos_error::said;
-use atomos_journal::Priority;
-use atomos_journal::entry::Entry;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
+use atomos_journal::{Priority, debug_to};
 use jiff::Timestamp;
 
 use crate::answering::{self, PATIENCE};
@@ -39,6 +40,12 @@ pub const FETCH_UNIT: &str = include_str!("../data/atomos-exchange-rates-fetch.s
 
 /// The timer that starts the fetcher on working days and at boot.
 pub const TIMER_UNIT: &str = include_str!("../data/atomos-exchange-rates-fetch.timer");
+
+/// The day of the rates a debug line names.
+const DATE: FieldName = FieldName::new("ATOMOS_RATES_DATE");
+
+/// Why a caller was answered as it was, or its connection ended.
+const WHY: FieldName = FieldName::new("ATOMOS_CAUSE");
 
 /// The program's journal line of `priority`, said from the line that calls
 /// it: `<6>atomos-exchange-rates: ...` where it is written as text.
@@ -81,10 +88,11 @@ pub fn fetch(
     }
     match renewed {
         Ok(Renewed::Newest(date)) => {
-            say(
+            debug_to(
                 journal,
-                Priority::Debug,
-                format!("the rates of {date} held are the newest published; the ECB was not asked"),
+                "atomos-exchange-rates: the rates held are the newest published; the ECB was not \
+                 asked",
+                || vec![Field::new(DATE, &Technical(&date.to_string()))],
             );
         }
         Ok(Renewed::Kept { date, newest }) => {
@@ -185,41 +193,64 @@ pub fn answer(
     // The state the fetcher says as it finds it: here, a caller's answer,
     // said at Debug, which the unit keeps out of the journal.
     for why in unreadable {
-        say(
+        debug_to(
             journal,
-            Priority::Debug,
-            format!("{why}; a caller was answered that none are held"),
+            "atomos-exchange-rates: a caller was answered that no rates are held",
+            || vec![Field::new(WHY, &Technical(&why))],
         );
     }
     match answered {
         Ok(()) => 0,
-        Err(error) => {
-            let (priority, status) = ended(&error);
-            say(journal, priority, said(&error));
-            status
+        Err(error) => reported(journal, &error),
+    }
+}
+
+/// A connection that ended with `error`, said as [`ended`] judges it, and
+/// the run's exit status: 0 for its caller's fault, 1 for the service's.
+fn reported(journal: &mut dyn atomos_journal::Journal, error: &answering::Error) -> u8 {
+    match ended(error) {
+        Ended::ByItsCaller => {
+            debug_to(
+                journal,
+                "atomos-exchange-rates: a caller's connection was ended",
+                || vec![Field::new(WHY, &Technical(&said(error)))],
+            );
+            0
+        }
+        Ended::ByTheService => {
+            say(journal, Priority::Error, said(error));
+            1
         }
     }
 }
 
-/// How a connection that ended with `error` is said, and the run's exit
-/// status. A caller's fault is said at Debug, which the unit's
-/// `LogLevelMax=notice` keeps out of the journal with the instance's name,
-/// and the run ends well, so that systemd says nothing of a failed
-/// instance either; a wait that failed is the service's own fault.
-fn ended(error: &answering::Error) -> (Priority, u8) {
+/// Whose fault ended a connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// The caller's: said at debug, and the run ends well.
+    ByItsCaller,
+    /// The service's own: said at error, and the run fails.
+    ByTheService,
+}
+
+/// Whose fault ended a connection with `error`. A caller's fault is said
+/// at debug, which the unit's `LogLevelMax=notice` keeps out of the
+/// journal with the instance's name, and the run ends well, so that
+/// systemd says nothing of a failed instance either; a wait that failed is
+/// the service's own fault.
+fn ended(error: &answering::Error) -> Ended {
     match error {
-        answering::Error::Varlink(_) => (Priority::Debug, 0),
-        answering::Error::Waited(_) => (Priority::Error, 1),
+        answering::Error::Varlink(_) => Ended::ByItsCaller,
+        answering::Error::Waited(_) => Ended::ByTheService,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::Priority;
     use atomos_syscall_process::Errno;
     use atomos_varlink::connection;
 
-    use super::ended;
+    use super::{Ended, ended, reported};
     use crate::answering::Error;
 
     /// Verifies: REQ-RATES-13. Technique: decision table, each way a
@@ -230,8 +261,26 @@ mod tests {
     fn a_caller_s_fault_is_said_at_debug_and_the_service_s_at_error() {
         assert_eq!(
             ended(&Error::Varlink(connection::Error::Ended)),
-            (Priority::Debug, 0)
+            Ended::ByItsCaller
         );
-        assert_eq!(ended(&Error::Waited(Errno::NOMEM)), (Priority::Error, 1));
+        assert_eq!(ended(&Error::Waited(Errno::NOMEM)), Ended::ByTheService);
+        // Said so: the service's at error, the run failed; the caller's at
+        // debug alone, the run ended well.
+        for (error, status, said) in [
+            (Error::Waited(Errno::NOMEM), 1, "<3>atomos-exchange-rates: "),
+            (
+                Error::Varlink(connection::Error::Ended),
+                0,
+                "<7>atomos-exchange-rates: a caller's connection was ended\n",
+            ),
+        ] {
+            let mut journal = atomos_journal::Detailed {
+                journal: Vec::new(),
+                detail: atomos_journal::detail::Detail::Debug,
+            };
+            assert_eq!(reported(&mut journal, &error), status);
+            let text = String::from_utf8_lossy(&journal.journal).into_owned();
+            assert!(text.starts_with(said), "{text}");
+        }
     }
 }

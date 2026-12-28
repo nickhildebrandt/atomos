@@ -39,6 +39,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::UNIT_MEMORY_PEAK;
 use atomos_journal::{Journal, Priority};
 use atomos_ledger::anchor::{self, Anchor as _};
@@ -368,11 +369,10 @@ fn said_held(read: Result<Option<Peak>, peak::Error>, journal: &mut dyn Journal)
              of its unit's own -- a group namespace of its own, or a group below its unit's",
         )),
         Ok(Some(peak)) => {
-            let bytes = peak.bytes.to_string();
             journal.record(
                 &Entry::new(Priority::Info, &format!("atomos-update: {peak}"))
                     .of(&UNIT_MEMORY_PEAK)
-                    .with(&[(MEMORY_PEAK, &bytes)]),
+                    .with(&[Field::new(MEMORY_PEAK, &peak.bytes)]),
             );
         }
         Err(error) => journal.record(&Entry::new(
@@ -395,6 +395,12 @@ fn started_by(starter: Starter) -> String {
         .collect::<Vec<_>>()
         .join(", ")
 }
+
+/// Why a debug line's matter went as it did.
+const CAUSE: FieldName = FieldName::new("ATOMOS_CAUSE");
+
+/// What the metrics say at debug where the ledger they read does not read.
+const UNREAD: &str = "atomos-update: the ledger the metrics read does not read";
 
 /// Says `text` to the journal at `priority`, through the process's
 /// journal (decision 0256), from the line that calls it: the one place the
@@ -896,7 +902,9 @@ fn provided(
         // at error, that the replies are no reading -- this line, at debug,
         // says why; `ClockAnchored` says the clock.
         let (ledger, declared, sensing) = braked(machine, context, false).map_err(|error| {
-            say(Priority::Debug, atomos_error::said(&error));
+            // Said whole on this path of a failure, whatever the detail.
+            let cause = atomos_error::said(&error);
+            atomos_journal::debug(UNREAD, || vec![Field::new(CAUSE, &Technical(&cause))]);
             std::io::Error::other(error)
         })?;
         let names: Vec<String> = declared
@@ -1706,7 +1714,7 @@ mod tests {
                 entry
                     .fields
                     .iter()
-                    .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+                    .map(|field| (field.name().word().to_owned(), field.value().to_owned()))
                     .collect(),
             ));
         }
@@ -2042,7 +2050,6 @@ mod tests {
                 Some((Priority::Alert, format!("reading the variable:{unknown}")))
             )
         );
-        assert_eq!(Priority::Alert.to_string(), "<1>");
     }
 
     /// Requirement: the brief raiseunsaid -- a raise of the minimum the

@@ -342,8 +342,8 @@ fn session_alert(window: &Window) -> (adw::AlertDialog, String, String) {
 /// those came before or after it.
 #[track_caller]
 fn unwritten_at_quit() {
-    let error = Priority::Error.level().to_string();
-    let unwritten = journal::awaited(Sought::Field("PRIORITY", &error));
+    // An error, as journald's `PRIORITY` holds it (RFC 5424, section 6.2.1).
+    let unwritten = journal::awaited(Sought::Field("PRIORITY", "3"));
     assert!(
         unwritten.message().starts_with("writing the session: "),
         "{}",

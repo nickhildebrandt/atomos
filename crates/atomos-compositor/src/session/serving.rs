@@ -22,14 +22,8 @@ use crate::time::now_us;
 /// QEMU tests send the compositor, as the person whose session it is.
 pub const CHECK_SIGNAL: Signal = Signal::USR1;
 
-/// The signal that switches the diagnosis of clients' ends and of each
-/// frame on, and off again ([`Session::set_diagnosing`]): lines at the
-/// journal's debug level, off as the session starts: detail switched at
-/// run time, as systemd's own services switch theirs, never by a rebuild.
-pub const DIAGNOSIS_SIGNAL: Signal = Signal::USR2;
-
-/// SIGTERM, SIGINT and SIGHUP, which stop the session, [`CHECK_SIGNAL`]
-/// and [`DIAGNOSIS_SIGNAL`], blocked in the calling thread and read from a
+/// SIGTERM, SIGINT and SIGHUP, which stop the session, and
+/// [`CHECK_SIGNAL`], blocked in the calling thread and read from a
 /// descriptor: made before any other thread starts -- Mesa starts its own
 /// with the screen -- so that every thread inherits the block, and no
 /// signal can end the process by its default action or go unread. SIGHUP
@@ -46,7 +40,6 @@ pub fn signals() -> Result<Signals, Error> {
         Signal::INT,
         Signal::HUP,
         CHECK_SIGNAL,
-        DIAGNOSIS_SIGNAL,
     ])?)
 }
 
@@ -104,10 +97,6 @@ pub fn event_loop<S: Screen + 'static>(
     handle.insert_source(signals, |signal, session: &mut Session<S>| {
         if signal == CHECK_SIGNAL {
             session.set_checking(!session.switched.checking);
-            return;
-        }
-        if signal == DIAGNOSIS_SIGNAL {
-            session.set_diagnosing(!session.switched.diagnosing);
             return;
         }
         session.ask_to_stop(&signal.to_string());
@@ -242,7 +231,8 @@ pub fn wait_of<S: Screen>(session: &Session<S>, now_us: i64, longest: Duration) 
 /// include SIGTERM, SIGINT and SIGHUP from the moment it is made -- until
 /// one of them asks the session to stop, saying each line with `say`, and
 /// saying last the frame statistics and each output's frame record
-/// (`journal` takes the record's entries);
+/// (`journal` takes the record's entries and the diagnosis's lines, at
+/// debug);
 /// and telling `systemd` that it is alive (`WATCHDOG=1`) every half of the
 /// time it watches for, where it watches: from the loop itself, so that a
 /// loop that stands still -- the process stopped by a signal, or caught in
@@ -276,6 +266,7 @@ pub fn serve<S: Screen + 'static>(
             session.give_up_screen();
         }
         session.say_said(&mut say);
+        session.say_diagnosed(journal);
         session.say_records(journal);
         if stopping {
             break;

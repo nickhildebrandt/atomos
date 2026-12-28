@@ -69,8 +69,6 @@ impl Signal {
     pub const XFSZ: Self = Self(libc::SIGXFSZ);
     /// `SIGUSR1`: the first signal left to the program to give a meaning.
     pub const USR1: Self = Self(libc::SIGUSR1);
-    /// `SIGUSR2`: the second signal left to the program to give a meaning.
-    pub const USR2: Self = Self(libc::SIGUSR2);
 
     /// The signal of a number the kernel said.
     #[must_use]
@@ -99,7 +97,6 @@ impl std::fmt::Display for Signal {
             Self::SYS => "SIGSYS",
             Self::XFSZ => "SIGXFSZ",
             Self::USR1 => "SIGUSR1",
-            Self::USR2 => "SIGUSR2",
             Self(number) => return write!(formatter, "signal {number}"),
         };
         formatter.write_str(name)
@@ -378,7 +375,6 @@ mod tests {
             Signal::SYS,
             Signal::XFSZ,
             Signal::USR1,
-            Signal::USR2,
             Signal::from_raw(libc::SIGWINCH),
         ]
         .map(|signal| signal.to_string());
@@ -394,7 +390,6 @@ mod tests {
                 "SIGSYS",
                 "SIGXFSZ",
                 "SIGUSR1",
-                "SIGUSR2",
                 "signal 28"
             ]
         );
@@ -413,7 +408,6 @@ mod tests {
             (Signal::USR1, kernel::SIGUSR1),
             (Signal::SYS, kernel::SIGSYS),
             (Signal::XFSZ, kernel::SIGXFSZ),
-            (Signal::USR2, kernel::SIGUSR2),
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }

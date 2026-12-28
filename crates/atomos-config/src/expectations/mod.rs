@@ -21,6 +21,7 @@ pub mod blocklist;
 mod bus;
 mod delivery;
 mod desktop;
+mod diagnostics;
 mod dns;
 pub(crate) mod dyndns;
 mod exhaustion;
@@ -2020,6 +2021,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.push(machine_id(config));
     out.extend(mounts::derive(config));
     out.extend(journal::derive(config));
+    out.extend(diagnostics::derive(config));
     out.extend(delivery::derive(config));
     out.extend(updates::derive(config));
     out.extend(hardening::derive(config));

@@ -219,10 +219,10 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
-ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size system) || exit 1; { room=$$((size / 100)); [ \"$$room\" -ge 134217728 ] || room=134217728; [ \"$$room\" -le 536870912 ] || room=536870912; [ \"$$room\" -ge 177930240 ] || room=177930240; journal=$$((size / 10)); [ \"$$journal\" -le 4294967296 ] || journal=4294967296; journal=$$((journal + room)); }; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool system has not $$2 bytes left for it\"; failed=1; }; }; reserve system/atomos-journal $$journal; reserve system/atomos-keyring 67108864; reserve system/atomos-kea 67108864; reserve system/atomos-feeds 134217728; reserve system/atomos-timesync 67108864; reserve system/atomos-timers 67108864; exit $$failed"
+ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size system) || exit 1; { room=$$((size / 100)); [ \"$$room\" -ge 134217728 ] || room=134217728; [ \"$$room\" -le 536870912 ] || room=536870912; [ \"$$room\" -ge 177930240 ] || room=177930240; journal=$$((size / 10)); [ \"$$journal\" -le 4294967296 ] || journal=4294967296; journal=$$((journal + room)); }; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool system has not $$2 bytes left for it\"; failed=1; }; }; reserve system/atomos-journal $$journal; reserve system/atomos-keyring 67108864; reserve system/atomos-kea 67108864; reserve system/atomos-feeds 134217728; reserve system/atomos-timesync 67108864; reserve system/atomos-timers 67108864; if /usr/sbin/zfs list -H -o name system/atomos-record >/dev/null 2>&1; then /usr/sbin/zfs destroy -r system/atomos-record && echo \"<5>system/atomos-record removed: the image no longer raises detail, and the diagnostic record it kept goes with it\" || { echo \"<3>system/atomos-record could not be removed: the diagnostic record it keeps stays\"; failed=1; }; fi; exit $$failed"
 Restart=no
 DynamicUser=yes
-X-AtomosLeavesNothing=it sets the room datasets keep, and makes nothing
+X-AtomosLeavesNothing=it sets the room and the bounds datasets keep, and makes nothing: it removes only the diagnostic record's dataset an image no longer raises detail for
 TimeoutStartSec=1min
 
 # Decided by atomos, not by the service (§12).
@@ -696,8 +696,9 @@ RuntimeDirectory=zfs-zed
 RuntimeDirectoryPreserve=yes
 == /etc/systemd/system/zfs.target.wants/zfs-zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
 == /etc/tmpfiles.d/atomos-state.conf  file, 0644, 0:0
-# Written by atomos: each place a service keeps state in its owner's, though the service has not started (decision 0094).
+# Written by atomos: each place a service keeps state in its owner's, though the service has not started (decision 0094); the diagnostic record's directory in the journal's, where a pool is (decision 0352).
 # Changes here are replaced on the next build; change the configuration instead.
+R /var/log/journal/%m.atomos-record
 d /var/lib/atomos-feeds 0755 atomos-feeds atomos-feeds -
 d /var/lib/kea 0750 _kea _kea -
 d /var/lib/systemd/timers 0755 root root -

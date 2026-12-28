@@ -240,6 +240,17 @@ const PLAIN: &str = "plain";
 /// [`SIZED_BY_THE_POOL`] for the bytes.
 const RESERVE: &str = "reserve:";
 
+/// The input the state pool's quotas are under: `quota:<pool>`, a line per
+/// dataset bounded, `<dataset> <bytes>` -- the diagnostic record's where
+/// the image raises detail (decision 0352).
+const QUOTA: &str = "quota:";
+
+/// The input naming the dataset of the state pool removed where it is:
+/// `gone:<pool>`, the diagnostic record's, where the image no longer raises
+/// detail (decision 0352, the coordinator's ruling on the review's finding
+/// 3): personal detail is not kept past the search it was raised for.
+const GONE: &str = "gone:";
+
 /// The input saying how many journals journald may rotate at once on the
 /// machine, which the journal's room is sized for beside its pool
 /// (`atomos_config::schema::Config::journals`): `journals:<pool>`, a number.
@@ -490,7 +501,9 @@ fn pools(config: &Config) -> Option<Step> {
     // A machine with a pool keeps its state on one of them, and every
     // machine keeps at least its clock's place and the timers' records; a
     // cluster member's keeps k3s's data, root's alone, though k3s has not
-    // started (decision 0148).
+    // started (decision 0148); and a machine that raises detail its
+    // diagnostic record, journald's, though nothing was said into it yet
+    // (decision 0352).
     step = step.writes(Place::path(OWNERS));
     let owned = config
         .state_places()
@@ -499,7 +512,10 @@ fn pools(config: &Config) -> Option<Step> {
         .chain(
             datasets
                 .iter()
-                .filter(|one| one.path == CLUSTER_DATA)
+                .filter(|one| {
+                    one.path == CLUSTER_DATA
+                        || one.path == atomos_config::schema::journal::RECORD_DIRECTORY
+                })
                 .map(|one| (one.path, one.owner.user, one.owner.group, one.owner.mode)),
         );
     for (path, user, group, mode) in owned {
@@ -583,11 +599,23 @@ fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    step.with(format!("{RESERVE}{}", first.name.value), room)
-        .with(
-            format!("{JOURNALS}{}", first.name.value),
-            config.journals().to_string(),
-        )
+    let name = &first.name.value;
+    let step = match config.bounded().as_slice() {
+        [] => step.with(
+            format!("{GONE}{name}"),
+            dataset(name, atomos_config::schema::journal::RECORD_DATASET),
+        ),
+        bounded => step.with(
+            format!("{QUOTA}{name}"),
+            bounded
+                .iter()
+                .map(|(one, bytes)| format!("{one} {bytes}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+    };
+    step.with(format!("{RESERVE}{name}"), room)
+        .with(format!("{JOURNALS}{name}"), config.journals().to_string())
         .writes(unit(&reserving))
         .writes(unit(&format!("local-fs.target.wants/{reserving}")))
 }
@@ -727,7 +755,7 @@ fn give_the_homes(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         step,
         HELD,
         build.image,
-        HOMES_OWNED,
+        (HOMES_OWNED, String::new()),
         "each person's home a mount or a dataset holds the person's, whoever made the \
          filesystem (users, mounts, pools.datasets)",
     )
@@ -966,20 +994,33 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
                 .get(&format!("{JOURNALS}{pool}"))
                 .and_then(|journals| journals.parse::<u64>().ok())
                 .ok_or_else(|| unplanned(&format!("the journals of {pool} said as no number")))?;
-            reserving(build.image, pool, (&room, journals), early)?;
+            let quotas = step
+                .inputs
+                .get(&format!("{QUOTA}{pool}"))
+                .map_or(Ok(Vec::new()), |quotas| room_of(pool, quotas))?;
+            let gone = step.inputs.get(&format!("{GONE}{pool}"));
+            reserving(
+                build.image,
+                pool,
+                (&room, journals),
+                (&quotas, gone.map(String::as_str)),
+                early,
+            )?;
         }
     }
     each_mounted(build.image, &datasets)?;
     step.inputs
         .get(DEVICE_VAULT)
         .map_or(Ok(()), |kept| device_vault_mounted(build.image, kept))?;
+    let gone = step.inputs.keys().any(|key| key.starts_with(GONE));
     owned(
         step,
         OWNED,
         build.image,
-        OWNERS,
+        (OWNERS, record_place(&datasets, gone)),
         "each place a service keeps state in its owner's, though the service has not started \
-         (decision 0094)",
+         (decision 0094); the diagnostic record's directory in the journal's, where a pool is \
+         (decision 0352)",
     )?;
     if pools.iter().any(|declared| declared.encrypted) {
         build
@@ -997,16 +1038,16 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
 /// The rules of `file`, [`OWNERS`] or [`HOMES_OWNED`]: each place the
 /// step says is owned under the inputs' `prefix`, [`OWNED`] or [`HELD`], a
 /// directory of its owner, group and mode -- made where it is not there,
-/// and given them where it is, as `tmpfiles.d(5)` reads `d` -- or nothing
-/// where the step says none.
+/// and given them where it is, as `tmpfiles.d(5)` reads `d` -- after the
+/// `rules` the file has whatever the step says, or nothing where neither
+/// says any.
 fn owned(
     step: &Step,
     prefix: &str,
     image: &mut Rootfs,
-    file: &str,
+    (file, mut rules): (&str, String),
     because: &str,
 ) -> Result<(), Error> {
-    let mut rules = String::new();
     for (key, value) in &step.inputs {
         let Some(path) = key.strip_prefix(prefix) else {
             continue;
@@ -1034,6 +1075,25 @@ fn owned(
             because: because.to_owned(),
         },
     )
+}
+
+/// The rule of [`OWNERS`] for the diagnostic record's directory in the
+/// journal's: named by the machine's ID, which no mount of a build can
+/// name, so made at every start (decision 0352). Where the image raises
+/// detail -- the record's dataset among `datasets` -- a link to that
+/// dataset's mountpoint; where a pool is and the image raises none
+/// (`gone`), the directory removed with whatever an earlier image's record
+/// left in it; nothing else.
+fn record_place(datasets: &[Mounted<'_>], gone: bool) -> String {
+    use atomos_config::schema::journal::{DIRECTORY, RECORD, RECORD_DATASET, RECORD_DIRECTORY};
+    let directory = format!("{DIRECTORY}/%m.{RECORD}");
+    if datasets.iter().any(|one| one.name == RECORD_DATASET) {
+        format!("L+ {directory} - - - - {RECORD_DIRECTORY}\n")
+    } else if gone {
+        format!("R {directory}\n")
+    } else {
+        String::new()
+    }
 }
 
 /// The credential a pool's key is given to its unit under.
@@ -1378,13 +1438,17 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
 /// journald keeps writing, and the keyring keeps what it is handed. A
 /// reservation the pool has no room for is said at the error level, and
 /// the unit fails; nothing waits for it.
+///
+/// The same unit bounds each dataset `quotas` names by its quota, and
+/// removes the dataset `gone` names where it is, saying so.
 fn reserving(
     image: &mut Rootfs,
     pool: &str,
     (room, journals): (&[(&str, Option<u64>)], u64),
+    (quotas, gone): (&[(&str, Option<u64>)], Option<&str>),
     early: bool,
 ) -> Result<(), Error> {
-    let script = reserve(pool, room, journals);
+    let script = reserve(pool, room, journals, &bounds_and_removal(quotas, gone));
     let mut program = ProgramManifest::new(
         reserve_unit(pool).trim_end_matches(".service"),
         format!("Keep room on the pool {pool} for what atomos keeps on it"),
@@ -1394,7 +1458,11 @@ fn reserving(
     program.restart = Restart::Never;
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs];
-    program.leaves_nothing = Some("it sets the room datasets keep, and makes nothing".to_owned());
+    program.leaves_nothing = Some(
+        "it sets the room and the bounds datasets keep, and makes nothing: it removes only the \
+         diagnostic record's dataset an image no longer raises detail for"
+            .to_owned(),
+    );
     program.limits.time = Some(RESERVE_LIMIT.to_owned());
     let mut service = Service::declared(program)
         .in_layer(Layer::Storage)
@@ -1412,10 +1480,35 @@ fn reserving(
     systemd::install(image, ID, &service)
 }
 
+/// What bounds each of `quotas` by its quota and removes `gone` where it
+/// is, as `sh` runs it within [`reserve`]: each failure said at the error
+/// level and counted in its `failed`.
+fn bounds_and_removal(quotas: &[(&str, Option<u64>)], gone: Option<&str>) -> String {
+    let mut script = String::new();
+    for (one, bytes) in quotas {
+        let bytes = bytes.unwrap_or(0);
+        let _ = write!(
+            script,
+            "{ZFS} set quota={bytes} {one} || {{ echo \"<3>{one} is bounded by no quota of \
+             {bytes} bytes\"; failed=1; }}; "
+        );
+    }
+    if let Some(gone) = gone {
+        let _ = write!(
+            script,
+            "if {ZFS} list -H -o name {gone} >/dev/null 2>&1; then {ZFS} destroy -r {gone} && \
+             echo \"<5>{gone} removed: the image no longer raises detail, and the diagnostic \
+             record it kept goes with it\" || {{ echo \"<3>{gone} could not be removed: the \
+             diagnostic record it keeps stays\"; failed=1; }}; fi; "
+        );
+    }
+    script
+}
+
 /// What sets the reservations of [`reserving`], as `sh` runs it: the
 /// journal's [`atomos_config::schema::storage::journal_reservation`] of the
 /// pool's size for the machine's `journals`.
-fn reserve(pool: &str, room: &[(&str, Option<u64>)], journals: u64) -> String {
+fn reserve(pool: &str, room: &[(&str, Option<u64>)], journals: u64, bounds: &str) -> String {
     let mut script = format!(
         "failed=0; \
          size=$({ZPOOL} get -Hp -o value size {pool}) || exit 1; \
@@ -1428,7 +1521,7 @@ fn reserve(pool: &str, room: &[(&str, Option<u64>)], journals: u64) -> String {
         let bytes = size.map_or_else(|| "$journal".to_owned(), |size| size.to_string());
         let _ = write!(script, " reserve {one} {bytes};");
     }
-    script.push_str(" exit $failed");
+    let _ = write!(script, " {bounds}exit $failed");
     script
 }
 
@@ -1718,6 +1811,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             part_of: &[],
             start_before: &[],
             reloaded: &[],
+            logs: None,
         },
     )?;
     systemd::harden(
@@ -1943,6 +2037,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
                 ("data/atomos-keyring", Some(67_108_864)),
             ],
             atomos_config::schema::journal::TESTED_JOURNALS,
+            "",
         )
         .replace(super::ZPOOL, &by(&at.join("zpool")))
         .replace(super::ZFS, &by(&at.join("zfs")));
@@ -1954,6 +2049,72 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
             .output()
             .expect("sh runs");
         (output, std::fs::read_to_string(&calls).unwrap_or_default())
+    }
+
+    /// Verifies: decision 0352 (the review's findings 2 and 3). Technique:
+    /// state-transition. Oracle: specification.
+    ///
+    /// Where the image raises detail, the record's dataset is bounded by
+    /// its quota; where it no longer does, the dataset is removed if it is
+    /// there, said, and left alone if it is not; a quota or a removal ZFS
+    /// refuses fails the unit, said at the error level.
+    #[test]
+    fn the_record_is_bounded_where_raised_and_removed_where_it_no_longer_is() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let calls = at.join("calls");
+        atomos_testkit::executable::write(at.join("zpool"), "#!/bin/sh\necho 10737418240\n", 0o755);
+        atomos_testkit::executable::write(
+            at.join("zfs"),
+            "#!/bin/sh\necho \"$*\" >> \"$CALLS\"\n\
+             case \"$1\" in list) [ -n \"$LISTED\" ] ;; destroy|set) [ \"$1\" != \"$REFUSED\" ] ;; esac\n",
+            0o755,
+        );
+        let run = |bounds: &str, listed: &str, refused: &str| {
+            let _ = std::fs::remove_file(&calls);
+            let script = super::reserve("data", &[], 3, bounds)
+                .replace(super::ZPOOL, &by(&at.join("zpool")))
+                .replace(super::ZFS, &by(&at.join("zfs")));
+            let output = atomos_testkit::run::command("sh")
+                .args(["-c", &script])
+                .env("CALLS", &calls)
+                .env("LISTED", listed)
+                .env("REFUSED", refused)
+                .output()
+                .expect("sh runs");
+            (
+                output.status.success(),
+                String::from_utf8_lossy(&output.stdout).into_owned(),
+                std::fs::read_to_string(&calls).unwrap_or_default(),
+            )
+        };
+        let bounded = super::bounds_and_removal(&[("data/atomos-record", Some(428_867_584))], None);
+        let (succeeded, _, asked) = run(&bounded, "", "");
+        assert!(succeeded);
+        assert_eq!(asked, "set quota=428867584 data/atomos-record\n");
+        let (succeeded, said, _) = run(&bounded, "", "set");
+        assert!(!succeeded);
+        assert!(
+            said.contains("<3>data/atomos-record is bounded by no quota"),
+            "{said}"
+        );
+        let removal = super::bounds_and_removal(&[], Some("data/atomos-record"));
+        let (succeeded, said, asked) = run(&removal, "yes", "");
+        assert!(succeeded, "{said}");
+        assert_eq!(
+            asked,
+            "list -H -o name data/atomos-record\ndestroy -r data/atomos-record\n"
+        );
+        assert!(said.contains("<5>data/atomos-record removed"), "{said}");
+        let (succeeded, said, asked) = run(&removal, "", "");
+        assert!(succeeded && said.is_empty(), "{said}");
+        assert_eq!(asked, "list -H -o name data/atomos-record\n");
+        let (succeeded, said, _) = run(&removal, "yes", "destroy");
+        assert!(!succeeded);
+        assert!(
+            said.contains("<3>data/atomos-record could not be removed"),
+            "{said}"
+        );
     }
 
     #[test]
@@ -2334,6 +2495,7 @@ esac
                 "data",
                 &room,
                 atomos_config::schema::journal::TESTED_JOURNALS,
+                "",
             ),
             None,
         ));

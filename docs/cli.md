@@ -682,6 +682,10 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │              days                            boot; the journal is security evidence, and the     │
 │                                              project's `retention.security_evidence` says 90     │
 │                                              days, line 14 of its file                           │
+│ detail       normal: every program says      because nothing debugs by default, the standard     │
+│              what somebody needs the         (CONTRIBUTING §12d): debug detail is personal       │
+│              morning after, and none debugs  detail, written for a search in the image file's    │
+│                                              `diagnostics`                                       │
 │ proprietary  both vendors' processor         because the project's `proprietary: true`, line 12  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
@@ -774,6 +778,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               is security evidence, and the project's            │
 │                                               `retention.security_evidence` says 90 days, line   │
 │                                               41 of its file                                     │
+│ detail        normal: every program says      because nothing debugs by default, the standard    │
+│               what somebody needs the         (CONTRIBUTING §12d): debug detail is personal      │
+│               morning after, and none debugs  detail, written for a search in the image file's   │
+│                                               `diagnostics`                                      │
 │ proprietary   both vendors' processor         because the project's `proprietary: true`, line 39 │
 │               microcode, loaded early; the    of its file                                        │
 │               general firmware                                                                   │
@@ -1431,6 +1439,10 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │              most                            evidence, and the project's                         │
 │                                              `retention.security_evidence` says 90 days, line 41 │
 │                                              of its file                                         │
+│ detail       normal: every program says      because nothing debugs by default, the standard     │
+│              what somebody needs the         (CONTRIBUTING §12d): debug detail is personal       │
+│              morning after, and none debugs  detail, written for a search in the image file's    │
+│                                              `diagnostics`                                       │
 │ proprietary  both vendors' processor         because the project's `proprietary: true`, line 29  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
@@ -4504,7 +4516,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, diagnostics, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
  --> docs/listings/refused/misspelled/gw.atomos.yaml:3:1
   |
 3 | keybord: ********

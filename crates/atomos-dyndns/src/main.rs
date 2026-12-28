@@ -590,13 +590,14 @@ mod tests {
 
     use super::{Error, Keeper, Kept, RECHECK, RETRY, Record, SPACING, client, secret, serve};
 
-    /// The lines said, each with its priority's digits in front.
+    /// The lines said, each with its priority's digits in front, as the
+    /// journal's text writes them.
     #[derive(Default)]
     struct Heard(Vec<String>);
 
     impl atomos_journal::Journal for Heard {
         fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-            self.0.push(format!("{}{}", entry.priority, entry.message));
+            self.0.push(entry.text().trim_end_matches('\n').to_owned());
         }
     }
 

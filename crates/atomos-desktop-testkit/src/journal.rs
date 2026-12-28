@@ -297,6 +297,7 @@ fn missed(sought: Sought<'_>, wait: Option<Missed>, recorded: &[Recorded]) -> St
 #[cfg(test)]
 mod tests {
     use atomos_journal::entry::{Entry, FieldName};
+    use atomos_journal::field::{Field, Technical};
     use atomos_journal::message::{ENTRIES_LEFT_OUT, HARDWARE_CLAIM};
     use atomos_journal::{Journal as _, Priority};
     use atomos_testkit::timeout::Timeout;
@@ -312,7 +313,7 @@ mod tests {
     /// Two entries: a failure the kit said, and an identified one with a
     /// field of its own.
     fn two() -> (Recorded, Recorded) {
-        let own = [(UNIT, "a.service")];
+        let own = [Field::new(UNIT, &Technical("a.service"))];
         let failure = Recorded::of(&Entry::new(
             Priority::Warning,
             "the cache could not be written: Permission denied (os error 13)",

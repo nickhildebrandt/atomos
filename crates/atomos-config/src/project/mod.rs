@@ -499,6 +499,10 @@ pub struct ImageFile {
     /// Remote access by SSH.
     #[serde(default)]
     pub ssh: Option<crate::schema::Ssh>,
+    /// The components whose detail the image raises, and until when
+    /// (decision 0352).
+    #[serde(default)]
+    pub diagnostics: Option<Spanned<crate::schema::diagnostics::Diagnostics>>,
     /// The instance's domain kept pointing at the machine (Q-135).
     #[serde(default)]
     pub dyndns: Option<crate::schema::dyndns::Dyndns>,
@@ -1590,6 +1594,7 @@ fn assemble_one(
         kiosk: machine.kiosk,
         desktop: machine.desktop,
         ssh: machine.ssh,
+        diagnostics: machine.diagnostics,
         wireguard,
         dyndns: machine.dyndns,
         // Derived once every machine is assembled (`backups::derived`).
