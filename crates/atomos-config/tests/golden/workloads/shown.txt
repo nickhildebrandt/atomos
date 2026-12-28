@@ -39,9 +39,9 @@ workload shop  workload: reach  shop to mailer (:47)
 workload shop  workload: projection  /bindings/uses-mailer of type workload, at mailer.office.example.com (:47)
 workload shop  workload: observation  measured: requests between the two by outcome and latency (:47)
 workload shop  workload: protection  not applicable: one of the two keeps no data that is backed up, so there is nothing to restore together (:47)
-workload mailer  runs  2 copies (:54)
+workload mailer  runs  2 to 4 copies, as their processor and memory use ask, never more than the machines carry beside what each keeps for itself (decision 0431) (:55)
 workload mailer  cluster  none: no site writes one (sites.cluster), and nothing runs it (:51)
-workload mailer  objects  Namespace workload-mailer, Deployment workload-mailer/mailer; its image by its digest, never pulled; its memory its request and its limit (:51)
+workload mailer  objects  Namespace workload-mailer, Deployment workload-mailer/mailer, HorizontalPodAutoscaler workload-mailer/mailer; its image by its digest, never pulled; its memory its request and its limit (:51)
 workload mailer  placement  spread by the scheduler
 workload mailer  identity  spiffe://office.example.com/workload/mailer (:51)
 database cluster shop-db  kept  database_cluster shop-db, database shop-db/shop by the version; taking it out is a deletion the velocity brake counts (decision 0097) (:15)
@@ -127,7 +127,7 @@ volume shop-uploads  confidentiality  high, from workload shop, which depends on
 volume shop-uploads  integrity  absent: normal, the baseline BSI 200-2's standard protection is built for
 machine alpha  memory  1600MiB asked for by shop-db, shop-queue, shop; printed, not compared: no record of its hardware is known to the project (Q-505)
 machine beta  memory  1GiB asked for by shop-db; printed, not compared: no record of its hardware is known to the project (Q-505)
-the scheduler  memory  512MiB spread over the machines that may run it: shop-cache, mailer
+the scheduler  memory  768MiB at the most copies, spread over the machines that may run it: shop-cache, mailer
 --- findings
 unbuilt-workloads -- :15
 local-state shop :44

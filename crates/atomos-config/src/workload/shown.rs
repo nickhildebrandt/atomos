@@ -214,7 +214,15 @@ fn workloads_said(platform: &Platform<'_>, domain: &str) -> Vec<Said> {
             domain,
         };
         let copies = match &running.copies {
-            Copies::Written(count, at) => (format!("{count} copies"), Some(*at)),
+            Copies::Bounded { least, most } if most.0 > least.0 => (
+                format!(
+                    "{} to {} copies, as their processor and memory use ask, never more than \
+                     the machines carry beside what each keeps for itself (decision 0431)",
+                    least.0, most.0
+                ),
+                Some(most.1),
+            ),
+            Copies::Bounded { least, .. } => (format!("{} copies", least.0), Some(least.1)),
             Copies::One { volume, at } => (format!("once, as it mounts {volume}"), Some(*at)),
             Copies::Unwritten => ("copies not written".to_owned(), None),
         };
@@ -300,7 +308,8 @@ fn said_of<T: fmt::Display>(answer: &Answer<T>) -> String {
 /// The memory each machine is asked for by what stands on it, summed
 /// (Q-505): a cluster's on each of its machines, a store's that does not
 /// evict on its one, a workload's that runs with its local entries on
-/// theirs; and, apart, what the scheduler spreads. The project holds no
+/// theirs; and, apart, what the scheduler spreads -- a workload's at its
+/// most copies, what its load may ask (decision 0431). The project holds no
 /// record of a machine's hardware -- an inventory is read where the machine
 /// is -- so the sum is printed for a person to compare, not compared.
 fn memory(platform: &Platform<'_>) -> Vec<Said> {
@@ -338,11 +347,11 @@ fn memory(platform: &Platform<'_>) -> Vec<Said> {
     }
     for running in &platform.workloads {
         let workload = running.declaration.declared;
-        if let (Some(memory), Some(copies)) = (&workload.memory, running.copies.count()) {
+        if let (Some(memory), Some(most)) = (&workload.memory, running.copies.most()) {
             add(
                 &running.declaration.placement,
                 &workload.name.value,
-                memory.value.bytes().saturating_mul(u64::from(copies)),
+                memory.value.bytes().saturating_mul(u64::from(most)),
             );
         }
     }
@@ -372,7 +381,7 @@ fn memory(platform: &Platform<'_>) -> Vec<Said> {
             "the scheduler",
             "memory",
             format!(
-                "{} spread over the machines that may run it: {}",
+                "{} at the most copies, spread over the machines that may run it: {}",
                 gib(spread.0),
                 spread.1.join(", ")
             ),

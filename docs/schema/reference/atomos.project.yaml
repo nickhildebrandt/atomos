@@ -592,10 +592,16 @@ workloads:
     # The program and its arguments, where not the image's own. Default:
     # the image's.
     command: [/app/server, --port, "8080"]
-    # How many copies run: a choice, refused unwritten; a consequence (one)
-    # where the workload mounts a volume, and refused written there. 2 is
-    # recommended.
-    replicas: 2
+    # The fewest copies that run, however idle it is: a choice, refused
+    # unwritten; a consequence (one) where the workload mounts a volume, and
+    # refused written there. 2 is recommended.
+    minimum_replicas: 2
+    # The most copies that run, however busy it is: a choice, refused
+    # unwritten, at least the fewest; nothing recommends it -- the bound is
+    # the operator's. Between the two, its processor and memory use decide,
+    # never past what the machines carry (decision 0431); equal, that many
+    # run always. A consequence (one) beside a mount, as the fewest.
+    maximum_replicas: 8
     # The memory one copy is granted. A choice, refused unwritten.
     memory: 512MiB
     # Its database, by name: one workload's alone. Default: none.

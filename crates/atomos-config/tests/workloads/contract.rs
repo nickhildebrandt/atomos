@@ -64,7 +64,8 @@ workloads:
   - name: mailer
     image: {IMAGE}
     memory: 128MiB
-    replicas: 2
+    minimum_replicas: 2
+    maximum_replicas: 2
 "
         ),
     )
