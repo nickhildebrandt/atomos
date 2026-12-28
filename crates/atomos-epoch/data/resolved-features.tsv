@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	ae51979b31a296dd
+inputs	f86f7aaff915162b
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -114,6 +114,7 @@ workspace	atomos-feeds 0.1.0	-
 workspace	atomos-files 0.1.0	-
 workspace	atomos-files-model 0.1.0	-
 workspace	atomos-files-thumbnailer 0.1.0	-
+workspace	atomos-fnmatch 0.1.0	-
 workspace	atomos-font 0.1.0	-
 workspace	atomos-forecasts 0.1.0	-
 workspace	atomos-forecasts-interface 0.1.0	-
@@ -746,6 +747,7 @@ workspace-tests	atomos-feeds 0.1.0	-
 workspace-tests	atomos-files 0.1.0	-
 workspace-tests	atomos-files-model 0.1.0	-
 workspace-tests	atomos-files-thumbnailer 0.1.0	-
+workspace-tests	atomos-fnmatch 0.1.0	-
 workspace-tests	atomos-font 0.1.0	-
 workspace-tests	atomos-forecasts 0.1.0	-
 workspace-tests	atomos-forecasts-interface 0.1.0	-
@@ -1359,6 +1361,7 @@ release	atomos-feeds 0.1.0	-
 release	atomos-files 0.1.0	-
 release	atomos-files-model 0.1.0	-
 release	atomos-files-thumbnailer 0.1.0	-
+release	atomos-fnmatch 0.1.0	-
 release	atomos-gettext 0.1.0	-
 release	atomos-grafana 0.1.0	-
 release	atomos-graph 0.1.0	-
@@ -1831,6 +1834,7 @@ atomos-cli	atomos-escl 0.1.0	-
 atomos-cli	atomos-etcd 0.1.0	-
 atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
+atomos-cli	atomos-fnmatch 0.1.0	-
 atomos-cli	atomos-gettext 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
@@ -2082,6 +2086,7 @@ atomos-manual-build	atomos-escl 0.1.0	-
 atomos-manual-build	atomos-etcd 0.1.0	-
 atomos-manual-build	atomos-event-loop 0.1.0	-
 atomos-manual-build	atomos-feeds 0.1.0	-
+atomos-manual-build	atomos-fnmatch 0.1.0	-
 atomos-manual-build	atomos-gettext 0.1.0	-
 atomos-manual-build	atomos-grafana 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-

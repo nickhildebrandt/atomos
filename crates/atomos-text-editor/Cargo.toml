@@ -49,6 +49,9 @@ adw = { workspace = true }
 atomos-desktop-kit = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The language dialog's search matched as a pattern by the one matcher of
+# shell patterns.
+atomos-fnmatch = { workspace = true }
 # The desktop's one way of filling a translated message's placeholders,
 # upstream's printf style (`%s`, `%d`, `%N$s`), so that every translation
 # taken over from GNOME Text Editor fills as it was written.
