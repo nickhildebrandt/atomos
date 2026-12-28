@@ -818,7 +818,7 @@ impl Prober {
         self.leased_by(
             (namespace, name),
             (&exchanged_within, &run),
-            &crate::settling::Monotonic,
+            &atomos_monotonic::Monotonic,
         )
     }
 
@@ -839,7 +839,7 @@ impl Prober {
         &mut self,
         (namespace, name): (&str, &str),
         (exchange, runner): (Runner<'_>, Runner<'_>),
-        clock: &impl crate::settling::Clock,
+        clock: &impl atomos_monotonic::Clock,
     ) -> Result<(), String> {
         let asked = exchanged(namespace, Exchange::Taken, (5, 3), None);
         let until = clock.now() + ARRIVING;
