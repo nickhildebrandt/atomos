@@ -27,9 +27,10 @@
 //! schema, not the engine -- only on the leaves it needs: the YAML reader the
 //! configuration is read with, the network plan's entities its networks
 //! become, the cryptography a profile's uuid and a virtual machine's
-//! card's address are derived by ([`hardware_address`]), and the error's
-//! saying. Whoever may read the settings may not inherit half the build
-//! through them.
+//! card's address are derived by ([`hardware_address`]), the error's
+//! saying, and the vault's rule of an entry's name, which the table of the
+//! profiles' secrets ([`secrets`]) holds each entry it names to. Whoever
+//! may read the settings may not inherit half the build through them.
 //!
 //! ## What is in it, and what can never be
 //!
@@ -73,6 +74,7 @@ mod check;
 mod derived;
 mod plan;
 mod profiles;
+pub mod secrets;
 mod text;
 
 pub use check::{Error, Named};
