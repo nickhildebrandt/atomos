@@ -42,11 +42,15 @@ use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::point;
 
 use super::desktop::{SCREEN, as_ada, every_app_stopped, settled};
+use super::desktop_apps::activations;
 use super::kiosk::on_the_screen;
 use super::kiosk_session::OneProgram;
 use super::login::handed_as;
 use super::pooled::as_root;
 use crate::common::fixtures::ROOT_OVER_SSH;
+
+/// The Calculator's identifier, by which a launcher opens it.
+const CALCULATOR_APP: &str = "de.ts13.atomos.Calculator";
 
 /// The Calculator's unit.
 const CALCULATOR: &str = "app-de.ts13.atomos.Calculator.service";
@@ -276,23 +280,26 @@ pub(crate) fn a_touchpad_s_gestures_reach_the_program_under_the_pointer(
     (key, root): (&Path, &Path),
 ) {
     // The apps the session started stopped, as every app's drawing is
-    // tested, so that the Calculator is alone on the screen; then started
-    // with libwayland's record of what it hears, and waited for until it
-    // made its hold object, the last of the three GTK makes for a pointer,
-    // and until it acknowledged its window's first configure, after which
-    // it draws its window's first frame -- so that the screen is looked at
-    // once the window can be there, never sooner -- both read from the
-    // journal as it is written.
+    // tested, so that the Calculator is alone on the screen; then opened as
+    // a launcher opens it, `org.freedesktop.Application.Activate` on its
+    // name, which the session bus starts its unit for -- the unit runs it as
+    // a `GApplication` service, which, started without a call, shows no
+    // window and ends by itself -- with libwayland's record of what it
+    // hears; and waited for until it made its hold object, the last of the
+    // three GTK makes for a pointer, and until it acknowledged its window's
+    // first configure, after which it draws its window's first frame -- so
+    // that the screen is looked at once the window can be there, never
+    // sooner -- both read from the journal as it is written.
     let _ = every_app_stopped(machine, port, key);
     as_ada(
         port,
         key,
         &format!(
-            "systemctl --user set-environment WAYLAND_DEBUG=client && \
-             systemctl --user start {CALCULATOR}; started=$?; \
-             systemctl --user unset-environment WAYLAND_DEBUG; exit $started"
+            "systemctl --user set-environment WAYLAND_DEBUG=client && {}; opened=$?; \
+             systemctl --user unset-environment WAYLAND_DEBUG; exit $opened",
+            activations(&[CALCULATOR_APP])
         ),
-        "the Calculator could not be started",
+        "the Calculator could not be opened",
     );
     let calculator = format!("_SYSTEMD_USER_UNIT={CALCULATOR}");
     let _ = as_root(port, root, &first_heard(&calculator, "get_hold_gesture"));
