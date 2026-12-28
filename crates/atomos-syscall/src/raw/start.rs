@@ -2,10 +2,10 @@
 
 //! What the process was handed at its start, recorded before `main`
 //! (SC-21): each descriptor a variable of the environment names by its
-//! number, and systemd's (`sd_listen_fds(3)`), that is open and not
-//! close-on-exec when the C library runs the program's first initialiser
-//! -- with the file it is open on --, so that `io::take_inherited` takes
-//! only those.
+//! number, systemd's (`sd_listen_fds(3)`) and those [`COUNTED`] counts,
+//! that is open and not close-on-exec when the C library runs the
+//! program's first initialiser -- with the file it is open on --, so that
+//! `io::take_inherited` and `io::take_counted` take only those.
 
 use core::ffi::{CStr, c_char, c_int};
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
@@ -18,6 +18,10 @@ pub(crate) const CAPACITY: usize = 64;
 
 /// The lowest number a process is handed beyond its standard streams.
 const START: c_int = 3;
+
+/// The variable a program's parent counts the descriptors it hands from
+/// [`START`] on by (`io::COUNTED`).
+pub(crate) const COUNTED: &str = "ATOMOS_HANDED";
 
 /// The file a descriptor is open on: its device and inode, as `fstat(2)`
 /// says.
@@ -218,8 +222,10 @@ fn decimal(value: &[u8]) -> Option<c_int> {
 }
 
 /// `record` written from `variables`: each number a variable names, from
-/// 3 on, and -- where `LISTEN_PID` is `ours` -- `LISTEN_FDS` of them from 3
-/// on, where `probe` finds it open and not close-on-exec.
+/// 3 on, [`COUNTED`]'s count of them from 3 on, and -- where `LISTEN_PID`
+/// is `ours` -- `LISTEN_FDS` of them from 3 on, where `probe` finds it open
+/// and not close-on-exec. A count beyond the record's room marks it
+/// overflowed.
 fn note_start<'a>(
     record: &Record,
     variables: impl Iterator<Item = &'a [u8]>,
@@ -231,7 +237,7 @@ fn note_start<'a>(
             record.note(number, identity);
         }
     };
-    let (mut listening_pid, mut listening_count) = (None, None);
+    let (mut listening_pid, mut listening_count, mut counted) = (None, None, None);
     for variable in variables {
         let Some(equals) = variable.iter().position(|&byte| byte == b'=') else {
             continue;
@@ -243,20 +249,18 @@ fn note_start<'a>(
         match name {
             b"LISTEN_PID" => listening_pid = Some(number),
             b"LISTEN_FDS" => listening_count = Some(number),
+            _ if name == COUNTED.as_bytes() => counted = Some(number),
             _ if number >= START => note(number),
             _ => {}
         }
     }
-    if listening_pid != Some(ours) {
-        return;
-    }
-    let Some(count) = listening_count.filter(|&count| count > 0) else {
-        return;
-    };
-    if usize::try_from(count).is_ok_and(|count| count <= CAPACITY) {
-        (START..START.saturating_add(count)).for_each(note);
-    } else {
-        record.overflowed.store(true, Ordering::Release);
+    let systemd = listening_count.filter(|_| listening_pid == Some(ours));
+    for count in [counted, systemd].into_iter().flatten() {
+        if usize::try_from(count).is_ok_and(|count| count <= CAPACITY) {
+            (START..START.saturating_add(count)).for_each(note);
+        } else {
+            record.overflowed.store(true, Ordering::Release);
+        }
     }
 }
 
@@ -366,6 +370,30 @@ mod tests {
         let whole = started(&["LISTEN_PID=7", "LISTEN_FDS=64"], &full);
         assert_eq!(numbers(&whole), full);
         assert!(!whole.overflowed.load(Ordering::Acquire));
+    }
+
+    /// Technique: partition ([`COUNTED`] alone, beside systemd's count for
+    /// another process, nought, beyond the record, no number); oracle: SC-21
+    /// as worded -- the count is the program's whatever process it names,
+    /// for it names none -- and the record's room.
+    ///
+    /// Verifies: SC-21
+    #[test]
+    fn a_parent_s_count_is_recorded_within_the_room() {
+        let counted = started(&["ATOMOS_HANDED=3"], &[3, 5, 6]);
+        assert_eq!(numbers(&counted), [3, 5]);
+        let beside = started(
+            &["LISTEN_PID=8", "LISTEN_FDS=4", "ATOMOS_HANDED=1"],
+            &[3, 4],
+        );
+        assert_eq!(numbers(&beside), [3]);
+        let none = started(&["ATOMOS_HANDED=0"], &[3]);
+        assert_eq!(numbers(&none), Vec::<c_int>::new());
+        let malformed = started(&["ATOMOS_HANDED=all"], &[3]);
+        assert_eq!(numbers(&malformed), Vec::<c_int>::new());
+        let beyond = started(&["ATOMOS_HANDED=65"], &[3]);
+        assert_eq!(numbers(&beyond), Vec::<c_int>::new());
+        assert!(beyond.overflowed.load(Ordering::Acquire));
     }
 
     /// Technique: boundary (the record full, then one more; a number noted
