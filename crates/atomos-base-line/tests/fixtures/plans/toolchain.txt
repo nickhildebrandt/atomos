@@ -12,7 +12,7 @@ switch --disable-nls -- binutils/configure.ac:159@binutils-2_47 config/nls.m4:22
 switch --disable-werror -- configure.ac:4242@binutils-2_47 -- row M24.5 -- the build's record is unread, as its recipe says why
 switch --without-zstd -- configure.ac:261@binutils-2_47 -- row M24.5 -- the build's record is unread, as its recipe says why
 switch --disable-jansson -- ld/configure.ac:384@binutils-2_47 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
-== gcc 16.2.0 (releases/gcc-16.2.0, autotools build by clang, check: none: its suite needs DejaGnu, which the environment is not laid with; what it builds for the line -- its runtime libraries -- runs in the toolchain's probe, a C++ program that throws and catches under the line's loader)
+== gcc 16.2.0 (releases/gcc-16.2.0, autotools build by clang, check: none: its suite needs DejaGnu, which the environment is not laid with; what it builds for the line -- the C library -- runs its own suite in its pass)
 switch --enable-languages=c,c++ -- gcc/doc/install.texi:2124@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
 switch --enable-default-pie -- gcc/configure.ac:7695@releases/gcc-16.2.0 -- row M24.2 -- the build's record is unread, as its recipe says why
 switch --enable-default-ssp -- gcc/configure.ac:6928@releases/gcc-16.2.0 -- row M24.2 -- the build's record is unread, as its recipe says why
@@ -51,6 +51,8 @@ switch --without-selinux -- configure.ac:164@21db70be62061aceded28ef1aa62606fde9
 switch libc_cv_slibdir=/usr/lib -- sysdeps/unix/sysv/linux/x86_64/64/configure:4-8@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1958@21db70be62061aceded28ef1aa62606fde934463 -- row M24.5 -- held
 switch libc_cv_rtlddir=/usr/lib -- sysdeps/unix/sysv/linux/x86_64/64/configure:4-8@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1959@21db70be62061aceded28ef1aa62606fde934463 -- row M24.5 -- held
 == linux-headers 7.3.10 (v7.3.10, headers build by clang, check: none: headers only: nothing of them is compiled that a suite could test; the C library compiles against every header it uses, and its suite runs against them)
+== llvm-runtimes 23.1.8 (llvmorg-23.1.8, cmake build by clang, check: none: a foreign project's own suite is not run for what atomos only builds (D-20261225-0414-8); what it builds runs in the toolchain's probe, a C program that cancels a thread and walks its stack back and a C++ program that throws, leaves a thread by pthread_exit and cancels a sleeping std::thread, each compiled and linked against the root alone in one command and run under the line's loader, with their breakers)
+switch -DLLVM_INCLUDE_TESTS=OFF -- runtimes/CMakeLists.txt:311@llvmorg-23.1.8 runtimes/CMakeLists.txt:378@llvmorg-23.1.8 runtimes/CMakeLists.txt:418@llvmorg-23.1.8 -- decision D-20261225-0414-8 -- held
 == sysroot
 link /sysroot/lib -> usr/lib
 link /sysroot/lib64 -> usr/lib
@@ -112,8 +114,8 @@ pass switch --with-headers=/sysroot/usr/include -- row M24.5
 pass switch BUILD_CC=clang -- decision D-20261224-0014
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797871187
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
 environment LDFLAGS=
 environment PKG_CONFIG_LIBDIR=
 run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-kernel=6.12 --enable-stack-protector=strong --enable-bind-now --enable-fortify-source --enable-cet --with-rtld-early-cflags=-march=x86-64 --disable-nscd --disable-build-nscd --disable-timezone-tools --without-selinux libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib --with-headers=/sysroot/usr/include BUILD_CC=clang
@@ -135,7 +137,7 @@ hold /build/config.log, autoconf's config.log, to the switches asked, and /build
 run in /build: make
 run in /build: make install DESTDIR=/sysroot
 effective /effective/switches read from /build/config.log, autoconf's config.log
-== gcc, tools: the whole compiler, C and C++, against the sysroot: it builds the C library and the runtime libraries the line ships
+== gcc, tools: the whole compiler, C and C++, against the sysroot: it builds the C library the line ships
 pass switch --with-sysroot=/sysroot -- row M24.5
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1786091352
@@ -178,8 +180,8 @@ pass switch --with-headers=/sysroot/usr/include -- row M24.5
 pass switch BUILD_CC=clang -- decision D-20261224-0014
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797871187
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
 environment LDFLAGS=
 environment PKG_CONFIG_LIBDIR=
 run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-kernel=6.12 --enable-stack-protector=strong --enable-bind-now --enable-fortify-source --enable-cet --with-rtld-early-cflags=-march=x86-64 --disable-nscd --disable-build-nscd --disable-timezone-tools --without-selinux libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib --with-headers=/sysroot/usr/include BUILD_CC=clang
@@ -237,94 +239,464 @@ check: run in /build, what it starts in a guest as root at niceness 0 (test-wrap
 check: write /build/configparms:
     tests-unsupported += tst-setuid3 tst-nice
 check: run in /build: make check run-built-tests=yes
-== gcc, destination: the runtime libraries the line ships -- libgcc_s, libstdc++, libatomic -- with the line's profile, built by the whole GCC against the first C library; the compiler itself stays a tool
-pass switch --with-build-sysroot=/sysroot -- row M24.5
-pass switch CC_FOR_BUILD=clang -- decision D-20261224-0014
-pass switch CXX_FOR_BUILD=clang++ -- decision D-20261224-0014
+== llvm-runtimes, destination: compiler-rt's builtins and start files, which every later link against the root takes (--rtlib=compiler-rt): built alone, before any program can be linked against the root
+pass switch -DLLVM_ENABLE_RUNTIMES=compiler-rt -- decision D-20261227-0946
+pass switch -DCOMPILER_RT_BUILD_BUILTINS=ON -- decision D-20261227-0946
+pass switch -DCOMPILER_RT_BUILD_CRT=ON -- decision D-20261227-0946
+pass switch -DCOMPILER_RT_INSTALL_PATH=/usr/lib/clang/23 -- decision D-20261227-0946
+pass switch -DCOMPILER_RT_BUILD_SANITIZERS=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_XRAY=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_LIBFUZZER=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_PROFILE=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_CTX_PROFILE=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_MEMPROF=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_ORC=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_GWP_ASAN=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON -- decision D-20261227-0946
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
-environment SOURCE_DATE_EPOCH=1786091352
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment LDFLAGS_FOR_TARGET=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment CFLAGS_FOR_TARGET=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment SOURCE_DATE_EPOCH=1797335171
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment PKG_CONFIG_LIBDIR=
-unpack gmp-6.3.0.tar.xz into /source/gmp
-unpack mpfr-4.2.2.tar.xz into /source/mpfr
-unpack mpc-1.3.1.tar.gz into /source/mpc
-run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-languages=c,c++ --enable-default-pie --enable-default-ssp --enable-host-pie --enable-host-bind-now --enable-cet --enable-checking=release --with-linker-hash-style=gnu --enable-linker-build-id --enable-shared --enable-threads=posix --disable-multilib --disable-bootstrap --disable-libsanitizer --disable-libvtv --disable-libitm --disable-libgomp --disable-libquadmath --disable-libssp --disable-nls --disable-libstdcxx-pch --disable-werror --without-isl --without-zstd --with-build-sysroot=/sysroot CC_FOR_BUILD=clang CXX_FOR_BUILD=clang++ --with-arch=x86-64-v3
-run in /build: make all-target-libgcc all-target-libstdc++-v3 all-target-libatomic
-run in /build: make install-target-libgcc install-target-libstdc++-v3 install-target-libatomic DESTDIR=/destination
+environment DESTDIR=/destination
+run in /source: cmake -S /source/runtimes -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DCMAKE_SYSROOT=/destination -DCMAKE_C_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_ASM_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_C_COMPILER_WORKS=ON -DCMAKE_CXX_COMPILER_WORKS=ON -DCMAKE_ASM_COMPILER_WORKS=ON -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DLLVM_INCLUDE_TESTS=OFF -DLLVM_ENABLE_RUNTIMES=compiler-rt -DCOMPILER_RT_BUILD_BUILTINS=ON -DCOMPILER_RT_BUILD_CRT=ON -DCOMPILER_RT_INSTALL_PATH=/usr/lib/clang/23 -DCOMPILER_RT_BUILD_SANITIZERS=OFF -DCOMPILER_RT_BUILD_XRAY=OFF -DCOMPILER_RT_BUILD_LIBFUZZER=OFF -DCOMPILER_RT_BUILD_PROFILE=OFF -DCOMPILER_RT_BUILD_CTX_PROFILE=OFF -DCOMPILER_RT_BUILD_MEMPROF=OFF -DCOMPILER_RT_BUILD_ORC=OFF -DCOMPILER_RT_BUILD_GWP_ASAN=OFF -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
+    LLVM_INCLUDE_TESTS OFF
+    LLVM_ENABLE_RUNTIMES compiler-rt
+    COMPILER_RT_BUILD_BUILTINS ON
+    COMPILER_RT_BUILD_CRT ON
+    COMPILER_RT_INSTALL_PATH /usr/lib/clang/23
+    COMPILER_RT_BUILD_SANITIZERS OFF
+    COMPILER_RT_BUILD_XRAY OFF
+    COMPILER_RT_BUILD_LIBFUZZER OFF
+    COMPILER_RT_BUILD_PROFILE OFF
+    COMPILER_RT_BUILD_CTX_PROFILE OFF
+    COMPILER_RT_BUILD_MEMPROF OFF
+    COMPILER_RT_BUILD_ORC OFF
+    COMPILER_RT_BUILD_GWP_ASAN OFF
+    COMPILER_RT_DEFAULT_TARGET_ONLY ON
+run in /source: cmake --build /build
+run in /source: cmake --install /build
 separate the debug information of every ELF file under /destination
-output runtime file /usr/lib/libgcc_s.so.1 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output runtime file /usr/lib/libstdc++.so.6.0.36 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output runtime link /usr/lib/libstdc++.so.6 -> libstdc++.so.6.0.36
-output runtime file /usr/lib/libatomic.so.1.2.0 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output runtime link /usr/lib/libatomic.so.1 -> libatomic.so.1.2.0
-output development directory /usr/lib/gcc
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+== llvm-runtimes, destination: libgcc_s.so.1, the unwinder every program and glibc's thread cancellation take, as llvm-libgcc lays libunwind with compiler-rt's builtins, linked by the first pass's start files and builtins
+pass switch -DLLVM_ENABLE_RUNTIMES=llvm-libgcc -- decision D-20261227-0946
+pass switch -DLLVM_LIBGCC_EXPLICIT_OPT_IN=Yes -- decision D-20261227-0946
+pass switch -DLIBUNWIND_ENABLE_CET=ON -- row M24.2
+pass switch -DCOMPILER_RT_BUILD_CRT=OFF -- decision D-20261227-0946
+pass switch -DCOMPILER_RT_BUILD_SANITIZERS=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_XRAY=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_LIBFUZZER=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_PROFILE=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_CTX_PROFILE=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_MEMPROF=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_ORC=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_BUILD_GWP_ASAN=OFF -- decision D-20261223-0556-4
+pass switch -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON -- decision D-20261227-0946
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment SOURCE_DATE_EPOCH=1797335171
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment PKG_CONFIG_LIBDIR=
+environment DESTDIR=/destination
+run in /source: cmake -S /source/runtimes -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DCMAKE_SYSROOT=/destination -DCMAKE_C_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_ASM_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_C_COMPILER_WORKS=ON -DCMAKE_CXX_COMPILER_WORKS=ON -DCMAKE_ASM_COMPILER_WORKS=ON -DLLVM_INCLUDE_TESTS=OFF -DLLVM_ENABLE_RUNTIMES=llvm-libgcc -DLLVM_LIBGCC_EXPLICIT_OPT_IN=Yes -DLIBUNWIND_ENABLE_CET=ON -DCOMPILER_RT_BUILD_CRT=OFF -DCOMPILER_RT_BUILD_SANITIZERS=OFF -DCOMPILER_RT_BUILD_XRAY=OFF -DCOMPILER_RT_BUILD_LIBFUZZER=OFF -DCOMPILER_RT_BUILD_PROFILE=OFF -DCOMPILER_RT_BUILD_CTX_PROFILE=OFF -DCOMPILER_RT_BUILD_MEMPROF=OFF -DCOMPILER_RT_BUILD_ORC=OFF -DCOMPILER_RT_BUILD_GWP_ASAN=OFF -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
+    LLVM_INCLUDE_TESTS OFF
+    LLVM_ENABLE_RUNTIMES llvm-libgcc
+    LLVM_LIBGCC_EXPLICIT_OPT_IN Yes, given and never declared
+    LIBUNWIND_ENABLE_CET ON
+    COMPILER_RT_BUILD_CRT OFF
+    COMPILER_RT_BUILD_SANITIZERS OFF
+    COMPILER_RT_BUILD_XRAY OFF
+    COMPILER_RT_BUILD_LIBFUZZER OFF
+    COMPILER_RT_BUILD_PROFILE OFF
+    COMPILER_RT_BUILD_CTX_PROFILE OFF
+    COMPILER_RT_BUILD_MEMPROF OFF
+    COMPILER_RT_BUILD_ORC OFF
+    COMPILER_RT_BUILD_GWP_ASAN OFF
+    COMPILER_RT_DEFAULT_TARGET_ONLY ON
+run in /source: cmake --build /build
+run in /source: cmake --install /build
+separate the debug information of every ELF file under /destination
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+== llvm-runtimes, destination: libc++.so.1, the C++ library of the line, with libc++abi linked in and unwinding through libgcc_s.so.1: one unwinder in a process
+pass switch -DLLVM_ENABLE_RUNTIMES=libcxx;libcxxabi -- decision D-20261227-0946
+pass switch -DLIBCXXABI_USE_LLVM_UNWINDER=OFF -- decision D-20261227-0946
+pass switch -DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON -- decision D-20261227-0946
+pass switch -DLIBCXXABI_ENABLE_SHARED=OFF -- decision D-20261227-0946
+pass switch -DLIBCXXABI_INSTALL_STATIC_LIBRARY=OFF -- decision D-20261227-0946
+pass switch -DLIBCXX_ENABLE_STATIC=OFF -- decision D-20261227-0946
+pass switch -DLIBCXX_INSTALL_MODULES=OFF -- decision D-20261227-0946
+pass switch -DLIBCXX_INCLUDE_BENCHMARKS=OFF -- decision D-20261225-0414-8
+pass switch -DLIBCXX_HARDENING_MODE=extensive -- measurement 0480
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment SOURCE_DATE_EPOCH=1797335171
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment PKG_CONFIG_LIBDIR=
+environment DESTDIR=/destination
+run in /source: cmake -S /source/runtimes -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DCMAKE_SYSROOT=/destination -DCMAKE_C_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_ASM_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_C_COMPILER_WORKS=ON -DCMAKE_CXX_COMPILER_WORKS=ON -DCMAKE_ASM_COMPILER_WORKS=ON -DLLVM_INCLUDE_TESTS=OFF '-DLLVM_ENABLE_RUNTIMES=libcxx;libcxxabi' -DLIBCXXABI_USE_LLVM_UNWINDER=OFF -DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON -DLIBCXXABI_ENABLE_SHARED=OFF -DLIBCXXABI_INSTALL_STATIC_LIBRARY=OFF -DLIBCXX_ENABLE_STATIC=OFF -DLIBCXX_INSTALL_MODULES=OFF -DLIBCXX_INCLUDE_BENCHMARKS=OFF -DLIBCXX_HARDENING_MODE=extensive
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
+    LLVM_INCLUDE_TESTS OFF
+    LLVM_ENABLE_RUNTIMES libcxx;libcxxabi
+    LIBCXXABI_USE_LLVM_UNWINDER OFF
+    LIBCXX_ENABLE_STATIC_ABI_LIBRARY ON
+    LIBCXXABI_ENABLE_SHARED OFF
+    LIBCXXABI_INSTALL_STATIC_LIBRARY OFF
+    LIBCXX_ENABLE_STATIC OFF
+    LIBCXX_INSTALL_MODULES OFF
+    LIBCXX_INCLUDE_BENCHMARKS OFF
+    LIBCXX_HARDENING_MODE extensive
+run in /source: cmake --build /build
+run in /source: cmake --install /build
+separate the debug information of every ELF file under /destination
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+== llvm-runtimes, destination: the compiler's own headers in the root's resource directory, beside its runtime: what a compile against the root alone includes (stddef.h), in the same command as its link
+pass switch -DLLVM_ENABLE_PROJECTS=clang -- row M24.89
+pass switch -DLLVM_TARGETS_TO_BUILD=X86 -- row M24.89
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+environment SOURCE_DATE_EPOCH=1797335171
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -stdlib=libc++ -stdlib++-isystem /destination/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment PKG_CONFIG_LIBDIR=
+environment DESTDIR=/destination
+run in /source: cmake -S /source/llvm -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DCMAKE_SYSROOT=/destination -DCMAKE_C_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_ASM_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_C_COMPILER_WORKS=ON -DCMAKE_CXX_COMPILER_WORKS=ON -DCMAKE_ASM_COMPILER_WORKS=ON -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DLLVM_INCLUDE_TESTS=OFF -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD=X86
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
+    LLVM_INCLUDE_TESTS OFF
+    LLVM_ENABLE_PROJECTS clang
+    LLVM_TARGETS_TO_BUILD X86
+run in /source: cmake --install /build --component core-resource-headers
+run in /source: cmake --install /build --component x86-resource-headers
+run in /source: cmake --install /build --component utility-resource-headers
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libunwind.so.1.0 0644
+output runtime link /usr/lib/libunwind.so.1 -> libunwind.so.1.0
+output runtime link /usr/lib/libunwind.so -> libunwind.so.1
+output runtime link /usr/lib/libgcc_s.so.1.0 -> libunwind.so
+output runtime link /usr/lib/libgcc_s.so.1 -> libgcc_s.so.1.0
+output runtime file /usr/lib/libc++.so.1.0 0644
+output runtime link /usr/lib/libc++.so.1 -> libc++.so.1.0
+output development directory /usr/lib/clang
+output development directory /usr/lib/linux
+output development link /usr/lib/libgcc.a -> linux/libclang_rt.builtins-x86_64.a
+output development file /usr/lib/libunwind.a 0644
+output development link /usr/lib/libgcc_eh.a -> libunwind.a
+output development link /usr/lib/libgcc_s.so -> libgcc_s.so.1
+output development file /usr/include/__libunwind_config.h 0644
+output development file /usr/include/libunwind.h 0644
+output development file /usr/include/libunwind.modulemap 0644
+output development directory /usr/include/mach-o
+output development file /usr/include/unwind.h 0644
+output development file /usr/include/unwind_arm_ehabi.h 0644
+output development file /usr/include/unwind_itanium.h 0644
 output development directory /usr/include/c++
-output development directory /usr/share/gcc-16.2.0
-output development file /usr/lib/libgcc_s.so 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libgcc_s_asneeded.so 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development link /usr/lib/libstdc++.so -> libstdc++.so.6.0.36
-output development file /usr/lib/libstdc++.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libstdc++exp.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libstdc++fs.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libsupc++.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libstdc++.modules.json 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libstdc++.so.6.0.36-gdb.py 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development link /usr/lib/libatomic.so -> libatomic.so.1.2.0
-output development file /usr/lib/libatomic.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libatomic_asneeded.so 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development link /usr/lib/libatomic_asneeded.a -> libatomic.a
-output development file /usr/lib/libatomic.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libsupc++.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libstdc++.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libstdc++fs.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libstdc++exp.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-effective switches: no record is read
+output development link /usr/lib/libc++.so -> libc++.so.1
+output development file /usr/lib/libc++experimental.a 0644
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
 == probe
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 write /build/probe.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
-    /* The toolchain's proof in C: built by the official Clang against the
-       target root alone, run under the loader of that root. */
+    /* The toolchain's proof in C: compiled and linked in one command by the
+       official Clang against the target root alone -- its headers, the
+       compiler's own among them (stddef.h), and its libraries -- as a
+       configuring script's check is, and run under the loader of that root.
+       glibc cancels a thread and walks a stack back through the root's
+       unwinder, which it loads by its name, libgcc_s.so.1. It says whether the
+       kernel holds the process to a shadow stack (x86_Thread_features), so that
+       a run where the line's loader turns it on shows it: the control the
+       claim on such a machine is read by. */
     
+    #include <execinfo.h>
+    #include <pthread.h>
+    #include <stddef.h>
     #include <stdio.h>
     #include <string.h>
+    #include <unistd.h>
     #include <gnu/libc-version.h>
+    
+    static void *sleeper(void *unused)
+    {
+        (void)unused;
+        for (;;)
+            pause();
+        return NULL;
+    }
+    
+    __attribute__((noinline)) static int frames(void)
+    {
+        void *stack[64];
+        return backtrace(stack, 64);
+    }
+    
+    /* Whether the kernel holds the process to a shadow stack: its status's
+       x86_Thread_features names shstk. */
+    static int shadow_stack(void)
+    {
+        char line[256];
+        const char *key = "x86_Thread_features:";
+        size_t length = strlen(key);
+        int on = 0;
+        FILE *status = fopen("/proc/self/status", "r");
+        if (status == NULL)
+            return 0;
+        while (fgets(line, sizeof line, status) != NULL)
+            if (strncmp(line, key, length) == 0)
+                on = strstr(line + length, "shstk") != NULL;
+        fclose(status);
+        return on;
+    }
     
     int main(void)
     {
         const char *version = gnu_get_libc_version();
-        printf("atomos probe: glibc %s\n", version);
-        return strcmp(version, "2.44") == 0 ? 0 : 1;
+        pthread_t thread;
+        void *result = NULL;
+        if (pthread_create(&thread, NULL, sleeper, NULL) != 0 || pthread_cancel(thread) != 0
+            || pthread_join(thread, &result) != 0)
+            return 1;
+        int walked = frames();
+        printf("atomos probe: glibc %s, thread cancelled %d, frames %d, shadow stack %d\n",
+               version, result == PTHREAD_CANCELED, walked, shadow_stack());
+        return strcmp(version, "2.44") == 0 && result == PTHREAD_CANCELED && walked > 1 ? 0 : 1;
     }
-run in /build: clang --sysroot=/destination -fuse-ld=lld -O2 -o /build/probe-c /build/probe.c
-run in /build: /destination/usr/lib/ld-linux-x86-64.so.2 --library-path /destination/usr/lib /build/probe-c
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/destination -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /build/probe-c /build/probe.c
+run in /build: /destination/usr/lib/ld-linux-x86-64.so.2 --inhibit-cache --library-path /destination/usr/lib /build/probe-c
 write /build/probe.cpp:
     // SPDX-License-Identifier: Apache-2.0
     
-    // The toolchain's proof in C++: built by the official Clang against the
-    // target root's libstdc++, run under the loader of that root.
+    // The toolchain's proof in C++: compiled and linked in one command by the
+    // official Clang against the target root's libc++, run under the loader of
+    // that root. An exception thrown through twenty frames, a thousand times; a
+    // thread left by pthread_exit with a live destructor; and a std::thread
+    // cancelled while it sleeps in sleep_for and joined (llvm/llvm-project#90041)
+    // -- each unwound by the root's unwinder, libgcc_s.so.1. The unwinder is
+    // one object under both its names: libunwind.so.1, which libc++ names, and
+    // libgcc_s.so.1, which glibc opens by name.
     
+    #include <dlfcn.h>
+    #include <pthread.h>
+    
+    #include <chrono>
     #include <iostream>
     #include <stdexcept>
     #include <string>
-    #include <vector>
+    #include <thread>
+    
+    namespace {
+    
+    bool destroyed = false;
+    int unwound = 0;
+    
+    struct Live {
+        ~Live() { destroyed = true; }
+    };
+    
+    // A frame the unwinder must clean up: its destructor counts it, and keeps
+    // the call below from being made a loop.
+    struct Frame {
+        ~Frame() { ++unwound; }
+    };
+    
+    [[gnu::noinline]] int deep(int depth)
+    {
+        Frame frame;
+        if (depth == 0)
+            throw std::runtime_error("atomos probe");
+        return deep(depth - 1) + 1;
+    }
+    
+    [[gnu::noinline]] void leave() { pthread_exit(nullptr); }
+    
+    void *body(void *)
+    {
+        Live live;
+        leave();
+        return nullptr;
+    }
+    
+    }
     
     int main()
     {
-        std::vector<std::string> words{"atomos", "probe"};
-        try {
-            throw std::runtime_error(words.at(0) + " " + words.at(1));
-        } catch (const std::exception &caught) {
-            std::cout << caught.what() << ": libstdc++ unwinds" << std::endl;
-            return 0;
+        int caught = 0;
+        for (int round = 0; round < 1000; ++round) {
+            try {
+                deep(20);
+            } catch (const std::exception &thrown) {
+                caught += std::string(thrown.what()) == "atomos probe";
+            }
         }
-        return 1;
+        pthread_t thread;
+        if (pthread_create(&thread, nullptr, body, nullptr) != 0 || pthread_join(thread, nullptr) != 0)
+            return 1;
+        // llvm/llvm-project#90041: the forced unwind of a cancellation runs
+        // through libc++'s sleep_for and its thread's proxy.
+        std::thread sleeping([] {
+            for (;;)
+                std::this_thread::sleep_for(std::chrono::seconds(10));
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        bool cancelled = pthread_cancel(sleeping.native_handle()) == 0;
+        sleeping.join();
+        // The loader's one object for the unwinder's two names: the file
+        // libgcc_s.so.1 reaches is the one already loaded as libunwind.so.1.
+        void *named = dlopen("libunwind.so.1", RTLD_NOW | RTLD_NOLOAD);
+        void *opened = dlopen("libgcc_s.so.1", RTLD_NOW);
+        bool one = named != nullptr && named == opened;
+        std::cout << "atomos probe: libc++ caught " << caught << " of 1000, frames unwound "
+                  << unwound << ", destructor ran " << destroyed << ", sleeping thread cancelled "
+                  << cancelled << ", one unwinder " << one << std::endl;
+        return caught == 1000 && unwound == 21 * 1000 && destroyed && cancelled && one ? 0 : 1;
     }
-run in /build: clang++ --sysroot=/destination -fuse-ld=lld -O2 -o /build/probe-cpp /build/probe.cpp
-run in /build: /destination/usr/lib/ld-linux-x86-64.so.2 --library-path /destination/usr/lib /build/probe-cpp
+run in /build: clang++ --target=x86_64-pc-linux-gnu --sysroot=/destination -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -stdlib=libc++ -stdlib++-isystem /destination/usr/include/c++/v1 -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /build/probe-cpp /build/probe.cpp
+run in /build: /destination/usr/lib/ld-linux-x86-64.so.2 --inhibit-cache --library-path /destination/usr/lib /build/probe-cpp
+write /build/breaker.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* The probes' breakers: the C and the C++ probe run again under the root's
+       loader, once with a library directory that holds the root's libraries
+       but libgcc_s.so.1 and its links, once without the unwinder's files as
+       well -- so that the probes are shown to rest on the root's unwinder and
+       on nothing else. Without libgcc_s.so.1 glibc cannot cancel a thread or
+       leave one by pthread_exit, and says so as it ends the program; without
+       the unwinder the C++ probe, which names libunwind.so.1, does not start.
+       Its arguments: the root's library directory, its loader, the C probe and
+       the C++ probe. It ends 0 when every breaker fails as it should. */
+    
+    #include <dirent.h>
+    #include <stddef.h>
+    #include <stdio.h>
+    #include <string.h>
+    #include <sys/stat.h>
+    #include <sys/types.h>
+    #include <sys/wait.h>
+    #include <unistd.h>
+    
+    /* A directory `made` of links to every file of `libraries` but those whose
+       names start with one of `left` (`count` of them). */
+    static int without(const char *libraries, const char *made, const char *const *left,
+                       size_t count)
+    {
+        char from[4096];
+        char to[4096];
+        DIR *directory = opendir(libraries);
+        struct dirent *entry;
+        if (directory == NULL || mkdir(made, 0755) != 0)
+            return -1;
+        while ((entry = readdir(directory)) != NULL) {
+            int skipped = entry->d_name[0] == '.';
+            for (size_t each = 0; each < count; ++each)
+                skipped |= strncmp(entry->d_name, left[each], strlen(left[each])) == 0;
+            if (skipped)
+                continue;
+            snprintf(from, sizeof from, "%s/%s", libraries, entry->d_name);
+            snprintf(to, sizeof to, "%s/%s", made, entry->d_name);
+            if (symlink(from, to) != 0) {
+                closedir(directory);
+                return -1;
+            }
+        }
+        closedir(directory);
+        return 0;
+    }
+    
+    /* Runs `program` under `loader` with `libraries` as its only library
+       directory; its output, both streams, into `said`. Its wait status, or -1
+       where it could not be run. */
+    static int ran(const char *loader, const char *libraries, const char *program, char *said,
+                   size_t room)
+    {
+        int ends[2];
+        int status = -1;
+        size_t held = 0;
+        ssize_t got;
+        pid_t child;
+        if (pipe(ends) != 0)
+            return -1;
+        child = fork();
+        if (child < 0)
+            return -1;
+        if (child == 0) {
+            dup2(ends[1], 1);
+            dup2(ends[1], 2);
+            close(ends[0]);
+            execl(loader, loader, "--inhibit-cache", "--library-path", libraries, program,
+                  (char *)NULL);
+            _exit(127);
+        }
+        close(ends[1]);
+        while (held + 1 < room && (got = read(ends[0], said + held, room - 1 - held)) > 0)
+            held += (size_t)got;
+        said[held] = '\0';
+        close(ends[0]);
+        if (waitpid(child, &status, 0) != child)
+            return -1;
+        return status;
+    }
+    
+    /* Whether a run failed -- ended by a signal or with a status other than 0
+       -- and said `expected`. */
+    static int broke(int status, const char *said, const char *expected)
+    {
+        int failed = status != -1 && !(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        return failed && strstr(said, expected) != NULL;
+    }
+    
+    int main(int count, char **arguments)
+    {
+        static const char *const libgcc[] = {"libgcc_s.so"};
+        static const char *const unwinder[] = {"libgcc_s.so", "libunwind.so"};
+        const char *unwinderless = "/build/without-unwinder";
+        const char *libgccless = "/build/without-libgcc_s";
+        char said[8192];
+        int held = 1;
+        if (count != 5)
+            return 2;
+        if (without(arguments[1], libgccless, libgcc, 1) != 0
+            || without(arguments[1], unwinderless, unwinder, 2) != 0)
+            return 2;
+        struct {
+            const char *libraries;
+            const char *program;
+            const char *expected;
+        } breakers[] = {
+            {libgccless, arguments[3], "libgcc_s.so.1 must be installed"},
+            {libgccless, arguments[4], "libgcc_s.so.1 must be installed"},
+            {unwinderless, arguments[3], "libgcc_s.so.1 must be installed"},
+            {unwinderless, arguments[4], "libunwind.so.1"},
+        };
+        for (size_t each = 0; each < sizeof breakers / sizeof breakers[0]; ++each) {
+            int status = ran(arguments[2], breakers[each].libraries, breakers[each].program, said,
+                             sizeof said);
+            int as_it_should = broke(status, said, breakers[each].expected);
+            printf("atomos probe breaker: %s from %s %s\n", breakers[each].program,
+                   breakers[each].libraries, as_it_should ? "fails as it should" : "DOES NOT FAIL");
+            held &= as_it_should;
+        }
+        return held ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/destination -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /build/breaker-c /build/breaker.c
+run in /build: /destination/usr/lib/ld-linux-x86-64.so.2 --inhibit-cache --library-path /destination/usr/lib /build/breaker-c /destination/usr/lib /destination/usr/lib/ld-linux-x86-64.so.2 /build/probe-c /build/probe-cpp
 effective switches: no record is read
