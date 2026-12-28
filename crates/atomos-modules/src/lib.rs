@@ -70,6 +70,7 @@ pub mod threats;
 pub mod time;
 pub mod timezone;
 pub mod tmpfiles;
+pub mod tries;
 pub mod trust;
 pub mod unbound;
 pub mod updates;
