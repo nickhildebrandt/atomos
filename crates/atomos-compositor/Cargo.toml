@@ -51,6 +51,12 @@ harness = false
 name = "greeter"
 
 [dependencies]
+# The observation's events, written by their one definition, which the
+# session driver reads (the session road, D-20261227-1526-4); and the
+# frame records the compositor says, read by that definition's reader in
+# its tests, the fluidity harness's (FL-15, decision 0225), which the
+# compositor's copy of their definition is held to.
+atomos-compositor-interface = { workspace = true }
 # logind over the system bus, atomos's own client (decision 0150): the
 # session's control, its devices taken and given back, and a switch of the
 # virtual terminal, the descriptors logind hands over beside its answers;
@@ -74,6 +80,9 @@ atomos-graphics = { workspace = true }
 # by the one reader of the hardware's throttling as a frame-rate drop
 # begins (roadmap M7.83).
 atomos-hardware = { workspace = true }
+# Where a test image's road is declared (the session road,
+# D-20261227-1526-4): the one path the observation's marker is read from.
+atomos-image-names = { workspace = true }
 # The journal's one say and the compositor's messages of its catalogue (section 5d
 # rule 27, decision 0256).
 atomos-journal = { workspace = true }
@@ -113,6 +122,10 @@ atomos-programs = { workspace = true }
 # wiped as they are dropped by the one wiping of atomos's own (decision
 # 0156): zeroize's trait, which this crate alone re-exports.
 atomos-secret = { workspace = true }
+# The accepting path of atomos's serving loop, which the observation's
+# socket is accepted on (the session road): a connection that could not be
+# accepted waited out and said (decision 0136 point 2); and its tests' bounds.
+atomos-serving = { workspace = true }
 # The screen's pace read as the upper median of its last frames, and the
 # frame times' percentiles at the lower quantile's rank: the definitions
 # of the one crate of statistics (decision 0343); and its tests' frame-time
@@ -169,10 +182,6 @@ adw = { workspace = true }
 # atomos's own broker, on a thread of the test's own (decision 0319).
 atomos-bus = { workspace = true }
 atomos-bus-policy = { workspace = true }
-# The frame records the compositor says read by their one definition's
-# reader, the fluidity harness's (FL-15, decision 0225), which the
-# compositor's copy of their definition is held to.
-atomos-compositor-interface = { workspace = true }
 # The desktop's context menu, as every app opens it, shown by the context
 # menu test's client (R23.18), and the kit's stopper of the motion GTK makes
 # up after a layout, which a page whose values change under a resting
@@ -181,9 +190,6 @@ atomos-desktop-kit = { workspace = true }
 # A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
 # rule 32), and a context menu's check (R23.18).
 atomos-desktop-testkit = { workspace = true }
-# atomos-serving's accepting path: a connection that could not be accepted waited
-# out and said (atomos_serving::accepting).
-atomos-serving = { workspace = true }
 # A client's name read back from its quoted form, as a reader of the
 # journal reads it (roadmap M22.616).
 atomos-terminal-text = { workspace = true }

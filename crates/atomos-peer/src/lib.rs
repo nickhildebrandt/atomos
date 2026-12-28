@@ -10,8 +10,8 @@
 //! judged by the service's [`Rule`]s into an [`Admitted`] caller
 //! ([`Caller::admitted`], [`admission`]) -- the power service, the Network
 //! Manager, the broker that wakes the machine (decision 0138), the location
-//! service (decision 0201), the login daemon and the compositor's bus
-//! callers ([`admitted_pidfd`]) --, or placed where its process runs ([`mod@unit`]: the
+//! service (decision 0201), the login daemon, the compositor's observer and
+//! the compositor's bus callers ([`admitted_pidfd`]) --, or placed where its process runs ([`mod@unit`]: the
 //! keyring's system units, the Secret Service's and the portal's person's
 //! units). A service's handler of a connection's requests takes the one or
 //! the other as a parameter its type requires. **The policy is each
@@ -144,6 +144,20 @@ pub struct UserUnit<'a> {
     pub name: &'a str,
 }
 
+/// A unit of the system's service manager, in a slice of it: one a
+/// service lets ask it as root. Its slice and its name are each one
+/// component of a path, and its slice a name systemd takes below the
+/// root ([`unit::slice_groups`]) -- a unit that is not so is refused
+/// before any file is read ([`Refusal::Unnamable`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SystemUnit<'a> {
+    /// The slice of the system's service manager the unit runs in, as
+    /// `atomos-test.slice`.
+    pub slice: &'a str,
+    /// The unit's name, as `atomos-testd.service`.
+    pub name: &'a str,
+}
+
 /// A kind of logind session a service lets ask it: of `class`, opened
 /// through the PAM service `service` (a system unit's `PAMName=`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,6 +205,11 @@ pub enum Rule<'a> {
     /// session slice ([`unit::session_group`]): a part of a session the
     /// image runs as a unit of its own -- the login screen.
     SessionUnit(&'a str),
+    /// A process of root's in this unit of the system's service manager,
+    /// in its slice as systemd nests it ([`unit::slice_groups`]): the one
+    /// unit of the image's that may ask -- the test agent, the session's
+    /// one observer (the session road, D-20261227-1526-4).
+    RootUnit(SystemUnit<'a>),
     /// A process of the person in front of the machine: its session in
     /// the foreground of a seat, opened at the machine.
     ActiveLocalSession,

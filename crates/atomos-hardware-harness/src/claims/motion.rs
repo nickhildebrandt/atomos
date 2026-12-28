@@ -110,7 +110,6 @@ use crate::apps;
 use crate::blink::{BLINK_TIME, Fades};
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Hardware, Recording, Typing};
-use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -560,7 +559,7 @@ impl Restarting for Manager<'_> {
 /// The claim asked of the machine.
 #[must_use]
 pub fn run(machine: &Machine, settings: &Settings) -> Record {
-    let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
+    let mut drive = Hardware::new(machine, machine.uinput(), Wall);
     let mut manager = Manager::of(machine);
     measured(
         &APPS,
@@ -1960,7 +1959,7 @@ mod tests {
     /// or reaches the session as another.
     #[test]
     fn every_key_a_step_presses_is_one_of_the_keyboard_s() {
-        let keyboard = crate::input::keyboard_description().keys;
+        let keyboard = atomos_session_driver::input::keyboard_description().keys;
         let mut pressed = 0;
         for step in APPS.iter().flat_map(|app| app.steps) {
             for chord in step.before.iter().chain(step.trigger).chain(step.after) {

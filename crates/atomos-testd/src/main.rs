@@ -94,6 +94,7 @@ mod mounted;
 mod neighbours;
 mod network_state;
 mod nts;
+mod opening;
 mod page;
 mod pool_services;
 mod probe;
@@ -477,9 +478,13 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // What one call answers -- what the machine holds, read out: how
         // full its connection table is, around a flood (measurement 0097),
         // and what each part held at most, once a test asked everything of it
-        // (decision 0099) -- said; the prober's commands, and the breaking
-        // run on a boot that asks for none, nothing.
-        asked => line.transcript.say(&asked::answered(&asked, READ_FROM)),
+        // (decision 0099), and an app opened as a person opens it, its
+        // moments and what it holds (D-20261227-1526-4) -- said; the
+        // prober's commands, and the breaking run on a boot that asks for
+        // none, nothing.
+        asked => line
+            .transcript
+            .say(&asked::answered(&asked, READ_FROM, &opening::MACHINE)),
     }
 }
 
@@ -654,6 +659,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             answer::WEIGHED,
             answer::weighed_run(rest).map(|never| match never {}),
         ),
+        // A key held on a virtual keyboard of its own until it is killed:
+        // what `abandon` runs (roadmap M22.709).
+        Some(opening::HOLD_KEY) => holding_a_key(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
@@ -730,6 +738,21 @@ fn clock_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
         usurped::VERB => usurped::steer_ahead(rest, &mut std::io::stdout().lock()),
         _ => return None,
     })
+}
+
+/// `hold-key <name>` (`arguments`), on the daemon's own standard input and
+/// output ([`opening::holding`]): how it ended.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
+fn holding_a_key(arguments: &[String]) -> ExitCode {
+    let held = opening::holding(
+        arguments,
+        std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
+    );
+    exited(opening::HOLD_KEY, held)
 }
 
 /// How a command the prober runs itself as ended: what `what` could not
@@ -1937,6 +1960,7 @@ mod tests {
             "ask-scanner",
             "weighed",
             "grant-device",
+            "hold-key",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
@@ -1958,6 +1982,7 @@ mod tests {
             &["listen", "127.0.0.1", "tcp/none"][..],
             &["ask-time", "255.255.255.255"],
             &["serve-update", "127.0.0.1:0", "/nonexistent/provider"],
+            &["hold-key", "capslock"],
         ] {
             let mut called = vec!["atomos-testd"];
             called.extend(words);
