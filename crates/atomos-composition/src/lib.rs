@@ -63,7 +63,9 @@
 //!   each, its lines in the order of their keys
 //!   ([`atomos_objects::KernelDirectory`], roadmap M3.138); the file of
 //!   lines or of a download's bytes, the directory and the download
-//!   (`realisers::Realisers::built`, roadmap M3.139 and M3.144).
+//!   (`realisers::Realisers::built`, roadmap M3.139 and M3.144); a unit, a
+//!   drop-in and an enablement, units and their drop-ins written by one
+//!   writer of a unit's text ([`unit_text`]; roadmap M3.142).
 //! - [`key`]: the content key of a resource's realisation (decision 0275
 //!   point 7, roadmap M15.78): its realiser's epoch, its canonical
 //!   parameters and the content of exactly what its footprint reads; a
@@ -80,6 +82,7 @@
 mod accounts;
 mod declaration;
 mod effect;
+pub mod escaping;
 mod footprint;
 mod judgement;
 mod kernel;
@@ -90,14 +93,18 @@ mod node;
 pub mod realise;
 mod realiser_directory;
 mod realiser_download;
+mod realiser_drop_in;
+mod realiser_enablement;
 mod realiser_file;
 mod realiser_kmod;
 mod realiser_sysctl;
+mod realiser_unit;
 pub mod realisers;
 mod reason;
 mod record;
 pub mod resource;
 mod term;
+mod units;
 
 pub use accounts::{Accounts, NoAccounts};
 pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resource};
@@ -115,3 +122,4 @@ pub use node::{
 pub use reason::{Derivation, Field, NoReason, Priority, Reason};
 pub use record::{Attributes, Builder, Composition, Error, FileKind, Malformed};
 pub use term::NoTerm;
+pub use units::{Unsayable, unit_text};

@@ -231,6 +231,46 @@ pub(crate) fn installed_into(image: &mut Rootfs, packages: &[String]) {
     }
 }
 
+/// Debian's units of the fixtures, `tests/fixtures/units` -- each as its
+/// package ships it, whole -- laid into `image` where a package lays its
+/// units, as dpkg would unpack them: each unit's name and text, in name
+/// order, for a tree outside the image to hold the same.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+pub(crate) fn debian_units_into(image: &mut Rootfs) -> Vec<(String, String)> {
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/units");
+    let mut units: Vec<(String, String)> = std::fs::read_dir(fixtures)
+        .expect("the fixtures' units")
+        .map(|unit| {
+            let path = unit.expect("a unit").path();
+            let name = path
+                .file_name()
+                .expect("a name")
+                .to_string_lossy()
+                .into_owned();
+            (name, std::fs::read_to_string(&path).expect("a unit's text"))
+        })
+        .collect();
+    units.sort();
+    image
+        .undergo(
+            &[],
+            units
+                .iter()
+                .map(|(name, text)| {
+                    (
+                        format!("{UNITS}{name}"),
+                        Entry::file(text.as_bytes().to_vec(), 0o644),
+                    )
+                })
+                .collect(),
+        )
+        .expect("units the tree can hold");
+    units
+}
+
 /// Each unit of a Debian package a module runs: the account it runs as, and
 /// its `[Install]` section, as Debian 13's package has them (read from a
 /// built image's root, 2026-12-23).

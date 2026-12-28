@@ -9,6 +9,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_composition::escaping::command_line;
 use atomos_config::expectations::{CREDENTIALS_DROP_IN, HARDENING_DROP_IN, VARLINK_DROP_IN};
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::FALLBACK;
@@ -18,7 +19,6 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::unit_file;
 use atomos_program_manifest::{AddressFamily, BASELINE, Capability};
 
-use super::escaping::command_line;
 use super::sayable::{is_condition, not_by_its_path, sayable_value};
 use super::{DIRECTORY, ID, PACKAGED, doing};
 use crate::systemfile::SystemFile;
@@ -589,7 +589,7 @@ pub fn condition(rootfs: &mut Rootfs, conditions: &Conditions<'_>) -> Result<(),
                 "{directive}={value:?} cannot be written as it is"
             )));
         }
-        let _ = writeln!(out, "{directive}={}", value.replace('%', "%%"));
+        let _ = writeln!(out, "{directive}={}", super::literal(value));
     }
 
     super::write_unit(
@@ -1123,7 +1123,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     {
         out.push_str("[Unit]\n");
         if let Some(description) = changed.description {
-            let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+            let _ = writeln!(out, "Description={}", super::literal(description));
         }
         if !changed.requires.is_empty() {
             let _ = writeln!(out, "Requires={}", changed.requires.join(" "));
@@ -1171,7 +1171,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
             let _ = writeln!(out, "ExecStartPost={}", command(then));
         }
         for (name, source) in changed.credentials {
-            let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
+            let _ = writeln!(out, "LoadCredential={name}:{}", super::literal(source));
         }
         for (name, value) in changed.environment {
             let _ = writeln!(out, "Environment={name}={value}");

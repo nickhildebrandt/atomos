@@ -159,7 +159,7 @@ impl Accepting {
              Description=The socket of: {}\n\
              \n\
              [Socket]\n",
-            description.replace('%', "%%")
+            super::literal(description)
         );
         match &self.at {
             Address::Port { port, per_source } => {

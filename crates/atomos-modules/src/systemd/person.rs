@@ -439,7 +439,7 @@ fn unit_unstarted(unit: &Unit) -> Option<String> {
 /// `description`, a `%` in it written as systemd reads it, and the person
 /// whose manager alone starts it.
 fn described(out: &mut String, description: &str, person: &str) {
-    let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+    let _ = writeln!(out, "Description={}", super::literal(description));
     let _ = writeln!(out, "ConditionUser={person}");
 }
 
