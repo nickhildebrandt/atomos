@@ -533,7 +533,9 @@ atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # written back (`read_names`).
 atomos-http = { path = "../crates/atomos-http" }
 # A URI reference as the one reader of them reads it, written back and
-# resolved against a base (`read_uri_reference`, RFC 3986).
+# resolved against a base (`read_uri_reference`, RFC 3986); percent-encoding
+# and a `file` URI, read and written by their one codec (`read_percent`,
+# `read_file_uri`, decision 0366).
 atomos-uri = { path = "../crates/atomos-uri" }
 # A PO file, as the atomos Desktop's translations are read
 # (`read_po_catalogue`), its header's plural rule (`read_plural_rule`), and
@@ -600,9 +602,6 @@ atomos-metadata = { path = "../crates/atomos-metadata" }
 # A PNG's framing, its chunks walked and framed again by the one reader of
 # it (`read_png`).
 atomos-png = { path = "../crates/atomos-png" }
-# Percent-encoding and a `file` URI, read and written by their one codec
-# (`read_percent`, `read_file_uri`, decision 0366).
-atomos-uri = { path = "../crates/atomos-uri" }
 # The image editor's project file: an OpenRaster file whole, its layer
 # stack, a layer's PNG framing and a drawing's subset of SVG
 # (`read_openraster`, `read_openraster_stack`, `read_openraster_png`,

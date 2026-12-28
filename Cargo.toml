@@ -189,7 +189,6 @@ members = [
     "crates/atomos-colour",
     "crates/atomos-crc",
     "crates/atomos-png",
-    "crates/atomos-uri",
     "crates/atomos-setting-lines",
     "crates/atomos-accounts",
     "crates/atomos-access",
@@ -622,7 +621,6 @@ atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
 atomos-connection-table = { path = "crates/atomos-connection-table", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
 atomos-program-manifest = { path = "crates/atomos-program-manifest", version = "0.1.0" }
-atomos-uri = { path = "crates/atomos-uri", version = "0.1.0" }
 atomos-setting-lines = { path = "crates/atomos-setting-lines", version = "0.1.0" }
 atomos-xml = { path = "crates/atomos-xml", version = "0.1.0" }
 atomos-pulseaudio = { path = "crates/atomos-pulseaudio", version = "0.1.0" }
