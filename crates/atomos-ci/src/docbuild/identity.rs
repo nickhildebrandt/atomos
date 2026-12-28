@@ -29,11 +29,6 @@ use super::{ANSWERED_WITHIN, BUILT_WITHIN, Said, Setting};
 /// The release's pattern of a program's version line, from the root.
 const PATTERN: &str = "ci/release-identity.ere";
 
-/// The programs a release ships that are asked nothing, each with why:
-/// PID 1's arguments are the kernel's, and it never exits; it says the same
-/// line as the first it writes to the journal (atomos-init's `identity()`).
-const UNASKED: [(&str, &str); 1] = [("atomos-init", "PID 1, whose arguments are the kernel's")];
-
 /// What the build script of `atomos-version` tells Cargo it depends on, its
 /// lines sorted and joined: the statement's three variables -- the
 /// revision's two and the compiler's (Q-328) -- and no file.
@@ -42,21 +37,23 @@ const WATCHED: &str = "cargo:rerun-if-env-changed=ATOMOS_COMMIT \
                        cargo:rerun-if-env-changed=ATOMOS_TOOLCHAIN";
 
 /// The programs `shipped` -- each a package and a program -- a release
-/// ships and are asked, in their order, each package once: all but
-/// [`UNASKED`]; or the first of [`UNASKED`] no release ships, with why it
-/// is unasked.
-fn asked(
+/// ships and are asked, in their order, each package once: all but those
+/// `unasked` names, the programs [`crate::release::repeated::UNASKED`]
+/// leaves unasked, each with why -- the one list both askers read; or the
+/// first of `unasked` no release ships, with why it is unasked.
+fn asked<'u>(
     shipped: &[(String, String)],
-) -> Result<Vec<(String, String)>, (&'static str, &'static str)> {
-    if let Some(unshipped) = UNASKED
+    unasked: &'u [(String, String)],
+) -> Result<Vec<(String, String)>, &'u (String, String)> {
+    if let Some(unshipped) = unasked
         .iter()
         .find(|(program, _)| !shipped.iter().any(|(_, shipped)| shipped == program))
     {
-        return Err(*unshipped);
+        return Err(unshipped);
     }
     Ok(shipped
         .iter()
-        .filter(|(_, program)| !UNASKED.iter().any(|(unasked, _)| unasked == program))
+        .filter(|(_, program)| !unasked.iter().any(|(unasked, _)| unasked == program))
         .cloned()
         .collect())
 }
@@ -248,19 +245,41 @@ fn shipped(setting: &Setting, said: &mut Said) -> Option<Vec<(String, String)>> 
         .filter(|program| program.kind.packaged())
         .map(|program| (program.package.clone(), program.program.clone()))
         .collect();
-    chosen(said, &shipped)
+    let list = crate::release::repeated::UNASKED;
+    let unasked = match std::fs::read_to_string(setting.root.join(list))
+        .map_err(|error| atomos_error::said(&error))
+        .and_then(|text| {
+            crate::release::repeated::unasked(&text).map_err(|error| atomos_error::said(&error))
+        }) {
+        Ok(unasked) => unasked,
+        Err(why) => {
+            said.fail(&format!(
+                "version identity: the programs left unasked could not be read from {list}: {why}"
+            ));
+            return None;
+        }
+    };
+    chosen(said, &shipped, &unasked)
 }
 
-/// The programs of `shipped` that are asked ([`asked`]): none, said as a
-/// failure, where an unasked program is shipped by no release.
-fn chosen(said: &mut Said, shipped: &[(String, String)]) -> Option<Vec<(String, String)>> {
-    match asked(shipped) {
+/// The programs of `shipped` that are asked ([`asked`]) by the list
+/// `unasked`: none, said as a failure, where an unasked program is shipped
+/// by no release.
+fn chosen(
+    said: &mut Said,
+    shipped: &[(String, String)],
+    unasked: &[(String, String)],
+) -> Option<Vec<(String, String)>> {
+    match asked(shipped, unasked) {
         Ok(programs) => Some(programs),
         Err((program, why)) => {
             said.fail(&format!(
                 "version identity: {program} is left unasked ({why}), and no release ships it"
             ));
-            said.action("take it out of the version identity's unasked programs");
+            said.action(&format!(
+                "take it out of {}",
+                crate::release::repeated::UNASKED
+            ));
             None
         }
     }
@@ -532,16 +551,20 @@ mod tests {
                 row("atomos-init", "atomos-init"),
                 row("atomos-time", "atomos-time"),
             ];
+            let unasked = [row(
+                "atomos-init",
+                "PID 1, whose arguments are the kernel's",
+            )];
             assert_eq!(
-                asked(&shipped),
+                asked(&shipped, &unasked),
                 Ok(vec![
                     row("atomos-cli", "atomos"),
                     row("atomos-time", "atomos-time")
                 ])
             );
             assert_eq!(
-                asked(&[row("atomos-cli", "atomos")]),
-                Err(("atomos-init", "PID 1, whose arguments are the kernel's"))
+                asked(&[row("atomos-cli", "atomos")], &unasked),
+                Err(&unasked[0])
             );
         }
 
@@ -1019,7 +1042,14 @@ mod tests {
             let log = root.join("log");
             let mut said = Said::new(std::fs::File::create(&log).expect("made"));
             assert_eq!(
-                chosen(&mut said, &[("atomos-cli".to_owned(), "atomos".to_owned())]),
+                chosen(
+                    &mut said,
+                    &[("atomos-cli".to_owned(), "atomos".to_owned())],
+                    &[(
+                        "atomos-init".to_owned(),
+                        "PID 1, whose arguments are the kernel's".to_owned()
+                    )]
+                ),
                 None
             );
             let (outcome, text) = ended(said, root, &log);
@@ -1031,7 +1061,7 @@ mod tests {
                         .to_owned()
                 )
             );
-            assert!(text.contains("take it out of the version identity's unasked programs"));
+            assert!(text.contains("take it out of ci/unasked-versions.tsv"));
         }
     }
 
@@ -1075,6 +1105,10 @@ mod tests {
                     crate::release::set::TABLE,
                     "# <program>\t<package>\t<directory>\t<profile>\t<set>\n\
                      atomos-init\tatomos-init\tusr/lib/atomos\trelease\tbeside\n",
+                ),
+                (
+                    crate::release::repeated::UNASKED,
+                    "# columns:\tprogram\twhy\natomos-init\tPID 1, whose arguments are the kernel's\n",
                 ),
             ] {
                 let path = checkout.join(path);

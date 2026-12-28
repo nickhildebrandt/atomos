@@ -1185,8 +1185,10 @@ cargo xtask run verify RUN...           # the runs of part 1 and part 2
 
 **The division.** Each part builds what the whole stage builds -- the
 release programs, the manual, the desktop, the recipes -- and lists every
-acceptance test target's tests as the whole stage does. Then it asks the
-driver for its part of each target (`cargo xtask __parts select`): the tests
+acceptance test target's tests as the whole stage does. A part runs the
+stage's tests alone: `effect/repeated`, the repetition of the release
+programs' build, is no test to divide, and runs with the whole stage. Then
+it asks the driver for its part of each target (`cargo xtask __parts select`): the tests
 are divided by the longest-processing-time rule over their measured times,
 the longest first, each to the part that holds the least time so far, the
 lowest part on a tie, so that no part holds more than the mean of the parts
@@ -2903,10 +2905,39 @@ machen wir nicht mehr. Generell." ("Yes, strike the double build, by all
 means. We don't do that any more. In general.") The builds stay bit for
 bit repeatable, as the [Reproducible Builds
 project](https://reproducible-builds.org/docs/definition/) defines it.
-atomos's repeatability test is the release tier's package check: a second
-package of the same commit, made in a second checkout on the same machine,
-the same bytes (`ci/package-check.sh`; the coordinator, 2026-12-24 09:30);
-no other build runs for a comparison's sake (06:15). The comparison of the
+The coordinator's ruling of 2026-12-24 06:15, that no other build runs for a
+comparison's sake, is superseded by the owner's D-20261225-0413-5: "the same
+image built twice on the same machine and compared, in our tests and before
+a release" (roadmap M2.36). The programs a release ships are repeated by the
+job `repeated` (`atomos_ci::release::repeated`): in the release tier beside
+the acceptance tests, `effect/repeated`, always; in the feature tier beside
+the affected tests, `affected/repeated`, where the change since the run's
+base reaches what the release set is built from -- a crate the release's
+build root of `crates/atomos-epoch/data/resolved-features.tsv` builds, or
+the workspace's manifest, lock, toolchain pin, cargo's configuration, the
+neutral paths or the release set (`release::repeated::BUILT_FROM`);
+elsewhere it says so and passes. The set is built by the one entry, `cargo
+xtask build programs`, into the target directory cargo names for the
+checkout, then again in a second checkout of the same revision that
+`ci/revision.py` witnesses, into a target directory of its own, in the
+changed surroundings of `release build --environment changed` -- the mask
+`077`, half the cores, another home, user and path; the two lists of sums
+are compared by `release::compare` -- every program the release ships; the
+tools it is made with, never shipped, are built but not compared -- and kept
+in the run's `repeated/` (the second build beside them where they differ,
+for diffoscope), every program that differs named with both digests; and
+every program the release ships, the Desktop's too, is asked `--version`, to
+say decision 0068's line of the workspace's version and the revision stated,
+but those `ci/unasked-versions.tsv` names with why (`atomos-init`, whose
+arguments are the kernel's), the one list the docbuild stage's check of
+the version reads too. It is the successor of the package check's repeat half
+for the programs (R72-9). **A debt until packagesout:** the package check
+(`ci/package-check.sh`) still makes a second package of the commit, so the
+release tier builds the programs three times -- the effect stage's, the
+package check's second and the repetition's second -- until the brief
+packagesout removes the package and its check, and with them the third
+build.
+The comparison of the
 release's bytes with a build CI made of the same commit for its own tests
 is not built: `release verify` is its tool, and no CI build writes the
 list and statement it takes yet.
@@ -2947,6 +2978,11 @@ list and statement it takes yet.
   the repeatability test, the release tier's package stage:
     ci/package-check.sh: a second package of the commit, in a second
     checkout on the same machine; the two the same bytes
+
+  the release programs' repetition, effect/repeated (and affected/repeated
+  in the feature tier where the change reaches the release set):
+    the set built twice by cargo xtask release programs's entry, the second
+    in a witnessed checkout, changed surroundings; compared; --version read
 
   not built, run by no job until a CI build writes its inputs:
     release verify [--evidence <directory>] <release build> <CI's build>
