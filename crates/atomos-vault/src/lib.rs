@@ -64,7 +64,7 @@ use format::Half;
 pub use device::{KeyWrap, MasterWrap};
 pub use early::{EARLY_KEY, EarlyKey, hands_on_the_unlock_key};
 pub use escrow::Escrow;
-pub use format::Error;
+pub use format::{Error, LONGEST_NAME};
 pub use unlock::{SOURCE, UNLOCK_KEY, UnlockKey, passphrase_question};
 
 /// Where an image carries the tables of who is given and who keeps which of

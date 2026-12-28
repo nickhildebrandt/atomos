@@ -29,7 +29,10 @@
 pub mod logind;
 
 use std::collections::BTreeMap;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
+
+use atomos_dbus::names::ObjectPath;
 
 /// Where, in the latch's directory, each session's hint is kept.
 const HINTS: &str = "hints";
@@ -44,6 +47,85 @@ const SLEEPING: &str = "sleeping";
 /// The file, in the latch's directory, that says the next session seen is
 /// latched.
 const UNKNOWN: &str = "unknown";
+
+/// One session's entry of the latch kept ([`Latch::keep`]): a file in
+/// `hints` or `latched` named by the session's object path, each `/`
+/// written `-` -- a character no object path holds --, holding `1` or `0`:
+/// its hint locked or not, or its latch's lock shown or not. The service
+/// alone writes it, in its runtime directory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// The session's object path.
+    pub path: String,
+    /// Its hint locked, or its latch's lock shown.
+    pub value: bool,
+}
+
+/// Why a file of the latch kept is no session's entry, or a session's
+/// entry cannot be written.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unkept {
+    /// Its name is no object path written as an entry names one.
+    #[error("{name:?} names no session's object path")]
+    Name {
+        /// The name, its bytes that are no UTF-8 replaced.
+        name: String,
+    },
+    /// It holds neither `1` nor `0`.
+    #[error("a session's entry holds neither 1 nor 0")]
+    Value,
+    /// The session's path is no object path, which no entry names.
+    #[error("{path:?} is no object path, and no session's entry names it")]
+    Path {
+        /// The path.
+        path: String,
+    },
+}
+
+impl Entry {
+    /// The entry of the file named `name` that holds `content`: its name an
+    /// object path with each `/` written `-`, and its content exactly `1` or
+    /// `0`, so that what reads is written again as the very name and bytes
+    /// ([`Entry::written`]). An entry cut short -- written in part when the
+    /// service ended -- is empty, and refused.
+    ///
+    /// # Errors
+    ///
+    /// [`Unkept::Name`] for a name that is no object path so written, and
+    /// [`Unkept::Value`] for a content other than `1` and `0`.
+    pub fn read(name: &[u8], content: &[u8]) -> Result<Self, Unkept> {
+        let path = std::str::from_utf8(name)
+            .ok()
+            .filter(|name| !name.contains('/'))
+            .map(|name| name.replace('-', "/"))
+            .filter(|path| ObjectPath::read(path).is_ok())
+            .ok_or_else(|| Unkept::Name {
+                name: String::from_utf8_lossy(name).into_owned(),
+            })?;
+        let value = match content {
+            b"1" => true,
+            b"0" => false,
+            _ => return Err(Unkept::Value),
+        };
+        Ok(Self { path, value })
+    }
+
+    /// Its file's name and what the file holds.
+    ///
+    /// # Errors
+    ///
+    /// [`Unkept::Path`] where its path is no object path: no name written
+    /// of it reads back as it.
+    pub fn written(&self) -> Result<(String, &'static [u8]), Unkept> {
+        if ObjectPath::read(&self.path).is_err() {
+            return Err(Unkept::Path {
+                path: self.path.clone(),
+            });
+        }
+        let content: &'static [u8] = if self.value { b"1" } else { b"0" };
+        Ok((self.path.replace('/', "-"), content))
+    }
+}
 
 /// The facts of the seat's active session, read from logind.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -181,7 +263,8 @@ impl Latch {
     ///
     /// # Errors
     ///
-    /// Where what is kept cannot be read: what it held is unknown.
+    /// Where what is kept cannot be read, or a file of it is no session's
+    /// entry ([`Entry::read`]): what it held is unknown.
     pub fn kept(directory: &Path) -> Result<Self, std::io::Error> {
         let read = |kind: &str| -> Result<BTreeMap<String, bool>, std::io::Error> {
             let entries = match std::fs::read_dir(directory.join(kind)) {
@@ -194,8 +277,10 @@ impl Latch {
             let mut kept = BTreeMap::new();
             for entry in entries {
                 let entry = entry?;
-                let path = entry.file_name().to_string_lossy().replace('-', "/");
-                kept.insert(path, std::fs::read(entry.path())? == b"1");
+                let content = std::fs::read(entry.path())?;
+                let Entry { path, value } = Entry::read(entry.file_name().as_bytes(), &content)
+                    .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
+                kept.insert(path, value);
             }
             Ok(kept)
         };
@@ -207,30 +292,39 @@ impl Latch {
         })
     }
 
-    /// The latch kept in `directory`: each session's hint and latch a file
-    /// named by its path, `/` written `-`, which no object path holds;
-    /// whether the machine is going to sleep; and whether the next session
-    /// seen is latched.
+    /// The latch kept in `directory`: each session's hint and latch its
+    /// [`Entry`], and every other file of theirs removed; whether the
+    /// machine is going to sleep; and whether the next session seen is
+    /// latched.
     ///
     /// # Errors
     ///
-    /// Where the directory cannot be written.
+    /// Where the directory cannot be written, or a session's path is no
+    /// object path ([`Entry::written`]).
     pub fn keep(&self, directory: &Path) -> Result<(), std::io::Error> {
         for (kind, entries) in [(HINTS, &self.hints), (LATCHED, &self.latched)] {
+            let written = entries
+                .iter()
+                .map(|(path, value)| {
+                    Entry {
+                        path: path.clone(),
+                        value: *value,
+                    }
+                    .written()
+                })
+                .collect::<Result<BTreeMap<String, &[u8]>, Unkept>>()
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, error))?;
             let place = directory.join(kind);
             std::fs::create_dir_all(&place)?;
             for entry in std::fs::read_dir(&place)? {
                 let entry = entry?;
-                let path = entry.file_name().to_string_lossy().replace('-', "/");
-                if !entries.contains_key(&path) {
+                let name = entry.file_name();
+                if !name.to_str().is_some_and(|name| written.contains_key(name)) {
                     std::fs::remove_file(entry.path())?;
                 }
             }
-            for (path, value) in entries {
-                std::fs::write(
-                    place.join(path.replace('/', "-")),
-                    if *value { "1" } else { "0" },
-                )?;
+            for (name, content) in written {
+                std::fs::write(place.join(name), content)?;
             }
         }
         for (name, set) in [(SLEEPING, self.sleeping), (UNKNOWN, self.unknown)] {
@@ -247,12 +341,19 @@ impl Latch {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    use atomos_testkit::golden;
     use proptest::prelude::*;
 
-    use super::{Heard, Latch, Session};
+    use super::{Entry, Heard, Latch, Session, Unkept};
 
     const SESSION: &str = "/org/freedesktop/login1/session/c1";
     const OTHER: &str = "/org/freedesktop/login1/session/c2";
+
+    /// A session logind names by its number, escaped as an object path
+    /// escapes a leading digit.
+    const NUMBERED: &str = "/org/freedesktop/login1/session/_32";
 
     fn session(path: &str, locked: bool) -> Session {
         Session {
@@ -468,6 +569,201 @@ mod tests {
         std::fs::create_dir_all(&hints).expect("a directory");
         std::fs::write(hints.join(super::HINTS), "").expect("a file where hints are");
         assert!(Latch::kept(&hints).is_err(), "its hints unreadable");
+    }
+
+    /// Verifies: REQ-PERIPHERAL-5. Technique: partition. Oracle: specification.
+    /// A session's entry read from its file's name and content as the latch
+    /// writes them -- a session's path, the root, either value -- and each
+    /// refused: a content other than `1` or `0`, an empty one among them, a
+    /// name that is no object path written as an entry names one, and a
+    /// path no entry can name.
+    #[test]
+    fn a_session_s_entry_reads_as_written_and_each_other_file_is_refused() {
+        let entry = Entry {
+            path: SESSION.to_owned(),
+            value: true,
+        };
+        let (name, content) = entry.written().expect("an object path");
+        assert_eq!(
+            (name.as_str(), content),
+            ("-org-freedesktop-login1-session-c1", &b"1"[..])
+        );
+        assert_eq!(Entry::read(name.as_bytes(), content), Ok(entry));
+        assert_eq!(
+            Entry::read(b"-", b"0"),
+            Ok(Entry {
+                path: "/".to_owned(),
+                value: false
+            })
+        );
+        let contents: [&[u8]; 6] = [b"", b"2", b"1\n", b"10", b" 0", b"true"];
+        for content in contents {
+            assert_eq!(
+                Entry::read(name.as_bytes(), content),
+                Err(Unkept::Value),
+                "{content:?}"
+            );
+        }
+        let names: [&[u8]; 7] = [
+            b"",
+            b"org-freedesktop",
+            b"-org--x",
+            b"-org-",
+            b"-org/x",
+            b"-org-x.y",
+            b"-\xff",
+        ];
+        for name in names {
+            assert!(
+                matches!(Entry::read(name, b"1"), Err(Unkept::Name { .. })),
+                "{name:?}"
+            );
+        }
+        for path in ["", "org", "/org/", "/org//x", "/org-x", "/a.b"] {
+            let entry = Entry {
+                path: path.to_owned(),
+                value: true,
+            };
+            assert_eq!(
+                entry.written(),
+                Err(Unkept::Path {
+                    path: path.to_owned()
+                }),
+                "{path}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-PERIPHERAL-5. Technique: fault-injection. Oracle: specification.
+    /// A file of the latch kept that is no session's entry -- a value other
+    /// than `1` or `0`, one cut short, a name no object path is written as
+    /// -- makes the latch kept unreadable, which the program takes as a
+    /// lock; and a latch that holds a path no entry can name is not kept.
+    #[test]
+    fn a_kept_file_that_is_no_session_s_entry_makes_the_latch_unreadable() {
+        let session = "-org-freedesktop-login1-session-c1";
+        for (kind, name, content) in [
+            (super::HINTS, session, &b"2"[..]),
+            (super::LATCHED, session, &b""[..]),
+            (super::HINTS, "org", &b"1"[..]),
+        ] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let place = directory.path().join(kind);
+            std::fs::create_dir_all(&place).expect("a directory");
+            std::fs::write(place.join(name), content).expect("a file");
+            assert!(
+                Latch::kept(directory.path()).is_err(),
+                "{kind}/{name}: {content:?}"
+            );
+        }
+        let mut latch = Latch::default();
+        latch.hear(&Heard::Lock("no object path".to_owned()));
+        let directory = tempfile::tempdir().expect("a directory");
+        assert!(latch.keep(directory.path()).is_err());
+    }
+
+    /// Entries framed as the fuzz target `read_presence_latch` reads its
+    /// input: each file's name, a NUL and its content, a NUL between two.
+    fn framed_entries(entries: &[(String, &[u8])]) -> Vec<u8> {
+        let mut framed = Vec::new();
+        for (at, (name, content)) in entries.iter().enumerate() {
+            if at > 0 {
+                framed.push(0);
+            }
+            framed.extend_from_slice(name.as_bytes());
+            framed.push(0);
+            framed.extend_from_slice(content);
+        }
+        framed
+    }
+
+    /// Verifies: REQ-PERIPHERAL-5. Technique: golden file. Oracle: the latch's own writer.
+    /// The seeds of the fuzz target `read_presence_latch`
+    /// (`fuzz/corpus/read_presence_latch`), each sessions' entries as
+    /// [`Latch::keep`] writes them, by [`Entry::written`], framed as the
+    /// target reads its input, and held byte for byte to what is written
+    /// now -- `ATOMOS_BLESS=1 cargo test -p atomos-hotplug --lib presence`
+    /// writes them again: a session's hint locked; two sessions' entries,
+    /// one of a session logind names by its number; the root's; and a
+    /// session's entry cut short, its content empty, which is refused.
+    #[test]
+    fn the_fuzz_target_s_seeds_are_written_by_the_latch_s_writer() {
+        let corpus =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/read_presence_latch");
+        let written = |path: &str, value: bool| {
+            Entry {
+                path: path.to_owned(),
+                value,
+            }
+            .written()
+            .expect("an object path")
+        };
+        let session = written(SESSION, true);
+        let numbered = written(NUMBERED, false);
+        let cut = (session.0.clone(), &session.1[..0]);
+        for (file, entries) in [
+            ("hint-locked", vec![session.clone()]),
+            ("sessions", vec![session.clone(), numbered.clone()]),
+            ("root", vec![written("/", false)]),
+            ("cut", vec![cut.clone()]),
+        ] {
+            golden::held(corpus.join(file), framed_entries(&entries));
+        }
+        assert_eq!(
+            Entry::read(numbered.0.as_bytes(), numbered.1),
+            Ok(Entry {
+                path: NUMBERED.to_owned(),
+                value: false
+            })
+        );
+        assert_eq!(Entry::read(cut.0.as_bytes(), cut.1), Err(Unkept::Value));
+    }
+
+    /// Any object path of a session's.
+    fn object_path() -> impl Strategy<Value = String> {
+        "(/[A-Za-z0-9_]{1,6}){0,4}".prop_map(|path| {
+            if path.is_empty() {
+                "/".to_owned()
+            } else {
+                path
+            }
+        })
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-PERIPHERAL-5. Technique: property. Oracle: invariant.
+        /// Any session's entry reads back from its file's name and content
+        /// as itself.
+        #[test]
+        fn any_session_s_entry_reads_back_as_itself(path in object_path(), value in any::<bool>()) {
+            let entry = Entry { path, value };
+            let (name, content) = entry.written().expect("an object path");
+            prop_assert_eq!(Entry::read(name.as_bytes(), content), Ok(entry));
+        }
+
+        /// Verifies: REQ-PERIPHERAL-5. Technique: property, boundary. Oracle: invariant.
+        /// A session's entry cut short -- its content empty -- is refused,
+        /// and its name cut at every length short of whole is refused or
+        /// names a session whose own entry is that name and that content:
+        /// never a value it did not hold.
+        #[test]
+        fn a_session_s_entry_cut_short_is_refused_or_reads_as_what_writes_it(
+            path in object_path(),
+            value in any::<bool>(),
+        ) {
+            let (name, content) = Entry { path, value }.written().expect("an object path");
+            prop_assert_eq!(Entry::read(name.as_bytes(), &content[..0]), Err(Unkept::Value));
+            for length in 0..name.len() {
+                let cut = &name.as_bytes()[..length];
+                if let Ok(read) = Entry::read(cut, content) {
+                    let (again, held) = read.written().expect("an object path");
+                    prop_assert_eq!(again.as_bytes(), cut);
+                    prop_assert_eq!(held, content);
+                    prop_assert_eq!(read.value, value);
+                }
+            }
+        }
     }
 
     fn heard() -> impl Strategy<Value = Heard> {

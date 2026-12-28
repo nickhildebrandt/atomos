@@ -114,7 +114,7 @@ use crate::interface::State;
 use crate::machine::{self, Machine};
 use crate::policy::{Battery, Policy, Turn};
 use crate::poweroff;
-use crate::profile::Profile;
+use crate::profile::{self, Profile};
 use crate::row::{self, Applied, Setting};
 use crate::server::{self, Server};
 use crate::supply::{self, Supply};
@@ -347,10 +347,11 @@ pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: 
     ));
 }
 
-/// The profile kept at `file`; none where none is, or what is there names
-/// none, said.
+/// The profile kept at `file`, read by its one reader
+/// ([`profile::read`]); none where none is, or what is there
+/// names none, said.
 fn remembered(file: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<Profile> {
-    match std::fs::read_to_string(file) {
+    match std::fs::read(file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => {
             say(
@@ -364,9 +365,7 @@ fn remembered(file: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<
             );
             None
         }
-        Ok(text) => text
-            .trim()
-            .parse()
+        Ok(text) => profile::read(&text)
             .map_err(|error| {
                 say(
                     journal,
@@ -390,7 +389,7 @@ fn remember(file: &Path, profile: Profile) -> Result<(), io::Error> {
         file,
         Attributes::mode(0o644),
         Existing::Replaced,
-        |mut kept| kept.write_all(format!("{}\n", profile.word()).as_bytes()),
+        |mut kept| kept.write_all(profile.remembered().as_bytes()),
     )
 }
 
