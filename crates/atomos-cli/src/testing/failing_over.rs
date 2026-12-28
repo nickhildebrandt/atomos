@@ -212,8 +212,8 @@ mod tests {
         ASKED_AGAIN, FAILING_BACK, FAILING_OVER, LINKED_AGAIN, PULLED, SAYING, failed_over,
         unplugged,
     };
-    use crate::testing::disturbing::tests::Scripted;
     use crate::testing::plan::Failover;
+    use crate::testing::tests::scripted::Scripted;
 
     /// A machine that answers `answers` in turn, each line told it waited
     /// for within an answer's patience, each answer taking a second of its
