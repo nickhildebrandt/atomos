@@ -65,6 +65,7 @@ pub mod test_generation;
 pub mod threats;
 pub mod time;
 pub mod timezone;
+pub mod tries;
 pub mod trust;
 pub mod unbound;
 pub mod updates;
