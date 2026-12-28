@@ -1,0 +1,16 @@
+# The terms the picture corpus's files come under (roadmap M22.685,
+# CONTRIBUTING section 11), read by the PDF lab's one reader of a terms
+# table: a file is committed to atomos's repository -- a fuzz seed, a
+# fixture -- only where its terms are named and let it be redistributed;
+# a file whose terms its publisher does not state is not taken at all.
+# kind: data
+# columns:	terms	redistributed	stated	summary
+pngsuite	yes	https://raw.githubusercontent.com/image-rs/image-png/6f79aaacd121e63c31290917a93052df807c29ac/tests/pngsuite/PngSuite.LICENSE	PngSuite's: permission to use, copy, modify and distribute these images for any purpose and without fee (Willem van Schaik)
+libjpeg-turbo-testimages	yes	https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/3.2.2/testimages/LICENSE.txt	libjpeg-turbo's testimages/LICENSE.txt, file by file: the IJG licence for testorig* and testimg*, Little CMS's MIT terms for test1.icc and test3.icc, the ICC's terms for the embedded sRGB2014.icc, the 3-clause BSD licence for the rest
+cc0	yes	https://creativecommons.org/publicdomain/zero/1.0/	CC0 1.0, dedicated to the public domain, as the publisher states each file's terms
+public-domain	yes	https://commons.wikimedia.org/wiki/Commons:Licensing	in the public domain, as Wikimedia Commons states the file's terms
+libtiff-depth-pd	yes	https://download.osgeo.org/libtiff/pics-3.8.0.tar.gz	in the public domain, as libtiffpic/depth/README.txt in the archive states it: "These files are hereby placed in the public domain."
+icc-profile	yes	https://registry.color.org/profile-library/#license	the ICC's terms for its profiles: may be copied, distributed, embedded, made, used and sold without restriction; an altered profile has its identification and copyright removed
+cc-by-sa-4.0	yes	https://creativecommons.org/licenses/by-sa/4.0/	CC BY-SA 4.0, as each contributor's directory states it
+cc-by-sa-3.0	yes	https://creativecommons.org/licenses/by-sa/3.0/	CC BY 3.0 or CC BY-SA 3.0, as the directory's COPYING states each file's
+testing-only	no	https://github.com/libjxl/conformance/blob/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/README.md	reproduced freely for testing purposes; the source pictures under CC0, CC BY, CC BY-SA, ITU-T T.24 and a Microsoft licence, test case by test case: fetched for the lab, never committed

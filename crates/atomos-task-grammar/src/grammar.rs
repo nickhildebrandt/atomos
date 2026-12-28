@@ -584,6 +584,7 @@ pub static BUILD: Command = Command {
     commands: &[
         &crate::binding::BUILD_BINDING,
         &crate::manual::BUILD_CORPUS,
+        &crate::manual::BUILD_PICTURE_CORPUS,
         &BUILD_COVERAGE_GAPS,
         &crate::derive::BUILD_DERIVED,
         &crate::manual::BUILD_DESKTOP,
@@ -887,6 +888,7 @@ pub static ROOT: Command = Command {
         &crate::hardware::MACHINE,
         &crate::manual::MANUAL,
         &crate::manual::ORACLE,
+        &crate::manual::PICTURE_CORPUS,
         &crate::manual::PROTOCOL,
         &crate::release::RELEASE,
         &crate::partition::RUN,
