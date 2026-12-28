@@ -265,13 +265,22 @@ mod tests {
         assert!(!trusted(
             &derived(&display, &read.config).expect("it claims")
         ));
-        let root = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n";
+        // The one certificate a build writes of the project's root, made
+        // now, so that the binding reads it.
+        let root = atomos_pki::authority::Root::made(
+            "office",
+            "office.example.com",
+            std::time::SystemTime::now(),
+        )
+        .expect("a root")
+        .certificate()
+        .expect("its certificate");
         let authority = atomos_vault::ssh::HostAuthority::made()
             .and_then(|authority| authority.public())
             .expect("an authority's public half");
         let keys = place.shared_keys();
         std::fs::create_dir_all(&keys).expect("the project's keys");
-        std::fs::write(keys.join("ca-root.crt"), root).expect("its root");
+        std::fs::write(keys.join("ca-root.crt"), &root).expect("its root");
         std::fs::write(
             keys.join("ssh-host-authority.pub"),
             format!("{authority}\n"),
@@ -296,7 +305,7 @@ mod tests {
             ))
         })
         .expect("it binds");
-        assert_eq!(seen, (Some(root.to_owned()), Some(authority), false));
+        assert_eq!(seen, (Some(root), Some(authority), false));
         assert!(read.config.machine.is_some(), "bound on its sockets");
         assert!(trusted(&claimed), "the root it trusts is claimed");
     }
