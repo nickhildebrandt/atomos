@@ -43,6 +43,7 @@ pub mod console_host;
 mod declaration;
 pub mod desktop;
 pub mod device_signer;
+pub mod disk_self_test;
 pub mod document_scanner;
 pub mod exchange_rates;
 pub mod files;
@@ -80,6 +81,7 @@ pub mod system_settings;
 pub mod test_setup;
 pub mod text_editor;
 pub mod time;
+pub mod unbound_reload;
 pub mod update;
 pub mod weather;
 
@@ -176,6 +178,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-device-signer",
         messages: device_signer::MESSAGES,
+    },
+    Program {
+        name: "atomos-disk-self-test",
+        messages: disk_self_test::MESSAGES,
     },
     Program {
         name: "atomos-document-scanner",
@@ -312,6 +318,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-time",
         messages: time::MESSAGES,
+    },
+    Program {
+        name: "atomos-unbound-reload",
+        messages: unbound_reload::MESSAGES,
     },
     Program {
         name: "atomos-update",
