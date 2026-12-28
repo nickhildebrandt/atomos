@@ -215,6 +215,29 @@ impl Section {
         }
         out
     }
+
+    /// The words a dependency (`Wants=`, `Requires=`, `BindsTo=`) holds
+    /// once every assignment is read: each value's words added, as systemd
+    /// adds them -- an empty value takes none back (systemd.unit(5): a
+    /// dependency no drop-in removes).
+    pub(crate) fn added(&self, key: &str) -> Vec<String> {
+        self.assigned(key)
+            .filter(|value| !value.trim().is_empty())
+            .flat_map(words)
+            .collect()
+    }
+}
+
+/// The `[Unit]` sections of a unit's files -- its own, then its drop-ins in
+/// the order systemd reads them, each its path as the image keys it and its
+/// text -- as one, their assignments in order.
+pub(crate) fn unit_section(files: &[(&str, &str)]) -> Section {
+    Section(
+        files
+            .iter()
+            .flat_map(|(path, contents)| lines_of(path, contents, "Unit"))
+            .collect(),
+    )
 }
 
 impl Loaded {
@@ -1128,7 +1151,7 @@ fn lines_of(path: &str, contents: &str, section: &str) -> Vec<Line> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     //! The directories the managers read, against the one list of them;
     //! where systemd puts a unit in a mount namespace of its own.
 
@@ -1142,7 +1165,7 @@ mod tests {
         clippy::disallowed_methods,
         reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
     )]
-    fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
+    pub(crate) fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
         image
             .undergo(&[], vec![(path.trim_start_matches('/').to_owned(), entry)])
             .expect("a unit's path");
