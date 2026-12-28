@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What `atomos-hardware-harness` says to its command line, short of asking
-//! a claim -- which would ask the machine the test runs on: to `--version`
-//! the one line every atomos program says (decision 0068); to `list` its
-//! claims; to a command line that does not read, why, with exit code 2.
+//! a claim -- which would ask the machine the test runs on: to `--version`,
+//! `--help` and a word it does not know what its tree says; to `list` its
+//! claims.
 //! And what it is linked against: the C library's own parts -- libc, its
 //! maths library and GCC's unwinder --, OpenSSL's libcrypto and libssl, and
 //! the two decompressors of journald's fields, liblzma and libzstd, which
@@ -14,19 +14,18 @@ use atomos_testkit::run::Run;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-hardware-harness");
 
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_hardware_harness::command_line::COMMAND_LINE`: the help, the
+/// version line of decision 0068, GNU's refusal with the usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Run::new(PROGRAM)
-        .args(["--version"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!(
-            "{}\n",
-            atomos_version::Identity::of("atomos-hardware-harness")
-        )
+        atomos_testkit::command_line::unanswered(
+            std::path::Path::new(PROGRAM),
+            &atomos_hardware_harness::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
     );
 }
 
@@ -58,20 +57,6 @@ fn the_program_writes_the_gestures_script_for_the_seconds_it_is_given() {
     );
     assert_eq!(script.lines().count(), 9, "{script}");
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
-}
-
-#[test]
-fn a_command_line_that_does_not_read_ends_with_two_and_says_why() {
-    let out = Run::new(PROGRAM)
-        .args(["hibernate"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(out.status.code(), Some(2), "{out:?}");
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        "atomos-hardware-harness: no claim is called \"hibernate\"\n"
-    );
 }
 
 /// Verifies: M4.222. Technique: partition. Oracle: specification.
