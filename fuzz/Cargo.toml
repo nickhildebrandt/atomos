@@ -950,6 +950,13 @@ atomos-pdf-font = { path = "../crates/atomos-pdf-font" }
 # again and written back (`read_scene`, decision 0393).
 atomos-scene = { path = "../crates/atomos-scene" }
 
+# The PDF engine's interpreter (decision 0254): a PostScript calculator
+# function read, and evaluated with its bounded stack and fuel
+# (`evaluate_type4_function`); a page's content written by a grammar, and
+# a whole file's pages, interpreted into display lists
+# (`interpret_pdf_content`, `interpret_pdf_document`).
+atomos-pdf-interpret = { path = "../crates/atomos-pdf-interpret" }
+
 # An OSCAL catalogue, read as the Grundschutz++ catalogue's pin reads it
 # (`read_oscal_catalogue`, roadmap M14.30), and a release of the catalogue
 # read as the pin admits one (`pin_grundschutz_catalogue`).
@@ -3007,6 +3014,18 @@ path = "targets/read_postscript_tokens.rs"
 [[bin]]
 name = "decode_postscript_strings"
 path = "targets/decode_postscript_strings.rs"
+
+[[bin]]
+name = "evaluate_type4_function"
+path = "targets/evaluate_type4_function.rs"
+
+[[bin]]
+name = "interpret_pdf_content"
+path = "targets/interpret_pdf_content.rs"
+
+[[bin]]
+name = "interpret_pdf_document"
+path = "targets/interpret_pdf_document.rs"
 
 [[bin]]
 name = "read_pdf_font"

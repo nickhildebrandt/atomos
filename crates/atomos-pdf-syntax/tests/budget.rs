@@ -688,3 +688,37 @@ fn a_list_of_filters_whose_load_a_stale_request_stopped_leaves_the_data_undecode
     );
     assert_eq!(codes(&document), []);
 }
+
+/// Verifies: REQ-PDF-5, REQ-PDF-246. Technique: equivalence partitioning
+/// (a refusal on this thread, and one on another thread reading the same
+/// document). Oracle: specification (`Context::refusals`: a reader tells
+/// its own refusal from an absence; another thread's -- drawing another
+/// page -- is no refusal of its reads).
+#[test]
+fn a_refusal_on_another_thread_is_not_this_threads() {
+    let data = with_object("(a string with an escape\\n to copy)");
+    let (document, _, beside) = opened_with_room(&data, 0);
+    let before = document.context().refusals();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let there = document.context().refusals();
+            assert!(
+                document
+                    .cross_reference()
+                    .get::<String<'_>>(identifier(4))
+                    .is_none()
+            );
+            assert_eq!(document.context().refusals(), there + 1);
+        });
+    });
+    assert!(refused_for_object_4(&document));
+    assert_eq!(document.context().refusals(), before);
+    assert!(
+        document
+            .cross_reference()
+            .get::<String<'_>>(identifier(4))
+            .is_none()
+    );
+    assert_eq!(document.context().refusals(), before + 1);
+    drop(beside);
+}
