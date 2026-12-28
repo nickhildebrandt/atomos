@@ -111,6 +111,28 @@ pub fn session_slice(uid: u32) -> String {
     format!("user-{uid}-session.slice")
 }
 
+/// The groups, outermost first, of the system manager's slice `slice` and
+/// of the slices systemd places it in, as its group's path below the
+/// hierarchy's root: systemd nests a slice by its name's dashes
+/// (systemd.slice(5)), so `atomos-test.slice` is the group
+/// `atomos.slice/atomos-test.slice`, and `system.slice` is itself alone.
+/// `None` where `slice` is no slice's name systemd takes below the root:
+/// not ending in `.slice`, or a part between its dashes empty -- the root
+/// slice, `-.slice`, among them.
+#[must_use]
+pub fn slice_groups(slice: &str) -> Option<Vec<String>> {
+    let stem = slice.strip_suffix(".slice")?;
+    if stem.split('-').any(str::is_empty) {
+        return None;
+    }
+    let mut groups: Vec<String> = stem
+        .match_indices('-')
+        .map(|(at, _)| format!("{}.slice", stem.get(..at).unwrap_or_default()))
+        .collect();
+    groups.push(slice.to_owned());
+    Some(groups)
+}
+
 /// The slices, outermost first, a unit of user `uid`'s session runs
 /// directly in: `user.slice`, `user-<uid>.slice`, then
 /// [`session_slice`]. What [`session_group`] writes and
@@ -160,6 +182,31 @@ pub fn system_group(unit: &str) -> String {
         Some((prefix, _)) => format!("/system.slice/system-{}.slice/{unit}", escaped(prefix)),
         None => format!("/system.slice/{unit}"),
     }
+}
+
+/// The control group of the system unit `unit` in the system manager's
+/// slice `slice`, as a path from the hierarchy's root: the slice nested by
+/// its name's dashes as systemd places it ([`slice_groups`]), then the
+/// unit -- `atomos-test.slice` and `atomos-testd.service` are
+/// `/atomos.slice/atomos-test.slice/atomos-testd.service`. The unit's own
+/// group, whose `cgroup.procs` lists the processes of that unit and of no
+/// group below it, root's to write, everyone's to read
+/// ([`crate::SystemUnit::Slice`]). A slice systemd takes no unit in below
+/// the root, which [`crate::admission`] refuses before it asks this, has
+/// the unit alone below the root.
+#[must_use]
+pub fn slice_group(slice: &str, unit: &str) -> String {
+    let mut path = String::new();
+    for component in slice_groups(slice)
+        .unwrap_or_default()
+        .iter()
+        .map(String::as_str)
+        .chain([unit])
+    {
+        path.push('/');
+        path.push_str(component);
+    }
+    path
 }
 
 /// The system unit of the part `part` of the session's program
@@ -977,6 +1024,35 @@ mod tests {
     #[test]
     fn a_session_s_part_is_its_system_unit_directly_in_the_person_s_session_slice() {
         assert_eq!(super::session_slice(1000), "user-1000-session.slice");
+        // A slice's group is nested by its name's dashes, as systemd
+        // places it (systemd.slice(5)); the session's slice among them.
+        let groups = |slice: &str| super::slice_groups(slice);
+        assert_eq!(
+            groups("system.slice"),
+            Some(vec!["system.slice".to_owned()])
+        );
+        assert_eq!(
+            groups("atomos-test.slice"),
+            Some(vec![
+                "atomos.slice".to_owned(),
+                "atomos-test.slice".to_owned()
+            ])
+        );
+        assert_eq!(
+            groups(&super::session_slice(990)),
+            Some(super::session_slices(990).to_vec())
+        );
+        for none in [
+            "",
+            ".slice",
+            "-.slice",
+            "a--b.slice",
+            "-a.slice",
+            "a-.slice",
+            "atomos-test",
+        ] {
+            assert_eq!(groups(none), None, "{none:?}");
+        }
         assert_eq!(
             super::session_part("atomos-example", "panel"),
             "atomos-example-panel.service"

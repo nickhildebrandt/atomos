@@ -18,7 +18,7 @@ use crate::answer::Asking;
 use crate::{
     alone, answer, asked, attacks, breaking, claim, confinement, devices, dhcp, dns, draft_writes,
     early, evidence, fill, fixtures, full, horizon, ingress, io_uring, journal, manager, mapping,
-    measured, memory, network_state, nts, opened_beneath, page, probe, profiles, provider, quorum,
+    measured, memory, network_state, nts, opened_beneath, opening, page, probe, profiles, provider, quorum,
     radios, read_cost, rest_trace, scanners, service_manager, settling, signer, sockets, ssh,
     systemd, taken, threads, tls, tracked, transcript, units, unsynchronised, usurped, way, woken,
     written,
@@ -357,9 +357,13 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // What one call answers -- what the machine holds, read out: how
         // full its connection table is, around a flood (measurement 0097),
         // and what each part held at most, once a test asked everything of it
-        // (decision 0099) -- said; the prober's commands, and the breaking
-        // run on a boot that asks for none, nothing.
-        asked => line.transcript.say(&asked::answered(&asked, READ_FROM)),
+        // (decision 0099), and an app opened as a person opens it, its
+        // moments and what it holds (D-20261227-1526-4) -- said; the
+        // prober's commands, and the breaking run on a boot that asks for
+        // none, nothing.
+        asked => line
+            .transcript
+            .say(&asked::answered(&asked, READ_FROM, &opening::MACHINE)),
     }
 }
 
@@ -784,6 +788,12 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // A device granted to a container as KubeVirt's virt-handler grants
         // a hotplugged volume (roadmap M11.22).
         "grant-device" => exited(verb, devices::grant(&rest)),
+        // A key held on a virtual keyboard of its own until it is killed:
+        // what `abandon` runs (roadmap M22.709).
+        opening::HOLD_KEY => exited(
+            verb,
+            opening::holding(&rest, std::io::stdin().lock(), &mut std::io::stdout().lock()),
+        ),
         // A network's Kea seen to fall silent while the ingress program is
         // held back from it, and to serve again once released; a card of a
         // bond taken off its bus and found again, judged by its own unit;
@@ -1987,6 +1997,8 @@ pub(crate) mod tests {
             &["trace-rest"],
             &["weighed"],
             &["grant-device"],
+            &["hold-key"],
+            &["hold-key", "capslock"],
         ] {
             assert_eq!(
                 ran(words),
