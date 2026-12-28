@@ -3,14 +3,14 @@
 //! The firmware every machine of a test starts in (roadmap M0.47, [decision
 //! 0062](../../../../docs/decisions/0062-an-ovmf-variable-store-of-our-own.md)):
 //! Secure Boot always, enforced (owner, 2026-12-13). Debian's OVMF built for
-//! Secure Boot, starting from variables that enrol the machine's db
+//! Secure Boot, starting from variables that enrol the project's db
 //! certificate in PK, KEK and db ([`atomos_qemu::variables`]). So the machine
 //! starts as it would on hardware that trusts its project's key, and loads
 //! the modules its build signed under `module.sig_enforce=1`, OpenZFS's among
-//! them. Every project has its keys; a machine whose keys hold no db key is
-//! refused before anything is built. The test reads the db certificate
-//! alone, never the key, and holds the image's boot loader to it before
-//! anything boots.
+//! them. Every project has its keys, its db key in its keys directory above
+//! its machines' own; a machine of a project without one is refused before
+//! anything is built. The test reads the db certificate alone, there, never
+//! the key, and holds the image's boot loader to it before anything boots.
 //!
 //! **What the test makes of an image is never signed with the db key**
 //! ([the UKI](../../../../docs/output/uki.md)): it carries a daemon that
@@ -48,8 +48,8 @@ use atomos_output::Output;
 use super::Carried;
 use super::qemu::Firmware;
 
-/// The firmware that trusts a machine's db certificate, and the key of the
-/// run's own it trusts beside it.
+/// The firmware that trusts a machine's project's db certificate, and the
+/// key of the run's own it trusts beside it.
 pub(crate) struct Enrolled {
     /// The run's own key, which signs what the test makes of an image.
     signer: Signer,
@@ -57,7 +57,8 @@ pub(crate) struct Enrolled {
     /// image carries.
     policy: PolicyKey,
     firmware: Firmware,
-    /// The keys directory the key is in, which what is said names.
+    /// The project's keys directory the certificate is in, which what is
+    /// said names.
     keys: PathBuf,
     /// The db certificate the firmware enrols.
     project: Vouching,
@@ -143,9 +144,9 @@ pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>
     Ok(store.bytes())
 }
 
-/// What the machine `display`, whose keys are in `keys`, is tested under:
-/// the firmware enrolling its db certificate and a key of the run's own,
-/// which signs the images the test makes for it.
+/// What the machine `display`, whose project's keys are in `keys`, is
+/// tested under: the firmware enrolling the project's db certificate and a
+/// key of the run's own, which signs the images the test makes for it.
 ///
 /// # Errors
 ///
@@ -157,7 +158,8 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
     let keys = keys.ok_or_else(|| {
         anyhow!(
             "{display}: every machine is tested under Secure Boot, on firmware that trusts its \
-             project's key: name its keys directory with --keys"
+             project's key: name the keys directory it was built with, \
+             atomos.project.keys/<machine>/, with --keys"
         )
     })?;
     // The certificate alone: testing signs nothing with the db key, and
@@ -165,9 +167,10 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
     let path = keys.join(SECURE_BOOT_CERTIFICATE);
     let certificate = std::fs::read_to_string(&path).with_context(|| {
         format!(
-            "{display}: no Secure Boot db certificate in {} ({SECURE_BOOT_CERTIFICATE}): every \
-             machine is tested under Secure Boot, on firmware that trusts its project's key -- \
-             name the keys directory it was built with",
+            "{display}: no Secure Boot db certificate in {} ({SECURE_BOOT_CERTIFICATE}), its \
+             project's keys: every machine is tested under Secure Boot, on firmware that trusts \
+             its project's key -- for an image, name the keys directory it was built with, \
+             atomos.project.keys/<machine>/, above which its project keeps the key",
             keys.display()
         )
     })?;
@@ -218,19 +221,20 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
 /// As [`enrolled`] and [`with_entry`]; and a boot loader the db
 /// certificate's key did not sign.
 pub(super) fn told(
-    keys: Option<&PathBuf>,
+    keys: Option<&Path>,
     (display, carried): (&str, &Carried),
     output: &Output,
 ) -> Result<Enrolled, Error> {
-    let enrolled = enrolled(keys.map(PathBuf::as_path), display)?
+    let enrolled = enrolled(keys, display)?
         .starting(carried.image.entry.as_ref())
         .context(format!("{display}: the firmware it starts in"))?;
     if let Some(loader) = carried.loader() {
         enrolled.project.vouched(loader).with_context(|| {
             format!(
                 "{display}: its boot loader, systemd-boot, is not one the db key of {} signed, \
-                 and the firmware that trusts that key would not start it -- name the keys \
-                 directory the image was built with",
+                 and the firmware that trusts that key would not start it -- name with --keys \
+                 the keys directory of the machine the image was built for, \
+                 atomos.project.keys/<machine>/ of its project",
                 enrolled.keys.display()
             )
         })?;
@@ -394,7 +398,8 @@ pub(crate) mod tests {
         let output = Output::new(false);
         let path = keys.path().to_path_buf();
         let carried = crate::testing::tests::wired("", "", Vec::new());
-        let enrolled = told(Some(&path), ("gw", &carried), &output).expect("its certificate");
+        let enrolled =
+            told(Some(path.as_path()), ("gw", &carried), &output).expect("its certificate");
         let store = atomos_qemu::variables::read(enrolled.firmware().variables()).expect("a store");
         // Its machines' kernels are held to Secure Boot enforced, as its
         // store has it (decision 0063).
@@ -481,7 +486,8 @@ pub(crate) mod tests {
         let mut carried = crate::testing::tests::wired("", "", Vec::new());
         let path = keys.path().to_path_buf();
         let output = Output::new(false);
-        let enrolled = told(Some(&path), ("gw", &carried), &output).expect("its certificate");
+        let enrolled =
+            told(Some(path.as_path()), ("gw", &carried), &output).expect("its certificate");
         assert_eq!(
             read(enrolled.firmware().variables())
                 .expect("a store")
@@ -490,7 +496,7 @@ pub(crate) mod tests {
             "an image that needs no entry"
         );
         carried.image.entry = Some(entry.clone());
-        let firmware = told(Some(&path), ("gw", &carried), &output)
+        let firmware = told(Some(path.as_path()), ("gw", &carried), &output)
             .expect("its certificate")
             .firmware;
         let store = read(firmware.variables()).expect("a store");
@@ -574,20 +580,23 @@ pub(crate) mod tests {
         );
         assert!(
             said.starts_with("gw: every machine is tested under Secure Boot")
-                && said.ends_with("name its keys directory with --keys"),
+                && said.ends_with(
+                    "name the keys directory it was built with, atomos.project.keys/<machine>/, \
+                     with --keys"
+                ),
             "{said}"
         );
         let path = keys.path().to_path_buf();
         let said = format!(
             "{:#}",
-            told(Some(&path), ("gw", &carried), &output)
+            told(Some(path.as_path()), ("gw", &carried), &output)
                 .err()
                 .expect("no certificate in them")
         );
         assert!(
             said.starts_with(&format!(
-                "gw: no Secure Boot db certificate in {} (secure-boot-db.crt): every machine is \
-                 tested under Secure Boot",
+                "gw: no Secure Boot db certificate in {} (secure-boot-db.crt), its project's \
+                 keys: every machine is tested under Secure Boot",
                 keys.path().display()
             )),
             "{said}"
@@ -634,7 +643,7 @@ pub(crate) mod tests {
                 name: "atomos_20261213t0900z.efi".to_owned(),
                 loader: signer(keys).sign(an_image()).expect("signed"),
             });
-            let told = told(Some(&path), ("gw", &carried), &output);
+            let told = told(Some(path.as_path()), ("gw", &carried), &output);
             assert_eq!(told.is_ok(), holds, "signed with {}", keys.display());
             if let Err(error) = told {
                 let said = atomos_error::said(error.as_ref());

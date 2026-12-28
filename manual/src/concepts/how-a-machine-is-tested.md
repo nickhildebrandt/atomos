@@ -245,18 +245,26 @@ anything.
 Every machine a test starts -- the one under test, each machine of its
 project beside it and the prober -- starts under Secure Boot, enforced. It
 runs Debian's OVMF firmware built for Secure Boot, on QEMU's Q35 machine,
-from firmware variables atomos writes itself, with the machine's signature
+from firmware variables atomos writes itself, with its project's signature
 database certificate as its Platform Key, its key exchange key and its
 signature database. So the machine starts as on hardware that trusts its
 project's key. Its kernel enforces module signatures, and loads the modules
 its build signed: an image with ZFS loads its ZFS module, and what its pools
 do is asked. The test says so before it boots.
 
-- **A machine whose keys hold no signature database key is refused** before
-  anything is built. The refusal says that `secure-boot-db.key` and
-  `secure-boot-db.crt` belong in its keys directory. An image tested
-  without `--keys`, or without the certificate in that directory, is
-  refused too.
+- **A machine whose project holds no signature database key is refused**
+  before anything is built. The refusal says that `secure-boot-db.key` and
+  `secure-boot-db.crt` belong in the project's keys directory,
+  `atomos.project.keys/`. An image is tested with `--keys` naming the keys
+  directory of its machine, `atomos.project.keys/<machine>/`, and its
+  project's certificate is read in that directory's parent; an image tested
+  without `--keys`, or without the certificate there, is refused too. The
+  parent is taken from the path as written: `--keys .` inside
+  `atomos.project.keys/<machine>/` names `atomos.project.keys/`. The
+  instance's root, `ca-root.crt`, is read in the directory `--keys` names
+  itself. An image built with `--keys` outside `atomos.project.keys/` was
+  still signed with the project's key, so its test needs that key's
+  certificate in the parent of the directory `--keys` names.
 - **The test reads the certificate alone, never the key.** It holds the boot
   loader the image starts by to that certificate before anything boots, and
   refuses one signed by another key, which the firmware would never start.

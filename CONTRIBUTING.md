@@ -15940,7 +15940,7 @@ and the fifth narrowed to dpkg when apt left:
       every path root's but what the recipe declares; `/source`, `/build`
       and `/tmp` are taken away with the rest.
     - **No private key enters it**: what is signed is signed outside, by
-      the engine, with the machine's db key.
+      the engine, with the project's db key.
     - **The result is kept** under a key of the recipe's code, its source,
       and every package of the environment -- not the archive's whole state
       -- so a second build with the same inputs builds nothing.

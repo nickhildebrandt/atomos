@@ -133,7 +133,7 @@ fn asked_and_recorded(
     let display = display.to_owned();
     can_be_tested(&display, carried, asked.neighbours.is_empty())?;
     let breaking = breaks(asked, carried, &display, output);
-    let enrolled = enrolling::told(asked.building.keys, (&display, carried), output)?;
+    let enrolled = enrolling::told(asked.project_keys, (&display, carried), output)?;
     let root = crate::program::cache_root(asked.building.cache)?;
     let testd = asked.building.programs.program(&atomos_programs::TESTD)?;
     let every = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours)?);

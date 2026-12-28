@@ -92,7 +92,6 @@ use atomos_output::{Output, Summary};
 
 use super::firmware::{self, SecureBoot};
 use crate::assignment::Assigned;
-use crate::program::Where;
 use kernel::{esp_device, esp_known};
 use starting::{Entry, Starting};
 
@@ -195,7 +194,6 @@ impl Machine {
 /// confirm.
 pub(super) fn prepared(
     assigned: Assigned<'_>,
-    asked: &Where<'_>,
     (at, files): (&Path, Option<atomos_image::sector::Size>),
     (yes, machine_here): (bool, &Machine),
 ) -> Result<Prepared, Error> {
@@ -241,7 +239,7 @@ pub(super) fn prepared(
         let partition = esp_direct(esp.as_ref());
         Ours::found(esp_medium(&disk, partition.as_ref(), &plan), &plan)?
     };
-    let certificate = super::finished::db_certificate(place, asked.keys);
+    let certificate = super::finished::db_certificate(place);
     let starting = starting::of(
         (&plan, &ours),
         (at, device, numbers),
@@ -1023,7 +1021,6 @@ pub(crate) mod tests {
         slots_read_back, table_read_back, told, written,
     };
     use crate::assignment::Assigned;
-    use crate::program::Where;
     use crate::reading;
     use crate::slot::tests::a_uki_of;
 
@@ -1165,7 +1162,6 @@ pub(crate) mod tests {
     fn prepared_here(place: &reading::Place, settings: &PathBuf, disk: &Path) -> super::Prepared {
         prepared(
             assigned(place, settings),
-            &Where::default(),
             (disk, None),
             (true, &no_firmware()),
         )
@@ -1177,13 +1173,7 @@ pub(crate) mod tests {
     fn refusal(machine: Assigned<'_>, disk: &Path) -> String {
         format!(
             "{:#}",
-            prepared(
-                machine,
-                &Where::default(),
-                (disk, None),
-                (true, &no_firmware())
-            )
-            .expect_err("refused")
+            prepared(machine, (disk, None), (true, &no_firmware())).expect_err("refused")
         )
     }
 
@@ -1246,7 +1236,6 @@ pub(crate) mod tests {
         let (uki_at, uki, image, _) = built(directory.path());
         let ready = prepared(
             assigned(&place, &settings),
-            &Where::default(),
             (&disk, Some(large)),
             (true, &no_firmware()),
         )
@@ -2335,7 +2324,6 @@ pub(crate) mod tests {
             "{:#}",
             prepared(
                 assigned(&place, &settings),
-                &Where::default(),
                 (&fixed, None),
                 (true, &no_firmware())
             )
@@ -2349,7 +2337,6 @@ pub(crate) mod tests {
         assert!(
             prepared(
                 assigned(&place, &settings),
-                &Where::default(),
                 (&missing, None),
                 (true, &no_firmware())
             )
@@ -2372,7 +2359,6 @@ pub(crate) mod tests {
                 "{:#}",
                 prepared(
                     assigned(&place, &settings),
-                    &Where::default(),
                     (&disk, None),
                     (true, &no_firmware())
                 )
@@ -2436,7 +2422,6 @@ pub(crate) mod tests {
         a_disk_beside_another_system(&disk, &[], "runner-a");
         prepared(
             assigned(&place, &settings),
-            &Where::default(),
             (&disk, None),
             (true, &no_firmware()),
         )

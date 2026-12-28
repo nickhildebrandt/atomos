@@ -48,7 +48,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::atomos_test::{atomos_test_told, shared_with_every_test};
 use crate::acceptance::building::{
     Starting, around, db_certificate, enrolled_firmware, every_machine_keyed, machine_keys,
-    shipped, signed_with,
+    project_keys, shipped, signed_with,
 };
 use crate::acceptance::projects::INSTALLED;
 use crate::acceptance::vaulted::atomos_installed;
@@ -144,7 +144,8 @@ fn medium_with(at: &Path, more: Option<(&str, &str)>) -> (PathBuf, PathBuf, Stri
 /// The disk Setup is started from in `at`: an overlay of `medium` that
 /// holds its ESP again around the test image made from the machine's UKI
 /// on it -- the one its menu begins on -- as `signed` signs it: with the
-/// machine's keys ([`signed_with`]), or as a case makes it; the medium's
+/// project's db key and the machine's PCR policy key ([`signed_with`]), or
+/// as a case makes it; the medium's
 /// entry of the machine, which starts Setup's profile; and that test
 /// image, the UKI Setup starts and so installs.
 fn started_into_setup(
@@ -188,7 +189,7 @@ fn utf_16(text: &str) -> Vec<u8> {
 /// The machine started from `disks` in `at` into Setup's entry `entry` --
 /// highlighted by `LoaderEntryOneShot`, which under `menu-force` starts
 /// nothing by itself, and chosen by Enter once the menu shows it -- under
-/// the machine's keys in `keys` -- its firmware's db trusting `beside`'s
+/// its project's db certificate in `keys` -- its firmware's db trusting `beside`'s
 /// certificates too, in DER -- its firmware's variables kept in the
 /// workspace: QEMU ends where the machine starts again. Its one card is in
 /// the slot the settings bind `lan` to, `pci-0000:00:10.0`: the wired port
@@ -339,8 +340,9 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     let at = workspace();
     let (project, medium, version) = medium(&at);
     let keys = machine_keys(&project, "box");
+    let db = project_keys(&project.join(atomos_config::project::FILE));
     let (overlay, entry, fitted) =
-        started_into_setup(&at, &medium, |tested| signed_with(&keys, tested));
+        started_into_setup(&at, &medium, |tested| signed_with((&db, &keys), tested));
     let target = at.join("target.raw");
     std::fs::File::create(&target)
         .and_then(|file| file.set_len(24 << 30))
@@ -349,7 +351,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let mut machine = booted_into_setup(
         &run,
-        (&keys, &[]),
+        (&db, &[]),
         &entry,
         vec![
             booted_from(&overlay),
@@ -459,7 +461,9 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     let at = workspace();
     let (project, medium, _) = medium(&at);
     let keys = machine_keys(&project, "box");
-    let (overlay, entry, _) = started_into_setup(&at, &medium, |tested| signed_with(&keys, tested));
+    let db = project_keys(&project.join(atomos_config::project::FILE));
+    let (overlay, entry, _) =
+        started_into_setup(&at, &medium, |tested| signed_with((&db, &keys), tested));
     let table = |disk: &Path| {
         let read = atomos_testkit::run::command("qemu-img")
             .args(["dd", "-O", "raw", "bs=512", "count=34"])
@@ -475,7 +479,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let machine = booted_into_setup(
         &run,
-        (&keys, &[]),
+        (&db, &[]),
         &entry,
         vec![named_by_its_serial(&overlay, machine::Format::Qcow2)],
     );
@@ -719,7 +723,9 @@ fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfir
     let at = workspace();
     let (project, medium, _) = medium(&at);
     let keys = machine_keys(&project, "box");
-    let (overlay, entry, _) = started_into_setup(&at, &medium, |tested| signed_with(&keys, tested));
+    let db = project_keys(&project.join(atomos_config::project::FILE));
+    let (overlay, entry, _) =
+        started_into_setup(&at, &medium, |tested| signed_with((&db, &keys), tested));
     let disk = "/dev/sda (sda: QEMU HARDDISK, 24.0 GiB, serial TEST-DISK-1), the disk TEST-DISK-1 \
                 of the pool data, which";
     // Each disk, what it holds, the word that alone erases it -- the name
@@ -749,7 +755,7 @@ fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfir
         std::fs::create_dir_all(&run).expect("a directory for the start");
         let machine = booted_into_setup(
             &run,
-            (&keys, &[]),
+            (&db, &[]),
             &entry,
             vec![
                 booted_from(&overlay),
@@ -814,8 +820,9 @@ fn atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out(
     let at = workspace();
     let (project, medium, _) = medium(&at);
     let keys = machine_keys(&project, "box");
+    let db = project_keys(&project.join(atomos_config::project::FILE));
     let (overlay, entry, fitted) =
-        started_into_setup(&at, &medium, |tested| signed_with(&keys, tested));
+        started_into_setup(&at, &medium, |tested| signed_with((&db, &keys), tested));
     let target = at.join("target.raw");
     installed_for(&target, "box", Some(&fitted));
     let (_, laid) = as_it_is(&target);
@@ -823,7 +830,7 @@ fn atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out(
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let mut machine = booted_into_setup(
         &run,
-        (&keys, &[]),
+        (&db, &[]),
         &entry,
         vec![
             booted_from(&overlay),
@@ -926,7 +933,7 @@ fn home_kept(machine: &mut Machine) -> String {
 /// What the keep scenario stands on: `box` installed by Setup onto a blank
 /// disk and started from it once, keeping a file in its home dataset.
 struct KeptAFile {
-    /// The keys `box` is signed and its firmware enrolled with.
+    /// The project's keys, whose db certificate `box`'s firmware enrols.
     keys: PathBuf,
     /// The medium's entry of `box`.
     entry: String,
@@ -948,7 +955,9 @@ struct KeptAFile {
 fn box_keeping_a_file(at: &Path) -> KeptAFile {
     let (project, medium, version) = medium_with(at, Some(HOME_TESTS));
     let keys = machine_keys(&project, "box");
-    let (overlay, entry, _) = started_into_setup(at, &medium, |tested| signed_with(&keys, tested));
+    let db = project_keys(&project.join(atomos_config::project::FILE));
+    let (overlay, entry, _) =
+        started_into_setup(at, &medium, |tested| signed_with((&db, &keys), tested));
     let target = at.join("target.raw");
     std::fs::File::create(&target)
         .and_then(|file| file.set_len(24 << 30))
@@ -957,7 +966,7 @@ fn box_keeping_a_file(at: &Path) -> KeptAFile {
     std::fs::create_dir_all(&installs).expect("a directory for the start");
     let mut machine = booted_into_setup(
         &installs,
-        (&keys, &[]),
+        (&db, &[]),
         &entry,
         vec![
             booted_from(&overlay),
@@ -967,7 +976,7 @@ fn box_keeping_a_file(at: &Path) -> KeptAFile {
     let said = plain(&machine.finished(setup_patience()));
     assert!(said.contains("Installed"), "Setup did not install:\n{said}");
     drop(machine);
-    let mut started = started_from_its_disk(&installs, &keys, &target);
+    let mut started = started_from_its_disk(&installs, &db, &target);
     let written = started.asked_once("tests:home-written", Timeout::Boot.duration());
     assert!(written.starts_with("TESTD ok "), "{written}");
     let kept = home_kept(&mut started);
@@ -976,7 +985,7 @@ fn box_keeping_a_file(at: &Path) -> KeptAFile {
         .unwrap_or_else(|why| panic!("{why}"));
     drop(started);
     KeptAFile {
-        keys,
+        keys: db,
         entry,
         overlay,
         target,
@@ -1140,7 +1149,7 @@ fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
     // whole scrollback once mapped -- and the blank disk read back blank.
     let at = workspace();
     let (project, medium, _) = medium_with(&at, Some(DESKTOP));
-    let keys = machine_keys(&project, "box");
+    let db = project_keys(&project.join(atomos_config::project::FILE));
     let target = at.join("target.raw");
     std::fs::File::create(&target)
         .and_then(|file| file.set_len(24 << 30))
@@ -1149,7 +1158,7 @@ fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let machine = booted_into_setup_showing(
         &run,
-        (&keys, &[]),
+        (&db, &[]),
         &atomos_image::installer::entry_id("box"),
         (
             vec![
@@ -1215,6 +1224,7 @@ fn atomos_setup_refuses_a_uki_of_another_project_or_older_than_its_own_before_an
     let at = workspace();
     let (project, medium, version) = medium(&at);
     let keys = machine_keys(&project, "box");
+    let db = project_keys(&project.join(atomos_config::project::FILE));
     let another = ANOTHER.certificate.der().expect("DER");
     let older = format!("version {OLDER}, older than {version}");
     // Each case: its name, whether its UKI is another project's -- else
@@ -1236,7 +1246,7 @@ fn atomos_setup_refuses_a_uki_of_another_project_or_older_than_its_own_before_an
             if foreign {
                 signed_by_another(&keys, tested)
             } else {
-                signed_with(&keys, &saying(tested, OLDER))
+                signed_with((&db, &keys), &saying(tested, OLDER))
             }
         });
         let target = at.join("target.raw");
@@ -1247,7 +1257,7 @@ fn atomos_setup_refuses_a_uki_of_another_project_or_older_than_its_own_before_an
         std::fs::create_dir_all(&run).expect("a directory for the start");
         let machine = booted_into_setup(
             &run,
-            (&keys, beside),
+            (&db, beside),
             &entry,
             vec![
                 booted_from(&overlay),
@@ -1355,7 +1365,7 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
     // blank.
     let at = workspace();
     let (project, medium, _) = medium(&at);
-    let keys = machine_keys(&project, "box");
+    let db = project_keys(&project.join(atomos_config::project::FILE));
     let target = at.join("target.raw");
     std::fs::File::create(&target)
         .and_then(|file| file.set_len(24 << 30))
@@ -1363,7 +1373,7 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
     let run = at.join("left-in");
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let machine = Machine::start(
-        &enrolled_firmware(&keys, &run),
+        &enrolled_firmware(&db, &run),
         &run,
         &machine::Machine {
             disks: vec![

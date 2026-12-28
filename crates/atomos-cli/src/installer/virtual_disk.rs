@@ -67,9 +67,9 @@ fn descriptor_of(destination: &Path) -> PathBuf {
 }
 
 /// The disk of the virtual machine `machine`, from its finished build in
-/// `images` -- held to its record, and its UKI to the db certificate in
-/// `keys` or its own -- written into the file `destination`, `onto` as it
-/// was found, as a sparse raw disk, and its descriptor beside it.
+/// `images` -- held to its record, and its UKI to its project's db
+/// certificate -- written into the file `destination`, `onto` as it was
+/// found, as a sparse raw disk, and its descriptor beside it.
 ///
 /// # Errors
 ///
@@ -83,7 +83,7 @@ fn descriptor_of(destination: &Path) -> PathBuf {
 pub(super) fn write(
     (onto, destination): (Onto, &Path),
     machine: &Installed,
-    (images, keys): (&Path, Option<&PathBuf>),
+    images: &Path,
     yes: (bool, Option<&str>),
     output: &Output,
 ) -> Result<(), Error> {
@@ -129,7 +129,7 @@ pub(super) fn write(
     )?;
     no_other_file(&beside, &descriptor, named)?;
     asked((None, destination), Asked::BeforeReading, yes, output)?;
-    let built = finished::Build::of(&machine.place, &image, keys, output)?;
+    let built = finished::Build::of(&machine.place, &image, output)?;
     let described = crate::slot::described(&image, built)?;
     let slot = described.slot(&image)?;
     let system = slot.in_its_slot();
@@ -497,7 +497,6 @@ mod tests {
                 destination: destination.to_owned(),
                 config: Some(at.join("runner.atomos.yaml")),
                 images: Some(at.to_owned()),
-                keys: None,
                 settings: Vec::new(),
                 cache: None,
                 sector_size: sector,
@@ -773,7 +772,6 @@ mod tests {
                 destination: at.join("runner.img"),
                 config: Some(at.join("runner.atomos.yaml")),
                 images: Some(elsewhere.path().to_owned()),
-                keys: None,
                 settings: Vec::new(),
                 cache: None,
                 sector_size: None,

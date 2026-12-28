@@ -86,13 +86,12 @@ pub(crate) fn command(
     };
     let given = given
         .as_deref()
-        .map(|uki| finished::verified(place, uki, keys.as_ref(), output))
+        .map(|uki| finished::verified(place, uki, output))
         .transpose()?;
     let installed = match beside {
         Some(disk) => {
             let machine = self::beside::Machine::this(*for_another_machine);
-            let prepared =
-                self::beside::prepared(assigned, &asked, (disk, *sector_size), (yes, &machine))?;
+            let prepared = self::beside::prepared(assigned, (disk, *sector_size), (yes, &machine))?;
             let built = match given {
                 Some(uki) => uki,
                 None => image(assigned, &asked, yes, output)?,
@@ -268,7 +267,7 @@ pub(crate) fn install(
         ask: &atomos_tui::confirm,
         version: String::new(),
     };
-    let signers = signers_in(&crate::install::finished::db_certificate(place, asked.keys));
+    let signers = signers_in(&crate::install::finished::db_certificate(place));
     // Every disk admitted before the build, and before the operator is
     // asked: a refusal of any one comes while nothing has been written, and
     // what was admitted is what is written.

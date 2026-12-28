@@ -2,7 +2,7 @@
 
 //! `zfs` -- OpenZFS, the filesystem of every pool ([decision 0054]): its
 //! kernel module built in the build sandbox against exactly the kernel the
-//! image carries, signed with the machine's Secure Boot db key, and
+//! image carries, signed with the project's Secure Boot db key, and
 //! installed with the programs of the same build as a package atomos built.
 //!
 //! Nothing in the configuration names it. A machine with a pool gets it, and
@@ -838,7 +838,7 @@ fn packaged(facility: &dyn Facility, results: &Rootfs, kernel: &str) -> Result<L
         conflicts: CONFLICTS.iter().map(|name| (*name).to_owned()).collect(),
         summary: format!("OpenZFS {VERSION}, built by atomos for Linux {kernel}"),
         description: format!(
-            "The kernel modules zfs and spl, signed with this machine's Secure Boot db key,\n\
+            "The kernel modules zfs and spl, signed with its project's Secure Boot db key,\n\
              and the programs, libraries, units and udev rules of the same build of\n\
              OpenZFS {VERSION} ({RELEASES}/zfs-{VERSION})."
         ),
@@ -2088,7 +2088,7 @@ mod tests {
         );
         assert!(said_in(
             local.deb(),
-            "signed with this machine's Secure Boot db key"
+            "signed with its project's Secure Boot db key"
         ));
         assert_eq!(
             packaged(&workshop, &results, KERNEL).expect("again"),

@@ -1959,9 +1959,9 @@ fn the_machine(project: &str, name: &str, machine_text: &str) -> atomos_config::
 /// The project `project` under `project/`, and a finished build of each of
 /// `machines` -- its name, and what its system calls itself -- as
 /// [`a_finished_build`] makes the laptop's, the text of each machine's
-/// file `machine_text` -- [`LAPTOP`], or one of a test's own -- and its
-/// keys holding the one db certificate of the project. Each UKI carries atomos Setup's
-/// profile beside the system's, as every image's does.
+/// file `machine_text` -- [`LAPTOP`], or one of a test's own -- and the
+/// project's keys holding its one db certificate. Each UKI carries atomos
+/// Setup's profile beside the system's, as every image's does.
 fn finished_builds(
     parts: &Parts,
     (project, machine_text): (&str, &str),
@@ -2019,28 +2019,22 @@ fn finished_builds(
                 format!("build/{name}.manifest.json"),
                 record.json().into_bytes(),
             ),
-            (
-                format!("project/atomos.project.keys/{name}/secure-boot-db.crt"),
-                signing().1.clone().into_bytes(),
-            ),
         ]);
     }
+    // The project's one db certificate, in its keys above its machines'
+    // own (Q-405), which every machine's build is held to.
+    files.push((
+        "project/atomos.project.keys/secure-boot-db.crt".to_owned(),
+        signing().1.clone().into_bytes(),
+    ));
     files
 }
 
 /// `files` in the guest's `fs`, with the directories they are in: the
-/// project, the keys of each of `machines`, and the builds.
-fn with_finished_builds(fs: &mut Initramfs, files: Vec<(String, Vec<u8>)>, machines: &[&str]) {
+/// project, its keys, and the builds.
+fn with_finished_builds(fs: &mut Initramfs, files: Vec<(String, Vec<u8>)>) {
     for directory in ["project", "project/atomos.project.keys", "build"] {
         fs.add(directory, 0o755, Entry::Directory).unwrap();
-    }
-    for machine in machines {
-        fs.add(
-            &format!("project/atomos.project.keys/{machine}"),
-            0o755,
-            Entry::Directory,
-        )
-        .unwrap();
     }
     for (path, contents) in files {
         fs.add(&path, 0o644, Entry::File(contents)).unwrap();

@@ -18,7 +18,7 @@ use atomos_testkit::qemu::Said;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
-use super::building::{every_machine_keyed, signing_keys};
+use super::building::{every_machine_keyed, project_keys, signing_keys, the_project_keyed};
 
 /// `atomos test` on an image, as an operator runs it: with the init and the
 /// daemon a release puts beside the program, and a cache of its own, where
@@ -211,14 +211,20 @@ pub(crate) fn atomos_test_told(
 }
 
 /// Every machine `atomos test` of `image` with `arguments` boots keyed to
-/// be tested under Secure Boot (M0.47). A configuration is built by the test, so its
-/// keys may be made here: the keys named, where they are, or each machine's
-/// of a project, by its file -- the project named, or the one beside the
-/// machine named -- a db key of the test's own where it holds none. An
-/// image was built already: it is tested under the keys it was built with,
-/// which the caller names with `--keys` and which hold the db certificate
-/// its boot loader was signed under -- never keys made here, which signed
-/// nothing of it and which the test refuses before anything boots.
+/// be tested under Secure Boot (M0.47). A configuration is built by the
+/// test, so its keys may be made here: the keys named, where they are --
+/// their db key laid in the project's keys too, where every build of the
+/// project reads it (Q-405) -- or, where none are named, the project's db
+/// key and each machine's PCR policy key, of the project named or the one
+/// beside the machine named; a key of the test's own where there is none.
+/// An image was built already: it is tested under the keys it was built
+/// with, which the caller names with `--keys` -- its machine's keys in its
+/// project's, `atomos.project.keys/<machine>/`, the project's db
+/// certificate its boot loader was signed under in the directory above.
+/// Where the keys named are the test's one directory of them
+/// ([`signing_keys`]), its certificate is laid above them, as a project
+/// lays it out; never keys made here, which signed nothing of it and which
+/// the test refuses before anything boots.
 fn keyed(image: &Path, arguments: &[&str]) {
     let named = arguments
         .iter()
@@ -233,12 +239,32 @@ fn keyed(image: &Path, arguments: &[&str]) {
         None
     };
     match (named, project) {
-        (Some(keys), Some(_)) => signing_keys(keys),
+        (Some(keys), Some(project)) => {
+            signing_keys(keys);
+            the_project_keyed(
+                keys,
+                &project_keys(&project.join(atomos_config::project::FILE)),
+            );
+        }
         (None, Some(project)) => every_machine_keyed(project),
-        (named, None) => assert!(
-            named.is_some_and(|keys| keys.join("secure-boot-db.crt").is_file()),
-            "{} is an image: name the keys it was built with, whose db certificate its boot \
-             loader is signed under, with --keys",
+        (Some(keys), None) => {
+            let above = keys
+                .parent()
+                .expect("the project's keys above the machine's");
+            let certificate = keys.join("secure-boot-db.crt");
+            if certificate.is_file() {
+                std::fs::copy(&certificate, above.join("secure-boot-db.crt"))
+                    .expect("the project's certificate laid above");
+            }
+            assert!(
+                above.join("secure-boot-db.crt").is_file(),
+                "{} is an image: name the keys it was built with, below the project's whose db \
+                 certificate its boot loader is signed under, with --keys",
+                image.display()
+            );
+        }
+        (None, None) => panic!(
+            "{} is an image: name the keys it was built with, with --keys",
             image.display()
         ),
     }
@@ -357,7 +383,8 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
     // which says a key changed without saying the key.
     super::building::every_machine_keyed(&elsewhere);
     let signing = super::building::machine_keys(&elsewhere, "tested");
-    let before = digests_in(&signing);
+    let project_keys = super::building::project_keys(&moved);
+    let before = (digests_in(&signing), digests_in(&project_keys));
     let (said, passed) = atomos_test(&moved, at);
     assert!(passed, "the configuration's image did not pass:\n{said}");
     assert!(
@@ -386,16 +413,24 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
         ],
         "nothing but the lock list placed beside the project and its machine"
     );
-    assert_eq!(names_in(&elsewhere.join(keys)), ["tested"]);
-    let mut made = super::building::SIGNING_KEYS.to_vec();
-    made.sort_unstable();
     assert_eq!(
-        before.keys().collect::<Vec<_>>(),
-        made,
+        names_in(&elsewhere.join(keys)),
+        ["secure-boot-db.crt", "secure-boot-db.key", "tested"],
+        "the project's db key in its keys, above its machine's own (Q-405)"
+    );
+    assert_eq!(
+        (
+            before.0.keys().map(String::as_str).collect::<Vec<_>>(),
+            before.1.keys().map(String::as_str).collect::<Vec<_>>()
+        ),
+        (
+            vec!["pcr-policy.key"],
+            vec!["secure-boot-db.crt", "secure-boot-db.key"]
+        ),
         "the test made the operator's keys"
     );
     assert_eq!(
-        digests_in(&signing),
+        (digests_in(&signing), digests_in(&project_keys)),
         before,
         "the run kept nothing of its own among the operator's keys, and changed none of them"
     );
@@ -437,6 +472,7 @@ pub(crate) fn broken_and_mended(said: &str, claims: &[&str]) {
 fn digests_in(directory: &Path) -> std::collections::BTreeMap<String, String> {
     names_in(directory)
         .into_iter()
+        .filter(|name| directory.join(name).is_file())
         .map(|name| {
             let bytes = std::fs::read(directory.join(&name)).expect("the file");
             (

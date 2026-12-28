@@ -510,7 +510,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     let sbom = std::fs::read_to_string(at.join("image.cdx.json"))
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record, at);
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
+    let source = keyed_in_its_project(at, configuration);
     the_build_said_what_it_built(&said, &bytes, (&record, a_member_of_a_cluster(&source)));
     the_boot_image_holds_no_shell(&bytes);
     let machine = a_virtual_machine(&source);
@@ -1005,8 +1005,6 @@ fn installer_writing(
             source.as_os_str(),
             "--images".as_ref(),
             built.as_os_str(),
-            "--keys".as_ref(),
-            at.join("keys").as_os_str(),
         ])
         .timeout(Timeout::Start);
     let write = if sector == atomos_image::sector::Size::Bytes512 {
@@ -1039,23 +1037,24 @@ fn installer_writing(
 /// machine does (decision 0065): the same key at every start from the
 /// workspace, as a machine's own is at every update.
 pub(crate) fn signed_as_built(at: &Path, fitted: &[u8]) -> Vec<u8> {
-    signed_with(&at.join("keys"), fitted)
+    let keys = at.join("keys");
+    signed_with((&keys, &keys), fitted)
 }
 
-/// [`signed_as_built`], under the keys in `keys`: a machine's of a
-/// project, as `atomos install` signed its disk with them
-/// ([`machine_keys`]).
-pub(crate) fn signed_with(keys: &Path, fitted: &[u8]) -> Vec<u8> {
+/// [`signed_as_built`], under the db key in `project` -- a project's keys
+/// ([`project_keys`]) -- and the PCR policy key in `keys`, a machine's of
+/// it ([`machine_keys`]), as `atomos install` signed its disk with them.
+pub(crate) fn signed_with((project, keys): (&Path, &Path), fitted: &[u8]) -> Vec<u8> {
     let policy = atomos_engine::pcr_policy::PolicyKey::new(
         &std::fs::read_to_string(keys.join("pcr-policy.key")).expect("the PCR policy key"),
     )
     .unwrap_or_else(|why| panic!("the test's PCR policy key: {why}"));
     let fitted = atomos_engine::deliver::with_policy(fitted, &policy)
         .unwrap_or_else(|why| panic!("the test image, given its policy: {why}"));
-    let key = keys.join("secure-boot-db.key");
+    let key = project.join("secure-boot-db.key");
     let signer = atomos_engine::secure_boot::Signer::new(
         &std::fs::read_to_string(&key).expect("the db key"),
-        &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate"),
+        &std::fs::read_to_string(project.join("secure-boot-db.crt")).expect("its certificate"),
     )
     .unwrap_or_else(|why| panic!("the db key: {why}"));
     signer
@@ -1403,13 +1402,14 @@ fn laid_around(
 /// index -- and fetching them is proved by the network tests of the package
 /// module, not here.
 pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Path>) -> Run {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
     let cache = at.join("cache");
     shared_with_every_test(&cache);
 
     let image = at.join("image");
-    // Every build signs with its project's db key (Q-405): the test's own.
+    // Every build signs with its project's db key (Q-405): the test's own,
+    // in the keys of the copy of the project built.
     signing_keys(&at.join("keys"));
+    let source = keyed_in_its_project(at, configuration);
     let build = crate::common::atomos()
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .args(["build".as_ref(), source.as_os_str()])
@@ -1493,55 +1493,121 @@ pub(crate) fn its_lock_list(project: &Path) -> atomos_engine::lock::Lock {
     .expect("a lock list atomos wrote")
 }
 
-/// The two keys a build signs with, of the test's own, in `keys`, as `atomos
-/// init` makes a project's first machine's: a db key (Q-405), RSA-2048, its
+/// The two keys a build signs with, of the test's own, in `keys` -- the
+/// test's one directory of them: a db key (Q-405), RSA-2048, its
 /// certificate self-signed beside it, the key PKCS #8 and the builder's
 /// alone -- which nothing trusts but the firmware [`enrolled_firmware`]
 /// enrols it in -- and a PCR policy key (decision 0065); each unless one is
-/// there already.
+/// there already. A build reads the db key in its project's keys alone, and
+/// [`keyed_in_its_project`] lays it there.
 pub(crate) fn signing_keys(keys: &Path) {
+    policy_key(keys);
+    db_key(keys);
+}
+
+/// `keys`, the builder's alone, made where it is not there.
+fn keys_directory(keys: &Path) {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
-    let policy = keys.join("pcr-policy.key");
-    let key = keys.join("secure-boot-db.key");
-    if !policy.exists() {
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(keys)
-            .expect("a keys directory");
-        let made =
-            atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");
-        std::fs::write(
-            &policy,
-            made.private_pem()
-                .expect("written")
-                .expose_secret()
-                .as_bytes(),
-        )
-        .expect("the policy key");
-        std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
-    }
-    if key.exists() {
-        return;
-    }
-    let (private, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
     std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
-    std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
-    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
-    std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }
 
-/// The files of a keys directory [`signing_keys`] makes: the db key and its
-/// certificate, and the PCR policy key.
-pub(crate) const SIGNING_KEYS: [&str; 3] =
-    ["secure-boot-db.key", "secure-boot-db.crt", "pcr-policy.key"];
+/// A PCR policy key of the test's own in `keys` (decision 0065), unless
+/// one is there already.
+fn policy_key(keys: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let policy = keys.join("pcr-policy.key");
+    if policy.exists() {
+        return;
+    }
+    keys_directory(keys);
+    let made = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");
+    std::fs::write(
+        &policy,
+        made.private_pem()
+            .expect("written")
+            .expose_secret()
+            .as_bytes(),
+    )
+    .expect("the policy key");
+    std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
+}
+
+/// A db key of the test's own and its certificate in `keys` (Q-405), as
+/// `atomos init` makes a project's, unless one is there already.
+fn db_key(keys: &Path) {
+    if keys.join("secure-boot-db.key").exists() {
+        return;
+    }
+    let (private, certificate) =
+        atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
+    keys_directory(keys);
+    crate::common::db_pair_laid(keys, (private.expose_secret(), &certificate));
+}
+
+/// The machine `configuration` names -- relative to this crate, or a copy
+/// of its project a test made already -- in a copy of its project of the
+/// test's own, `at/projects/<project>/`, made once, where it is this crate's
+/// or the examples': a build writes beside the project it reads, and a test
+/// never writes into the source tree. Its project's keys -- the db key's
+/// one place, above its machines' own (Q-405) -- given the db key of the
+/// test's own in `at/keys` ([`signing_keys`]), which signs every image the
+/// test makes and which the firmware it starts enrols.
+pub(crate) fn keyed_in_its_project(at: &Path, configuration: &str) -> PathBuf {
+    let named = Path::new(configuration);
+    // A relative path is this crate's or the examples', and is copied; an
+    // absolute one is a copy a test made already. A copy is named by its
+    // project's directory: the crate's fixtures and the examples share none.
+    let machine = match named.parent() {
+        Some(directory) if named.is_relative() => {
+            let project = Path::new(env!("CARGO_MANIFEST_DIR")).join(directory);
+            let copy = at
+                .join("projects")
+                .join(project.file_name().expect("its project's name"));
+            if !copy.exists() {
+                crate::common::copied(&project, &copy);
+            }
+            copy.join(named.file_name().expect("the machine's file"))
+        }
+        _ => named.to_path_buf(),
+    };
+    the_project_keyed(&at.join("keys"), &project_keys(&machine));
+    machine
+}
+
+/// The keys of the project whose machine's file is `machine`, or whose
+/// file is: `atomos.project.keys/` beside it, where its db key is.
+pub(crate) fn project_keys(machine: &Path) -> PathBuf {
+    machine.with_file_name(Path::new(atomos_config::project::FILE).with_extension("keys"))
+}
+
+/// The db key in `keys` and its certificate, [`PROJECT_KEYS`], laid in the
+/// project's keys `project`, the builder's alone, where no pair is there
+/// ([`crate::common::db_pair_laid`], never over one): the one a build of
+/// any of its machines signs with. Where another build of the project laid
+/// its pair first -- two machines of one project built at once, each from
+/// a directory of its own -- `keys` is given that pair in place of its own,
+/// so that the firmware a test enrols from `keys` and the image the build
+/// signs hold one key.
+pub(crate) fn the_project_keyed(keys: &Path, project: &Path) {
+    keys_directory(project);
+    let own = |name: &str| std::fs::read_to_string(keys.join(name)).expect("the test's own");
+    let (key, certificate) =
+        crate::common::db_pair_laid(project, (&own(PROJECT_KEYS[0]), &own(PROJECT_KEYS[1])));
+    for (name, held) in PROJECT_KEYS.into_iter().zip([key, certificate]) {
+        if own(name) != held {
+            // Written over the test's own file, which keeps its mode: the
+            // key stays the builder's alone.
+            std::fs::write(keys.join(name), held).expect("the project's pair");
+        }
+    }
+}
 
 /// The files of a keys directory every machine of one project shares: the
 /// db key and its certificate (Q-405). The PCR policy key is each machine's
@@ -1580,13 +1646,14 @@ pub(crate) fn the_keys_of(first: &Path, second: &Path) {
     crate::common::copied(&first.join("keys"), &second.join("keys"));
 }
 
-/// A db key of the test's own for every machine of the project in
-/// `project`, where the project keeps its keys -- `atomos.project.keys`, a
-/// directory a machine beside it -- as `atomos init` makes them (Q-405):
-/// what `atomos build`, `atomos install` and `atomos test` of a machine of a
-/// project sign with when no `--keys` names others. A machine with a key
-/// there already keeps it.
+/// A db key of the test's own for the project in `project`, in its keys
+/// -- `atomos.project.keys/`, a directory beside its machines -- and a PCR
+/// policy key for each of its machines in its own beneath, as `atomos init`
+/// makes them (Q-405, decision 0065): what `atomos build`, `atomos install`
+/// and `atomos test` of a machine of the project sign with. A key there
+/// already is kept.
 pub(crate) fn every_machine_keyed(project: &Path) {
+    db_key(&project_keys(&project.join(atomos_config::project::FILE)));
     for entry in std::fs::read_dir(project).expect("the project's directory") {
         let file = entry.expect("an entry").file_name();
         if let Some(machine) = file
@@ -1594,14 +1661,15 @@ pub(crate) fn every_machine_keyed(project: &Path) {
             .filter(|&name| name != atomos_config::project::FILE)
             .and_then(|name| name.strip_suffix(".atomos.yaml"))
         {
-            signing_keys(&machine_keys(project, machine));
+            policy_key(&machine_keys(project, machine));
         }
     }
 }
 
 /// Where the project in `project` keeps the keys of its machine `machine`
-/// -- `atomos.project.keys/<machine>/` -- which its builds and installs
-/// sign with: the keys `atomos test` of what they wrote is named.
+/// -- `atomos.project.keys/<machine>/`, beneath its own -- which its builds
+/// and installs keep its material in: the keys `atomos test` of what they
+/// wrote is named.
 pub(crate) fn machine_keys(project: &Path, machine: &str) -> PathBuf {
     project
         .join(Path::new(atomos_config::project::FILE).with_extension("keys"))
