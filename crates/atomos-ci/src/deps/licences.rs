@@ -9,10 +9,13 @@
 //! Apache-2.0, its ports of GNOME GPL-3.0-or-later (decision 0103), and a
 //! program carries the licence that follows from what it links:
 //!
-//! 1. **A member's own licence** is one of three: `Apache-2.0`, atomos's;
+//! 1. **A member's own licence** is one of four: `Apache-2.0`, atomos's;
 //!    `GPL-3.0-or-later`, a port's, with an `ATTRIBUTION.md` beside its
-//!    manifest; or `Apache-2.0 AND GPL-3.0-or-later`, a package that holds
-//!    files under each -- the fuzz targets, of which one feeds a port.
+//!    manifest; `MPL-2.0`, a crate adopted from code under it, which is
+//!    copyleft of the file, so that every file the crate follows keeps it
+//!    (decision 0415), with an `ATTRIBUTION.md` beside its manifest; or
+//!    `Apache-2.0 AND GPL-3.0-or-later`, a package that holds files under
+//!    each -- the fuzz targets, of which one feeds a port.
 //! 2. **Every licence is classed** in [`LICENCES`] by how far its terms
 //!    reach into the program it is part of -- permissive, weak copyleft
 //!    (the file or the library), strong copyleft (the whole program) -- and
@@ -53,8 +56,14 @@ pub const DESKTOP: &str = "GPL-3.0-or-later";
 /// The fuzz targets', which hold files under each.
 pub const BOTH: &str = "Apache-2.0 AND GPL-3.0-or-later";
 
+/// An adoption's of code whose licence is copyleft of the file, which
+/// every file it follows keeps: any open licence is fine and the best
+/// solution is taken (D-20261223-0809-6), and as a crate carries one
+/// licence, the adopted files are a crate of their own (decision 0415).
+pub const ADOPTED: &str = "MPL-2.0";
+
 /// The licences a member may be under.
-const OWN: [&str; 3] = [ATOMOS, DESKTOP, BOTH];
+const OWN: [&str; 4] = [ATOMOS, DESKTOP, BOTH, ADOPTED];
 
 /// The decision every finding of the list is under.
 const OPEN: &str = "D-20261223-0809-6";
@@ -822,7 +831,7 @@ fn judged(
         let licence = stated.unwrap_or_default();
         if !OWN.contains(&licence) {
             found.push(format!(
-                "{workspace}: {name} is licensed {licence:?}, none of {}: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later (CONTRIBUTING section 11, decision 0103)",
+                "{workspace}: {name} is licensed {licence:?}, none of {}: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415)",
                 OWN.join(", ")
             ));
             return None;
@@ -830,6 +839,11 @@ fn judged(
         if licence == DESKTOP && !attributed.contains(&package.manifest_path) {
             found.push(format!(
                 "{workspace}: {name} is licensed {licence} and has no ATTRIBUTION.md beside its manifest naming what it ports (decision 0103)"
+            ));
+        }
+        if licence == ADOPTED && !attributed.contains(&package.manifest_path) {
+            found.push(format!(
+                "{workspace}: {name} is licensed {licence} and has no ATTRIBUTION.md beside its manifest naming what it adopts (decision 0415)"
             ));
         }
     }
@@ -1098,7 +1112,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ATOMOS, BOTH, Class, Computed, DEPTH, DESKTOP, Held, LICENCES, Policy, Unread,
+        ADOPTED, ATOMOS, BOTH, Class, Computed, DEPTH, DESKTOP, Held, LICENCES, Policy, Unread,
         alternatives, chosen, classed, conveyed, held, listed,
     };
     use crate::deps::metadata::{
@@ -1419,7 +1433,7 @@ mod tests {
             &[],
             &["tool"],
             &[
-                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later (CONTRIBUTING section 11, decision 0103)",
+                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later, MPL-2.0: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415)",
             ],
             &[],
         ),
@@ -1655,6 +1669,31 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-529. Technique: partition. Oracle: specification
+    /// (CONTRIBUTING section 11 and decision 0415: a crate adopted from code
+    /// under MPL-2.0 keeps it, and says what it adopts).
+    /// A member under MPL-2.0 is admitted with its attribution, and said
+    /// without it.
+    #[test]
+    fn an_mpl_member_is_admitted_with_its_attribution_and_said_without_it() {
+        let metadata = graph(&[("query", ADOPTED, "lib", None)], &[], &["query"]);
+        let attributed: BTreeSet<String> = metadata
+            .packages
+            .iter()
+            .map(|package| package.manifest_path.clone())
+            .collect();
+        assert_eq!(
+            held(&[("case", &metadata)], &policy(), &attributed).found,
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            held(&[("case", &metadata)], &policy(), &BTreeSet::new()).found,
+            [
+                "case: query is licensed MPL-2.0 and has no ATTRIBUTION.md beside its manifest naming what it adopts (decision 0415)"
+            ]
+        );
+    }
+
     /// Verifies: C-DEPTH-1. Technique: boundary value analysis of the
     /// nesting. Oracle: the rule -- parentheses as deep as the bound are
     /// read, one more is refused with the reader's own error, before the
@@ -1699,7 +1738,7 @@ mod tests {
         let found = held(&[("case", &metadata)], &broken, &BTreeSet::new()).found;
         let mut wanted = broken.departures();
         wanted.push(
-            "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later (CONTRIBUTING section 11, decision 0103)"
+            "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later, MPL-2.0: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415)"
                 .to_owned(),
         );
         assert_eq!(found, wanted);
