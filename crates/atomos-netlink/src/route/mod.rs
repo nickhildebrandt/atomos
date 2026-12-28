@@ -1219,7 +1219,11 @@ fn congestion_named(metrics: &[u8]) -> Result<Option<Congestion>, Malformed> {
     let mut named = None;
     for metric in attributes::read(metrics)? {
         if metric.kind == route_attribute::CONGESTION_CONTROL {
-            let name = metric.value.split(|byte| *byte == 0).next().unwrap_or_default();
+            let name = metric
+                .value
+                .split(|byte| *byte == 0)
+                .next()
+                .unwrap_or_default();
             named = Congestion::of_bytes(name);
         }
     }

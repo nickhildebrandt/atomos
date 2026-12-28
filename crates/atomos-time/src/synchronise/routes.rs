@@ -160,17 +160,19 @@ pub(super) mod tests {
     /// A route of `kind` to `destination` in the main table, as the kernel
     /// says it made one.
     fn made_to(kind: u8, destination: &str, gateway: Option<&str>) -> RouteNetlinkMessage {
-        RouteNetlinkMessage::NewRoute(route_message(&KernelRoute {
-            table: 254,
-            destination: destination.parse().expect("a prefix"),
-            gateway: gateway.map(|gateway| gateway.parse().expect("an address")),
-            link: Some(2),
-            metric: 0,
-            protocol: 0,
-            kind,
-            congestion: None,
-        })
-        .expect("a route's attributes are written"))
+        RouteNetlinkMessage::NewRoute(
+            route_message(&KernelRoute {
+                table: 254,
+                destination: destination.parse().expect("a prefix"),
+                gateway: gateway.map(|gateway| gateway.parse().expect("an address")),
+                link: Some(2),
+                metric: 0,
+                protocol: 0,
+                kind,
+                congestion: None,
+            })
+            .expect("a route's attributes are written"),
+        )
     }
 
     /// A route of IPv4 of type `kind` to 192.0.2.0/24, as the kernel says
@@ -211,7 +213,9 @@ pub(super) mod tests {
         let RouteNetlinkMessage::NewRoute(gone) = made(UNICAST) else {
             unreachable!("a route made");
         };
-        assert!(!says_a_way(&announced(RouteNetlinkMessage::DeleteRoute(gone))));
+        assert!(!says_a_way(&announced(RouteNetlinkMessage::DeleteRoute(
+            gone
+        ))));
         // A default route of IPv6, which names no destination, through a
         // router of the link.
         assert!(says_a_way(&announced(made_to(

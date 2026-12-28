@@ -888,6 +888,7 @@ mod tests {
     use atomos_ingress_definition::budgets::Class;
     use atomos_ingress_definition::layout::COMPILER;
     use atomos_ingress_definition::protected::{REFUSED, refusal};
+    use atomos_monotonic::Moved;
 
     use super::{
         CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
@@ -897,7 +898,6 @@ mod tests {
     use crate::ingress::borrowed::tests::{counted, offsets};
     use crate::ingress::borrowed::{Borrowing, limit};
     use crate::ingress::stopped::{STOPPED, Stopped};
-    use atomos_monotonic::Moved;
 
     /// The run of the flood, the last scenario, and of the measured frames
     /// after it.

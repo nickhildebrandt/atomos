@@ -742,8 +742,10 @@ mod tests {
         assert_eq!(all_tasks("0.10 0.05 0.01 2/187 4321\n"), Some(187));
         assert_eq!(all_tasks("0.10 0.05 0.01 187 4321\n"), None);
         assert_eq!(all_tasks(""), None);
-        let own = atomos_syscall_process::limit::getrlimit(atomos_syscall_process::limit::Resource::Nofile)
-            .expect("its own limit");
+        let own = atomos_syscall_process::limit::getrlimit(
+            atomos_syscall_process::limit::Resource::Nofile,
+        )
+        .expect("its own limit");
         assert_eq!(
             open_file_limit(&std::process::id().to_string()),
             own.current
@@ -1088,10 +1090,12 @@ mod tests {
             got(Resource::Threads, "system.slice/a.service"),
             (2, 2 + 6910)
         );
-        let limit = atomos_syscall_process::limit::getrlimit(atomos_syscall_process::limit::Resource::Nofile)
-            .expect("its own limit")
-            .current
-            .expect("a limit of open files: Linux has no unlimited one");
+        let limit = atomos_syscall_process::limit::getrlimit(
+            atomos_syscall_process::limit::Resource::Nofile,
+        )
+        .expect("its own limit")
+        .current
+        .expect("a limit of open files: Linux has no unlimited one");
         assert_eq!(
             got(Resource::Descriptors, "system.slice/a.service"),
             (3, limit)

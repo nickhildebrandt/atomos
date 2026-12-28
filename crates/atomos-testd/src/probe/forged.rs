@@ -1143,10 +1143,10 @@ mod tests {
     use super::super::tests::{answer, datagrams, standing};
     use super::super::{Address, Internet, Network, Prober, Side, Stand};
     use super::{
-        AFAR, ANSWERED_WITHIN, BOGON, FLOOD, Flood, Flooded, PROXY_WINDOW, Spoken, endpoint,
-        SynAcks, connected, first_for, flood_syns, flooded, flooded_from, forged, packet_receiver, raw_sender,
-        forgery, seen, send_syn, sent_once, synproxy_held, watch_segments, watching,
-        source_port, window_scale,
+        AFAR, ANSWERED_WITHIN, BOGON, FLOOD, Flood, Flooded, PROXY_WINDOW, Spoken, SynAcks,
+        connected, endpoint, first_for, flood_syns, flooded, flooded_from, forged, forgery,
+        packet_receiver, raw_sender, seen, send_syn, sent_once, source_port, synproxy_held,
+        watch_segments, watching, window_scale,
     };
     use crate::answer::{Answer, value};
 

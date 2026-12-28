@@ -219,7 +219,7 @@ impl Updated {
                         ]
                         .into_iter()
                         .chain(qemu::failing(failing))
-                            .chain(handed.iter().map(|(name, value)| credential(name, value)))
+                        .chain(handed.iter().map(|(name, value)| credential(name, value)))
                         .collect(),
                         ports: if line {
                             vec![qemu::asked(at)]
