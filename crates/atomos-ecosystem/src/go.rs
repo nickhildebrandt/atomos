@@ -25,7 +25,7 @@
 //!
 //! [the Go Modules Reference]: https://go.dev/ref/mod
 
-use std::io::{Cursor, Write as _};
+use std::io::Cursor;
 
 use crate::{Integrity, Pinned, Pins, Refusal, Refusals, Refused};
 
@@ -562,9 +562,9 @@ pub fn hash_of_zip(bytes: &[u8]) -> Result<[u8; 32], Unhashed> {
         if entry.raw_name.contains(&b'\n') {
             return Err(Unhashed::LineBreak(entry.name.clone()));
         }
-        let mut hash = atomos_cryptography::digest::Sha256::new();
+        let mut hash = atomos_cryptography::digest::Hashing::content();
         let mut data = entry.data(&mut input).map_err(Unhashed::Unread)?;
-        std::io::copy(&mut data, &mut hash)
+        hash.update_from(&mut data)
             .map_err(|error| Unhashed::Unread(atomos_archive_read::zip::Error::Read(error)))?;
         files.push((entry.raw_name.clone(), hash.finish()));
     }
@@ -580,7 +580,7 @@ pub fn hash_of_zip(bytes: &[u8]) -> Result<[u8; 32], Unhashed> {
 pub fn hash_of_go_mod(bytes: &[u8]) -> [u8; 32] {
     hash1(std::iter::once((
         &b"go.mod"[..],
-        &atomos_cryptography::digest::sha256(bytes),
+        &atomos_cryptography::digest::content(bytes),
     )))
 }
 
@@ -588,10 +588,12 @@ pub fn hash_of_go_mod(bytes: &[u8]) -> [u8; 32] {
 /// of their names: the SHA-256 of a line each, the file's hash in
 /// hexadecimal, two spaces and its name.
 fn hash1<'a>(files: impl Iterator<Item = (&'a [u8], &'a [u8; 32])>) -> [u8; 32] {
-    let mut summary = atomos_cryptography::digest::Sha256::new();
+    let mut summary = atomos_cryptography::digest::Hashing::standard(
+        atomos_cryptography::digest::Standard::GoModuleHash,
+    );
     for (name, hash) in files {
-        // Writing into a hash cannot fail.
-        let _ = write!(summary, "{}  ", hex::encode(hash));
+        summary.update(hex::encode(hash).as_bytes());
+        summary.update(b"  ");
         summary.update(name);
         summary.update(b"\n");
     }

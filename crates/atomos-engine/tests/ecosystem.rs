@@ -1022,7 +1022,7 @@ fn a_refused_lock_fetches_nothing_and_a_crate_that_does_not_unpack_lays_nothing(
     let bogus = b"not a crate".to_vec();
     let lock = PARITY_LOCK.replace(
         "03351d0f1c066c114015408dc6a3e101f080fc03ef9d8d799aa58ec760cac5a6",
-        &hex::encode(atomos_cryptography::digest::sha256(&bogus)),
+        &hex::encode(atomos_cryptography::digest::content(&bogus)),
     );
     let mut files = crates_io();
     files.insert(format!("{CRATES}/path-dedot/path-dedot-4.0.1.crate"), bogus);

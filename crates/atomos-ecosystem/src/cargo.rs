@@ -335,7 +335,7 @@ fn unpacked_within(
     if !published(name, version) {
         return Err(Unpacked::Misnamed(format!("{name} {version}")));
     }
-    let found = hex::encode(atomos_cryptography::digest::sha256(bytes));
+    let found = hex::encode(atomos_cryptography::digest::content(bytes));
     if found != checksum {
         return Err(Unpacked::Mismatched {
             found,
@@ -525,7 +525,7 @@ mod tests {
         gzip.write_all(&tar.finish().expect("finished"))
             .expect("compressed");
         let bytes = gzip.finish().expect("compressed");
-        let checksum = hex::encode(atomos_cryptography::digest::sha256(&bytes));
+        let checksum = hex::encode(atomos_cryptography::digest::content(&bytes));
         let crated = ("a", "1.0.0", checksum.as_str());
         assert_eq!(
             unpacked_within(crated, &bytes, 6).expect("within").len(),

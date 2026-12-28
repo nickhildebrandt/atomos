@@ -129,8 +129,8 @@ impl Integrity {
     #[must_use]
     pub fn holds(&self, bytes: &[u8]) -> bool {
         match self {
-            Self::Sha256(hash) => atomos_cryptography::digest::sha256(bytes) == *hash,
-            Self::Sha512(hash) => atomos_cryptography::digest::sha512(bytes) == *hash,
+            Self::Sha256(hash) => atomos_cryptography::digest::content(bytes) == *hash,
+            Self::Sha512(hash) => atomos_cryptography::digest::Pinned::read(*hash).pins(bytes),
             Self::GoZip(hash) => go::hash_of_zip(bytes).is_ok_and(|held| held == *hash),
             Self::GoMod(hash) => go::hash_of_go_mod(bytes) == *hash,
         }

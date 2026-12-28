@@ -279,7 +279,7 @@ fn gzipped(bytes: &[u8]) -> Vec<u8> {
 
 /// The SHA-256 of `bytes`, as a lock writes a checksum.
 fn checksum_of(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    hex::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// The crate `a 1.0.0` whose `.crate` is `bytes`, held to their own
@@ -550,8 +550,8 @@ fn a_crate_of_a_member_twice_or_of_another_kind_is_refused_by_why() {
 /// is written where a file is kept by it.
 #[test]
 fn a_file_is_held_to_its_sha_256_or_sha_512() {
-    let sha256 = Integrity::Sha256(atomos_cryptography::digest::sha256(b"x"));
-    let sha512 = Integrity::Sha512(atomos_cryptography::digest::sha512(b"x"));
+    let sha256 = Integrity::Sha256(atomos_cryptography::digest::content(b"x"));
+    let sha512 = Integrity::Sha512(atomos_cryptography::digest::content_sha512(b"x"));
     assert!(sha256.holds(b"x") && sha512.holds(b"x"));
     assert!(!sha256.holds(b"y") && !sha512.holds(b"y"));
     assert!(sha256.to_string().starts_with("sha256:"));
