@@ -314,16 +314,26 @@ fn a_unit_whose_programs_of_atomos_s_serve_or_whose_ending_programs_are_another_
             "[Timer]\nOnCalendar=daily\n",
         ),
     ]);
-    masked.link(&socket, "/dev/null").expect("masked");
-    masked
-        .link(&format!("{WRITTEN}/atomos-thing.timer"), "/dev/null")
-        .expect("masked");
-    masked
-        .link(
-            &format!("{WRITTEN}/timers.target.wants/atomos-thing.timer"),
+    // Masked and enabled as the machine's directory says so, laid as a
+    // package's tooling lays it: only the unit builder writes there.
+    for (path, target) in [
+        (socket.clone(), "/dev/null"),
+        (format!("{WRITTEN}/atomos-thing.timer"), "/dev/null"),
+        (
+            format!("{WRITTEN}/timers.target.wants/atomos-thing.timer"),
             "../atomos-thing.timer",
-        )
-        .expect("enabled");
+        ),
+    ] {
+        masked
+            .undergo(
+                &[],
+                vec![(
+                    path.trim_start_matches('/').to_owned(),
+                    Entry::symlink(target),
+                )],
+            )
+            .expect("laid as a package lays it");
+    }
     assert!(audit::every_ending_program_keeps_its_unit(&masked).is_ok());
 }
 

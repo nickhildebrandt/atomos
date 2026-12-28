@@ -149,7 +149,6 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-giac | yes | yes | yes | yes |
 | atomos-hardware | yes | yes | yes | yes |
 | atomos-http | yes | yes | yes | yes |
-| atomos-uri | yes | yes | yes | yes |
 | atomos-https | yes | yes | yes | yes |
 | atomos-etcd | yes | yes | yes | yes |
 | atomos-http-agent | yes | yes | yes | yes |

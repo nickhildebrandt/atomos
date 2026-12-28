@@ -734,8 +734,8 @@ pub(crate) mod tests {
         assert_eq!(
             faults[3],
             format!(
-                "{LIST}: the picture c is crates/app/tests/golden/main/text.png, and it does not \
-                 start as a PNG file does"
+                "{LIST}: the picture c is crates/app/tests/golden/main/text.png, and it is no \
+                 PNG: it does not begin with PNG's signature"
             )
         );
     }
