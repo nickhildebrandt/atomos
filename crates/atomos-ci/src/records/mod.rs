@@ -2102,7 +2102,8 @@ mod tests {
         std::os::unix::fs::symlink("timeline.json", kept.join("linked")).expect("linked");
         now_record(&directory.path().join("now/qemu-0123456789abcdef/t"));
         let path = |name: &str| directory.path().join(name).display().to_string();
-        let run = |arguments: &[String]| super::main(arguments);
+        let (output, _kept) = atomos_output::Output::kept(false);
+        let run = |arguments: &[String]| super::main(arguments, &output);
         let words = |words: &[&str]| {
             words
                 .iter()
