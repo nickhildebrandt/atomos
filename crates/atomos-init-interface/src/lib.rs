@@ -28,11 +28,12 @@
 //! ```
 //! use atomos_init_interface::layers;
 //!
-//! // A machine of 16 GiB whose image's other slices keep nothing: the
-//! // base's floor is its most, a gibibyte; the room kept a gibibyte too,
-//! // more than a twentieth of the memory; the workload's swap an eighth;
-//! // and the workload is stopped at what they leave.
-//! let laid = layers::of(16 << 30, 0);
+//! // A machine of 16 GiB whose image's other slices keep nothing, and
+//! // which holds nothing of its own beyond them: the base's floor is its
+//! // most, a gibibyte; the room kept a gibibyte too, more than a twentieth
+//! // of the memory; the workload's swap an eighth; and the workload is
+//! // stopped at what they leave.
+//! let laid = layers::of(16 << 30, 0, 0);
 //! assert_eq!(laid.floor, layers::FLOOR_MOST);
 //! assert_eq!(laid.swap, 2 << 30);
 //! assert_eq!(laid.most, 12 << 30);
