@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	1d28f0d39f3fcb55
+inputs	550e3196500adbb3
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -232,6 +232,7 @@ workspace	atomos-printd 0.1.0	-
 workspace	atomos-printer-raster 0.1.0	-
 workspace	atomos-program-manifest 0.1.0	-
 workspace	atomos-programs 0.1.0	-
+workspace	atomos-project-ledger 0.1.0	-
 workspace	atomos-protobuf 0.1.0	-
 workspace	atomos-provider-simulator 0.1.0	-
 workspace	atomos-publicsuffix 0.1.0	-
@@ -281,6 +282,7 @@ workspace	atomos-shell-model 0.1.0	-
 workspace	atomos-signer 0.1.0	-
 workspace	atomos-sound-recorder 0.1.0	-
 workspace	atomos-sound-recorder-model 0.1.0	-
+workspace	atomos-statement 0.1.0	-
 workspace	atomos-statistics 0.1.0	-
 workspace	atomos-status 0.1.0	-
 workspace	atomos-synthetic 0.1.0	-
@@ -869,6 +871,7 @@ workspace-tests	atomos-printd 0.1.0	-
 workspace-tests	atomos-printer-raster 0.1.0	-
 workspace-tests	atomos-program-manifest 0.1.0	-
 workspace-tests	atomos-programs 0.1.0	-
+workspace-tests	atomos-project-ledger 0.1.0	-
 workspace-tests	atomos-protobuf 0.1.0	-
 workspace-tests	atomos-provider-simulator 0.1.0	-
 workspace-tests	atomos-publicsuffix 0.1.0	-
@@ -918,6 +921,7 @@ workspace-tests	atomos-shell-model 0.1.0	-
 workspace-tests	atomos-signer 0.1.0	-
 workspace-tests	atomos-sound-recorder 0.1.0	-
 workspace-tests	atomos-sound-recorder-model 0.1.0	-
+workspace-tests	atomos-statement 0.1.0	-
 workspace-tests	atomos-statistics 0.1.0	-
 workspace-tests	atomos-status 0.1.0	-
 workspace-tests	atomos-synthetic 0.1.0	-
@@ -1447,6 +1451,7 @@ release	atomos-power 0.1.0	-
 release	atomos-pppoe 0.1.0	-
 release	atomos-program-manifest 0.1.0	-
 release	atomos-programs 0.1.0	-
+release	atomos-project-ledger 0.1.0	-
 release	atomos-protobuf 0.1.0	-
 release	atomos-provider-simulator 0.1.0	-
 release	atomos-publicsuffix 0.1.0	-
@@ -1485,6 +1490,7 @@ release	atomos-shell-model 0.1.0	-
 release	atomos-signer 0.1.0	-
 release	atomos-sound-recorder 0.1.0	-
 release	atomos-sound-recorder-model 0.1.0	-
+release	atomos-statement 0.1.0	-
 release	atomos-statistics 0.1.0	-
 release	atomos-syscall 0.1.0	-
 release	atomos-syscall-process 0.1.0	-
@@ -1896,6 +1902,7 @@ atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-program-manifest 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
+atomos-cli	atomos-project-ledger 0.1.0	-
 atomos-cli	atomos-protobuf 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-publicsuffix 0.1.0	-
@@ -1918,6 +1925,7 @@ atomos-cli	atomos-serving 0.1.0	-
 atomos-cli	atomos-setting-lines 0.1.0	-
 atomos-cli	atomos-settings 0.1.0	-
 atomos-cli	atomos-signer 0.1.0	-
+atomos-cli	atomos-statement 0.1.0	-
 atomos-cli	atomos-syscall 0.1.0	-
 atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-systemd-client 0.1.0	-
@@ -2154,6 +2162,7 @@ atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-program-manifest 0.1.0	-
 atomos-manual-build	atomos-programs 0.1.0	-
+atomos-manual-build	atomos-project-ledger 0.1.0	-
 atomos-manual-build	atomos-protobuf 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-publicsuffix 0.1.0	-
@@ -2179,6 +2188,7 @@ atomos-manual-build	atomos-serving 0.1.0	-
 atomos-manual-build	atomos-setting-lines 0.1.0	-
 atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-signer 0.1.0	-
+atomos-manual-build	atomos-statement 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
 atomos-manual-build	atomos-syscall-process 0.1.0	-
 atomos-manual-build	atomos-sysroot 0.1.0	-
