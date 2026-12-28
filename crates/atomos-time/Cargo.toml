@@ -44,6 +44,10 @@ atomos-error = { workspace = true }
 # the retention (decision 0295): each file's newest entry and the steerer's
 # records found through its hash tables.
 atomos-journal = { workspace = true }
+# Netlink's one reader (decision 0312): the kernel's announcements of the
+# routes made, which have the servers asked again without their waits; and,
+# in the tests, the one writer of a route the kernel announces.
+atomos-netlink = { workspace = true }
 # The Network Time Protocol it keeps time by, adopted from ntp-proto
 # (decision 0153).
 atomos-ntp = { workspace = true }
