@@ -28,7 +28,7 @@ use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{
     ClaimsTold, Machine, PoweredOn, Watched, asked, booted_from, card, described, plain,
 };
-use atomos_testkit::screen::{Picture, Recent};
+use atomos_testkit::screen::{Held, Picture, Recent};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
@@ -42,6 +42,7 @@ use super::desktop_mode_set::{
     VBE_WRITES, black_allowed, black_at_the_mode_set, shown_after_the_mode_set,
 };
 use super::desktop_served::{SERVING, serves_the_screen};
+use super::drawn_otherwise::{DrawnOtherwise, drawn_otherwise};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as};
 use super::memory_budgets;
@@ -2004,7 +2005,11 @@ fn her_logins_over_ssh_ended(machine: &Machine, port: u16) {
 /// exact set, none ([`no_app_runs`]), so that each is alone on the screen.
 /// The session's memory, idle with no app, and each app's, idle and alone
 /// once it has drawn, are held to their budgets (measurement 0186), read as
-/// root with `root`'s key; each app is stopped after.
+/// root with `root`'s key; each app is stopped after. An app that draws
+/// other than its picture, or whose picture cannot be read, stops no app
+/// after it from being drawn and held: the test fails once every app was,
+/// naming each that was drawn otherwise ([`drawn_otherwise`]), so that one
+/// run shows every picture a change moved.
 pub(crate) fn every_app_draws(
     machine: &Machine,
     port: u16,
@@ -2025,6 +2030,7 @@ pub(crate) fn every_app_draws(
     let apps = atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App);
+    let mut otherwise = Vec::new();
     for (index, app) in apps.enumerate() {
         let identifier = app
             .identifier
@@ -2063,24 +2069,31 @@ pub(crate) fn every_app_draws(
         let reference = references.join(format!("{}.ppm.gz", app.name));
         let drawn = unmeasured(drawn, app.name);
         let kept = kept_picture(app.name, &drawn);
-        let held = atomos_testkit::screen::held_to(&drawn, &reference, SLACK)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let held = atomos_testkit::screen::held_to(&drawn, &reference, SLACK);
         screens_kept(screens, app.name, &drawn, &reference);
+        let said = match &held {
+            Ok(held) => held.to_string(),
+            Err(error) => format!(
+                "its reference {} could not be read: {}",
+                reference.display(),
+                atomos_error::said(error)
+            ),
+        };
         // How long it took to be still, for the record: a caret blinking
         // keeps a window from being still until GTK ends its blink, ten
         // seconds after the focus.
         println!(
-            "{}: {held}, still {:?} after its start",
+            "{}: {said}, still {:?} after its start",
             app.name,
             started.elapsed()
         );
-        assert!(
-            held.holds(),
-            "{} drew other than {}: {held}; {}",
-            app.name,
-            reference.display(),
-            look_at(&kept)
-        );
+        if !held.is_ok_and(Held::holds) {
+            otherwise.push(DrawnOtherwise {
+                app: app.name,
+                found: said,
+                kept,
+            });
+        }
         // The breakers once, on the first app.
         memory_budgets::an_app_s_memory(&budgets, (app, &unit), index == 0, &ask, &read);
         as_ada(
@@ -2090,6 +2103,9 @@ pub(crate) fn every_app_draws(
             &format!("{} could not be stopped", app.name),
         );
         let _ = settled(machine, "the app gone");
+    }
+    if let Some(failure) = drawn_otherwise(&otherwise, &references) {
+        panic!("{failure}");
     }
 }
 
