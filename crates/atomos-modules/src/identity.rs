@@ -426,9 +426,10 @@ impl Legacy for Identity {
 
 /// The floor the machine `config` describes is held to -- its
 /// configuration's alone, none of what depends on the UKI's size (decision
-/// 0099, amended 2026-12-26) -- in the two lines a manifest writes, the
-/// floor at both.
+/// 0099, amended 2026-12-26), its memory where its workload keeps a bound
+/// ([`atomos_config::requirements::held_to`], decision 0152 §5 as amended
+/// 2026-12-27) -- in the two lines a manifest writes, the floor at both.
 fn hardware_floor(config: &Config) -> String {
-    let floor = atomos_config::requirements::floor(config);
+    let floor = atomos_config::requirements::held_to(config);
     atomos_hardware::requirements::Requirements::new(&floor, &floor).lines()
 }
