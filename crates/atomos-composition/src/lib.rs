@@ -63,7 +63,9 @@
 //!   each, its lines in the order of their keys
 //!   ([`atomos_objects::KernelDirectory`], roadmap M3.138); the file of
 //!   lines or of a download's bytes, the directory and the download
-//!   (`realisers::Realisers::built`, roadmap M3.139 and M3.144).
+//!   (`realisers::Realisers::built`, roadmap M3.139 and M3.144); an
+//!   enablement (roadmap M3.142; a unit's and a drop-in's realiser wait for
+//!   the unit module to render their text).
 //! - [`key`]: the content key of a resource's realisation (decision 0275
 //!   point 7, roadmap M15.78): its realiser's epoch, its canonical
 //!   parameters and the content of exactly what its footprint reads; a
@@ -90,6 +92,7 @@ mod node;
 pub mod realise;
 mod realiser_directory;
 mod realiser_download;
+mod realiser_enablement;
 mod realiser_file;
 mod realiser_kmod;
 mod realiser_sysctl;

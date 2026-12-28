@@ -284,6 +284,23 @@ pub enum Error {
         framing: ModuleId,
     },
 
+    /// A module declared a resource of a kind a base module owns outside
+    /// that base module's frame: only the base module declares its kind,
+    /// through the constructors another module calls
+    /// ([`crate::declare::Framing::owning`]).
+    #[error(
+        "{module}: declares a resource of the kind {kind}, which {owner} alone declares; ask \
+         {owner}'s constructors for it"
+    )]
+    Owned {
+        /// The module declaring.
+        module: ModuleId,
+        /// The kind, by its word.
+        kind: &'static str,
+        /// The base module that owns it.
+        owner: ModuleId,
+    },
+
     /// A machine's module the registry it is composed with does not hold.
     #[error("{module}: is not a module of the registry the machine is composed with")]
     Unregistered {

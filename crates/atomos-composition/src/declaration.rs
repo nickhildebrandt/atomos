@@ -27,9 +27,10 @@
 use std::fmt;
 
 use atomos_objects::{
-    Aggregate, Aspect, DropInTarget, Invalid, Name, NormalPath, Object, SocketKey, TreePath,
-    decimal,
+    Aggregate, Aspect, DirectiveName, DropInTarget, Invalid, Name, NormalPath, Object, SectionName,
+    SocketKey, TreePath, decimal,
 };
+use atomos_program_manifest::facts;
 use atomos_text_location::{Lines, Location};
 use atomos_unit_file::command;
 use serde::{Deserialize, Serialize};
@@ -103,22 +104,12 @@ const RUNTIME: [&str; 4] = ["/dev", "/proc", "/sys", "/run"];
 /// systemd.path(5)), beside every condition and assertion (`Condition*`,
 /// `Assert*`): drop-ins contribute to them, and set the others exclusively
 /// (the review's finding D4); an empty value, which resets a list, decides
-/// it exclusively too.
-const LIST_VALUED: &[&str] = &[
+/// it exclusively too ([`list_valued`]). Every directive whose form in the
+/// shipped systemd's own table is a list is one ([`facts::systemd_form`],
+/// [`LIST`]); these are the lists its table gives another form --
+/// `OTHER`, `ENVIRON`, `TIMER` and the like.
+const LIST_VALUED: [&str; 50] = [
     // Dependencies and installation.
-    "After",
-    "Before",
-    "Wants",
-    "Requires",
-    "Requisite",
-    "BindsTo",
-    "PartOf",
-    "Upholds",
-    "Conflicts",
-    "OnFailure",
-    "OnSuccess",
-    "RequiresMountsFor",
-    "WantsMountsFor",
     "WantedBy",
     "RequiredBy",
     "UpheldBy",
@@ -135,21 +126,10 @@ const LIST_VALUED: &[&str] = &[
     "ImportCredential",
     "SetCredential",
     "SetCredentialEncrypted",
-    "ExecStartPre",
-    "ExecStartPost",
-    "ExecCondition",
-    "ExecReload",
-    "ExecStop",
-    "ExecStopPost",
     // The sandbox.
-    "ReadWritePaths",
-    "ReadOnlyPaths",
-    "InaccessiblePaths",
-    "ExecPaths",
-    "NoExecPaths",
-    "BindPaths",
-    "BindReadOnlyPaths",
     "TemporaryFileSystem",
+    "MountImages",
+    "ExtensionImages",
     "StateDirectory",
     "RuntimeDirectory",
     "CacheDirectory",
@@ -171,15 +151,7 @@ const LIST_VALUED: &[&str] = &[
     "SocketBindAllow",
     "SocketBindDeny",
     "RestrictNetworkInterfaces",
-    // What a socket listens on, a timer elapses on, a path unit watches.
-    "ListenStream",
-    "ListenDatagram",
-    "ListenSequentialPacket",
-    "ListenFIFO",
-    "ListenSpecial",
-    "ListenNetlink",
-    "ListenMessageQueue",
-    "ListenUSBFunction",
+    // What a socket links, a timer elapses on, a path unit watches.
     "Symlinks",
     "OnActiveSec",
     "OnBootSec",
@@ -194,25 +166,221 @@ const LIST_VALUED: &[&str] = &[
     "DirectoryNotEmpty",
 ];
 
-/// Whether systemd adds a drop-in's `directive` to the unit's rather than
-/// replacing it.
-fn list_valued(directive: &str) -> bool {
+/// The directives of a unit's executing section ([`executing`]) whose
+/// every entry only narrows what the unit may reach (systemd.exec(5): paths
+/// made read-only, inaccessible or not executable;
+/// systemd.resource-control(5): addresses and ports denied), and the
+/// environment: what any resource adds to, every unit's own included --
+/// the review's finding D4, as the coordinator ruled it on 2026-12-28. The
+/// environment a drop-in adds over a unit another resource writes may set
+/// none of the dynamic loader's variables (the drop-in's realiser's to
+/// refuse, roadmap M3.142). `ReadOnlyDirectories=` and
+/// `InaccessibleDirectories=` are the older names systemd still reads for
+/// two of these lists (systemd.exec(5)), and stand with them.
+const CONTRIBUTED: [&str; 8] = [
+    "Environment",
+    "ReadOnlyPaths",
+    "ReadOnlyDirectories",
+    "InaccessiblePaths",
+    "InaccessibleDirectories",
+    "NoExecPaths",
+    "IPAddressDeny",
+    "SocketBindDeny",
+];
+
+/// The lists of an executing section whose added entry widens what the
+/// unit may reach or run (systemd.exec(5), systemd.resource-control(5),
+/// systemd.socket(5)): its groups, capabilities, system calls, families,
+/// namespaces, file systems, devices, addresses, ports and interfaces, the
+/// paths written, executed or bound in and the images mounted, the
+/// directories made for it, the files and credentials the manager reads
+/// for it -- and, taken from the shipped systemd's own table
+/// ([`widening`]), the commands run in its name, a `+` before one running
+/// it outside every wall, and what a socket listens on.
+/// `ReadWriteDirectories=` is the older name systemd still reads for
+/// `ReadWritePaths=` (systemd.exec(5)). A unit writes them alone, said or
+/// not ([`claims_unsaid`]); drop-ins over a unit no resource writes add
+/// up, each entry its writer's, and the same entry said differently by two
+/// is a contradiction (the drop-in's realiser's to refuse, roadmap M3.142).
+const WIDENING: [&str; 34] = [
+    "SupplementaryGroups",
+    "AmbientCapabilities",
+    "CapabilityBoundingSet",
+    "SystemCallFilter",
+    "SystemCallArchitectures",
+    "RestrictAddressFamilies",
+    "RestrictNamespaces",
+    "RestrictFileSystems",
+    "DeviceAllow",
+    "IPAddressAllow",
+    "SocketBindAllow",
+    "RestrictNetworkInterfaces",
+    "ReadWritePaths",
+    "ReadWriteDirectories",
+    "ExecPaths",
+    "BindPaths",
+    "BindReadOnlyPaths",
+    "TemporaryFileSystem",
+    "MountImages",
+    "ExtensionImages",
+    "ExtensionDirectories",
+    "StateDirectory",
+    "RuntimeDirectory",
+    "CacheDirectory",
+    "LogsDirectory",
+    "ConfigurationDirectory",
+    "EnvironmentFile",
+    "PassEnvironment",
+    "UnsetEnvironment",
+    "LoadCredential",
+    "LoadCredentialEncrypted",
+    "ImportCredential",
+    "SetCredential",
+    "SetCredentialEncrypted",
+];
+
+/// The form the shipped systemd's own table ([`facts::systemd_form`])
+/// gives a command line's value (systemd.service(5), "Command lines"): a
+/// program, then its arguments.
+const COMMAND_LINE: &str = "PATH [ARGUMENT [...]]";
+
+/// The form systemd's table gives what a socket listens on
+/// (systemd.socket(5)).
+const LISTENER: &str = "SOCKET [...]";
+
+/// How systemd's table ends the form of a list -- one or more of what it
+/// names --, a command line's but for the closing bracket of its
+/// arguments.
+const LIST: &str = "[...]";
+
+/// Whether `directive` of the executing `[section]` is a widening list:
+/// one of [`WIDENING`], a command line but the program the unit runs
+/// (`ExecStart=`, [`DECIDING`]), or a listener -- the latter two by their
+/// form in systemd's own table, so that a command or a listener a newer
+/// systemd reads is never missed.
+pub(crate) fn widening(section: &str, directive: &str) -> bool {
+    widening_by(directive, facts::systemd_form(section, directive))
+}
+
+/// [`widening`], with the directive's `form` in its section.
+fn widening_by(directive: &str, form: Option<&str>) -> bool {
+    WIDENING.contains(&directive)
+        || form == Some(LISTENER)
+        || form == Some(COMMAND_LINE) && !DECIDING.contains(&directive)
+}
+
+/// Whether systemd adds to `directive` of `[section]` rather than replaces
+/// it: a condition, an assertion, one of [`LIST_VALUED`], or one whose
+/// form in systemd's own table is a list.
+fn list_valued(section: &str, directive: &str) -> bool {
     LIST_VALUED.contains(&directive)
         || directive.starts_with("Condition")
         || directive.starts_with("Assert")
+        || facts::systemd_form(section, directive)
+            .is_some_and(|form| form.ends_with(LIST) || form == COMMAND_LINE)
 }
 
-/// The directives of a service that name a program to run, first in their
-/// value.
-const EXECUTED: [&str; 7] = [
+/// The directives of an executing section that say whom the unit runs as,
+/// and what decides the code it runs: its program, the root it is started
+/// in, the image or directory, where it looks a program up, the control
+/// groups it is given to manage, the bits that keep capabilities over a
+/// change of user, and the service a socket starts (systemd.exec(5),
+/// systemd.service(5), systemd.socket(5)). With the
+/// directives its compiled walls say ([`atomos_program_manifest::Walls`])
+/// and the widening lists, what a unit writes alone, said or not.
+const DECIDING: [&str; 15] = [
     "ExecStart",
-    "ExecStartPre",
-    "ExecStartPost",
-    "ExecCondition",
-    "ExecReload",
-    "ExecStop",
-    "ExecStopPost",
+    "User",
+    "Group",
+    "DynamicUser",
+    "RootDirectory",
+    "RootImage",
+    "RootImageOptions",
+    "RootHash",
+    "RootHashSignature",
+    "RootVerity",
+    "ExecSearchPath",
+    "Delegate",
+    "SecureBits",
+    "PAMName",
+    "Service",
 ];
+
+/// Whether a unit claims `directive` of its executing `[section]` whether
+/// it says it or not: one its program's walls say
+/// ([`atomos_program_manifest::Walls::directives`]), one that decides whom
+/// it runs as or the code it runs ([`DECIDING`]), or a widening list
+/// ([`widening`]) -- but what any resource adds to ([`CONTRIBUTED`]). Every
+/// other directive a unit says -- `Restart=`, `Nice=`, `CPUQuota=` -- is
+/// its default, which a drop-in may set otherwise without contradicting it
+/// (the coordinator's ruling of 2026-12-28 on the review's finding 2).
+pub(crate) fn claims_unsaid(section: &str, directive: &str) -> bool {
+    claims_unsaid_by(directive, facts::systemd_form(section, directive))
+}
+
+/// [`claims_unsaid`], with the directive's `form` in its section.
+fn claims_unsaid_by(directive: &str, form: Option<&str>) -> bool {
+    !CONTRIBUTED.contains(&directive)
+        && (atomos_program_manifest::Walls::directives().any(|walled| walled == directive)
+            || DECIDING.contains(&directive)
+            || widening_by(directive, form))
+}
+
+/// How a resource claims `directive` it says in `section` of `target`, the
+/// unit's own file when `writes` (a [`Unit`]) or a drop-in over it: added
+/// to the target's drop-ins' aggregate, claimed alone, or -- a unit's
+/// default -- not claimed at all.
+fn claimed(
+    target: &DropInTarget,
+    section: &SectionName,
+    directive: &str,
+    resets: bool,
+    writes: bool,
+) -> Option<Claiming> {
+    if executing(target, section) {
+        if resets {
+            Some(Claiming::Alone)
+        } else if CONTRIBUTED.contains(&directive) || !writes && widening(section.text(), directive)
+        {
+            Some(Claiming::Added)
+        } else if !writes || claims_unsaid(section.text(), directive) {
+            Some(Claiming::Alone)
+        } else {
+            None
+        }
+    } else if !resets && list_valued(section.text(), directive) {
+        Some(Claiming::Added)
+    } else if writes {
+        None
+    } else {
+        Some(Claiming::Alone)
+    }
+}
+
+/// How a directive is claimed ([`claimed`]).
+enum Claiming {
+    /// Added to the target's drop-ins' aggregate.
+    Added,
+    /// One writer's.
+    Alone,
+}
+
+/// Whether `section` of `target` is its unit's executing section, the
+/// section of a type systemd starts processes for
+/// ([`UnitType::executes`](atomos_objects::UnitType::executes)): `[Service]` of a
+/// service, `[Socket]` of a socket.
+pub(crate) fn executing(target: &DropInTarget, section: &SectionName) -> bool {
+    matches!(target, DropInTarget::Unit(unit)
+        if unit.kind().executes() && unit.kind().section() == Some(section.text()))
+}
+
+/// Whether `directive` of `[section]` names a program to run, first in its
+/// value: a command line, which systemd expands variables in -- each by
+/// its form in the shipped systemd's own table ([`COMMAND_LINE`]), so that
+/// one a newer systemd reads is never written as plain text.
+pub(crate) fn executed(section: &str, directive: &str) -> bool {
+    facts::systemd_form(section, directive) == Some(COMMAND_LINE)
+}
 
 /// A footprint as it is derived.
 #[derive(Default)]
@@ -263,7 +431,7 @@ impl Derived {
     /// contributed where systemd adds to it, exclusively where it replaces
     /// it --, each identifier it names read, and a service's programs and
     /// accounts needed.
-    fn sections(&mut self, target: &DropInTarget, sections: &Sections) {
+    fn sections(&mut self, target: &DropInTarget, sections: &Sections, writes: bool) {
         for (section, directives) in sections {
             for (directive, value) in directives {
                 self.value(value);
@@ -277,10 +445,12 @@ impl Derived {
                 let resets = value.0.iter().all(
                     |piece| matches!(piece, Piece::Text(line) if line.text().trim().is_empty()),
                 );
-                if list_valued(directive.text()) && !resets {
-                    self.contributes(Aggregate::DropIns(target.clone()), object);
-                } else {
-                    self.exclusive(object);
+                match claimed(target, section, directive.text(), resets, writes) {
+                    Some(Claiming::Added) => {
+                        self.contributes(Aggregate::DropIns(target.clone()), object);
+                    }
+                    Some(Claiming::Alone) => self.exclusive(object),
+                    None => {}
                 }
                 if !matches!(target, DropInTarget::Unit(_)) || section.text() != "Service" {
                     continue;
@@ -291,7 +461,7 @@ impl Derived {
                     _ => None,
                 };
                 match (directive.text(), value.0.first()) {
-                    (executed, Some(Piece::Text(line))) if EXECUTED.contains(&executed) => {
+                    (directive, Some(Piece::Text(line))) if executed("Service", directive) => {
                         // The program: the command's first word as systemd
                         // reads it, unquoted, its prefixes taken off.
                         let mut rest = line.text();
@@ -336,6 +506,22 @@ impl Enablement {
             Start::Masked => below(UNITS, self.unit.text()),
         }
     }
+
+    /// Where the unit's file is when it is the machine's own: beside the
+    /// units written for it, under the template's name for a template's
+    /// instance, as systemd loads an instance from its template's file.
+    #[must_use]
+    pub fn own(&self) -> NormalPath {
+        below(UNITS, self.unit.file().text())
+    }
+}
+
+impl Unit {
+    /// The file the unit is written to.
+    #[must_use]
+    pub fn path(&self) -> NormalPath {
+        below(UNITS, self.name.text())
+    }
 }
 
 impl DropIn {
@@ -346,6 +532,20 @@ impl DropIn {
             self.target.directory().text(),
             &format!("{}.conf", self.name),
         )
+    }
+
+    /// Where its target unit's file is when a resource writes it, beside
+    /// the units written for the machine: its template's for an instance,
+    /// as systemd loads an instance from its template's file -- whose
+    /// drop-ins it reads over the instance's too (systemd.unit(5)), so that
+    /// the claims an instance's drop-in makes on its own name would miss
+    /// those of the template's unit. None for a daemon's or a link file's.
+    #[must_use]
+    pub fn own(&self) -> Option<NormalPath> {
+        match &self.target {
+            DropInTarget::Unit(unit) => Some(below(UNITS, unit.file().text())),
+            DropInTarget::Daemon(_) | DropInTarget::UdevLink(_) => None,
+        }
     }
 }
 
@@ -460,20 +660,53 @@ impl Resource {
             }
             Self::Unit(unit) => {
                 derived.exclusive(Object::Unit(unit.name.clone()));
-                derived.exclusive(Object::Path(below(UNITS, unit.name.text())));
-                derived.sections(&DropInTarget::Unit(unit.name.clone()), &unit.sections);
+                derived.exclusive(Object::Path(unit.path()));
+                let target = DropInTarget::Unit(unit.name.clone());
+                derived.sections(&target, &unit.sections, true);
+                // Every directive of its executing section it decides,
+                // whether it says it or not ([`claims_unsaid`]): one it
+                // does not say has systemd's default -- `root` for a
+                // service naming no user --, and a drop-in saying it is a
+                // contradiction (the primitivesplan study's §2.10:
+                // `User=root` in any drop-in).
+                if let Some(section) = unit.name.kind().section()
+                    && unit.name.kind().executes()
+                {
+                    for (directive, _) in facts::systemd_forms(section)
+                        .filter(|(directive, form)| claims_unsaid_by(directive, Some(form)))
+                    {
+                        derived.exclusive(Object::Directive {
+                            target: target.clone(),
+                            section: SectionName::built(section),
+                            directive: DirectiveName::built(directive),
+                        });
+                    }
+                }
             }
             Self::DropIn(drop_in) => {
                 derived.exclusive(Object::Path(drop_in.path()));
-                derived.sections(&drop_in.target, &drop_in.sections);
+                derived.sections(&drop_in.target, &drop_in.sections, false);
                 if let DropInTarget::Unit(unit) = &drop_in.target {
                     derived.need(Interface::Unit(unit.clone()));
+                }
+                // Whether the unit's file -- its template's, for an
+                // instance -- is another resource's, whose walls a drop-in
+                // may not reach past; and the other drop-ins over it, whose
+                // entries its own must not say otherwise.
+                if let Some(own) = drop_in.own() {
+                    derived.read(Read::Absence(own));
+                    derived.read(Read::Contributions(Aggregate::DropIns(
+                        drop_in.target.clone(),
+                    )));
                 }
             }
             Self::Enablement(enablement) => {
                 derived.exclusive(Object::Path(enablement.link()));
                 if enablement.start != Start::Masked {
                     derived.need(Interface::Unit(enablement.unit.clone()));
+                    // Whether the unit is the machine's own, which the
+                    // link names relatively, or a package's.
+                    derived.read(Read::Absence(enablement.own()));
                 }
             }
             Self::Account(account) => {
@@ -898,5 +1131,151 @@ impl Catalogue {
 impl fmt::Display for Frame {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}/{}", self.module, self.instance)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_objects::{DirectiveName, SectionName, UnitType};
+    use atomos_program_manifest::facts;
+
+    use super::{
+        COMMAND_LINE, CONTRIBUTED, DECIDING, LIST, LIST_VALUED, WIDENING, claims_unsaid, executed,
+        list_valued, widening,
+    };
+
+    /// Verifies: REQ-RESOURCE-54. Technique: exhaustive. Oracle: specification.
+    ///
+    /// Every name a unit may claim a directive by whether it says it or not
+    /// -- each executing type's section and every directive the shipped
+    /// systemd knows there -- one `read` takes as it is (systemd.syntax(7));
+    /// every widening list and every deciding directive one systemd knows,
+    /// each claimed unsaid; every directive any resource adds to a list
+    /// systemd knows in a service's section, never claimed unsaid, the
+    /// narrowing ones among them; and a unit's defaults (`Restart=`,
+    /// `Nice=`, `CPUQuota=`) left to it: so that what is claimed is what
+    /// systemd reads, and a contribution is never a scalar named twice.
+    #[test]
+    fn every_claimed_directive_is_one_systemd_reads_and_every_contribution_a_list() {
+        let executing: Vec<UnitType> = UnitType::EVERY
+            .into_iter()
+            .filter(|kind| kind.executes())
+            .collect();
+        assert_eq!(
+            executing,
+            [
+                UnitType::Service,
+                UnitType::Socket,
+                UnitType::Mount,
+                UnitType::Swap
+            ]
+        );
+        for kind in executing {
+            let section = kind.section().expect("an executing type's section");
+            assert_eq!(
+                SectionName::read(section).map(|name| name.text().to_owned()),
+                Ok(SectionName::built(section).text().to_owned())
+            );
+            let directives: Vec<&str> = facts::systemd_directives(section).collect();
+            assert!(directives.contains(&"User"), "{section}");
+            for directive in directives {
+                assert_eq!(
+                    DirectiveName::read(directive).map(|name| name.text().to_owned()),
+                    Ok(DirectiveName::built(directive).text().to_owned()),
+                    "{section}: {directive}"
+                );
+            }
+        }
+        for contributed in CONTRIBUTED {
+            assert!(list_valued("Service", contributed), "{contributed}");
+            assert!(
+                facts::systemd_knows("Service", contributed),
+                "{contributed}"
+            );
+            assert!(!claims_unsaid("Service", contributed), "{contributed}");
+        }
+        // Every list taken by hand one systemd knows somewhere, and one its
+        // table gives no list's form (else it is the table's to say); every
+        // widening list and every deciding directive one it knows in an
+        // executing section: so that no name claimed is one systemd never
+        // reads, and nothing is said twice.
+        let anywhere = ["Unit", "Install", "Service", "Socket", "Timer", "Path"];
+        for listed in LIST_VALUED {
+            let forms: Vec<&str> = anywhere
+                .iter()
+                .filter_map(|section| facts::systemd_form(section, listed))
+                .collect();
+            assert!(!forms.is_empty(), "{listed}");
+            assert!(
+                forms.iter().all(|form| !form.ends_with(LIST)),
+                "{listed}: {forms:?}"
+            );
+        }
+        for widening in WIDENING {
+            assert!(list_valued("Service", widening), "{widening}");
+            assert!(facts::systemd_knows("Service", widening), "{widening}");
+            assert!(claims_unsaid("Service", widening), "{widening}");
+        }
+        for deciding in DECIDING {
+            assert!(
+                ["Service", "Socket"]
+                    .iter()
+                    .any(|section| claims_unsaid(section, deciding)),
+                "{deciding}"
+            );
+        }
+        // A unit's defaults, which a drop-in may set otherwise.
+        for default in [
+            "Restart",
+            "Nice",
+            "CPUQuota",
+            "TimeoutStartSec",
+            "Description",
+        ] {
+            assert!(!claims_unsaid("Service", default), "{default}");
+        }
+    }
+
+    /// Verifies: REQ-RESOURCE-54. Technique: exhaustive. Oracle: the
+    /// shipped systemd's own table (`systemd --dump-configuration-items`).
+    ///
+    /// Every list of every executing section, as systemd's own table gives
+    /// it, judged: added to by any resource, or claimed by the unit alone,
+    /// said or not -- every command line and every listener among them,
+    /// and every command line written as one -- so that a list systemd
+    /// adds, or an older name it still reads, is never left a default a
+    /// drop-in widens the unit by unseen (the review's finding 2).
+    #[test]
+    fn every_list_of_an_executing_section_is_judged_by_systemd_s_own_table() {
+        for section in ["Service", "Socket", "Mount", "Swap"] {
+            for (directive, form) in facts::systemd_forms(section)
+                .filter(|(_, form)| form.ends_with(LIST) || *form == COMMAND_LINE)
+            {
+                assert!(list_valued(section, directive), "[{section}] {directive}");
+                assert!(
+                    CONTRIBUTED.contains(&directive) || claims_unsaid(section, directive),
+                    "[{section}] {directive}={form}"
+                );
+                assert_eq!(
+                    executed(section, directive),
+                    form == COMMAND_LINE,
+                    "[{section}] {directive}"
+                );
+            }
+        }
+        for (section, directive) in [
+            ("Socket", "ExecStopPre"),
+            ("Socket", "ListenUSBFunction"),
+            ("Socket", "Service"),
+            ("Service", "ReadWriteDirectories"),
+        ] {
+            assert!(claims_unsaid(section, directive), "[{section}] {directive}");
+        }
+        assert!(executed("Socket", "ExecStopPre"));
+        assert!(!executed("Service", "ExecSearchPath"));
+        assert!(!widening("Service", "ExecStart"));
+        assert!(list_valued("Unit", "BindTo"));
+        assert!(list_valued("Unit", "ConditionPathExists"));
+        assert!(!list_valued("Unit", "Description"));
     }
 }
