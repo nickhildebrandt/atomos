@@ -315,7 +315,26 @@ fn unpacked(crates: &[Crate<'_>]) -> Result<Rootfs, std::io::Error> {
     }
     // Each crate below a folder of its own name and version, none of them
     // twice: one tree, which no unpacked crate fails to be.
-    Rootfs::seeded(entries).map_err(std::io::Error::other)
+    crates_tree(entries).map_err(std::io::Error::other)
+}
+
+/// Unpacked crates' `entries` -- each below the folder of its name and
+/// version -- as one tree, as cargo's directory source reads them: the
+/// sandbox's, and the one the engine lays a recipe's crates from.
+///
+/// # Errors
+///
+/// An entry that describes no tree, as [`Rootfs::undergo`] refuses it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the crates a build reads -- unpacked as cargo's directory source reads them, never an image's tree -- go into their own tree as cargo has them, systemd's directories open to them (ci/owners.tsv)"
+)]
+pub(crate) fn crates_tree(
+    entries: impl IntoIterator<Item = (String, Entry)>,
+) -> Result<Rootfs, atomos_modulekit::rootfs::Error> {
+    let mut tree = Rootfs::new();
+    tree.undergo(&[], entries.into_iter().collect())?;
+    Ok(tree)
 }
 
 /// The first process of a plan's sandbox: the places mounted, the programs'
