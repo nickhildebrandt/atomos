@@ -7,7 +7,9 @@
 //! three, because each is a few lines of parsing and a target of its own
 //! each would cost a smoke run of its own.
 //!
-//! The first byte says which; the rest is the text.
+//! The first byte says which; the rest is the text. A reference read is
+//! held to the grammar in every part (Q-709: the reader `atomos_oci::local`
+//! restricts).
 //!
 //! Checksums: none.
 
@@ -33,6 +35,22 @@ fn exercise(data: &[u8]) {
             }) = Reference::read(text)
             {
                 assert!(Digest::read(&digest).is_ok(), "{digest:?}");
+            }
+            // A reference read holds the grammar in every part: no empty
+            // part of its path, a tag of at most 128 characters, and a tag
+            // left out only where it means `latest` or a digest is named.
+            if let Ok((reference, written)) = Reference::read_written(text) {
+                assert!(
+                    reference.repository.split('/').all(|part| !part.is_empty()),
+                    "{text:?}"
+                );
+                match &reference.version {
+                    Version::Tag(tag) => {
+                        assert!(tag.len() <= 128, "{text:?}");
+                        assert!(written.tag || tag == "latest", "{text:?}");
+                    }
+                    Version::Digest(_) => assert!(!written.tag, "{text:?}"),
+                }
             }
         }
         1 => {

@@ -119,6 +119,13 @@ struct Ready {
     crates: atomos_engine::sbom::crates::Lists,
     /// What this build made for the project.
     for_the_project: ForTheProject,
+    /// The local images of the workloads the machine's cluster runs, taken
+    /// from the container tool of the computer that builds (Q-709), and what
+    /// the cache did not keep of them.
+    local: (
+        Vec<crate::local_images::Took>,
+        Vec<atomos_engine::store::Unstored>,
+    ),
     named: placing::Named,
     registry: atomos_modulekit::registry::Registry,
     /// The cache the build keeps its results in, where it is, how much it
@@ -493,6 +500,10 @@ fn ready(
         .fetching(crate::fetching::shared()?)
         .reaching(crate::fetching::reaching()?);
     Ok(Ready {
+        // The workloads' local images, once for the invocation, before the
+        // build takes minutes: a tool or image not there is said here
+        // (Q-709). First, while the configuration is borrowed from `read`.
+        local: crate::local_images::shared().taken(config, cache.store(), route)?,
         display,
         read,
         claimed,
@@ -763,6 +774,10 @@ fn delivery<'a>(
 /// settings file the command gave it ([`crate::assignment`]) -- in the cache
 /// `command` holds, which the command collects once it ends
 /// ([`crate::cache::Commanding`]).
+#[expect(
+    clippy::too_many_lines,
+    reason = "the build's one sequence, each part handing the next what it made, read best whole"
+)]
 pub(crate) fn build(
     machine: Assigned<'_>,
     (asked, command): (&Where<'_>, &crate::cache::Commanding),
@@ -789,6 +804,7 @@ pub(crate) fn build(
         vaulted,
         crates,
         for_the_project,
+        local,
         named,
         registry,
         cache,
@@ -844,6 +860,10 @@ pub(crate) fn build(
     // column -- is somewhere a person can go (§6).
     .with_context(|| format!("{display}: building the image"))
     .inspect_err(|_| leg.failed())?;
+    // What the cache did not keep of the local images is said with what it
+    // did not keep of the build's own.
+    let (local, unkept) = local;
+    built.report.unstored.extend(unkept);
 
     // The material is kept before the image takes the place of the last one:
     // an image that trusts a key whose private half was never written is a
@@ -876,6 +896,7 @@ pub(crate) fn build(
                 kept_in: &kept_in,
                 signed_in: &place.shared_keys(),
                 for_the_project: &for_the_project,
+                local: &local,
                 written: &written,
                 why: ran_because(earlier.as_ref(), &built),
                 lock,
@@ -960,6 +981,8 @@ struct Done<'a> {
     signed_in: &'a Path,
     /// What the build made for the project.
     for_the_project: &'a ForTheProject,
+    /// The local images it took.
+    local: &'a [crate::local_images::Took],
     written: &'a [PathBuf],
     /// Why the steps that ran did, when any did.
     why: Option<Summary>,
@@ -1128,6 +1151,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
         kept_in,
         signed_in,
         for_the_project,
+        local,
         written,
         why,
         lock,
@@ -1136,6 +1160,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
     let mut said = summary(display, named, *read, built, signed_in, route);
     crate::derived::told(&for_the_project.derived, &mut said);
     crate::generations::told(&for_the_project.generated, &mut said);
+    crate::local_images::told(local, &mut said);
     let mut tables = vec![said];
     tables.extend([why, lock].into_iter().flatten().cloned());
     if !built.material.is_empty() {

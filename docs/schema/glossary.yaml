@@ -797,7 +797,7 @@ keys:
     reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
 
   - word: image
-    sense: The container image a workload runs, pinned by its digest.
+    sense: The container image a workload runs from a registry, pinned by its digest; its sibling `local_image` names one of the computer that builds instead.
     form: singular
     shape: value
     source: standard
@@ -968,6 +968,14 @@ keys:
     source: tool
     reference: iproute2
     not: [open, bound]
+
+  - word: local_image
+    sense: The container image a workload runs from the container tool of the computer that builds, Podman's or Docker's, by the name and tag that tool knows it by, never from a registry; the build takes it and says the digest it took.
+    form: singular
+    shape: value
+    source: tool
+    reference: Podman and Docker, whose images of the computer are its local images (`podman images`, `docker image ls`)
+    not: [built_image, build, image_file, docker_image]
 
   - word: locale
     sense: The machine's locale, a POSIX locale name with its character set, `de_DE.UTF-8`.

@@ -7,8 +7,8 @@
 //! removed spelling refused at its line naming the decision.
 
 use super::{
-    IMAGE, contradiction_of, line_of, project_of_machines, read_source, refusal_of_project,
-    taken_as_valid,
+    IMAGE, contradiction_of, last_line_of, line_of, project_of_machines, read_source,
+    refusal_of_project, taken_as_valid,
 };
 
 /// A workload and the entries it refers to, every choice written, on two
@@ -404,7 +404,11 @@ fn an_image_is_pinned_by_its_digest_whoever_declares_it() {
                 "workloads:\n  - name: collector\n    image: {IMAGE}\n    minimum_replicas: 2\n    maximum_replicas: 2\n"
             ),
         ));
-        module.workloads[0].image.value = written.to_owned();
+        module.workloads[0]
+            .image
+            .as_mut()
+            .expect("the registry's image")
+            .value = written.to_owned();
         let plane = Declared {
             trust: Trust::Plane,
             file: "the telemetry module",
@@ -456,4 +460,77 @@ fn the_most_copies_are_never_fewer_than_the_fewest() {
     );
     taken_as_valid(&with(3));
     taken_as_valid(&with(4));
+}
+
+/// Technique: equivalence partitioning of a workload's two sources of its
+/// image (rules.md S-SHAPE-3): `image` alone, `local_image` alone, both and
+/// neither. Oracle: Q-709 -- an image of a registry or one of the computer
+/// that builds -- and S-SHAPE-3: exactly one is written, two or none refused
+/// at the workload naming what is written.
+#[test]
+fn a_workload_names_its_image_by_exactly_one_of_its_two_sources() {
+    use atomos_config::schema::workloads::Source;
+
+    let local = shop_on(1).replace(
+        &format!("image: {IMAGE}"),
+        "local_image: localhost/shop:1.4",
+    );
+    let project = taken_as_valid(&local);
+    assert!(matches!(
+        project.workloads[0].source(),
+        Some(Source::Local(name)) if name.value == "localhost/shop:1.4"
+    ));
+    let registry = taken_as_valid(&shop_on(1));
+    assert!(matches!(
+        registry.workloads[0].source(),
+        Some(Source::Registry(image)) if image.value == IMAGE
+    ));
+
+    let both = shop_on(1).replace(
+        &format!("image: {IMAGE}"),
+        &format!("image: {IMAGE}\n    local_image: localhost/shop:1.4"),
+    );
+    let neither = shop_on(1).replace(&format!("    image: {IMAGE}\n"), "");
+    for (source, found) in [(both, "`image` and `local_image`"), (neither, "neither")] {
+        let invalid = refusal_of_project(&source);
+        assert_eq!(invalid.field, "workloads.image");
+        assert_eq!(invalid.found, found);
+        assert_eq!(invalid.location.line, last_line_of(&source, "- name: shop"));
+    }
+}
+
+/// Technique: equivalence partitioning of `local_image`: a name with its
+/// tag taken, with a host and without one (the coordinator's ruling 5 (b),
+/// 2026-12-28); one without a tag, one with a digest and one that would
+/// read as the tool's option refused. Oracle: `atomos_oci::local::Name`'s grammar
+/// -- the distribution specification's, with a tag -- refused at the line,
+/// naming what is wrong.
+#[test]
+fn a_local_image_is_named_with_its_tag_and_refused_at_its_line_otherwise() {
+    let with = |written: &str| {
+        shop_on(1).replace(
+            &format!("image: {IMAGE}"),
+            &format!("local_image: {written}"),
+        )
+    };
+    taken_as_valid(&with("registry.example.org/team/shop:2026-12-27"));
+    taken_as_valid(&with("shop:1.4"));
+    for (written, why) in [
+        ("shop", "no tag"),
+        (
+            &format!("localhost/shop@sha256:{}", "0".repeat(64))[..],
+            "names a digest",
+        ),
+        ("--output=/etc/x:1", "a part of its path"),
+    ] {
+        let source = with(written);
+        let invalid = refusal_of_project(&source);
+        assert_eq!(invalid.field, "workloads.local_image", "{written}");
+        assert_eq!(
+            invalid.location.line,
+            line_of(&source, &format!("local_image: {written}")),
+            "{written}"
+        );
+        assert!(invalid.found.contains(why), "{written}: {}", invalid.found);
+    }
 }

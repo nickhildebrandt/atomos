@@ -451,29 +451,32 @@ fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
     // stand-in resolves finds. A row's other steps are not run here: each
     // needs root and writes under `/etc` or `/usr/local`.
     let (calls, checkout) = set_up(&["pipewire"], &[], false);
-    // Root asked for; whether the machine is a gate host and had PipeWire,
-    // asked before anything is installed; the package installed; and, as
-    // this setup brought PipeWire, its session units masked.
+    // Root asked for; whether the machine is a gate host and had PipeWire
+    // and Podman, asked before anything is installed; the package
+    // installed; as this setup brought PipeWire, its session units masked;
+    // and Podman, not there, left alone.
     assert_eq!(
         before_the_snapshot(&calls),
         [
             "id -u",
             "getent group lanes",
             "dpkg-query -W -f=${db:Status-Status} pipewire",
+            "dpkg-query -W -f=${db:Status-Status} podman",
             "apt-get install -y --no-install-recommends pipewire",
             "dpkg-query -W -f=${db:Status-Status} pipewire",
             "systemctl --global mask pipewire.socket pipewire.service",
+            "dpkg-query -W -f=${db:Status-Status} podman",
         ]
     );
     // The person's own user ID asked, and the snapshot's commands run as
     // the person with the runtime directory of that ID -- the person's user
     // manager, which installs the timer, is reached through it -- in the
     // checkout.
-    assert_eq!(calls.len(), 9, "{calls:#?}");
-    assert_eq!(calls[6], format!("id -u {SETUP_ACCOUNT}"));
+    assert_eq!(calls.len(), 11, "{calls:#?}");
+    assert_eq!(calls[8], format!("id -u {SETUP_ACCOUNT}"));
     // The command as bash runs it: the script's line breaks inside it are
     // continuations, its indentation spaces between words.
-    let command = calls[7].split_whitespace().collect::<Vec<_>>().join(" ");
+    let command = calls[9].split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
         command.starts_with(&format!(
             "runuser -l {SETUP_ACCOUNT} -c export XDG_RUNTIME_DIR=/run/user/{PERSON_ID} && cd "
@@ -482,16 +485,16 @@ fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
     );
     let resolved = format!("in {}:", checkout.display());
     assert!(
-        calls[8].starts_with(&resolved),
+        calls[10].starts_with(&resolved),
         "{} is not {resolved}...",
-        calls[8]
+        calls[10]
     );
     for step in [
         "cargo xtask schedule run advisory-snapshot .",
         "cargo xtask schedule run toolchain-snapshot",
         "cargo xtask schedule install",
     ] {
-        assert!(calls[8].contains(step), "{} runs no {step}", calls[8]);
+        assert!(calls[10].contains(step), "{} runs no {step}", calls[10]);
     }
 }
 
@@ -509,12 +512,14 @@ fn a_gate_host_s_pipewire_is_masked_and_stopped_whatever_was_there_before() {
             "id -u",
             "getent group lanes",
             "dpkg-query -W -f=${db:Status-Status} pipewire",
+            "dpkg-query -W -f=${db:Status-Status} podman",
             "apt-get install -y --no-install-recommends pipewire",
             "dpkg-query -W -f=${db:Status-Status} pipewire",
             "systemctl --global mask pipewire.socket pipewire.service",
             "loginctl list-users --no-legend",
             "systemctl --user --machine=lane01@ stop pipewire.socket pipewire.service",
             "systemctl --user --machine=lane02@ stop pipewire.socket pipewire.service",
+            "dpkg-query -W -f=${db:Status-Status} podman",
         ]
     );
     // No gate host, and PipeWire there before: its sound kept.
@@ -525,6 +530,47 @@ fn a_gate_host_s_pipewire_is_masked_and_stopped_whatever_was_there_before() {
             .any(|call| call.starts_with("systemctl") || call.starts_with("loginctl")),
         "{calls:#?}"
     );
+}
+
+/// Verifies: REQ-CI-379 (the review of localimage, 2026-12-28, finding
+/// 2). Technique: decision table (a gate host or not; Podman there before
+/// or brought now). Oracle: specification (a gate host's Podman units, the
+/// system's and every user's, masked whatever was there before, and
+/// stopped in every manager that runs them; a machine the setup brings
+/// Podman to has them masked; a person's own machine keeps what it had).
+#[test]
+fn a_gate_host_s_podman_units_are_masked_and_stopped_whatever_was_there_before() {
+    const UNITS: &str =
+        "podman.socket podman.service podman-auto-update.timer podman-restart.service";
+    let after_the_install = |calls: &[String]| {
+        let at = calls
+            .iter()
+            .position(|call| call.starts_with("apt-get"))
+            .unwrap_or_else(|| panic!("the package installed: {calls:#?}"));
+        before_the_snapshot(calls)[at + 1..].to_vec()
+    };
+    // PipeWire, not there, asked of and left alone; then Podman.
+    let masked = [
+        "dpkg-query -W -f=${db:Status-Status} pipewire".to_owned(),
+        "dpkg-query -W -f=${db:Status-Status} podman".to_owned(),
+        format!("systemctl mask --now {UNITS}"),
+        format!("systemctl --global mask {UNITS}"),
+    ];
+    // A gate host, Podman there before: masked, and stopped in each
+    // manager that runs.
+    let (calls, _) = set_up(&["podman"], &["podman"], true);
+    let mut stopped = masked.to_vec();
+    stopped.push("loginctl list-users --no-legend".to_owned());
+    for user in ["lane01", "lane02"] {
+        stopped.push(format!("systemctl --user --machine={user}@ stop {UNITS}"));
+    }
+    assert_eq!(after_the_install(&calls), stopped);
+    // No gate host, Podman brought now: masked, and no manager asked.
+    let (calls, _) = set_up(&["podman"], &[], false);
+    assert_eq!(after_the_install(&calls), masked);
+    // No gate host, and Podman there before: what it runs kept.
+    let (calls, _) = set_up(&["podman"], &["podman"], false);
+    assert_eq!(after_the_install(&calls), masked[..2]);
 }
 
 #[test]

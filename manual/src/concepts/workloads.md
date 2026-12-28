@@ -24,6 +24,37 @@ a Kubernetes manifest, and none written by hand passes through: the
 objects k3s is given are a function of the workload's lines alone, the
 same lines giving the same bytes in whatever order they are written.
 
+## Where a workload's image comes from
+
+A workload's image is a finished one, and atomos never builds it. It comes
+from a registry -- `image`, pinned by its digest -- or from the computer
+that builds, where the developer's own container tool made it --
+`local_image`, by the name and tag that tool knows it by:
+
+```yaml
+{{#include ../../listings/projects/local-image/atomos.project.yaml}}
+```
+
+When and how the image is built is the developer's, or their pipeline's:
+`docker build --tag shop:1.4 .` makes this one, and `podman build` with
+the same tag does too. The name is written as the tool was given it, with
+a host or without one, and the tool resolves it in its own storage, as it
+does for its own commands. Docker keeps `shop:1.4` as
+`docker.io/library/shop:1.4`, Podman as `localhost/shop:1.4`, and each finds
+it by `shop:1.4`. `local_image` never reads a registry: the tool is asked
+only for what it holds, and the image is pinned by the digest the build
+takes. A build of a machine of the cluster then asks Podman for the image by that name -- or
+Docker, where Podman is not installed, does not hold it or fails -- reads what
+the tool hands over with atomos's own reader, holds every part of it to
+its digest, and says which image it took: its digest, its ID as `podman
+images` shows it, and when it was made. One `atomos build` asks for each
+image once: every machine of the cluster after the first is given what the
+first took. A tool or an image that is not there stops the build at once,
+naming the command that makes the image. A project that names no local
+image never looks for either tool.
+
+## What atomos derives
+
 For each workload atomos derives:
 
 - **a namespace of its own**, `workload-<name>`. No two workloads share
@@ -162,7 +193,12 @@ the machine decides.
 A workload's objects are derived and laid today, and what runs them comes
 row by row. Its image reaches a member only once the delivery of images
 by their digest is built (roadmap M5.35): nothing is pulled from a
-registry. No object of an entry is derived until its provider is built --
+registry. A workload of a local image is built -- every build takes it
+from the container tool and keeps it by its digest -- and given no object
+until the lock list holds the digest a build took of it, which comes with
+that row: `atomos validate` names each such workload and its image in the
+finding `unbuilt-workloads`. No object of an entry is derived until its provider
+is built --
 CloudNativePG for a database cluster (M5.9), Valkey for a key-value store
 (M5.101), atomos's own object storage for a bucket (M23), and atomos's CSI
 driver for a volume (M19.29) -- and none is given another way meanwhile.

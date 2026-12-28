@@ -50,7 +50,7 @@ const OPAQUE: &str = ".wh..wh..opq";
 /// for the smallest form of a maker's image; nothing holds a configuration's
 /// workload to that, and no workload's image is measured against the bound
 /// yet.
-const UNPACKED: u64 = 2 << 30;
+pub const UNPACKED: u64 = 2 << 30;
 
 /// What an image may still unpack to, and still be fetched as, as its layers
 /// are read.

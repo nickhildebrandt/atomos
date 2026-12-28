@@ -422,7 +422,8 @@ vault entry, a test, a variable — is one grammar:
   that kind alone stand beside it: a variable's `value`, `file` or
   `command`; a mount's `uuid` or `label`; a kiosk's `url` or `command`;
   `dyndns2` or `rfc2136`; a test's kind; a threat entry's `feed` or
-  `collection`. Two, or none, are refused, naming
+  `collection`; a workload's `image` or `local_image`. Two, or none, are
+  refused, naming
   both. *Why:* each source a field of its own, made the one pattern, as
   serde's external tagging writes an enumeration.
 - **S-SHAPE-4 (S4). A list is a set unless its row says it is ordered, and
@@ -1203,7 +1204,7 @@ today, with what ends it.
 | `hours` | When a site's people work, a weekly time such as `monday-friday 07:00-19:00`, or `always`, within which the continuity model counts an outage's hours. | plural; value | English | `opening_hours`, `business_hours`, `schedule` |
 | `http` | In a test, a page by its URL that the machine answers with `status`, asked with `method` and `body`, holding `contains` or what `json` selects where the test says so, asked from `from` at the machine's address on `network`. | singular; value | standard: RFC 9110 | `url`, `web`, `page` |
 | `identity_changes` | The brake's limits on changes to persons' identities, a list of rates per hour or per day, for one administrator or, under `project`, for every administrator together. | plural; values | atomos: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes. |  |
-| `image` | The container image a workload runs, pinned by its digest. | singular; value | standard: OCI Image Format Specification | `container`, `docker_image`, `tag` |
+| `image` | The container image a workload runs from a registry, pinned by its digest; its sibling `local_image` names one of the computer that builds instead. | singular; value | standard: OCI Image Format Specification | `container`, `docker_image`, `tag` |
 | `instances` | How many machines one entry of the project is, `one` for a single machine with an identity of its own, `many` for a class of any number told apart by the installer, or `pair` for a router pair built from one file. | plural; value | English | `replicas`, `count`, `kind` |
 | `integrity` | The protection need of a workload's data against unnoticed change, `normal`, `high` or `very_high`, BSI 200-2's three categories. | mass; value | standard: BSI 200-2 | `consistency`, `tamper_proofing` |
 | `internet` | What the internet is to a network, for every machine on it, `none` where it is not behind the network, `outbound` where it is reached through somebody else's address translation, or `exposed` where it reaches into the network. | mass; value | English | `wan`, `public` |
@@ -1226,6 +1227,7 @@ today, with what ends it.
 | `link` | In a test, a path on the machine that is a symbolic link, pointing where `to` says. *Departs:* A test's `link` (a symbolic link) and the project's `links` (WireGuard links between sites) are two senses of one word; M3.178 renames the test's `symlink`. | singular; value | English |  |
 | `links` | The project's WireGuard tunnels between sites, each joining two single machines that provide their sites' networks, declared once and carried by both ends. | plural; entries | English | `tunnels`, `vpns`, `site_to_site` |
 | `listening` | In a test, a port, `tcp/22`, that something on the machine listens on, asked of the machine itself whatever its firewall lets through. | participle; value | tool: iproute2 | `open`, `bound` |
+| `local_image` | The container image a workload runs from the container tool of the computer that builds, Podman's or Docker's, by the name and tag that tool knows it by, never from a registry; the build takes it and says the digest it took. | singular; value | tool: Podman and Docker, whose images of the computer are its local images (`podman images`, `docker image ls`) | `built_image`, `build`, `image_file`, `docker_image` |
 | `locale` | The machine's locale, a POSIX locale name with its character set, `de_DE.UTF-8`. | singular; value | standard: POSIX.1-2017 | `language`, `lang` |
 | `location` | How the project's desktops find out where they are, the service they ask and the key it needs, written where a machine of the project has a desktop session. | singular; block | tool: GeoClue | `geolocation`, `position` |
 | `longitude` | A position's angle east of the prime meridian in decimal degrees, from -180 to 180, on the WGS 84 datum a map shows. | singular; value | standard: WGS 84 (NGA.STND.0036) | `lon`, `lng` |

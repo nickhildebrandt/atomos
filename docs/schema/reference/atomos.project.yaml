@@ -616,7 +616,8 @@ workloads:
   # network's or subdomain's, none of the reserved names, never beginning
   # atomos-. Required.
   - name: shop
-    # The image, pinned by its digest. Required.
+    # The image from a registry, pinned by its digest -- or, instead,
+    # `local_image` (below, backoffice): exactly one of the two is written.
     image: registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011
     # The program and its arguments, where not the image's own. Default:
     # the image's.
@@ -724,6 +725,15 @@ workloads:
     mounts:
       - volume: search-index
         path: /srv/index
+  - name: backoffice
+    # The image the container tool of the computer that builds holds --
+    # Podman, else Docker -- by the name and tag that tool knows it by,
+    # instead of `image`: the build takes it from the tool and says the
+    # digest it took (Q-709). Never a digest; atomos builds no image.
+    local_image: localhost/backoffice:2.1
+    minimum_replicas: 2
+    maximum_replicas: 2
+    memory: 256MiB
 
 # Tests between machines: each a machine's own kind, with the machine it is
 # a test of or the machine that asks it. Default: none.
@@ -785,7 +795,7 @@ acknowledge:
     digest: 36717b6efa1ecbb127c81f7195e0a5fae50113e54ca427cbbc63db25465148a5
     because: the minimum is held once the login daemon is in the images (M6.29)
   - warning: unbuilt-workloads
-    digest: dc17c88c1c090a5c73cb0b390ff3394910b2329300e3e682156acd82d9f9a7c6
+    digest: e73985518da40bb69e93a54d433aceddddb05d8b4cfc38f28704a2398048486b
     because: the workloads are checked now and run once their images and providers are (M5.35)
   - warning: local-state
     subject: search

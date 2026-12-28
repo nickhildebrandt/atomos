@@ -1162,40 +1162,50 @@ fn a_workload_s_documents_are_held_to_the_digest_its_image_is_pinned_by() {
 fn a_workload_whose_image_no_digest_pins_holds_only_documents_naming_none() {
     // Requirement: the check of a workload's documents holds them to the
     // digest its image is pinned by; a workload handed to it whose image a
-    // tag names -- one the project's reading would have refused -- has no
-    // digest, so a document naming one is refused and one naming none is
+    // tag names -- one the project's reading would have refused -- or whose
+    // image is a local one, whose digest only the build finds (Q-709), has
+    // no digest, so a document naming one is refused and one naming none is
     // taken (decision 0281, R3). Technique: a partition -- the image named
-    // by a tag, a document bound and one unbound. Oracle: R3 as written.
+    // by a tag or a local image's name, a document bound and one unbound.
+    // Oracle: R3 as written.
     let ws = Workspace::new("workload-documents-tagged");
     let digest = sha256(b"the image's manifest\n");
     fs::create_dir_all(ws.path().join("vendor")).expect("a directory");
     ws.write("vendor/bound.cdx.json", &supplier_bill(Some(&digest)));
     ws.write("vendor/unbound.cdx.json", &supplier_bill(None));
-    let tagged = |document: &str| {
+    let unpinned = |document: &str, local: bool| {
         let file = workload_project(&ws, &format!("sha256:{digest}"), &[document]);
         let source = fs::read_to_string(&file).expect("the project's file");
         let mut project = atomos_config::project::read(atomos_config::project::FILE, &source)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut workload = project.workloads.remove(0);
-        workload.image.value = "registry.example.org/shop:1.0".to_owned();
+        let image = workload.image.as_mut().expect("an image of a registry");
+        if local {
+            image.value = "localhost/shop:1.0".to_owned();
+            workload.local_image = workload.image.take();
+        } else {
+            image.value = "registry.example.org/shop:1.0".to_owned();
+        }
         inputs::workload_documents(
             &file.display().to_string(),
             file.parent().expect("a directory"),
             &workload,
         )
     };
-    tagged("vendor/unbound.cdx.json")
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    match tagged("vendor/bound.cdx.json") {
-        Err(Error::Invalid(invalid)) => {
-            assert_eq!(invalid.field, "workloads.security_documents");
-            assert_eq!(
-                invalid.problem,
-                "a document about other bytes than the image's"
-            );
+    for local in [false, true] {
+        unpinned("vendor/unbound.cdx.json", local)
+            .unwrap_or_else(|error| panic!("{local}: {}", atomos_error::said(&error)));
+        match unpinned("vendor/bound.cdx.json", local) {
+            Err(Error::Invalid(invalid)) => {
+                assert_eq!(invalid.field, "workloads.security_documents");
+                assert_eq!(
+                    invalid.problem,
+                    "a document about other bytes than the image's"
+                );
+            }
+            Err(other) => panic!("{local}: refused otherwise: {}", atomos_error::said(&other)),
+            Ok(()) => panic!("{local}: taken"),
         }
-        Err(other) => panic!("refused otherwise: {}", atomos_error::said(&other)),
-        Ok(()) => panic!("taken"),
     }
 }
 

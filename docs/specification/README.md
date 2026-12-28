@@ -590,6 +590,7 @@ at the rates that measurement assumes.
 | crates/atomos-cli/src/key.rs | critical | [0065](../decisions/0065-the-signed-pcr-policy.md); REQ-VAULT-202; REQ-VAULT-209; REQ-VAULT-244; REQ-VAULT-245; REQ-SIGN-62 | which key an `atomos key` command acts on, and the derived key `--of` chooses; a fault rotates or retires another key than the one named, or makes the project a second db key |
 | crates/atomos-cli/src/ledger.rs | major | [0349](../decisions/0349-the-project-ledger.md) | `atomos ledger list` and the ledger's part of `atomos journal verify`, which read the project's replica and its admission register and write nothing; a ledger that does not hold is refused, visibly |
 | crates/atomos-cli/src/lib.rs | major | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | the grammar exported for the manual's command reference |
+| crates/atomos-cli/src/local_images.rs | major | Q-709; roadmap M5.267 | asks the engine for each local image a member's cluster runs and says what it took; a fault takes no image or names the wrong workload, and the build stops or says it |
 | crates/atomos-cli/src/lock.rs | critical | Q-372; [0034](../decisions/0034-apt-reaches-no-network.md) | the lock list of the archive's state, packages and downloads a locked build takes alone; a misread pin builds an artefact other than the one pinned |
 | crates/atomos-cli/src/machine.rs | critical | Q-052; REQ-NET-539 | binds a configuration to the machine's sockets; a fault refuses the build, visibly; it implements critical requirements |
 | crates/atomos-cli/src/main.rs | major | CONTRIBUTING §6 | the program's entry and the one place a typed error becomes a message |
@@ -1259,6 +1260,7 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/layer.rs | critical | CONTRIBUTING §13 | a step's result as bytes, checked against its hash where read and applied to the image; a fault silently changes the image |
 | crates/atomos-engine/src/lib.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | the crate's surface |
 | crates/atomos-engine/src/line.rs | critical | [0300](../decisions/0300-the-exit-from-debian.md); D-20261224-0010; M24.4 | the base line run as one graph, each node keyed by what it reads and taken from the store or built and held before it is kept; a fault keeps a result under a key that leaves out what made it, or builds at a person's what the release built |
+| crates/atomos-engine/src/local_image.rs | critical | Q-709; CONTRIBUTING §15.22; roadmap M5.267 | starts Podman or Docker, the one external command of a build that a project names, and keeps what it hands over by digest; a fault runs a tool beyond its grant or takes an image other than the one named |
 | crates/atomos-engine/src/lock.rs | critical | Q-372; REQ-SIGN-28; REQ-SIGN-30 | the lock list of every package pinned and the archive's state; a misread builds against packages other than the pinned |
 | crates/atomos-engine/src/manifest.rs | major | CONTRIBUTING §13; Q-328 | the record of a build, what it was made of; a fault makes a build unexplainable, visibly |
 | crates/atomos-engine/src/manual.rs | major | Q-465; M12.16 | lays the atomos Manual into a desktop image |
@@ -2136,6 +2138,7 @@ at the rates that measurement assumes.
 | crates/atomos-oci/src/fetch/files.rs | critical | Q-377; CONTRIBUTING §13 | renames a fetched file into the cache only where its SHA-256 and size match, so an error puts a file other than the pinned one into a build |
 | crates/atomos-oci/src/layer.rs | critical | Q-377; Q-375; REQ-CONTAINER-3; REQ-CONTAINER-4; REQ-CONTAINER-9 | reads a layer as data under an allowance, from bytes already held to their digest; it implements critical requirements |
 | crates/atomos-oci/src/lib.rs | major | Q-377 | declares the modules and keeps the async runtime inside the crate |
+| crates/atomos-oci/src/local.rs | critical | Q-709; REQ-SIGN-41; roadmap M5.267 | reads the archive a container tool saves an image as, input from outside, every blob held to its digest; an error takes an image other than the one the tool holds |
 | crates/atomos-oci/src/manifest.rs | critical | Q-377; REQ-SIGN-41 | reads an index or a manifest, input from outside, held to its digest by client/ |
 | crates/atomos-oci/src/reference.rs | major | Q-377 | parses an image's name into registry, repository and version; a misread fails the fetch |
 | crates/atomos-oci/src/token.rs | major | Q-377; M3.240 | reads a registry's token endpoint's answer, input from outside, the token held as a secret; a misread fails the fetch |

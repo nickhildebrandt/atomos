@@ -928,3 +928,36 @@ proptest! {
         );
     }
 }
+
+/// Technique: equivalence partitioning of a workload's source, a local
+/// image beside one of a registry. Oracle: Q-709 and roadmap M5.35 -- a
+/// local image's digest is the build's to find and the lock list's to
+/// hold, so until that pin is built its workload is given no object (a
+/// Deployment naming a tag would not be held to the image the build took),
+/// while the registry's workload beside it is given its own.
+#[test]
+fn a_workload_of_a_local_image_is_given_nothing_until_its_pin_is_built() {
+    let project = taken_as_valid(&project_of_machines(
+        1,
+        &format!(
+            "workloads:\n  - name: shop\n    local_image: localhost/shop:1.4\n    minimum_replicas: 2\n    \
+             maximum_replicas: 2\n    memory: 512MiB\n  - name: search\n    image: {IMAGE}\n    \
+             minimum_replicas: 1\n    maximum_replicas: 1\n    memory: 1GiB\n"
+        ),
+    ));
+    let derived = platform(&project);
+    let of = |name: &str| {
+        let running = derived
+            .workloads
+            .iter()
+            .find(|running| running.declaration.declared.name.value == name)
+            .expect("declared");
+        objects::of(running, &NONE).expect("derived")
+    };
+    assert_eq!(of("shop"), []);
+    let search = atomos_json::to_value(&of("search")[1]).expect("JSON");
+    assert_eq!(
+        search.pointer("/spec/template/spec/containers/0/image"),
+        Some(&atomos_json::json!(IMAGE))
+    );
+}

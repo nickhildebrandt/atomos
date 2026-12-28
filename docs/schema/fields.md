@@ -654,7 +654,8 @@ it is one of a closed set, `block` where it holds others.
 | `firewall` | removed | none | none: refused wherever it is written: the threat feeds a machine that forwards takes are the project's `threats` (Q-518, decision 0100) |
 | `workloads` | list | list of block | none: the project runs nothing in a cluster |
 | `workloads.name` | identity | text | Refused: the workload's name, <name>.<domain> and its identity's last part |
-| `workloads.image` | fact | text | Refused: the image it runs, pinned by its digest; nothing else says which program it is |
+| `workloads.image` | fact | text | none; one of `image` and `local_image` is written: the image it runs from a registry, pinned by its digest |
+| `workloads.local_image` | fact | text | none; one of `image` and `local_image` is written: the image it runs from the container tool of the computer that builds, Podman's or Docker's, by its name and tag as that tool resolves it in its own storage (`shop:1.4`), never from a registry; the build takes it and says its digest (Q-709) |
 | `workloads.command` | fact | program | the image's own program |
 | `workloads.minimum_replicas` | choice | count | choice-not-written: on a workload that mounts no volume, the fewest copies that run; 2 is recommended, or the `maximum_replicas` written where that is fewer; refused written beside a mount, which makes it one |
 | `workloads.maximum_replicas` | choice | count | choice-not-written: on a workload that mounts no volume, the most copies that run under load; nothing is recommended, as only the operator knows the bound; refused written beside a mount, which makes it one |

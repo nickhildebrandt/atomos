@@ -3336,11 +3336,18 @@
           "x-atomos-absent": "Refused: the workload's name, <name>.<domain> and its identity's last part"
         },
         "image": {
-          "description": "The image it runs, named with its digest so that it is always the same image.",
+          "description": "The image it runs from a registry, named with its digest so that it is always the same image.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "Refused: the image it runs, pinned by its digest; nothing else says which program it is"
+          "x-atomos-absent": "none; one of `image` and `local_image` is written: the image it runs from a registry, pinned by its digest"
+        },
+        "local_image": {
+          "description": "The image it runs from the container tool of the computer that builds, by the name and tag it was built with; the build takes it and says the digest it took.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `image` and `local_image` is written: the image it runs from the container tool of the computer that builds, Podman's or Docker's, by its name and tag as that tool resolves it in its own storage (`shop:1.4`), never from a registry; the build takes it and says its digest (Q-709)"
         },
         "command": {
           "description": "The program it runs, where not the image's own entry point.",
@@ -3595,8 +3602,7 @@
         }
       },
       "required": [
-        "name",
-        "image"
+        "name"
       ],
       "additionalProperties": false
     },

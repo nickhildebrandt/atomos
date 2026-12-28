@@ -572,17 +572,21 @@ pub fn workload_documents(
     base: &Path,
     workload: &crate::schema::workloads::Workload,
 ) -> Result<(), Error> {
-    let pinned = match atomos_oci::reference::Reference::read(&workload.image.value) {
-        Ok(atomos_oci::reference::Reference {
-            version: atomos_oci::reference::Version::Digest(digest),
-            ..
-        }) => digest
-            .strip_prefix("sha256:")
-            .and_then(|hex| hex.parse().ok()),
-        // Refused before, as the schema reads it (`workloads.image`): an
-        // image is pinned by a SHA-256 alone.
-        Ok(_) | Err(_) => None,
-    };
+    // A local image's digest is the build's to find (`workloads.local_image`,
+    // Q-709): before the build there is none a document is held to.
+    let pinned = workload.image.as_ref().and_then(|image| {
+        match atomos_oci::reference::Reference::read(&image.value) {
+            Ok(atomos_oci::reference::Reference {
+                version: atomos_oci::reference::Version::Digest(digest),
+                ..
+            }) => digest
+                .strip_prefix("sha256:")
+                .and_then(|hex| hex.parse().ok()),
+            // Refused before, as the schema reads it (`workloads.image`): an
+            // image is pinned by a SHA-256 alone.
+            Ok(_) | Err(_) => None,
+        }
+    });
     held_to(
         (display, base),
         (Subject::Image, &workload.security_documents),

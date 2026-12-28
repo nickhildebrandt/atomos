@@ -1165,6 +1165,10 @@ name = "resolve"
 path = "targets/resolve.rs"
 
 [[bin]]
+name = "read_local_image"
+path = "targets/read_local_image.rs"
+
+[[bin]]
 name = "read_names"
 path = "targets/read_names.rs"
 

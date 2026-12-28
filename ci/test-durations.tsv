@@ -118,6 +118,8 @@ crates/atomos-engine/src/watchdog.rs	Duration::from_millis(300)	the fetcher's se
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(10)	the fetcher's setting under test: the pause before a part is asked again
 crates/atomos-engine/tests/facility.rs	Duration::from_hours(498_984)	a time computed with: a day after the release whose signature is read was signed
 crates/atomos-engine/tests/index.rs	Duration::from_hours(48)	an index's age, set as its modification time
+crates/atomos-engine/tests/local_image.rs	Duration::from_secs(1)	a limit handed to the code under test: how long a stand-in tool may stay silent, and the bound the error is to name
+crates/atomos-engine/tests/local_image.rs	Duration::from_secs(512)	a value the code under test answers: the most an image may be, copied at the slowest disk's 4 MiB a second
 crates/atomos-engine/tests/manifest.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
 crates/atomos-engine/tests/sandbox/limits.rs	Duration::from_secs(60)	until: 2027-01-31	row: M0.162	the claim: a run past its limit ends within it
 crates/atomos-engine/tests/upstream.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from

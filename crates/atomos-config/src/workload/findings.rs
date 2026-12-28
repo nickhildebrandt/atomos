@@ -14,7 +14,9 @@
 //!   framework puts into its pages.
 //! - [`UNBUILT_WORKLOADS`]: anything declared at all, while what runs it is
 //!   not built (§6a: a field accepted and not acted on is said) -- the
-//!   images' delivery (roadmap M5.35), each kind of entry's provider
+//!   images' delivery (roadmap M5.35), each workload of a local image by
+//!   its name, which every build takes and nothing deploys until the lock
+//!   list pins it (Q-709), each kind of entry's provider
 //!   ([`super::objects::PROVIDERS`]), and a cluster, where no site has
 //!   one. Its facts name each, so that what is built changes them.
 //! - what a workload's `metrics` raise, as a native service's do
@@ -207,7 +209,8 @@ fn first_declared(platform: &Platform<'_>) -> Option<(&'static str, crate::error
 
 /// What runs the project's workloads and entries that is not there: a
 /// cluster, where no site has one; the images' delivery, where it declares
-/// a workload; each kind of entry's provider, where it declares one.
+/// a workload, and each workload of a local image by its name; each kind of
+/// entry's provider, where it declares one.
 fn unbuilt(platform: &Platform<'_>) -> Vec<String> {
     let project = |trust: Trust| trust == Trust::Project;
     let mut unbuilt = Vec::new();
@@ -232,6 +235,20 @@ fn unbuilt(platform: &Platform<'_>) -> Vec<String> {
              atomos-workload-secrets)"
                 .to_owned(),
         );
+    }
+    // Q-709 and the coordinator's ruling of 2026-12-28: a workload of a
+    // local image is built -- every build takes its image and keeps it by
+    // its digest -- and not deployed until the lock list pins it; said by
+    // the workload's name, never left silent.
+    for running in &platform.workloads {
+        let workload = running.declaration.declared;
+        if let (true, Some(local)) = (project(running.declaration.trust), &workload.local_image) {
+            unbuilt.push(format!(
+                "{}'s local image {}, which every build takes and keeps by its digest and \
+                 nothing deploys until the lock list pins it (roadmap M5.35)",
+                workload.name.value, local.value
+            ));
+        }
     }
     let declared = [
         platform

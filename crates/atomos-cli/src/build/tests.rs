@@ -160,6 +160,7 @@ fn a_build_ends_with_the_hardware_its_image_needs() {
             written: &[],
             why: None,
             lock: None,
+            local: &[],
         };
         let tables = super::tables(&done, &route);
         // The summary, the key material where it was made, and what a

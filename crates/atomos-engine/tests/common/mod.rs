@@ -188,6 +188,11 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
     hex::encode(atomos_cryptography::digest::content(bytes))
 }
 
+/// The digest of `bytes`, as a registry, an image and a saved image name one.
+pub(crate) fn digest(bytes: &[u8]) -> String {
+    format!("sha256:{}", sha256(bytes))
+}
+
 /// An init that needs nothing: a program for x86-64 linked statically, as
 /// the one writer of a test's ELF files makes one.
 pub(crate) fn init() -> Vec<u8> {

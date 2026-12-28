@@ -198,7 +198,7 @@ pub enum Undownloaded<E> {
 }
 
 /// What happened to one step's result on the way into the cache.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unstored {
     /// Which step's result could not be kept.
     pub summary: String,

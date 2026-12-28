@@ -104,6 +104,8 @@ gate_host=no
 if [ "$slots" -gt 0 ] || getent group lanes >/dev/null; then gate_host=yes; fi
 daemon_before=no
 if installed pipewire; then daemon_before=yes; fi
+tool_before=no
+if installed podman; then tool_before=yes; fi
 
 # The packages among them, each with why it is there. The answers Debian's
 # packages would ask for take their defaults.
@@ -122,6 +124,26 @@ if installed pipewire && { [ "$gate_host" = yes ] || [ "$daemon_before" = no ]; 
         while read -r _ user _; do
             systemctl --user --machine="$user@" stop pipewire.socket pipewire.service \
                 || echo "host-setup: $user's PipeWire could not be stopped; the mask holds from its next start" >&2
+        done < <(loginctl list-users --no-legend)
+    fi
+fi
+
+# Podman's own units, the system's and every user's: its API socket and
+# service, the timer that updates containers by their labels and the
+# service that restarts them at boot. The tests run the podman command
+# alone (Q-709), and none leans on a socket or a container left running;
+# masked on every gate host whatever was there before, and stopped where
+# they run, so that a gate's verdict never depends on which host drew it,
+# as PipeWire's are above. A person's own machine that had Podman before
+# keeps what it runs.
+podman_units=(podman.socket podman.service podman-auto-update.timer podman-restart.service)
+if installed podman && { [ "$gate_host" = yes ] || [ "$tool_before" = no ]; }; then
+    systemctl mask --now "${podman_units[@]}"
+    systemctl --global mask "${podman_units[@]}"
+    if [ "$gate_host" = yes ]; then
+        while read -r _ user _; do
+            systemctl --user --machine="$user@" stop "${podman_units[@]}" \
+                || echo "host-setup: $user's Podman units could not be stopped; the mask holds from their next start" >&2
         done < <(loginctl list-users --no-legend)
     fi
 fi

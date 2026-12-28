@@ -1474,6 +1474,29 @@ workloads:
   stores that do not evict stand on one placement -- its state is restored
   as one snapshot of one pool -- and its database cluster may stand
   anywhere.
+- **The image.** `image` names one a registry serves, pinned by its
+  digest; `local_image` names one the container tool of the computer that
+  builds holds, Podman's or Docker's, by the name and tag it was built with
+  (`docker build --tag shop:1.4 .` makes `shop:1.4`), which the tool resolves
+  in its own storage -- `local_image` never reads a registry, and the image
+  is pinned by the digest the build takes all the same; exactly one of the
+  two is written (Q-709). atomos builds no image: a build of a machine of the cluster asks
+  Podman, else Docker, for it by that name, reads what the tool saves with
+  atomos's own reader, keeps every part of it by its digest, and says the
+  digest, the image's ID and when it was made. A tool or an image that is
+  not there stops the build, naming the command that makes the image. Until
+  the lock list pins the digest a build took (roadmap M5.35), such a
+  workload is given no object, and `unbuilt-workloads` says so.
+
+  ```yaml
+  workloads:
+    - name: shop
+      local_image: localhost/shop:1.4  # podman build --tag localhost/shop:1.4 .
+      minimum_replicas: 2
+      maximum_replicas: 2
+      memory: 512MiB
+  ```
+
 - **Copies.** `minimum_replicas` and `maximum_replicas` are choices, the
   fewest copies 2 recommended, the most the operator's bound, which nothing
   recommends (decision 0431). Between the two, the workload's processor and

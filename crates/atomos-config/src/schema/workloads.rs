@@ -23,7 +23,15 @@
 //!     memory: 2GiB
 //!     mounts:
 //!       - { volume: search-index, path: /meili_data }
+//!   - name: admin
+//!     local_image: localhost/shop-admin:1.4
+//!     memory: 256MiB
 //! ```
+//!
+//! A workload's image comes from a registry, `image`, pinned by its digest,
+//! or from the container tool of the computer that builds, `local_image`,
+//! by its name and tag (Q-709): exactly one of the two (rules.md
+//! S-SHAPE-3).
 //!
 //! A workload refers to what holds its data by the entry's bare name, and a
 //! reference creates nothing: the entry stands at the project's top, so
@@ -57,12 +65,22 @@ pub struct Workload {
     /// Its name: its identity's, `/workload/<name>`, and the name it is
     /// reached at, `<name>.<domain>`.
     pub name: Spanned<String>,
-    /// The image it runs, pinned by its digest: a fact, required (§4.3).
-    /// Read by the one reader of an image's reference,
-    /// `atomos_oci::reference`, for every workload whoever declares it, and
-    /// refused unless it names a digest; the lock list carries it (roadmap
-    /// M5.35).
-    pub image: Spanned<String>,
+    /// The image it runs from a registry, pinned by its digest: a fact, one
+    /// of the two sources of its image (rules.md S3; §4.3). Read by the one
+    /// reader of an image's reference, `atomos_oci::reference`, for every
+    /// workload whoever declares it, and refused unless it names a digest;
+    /// the lock list carries it (roadmap M5.35).
+    #[serde(default)]
+    pub image: Option<Spanned<String>>,
+    /// The image it runs from the container tool of the computer that
+    /// builds, Podman's or Docker's, by its host, name and tag: the other source
+    /// of its image (Q-709, D-20261226-2106; [decision 0371] point 3). Read
+    /// by `atomos_oci::local::Name`; the build takes it by that name and
+    /// says the digest it took.
+    ///
+    /// [decision 0371]: ../../../../docs/decisions/0371-the-image-store.md
+    #[serde(default)]
+    pub local_image: Option<Spanned<String>>,
     /// The program it runs, where not the image's own entry point.
     #[serde(default)]
     pub command: Option<Spanned<Program>>,
@@ -264,6 +282,7 @@ impl Described for Workload {
         let (
             name,
             image,
+            local_image,
             command,
             minimum_replicas,
             maximum_replicas,
@@ -293,6 +312,7 @@ impl Described for Workload {
             Some(Self {
                 name,
                 image,
+                local_image,
                 command,
                 minimum_replicas,
                 maximum_replicas,
@@ -321,6 +341,7 @@ impl Described for Workload {
             }) => (
                 Some(name),
                 Some(image),
+                Some(local_image),
                 Some(command),
                 Some(minimum_replicas),
                 Some(maximum_replicas),
@@ -349,7 +370,7 @@ impl Described for Workload {
             ),
             None => (
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
             ),
         };
         &Block {
@@ -370,12 +391,27 @@ impl Described for Workload {
                     image,
                     "image",
                     Kind::Fact,
-                    Absence::Refused(
-                        "the image it runs, pinned by its digest; nothing else says which program \
-                            it is",
+                    Absence::Nothing(
+                        "none; one of `image` and `local_image` is written: the image it runs \
+                            from a registry, pinned by its digest",
                     ),
-                    "The image it runs, named with its digest so that it is always the same \
-                        image.",
+                    "The image it runs from a registry, named with its digest so that it is \
+                        always the same image.",
+                ),
+                Field::of(
+                    local_image,
+                    "local_image",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none; one of `image` and `local_image` is written: the image it runs \
+                            from the container tool of the computer that builds, Podman's or \
+                            Docker's, by its name and tag as that tool resolves it in its own \
+                            storage (`shop:1.4`), never from a registry; the build takes it and \
+                            says its digest (Q-709)",
+                    ),
+                    "The image it runs from the container tool of the computer that builds, by \
+                        the name and tag it was built with; the build takes it and says the \
+                        digest it took.",
                 ),
                 Field::of(
                     command,
@@ -797,7 +833,28 @@ impl Restore {
     }
 }
 
+/// Where a workload's image comes from: the one of its two keys it writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source<'a> {
+    /// From a registry, pinned by its digest: `image`.
+    Registry(&'a Spanned<String>),
+    /// From the container tool of the computer that builds: `local_image`.
+    Local(&'a Spanned<String>),
+}
+
 impl Workload {
+    /// Where its image comes from: `None` only for a workload whose lines
+    /// the reading of the configuration refuses, which writes neither key or
+    /// both.
+    #[must_use]
+    pub fn source(&self) -> Option<Source<'_>> {
+        match (&self.image, &self.local_image) {
+            (Some(image), None) => Some(Source::Registry(image)),
+            (None, Some(local)) => Some(Source::Local(local)),
+            (Some(_), Some(_)) | (None, None) => None,
+        }
+    }
+
     /// The volumes it mounts, by name.
     pub fn volumes(&self) -> impl Iterator<Item = &Spanned<String>> {
         self.mounts.iter().map(|mount| &mount.volume)
@@ -842,7 +899,7 @@ pub(crate) fn validate(path: &str, workloads: &[Workload]) -> Result<(), Error> 
             NAME,
             "is the workload's identity and the name it is reached at, <name>.<domain>",
         )?;
-        pinned(path, &workload.image)?;
+        sourced(path, workload)?;
         for (field, written) in [
             ("workloads.minimum_replicas", &workload.minimum_replicas),
             ("workloads.maximum_replicas", &workload.maximum_replicas),
@@ -999,6 +1056,66 @@ fn within_tolerable_downtime(path: &str, workload: &Workload) -> Result<(), Erro
             .to_owned(),
     }
     .at())
+}
+
+/// Exactly one source of its image, each read by its reader (rules.md S3):
+/// `image` from a registry, pinned; `local_image` from the computer that
+/// builds, named with its tag.
+fn sourced(path: &str, workload: &Workload) -> Result<(), Error> {
+    match workload.source() {
+        Some(Source::Registry(image)) => pinned(path, image),
+        Some(Source::Local(local)) => local_named(path, local),
+        None => {
+            let written: Vec<&str> = [
+                ("`image`", workload.image.is_some()),
+                ("`local_image`", workload.local_image.is_some()),
+            ]
+            .into_iter()
+            .filter_map(|(field, written)| written.then_some(field))
+            .collect();
+            Err(refused(
+                path,
+                at(&workload.name),
+                "workloads.image",
+                (
+                    "not exactly one source of its image",
+                    "exactly one of `image` and `local_image`",
+                ),
+                if written.is_empty() {
+                    "neither".to_owned()
+                } else {
+                    written.join(" and ")
+                },
+                "write `image: <registry>/<repository>@sha256:<digest>` for an image a \
+                 registry serves, or `local_image: <name>:<tag>` for one the container \
+                 tool of the computer that builds holds, Podman's or Docker's (Q-709)",
+            ))
+        }
+    }
+}
+
+/// `local_image` read by the one reader of such a name,
+/// `atomos_oci::local::Name`: an image reference with its tag, no digest --
+/// the build finds the digest and says it, for an image the person rebuilds
+/// -- with a host or without one, as the tool resolves it in its own storage.
+fn local_named(path: &str, local: &Spanned<String>) -> Result<(), Error> {
+    atomos_oci::local::Name::read(&local.value)
+        .map(|_| ())
+        .map_err(|error| {
+            refused(
+                path,
+                at(local),
+                "workloads.local_image",
+                (
+                    "no name of an image of this computer",
+                    "the image's name and tag as its container tool names it, shop:1.4",
+                ),
+                format!("{:?}: {}", local.value, error.why),
+                "write the name and tag the image was built with (`docker build --tag \
+                 shop:1.4 .` or `podman build --tag shop:1.4 .`); the build asks Podman, else \
+                 Docker, for it by that name and never reads a registry",
+            )
+        })
 }
 
 /// `image` read by the one reader of an image's reference, and pinned by its

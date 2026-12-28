@@ -37,6 +37,9 @@ atomos-cache = { workspace = true }
 # and the registry a test stands for, its TLS server as the policy says
 # one speaks, under a certificate of its own.
 atomos-cryptography = { workspace = true }
+# A registry's host name held to RFC 1123's labels by the one check of a
+# host's label, DNS's own crate's: an image reference's registry is one.
+atomos-dns = { workspace = true }
 # An error reported or made text is said whole, every cause under it (§5d
 # rule 39): the fetcher's words for a transfer that went wrong.
 atomos-error = { workspace = true }

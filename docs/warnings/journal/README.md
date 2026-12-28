@@ -80,6 +80,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`last-source-failed`](#last-source-failed) | `atomos` | The last place of a file failed |
 | [`file-not-had`](#file-not-had) | `atomos` | A file could not be had |
 | [`transfer-done`](#transfer-done) | `atomos` | A transfer was done |
+| [`local-image-held`](#local-image-held) | `atomos` | A container tool holds a workload's image |
+| [`local-image-taken`](#local-image-taken) | `atomos` | A container tool gave a workload's image |
 | [`archive-manager-operation-failed`](#archive-manager-operation-failed) | `atomos-archive-manager` | An operation of the Archive Manager failed |
 | [`archive-manager-not-opened`](#archive-manager-not-opened) | `atomos-archive-manager` | The Archive Manager could not open a member or a folder in another app |
 | [`archive-manager-opening-folder-not-made`](#archive-manager-opening-folder-not-made) | `atomos-archive-manager` | The folder a member is opened from could not be made |
@@ -1881,6 +1883,30 @@ See the error the build fails with, which says every place asked.
 ### What it says
 
 A transfer of a file the build fetches was done: the address, how many bytes arrived, how long it took and, where only a range was asked, which.
+
+### What to do
+
+Nothing.
+
+## local-image-held
+
+**A container tool holds a workload's image.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fef607c4edec401baa891f0d6b5b22de`
+
+### What it says
+
+A workload names its image by `local_image`, and the container tool of the computer that builds -- Podman or Docker, the line says which -- holds an image of that name: the build takes it from that tool.
+
+### What to do
+
+Nothing.
+
+## local-image-taken
+
+**A container tool gave a workload's image.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b5a86de8d48744d382e128fe064a4e3f`
+
+### What it says
+
+The container tool of the computer that builds gave the image a workload names by `local_image`, and the build kept it in its cache under its digest: the line names the tool and the image, and says the image's manifest digest, its size in bytes and how many layers it has.
 
 ### What to do
 

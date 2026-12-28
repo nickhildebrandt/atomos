@@ -1019,6 +1019,9 @@ would reopen this door from inside the operator's own file. A
 third is the build facility, which runs foreign build systems from verified
 sources -- built for its first recipe, OpenZFS ([§15.11](#15-exceptions),
 [decision 0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)).
+A fourth asks the container tool of the computer that builds, Podman or
+Docker, for a workload's local image and nothing else, where a project
+names one ([§15.22](#15-exceptions), Q-709).
 
 **Who runs a program in the build sandbox, and what it runs, is held by
 the compiler and the `clippy` stage** (roadmap M15.105, M15.127): which
@@ -16775,10 +16778,10 @@ templates; the configuration is never rendered.
 
 ## §15 Exceptions
 
-There are exactly **fourteen** granted exceptions, and all fourteen are named
+There are exactly **seventeen** granted exceptions, and all seventeen are named
 here — under the numbers they were granted with, so that what cites one by
-its number still finds it; the second, the eighth, the tenth and the
-fourteenth places are withdrawn ones. The fourth was withdrawn and is
+its number still finds it; the second, the eighth, the tenth, the
+thirteenth and the fourteenth places are withdrawn ones. The fourth was withdrawn and is
 granted again, the eleventh, the nineteenth and the twenty-first are
 granted and not built yet, the twelfth is built and leaves with atomos Setup (M8.24),
 and the fifth narrowed to dpkg when apt left:
@@ -17253,6 +17256,40 @@ and the fifth narrowed to dpkg when apt left:
     put the PDF and media engines on every machine and take each command's
     own privilege away.
 
+22. **The build may ask Podman or Docker for a workload's local image**
+    (the owner, 2026-12-26, 21:09 and 21:11, on Q-709, D-20261226-2106;
+    [decision 0371](docs/decisions/0371-the-image-store.md) point 3; roadmap
+    M5.267). His words: "a locally built image is the container tool's
+    work, not ours", and the image "comes either from the local system
+    where it was built, or from a registry; starting the build of an image
+    through an installed Podman or Docker may make sense and would then be
+    a dependency for that case alone". So exactly these two programs, for
+    this one use, from one file, `atomos-engine/src/local_image.rs`, and
+    only for a project whose workloads name a `local_image`: a project that
+    names none never looks for either. Each is started by the path Debian
+    installs it at, `/usr/bin/podman` and `/usr/bin/docker`, never along
+    `PATH`, with no shell, its input closed, in a process group of its own
+    that is ended whole on every way out, and asked two things and nothing
+    else: whether it holds the image (`podman image exists`, `docker image
+    inspect`) and for the image as an OCI image layout on its standard
+    output (`podman save --format oci-archive`, `docker save`), the name
+    always after `--` and read first by `atomos_oci::local::Name`, which
+    takes nothing a tool could read as an option. atomos starts no build,
+    talks to no socket and runs no daemon of its own: when and how an
+    image is built is the developer's. The tool runs in the person's own
+    environment, since where it keeps its images and which daemon it asks
+    are its configuration; what it hands over is held, blob by blob, to
+    its digest by atomos's own reader, and the build says the digest, the
+    image's ID and when it was made. A tool that writes nothing for as long
+    as its bound (`local_image::SAVING`, the most an image may be copied at
+    4 MiB a second; a host's answer time when it is only asked) is ended
+    and said. The risk is a program on the person's computer that atomos
+    did not build: the digest it gave is the anchor, and the project's
+    signature on the release stands for the image, since no maker's does
+    ([decision 0371](docs/decisions/0371-the-image-store.md) point 3). The
+    alternative was a file the person saves by hand, which only adds a step
+    and a second place for the same image.
+
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner
 grants it. Until then, the rule applies.
@@ -17294,7 +17331,8 @@ under `/run/udev/rules.d`), or change the image's file under `/etc` in
 place, keeping the original under `/run` until the mend puts it back; the
 breaking run's oracle in stage 3, that no claim holds while broken, holds
 those. And `atomos-ci/src/process.rs` starts
-the programs of the CI, by §15.15. The fifth's and the eighteenth's
+the programs of the CI, by §15.15, and `atomos-engine/src/local_image.rs`
+asks Podman or Docker for a workload's local image, by §15.22. The fifth's and the eighteenth's
 programs run through the build sandbox, whose one start of a program is
 its entry: each holds its programs by a closed type of
 `atomos-modulekit`'s sandbox -- `Dpkg`, `Cache` -- whose door alone makes

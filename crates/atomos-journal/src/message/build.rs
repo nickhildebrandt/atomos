@@ -984,4 +984,32 @@ messages! {
         remedy: "Nothing.",
         finding: None,
     };
+
+    /// A workload's image, held by a container tool of the computer that
+    /// builds.
+    LOCAL_IMAGE_HELD = Message {
+        id: 0xfef6_07c4_edec_401b_aa89_1f0d_6b5b_22de,
+        name: "local-image-held",
+        subject: "A container tool holds a workload's image",
+        explanation: "A workload names its image by `local_image`, and the \
+                      container tool of the computer that builds -- Podman \
+                      or Docker, the line says which -- holds an image of \
+                      that name: the build takes it from that tool.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A workload's image, given by a container tool and kept.
+    LOCAL_IMAGE_TAKEN = Message {
+        id: 0xb5a8_6de8_d487_44d3_82e1_28fe_064a_4e3f,
+        name: "local-image-taken",
+        subject: "A container tool gave a workload's image",
+        explanation: "The container tool of the computer that builds gave the \
+                      image a workload names by `local_image`, and the build \
+                      kept it in its cache under its digest: the line names \
+                      the tool and the image, and says the image's manifest \
+                      digest, its size in bytes and how many layers it has.",
+        remedy: "Nothing.",
+        finding: None,
+    };
 }

@@ -408,6 +408,20 @@ pub struct Cluster {
     /// next phase waits for on every member (decision 0060 as amended
     /// 2026-12-30).
     pub generations: crate::workload::projection::Generations,
+    /// The workloads it runs whose image is a local one (Q-709), each by the
+    /// workload's name and the image's: what a build of a member takes from
+    /// the container tool of the computer that builds.
+    pub local_images: Vec<LocalImage>,
+}
+
+/// A workload's image of the computer that builds, as the cluster that runs
+/// the workload names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalImage {
+    /// The workload's name.
+    pub workload: String,
+    /// The image's name and tag, as `local_image` writes it.
+    pub name: String,
 }
 
 impl Cluster {
@@ -467,6 +481,7 @@ pub(super) fn provisional(project: &Project, entry: &Entry) -> Option<Cluster> {
         objects: String::new(),
         secrets: Vec::new(),
         generations: crate::workload::projection::Generations::new(),
+        local_images: Vec::new(),
     })
 }
 
@@ -705,6 +720,16 @@ pub(super) fn clustered(
         secrets,
         generations,
     } = given(project, path, &project.generations)?;
+    let local_images: Vec<LocalImage> = project
+        .workloads
+        .iter()
+        .filter_map(|workload| {
+            workload.local_image.as_ref().map(|name| LocalImage {
+                workload: workload.name.value.clone(),
+                name: name.value.clone(),
+            })
+        })
+        .collect();
     let mut missing = Vec::new();
     for (index, site) in project.sites.iter().enumerate() {
         let Some(block) = site.cluster.as_ref().filter(|block| {
@@ -770,6 +795,7 @@ pub(super) fn clustered(
                 objects: objects.clone(),
                 secrets: secrets.clone(),
                 generations: generations.clone(),
+                local_images: local_images.clone(),
             });
             config.from_the_project.extend(secrets.iter().map(|named| {
                 crate::project::FromTheProject {
