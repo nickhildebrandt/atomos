@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Tab-separated values, read once: a table's rows by the columns its reader declares, each row refused at its line where a column is missing, empty or one too many, and written by the same form; and the repository's lists, their declaration and their rows -- for the CI's driver and the product alike"
+description = "Tab-separated values, read once: a table's rows by the columns its reader declares -- of a fixed width, or by each row's kind -- each row refused at its line and column where a column is missing, empty, one too many or wrongly escaped, and written by the same form, a column of any text in the one escape; and the repository's lists, their declaration and their rows, a debt's columns handed on as written -- for the CI's driver and the product alike"
 
 [package.metadata.atomos]
 # Read by the CI's driver and by the product alike (decision 0200).
@@ -16,6 +16,8 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The one place type a refusal names its line and column by (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

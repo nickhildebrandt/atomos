@@ -42,6 +42,9 @@ atomos-objects = { workspace = true }
 # The programs of atomos's own a module runs, as the one table of them
 # places each (crates/atomos-programs).
 atomos-programs = { workspace = true }
+# A text written by hand in a migration's canonical text, written in the
+# one escape of a table's column (roadmap M0.296).
+atomos-tsv = { workspace = true }
 # A unit's `[Install]` read by the one reader of systemd's unit files: a
 # leaf.
 atomos-unit-file = { workspace = true }
