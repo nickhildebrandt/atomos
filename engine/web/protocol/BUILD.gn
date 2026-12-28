@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The browser's seam protocol on the engine's side: the codec generated
+# from crates/atomos-web-protocol/protocol.cddl (ci/generated.tsv), built
+# with Chromium's toolchain on components/cbor, and its differential and
+# fuzz test against the vectors the Rust codec writes.
+
+import("//testing/test.gni")
+
+source_set("protocol") {
+  sources = [
+    "protocol.cc",
+    "protocol.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [ "//components/cbor" ]
+}
+
+test("atomos_web_protocol_unittests") {
+  sources = [
+    "protocol_unittest.cc",
+    "protocol_vectors.inc",
+  ]
+  fuzztests =
+      [ "AtomosWebProtocolFuzzTest.DecodingIsTotalAndEncodesTheSameBytes" ]
+  deps = [
+    ":protocol",
+    "//base",
+    "//base/test:run_all_unittests",
+    "//testing/gtest",
+  ]
+}
