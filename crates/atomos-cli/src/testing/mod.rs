@@ -59,6 +59,7 @@ use atomos_secret::SecretBox;
 use self::booting::run_beside;
 use self::building::workspace;
 use self::running::tested;
+use crate::assignment::{Assigned, Assignment};
 use crate::build::Afterwards;
 use crate::command_line::arguments::{Borrowed, LeftOut, Report, Unbroken};
 use crate::program::{Inputs, Wanted, Where, cache_root};
@@ -255,7 +256,7 @@ pub(crate) fn recorded(
 
 /// The name a run's record gives the machine at `place`: a project's
 /// machine its entry's, an image its file's.
-fn named(place: &crate::reading::Place) -> String {
+pub(crate) fn named(place: &crate::reading::Place) -> String {
     match place {
         crate::reading::Place::Machine { name, .. } => name.clone(),
         crate::reading::Place::File(path) => image_named(path, &path.display().to_string()),
@@ -544,11 +545,8 @@ struct Shadow {
 /// What this machine lacks to start one, an image that cannot be read or
 /// wired, a machine that does not start or answer -- and, once everything
 /// was asked, a claim that does not hold.
-pub(crate) fn test(
-    place: &crate::reading::Place,
-    asked: &Asked<'_>,
-    output: &Output,
-) -> Result<(), Error> {
+pub(crate) fn test(machine: Assigned<'_>, asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
+    let place = machine.place();
     // A file is an image built already, as the place was read by what the
     // file begins with ([`crate::reading::located`]); a coverage run of one
     // is refused before anything is asked of this machine.
@@ -563,7 +561,7 @@ pub(crate) fn test(
         );
     }
     let crate::reading::Place::File(path) = place else {
-        return built_then_tested(place, asked, output);
+        return built_then_tested(machine, asked, output);
     };
     let carried = carried(path)?;
     let run = workspace(&cache_root(asked.building.cache)?, path)?;
@@ -606,15 +604,16 @@ struct Built {
     root: PathBuf,
 }
 
-/// `atomos test <configuration>`'s build (Q-185): the image it describes
-/// built as `atomos build` builds it -- its keys beside it, its route and
-/// summary -- into a directory of its own in the cache rather than beside
-/// it.
+/// `atomos test <configuration>`'s build (Q-185): the image `machine`
+/// describes built as `atomos build` builds it -- bound by its own settings
+/// file, its keys beside it, its route and summary -- into a directory of
+/// its own in the cache rather than beside it.
 fn built_for_a_test(
-    place: &crate::reading::Place,
+    machine: Assigned<'_>,
     (asked, command): (&Asked<'_>, &crate::cache::Commanding),
     output: &Output,
 ) -> Result<Built, Error> {
+    let place = machine.place();
     let path = place.home();
     // Refused rather than ignored: the vault a configuration's image carries
     // is the one beside it, which its build reads.
@@ -632,7 +631,7 @@ fn built_for_a_test(
     let run = workspace(command.root(), place.file())?;
     let named = run.join("image");
     let made = crate::build::build(
-        place,
+        machine,
         (
             &Where {
                 output: Some(&named),
@@ -772,21 +771,22 @@ impl Built {
 /// removed with the run's other files once the test passed; kept with them,
 /// for a second look, when it did not.
 fn built_then_tested(
-    place: &crate::reading::Place,
+    machine: Assigned<'_>,
     asked: &Asked<'_>,
     output: &Output,
 ) -> Result<(), Error> {
-    let places = std::slice::from_ref(place);
+    let places = std::slice::from_ref(machine.place());
     let held = (places, asked.building.cache_size);
     crate::cache::Commanding::holding(asked.building.cache, held, Some(output), |command| {
-        let built = built_for_a_test(place, (asked, command), output)?;
+        let built = built_for_a_test(machine, (asked, command), output)?;
         let neighbours = built.sampled(Vec::new(), output)?;
         built.tested(&built.run, (&neighbours, None), asked, output)
     })
 }
 
-/// `atomos test <project>`: every machine of the project built once, then
-/// each tested with the others booted beside it on the segments they share
+/// `atomos test <project>`: every machine of the project `assignment`
+/// holds built once, each bound by its own settings file, then each tested
+/// with the others booted beside it on the segments they share
 /// (docs/planning/the-project-test-world.md) -- the builds kept until the
 /// last test is done, as each is booted again beside the next. With
 /// `under_test`, that machine alone is tested, the others built to be booted
@@ -797,7 +797,7 @@ fn built_then_tested(
 /// As [`test()`], for any of them -- each tested whether one before it
 /// failed or not, and the first failure said.
 pub(crate) fn project(
-    places: &[crate::reading::Place],
+    assignment: &Assignment<'_>,
     under_test: Option<&str>,
     asked: &Asked<'_>,
     output: &Output,
@@ -811,27 +811,30 @@ pub(crate) fn project(
     }
     // One hold on the cache for every machine of the project, and one
     // collection once the test ends, whether it passed or not.
-    let held = (places, asked.building.cache_size);
+    let held = (assignment.places(), asked.building.cache_size);
     crate::cache::Commanding::holding(asked.building.cache, held, Some(output), |command| {
-        built_and_tested(places, under_test, (asked, command), output)
+        built_and_tested(assignment, under_test, (asked, command), output)
     })
 }
 
 /// [`project`]'s machines built, in the cache `command` holds, then tested.
 fn built_and_tested(
-    places: &[crate::reading::Place],
+    assignment: &Assignment<'_>,
     under_test: Option<&str>,
     (asked, command): (&Asked<'_>, &crate::cache::Commanding),
     output: &Output,
 ) -> Result<(), Error> {
-    let mut built = Vec::with_capacity(places.len());
-    for place in places {
-        let crate::reading::Place::Machine { name, .. } = place else {
-            bail!("{} is no machine of a project", place.file().display());
+    let mut built = Vec::with_capacity(assignment.places().len());
+    for machine in assignment.each() {
+        let crate::reading::Place::Machine { name, .. } = machine.place() else {
+            bail!(
+                "{} is no machine of a project",
+                machine.place().file().display()
+            );
         };
         built.push((
             name.as_str(),
-            built_for_a_test(place, (asked, command), output)?,
+            built_for_a_test(machine, (asked, command), output)?,
         ));
     }
     let mut failed = None;
@@ -2016,7 +2019,9 @@ mod tests {
         assert!(
             told.starts_with(&format!(
                 "{}: the WLAN wlan is bound to no radio, so the image does not know which one it \
-                 joins on",
+                 joins on, and the test does not boot it: build it again with `--settings` naming \
+                 the settings file whose `hostname` is the machine's name, whose `networks` bind \
+                 each to its socket",
                 unbound.path().join("image.efi").display()
             )),
             "{told}"
@@ -2100,8 +2105,9 @@ mod tests {
             coverage: true,
             ..asked_plainly(&asking)
         };
+        let place = crate::reading::Place::File(image.clone());
         let refused = super::test(
-            &crate::reading::Place::File(image.clone()),
+            crate::assignment::Assigned::unbound(&place),
             &asked,
             &atomos_output::Output::new(false),
         )
@@ -2135,8 +2141,12 @@ mod tests {
             ..asked_plainly(&asking)
         };
         let place = crate::reading::Place::File(Path::new("/srv/project/gw.atomos.yaml").into());
-        let refused = super::built_then_tested(&place, &asked, &atomos_output::Output::new(false))
-            .expect_err("refused");
+        let refused = super::built_then_tested(
+            crate::assignment::Assigned::unbound(&place),
+            &asked,
+            &atomos_output::Output::new(false),
+        )
+        .expect_err("refused");
         assert!(!cache.exists(), "no cache made");
         assert_eq!(
             atomos_error::said(refused.as_ref()),

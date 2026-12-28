@@ -121,7 +121,7 @@ fn prober_made<B>(
 ) -> Result<crate::build::Made, Error>
 where
     B: FnOnce(
-        &crate::reading::Place,
+        crate::assignment::Assigned<'_>,
         (&Where<'_>, &crate::cache::Commanding),
         crate::program::Inputs<'_>,
         Wanted,
@@ -140,8 +140,9 @@ where
     crate::cache::Commanding::holding(building.cache, held, None, |command| {
         let inputs = prober_inputs(lock);
         let asked = (output, asking);
+        // The prober is no machine of the project: no settings bind it.
         build(
-            &place,
+            crate::assignment::Assigned::unbound(&place),
             (building, command),
             inputs,
             Wanted::WhatShips,
@@ -222,7 +223,6 @@ fn prober_where<'a>(
         cache: Some(cache),
         cache_size: building.cache_size,
         keys: Some(keys),
-        ..Where::default()
     }
 }
 
@@ -1659,7 +1659,6 @@ pub(super) mod tests {
             cache: Some(&other),
             cache_size: Some(7),
             keys: Some(&project),
-            settings: Some(&other),
         };
         let prober = super::prober_where(&building, &named, &cache, &keys);
         assert_eq!(
@@ -1675,7 +1674,6 @@ pub(super) mod tests {
             (prober.programs, prober.cache_size),
             (crate::shipped::Directory::named(&programs), Some(7))
         );
-        assert_eq!(prober.settings, None);
     }
 
     #[test]
@@ -1711,13 +1709,14 @@ pub(super) mod tests {
         let asking = crate::vault::Asking::new(true);
         let (named, listed) = (config.as_path(), lock.as_path());
         let made = |failing: bool| {
-            move |place: &crate::reading::Place,
+            move |machine: crate::assignment::Assigned<'_>,
                   (_, command): (&crate::program::Where<'_>, &crate::cache::Commanding),
                   inputs: crate::program::Inputs<'_>,
                   wanted: crate::program::Wanted,
                   _: (&atomos_output::Output, &crate::vault::Asking),
                   afterwards: crate::build::Afterwards| {
-                assert_eq!(place.file(), named);
+                assert_eq!(machine.place().file(), named);
+                assert_eq!(machine.settings(), None, "no settings bind the prober");
                 assert!(matches!(inputs.lock, crate::lock::Taken::Own(path) if path == listed));
                 assert!(matches!(wanted, crate::program::Wanted::WhatShips));
                 assert!(matches!(afterwards, crate::build::Afterwards::Untold));
