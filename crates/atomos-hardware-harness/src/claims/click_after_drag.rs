@@ -23,7 +23,7 @@
 //! ([`REFERENCE_SCREEN`], [`HEADER`], [`MENU`]): a centred window keeps
 //! its place against the screen's centre, so on another output each is
 //! moved by half the difference of the two sizes. The pointer is the
-//! placing pointer ([`crate::input::placing_description`]), spanned over
+//! placing pointer ([`atomos_session_driver::input::placing_description`]), spanned over
 //! the output's mode, so that its value is the output's pixel. A machine
 //! with more than one output connected is unmet -- an absolute pointer
 //! spans them all.
@@ -56,7 +56,6 @@ use atomos_syscall::uinput::KEY_ESCAPE;
 use super::motion::{Manager, Restarting, SETTLING};
 use crate::blink::Fades;
 use crate::injection::{self, Blanks, Hardware, Placing, Recording, Typing};
-use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -177,7 +176,7 @@ pub fn run(machine: &Machine, settings: &crate::command::Settings) -> Record {
             ],
         );
     };
-    let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
+    let mut drive = Hardware::new(machine, machine.uinput(), Wall);
     let mut manager = Manager::of(machine);
     clicked(
         size,

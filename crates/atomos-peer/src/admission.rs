@@ -37,7 +37,15 @@
 //!   rule names, whichever where it names any: how a system service tells
 //!   another system service of an account of its own -- the person's
 //!   credential store, to which the login daemon hands their store key --
-//!   from every other process.
+//!   from every other process. In another slice of the system's manager
+//!   ([`unit::slice_group`]: the slice nested by its name's dashes as
+//!   systemd places it, `atomos-test.slice` in `atomos.slice`) it runs as
+//!   the account the rule names, asked before anything of the process: how
+//!   a service that runs as a person and sees no root process's `/proc` --
+//!   the compositor -- tells the one unit that may observe it, the test
+//!   agent's (the session road, D-20261227-1526-4), from every other
+//!   process of root's or the person's. That slice is never
+//!   `system.slice`, so that a unit has one spelling.
 //! - [`Rule::ActiveLocalSession`] judges a process of the person in front
 //!   of the machine: its session, as polkitd places a subject
 //!   ([`placed_session`]), in the foreground of a seat and opened at the
@@ -122,9 +130,23 @@ pub(crate) fn named(rules: &[Rule<'_>]) -> Result<(), Refusal> {
         .flat_map(|rule| match rule {
             Rule::PersonUnit(unit) => vec![unit.slice, unit.name],
             Rule::SystemUnit(SystemUnit::Own(unit) | SystemUnit::System(unit, _)) => vec![*unit],
+            Rule::SystemUnit(SystemUnit::Slice(slice, unit, _)) => vec![*slice, *unit],
             _ => Vec::new(),
         })
-        .find(|word| !one_component(word));
+        .find(|word| !one_component(word))
+        .or_else(|| {
+            // A slice of the system's manager is one systemd takes below the
+            // root, and never `system.slice`, whose units are
+            // `SystemUnit::System`'s alone: one unit, one spelling.
+            rules.iter().find_map(|rule| match rule {
+                Rule::SystemUnit(SystemUnit::Slice(slice, _, _))
+                    if *slice == "system.slice" || unit::slice_groups(slice).is_none() =>
+                {
+                    Some(*slice)
+                }
+                _ => None,
+            })
+        });
     match unnamable {
         Some(word) => Err(Refusal::Unnamable {
             unit: word.to_owned(),
@@ -168,6 +190,13 @@ pub(crate) fn judge(
             }
             Rule::Session(kind, role) => {
                 in_session(uid, number(&mut pid, &mut process)?, roots, kind, role)?
+            }
+            // The account it must run as, asked before anything of the
+            // process.
+            Rule::SystemUnit(
+                SystemUnit::System(name, account) | SystemUnit::Slice(_, name, account),
+            ) if !account.is(uid) => {
+                Answer::Not(format!("{name} runs as {account}, not as user {uid}"))
             }
             Rule::SystemUnit(unit) => {
                 in_system_unit(uid, number(&mut pid, &mut process)?, roots, &unit)?
@@ -389,10 +418,12 @@ fn in_person_unit(
     }))
 }
 
-/// Whether process `pid` of user `uid` is of the system unit `unit`, run
-/// as the account it must ([`SystemUnit::runs_as`]): in that user's
-/// session slice, or in the system's, as the unit's own group lists its
-/// processes. A unit that does not run has no group, and lists nobody.
+/// Whether process `pid` of user `uid`, already of the account `unit` runs
+/// as ([`SystemUnit::runs_as`], asked by [`judge`] before the process), is
+/// of the system unit `unit`: in that user's session slice, in the
+/// system's or in another slice of the system's manager, as the unit's own
+/// group lists its processes. A unit that does not run has no group, and
+/// lists nobody.
 fn in_system_unit(
     uid: u32,
     pid: u32,
@@ -400,17 +431,11 @@ fn in_system_unit(
     unit: &SystemUnit<'_>,
 ) -> Result<Answer, Refusal> {
     let name = unit.name();
-    if let SystemUnit::System(_, account) = unit
-        && !account.is(uid)
-    {
-        return Ok(Answer::Not(format!(
-            "{name} runs as {account}, not as user {uid}"
-        )));
-    }
     let group = roots.groups.join(unit.group(uid).trim_start_matches('/'));
     let listed = listed_in(&group, uid, name, pid)?;
     Ok(match unit {
         SystemUnit::System(..) => Answer::by(listed, || format!("not in the system's {name}")),
+        SystemUnit::Slice(slice, ..) => Answer::by(listed, || format!("not in {name} of {slice}")),
         SystemUnit::Own(_) | SystemUnit::Person(_) => Answer::by(listed, || {
             format!("not in {name} of user {uid}'s session slice")
         }),
@@ -593,6 +618,15 @@ mod tests {
     /// store's, which the login daemon hands their store key to.
     const STORE: &str = "atomos-credentials-store@1000.service";
 
+    /// The test agent's unit, root's in its slice of the system's manager,
+    /// as the compositor judges its observer by it.
+    const AGENT: SystemUnit<'static> =
+        SystemUnit::Slice("atomos-test.slice", "atomos-testd.service", Account::Root);
+
+    /// The agent's own group below the groups' root, as systemd places
+    /// it: `atomos-test.slice` in `atomos.slice`, by its name's dash.
+    const AGENT_GROUP: &str = "atomos.slice/atomos-test.slice/atomos-testd.service";
+
     /// The desktop's sessions.
     const DESKTOP: SessionKind<'static> = SessionKind {
         class: "user",
@@ -695,6 +729,123 @@ mod tests {
     /// record alone names it. Oracle: specification -- the coordinator,
     /// 2026-12-28: a record that does not read is said, never taken for
     /// none; one not there is none.
+    /// Requirement: the compositor answers its observer by root in the
+    /// test agent's system unit alone, by the one kind of a caller in a
+    /// system unit (the session road, D-20261227-1526-4; coretech-r116
+    /// N-E1; decision 0216's root-owned path). Technique: equivalence
+    /// partitioning of the user and of where the process is listed, and
+    /// error guessing of the names. Oracle: the unit's own group's
+    /// `cgroup.procs`, at `<slice>/<unit>` with the slice nested by its
+    /// name's dashes, as systemd places it (systemd.slice(5)).
+    #[test]
+    fn a_process_of_a_system_unit_is_judged_by_its_own_group_alone() {
+        let at = tempfile::tempdir().expect("a directory");
+        let judged = |uid: u32, roots: &Roots, unit: SystemUnit<'_>| {
+            judge(uid, || Ok(PID), roots, &[Rule::SystemUnit(unit)])
+                .map_err(|refusal| said(&refusal))
+        };
+        let listed = roots(&at.path().join("listed"));
+        group(&listed, AGENT_GROUP, &[7, PID]);
+        assert_eq!(judged(0, &listed, AGENT), Ok((0, Some(PID))));
+        // Any user but root, refused before its process is asked, even
+        // where the agent's group lists it.
+        for uid in [PERSON, 990, 65_534, u32::MAX] {
+            let asked = std::cell::Cell::new(false);
+            let refused = judge(
+                uid,
+                || {
+                    asked.set(true);
+                    Ok(PID)
+                },
+                &listed,
+                &[Rule::SystemUnit(AGENT)],
+            );
+            assert_eq!(
+                refused.map_err(|refusal| said(&refusal)),
+                Err(format!(
+                    "a process of user {uid} is admitted by none of the rules: \
+                     atomos-testd.service runs as root, not as user {uid}"
+                ))
+            );
+            assert!(!asked.get(), "user {uid}'s process asked");
+        }
+        let outside = Err(format!(
+            "process {PID} of user 0 is admitted by none of the rules: not in \
+             atomos-testd.service of atomos-test.slice"
+        ));
+        // Another process of the unit's; the unit not running; the same
+        // unit's name in another slice, another unit in the slice, and the
+        // slice's name at the groups' root, where systemd never places a
+        // slice whose name holds a dash, each listing the process.
+        let other = roots(&at.path().join("other"));
+        group(&other, AGENT_GROUP, &[7]);
+        assert_eq!(judged(0, &other, AGENT), outside);
+        let stopped = roots(&at.path().join("stopped"));
+        assert_eq!(judged(0, &stopped, AGENT), outside);
+        let elsewhere = roots(&at.path().join("elsewhere"));
+        for place in [
+            "system.slice/atomos-testd.service",
+            "atomos.slice/atomos-test.slice/atomos-other.service",
+            "atomos-test.slice/atomos-testd.service",
+            "atomos.slice/atomos-testd.service",
+        ] {
+            group(&elsewhere, place, &[PID]);
+        }
+        assert_eq!(judged(0, &elsewhere, AGENT), outside);
+        // A slice of no dash is the group at the root.
+        let atomos = roots(&at.path().join("atomos"));
+        group(&atomos, "atomos.slice/atomos-testd.service", &[PID]);
+        let in_atomos = SystemUnit::Slice("atomos.slice", "atomos-testd.service", Account::Root);
+        assert_eq!(judged(0, &atomos, in_atomos), Ok((0, Some(PID))));
+        // Names that are no component, refused before anything is read --
+        // and `system.slice`, whose units are `System`'s alone: one unit,
+        // one spelling.
+        for (slice, name) in [
+            ("", "atomos-testd.service"),
+            ("atomos-test.slice", ".."),
+            ("a/b.slice", "atomos-testd.service"),
+            ("atomos-test.slice", "a\0.service"),
+            // No slice systemd takes: no `.slice`, the root slice, and an
+            // empty part between dashes.
+            ("atomos-test", "atomos-testd.service"),
+            ("-.slice", "atomos-testd.service"),
+            ("atomos--test.slice", "atomos-testd.service"),
+            ("-atomos.slice", "atomos-testd.service"),
+            ("system.slice", "atomos-testd.service"),
+        ] {
+            let refused = judge(
+                0,
+                || panic!("a process asked of {slice:?}/{name:?}"),
+                &atomos,
+                &[Rule::SystemUnit(SystemUnit::Slice(
+                    slice,
+                    name,
+                    Account::Root,
+                ))],
+            );
+            assert!(
+                matches!(refused, Err(Refusal::Unnamable { .. })),
+                "{slice:?}/{name:?}: {refused:?}"
+            );
+        }
+        // A group's processes that do not read.
+        let unread = roots(&at.path().join("unread"));
+        std::fs::create_dir_all(unread.groups.join(AGENT_GROUP)).expect("a group");
+        std::fs::write(
+            unread.groups.join(AGENT_GROUP).join("cgroup.procs"),
+            "forty-two\n",
+        )
+        .expect("its processes");
+        assert_eq!(
+            judged(0, &unread, AGENT),
+            Err(
+                "the processes of user 0's atomos-testd.service do not read: the line \
+                 \"forty-two\" of the group's processes is no process ID"
+                    .to_owned()
+            )
+        );
+    }
+
     #[test]
     fn the_person_in_front_is_read_of_their_record_and_one_unreadable_is_said() {
         let at = tempfile::tempdir().expect("a directory");

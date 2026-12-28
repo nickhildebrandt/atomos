@@ -35,7 +35,6 @@ use crate::claims::latency as latency_claim;
 use crate::claims::motion::{self, Manager, Restarting};
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Device, Drive, Hardware, Pointing, Recording, Typing};
-use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
 use crate::record::Record;
@@ -111,7 +110,7 @@ impl<D: Recording> Recording for Kept<D> {
 /// The frames captured on the machine.
 #[must_use]
 pub fn captured(machine: &Machine, settings: &Settings) -> Captured {
-    let mut drive = Kept::new(Hardware::new(machine, Uinput::of(machine), Wall));
+    let mut drive = Kept::new(Hardware::new(machine, machine.uinput(), Wall));
     let desktop = animation::desktop(machine);
     measured(
         &mut drive,

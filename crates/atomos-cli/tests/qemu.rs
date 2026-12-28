@@ -92,6 +92,8 @@ mod desktop_places;
 // Who may trace a process: Yama's scope 1 with a desktop session, its
 // debugger tracing what it starts and no secret holder, and 2 without one
 // (Q-575, Q-577).
+#[path = "qemu/session_road.rs"]
+mod session_road;
 #[path = "qemu/traced.rs"]
 mod traced;
 

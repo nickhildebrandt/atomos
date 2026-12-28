@@ -1,0 +1,78 @@
+# What a person's session shows, as the atomos Desktop's compositor sees it,
+# told to the test agent alone (the session road, D-20261227-1526-4): which
+# windows are mapped and where, when each first frame was presented, which
+# configure a window acknowledged, what has the keyboard, whether the
+# session is locked, whether the overview is open with its search focused,
+# whether the compositor is idle, and each input device the session took.
+# Read-only: it changes nothing and
+# starts nothing. Served only on a machine whose test fitting declares the
+# road, and only to root in the system unit that fitting names; any other
+# connection is closed unread.
+interface de.ts13.atomos.Compositor.Observation
+
+# A rectangle in an output's logical pixels, its origin the output's top
+# left corner.
+type Area (x: int, y: int, width: int, height: int)
+
+# Where a window shows on one output: the output by its connector's name,
+# such as `Virtual-1` or `eDP-1`, and the window's place on it.
+type Shown (output: string, area: Area)
+
+# A toplevel window of an application: the compositor's number of it, the
+# one the shell knows it by, which it keeps while it lives -- hidden and
+# shown again, too; its
+# application's id, as its client set it, none before it set one; the unit
+# of its client's process in the person's own service manager, none where
+# it cannot be told; and where it shows, an entry for each output it is
+# on.
+type Window (number: int, app: ?string, unit: ?string, shown: []Shown)
+
+# A window's first frame on the screen: its number, and the time the
+# frame was presented at -- the moment the display began to show it, as
+# the kernel stamped the page flip -- in seconds and nanoseconds of the
+# clock `clock` names, by its number in clock_gettime(2) (1, monotonic).
+type Presentation (number: int, seconds: int, nanoseconds: int, clock: int)
+
+# A configure a window's client acknowledged and committed: its number,
+# the configure's serial, and the size it was asked to take, 0 for a
+# dimension the client chooses.
+type Acknowledgement (number: int, serial: int, width: int, height: int)
+
+# What has the keyboard: a window by its number, or a part of the desktop
+# shell by its role's word (`panel`, `overview`, `switcher`, `lock`, ...),
+# or, both none, nothing.
+type Focus (window: ?int, part: ?string)
+
+# The activities overview: whether it is open, and whether its search
+# entry has the keyboard -- what a person types then is searched for.
+type Overview (open: bool, search_focused: bool)
+
+# The session as it is, and then each change, a reply each, every reply
+# continuing: one of its fields given, the others none. First, each window
+# mapped now (`mapped`), what has the keyboard (`focus`), whether the
+# session is locked (`locked`), the overview (`overview`) and whether the
+# compositor is idle (`idle`); then, as they happen, a window mapped, its
+# place changed (`placed`), its first frame presented (`presented`), a
+# configure acknowledged (`acknowledged`), the window unmapped
+# (`unmapped`, its number), and each change of the focus, the lock, the
+# overview and the compositor's being idle; and each input device the
+# session took (`attached`), once libinput added it -- after the node
+# logind opened for it was emptied --, by its event node's name
+# (`event5`) and nothing of what is typed on it -- told only to
+# observers observing then, never
+# in the session as it is. Idle is the compositor's own:
+# no configure waits for its client, no transition runs, and the last
+# commit is on the screen. Called without `more`, it is refused with
+# `org.varlink.service.ExpectedMore`.
+method Observe() -> (
+  mapped: ?Window,
+  placed: ?Window,
+  unmapped: ?int,
+  presented: ?Presentation,
+  acknowledged: ?Acknowledgement,
+  focus: ?Focus,
+  locked: ?bool,
+  overview: ?Overview,
+  idle: ?bool,
+  attached: ?string
+)
