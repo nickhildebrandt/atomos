@@ -4820,6 +4820,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-init",
  "atomos-installer",
+ "atomos-journal",
  "atomos-json",
  "atomos-kernel-modules",
  "atomos-modules",
