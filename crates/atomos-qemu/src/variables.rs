@@ -45,115 +45,77 @@
 //! carries the boot entry `atomos install --beside` writes into a machine's
 //! (decision 0061).
 //!
+//! Every GUID here -- a vendor's, a volume's, a list's -- is a [`Uuid`],
+//! held in the order its text writes it and laid down in the store as UEFI
+//! stores one ([`Uuid::gpt_bytes`]): the one conversion, never a byte order
+//! of this module's own.
+//!
 //! Nothing here reads a file: [`read`] takes bytes and [`Store::bytes`]
 //! gives them, and whoever starts the firmware writes them where QEMU
 //! finds them.
+
+use atomos_uuid::Uuid;
 
 /// What a variable that is written straight into the store, as PK, KEK and
 /// db are, is stamped with: `EFI_TIME` all noughts, the earliest there is.
 const UNSTAMPED: [u8; 16] = [0; 16];
 
-/// A GUID, held in the byte order the firmware writes it in: its first
-/// three groups little-endian, the rest as written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Guid([u8; 16]);
+/// `EFI_SYSTEM_NV_DATA_FV_GUID`, `fff12b8d-7696-4c8b-a985-2747075b4f50`: the
+/// file system of a volume of non-volatile data.
+const NON_VOLATILE_DATA: Uuid = Uuid::from_bytes([
+    0xff, 0xf1, 0x2b, 0x8d, 0x76, 0x96, 0x4c, 0x8b, 0xa9, 0x85, 0x27, 0x47, 0x07, 0x5b, 0x4f, 0x50,
+]);
 
-impl Guid {
-    /// The GUID written `first-second-third-rest`, in its groups.
-    #[must_use]
-    pub const fn new(first: u32, second: u16, third: u16, rest: [u8; 8]) -> Self {
-        let first = first.to_le_bytes();
-        let second = second.to_le_bytes();
-        let third = third.to_le_bytes();
-        Self([
-            first[0], first[1], first[2], first[3], second[0], second[1], third[0], third[1],
-            rest[0], rest[1], rest[2], rest[3], rest[4], rest[5], rest[6], rest[7],
-        ])
-    }
+/// `gEfiAuthenticatedVariableGuid`, `aaf32c78-947b-439a-a180-2e144ec37792`:
+/// a store whose variables carry a monotonic count, a time stamp and a
+/// public key's index.
+const AUTHENTICATED: Uuid = Uuid::from_bytes([
+    0xaa, 0xf3, 0x2c, 0x78, 0x94, 0x7b, 0x43, 0x9a, 0xa1, 0x80, 0x2e, 0x14, 0x4e, 0xc3, 0x77, 0x92,
+]);
 
-    /// Its sixteen bytes, as the firmware writes them.
-    #[must_use]
-    pub const fn bytes(&self) -> [u8; 16] {
-        self.0
-    }
-}
+/// `EFI_GLOBAL_VARIABLE`, `8be4df61-93ca-11d2-aa0d-00e098032b8c`: the vendor
+/// of PK and KEK, and of the boot entries and the boot order.
+pub const GLOBAL_VARIABLE: Uuid = Uuid::from_bytes([
+    0x8b, 0xe4, 0xdf, 0x61, 0x93, 0xca, 0x11, 0xd2, 0xaa, 0x0d, 0x00, 0xe0, 0x98, 0x03, 0x2b, 0x8c,
+]);
 
-/// `EFI_SYSTEM_NV_DATA_FV_GUID`: the file system of a volume of
-/// non-volatile data.
-const NON_VOLATILE_DATA: Guid = Guid::new(
-    0xfff1_2b8d,
-    0x7696,
-    0x4c8b,
-    [0xa9, 0x85, 0x27, 0x47, 0x07, 0x5b, 0x4f, 0x50],
-);
+/// `EFI_IMAGE_SECURITY_DATABASE_GUID`, `d719b2cb-3d3a-4596-a3bc-dad00e67656f`:
+/// the vendor of db and dbx.
+pub const IMAGE_SECURITY_DATABASE: Uuid = Uuid::from_bytes([
+    0xd7, 0x19, 0xb2, 0xcb, 0x3d, 0x3a, 0x45, 0x96, 0xa3, 0xbc, 0xda, 0xd0, 0x0e, 0x67, 0x65, 0x6f,
+]);
 
-/// `gEfiAuthenticatedVariableGuid`: a store whose variables carry a
-/// monotonic count, a time stamp and a public key's index.
-const AUTHENTICATED: Guid = Guid::new(
-    0xaaf3_2c78,
-    0x947b,
-    0x439a,
-    [0xa1, 0x80, 0x2e, 0x14, 0x4e, 0xc3, 0x77, 0x92],
-);
+/// `EFI_SECURE_BOOT_ENABLE_DISABLE`, `f0a30bc7-af08-4556-99c4-001009c93a44`:
+/// edk2's vendor of `SecureBootEnable`.
+pub const SECURE_BOOT_ENABLE_DISABLE: Uuid = Uuid::from_bytes([
+    0xf0, 0xa3, 0x0b, 0xc7, 0xaf, 0x08, 0x45, 0x56, 0x99, 0xc4, 0x00, 0x10, 0x09, 0xc9, 0x3a, 0x44,
+]);
 
-/// `EFI_GLOBAL_VARIABLE`: the vendor of PK and KEK, and of the boot entries
-/// and the boot order.
-pub const GLOBAL_VARIABLE: Guid = Guid::new(
-    0x8be4_df61,
-    0x93ca,
-    0x11d2,
-    [0xaa, 0x0d, 0x00, 0xe0, 0x98, 0x03, 0x2b, 0x8c],
-);
+/// `EFI_CUSTOM_MODE_ENABLE_GUID`, `c076ec0c-7028-4399-a072-71ee5c448b9f`:
+/// edk2's vendor of `CustomMode`.
+pub const CUSTOM_MODE_ENABLE: Uuid = Uuid::from_bytes([
+    0xc0, 0x76, 0xec, 0x0c, 0x70, 0x28, 0x43, 0x99, 0xa0, 0x72, 0x71, 0xee, 0x5c, 0x44, 0x8b, 0x9f,
+]);
 
-/// `EFI_IMAGE_SECURITY_DATABASE_GUID`: the vendor of db and dbx.
-pub const IMAGE_SECURITY_DATABASE: Guid = Guid::new(
-    0xd719_b2cb,
-    0x3d3a,
-    0x4596,
-    [0xa3, 0xbc, 0xda, 0xd0, 0x0e, 0x67, 0x65, 0x6f],
-);
+/// `EFI_CERT_X509_GUID`, `a5c059a1-94e4-4aa7-87b5-ab155c2bf072`: a signature
+/// list of one X.509 certificate, DER.
+pub const CERTIFICATE_X509: Uuid = Uuid::from_bytes([
+    0xa5, 0xc0, 0x59, 0xa1, 0x94, 0xe4, 0x4a, 0xa7, 0x87, 0xb5, 0xab, 0x15, 0x5c, 0x2b, 0xf0, 0x72,
+]);
 
-/// `EFI_SECURE_BOOT_ENABLE_DISABLE`: edk2's vendor of `SecureBootEnable`.
-pub const SECURE_BOOT_ENABLE_DISABLE: Guid = Guid::new(
-    0xf0a3_0bc7,
-    0xaf08,
-    0x4556,
-    [0x99, 0xc4, 0x00, 0x10, 0x09, 0xc9, 0x3a, 0x44],
-);
-
-/// `EFI_CUSTOM_MODE_ENABLE_GUID`: edk2's vendor of `CustomMode`.
-pub const CUSTOM_MODE_ENABLE: Guid = Guid::new(
-    0xc076_ec0c,
-    0x7028,
-    0x4399,
-    [0xa0, 0x72, 0x71, 0xee, 0x5c, 0x44, 0x8b, 0x9f],
-);
-
-/// `EFI_CERT_X509_GUID`: a signature list of one X.509 certificate, DER.
-pub const CERTIFICATE_X509: Guid = Guid::new(
-    0xa5c0_59a1,
-    0x94e4,
-    0x4aa7,
-    [0x87, 0xb5, 0xab, 0x15, 0x5c, 0x2b, 0xf0, 0x72],
-);
-
-/// systemd-boot's vendor (`LOADER_GUID`): of the variables it says what it
-/// started by and is told what to start by, `LoaderEntryOneShot` among them.
-pub const LOADER: Guid = Guid::new(
-    0x4a67_b082,
-    0x0a4c,
-    0x41cf,
-    [0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f],
-);
+/// systemd-boot's vendor (`LOADER_GUID`), `4a67b082-0a4c-41cf-b6c7-440b29bb8c4f`:
+/// of the variables it says what it started by and is told what to start
+/// by, `LoaderEntryOneShot` among them.
+pub const LOADER: Uuid = Uuid::from_bytes([
+    0x4a, 0x67, 0xb0, 0x82, 0x0a, 0x4c, 0x41, 0xcf, 0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f,
+]);
 
 /// Who a certificate atomos enrols is listed as owned by
-/// (`SignatureOwner`): a GUID of atomos's own, drawn once.
-pub const OWNER: Guid = Guid::new(
-    0xdafb_be90,
-    0x71d4,
-    0x416a,
-    [0xb1, 0x37, 0xea, 0xad, 0x32, 0xc6, 0x9b, 0x3c],
-);
+/// (`SignatureOwner`): a GUID of atomos's own, drawn once,
+/// `dafbbe90-71d4-416a-b137-eaad32c69b3c`.
+pub const OWNER: Uuid = Uuid::from_bytes([
+    0xda, 0xfb, 0xbe, 0x90, 0x71, 0xd4, 0x41, 0x6a, 0xb1, 0x37, 0xea, 0xad, 0x32, 0xc6, 0x9b, 0x3c,
+]);
 
 /// `EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS`: a setting
 /// of the firmware's own, `SecureBootEnable` and `CustomMode`.
@@ -261,7 +223,7 @@ pub struct Variable {
     /// Its name.
     pub name: String,
     /// Its vendor's GUID: a name is a variable's together with it.
-    pub vendor: Guid,
+    pub vendor: Uuid,
     /// `EFI_VARIABLE_*`, or-ed.
     pub attributes: u32,
     /// Where it is in its life.
@@ -279,7 +241,7 @@ pub struct Variable {
 
 impl Variable {
     /// A variable written straight into the store: added, unstamped.
-    fn written(name: &str, vendor: Guid, attributes: u32, data: Vec<u8>) -> Self {
+    fn written(name: &str, vendor: Uuid, attributes: u32, data: Vec<u8>) -> Self {
         Self {
             name: name.to_owned(),
             vendor,
@@ -340,7 +302,7 @@ impl Store {
     /// The value the firmware reads for `name` of `vendor`: the copy added,
     /// or the one being replaced where no copy is added yet.
     #[must_use]
-    pub fn find(&self, name: &str, vendor: Guid) -> Option<&Variable> {
+    pub fn find(&self, name: &str, vendor: Uuid) -> Option<&Variable> {
         let named = |state| {
             self.variables.iter().find(|variable| {
                 variable.state == state && variable.name == name && variable.vendor == vendor
@@ -414,7 +376,7 @@ impl Store {
     pub fn set(
         &mut self,
         name: &str,
-        vendor: Guid,
+        vendor: Uuid,
         attributes: u32,
         data: &[u8],
     ) -> Result<(), Error> {
@@ -455,7 +417,7 @@ impl Store {
     pub fn bytes(&self) -> Vec<u8> {
         let start = self.volume.len();
         let mut volume = self.volume.clone();
-        volume.extend(AUTHENTICATED.bytes());
+        volume.extend(AUTHENTICATED.gpt_bytes());
         volume.extend(size_field(self.size).to_le_bytes());
         volume.extend([FORMATTED, HEALTHY, 0, 0, 0, 0, 0, 0]);
         for variable in &self.variables {
@@ -478,7 +440,7 @@ fn written(variable: &Variable, volume: &mut Vec<u8>) {
     volume.extend(variable.key_index.to_le_bytes());
     volume.extend(size_field(name.len() * 2).to_le_bytes());
     volume.extend(size_field(variable.data.len()).to_le_bytes());
-    volume.extend(variable.vendor.bytes());
+    volume.extend(variable.vendor.gpt_bytes());
     volume.extend(name.iter().flat_map(|unit| unit.to_le_bytes()));
     volume.extend(&variable.data);
     volume.resize(aligned(volume.len()), ERASED);
@@ -509,11 +471,11 @@ const fn aligned(at: usize) -> usize {
 /// certificate.
 fn signature_list(certificate: &[u8]) -> Vec<u8> {
     let signature = 16 + certificate.len();
-    let mut list = CERTIFICATE_X509.bytes().to_vec();
+    let mut list = CERTIFICATE_X509.gpt_bytes().to_vec();
     list.extend(size_field(STORE_HEADER + signature).to_le_bytes());
     list.extend(0_u32.to_le_bytes());
     list.extend(size_field(signature).to_le_bytes());
-    list.extend(OWNER.bytes());
+    list.extend(OWNER.gpt_bytes());
     list.extend(certificate);
     list
 }
@@ -574,7 +536,7 @@ pub fn read(input: &[u8]) -> Result<Store, Error> {
     let header = volume(input)?;
     let size = usize::try_from(u32_at(input, header + 16)?).unwrap_or(usize::MAX);
     checked(
-        field::<16>(input, header)? == AUTHENTICATED.bytes(),
+        field::<16>(input, header)? == AUTHENTICATED.gpt_bytes(),
         header,
         "its store is not one of authenticated variables",
     )?;
@@ -621,7 +583,7 @@ fn volume(input: &[u8]) -> Result<usize, Error> {
         "its first sixteen bytes are not noughts",
     )?;
     checked(
-        field::<16>(input, 16)? == NON_VOLATILE_DATA.bytes(),
+        field::<16>(input, 16)? == NON_VOLATILE_DATA.gpt_bytes(),
         16,
         "it is no volume of non-volatile data",
     )?;
@@ -740,7 +702,7 @@ fn variable(input: &[u8], at: usize, end: usize) -> Result<(Variable, usize), Er
     )?;
     let variable = Variable {
         name,
-        vendor: Guid(field(input, at + 44)?),
+        vendor: Uuid::from_gpt_bytes(field(input, at + 44)?),
         attributes: u32_at(input, at + 4)?,
         state,
         count: u64_at(input, at + 8)?,
