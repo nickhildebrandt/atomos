@@ -104,6 +104,20 @@ pub use user_daemon::{UserDaemon, harden_user};
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("systemd-unit");
 
+/// How long a service of atomos's own may go without a sign of life before
+/// systemd takes it for hung (`ProgramManifest::watchdog`): two minutes,
+/// told every half of it (`atomos_journal::notify::Heartbeat`), so that an
+/// idle service wakes once a minute for it and no more often -- the
+/// rulebook's "idle means silent" (docs/desktop/rules.md R22.5), as the
+/// settings daemon's watchdog was chosen (decision 0215). Long past any
+/// wait of a loop of its own, which waits no longer than a beat, on a
+/// machine at its heaviest load and in a debug run's slower journal: a
+/// beat late by a minute is a minute without the processor, which is a
+/// hang; and short enough that a hung service is said and back within
+/// three (D-20261224-1434-20). The compositor, whose hang a person sees at
+/// once, says its own (R22.39).
+pub const WATCHDOG: &str = "2min";
+
 /// Where units live. `/etc`, not `/usr`, because these are this machine's
 /// units and not the distribution's.
 pub(crate) const DIRECTORY: &str = "/etc/systemd/system";
@@ -808,15 +822,8 @@ fn its_slice(part: &mut Part, service: &Service) {
 /// When `service` is started again, and how long it waits each time.
 fn restarting(part: &mut Part, service: &Service) {
     part.directive("Restart", service.program.restart.directive());
-    // What fails for good alone starts [`Service::on_failure`]: a crash a
-    // restart answers passes no failed state (`RestartMode=direct`), and
-    // so starts none of them; and a client that restarts alone
-    // ([`Restart::OnFailureAfter`]) restarts no unit bound to it with it.
-    if (matches!(service.program.restart, Restart::OnFailureAfter(_))
-        || !service.on_failure.is_empty())
-        && !matches!(service.program.restart, Restart::Never)
-    {
-        part.directive("RestartMode", "direct");
+    if let Some(mode) = restart_mode(service) {
+        part.directive("RestartMode", mode);
     }
     let waits = match service.program.restart {
         Restart::Backing(backoff) => {
@@ -842,11 +849,87 @@ fn restarting(part: &mut Part, service: &Service) {
     }
 }
 
+/// How systemd restarts `service` (`RestartMode=`), where it restarts it at
+/// all:
+///
+/// - `direct` where it starts others as it fails for good
+///   ([`Service::on_failure`]): a crash a restart answers passes no failed
+///   state, and so starts none of them -- a run in debug would, at every
+///   crash, as debug and normal both pass through it; and for a client that
+///   restarts alone ([`Restart::OnFailureAfter`]), whose restart restarts no
+///   unit bound to it with it;
+/// - else `debug` where it is started again after a failure
+///   ([`Restart::after_a_failure`]): the run after a crash is started with
+///   `DEBUG_INVOCATION=1` in its environment, and systemd says what it does
+///   with the unit at its debug level until that start succeeded
+///   (`systemd.service(5)`, systemd 257) -- the one signal of detail a
+///   program's own diagnostics are to read (roadmap M7.78), so that the
+///   next crash says more than the first (D-20261224-1434-20). Otherwise as
+///   `normal`: the failure is seen as one, by the unit's state and what
+///   watches it;
+/// - nothing elsewhere: systemd's `normal`, which no restart reads.
+///
+/// A boot's check keeps `direct` whatever its unit says, in its drop-in:
+/// one mode a unit, and a check's passing fault must not fail the boot's
+/// verdict.
+fn restart_mode(service: &Service) -> Option<&'static str> {
+    if (matches!(service.program.restart, Restart::OnFailureAfter(_))
+        || !service.on_failure.is_empty())
+        && !matches!(service.program.restart, Restart::Never)
+    {
+        Some("direct")
+    } else if service.program.restart.after_a_failure() {
+        Some("debug")
+    } else {
+        None
+    }
+}
+
+/// Whether `service` is one systemd must watch for a sign of life: a
+/// service of atomos's own -- the program it starts one of
+/// `atomos_programs`' table, by its entry (`ProgramManifest::own`) or by
+/// its path -- that keeps running until it is stopped
+/// ([`Kind::keeps_running`], one process for the machine rather than one a
+/// connection, its run bound by no time of its own: a [`Kind::Holding`]'s
+/// time bounds its start alone). Each such has a
+/// `ProgramManifest::watchdog`, or is not installed (§5a: one place, no
+/// argument to forget): a program of atomos's that hangs is said, by
+/// systemd as it kills it, and answered as its failure is declared --
+/// started again, or the machine halted where its failure halts it, as a
+/// hang is a failure (D-20261224-1434-20; the coordinator's ruling on
+/// servicehangs' review, 2026-12-27).
+///
+/// But for a unit whose program is one blocking wait ([`Kind::Waiting`]):
+/// the watchdog is for a loop of its own that can stand still, and such a
+/// program has none -- one stuck in the kernel still does its whole work. A
+/// unit says so by the decision it names, which the module holds it to
+/// (the coordinator, 2026-12-28): today a console's holder alone, which
+/// holds its descriptor and nothing else, with no socket a sign of life
+/// could be sent on (decision 0293, rule 2).
+#[must_use]
+pub fn watched(service: &Service) -> bool {
+    let ours = service.program.argv().first().is_some_and(|program| {
+        atomos_programs::PROGRAMS
+            .iter()
+            .any(|ours| ours.path == program.as_str())
+    });
+    ours && service.program.kind.keeps_running()
+        && service.accepting.is_none()
+        && (service.program.limits.time.is_none() || service.program.kind == Kind::Holding)
+        && !matches!(service.program.kind, Kind::Waiting(_))
+}
+
 /// The part of `[Service]` the caller described, and its layer's slice,
 /// which protects the base or bounds it (decision 0152).
 fn what_it_does(service: &Service) -> Part {
     let mut part = Part::new("Service");
     part.directive("Type", service.program.kind.directive());
+    if let Kind::Waiting(decision) = service.program.kind {
+        part.comment(format!(
+            "One blocking wait until it is stopped, no loop of its own ({decision}): watched for \
+             no sign of life"
+        ));
+    }
     its_slice(&mut part, service);
     streams(&mut part, service);
     if matches!(service.program.kind, Kind::Standing | Kind::Held) {
@@ -1143,9 +1226,12 @@ fn limited(part: &mut Part, limits: &Limits, kind: Kind) {
         // long as the other's need, and only its start is bounded.
         let directive = match kind {
             Kind::Oneshot | Kind::Standing | Kind::Held | Kind::Holding => "TimeoutStartSec",
-            Kind::Simple | Kind::Exec | Kind::Batch | Kind::Notify | Kind::Forking => {
-                "RuntimeMaxSec"
-            }
+            Kind::Simple
+            | Kind::Exec
+            | Kind::Batch
+            | Kind::Notify
+            | Kind::Forking
+            | Kind::Waiting(_) => "RuntimeMaxSec",
         };
         part.directive(directive, time);
     }

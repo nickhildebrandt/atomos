@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_serving::accepting::Failures;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
@@ -277,7 +277,10 @@ pub fn followed<D: Discovery + 'static>(
 }
 
 /// The service's answers to the connections on `listener` until nobody
-/// asked for `idle` since the last ended, or the socket is shut down.
+/// asked for `idle` since the last ended, or the socket is shut down;
+/// `supervisor` told it is alive at every beat of its watchdog
+/// ([`Heartbeat`]), by the loop that accepts -- which waits no longer
+/// (D-20261224-1434-20).
 ///
 /// # Errors
 ///
@@ -290,13 +293,16 @@ pub fn serve<D: Discovery + 'static>(
     listener: &UnixListener,
     service: &Arc<Service<D>>,
     idle: Duration,
+    supervisor: &mut dyn Supervisor,
 ) -> Result<Ended, atomos_syscall_process::Errno> {
     let open = Arc::new(Mutex::new(Open {
         by_user: BTreeMap::new(),
         ended: Instant::now(),
     }));
     let mut backoff = Failures::default();
+    let mut heartbeat = Heartbeat::of(supervisor, Instant::now());
     loop {
+        heartbeat.beat(supervisor, Instant::now());
         let waiting = {
             let open = open.lock().unwrap_or_else(PoisonError::into_inner);
             match idle.checked_sub(open.ended.elapsed()) {
@@ -308,7 +314,7 @@ pub fn serve<D: Discovery + 'static>(
             }
         };
         let mut waited = [PollFd::new(listener, PollFlags::IN)];
-        if polled(&mut waited, waiting)? == 0 {
+        if polled(&mut waited, heartbeat.within(waiting, Instant::now()))? == 0 {
             continue;
         }
         if waited[0]

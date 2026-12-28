@@ -283,9 +283,11 @@ pub fn volatile_root(numbers: &str) -> Option<String> {
 pub const VERSION: &str = "IMAGE_VERSION";
 
 /// The version the image says it is, [`VERSION`] in its `os-release`,
-/// `text` ([`field`]). Said at every start, for the console and the journal
-/// to name the version that runs; nothing decides by it -- the updater
-/// reads the version itself (decision 0078, amended 2026-12-23).
+/// `text` ([`field`]): the one reader of it. Said at every start, for the
+/// console and the journal to name the version that runs; and the version
+/// the updater holds a machine and an update to (`atomos_update::release`,
+/// decision 0078, amended 2026-12-23), which takes it only where it is
+/// written as a version is.
 #[must_use]
 pub fn imaged(text: &str) -> Option<&str> {
     field(text, VERSION)

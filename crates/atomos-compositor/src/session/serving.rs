@@ -10,13 +10,13 @@ use std::time::{Duration, Instant};
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::COMPOSITOR_FRAME_STATISTICS;
+use atomos_journal::notify::Heartbeat;
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::process::Signal;
 use atomos_wayland::security_context::ContextAccepted;
 use atomos_wayland::socket::ListeningSocketSource;
 
 use super::{Error, Screen, Session, watch_questions, watch_read_backs};
-use crate::time::now_us;
 
 /// SIGTERM, SIGINT and SIGHUP, which stop the session, and the signals
 /// that would switch something while it runs -- SIGUSR1, SIGUSR2 and every
@@ -239,14 +239,10 @@ pub fn serve<S: Screen + 'static>(
     journal: &mut dyn Journal,
     systemd: &mut impl atomos_journal::notify::Supervisor,
 ) -> Result<(), Error> {
-    // Half the time watched, a millisecond at the least, so that a watchdog
-    // of a microsecond is no loop that never waits.
-    let every_us = systemd.watchdog().map(|watched| {
-        i64::try_from(watched.as_micros() / 2)
-            .unwrap_or(i64::MAX)
-            .max(1_000)
-    });
-    let mut alive_at = now_us()?;
+    // Half the time watched, the tree's one beat (D-20261224-1434-20): a
+    // millisecond at the least, so that a watchdog of a microsecond is no
+    // loop that never waits.
+    let mut heartbeat = Heartbeat::of(&*systemd, Instant::now());
     // What was said before the first turn is said before the loop first
     // waits; what giving the screen up says, in the last turn, before the
     // loop ends.
@@ -266,18 +262,9 @@ pub fn serve<S: Screen + 'static>(
         if stopping {
             break;
         }
-        let longest = match every_us {
-            Some(every) => {
-                let now = now_us()?;
-                if now - alive_at >= every {
-                    systemd.tell("WATCHDOG=1");
-                    alive_at = now;
-                }
-                let until = u64::try_from(alive_at.saturating_add(every) - now).unwrap_or(0);
-                Duration::from_micros(until).min(LONGEST_WAIT)
-            }
-            None => LONGEST_WAIT,
-        };
+        let now = Instant::now();
+        heartbeat.beat(systemd, now);
+        let longest = heartbeat.within(LONGEST_WAIT, now);
         turn(event_loop, session, longest)?;
     }
     record(&Entry::new(

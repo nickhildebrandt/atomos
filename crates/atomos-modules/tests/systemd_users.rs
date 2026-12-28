@@ -554,11 +554,11 @@ fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
         ),
         (
             ProgramManifest {
-                kind: Kind::Exec,
+                kind: Kind::Oneshot,
                 watchdog: Some("1min".to_owned()),
                 ..plain()
             },
-            "only a unit that tells systemd over sd_notify gives",
+            "which a unit whose start is its run gives nobody",
         ),
         (
             ProgramManifest {
@@ -567,6 +567,15 @@ fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
                 ..plain()
             },
             "\"a while\" is not a span of time a unit waits",
+        ),
+        // Watched for a sign of life it may open no socket to give.
+        (
+            ProgramManifest {
+                kind: Kind::Notify,
+                watchdog: Some("1min".to_owned()),
+                ..plain().reaching(Network::Kernel)
+            },
+            "it may open no local socket, and the sign is a datagram to systemd's",
         ),
     ] {
         let mut rootfs = Rootfs::new();

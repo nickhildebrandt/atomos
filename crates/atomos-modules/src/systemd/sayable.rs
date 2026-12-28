@@ -11,7 +11,7 @@ use atomos_program_manifest::{
 };
 use atomos_unit_file::written;
 
-use super::{Service, Starts, families, unloadable};
+use super::{Service, Starts, families, unloadable, watched};
 
 /// A word of any command of a service's that holds a NUL byte, said, if
 /// any: where a program's argument ends, so that the unit would run another
@@ -540,13 +540,69 @@ fn backs_off_for_its_device(service: &Service) -> bool {
             .any(|unit| unit.ends_with(".device"))
 }
 
+/// What of the watch for a sign of life a unit may not say, if anything: a
+/// watchdog, by a unit whose start is its run, one whose program is one
+/// blocking wait, or one that may open no local socket; none, by a service
+/// of atomos's own that runs until it is stopped ([`watched`]); and one
+/// blocking wait, by a unit no decision of [`super::console::ONE_WAIT`]
+/// covers.
+fn unsayable_watch(service: &Service) -> Option<String> {
+    if let Some(watchdog) = &service.program.watchdog {
+        if !service.program.kind.keeps_running() {
+            return Some(
+                "it is watched for a sign of life, which a unit whose start is its run gives \
+                 nobody: systemd watches from the end of a start on"
+                    .to_owned(),
+            );
+        }
+        if matches!(service.program.kind, Kind::Waiting(_)) {
+            return Some(
+                "it is watched for a sign of life, which a program that is one blocking wait \
+                 gives nobody: it has no loop to give one from"
+                    .to_owned(),
+            );
+        }
+        if !is_span(watchdog) {
+            return Some(format!(
+                "{watchdog:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
+            ));
+        }
+        // Its sign of life is a datagram to systemd's socket, a local one.
+        if !families(service).contains(&AddressFamily::Unix) {
+            return Some(
+                "it is watched for a sign of life, which it could not give: it may open no \
+                 local socket, and the sign is a datagram to systemd's"
+                    .to_owned(),
+            );
+        }
+    } else if watched(service) {
+        return Some(
+            "it runs a program of atomos's own until it is stopped, and is not watched for a \
+             sign of life (`WatchdogSec=`): a hang of it would be seen by nobody \
+             (D-20261224-1434-20)"
+                .to_owned(),
+        );
+    }
+    if let Kind::Waiting(decision) = service.program.kind
+        && !super::console::ONE_WAIT.iter().any(|(case, decided)| {
+            service.program.user == User::Root(*case) && *decided == decision
+        })
+    {
+        return Some(format!(
+            "its program is said to be one blocking wait, watched for no sign of life, by \
+             {decision:?}, which says so of no case of root's it runs as: a unit with no loop of \
+             its own states a decision of its own (D-20261224-1434-20)"
+        ));
+    }
+    None
+}
+
 /// What of what a service does beyond its process a unit may not say, if
 /// anything: mounting, by any but root, or where every call that mounts is
 /// refused; starting the machine again, by a unit with a command of its
 /// own, or with no condition of systemd's; backing off, by a unit whose
 /// start is its run, but for one that waits for its device
-/// ([`backs_off_for_its_device`]); and a watchdog, by a unit that says
-/// nothing to systemd.
+/// ([`backs_off_for_its_device`]); and what [`unsayable_watch`] refuses.
 fn unsayable_effects(service: &Service) -> Option<String> {
     if let Restart::Recovering(recovery) | Restart::Persisting(recovery) = service.program.restart
         && let Some(span) = [recovery.first, recovery.last]
@@ -557,19 +613,8 @@ fn unsayable_effects(service: &Service) -> Option<String> {
             "{span:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
         ));
     }
-    if let Some(watchdog) = &service.program.watchdog {
-        if service.program.kind != Kind::Notify {
-            return Some(
-                "it is watched for a sign of life, which only a unit that tells systemd over \
-                 sd_notify gives"
-                    .to_owned(),
-            );
-        }
-        if !is_span(watchdog) {
-            return Some(format!(
-                "{watchdog:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
-            ));
-        }
+    if let Some(problem) = unsayable_watch(service) {
+        return Some(problem);
     }
     if let Restart::Backing(backoff) = service.program.restart {
         if matches!(

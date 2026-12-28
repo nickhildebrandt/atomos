@@ -14,14 +14,14 @@ use std::num::NonZeroU32;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{self, BUS};
 use atomos_dbus::value::Value;
 use atomos_journal::Recording;
 use atomos_journal::message::session_manager::SESSION_MANAGER_SERVING;
-use atomos_journal::notify::Told;
+use atomos_journal::notify::{SHORTEST_BEAT, Told};
 use atomos_session_manager::ending::ASKED_AT_MOST;
 use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
 use atomos_session_manager::program::{Error, Places, Service};
@@ -278,6 +278,31 @@ fn systemd_is_told_the_service_lives_at_half_its_watchdog_s_time() {
             states.iter().filter(|told| *told == "WATCHDOG=1").count() >= 3
         })
         .expect("three beats");
+}
+
+/// Requirement: D-20261224-1434-20 item 1, the coordinator's ruling 5 on
+/// servicehangs' review -- the service beats at the tree's one period
+/// (`atomos_journal::notify::Heartbeat`), never sooner than its shortest
+/// beat, whatever the watchdog. Technique: boundary value, a watchdog of a
+/// microsecond, whose half is nought. Oracle: [`SHORTEST_BEAT`], no more
+/// beats than its count in the time gone by.
+#[test]
+fn a_watchdog_shorter_than_the_shortest_beat_is_told_at_the_shortest_beat() {
+    let started = Instant::now();
+    let session = Session::watched(&Said::desktop(), Some(SHORTEST_BEAT / 1000));
+    let beats = |states: &[String]| states.iter().filter(|told| *told == "WATCHDOG=1").count();
+    session
+        .told
+        .awaited_where("two hundred beats", Timeout::Answer.duration(), |states| {
+            beats(states) >= 200
+        })
+        .expect("two hundred beats");
+    let elapsed = started.elapsed();
+    let told = beats(&session.told.states());
+    // A service that waited nought would have told hundreds at once.
+    let most =
+        usize::try_from(elapsed.as_nanos() / SHORTEST_BEAT.as_nanos()).unwrap_or(usize::MAX) + 1;
+    assert!(told <= most, "{told} beats in {elapsed:?}");
 }
 
 /// The session bus's part of the service's start, as a bus says it: the

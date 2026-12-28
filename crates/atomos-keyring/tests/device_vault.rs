@@ -27,6 +27,7 @@ use atomos_journal::message::keyring::{
     KEYRING_PAIR_CERTIFICATE_FROM_BEFORE, KEYRING_PAIR_CERTIFICATE_NONE,
     KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
 };
+use atomos_journal::notify::Systemd;
 use atomos_journal::{Priority, Recorded, Recording, Said, Sending};
 use atomos_keyring::credentials::Table;
 use atomos_keyring::device_vault::{self, Kept, Place};
@@ -1718,7 +1719,15 @@ fn early_unit(
         user,
         processes: processes.to_owned(),
     };
-    std::thread::spawn(move || early::serve(&listener, giving, until, &mut Recording::default()))
+    std::thread::spawn(move || {
+        early::serve(
+            &listener,
+            giving,
+            until,
+            &mut Recording::default(),
+            &mut Systemd::default(),
+        )
+    })
 }
 
 /// Asked of the early unit as `unit` -- in no unit for none --, in the
@@ -1856,7 +1865,13 @@ fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_
     };
     let until = std::time::Instant::now() + Timeout::Answer.duration();
     let served = std::thread::spawn(move || {
-        early::serve(&listener, giving, until, &mut Recording::default())
+        early::serve(
+            &listener,
+            giving,
+            until,
+            &mut Recording::default(),
+            &mut Systemd::default(),
+        )
     });
     let mut given = Vec::new();
     std::io::Read::read_to_end(&mut connection, &mut given).expect("read");
@@ -1897,7 +1912,8 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
             &UnixListener::from(end),
             giving,
             std::time::Instant::now() + Timeout::Answer.duration(),
-            &mut Recording::default()
+            &mut Recording::default(),
+            &mut Systemd::default()
         )
         .is_err()
     );
@@ -1910,7 +1926,16 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
         processes: PathBuf::from("/nonexistent"),
     };
     let mut said = Recording::default();
-    assert!(early::serve(&listener, giving, std::time::Instant::now(), &mut said).is_ok());
+    assert!(
+        early::serve(
+            &listener,
+            giving,
+            std::time::Instant::now(),
+            &mut said,
+            &mut Systemd::default()
+        )
+        .is_ok()
+    );
     assert_eq!(said.said(), [KEYRING_EARLY_NOT_ASKED_FOR.name]);
     assert_eq!(said.entries[0].priority, Priority::Warning);
     assert!(
