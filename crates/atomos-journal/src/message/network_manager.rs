@@ -714,16 +714,4 @@ messages! {
                  answer, see whether Unbound runs and answers on its control socket.",
         finding: None,
     };
-
-    /// No resolver listened when a way out's return was to be told.
-    NETWORK_MANAGER_RESOLVER_ABSENT = Message {
-        id: 0xd18d_29bd_413a_4ab1_a99b_c5cb_e8c6_86e5,
-        name: "network-manager-resolver-absent",
-        subject: "No resolver listened when a way out's return was to be told",
-        explanation: "A way out came up again, and nothing listened on Unbound's control socket: \
-                      the machine runs no resolver of its own, so there was nothing to tell. \
-                      Said once each time, at the debug priority.",
-        remedy: "Nothing on a machine without a resolver.",
-        finding: None,
-    };
 }

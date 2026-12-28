@@ -12,6 +12,7 @@ use std::process::{Child, ChildStderr, Command, Stdio};
 use std::time::Instant;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::COMPOSITOR_SERVING;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
@@ -24,11 +25,10 @@ pub(crate) const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-compositor");
 /// `compositor-serving`, as `atomos_journal::entry::Entry::text` writes it
 /// -- its level, then the message's name.
 fn serving() -> String {
-    format!(
-        "<{}>[{}] serving ",
-        Priority::Info.level(),
-        COMPOSITOR_SERVING.name
-    )
+    Entry::new(Priority::Info, &COMPOSITOR_SERVING, "serving ")
+        .text()
+        .trim_end_matches('\n')
+        .to_owned()
 }
 
 /// The program started headless in a runtime directory of its own.

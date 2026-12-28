@@ -31,6 +31,7 @@
 //! is given, and no person's own unit (`_SYSTEMD_USER_UNIT`) wrote it.
 
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::access::ACCESS_DECISION;
 use atomos_journal::{Journal, Priority};
 
@@ -186,7 +187,17 @@ impl Record {
     #[track_caller]
     pub fn say(&self, journal: &mut (impl Journal + ?Sized)) {
         let message = self.message();
-        let fields: Vec<(FieldName, &str)> = NAMES.into_iter().zip(self.values()).collect();
+        let [subject, object, verb, verdict, source, present] = self.values();
+        // Who asked and what for name a person or a client; the rest is the
+        // mediator's own words.
+        let fields = [
+            Field::new(NAMES[0].clone(), &Personal(subject)),
+            Field::new(NAMES[1].clone(), &Personal(object)),
+            Field::new(NAMES[2].clone(), &Technical(verb)),
+            Field::new(NAMES[3].clone(), &Technical(verdict)),
+            Field::new(NAMES[4].clone(), &Technical(source)),
+            Field::new(NAMES[5].clone(), &Technical(present)),
+        ];
         journal.record(
             &Entry::new(self.priority(), &ACCESS_DECISION, cut(&message))
                 .audited()

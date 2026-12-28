@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A journal that keeps what it is told, for a test to read: each entry's
-//! priority, its message of the catalogue, its text, its fields, the line
-//! that said it and whether it is an audit record. A test matches an entry
+//! priority, its message of the catalogue, its text, its fields and which
+//! of them are personal, the line that said it and whether it is an audit
+//! record. A test matches an entry
 //! by the message it is an instance of, never by its prose (decision 0256
 //! §2): `recording.said()` is the names of the messages said, in order. A
 //! program a test runs on another thread says its entries to a [`Sending`],
@@ -13,6 +14,7 @@ use std::sync::mpsc;
 
 use crate::Priority;
 use crate::entry::Entry;
+use crate::field::Class;
 use crate::message::Message;
 use crate::system::Journal;
 
@@ -27,6 +29,11 @@ pub struct Recorded {
     pub text: String,
     /// Its fields of its own, each a name and its value.
     pub fields: Vec<(String, String)>,
+    /// The names of those of its fields that are personal detail
+    /// ([`crate::field::Class::Personal`]), in their order: what
+    /// [`PERSONAL_FIELDS`](crate::field::PERSONAL_FIELDS) says beside them
+    /// in the journal (decision 0352).
+    pub personal: Vec<String>,
     /// The line of the source that said it, where its place names one: a
     /// library's may not ([`crate::entry::Place`]).
     pub line: Option<u32>,
@@ -37,8 +44,8 @@ pub struct Recorded {
 
 impl From<&Entry<'_>> for Recorded {
     /// `entry`, as a recording keeps it: its priority, its message, its
-    /// text, its fields of its own, its line and whether it is an audit
-    /// record -- not its file.
+    /// text, its fields of its own and which of them are personal, its line
+    /// and whether it is an audit record -- not its file.
     fn from(entry: &Entry<'_>) -> Self {
         Self {
             priority: entry.priority,
@@ -47,7 +54,13 @@ impl From<&Entry<'_>> for Recorded {
             fields: entry
                 .fields
                 .iter()
-                .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+                .map(|own| (own.name().word().to_owned(), own.value().to_owned()))
+                .collect(),
+            personal: entry
+                .fields
+                .iter()
+                .filter(|own| own.class() == Class::Personal)
+                .map(|own| own.name().word().to_owned())
                 .collect(),
             line: entry.place.line(),
             audit: entry.audit,
@@ -112,13 +125,14 @@ mod tests {
     use super::{Recorded, Recording, Sending};
     use crate::Priority;
     use crate::entry::{Entry, FieldName};
+    use crate::field::{Field, Personal, Technical};
     use crate::message::hardware_harness::HARDWARE_CLAIM;
     use crate::message::journal::ENTRIES_LEFT_OUT;
     use crate::system::Journal;
 
     /// Requirement: a test reads what a program said by the messages'
-    /// identities, in order, with each entry's priority, text, fields, line
-    /// and audit kept whole. Technique: equivalence -- an entry of a
+    /// identities, in order, with each entry's priority, text, fields and
+    /// their classes, line and audit kept whole. Technique: equivalence -- an entry of a
     /// message, one of another, one of none, and an audit record.
     #[test]
     #[expect(
@@ -127,8 +141,12 @@ mod tests {
     )]
     fn a_recording_keeps_each_entry_and_names_its_message() {
         const UNIT: FieldName = FieldName::new("UNIT");
+        const PEER: FieldName = FieldName::new("ATOMOS_PEER");
         let mut recording = Recording::default();
-        let own = [(UNIT, "a.service")];
+        let own = [
+            Field::new(UNIT, &Technical("a.service")),
+            Field::new(PEER, &Personal("192.0.2.1")),
+        ];
         recording.record(&Entry::new(Priority::Warning, &ENTRIES_LEFT_OUT, "3").with(&own));
         let first = line!() - 1;
         recording.record(&Entry::new(Priority::Info, &HARDWARE_CLAIM, "held"));
@@ -151,7 +169,11 @@ mod tests {
                 priority: Priority::Warning,
                 message: Some(&ENTRIES_LEFT_OUT),
                 text: "3".to_owned(),
-                fields: vec![("UNIT".to_owned(), "a.service".to_owned())],
+                fields: vec![
+                    ("UNIT".to_owned(), "a.service".to_owned()),
+                    ("ATOMOS_PEER".to_owned(), "192.0.2.1".to_owned())
+                ],
+                personal: vec!["ATOMOS_PEER".to_owned()],
                 line: Some(first),
                 audit: false,
             }
@@ -196,6 +218,7 @@ mod tests {
                 message: Some(&ENTRIES_LEFT_OUT),
                 text: "5".to_owned(),
                 fields: Vec::new(),
+                personal: Vec::new(),
                 line: Some(line),
                 audit: false,
             }))
