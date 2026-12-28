@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	01275f64465cb087
+inputs	b6509dfd3a724e49
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -24,10 +24,11 @@ workspace	atomos-acme 0.1.0	-
 workspace	atomos-activation 0.1.0	-
 workspace	atomos-append 0.1.0	-
 workspace	atomos-archive 0.1.0	-
-workspace	atomos-archive-decoder 0.1.0	bzip2
-workspace	atomos-archive-encoder 0.1.0	-
+workspace	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
+workspace	atomos-archive-encoder 0.1.0	brotli,bzip2,deflate,xz,zstd
 workspace	atomos-archive-manager 0.1.0	-
 workspace	atomos-archive-manager-model 0.1.0	-
+workspace	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
 workspace	atomos-archive-read 0.1.0	-
 workspace	atomos-archive-reader 0.1.0	-
 workspace	atomos-arguments 0.1.0	-
@@ -680,10 +681,11 @@ workspace-tests	atomos-acme 0.1.0	-
 workspace-tests	atomos-activation 0.1.0	-
 workspace-tests	atomos-append 0.1.0	-
 workspace-tests	atomos-archive 0.1.0	-
-workspace-tests	atomos-archive-decoder 0.1.0	bzip2
-workspace-tests	atomos-archive-encoder 0.1.0	-
+workspace-tests	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
+workspace-tests	atomos-archive-encoder 0.1.0	brotli,bzip2,deflate,xz,zstd
 workspace-tests	atomos-archive-manager 0.1.0	-
 workspace-tests	atomos-archive-manager-model 0.1.0	-
+workspace-tests	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
 workspace-tests	atomos-archive-read 0.1.0	-
 workspace-tests	atomos-archive-reader 0.1.0	-
 workspace-tests	atomos-arguments 0.1.0	-
@@ -1341,10 +1343,11 @@ release	atomic_refcell 0.1.14	default
 release	atomos-accounts 0.1.0	-
 release	atomos-activation 0.1.0	-
 release	atomos-archive 0.1.0	-
-release	atomos-archive-decoder 0.1.0	bzip2
-release	atomos-archive-encoder 0.1.0	-
+release	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
+release	atomos-archive-encoder 0.1.0	brotli,bzip2,deflate,xz,zstd
 release	atomos-archive-manager 0.1.0	-
 release	atomos-archive-manager-model 0.1.0	-
+release	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
 release	atomos-archive-read 0.1.0	-
 release	atomos-archive-reader 0.1.0	-
 release	atomos-attestation 0.1.0	-
@@ -1845,8 +1848,9 @@ atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
 atomos-cli	atomos-accounts 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
-atomos-cli	atomos-archive-decoder 0.1.0	bzip2
-atomos-cli	atomos-archive-encoder 0.1.0	-
+atomos-cli	atomos-archive-decoder 0.1.0	bzip2,deflate,xz,zstd
+atomos-cli	atomos-archive-encoder 0.1.0	deflate,xz,zstd
+atomos-cli	atomos-archive-methods 0.1.0	bzip2,deflate,xz,zstd
 atomos-cli	atomos-archive-read 0.1.0	-
 atomos-cli	atomos-attestation 0.1.0	-
 atomos-cli	atomos-backup-moment 0.1.0	-
@@ -2091,8 +2095,9 @@ atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
 atomos-manual-build	atomos-accounts 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
-atomos-manual-build	atomos-archive-decoder 0.1.0	bzip2
-atomos-manual-build	atomos-archive-encoder 0.1.0	-
+atomos-manual-build	atomos-archive-decoder 0.1.0	bzip2,deflate,xz,zstd
+atomos-manual-build	atomos-archive-encoder 0.1.0	brotli,deflate,xz,zstd
+atomos-manual-build	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
 atomos-manual-build	atomos-archive-read 0.1.0	-
 atomos-manual-build	atomos-attestation 0.1.0	-
 atomos-manual-build	atomos-backup-moment 0.1.0	-
