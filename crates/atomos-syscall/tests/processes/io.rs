@@ -15,17 +15,21 @@ use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::UnixStream;
 
 use atomos_error::said;
-use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall::fs::{Mode, OFlags, ioctl_tiocnotty};
 use atomos_syscall::io::{
     Access, COUNTED, FdFlags, Inheritance, Kind, fcntl_getfd, fcntl_setfd, take_counted,
     take_inherited,
 };
+use atomos_syscall::process::setsid;
+use atomos_syscall::pseudo_terminal;
 use atomos_syscall::seccomp::{
     Action, Argument, Half, Instruction, SystemCall, seccomp_set_mode_filter,
 };
+use atomos_syscall::signal::{Masking, SignalSet, pthread_sigmask};
 use atomos_syscall::thread::set_no_new_privs;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::process::Signal;
 use atomos_test_harness::Failed;
 
 use crate::{Part, Start, Test, check, ran};
@@ -38,6 +42,10 @@ const WAYLAND_SOCKET: &str = "WAYLAND_SOCKET";
 
 /// The topic's tests.
 pub(crate) const TESTS: &[Test] = &[
+    Test {
+        name: "a_controlling_terminal_is_given_up_once_and_only_by_its_session",
+        body: a_controlling_terminal_is_given_up_once_and_only_by_its_session,
+    },
     Test {
         name: "what_systemd_hands_is_taken_once_by_name_and_closed_on_exec",
         body: what_systemd_hands_is_taken_once_by_name_and_closed_on_exec,
@@ -122,6 +130,10 @@ pub(crate) const TESTS: &[Test] = &[
 
 /// The topic's child parts.
 pub(crate) const PARTS: &[Part] = &[
+    Part {
+        name: "terminal_given_up",
+        run: terminal_given_up,
+    },
     Part {
         name: "systemd_taken",
         run: systemd_taken,
@@ -1274,4 +1286,66 @@ fn read_write_refused() -> Result<(), String> {
         })
     );
     counted_refusal_left(&refused, expected, 3..4)
+}
+
+/// The variable naming the pseudo-terminal the child takes as its
+/// session's terminal.
+const TERMINAL: &str = "ATOMOS_TEST_TERMINAL";
+
+/// Technique: state-transition -- in a child that leads a session of its
+/// own, a pseudo-terminal opened without `O_NOCTTY` becomes its
+/// controlling terminal; given up, it is none, and asked again the kernel
+/// finds no terminal to give up. Oracle: specification, `tty_ioctl(4)`'s
+/// `TIOCNOTTY` and `/proc/self/stat`'s `tty_nr`. The child blocks `SIGHUP`
+/// first: the leader that gives its terminal up sends it to the terminal's
+/// foreground group, its own. Not the caller's terminal: no terminal of
+/// this process's, and a file no terminal at all.
+fn a_controlling_terminal_is_given_up_once_and_only_by_its_session() -> Result<(), Failed> {
+    let terminal =
+        pseudo_terminal::open().map_err(|error| format!("a pseudo-terminal: {}", said(&error)))?;
+    let path = terminal.path();
+    let named = path.to_string_lossy().into_owned();
+    ran("terminal_given_up", Start::bare().set(TERMINAL, named))?.passed()?;
+    let side =
+        atomos_syscall::fs::open(path.as_path(), OFlags::RDWR | OFlags::NOCTTY, Mode::empty())
+            .map_err(|error| format!("its terminal side: {}", said(&error)))?;
+    let not_its = ioctl_tiocnotty(&side);
+    check(not_its == Err(Errno::NOTTY), || format!("{not_its:?}"))?;
+    let file = tempfile::tempfile().map_err(|error| format!("a file: {}", said(&error)))?;
+    let no_terminal = ioctl_tiocnotty(&file);
+    check(no_terminal == Err(Errno::NOTTY), || {
+        format!("{no_terminal:?}")
+    })?;
+    Ok(())
+}
+
+fn terminal_given_up() -> Result<(), String> {
+    let path = std::env::var(TERMINAL).map_err(|_| format!("no {TERMINAL}"))?;
+    let hung_up = SignalSet::empty()
+        .with(Signal::HUP)
+        .map_err(|error| format!("a set of SIGHUP: {}", said(&error)))?;
+    pthread_sigmask(Masking::Block, hung_up)
+        .map_err(|error| format!("SIGHUP blocked: {}", said(&error)))?;
+    setsid().map_err(|error| format!("a session of its own: {}", said(&error)))?;
+    let side = atomos_syscall::fs::open(path.as_str(), OFlags::RDWR, Mode::empty())
+        .map_err(|error| format!("its terminal side: {}", said(&error)))?;
+    let held = controlling_terminal()?;
+    let given_up = ioctl_tiocnotty(&side);
+    let after = controlling_terminal()?;
+    let again = ioctl_tiocnotty(&side);
+    let ok = held != 0 && given_up.is_ok() && after == 0 && again == Err(Errno::NOTTY);
+    check(ok, || {
+        format!("held {held}, given up {given_up:?}, then {after}, again {again:?}")
+    })
+}
+
+/// The device number of this process's controlling terminal, as
+/// `/proc/self/stat`'s seventh field says it: 0 for none.
+fn controlling_terminal() -> Result<u64, String> {
+    let stat = std::fs::read_to_string("/proc/self/stat")
+        .map_err(|error| format!("its own status: {}", said(&error)))?;
+    stat.rsplit_once(") ")
+        .and_then(|(_, fields)| fields.split(' ').nth(4))
+        .and_then(|number| number.parse().ok())
+        .ok_or_else(|| format!("no terminal's number in {stat:?}"))
 }
