@@ -1952,6 +1952,51 @@ mod tests {
         assert_eq!(clock.min_update_duration_us, 5000);
     }
 
+    #[test]
+    fn an_unknown_drawing_end_is_never_taken_for_a_frame_s() {
+        // Requirement (the coordinator's ruling of 2026-12-28 on the first
+        // frame): a drawing end of nought is unknown
+        // ([`Presentation::kms_ready_time_us`]), never a drawing that ended
+        // at the clock's nought. Technique: partition -- before the first
+        // measurement and after one; oracle: a measurement of nought seeds
+        // the estimates ("one of nought is a measurement too"), an unknown
+        // end does not, and after a measurement an unknown end teaches the
+        // flip's time alone, as one that ended with the flip does.
+        let mut unknown = FrameClock::new(SIXTY, 0);
+        unknown.schedule_update(0);
+        unknown.dispatch(0).unwrap();
+        unknown.record_flip_time(0);
+        unknown.notify_presented(&flip(INTERVAL), INTERVAL);
+        assert!(!unknown.ever_got_measurements);
+        assert_eq!(unknown.max_update_time_estimate_us(), None);
+        let measured = |end_known: bool| {
+            let mut clock = FrameClock::new(SIXTY, 0);
+            clock.schedule_update(0);
+            clock.dispatch(0).unwrap();
+            clock.record_flip_time(1000);
+            clock.notify_presented(
+                &Presentation {
+                    kms_ready_time_us: 5000,
+                    ..flip(INTERVAL)
+                },
+                INTERVAL,
+            );
+            clock.schedule_update(INTERVAL);
+            let at = clock.ready_time().unwrap();
+            clock.dispatch(at).unwrap();
+            clock.record_flip_time(at + 1000);
+            clock.notify_presented(
+                &Presentation {
+                    kms_ready_time_us: if end_known { at + 1000 } else { 0 },
+                    ..flip(2 * INTERVAL)
+                },
+                2 * INTERVAL,
+            );
+            (clock.max_update_duration_us, clock.min_update_duration_us)
+        };
+        assert_eq!(measured(false), measured(true));
+    }
+
     /// A frame through a display that shows a frame at the first vertical
     /// blank of the grid from `grid_us` after its drawing ends, and never
     /// before the presentation it was drawn for: dispatched at the clock's
@@ -1983,12 +2028,13 @@ mod tests {
         (target, shown)
     }
 
-    /// Runs `renders` through [`run_held_frame`] on a grid from 0, from a
-    /// microsecond on -- a drawing that ended at nought would be one whose
-    /// end is unknown ([`Presentation::kms_ready_time_us`]) --, each frame
-    /// asking for the next as it is shown, the first setting the display's
-    /// mode where `mode_set_first`, and returns each frame's target and
-    /// presentation.
+    /// Runs `renders` through [`run_held_frame`] on a grid from 0, each
+    /// frame asking for the next as it is shown, the first setting the
+    /// display's mode where `mode_set_first`, and returns each frame's
+    /// target and presentation. The stream starts a microsecond after
+    /// nought, because a drawing end of nought is unknown
+    /// ([`Presentation::kms_ready_time_us`]), and a stream from nought would
+    /// test an unknown end rather than a first frame.
     fn held_stream(
         clock: &mut FrameClock,
         renders: &[i64],
