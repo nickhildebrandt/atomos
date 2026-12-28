@@ -280,6 +280,44 @@ fn an_opening_that_begins_no_variable_is_refused_at_it() {
 }
 
 #[test]
+fn a_field_written_as_it_is_takes_no_variable() {
+    // T6; technique: equivalence partitioning (the field whole, quoted,
+    // inside text; a field beside it; the characters escaped); oracle:
+    // decision 0352 and the refusal's place.
+    let own = values(&[("ends", Datum::Text("2027-01-31".to_owned()))]);
+    for (value, column) in [("${ends}", 12), ("\"${ends}\"", 13), ("day ${ends}", 16)] {
+        let source = format!(
+            "{}diagnostics:\n  debug: everything\n  expires: {value}\n",
+            declaring(&["ends"])
+        );
+        let error = refusal_of(&source, &own);
+        assert_eq!(error.field, "diagnostics.expires", "{value}");
+        assert_eq!(
+            error.problem, "a variable in a field written as it is",
+            "{value}"
+        );
+        assert_eq!(error.found, "`${ends}`", "{value}");
+        assert_eq!(
+            (error.location.line, error.location.column),
+            (6, column),
+            "{value}"
+        );
+    }
+    // Beside it a variable is put in; the characters `${` are no variable.
+    let read = without_variables(
+        &format!(
+            "{}diagnostics:\n  debug: ${{ends}}\n  expires: $${{ends}}\n",
+            declaring(&["ends"])
+        ),
+        &own,
+    );
+    assert_eq!(
+        read,
+        json!({"diagnostics": {"debug": "2027-01-31", "expires": "${ends}"}})
+    );
+}
+
+#[test]
 fn a_name_nobody_declared_is_refused_with_the_names_near_it() {
     // T5; technique: error guessing (a misspelling, a name far from any);
     // oracle: `near::nearest`'s answer in the remedy.

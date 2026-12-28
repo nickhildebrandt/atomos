@@ -72,8 +72,8 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
          atomos-kiosk-program.service)\" = 'kiosk' ]"
     );
     assert!(!argv[2].contains("weston"), "{}", argv[2]);
-    // The compositor as it ships: no `--frame-records` in its unit's command,
-    // which only a test image's drop-in gives.
+    // The compositor as it ships: no `--check-every-frame` in its unit's
+    // command, which only a test image's drop-in gives.
     let Check::CommandOutputExcludes { argv, needle } = &shown[6].check else {
         panic!("a command's output without a needle: {:?}", shown[6].check);
     };
@@ -86,7 +86,7 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
             "atomos-kiosk.service"
         ]
     );
-    assert_eq!(needle, "--frame-records");
+    assert_eq!(needle, "--check-every-frame");
     // What it keeps, in a file system of its own, a tenth of the memory.
     let Check::CommandSucceeds { argv } = &shown[8].check else {
         panic!("a script: {:?}", shown[8].check);

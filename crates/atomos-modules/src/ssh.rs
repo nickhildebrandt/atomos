@@ -734,6 +734,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             part_of: &[],
             start_before: &[],
             reloaded: &[],
+            logs: None,
         },
     )?;
     systemd::harden(
@@ -885,6 +886,7 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             part_of: &[],
             start_before: &[],
             reloaded: &[],
+            logs: None,
         },
     )
 }

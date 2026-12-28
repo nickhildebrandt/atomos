@@ -10,10 +10,7 @@
 use std::cell::RefCell;
 use std::path::Path;
 
-use atomos_journal::message::compositor::{
-    COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED, COMPOSITOR_OVERVIEW_READY,
-    COMPOSITOR_SHELL_PART_SERVED,
-};
+use atomos_journal::message::compositor::{COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_SHELL_PART_SERVED};
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::Region;
 use atomos_testkit::timeout::Timeout;
@@ -26,18 +23,47 @@ use super::{
     released_and_started, stopped_and_held, unit,
 };
 
-/// What the compositor says as the overview's component draws its first
-/// picture unseen, held ready (`atomos_compositor::desktop`'s `ready`).
+/// The journals the compositor's lines of the overview are read in: the
+/// diagnostic record, where its debug lines go on a machine whose image
+/// raises the desktop's detail -- as the desktop machine's of these claims
+/// does (`super::super::desktop::a_desktop_machine_raised`) -- and the
+/// journal, where its warnings go, interleaved (journalctl(1),
+/// `--namespace=+`; decision 0352).
+const RECORD_AND_JOURNAL: &str = "--namespace=+atomos-record";
+
+/// What the compositor says at debug as the overview's component draws its
+/// first picture unseen, held ready: a line of no catalogue's message,
+/// found by its text (`atomos_compositor::desktop::OVERVIEW_HELD_READY`,
+/// written again here: this crate depends on none of the desktop's).
 const HELD_READY: &str = "the overview's component is held ready: its first picture drawn unseen";
 
-/// What it says of an opening whose component's picture was there.
-const OPENED_READY: &str = "the overview opened with its component's picture ready";
+/// What it says at debug of each opening
+/// (`atomos_compositor::desktop::OVERVIEW_OPENED`), how it found its
+/// component in its field [`COMPONENT`].
+const OPENED: &str = "the overview opened";
 
-/// What it says of an opening with no component to come with it.
-const OPENED_UNCONNECTED: &str = "the overview opened with no component connected";
+/// The field of an opening that says how it found its component
+/// (`atomos_compositor::desktop::OVERVIEW_COMPONENT`).
+const COMPONENT: &str = "ATOMOS_OVERVIEW_COMPONENT";
 
-/// What it says of an opening that awaited its component's first picture.
-const OPENED_AWAITED: &str = "the overview opened after its component's first picture was awaited";
+/// The field of an awaited opening that says how long it awaited its
+/// component's first picture, in microseconds
+/// (`atomos_compositor::desktop::OVERVIEW_AWAITED`).
+const AWAITED_USEC: &str = "ATOMOS_OVERVIEW_AWAITED_USEC";
+
+/// [`COMPONENT`] of an opening whose component's picture was there.
+const OPENED_READY: &str = "ready";
+
+/// [`COMPONENT`] of an opening with no component to come with it.
+const OPENED_UNCONNECTED: &str = "unconnected";
+
+/// [`COMPONENT`] of an opening that awaited its component's first picture,
+/// how long beside it.
+const OPENED_AWAITED: &str = "awaited";
+
+/// What an opening said without its component, the warning
+/// `compositor-overview-late`.
+const OPENED_LATE: &str = "late";
 
 /// The colour of the dock's background (`.dash-background`, the shell's
 /// `style.css`: `$system_overlay_bg_color`, #38383b), which the overview's
@@ -59,7 +85,8 @@ const DOCK_BAND: Region = Region {
 /// screen that showed the overview showed the component's dock.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Opening {
-    /// The compositor's word of it.
+    /// The compositor's word of it: its [`COMPONENT`] -- an awaited one's
+    /// microseconds beside it -- or [`OPENED_LATE`].
     said: String,
     /// The share of the dock's colour in the dock's band of the first
     /// screen of the overview.
@@ -103,8 +130,10 @@ fn an_opening(machine: &Machine, (port, root): (u16, &Path), what: &str) -> Open
 }
 
 /// What the compositor said of the first opening of the overview since
-/// `pressed`, on the machine's clock -- opened, or late -- waited for
-/// within an answer's bound; the test failed as `what` where it said none.
+/// `pressed`, on the machine's clock -- opened, read by its [`COMPONENT`]
+/// field ([`OPENED`], at debug in the diagnostic record), or late, a
+/// warning of the catalogue in the journal -- waited for within an
+/// answer's bound; the test failed as `what` where it said none.
 fn opening_said(port: u16, root: &Path, (pressed, what): (f64, &str)) -> String {
     let selected = format!("SYSLOG_IDENTIFIER={IDENTIFIER}");
     let said = RefCell::new(String::new());
@@ -113,24 +142,60 @@ fn opening_said(port: u16, root: &Path, (pressed, what): (f64, &str)) -> String 
         root,
         (
             &entries::command(
-                &format!("-b --since=@{pressed:.6} --follow {selected}"),
-                &[],
+                &format!("{RECORD_AND_JOURNAL} -b --since=@{pressed:.6} --follow {selected}"),
+                &[COMPONENT, AWAITED_USEC],
             ),
             Timeout::Answer.duration(),
         ),
         |line| {
             let entry = entries::Said::of_line(line)?;
             let at = entry.at()?;
-            (at >= pressed
-                && (entry.is(&COMPOSITOR_OVERVIEW_OPENED) || entry.is(&COMPOSITOR_OVERVIEW_LATE)))
-            .then(|| {
-                said.replace(entry.text().to_owned());
-                at
-            })
+            if at < pressed {
+                return None;
+            }
+            let word = if entry.is(&COMPOSITOR_OVERVIEW_LATE) {
+                OPENED_LATE.to_owned()
+            } else if entry.text() == OPENED {
+                let found = entry.field(COMPONENT)?;
+                match entry.field(AWAITED_USEC) {
+                    Some(awaited) => format!("{found} {awaited} us"),
+                    None => found.to_owned(),
+                }
+            } else {
+                return None;
+            };
+            said.replace(word);
+            Some(at)
         },
     )
     .unwrap_or_else(|why| panic!("{what}: no opening said since {pressed}:\n{why}"));
     said.into_inner()
+}
+
+/// The time of the first line the compositor said at debug since `since`,
+/// on the machine's clock, that its overview's component is held ready
+/// ([`HELD_READY`], in the diagnostic record), waited for until `within`.
+fn held_ready_since(port: u16, root: &Path, since: f64, within: std::time::Duration) -> f64 {
+    let selected = format!("SYSLOG_IDENTIFIER={IDENTIFIER}");
+    found_in_the_followed_journal(
+        port,
+        root,
+        (
+            &entries::command(
+                &format!("{RECORD_AND_JOURNAL} -b --since=@{since:.6} --follow {selected}"),
+                &[],
+            ),
+            within,
+        ),
+        |line| {
+            let entry = entries::Said::of_line(line)?;
+            let at = entry.at()?;
+            (at >= since && entry.text() == HELD_READY).then_some(at)
+        },
+    )
+    .unwrap_or_else(|why| {
+        panic!("{HELD_READY:?} was not said within {within:?} from {since}:\n{why}")
+    })
 }
 
 /// The first overview of a session, started at `since` on the machine's
@@ -156,13 +221,7 @@ pub(crate) fn the_first_overview_of_a_session_opens_whole(
         (&[&COMPOSITOR_SHELL_PART_SERVED], OVERVIEW_SERVED),
         Timeout::Boot.duration(),
     );
-    let ready = entry_in_the_journal(
-        port,
-        root,
-        served,
-        (&[&COMPOSITOR_OVERVIEW_READY], HELD_READY),
-        Timeout::Boot.duration(),
-    );
+    let ready = held_ready_since(port, root, served, Timeout::Boot.duration());
     let pressed = machine_now(port, root);
     println!(
         "{READ} {start}: the overview's component held ready {:.3} s after it was served, \
@@ -484,13 +543,7 @@ pub(crate) fn the_overview_held_ready_costs_nothing_at_rest(
         (&[&COMPOSITOR_SHELL_PART_SERVED], OVERVIEW_SERVED),
         Timeout::Answer.duration(),
     );
-    entry_in_the_journal(
-        port,
-        root,
-        served,
-        (&[&COMPOSITOR_OVERVIEW_READY], HELD_READY),
-        Timeout::Boot.duration(),
-    );
+    held_ready_since(port, root, served, Timeout::Boot.duration());
     println!(
         "{READ} {AT_REST_SECONDS} s at rest, (wakes, clock ticks): the overview's component held \
          ready {held:?}; stopped {without:?}"
