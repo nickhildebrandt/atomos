@@ -25,7 +25,9 @@
 //! clock the time service set and stepped, [`stepped`]. And systemd
 //! [`credentials`] sealed every way systemd seals one. And a program a test
 //! [`run`]s to its end, typed its input, what it says kept, within a
-//! timeout of its own time that ends its whole process group.
+//! timeout of its own time that ends its whole process group; and one it
+//! is [`spoken`] to over descriptors of the test's own, as a browser over
+//! its debugging protocol's pipe.
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`]. And an IPP Everywhere printer a test stands up, scripted
@@ -180,6 +182,7 @@ pub mod served;
 pub mod shallow;
 pub mod simulation;
 pub mod sockets;
+pub mod spoken;
 pub mod stepped;
 pub mod systemd;
 pub mod timed;
