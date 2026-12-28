@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `object::string` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the hexadecimal strings decoded here rather than by
-// the filter, the decoding made total once the extent is known, the
-// decoded bytes held of the document's budget, the unchecked slicing
-// replaced, and the string's origin kept for its text's decode (`text`)
-// are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/object/string.rs`; the hexadecimal
+//! strings decoded here, the decoding made total once the extent is known, the
+//! decoded bytes held of the document's budget, the unchecked slicing replaced,
+//! and the string's origin kept for its text's decode are atomos's own.
+//!
 //! Strings (ISO 32000-2 section 7.3.4).
 //!
 //! A string is a sequence of bytes, written in one of two forms.

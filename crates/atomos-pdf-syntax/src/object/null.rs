@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `object::null` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md).
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/object/null.rs`; changed by atomos
+//! as the crate's `ATTRIBUTION.md` says file by file.
+//!
 //! The null object (ISO 32000-2 section 7.3.9).
 //!
 //! The keyword `null` is the one object of its kind, equal to no other. An

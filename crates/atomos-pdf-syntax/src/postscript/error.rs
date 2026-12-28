@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-postscript's `error` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the variants by cause, each with the byte offset of the token it refuses,
-// and the budget's stop are atomos's own.
 
+//! Follows `hayro-postscript`: `hayro-postscript/src/error.rs`; the variants by
+//! cause, each with the byte offset of the token it refuses, and the budget's
+//! stop are atomos's own.
+//!
 //! Why the lexer refused a token.
 //!
 //! The PostScript Language Reference (third edition) knows two errors of

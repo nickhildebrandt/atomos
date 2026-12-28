@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/connection/paths.rs, under the
-// MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md.
 
+//! Follows `quinn-proto`: `src/connection/paths.rs`; its test renamed for what
+//! it verifies.
+//!
 //! The tests of a network path's state: what a reset of the path gives
 //! back to its pacer, what a path moved to by a NAT rebinding keeps, the
 //! packets it counts in flight, its round-trip estimate, and the path

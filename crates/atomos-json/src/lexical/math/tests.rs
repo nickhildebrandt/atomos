@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `serde_json`: `tests/lexical/math.rs`; changed for atomos, its tests
+//! named for what they hold and its limb 64 bits.
+//!
 //! The big integer's arithmetic on its limbs: comparison, its high 64
 //! bits, its bit length, addition and multiplication by a small integer,
-//! and the left shift. Ported from `serde_json` 1.0.157's
-//! `tests/lexical/math.rs`; the limb is 64 bits wide, as atomos-json
-//! builds it on every target, so upstream's 32-bit variant of the helper
-//! is not ported.
+//! and the left shift. The limb is 64 bits wide, as atomos-json builds it
+//! on every target, so upstream's 32-bit variant of the helper is not
+//! ported.
 
 use std::cmp;
 

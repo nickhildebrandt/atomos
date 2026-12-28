@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-server 0.31.14's `dispatch.rs` by Elinor Berger and the
-// wayland-rs contributors, under the MIT licence (ATTRIBUTION.md); the
-// requests that make an object handled apart, each answered by the receipt
-// only making or refusing it gives, are atomos's own.
 
+//! Follows `wayland-server`: `src/dispatch.rs`; the requests that make an
+//! object handled apart, each answered by the receipt only making or refusing
+//! it gives, are atomos's own.
+//!
 //! How a request reaches the compositor's state: the [`Dispatch`] of each
 //! interface and data, the [`Make`] of the requests that make an object,
 //! and the [`DataInit`] a handler makes or refuses that object with.

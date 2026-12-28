@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `object::name` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); one constructor for a name's value, the escapes decoded
-// only by reading, their bytes held of the document's budget, and the
-// unchecked indexing replaced are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/object/name.rs`; one constructor
+//! for a name's value, the escapes decoded only by reading, their bytes held of
+//! the document's budget, and the unchecked indexing replaced are atomos's own.
+//!
 //! Names (ISO 32000-2 section 7.3.5).
 //!
 //! A name is a solidus followed by a run of regular characters (section

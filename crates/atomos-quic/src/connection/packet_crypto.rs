@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/packet_crypto.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Without 0-RTT, whose keys no end has.
 
+//! Follows `quinn-proto`: `src/connection/packet_crypto.rs`; without 0-RTT or
+//! tracing.
+//!
 //! Removing a packet's protection: its header's, then its body's under the
 //! keys of its space and key phase (RFC 9001 sections 5 and 6).
 

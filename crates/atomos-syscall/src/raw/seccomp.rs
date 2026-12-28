@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: rustix has no seccomp (decision 0139).
 
+//! atomos's own.
+//!
+//! rustix has no seccomp (decision 0139).
+//!
 //! seccomp(2) and its notifications' `ioctl`s.
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};

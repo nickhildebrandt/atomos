@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A document as it was written: every element with the prefix it was
 //! written under, the namespace declarations it made, its place and the
 //! comment before it, its attributes in the order written, its text, the

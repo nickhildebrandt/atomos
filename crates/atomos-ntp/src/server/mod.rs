@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The server's half of NTS and NTP (RFC 8915, RFC 5905), written for
 //! atomos -- ntp-proto's server is not taken (decision 0153) -- and pure as
 //! the rest of the crate: it takes bytes and moments and gives bytes.

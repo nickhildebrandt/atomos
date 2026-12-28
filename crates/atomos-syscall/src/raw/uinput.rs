@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, written from the kernel's UAPI headers `linux/uinput.h` and
-// `linux/input.h` (Linux 6.12).
 
+//! atomos's own.
+//!
+//! Written from the kernel's UAPI headers `linux/uinput.h` and `linux/input.h`
+//! (Linux 6.12).
+//!
 //! uinput's requests, made through an open of `/dev/uinput`: the
 //! structures the kernel's UAPI declares them with, laid out as its headers
 //! lay them out, and one call each.

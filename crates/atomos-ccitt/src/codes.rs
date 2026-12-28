@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-ccitt's `codes.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// one code read at a time (the decoder sums the make-up codes and fuels
-// each), the zero runs counted 32 bits at a time and the names are
-// atomos's own.
 
+//! Follows `hayro-ccitt`: `hayro-ccitt/src/codes.rs`; one code read at a time
+//! (the decoder sums the make-up codes and fuels each), the zero runs counted
+//! 32 bits at a time and the names are atomos's own.
+//!
 //! The codes of T.4 and T.6 read from the bits: a run-length code
 //! (T.4 4.1.1), a mode code of the two-dimensional coding (T.4 4.2.1.3.2,
 //! table 4) and the end-of-line code (T.4 4.1.2: eleven zeros and a one,

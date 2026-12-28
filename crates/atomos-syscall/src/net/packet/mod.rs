@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: rustix has no option of a packet socket (decision 0125).
 
+//! atomos's own.
+//!
 //! A packet socket's own options, packet(7): what a reader of a copy of a
 //! network's traffic -- the intrusion detection engine's capture (roadmap
 //! M5.256) -- sets and asks on the sockets it is handed.

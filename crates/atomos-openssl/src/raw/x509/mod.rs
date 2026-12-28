@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/x509/mod.rs`, `src/x509/tests.rs`; `init` and
+//! `verify_cert` the owner's.
+//!
 //! X.509 certificates (RFC 5280): read from DER or PEM, built and signed,
 //! and verified against a store of trusted ones.
 //!

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `decode/pattern.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the patterns held to the budget, the fuel of every
-// pattern and the code base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/decode/pattern.rs`; the patterns
+//! held to the budget, the fuel of every pattern and the code base's names are
+//! atomos's own.
+//!
 //! Pattern dictionary decoding (T.88 section 6.7) and the pattern
 //! dictionary segment (section 7.4.4).
 //!

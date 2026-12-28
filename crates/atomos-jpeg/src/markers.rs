@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter::dct` (`find_sof_marker` and
-// `maybe_patch_jpeg_dimensions`) at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the walk generalised to every marker before the scan, the Adobe marker's
-// transform and the frame's sampling read by it, a frame of no height
-// restated, the size taken as non-zero sixteen-bit sides and the copy's
-// bytes reserved from a budget are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/dct.rs`; the walk
+//! generalised to every marker before the scan, the Adobe marker's transform
+//! and the frame's sampling read by it, a frame of no height restated, the size
+//! taken as non-zero sixteen-bit sides and the copy's bytes reserved from a
+//! budget are atomos's own.
+//!
 //! The markers of a JPEG's header that the decoder does not say: where
 //! its frame header stands and how its components are sampled, and its
 //! Adobe `APP14` marker's transform code (Adobe's Technical Note 5116) --

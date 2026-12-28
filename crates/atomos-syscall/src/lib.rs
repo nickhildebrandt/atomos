@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6 by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0, as this crate's
-// ATTRIBUTION.md records; the code is atomos's own, as decision 0125
-// records.
 
+//! atomos's own.
+//!
 //! The kernel's interface as atomos calls it: every system call atomos
 //! makes beyond what the standard library offers, safe to call (decision
 //! 0125).

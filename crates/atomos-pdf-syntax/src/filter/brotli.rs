@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter::brotli` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the streaming decode into the budgeted output, the
-// budgeted allocator and the refusal of large windows are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/brotli.rs`; the streaming
+//! decode into the budgeted output, the budgeted allocator and the refusal of
+//! large windows are atomos's own.
+//!
 //! `BrotliDecode`, the PDF Association's extension of ISO 32000-2 (2026):
 //! Brotli data as RFC 7932 defines it, with the same `/DecodeParms` and
 //! predictors as `FlateDecode` (section 7.4.4.4), on `brotli-decompressor`.

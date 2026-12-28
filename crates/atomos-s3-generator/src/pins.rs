@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The pins: which files the code is generated from, each pinned by its
 //! SHA-256 and the address it was taken from, and which operations atomos
 //! serves -- every other one of the model is refused by name.

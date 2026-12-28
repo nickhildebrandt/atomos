@@ -899,7 +899,8 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/cargo_lock.rs | critical | CONTRIBUTING §4; REQ-DEP-21 | the lock's graph the dependency tables count on; a miscounted graph says a dependency brings less than it does |
 | crates/atomos-conformance/src/lock.rs | critical | [0340](../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md); R22.61 | the rule that nothing of atomos names a key that switches the screen lock off; a false pass lets the gate pass a lock a person can turn off |
 | crates/atomos-conformance/src/macros.rs | critical | CONTRIBUTING §5d; REQ-CI-53 | the rule that a macro is on its list; a false pass lets a macro through unlisted |
-| crates/atomos-conformance/src/manifests.rs | critical | CONTRIBUTING §4; REQ-CI-538 | the rules over the workspace's manifests; a false pass lets the gate pass a dependency outside the rules |
+| crates/atomos-conformance/src/manifests/ | critical | CONTRIBUTING §4; REQ-CI-538 | the tests of the rules over the workspace's manifests; a test that passes a false rule lets the gate pass a dependency outside the rules |
+| crates/atomos-conformance/src/manifests/mod.rs | critical | CONTRIBUTING §4; REQ-CI-538 | the rules over the workspace's manifests; a false pass lets the gate pass a dependency outside the rules |
 | crates/atomos-conformance/src/markdown.rs | critical | CONTRIBUTING §8; REQ-CI-24 | the one reader of a Markdown page the rules of the documents and the register of technology choices share; a misread page lets the gate pass a broken link or page |
 | crates/atomos-conformance/src/markers.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §9; REQ-CI-505 | the rule that no commit holds a conflict marker; a false pass lets the gate pass one |
 | crates/atomos-conformance/src/module_contract.rs | critical | Q-230; CONTRIBUTING §7 | the module contract, every module its row of tests; a false pass lets a module go untested |

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/file.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the streams split as a PDF holds them, the globals
-// and the refusals of a file's header are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/file.rs`; the streams split as a
+//! PDF holds them, the globals and the refusals of a file's header are atomos's
+//! own.
+//!
 //! The organisations of T.88 Annex D: a sequential file, a file of random
 //! access, a file of several pages, and the embedded stream and its
 //! globals that a PDF image holds.

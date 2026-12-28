@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Bytes the kernel writes that are not what it writes: the one refusal of
 //! every reader of this crate that takes records apart by safe code --
 //! fanotify's events, a directory's entries, DRM's events and a socket's

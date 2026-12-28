@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-postscript's `string` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the checks of every string when it is lexed, so that decoding one cannot
-// fail, and the decoded bytes held of a budget are atomos's own.
 
+//! Follows `hayro-postscript`: `hayro-postscript/src/string.rs`; the checks of
+//! every string when it is lexed, so that decoding one cannot fail, and the
+//! decoded bytes held of a budget are atomos's own.
+//!
 //! Strings (PostScript Language Reference, third edition, section 3.2.4)
 //! in their three forms: literal `( ... )`, hexadecimal `< ... >` and
 //! ASCII base-85 `<~ ... ~>`.

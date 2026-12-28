@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `rar-reader`: `src/lib.rs`; errors that say what was found and what
+//! the format allows, and the two ways in, `read` and `read_volumes`.
+//!
 //! RAR archives, read and never written ([decision
 //! 0339](../../../../docs/decisions/0339-the-rar-reader-adopted-from-rar-reader.md)):
 //! RAR 1.5 to 4.x and RAR 5, single archives and multi-volume sets, solid

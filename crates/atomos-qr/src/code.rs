@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After rqrr 0.11.0's `MetaData` and `Grid` by WanzenBug, under the MIT
-// licence (ATTRIBUTION.md): the level as a type, the ECI designator kept
-// and the capacity are atomos's own.
 
+//! Follows `rqrr`: `src/decode.rs`, `src/lib.rs`; the level as a type, the ECI
+//! designator kept and the capacity are atomos's own.
+//!
 //! What a symbol read holds: its payload and what it says of itself.
 
 use std::fmt;

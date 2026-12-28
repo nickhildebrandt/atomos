@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/ssl/test/mod.rs`, `src/ssl/test/server.rs`; over a
+//! pair of connected sockets.
+//!
 //! The tests of TLS: a context's settings, each refused where OpenSSL
 //! refuses it; handshakes between a client and a server of this crate over
 //! a pair of connected sockets, the peer's certificate and name verified or

@@ -89,7 +89,7 @@ fn boxes(seed: &[u8]) -> (Vec<Option<Rect>>, bool) {
 /// Oracle: specification (Adobe Type 1 Font Format, version 1.1: chapter
 /// 2, the program's clear text and its cipher; chapter 7, `eexec`'s
 /// cipher in binary or as hexadecimal digits and a charstring's own;
-/// Technical Note #5040 section 3.3, PFB's segments; chapter 8, the first
+/// Technical Note 5040 section 3.3, PFB's segments; chapter 8, the first
 /// four subroutines and hint replacement; `callsubr`, `return` and
 /// `seac` among the charstring commands of chapter 6, the accent drawn at
 /// its displacement from the base's origin) through the writer's design:

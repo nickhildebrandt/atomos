@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/ser.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/ser.rs`; changed for atomos, writing text through
+//! `Output` without `unsafe`.
+//!
 //! JSON written from any Rust type that implements serde's `Serialize`:
 //! compact or pretty, into a writer, a byte vector or a string.
 

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/symm.rs`; `encrypt_pbes2`.
+//!
 //! Whole encryptions in one call, over ciphers fetched once and kept:
 //! AES-256-CBC for PBES2's encrypted private keys (RFC 8018), and
 //! ChaCha20-Poly1305 for age's key wrapping (RFC 8439). No other cipher is
@@ -46,7 +44,7 @@ fn kept(slot: &'static OnceLock<crate::cipher::Cipher>, name: &CStr) -> Result<C
 
 impl Cipher {
     /// `EVP_CIPHER_fetch()` (`openssl/evp.h`): AES-256 in CBC mode with
-    /// PKCS#7 padding, fetched once (`AES-256-CBC`): only inside a standard
+    /// PKCS 7 padding, fetched once (`AES-256-CBC`): only inside a standard
     /// construction that authenticates it, PBES2's.
     ///
     /// # Errors
@@ -58,7 +56,7 @@ impl Cipher {
         kept(&FETCHED, c"AES-256-CBC")
     }
 
-    /// AES-128 in CBC mode with PKCS #7 padding, fetched once
+    /// AES-128 in CBC mode with PKCS 7 padding, fetched once
     /// (`EVP_CIPHER_fetch` of `AES-128-CBC`): the crate's own, for the Secret
     /// Service's transfer alone ([`crate::secret_service`]), and no caller's.
     pub(crate) fn aes_128_cbc() -> Result<Cipher, ErrorStack> {
@@ -144,7 +142,7 @@ pub(crate) fn context(
 
 /// `EVP_EncryptInit_ex()`, `EVP_CipherUpdate()` and `EVP_CipherFinal()`
 /// (`openssl/evp.h`): `data` encrypted with AES-256-CBC under `key` and `iv`,
-/// padded by PKCS #7: PBES2's encryption scheme (RFC 8018, section 6.2), whose
+/// padded by PKCS 7: PBES2's encryption scheme (RFC 8018, section 6.2), whose
 /// key a password-based derivation makes. The cipher is fixed: no other
 /// encryption without an authentication tag is offered (decision 0261).
 ///

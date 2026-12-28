@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The connections the compositor serves, bounded per holder and over all
 //! (desktop-quality ST-7, rules R22.33).
 //!

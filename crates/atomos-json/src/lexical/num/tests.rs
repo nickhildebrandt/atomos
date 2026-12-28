@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `serde_json`: `tests/lexical/num.rs`; changed for atomos, each test
+//! asserting what it computes.
+//!
 //! The numeric traits the float reader is generic over: their casts,
 //! comparisons and sums, an integer's mask, and a float's bits and powers
-//! of ten. Ported from `serde_json` 1.0.157's `tests/lexical/num.rs`, whose
-//! tests only called each method; the port asserts what each gives, the
-//! language's own operation being the oracle.
+//! of ten. Upstream's tests only called each method; the port asserts what
+//! each gives, the language's own operation being the oracle.
 
 use crate::lexical::num::{AsPrimitive, Float, Integer, Number};
 

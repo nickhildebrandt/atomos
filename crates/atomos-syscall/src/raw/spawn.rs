@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: rustix starts no program (decision 0139).
 
+//! atomos's own.
+//!
+//! rustix starts no program (decision 0139).
+//!
 //! A program started as a child: the C library's `pidfd_spawn(3)`, the
 //! descriptor actions its child takes before it executes the program, and
 //! the signal state it starts with.

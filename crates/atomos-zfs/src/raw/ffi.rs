@@ -50,6 +50,8 @@
 //    `// SAFETY: ZF-1: a function OpenZFS calls back, typed as its header
 //    declares it.`
 
+//! atomos's own.
+//!
 //! OpenZFS's C interface as the safe layer calls it: the declarations of
 //! exactly the symbols of `bindings.list`, generated (see the header).
 

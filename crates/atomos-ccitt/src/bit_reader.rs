@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-ccitt's `bit_reader.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the refill without indexing or unwrapping and the
-// saturating positions are atomos's own.
 
+//! Follows `hayro-ccitt`: `hayro-ccitt/src/bit_reader.rs`; the refill without
+//! indexing or unwrapping and the saturating positions are atomos's own.
+//!
 //! A reader of the coded bits, most significant bit first, with 32 bits
 //! always at hand for the code tables to look at.
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A selection: what a client copied, offered to be pasted. The seat holds
 //! two, the clipboard (`wl_data_device`, [`crate::data_device`]) and the
 //! primary selection a middle click pastes

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What the syntax tolerated: a deviation from ISO 32000-2 that it read
 //! past, repaired, left out or stopped at, said once with where it was.
 //!

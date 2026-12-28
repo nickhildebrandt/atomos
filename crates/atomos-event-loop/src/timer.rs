@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From calloop 0.14.5's `sources::timer` by Elinor Berger and the calloop
-// contributors, under the MIT licence (ATTRIBUTION.md); its counter wide
-// enough never to wrap is atomos's own.
 
+//! Follows `calloop`: `src/sources/timer.rs`; its counter wide enough never to
+//! wrap.
+//!
 //! A deadline as a source: kept in the loop's own heap rather than the
 //! kernel's, so that a timer costs no descriptor and no system call, and the
 //! next deadline shortens the loop's wait.

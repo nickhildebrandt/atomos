@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After ZXing's `HybridBinarizer` (the ZXing authors, Apache-2.0, as of
-// commit 5c99cfafcd2969632355731fc1c29e9de383b862; ATTRIBUTION.md): the
-// blocks of eight pixels, their black points, the low-contrast block's
-// point taken from its neighbours and the threshold of five by five
-// blocks are its design, written anew here. It replaces the threshold
-// rqrr 0.11.0 and quirc keep -- a moving average along each row, a pixel
-// black 5 per cent below it -- which measurement 0331 found reads fewer
-// symbols of real photographs (155 against 175 of 236), fewer of the
-// seeded corpus (245 against 264 of 340), and loses symbols whose rows run
-// long in one colour (38 of 448 not read, 58 more read only by correcting
-// codewords), at more than twice the time. The midpoint, the reader's
-// second threshold, is atomos's own, after rqrr's issue 57.
 
+//! atomos's own.
+//!
+//! The block threshold is `ZXing`'s `HybridBinarizer`'s design (the `ZXing`
+//! authors, as of commit 5c99cfafcd2969632355731fc1c29e9de383b862;
+//! ATTRIBUTION.md), written anew here: the blocks of eight pixels, their
+//! black points, the low-contrast block's point taken from its neighbours
+//! and the threshold of five by five blocks. It replaces the threshold rqrr
+//! and quirc keep -- a moving average along each row, a pixel black 5 per
+//! cent below it -- which measurement 0331 found reads fewer symbols of
+//! real photographs (155 against 175 of 236), fewer of the seeded corpus
+//! (245 against 264 of 340), and loses symbols whose rows run long in one
+//! colour (38 of 448 not read, 58 more read only by correcting codewords),
+//! at more than twice the time. The midpoint, the reader's second
+//! threshold, is atomos's own, after rqrr issue 57.
+//!
 //! The image made black and white by a threshold that adapts to its
 //! surroundings in both directions: the image cut into blocks of eight by
 //! eight pixels, each block's black point found, and each pixel held to
@@ -46,7 +48,7 @@ pub(crate) enum Threshold {
     Block,
     /// The midpoint between their darkest and their lightest pixel, where
     /// they hold an edge -- a spread above [`LEAST_CONTRAST`] --, and
-    /// elsewhere as [`Threshold::Block`] takes it (rqrr's issue 57: a mean
+    /// elsewhere as [`Threshold::Block`] takes it (rqrr issue 57: a mean
     /// falls below the midpoint where much of the neighbourhood is dark,
     /// and a module drawn in two or three pixels, blurred into its
     /// neighbours, is lost below it).
@@ -345,7 +347,7 @@ mod tests {
     /// Verifies: REQ-QR-4. Technique: partition. Oracle: specification.
     #[test]
     fn a_grey_module_in_a_dark_surround_is_black_below_the_midpoint_but_not_the_mean() {
-        // rqrr's issue 57: a light card on a dark page. Four blocks of the
+        // rqrr issue 57: a light card on a dark page. Four blocks of the
         // dark page at 30, and a block of the card at 200 holding one grey
         // module of 90. The mean of the five black points -- each dark
         // block's half its darkest, 15, the card's its mean, 186 -- is 49,

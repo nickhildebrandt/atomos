@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `environment` by Armin Ronacher, under the Apache
-// License 2.0 (ATTRIBUTION.md); changed for atomos: no loader, no debug mode
-// and no second syntax.
 
+//! Follows `minijinja`: `minijinja/src/environment.rs`; changed: no loader, no
+//! debug mode and no second syntax.
+//!
 //! The environment: the filters, tests and globals a template can use and the
 //! fuel a render has, set once and holding for every template compiled
 //! against it.

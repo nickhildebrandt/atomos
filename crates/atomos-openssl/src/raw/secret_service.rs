@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The two primitives of the Secret Service API's transfer algorithm,
 //! `dh-ietf1024-sha256-aes128-cbc-pkcs7` (decision 0242; the policy's
 //! standing exception EX-5, a protocol whose peer dictates), bound to that
@@ -10,7 +12,7 @@
 //!   group, and its generator 2: the group is OpenSSL's own copy of the
 //!   RFC's prime (`BN_get_rfc2409_prime_1024`), so no group of a caller's
 //!   own is read;
-//! - AES-128-CBC with PKCS #7 padding: the cipher is fixed, so no other
+//! - AES-128-CBC with PKCS 7 padding: the cipher is fixed, so no other
 //!   unauthenticated mode is run.
 //!
 //! The key between them, HKDF-SHA-256 over the shared secret, is
@@ -203,7 +205,7 @@ impl Exchange {
 
 /// `EVP_EncryptInit_ex()`, `EVP_CipherUpdate()` and `EVP_CipherFinal()`
 /// (`openssl/evp.h`): `plain` encrypted with AES-128-CBC under `key` and `iv`,
-/// padded by PKCS #7.
+/// padded by PKCS 7.
 ///
 /// # Errors
 ///
@@ -221,7 +223,7 @@ pub fn encrypt(key: &[u8; KEY], iv: &[u8; IV], plain: &[u8]) -> Result<Vec<u8>, 
 
 /// `EVP_DecryptInit_ex()`, `EVP_CipherUpdate()` and `EVP_CipherFinal()`
 /// (`openssl/evp.h`): what `sealed` was, decrypted with AES-128-CBC under `key`
-/// and `iv` and its PKCS #7 padding taken off, written at the start of `out`
+/// and `iv` and its PKCS 7 padding taken off, written at the start of `out`
 /// -- the caller's memory, at least `sealed`'s length and a block, so that the
 /// secret is written nowhere else -- and the count of its bytes.
 ///

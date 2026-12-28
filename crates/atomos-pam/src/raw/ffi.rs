@@ -41,6 +41,8 @@
 //    `// SAFETY: PAM-6: a function Linux-PAM calls back, typed as its header
 //    declares it.`
 
+//! atomos's own.
+//!
 //! Linux-PAM's C interface as the safe layer calls it: the declarations of
 //! exactly the symbols of `bindings.list`, generated (see the header).
 

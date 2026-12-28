@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rqrr 0.11.0 by WanzenBug, under the MIT licence, which follows
-// quirc by Daniel Beer, under the ISC licence; their notices are in this
-// crate's ATTRIBUTION.md. Adopted and changed for atomos as decision 0265
-// records.
 
+//! Follows `rqrr`: `src/lib.rs`, `src/prepare.rs`; the four readings of a frame
+//! are atomos's own.
+//!
 //! QR codes read from a greyscale image (decision 0265; ISO/IEC
 //! 18004:2015): the Camera's viewfinder frames, read for a code to act on.
 //!

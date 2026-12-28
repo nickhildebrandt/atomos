@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rar-reader 0.1.0 by Josh Lambert, under the 2-clause BSD licence
-// (its notice is in this crate's ATTRIBUTION.md), which follows
-// libarchive's skip_sfx of archive_read_support_format_rar.c and rar5's.
-// Adopted and changed for atomos as decision 0339 records.
 
+//! Follows `rar-reader`: `src/sfx.rs`; `libarchive`:
+//! `libarchive/archive_read_support_format_rar.c`,
+//! `libarchive/archive_read_support_format_rar5.c`; the search's bound a
+//! constant and each candidate read within it.
+//!
 //! Where an archive begins: at the start of its source, or after a
 //! self-extractor's executable stub, which is passed over and never run.
 //! As libarchive does, the search looks after an MS-DOS (`MZ`) or ELF

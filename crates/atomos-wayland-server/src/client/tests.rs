@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A client's requests as the server reads them against its own tables: a
 //! request read other than its table says is the server's fault, never the
 //! client's, and ends the client with `implementation`.

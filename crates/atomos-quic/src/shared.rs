@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/shared.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. Adopted
-// and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/shared.rs`; a connection ID's length bounded in
+//! place of a debug assertion, `is_drained` gone.
+//!
 //! What an endpoint and its connections hand each other -- the events
 //! either way -- and the values both read off the wire: the connection ID
 //! (RFC 9000 section 5.1) and the ECN codepoint of a datagram.

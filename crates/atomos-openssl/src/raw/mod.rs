@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/lib.rs`; the preconditions OS-1 to OS-12 and the
+//! version gate.
+//!
 //! OpenSSL's C interface and the safe layer over it: the only module of
 //! atomos that may say `unsafe` for OpenSSL.
 //!
@@ -101,7 +100,7 @@
 //!   `Private` only by a function that made or read its private part, and
 //!   `Public` only by one that made or read its public part, so a key whose
 //!   parameter implements `HasPrivate`, `HasPublic` or `HasParams` holds
-//!   that part, and a function that reads a part (signing, writing a PKCS#8
+//!   that part, and a function that reads a part (signing, writing a PKCS 8
 //!   structure) is a method only of a key whose parameter says it holds
 //!   it.
 //! - **OS-12** A computation OpenSSL runs on threads of its own pool ends
@@ -447,7 +446,7 @@ mod tests {
         (
             "EVP_CIPHER_fetch",
             Offered::Standard,
-            "AES-256-GCM-SIV; AES-128-SIV and AES-256-SIV, NTS's AEADs (RFC 8915); AES-128-GCM and AES-256-GCM, QUIC's packets (RFC 9001 section 5), AES-256-GCM also the object seal's segments; ChaCha20-Poly1305, age's key wrapping (RFC 8439); AES-128-ECB and AES-256-ECB inside `quic::HeaderProtection` alone, as the one-block mask of QUIC's header protection (RFC 9001 section 5.4.3); AES-128-CFB and AES-256-CFB under an IV of noughts inside `tpm_credential` alone, the encryption of TPM 2.0's credential protection (Part 1 section 24), which its HMAC authenticates; and, for the formats that dictate them, AES-256-CBC (PBES2 in an encrypted PKCS #8 key, RFC 8018) and AES-128-CBC (the Secret Service's transfer, EX-5, decision 0242); each fetched once by the crate's own name alone",
+            "AES-256-GCM-SIV; AES-128-SIV and AES-256-SIV, NTS's AEADs (RFC 8915); AES-128-GCM and AES-256-GCM, QUIC's packets (RFC 9001 section 5), AES-256-GCM also the object seal's segments; ChaCha20-Poly1305, age's key wrapping (RFC 8439); AES-128-ECB and AES-256-ECB inside `quic::HeaderProtection` alone, as the one-block mask of QUIC's header protection (RFC 9001 section 5.4.3); AES-128-CFB and AES-256-CFB under an IV of noughts inside `tpm_credential` alone, the encryption of TPM 2.0's credential protection (Part 1 section 24), which its HMAC authenticates; and, for the formats that dictate them, AES-256-CBC (PBES2 in an encrypted PKCS 8 key, RFC 8018) and AES-128-CBC (the Secret Service's transfer, EX-5, decision 0242); each fetched once by the crate's own name alone",
         ),
         (
             "EVP_KDF_fetch",
@@ -554,7 +553,7 @@ mod tests {
         (
             "RSA_PKCS1_PADDING",
             Offered::Exception,
-            "RSA's PKCS #1 v1.5 signatures where RSA is dictated (EX-1, EX-3b), and one someone else made (EX-5)",
+            "RSA's PKCS 1 v1.5 signatures where RSA is dictated (EX-1, EX-3b), and one someone else made (EX-5)",
         ),
         (
             "RSA_PKCS1_PSS_PADDING",

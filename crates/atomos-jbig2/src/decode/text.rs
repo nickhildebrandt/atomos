@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `decode/text.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the symbol code lengths and contexts held to the
-// budget, the fuel of every strip and instance, the lenient reading as
-// the only one and the code base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/decode/text.rs`; the symbol code
+//! lengths and contexts held to the budget, the fuel of every strip and
+//! instance, the lenient reading as the only one and the code base's names are
+//! atomos's own.
+//!
 //! Text region decoding (T.88 section 6.4) and the text region segment
 //! (section 7.4.3): symbols placed in strips, each instance optionally
 //! refined.

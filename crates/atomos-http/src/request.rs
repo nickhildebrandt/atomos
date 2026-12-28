@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A request's head: its request line, `method SP request-target SP
 //! HTTP-version` (RFC 9112 section 3), and its fields.
 

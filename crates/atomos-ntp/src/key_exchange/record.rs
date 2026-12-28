@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Follows ntp-proto 1.9.0's src/nts/record.rs by the ntpd-rs contributors
-// (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT
-// (ATTRIBUTION.md).
 
+//! Follows `ntp-proto`: `src/nts/record.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! The records NTS's key exchange is made of (RFC 8915 section 4): a type
 //! whose top bit says it is critical, a length, and a body.
 

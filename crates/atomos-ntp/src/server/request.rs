@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! An NTP request as a server reads and answers it (RFC 5905 section 8,
 //! RFC 8915 section 5.7).
 //!

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! xdg-session-management: a client's session of windows, whose layouts the
 //! compositor keeps across the client's starts and its own
 //! (`xdg_session_manager_v1`, wayland-protocols' staging, decision 0361).

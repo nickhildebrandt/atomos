@@ -1,12 +1,12 @@
-# Strand C's files of the font layer
+# Nine files of pdf.js's test suite for the font layer
 
-Nine files of the pdf.js test suite that strand C of the engine's research
-named for the font layer (decision 0254, roadmap M22.190), read by
-`tests/strand_c.rs`. Each stands for a class of fonts viewers have failed on.
+Nine files of the pdf.js test suite that decision 0254's research named
+for the font layer (roadmap M22.190), read by `tests/pdfjs_fonts.rs`.
+Each stands for a class of fonts viewers have failed on.
 
 They are the files of the same names in pdf.js's
 `test/pdfs/` at commit `fee7cd0a70f98f3b3daed070ea6a3e16596b842d`
-(github.com/mozilla/pdf.js, committed 2026-12-21), all of them committed
+(github.com/mozilla/pdf.js), all of them committed
 files of the suite, none a link to a file elsewhere. pdf.js is under the
 Apache License 2.0, as its `LICENSE` at that commit says; the files are
 redistributed under it (`LICENSES/Apache-2.0.txt` of this repository
@@ -51,8 +51,8 @@ the table gives each file as kept.
 | `issue5244.pdf` | `c58e678695d2e987491236c17e8152f403d885da27f0992f4f4b6a5202b3261c` | a CIDFont named `TimesNewRoman,Bold`, not embedded, showing Polish letters by its `ToUnicode` |
 | `bug1650302_reduced.pdf` | `126f650fc22544ecf451adc4a321072261ab7edeba3926aeab8dc92c441f06ee` | an embedded CIDFont whose `/CIDToGIDMap` is a stream and whose `ToUnicode` is the name `Identity-H` |
 
-What the tests hold each file to was read from the files once, on
-2026-12-24, by fontTools 4.57 (Debian's `python3-fonttools`) and by hand:
+What the tests hold each file to is read from the files by fontTools
+4.57 (Debian's `python3-fonttools`) and by hand:
 the boxes of the embedded programs' glyphs, as the extent of their
 on-curve points (a `glyf` header's box may lie a unit outside them or take
 in a contour of one point, which draws nothing; for

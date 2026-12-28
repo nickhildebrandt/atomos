@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own tests of the variable-length integer adopted from
-// quinn-proto 0.11.19 (src/varint.rs).
 
+//! atomos's own.
+//!
 //! The variable-length integer held to RFC 9000 section 16: the bounds of
 //! each length and the value beyond them, the largest value and 2^62, the
 //! RFC's own samples, an encoding cut short, and any value read back as it

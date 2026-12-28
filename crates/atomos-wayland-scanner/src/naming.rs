@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-scanner 0.31.11 (`src/util.rs`) by Elinor Berger and the
-// wayland-rs contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; restructured for atomos.
 
+//! Follows `wayland-scanner`: `src/util.rs`; restructured for atomos.
+//!
 //! What a protocol's name becomes in Rust.
 //!
 //! An interface is a module of its own name (`wl_surface`) holding a type

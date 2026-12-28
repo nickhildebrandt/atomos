@@ -103,12 +103,17 @@ atomos release (D-20261222-2140).
 
 1. Read the upstream's difference between the version followed and the
    new one, file by file, through `ATTRIBUTION.md`'s `## Files`, which
-   names each upstream file and the file that follows it (the block
-   adoptedrecord adds the map of names).
-2. Take or decline each change, with its reason in `ATTRIBUTION.md`; a
-   change taken is written as atomos writes, optimised again (adopted code
-   is ours, and always optimised: Q-596, D-20261226-1648)
-   and held to every rule.
+   names each upstream file and the file that follows it, and its
+   `## Names`, which names each item whose name the crate changed; the
+   watch's work item quotes the lines upstream's diff removes and adds in
+   each file followed and names the files and items that follow it
+   (CONTRIBUTING §5d rule 47).
+2. Take or decline each change, with its reason in `ATTRIBUTION.md` -- a
+   change taken beyond the version followed a line of `## Changes taken`,
+   a mend of upstream's logic said forwarded, not forwarded or not needed
+   in its line of `## Files`; a change taken is written as atomos writes,
+   optimised again (adopted code is ours, and always optimised: Q-596,
+   D-20261226-1648) and held to every rule.
 3. Raise the manifest's `version`, `follows` and `checksum`, and
    `ci/adopted/<upstream>.sha256` and `.units` with it; C-ORIGIN-1 holds
    the three to each other.

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `page_info.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the code base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/page_info.rs`; the code base's names
+//! are atomos's own.
+//!
 //! The page information segment (T.88 section 7.4.8).
 
 use crate::error::Error;

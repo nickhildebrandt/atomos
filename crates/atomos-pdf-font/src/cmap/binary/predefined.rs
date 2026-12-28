@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-cmap's `bcmap/embedded.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the set held as an `Option`, so that data that does not
-// decode is no panic, and its entries checked against the predefined names
-// by a test, are atomos's own.
 
+//! Follows `hayro-cmap`: `hayro-cmap/src/bcmap/embedded.rs`; the set held as an
+//! `Option`, so that data that does not decode is no panic, and its entries
+//! checked against the predefined names by a test, are atomos's own.
+//!
 //! The compiled-in set of predefined `CMap`s: Adobe's `cmap-resources`
 //! (BSD-3-Clause, Adobe 1990-2023; `data/cmaps/LICENSE`), each `CMap` in
 //! hayro's binary form, all of them in one Brotli stream

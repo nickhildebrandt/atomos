@@ -24,7 +24,7 @@ version = "41875922dabba1b03afd2edf3a5b5da8ad02ef9a"
 licence = "GPL-2.0-or-later"
 name = "kwin"
 source = "git+https://invent.kde.org/plasma/kwin"
-version = "6"
+version = "1f5167d7627a43e9bed07b1b5a893c12d5d37a87"
 
 [dependencies]
 # A monitor's scale, the one type of it, which the compositor draws at

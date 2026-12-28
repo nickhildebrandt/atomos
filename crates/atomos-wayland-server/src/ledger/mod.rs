@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The descriptors a client has the server keep, counted against one
 //! bound, [`DESCRIPTORS`] (desktop-quality ST-7, rules R22.33).
 //!

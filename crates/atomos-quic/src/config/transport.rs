@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/config/transport.rs), under the MIT licence
-// or the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// atomos's own: no 0-RTT, no qlog, no BBR, path MTU discovery off on the
-// link.
 
+//! Follows `quinn-proto`: `src/config/transport.rs`; no 0-RTT, qlog or BBR,
+//! path MTU discovery off on the link, and the settings nothing sets removed.
+//!
 //! The transport's settings for each connection: flow control windows,
 //! timeouts, congestion control, datagrams and path MTU discovery.
 

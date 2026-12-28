@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quick-xml 0.43.0's `src/escape.rs` by Johann Tuffe and the
-// quick-xml contributors, under the MIT licence (ATTRIBUTION.md); the
-// number read to a bound of its digits is atomos's own.
 
+//! Follows `quick-xml`: `src/escape.rs`; the number read to a bound of its
+//! digits is atomos's own.
+//!
 //! A reference read where it stands, in text or in an attribute's value:
 //! a character's, by its number (XML 1.0, production 66), or one of XML's
 //! five predefined entities (section 4.6). Every other entity is the

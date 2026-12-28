@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/mtud.rs), under the MIT licence or
-// the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/mtud.rs`; the debug assertions on
+//! the peer's maximum replaced by a restart of the search below it, tracing
+//! gone.
+//!
 //! Path MTU discovery for datagrams (RFC 8899, DPLPMTUD): a binary search
 //! for the largest UDP payload a path carries, by probe packets, repeated
 //! at an interval, and a black hole detector that falls back to the minimum

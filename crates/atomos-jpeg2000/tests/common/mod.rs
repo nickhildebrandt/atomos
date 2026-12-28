@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/main.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the budget every decode draws on, its bytes checked
-// to come back, and the decode's own width and height are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/main.rs`; the budget every
+//! decode draws on, its bytes checked to come back, and the decode's own width
+//! and height are atomos's own.
+//!
 //! What the crate's integration tests share: the streams and reference
 //! pictures of `fixtures/`, a decode on a budget that checks its bytes
 //! come back, and the comparison of a decode with its reference, sample

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `crates/s3s/src/xml/generated.rs`; at most a thousand
+//! objects, and an object's version refused.
+//!
 //! `DeleteObjects`' body, `<Delete>`: the objects to delete, at most a
 //! thousand, each by its key and, for a conditional delete, its entity
-//! tag; and whether the answer leaves out what was deleted (`<Quiet>`).
-//! Follows s3s 0.17.0's reader of `Delete` and `ObjectIdentifier` in
-//! `src/xml/generated.rs`.
+//! tag; and whether the answer leaves out what was deleted (`<Quiet>`), as
+//! s3s's generated readers of `Delete` and `ObjectIdentifier` read them.
 //!
 //! An object's version is refused: atomos keeps none (S3 Q10). Its
 //! `LastModifiedTime` and `Size`, the conditions S3 takes for directory

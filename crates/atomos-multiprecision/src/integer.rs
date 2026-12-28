@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//
-// From rug 1.28.1 (src/integer/big.rs, src/integer/arith.rs),
-// by Trevor Spiteri, under the LGPL-3.0-or-later, conveyed under the
-// GPL-3.0-or-later as section 7 of the GPL lets; the notice is in this
-// crate's ATTRIBUTION.md; changed for atomos as decision 0131 records.
 
+//! Follows `rug`: `src/integer/arith.rs`, `src/integer/big.rs`; a text is
+//! checked before GMP reads it, as decision 0131 records.
+//!
 //! Integers of any size, GMP's `mpz_t`: exact, so their arithmetic is the
 //! operators the primitive integers have, with the same meaning -- a
 //! quotient rounded toward zero, a remainder of the dividend's sign, and a

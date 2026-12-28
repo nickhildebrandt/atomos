@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `serde_json`: `tests/lexical/rounding.rs`; changed for atomos in
+//! names and format.
+//!
 //! The rounding of an extended float: its masks, to nearest and downward,
-//! a tie to even, to a float's width, and overflow avoided. Ported from
-//! `serde_json` 1.0.157's `tests/lexical/rounding.rs`.
+//! a tie to even, to a float's width, and overflow avoided.
 
 use crate::lexical::float::ExtendedFloat;
 use crate::lexical::num::Float;

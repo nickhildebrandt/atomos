@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/coding.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. Adopted
-// and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/coding.rs`; `BufExt` and `BufMutExt` named
+//! `ReadCoded` and `WriteCoded`, the `Result` alias written out, and a
+//! variable-length integer out of bounds a panic that says so.
+//!
 //! The wire's primitives: the fixed-width big-endian integers and the
 //! addresses QUIC writes ([`Codec`]), each read from a buffer that may end
 //! early ([`UnexpectedEnd`]), and the methods every reader and writer of the

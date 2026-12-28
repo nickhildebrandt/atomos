@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/connection/ack_frequency.rs, under
-// the MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Changed for atomos as decision 0382 records: every test
-// names what it verifies.
 
+//! Follows `quinn-proto`: `src/connection/ack_frequency.rs`; each test renamed
+//! for what it verifies.
+//!
 //! The tests of the ACK delay asked of the peer: never below the peer's
 //! `min_ack_delay`, even where that lies above the round trip; and of the
 //! `ACK_FREQUENCY` frames the peer sends: an old one ignored, one asking a

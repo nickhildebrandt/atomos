@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: a descriptor read and written by its holder, watched for
-// room to write while the holder has something the kernel took no room
-// for, and for nothing to read while the holder reads no more. calloop's
-// `Generic` registered its interest anew from the source; here the
-// holder's end changes it at once, outside a dispatch too.
 
+//! atomos's own.
+//!
+//! A descriptor read and written by its holder, watched for room to write
+//! while the holder has something the kernel took no room for, and for
+//! nothing to read while the holder reads no more. calloop's `Generic`
+//! registered its interest anew from the source; here the holder's end
+//! changes it at once, outside a dispatch too.
+//!
 //! A descriptor both read and written: a connected socket. Its source
 //! hands its readiness to the callback; the holder's end, [`Duplex`],
 //! reads and writes the descriptor, and says what the loop watches it

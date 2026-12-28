@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `utils` by Armin Ronacher, under the Apache License
-// 2.0 (ATTRIBUTION.md); changed for atomos: lines and words split where
-// Python's `str` splits them.
 
+//! Follows `minijinja`: `minijinja/src/utils.rs`; changed: lines and words
+//! split where Python's `str` splits them.
+//!
 //! Text taken apart as Python's `str` takes it: lines at every line break
 //! `str.splitlines()` knows, and words at runs of what Python calls space --
 //! so that `|indent`, `|wordcount` and `|split` cut where Jinja2 cuts.

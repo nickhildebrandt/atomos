@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `pty` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/pty.rs`; the multiplexer is opened, unlocked and its
+//! number read in one call.
+//!
 //! A pseudo-terminal opened: its controlling side, which a terminal
 //! emulator reads and writes, and the path of the side a program reads as
 //! its terminal. Its settings are a terminal's, `atomos_syscall_process::

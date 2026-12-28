@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Why a document could not be opened at all.
 //!
 //! Everything short of this is read past and said as a

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The ledger of the descriptors kept: a client's bound, its count given
 //! back as each goes, and one client's count apart from another's.
 

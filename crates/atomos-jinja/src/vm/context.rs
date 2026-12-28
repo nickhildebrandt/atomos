@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `vm::context` by Armin Ronacher, under the Apache
-// License 2.0 (ATTRIBUTION.md); changed for atomos: no closure a macro would
-// capture.
 
+//! Follows `minijinja`: `minijinja/src/vm/context.rs`; changed: no closure a
+//! macro would capture.
+//!
 //! The names a render can see: a stack of frames, one for the context the
 //! template was given and one for each loop and block inside it, looked
 //! through from the innermost out, then the environment's globals. And the

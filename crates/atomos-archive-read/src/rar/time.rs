@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rar-reader 0.1.0 by Josh Lambert, under the 2-clause BSD licence
-// (its notice is in this crate's ATTRIBUTION.md). Adopted and changed for
-// atomos as decision 0339 records.
 
+//! Follows `rar-reader`: `src/time.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! File times as RAR stores them: MS-DOS local times (RAR 4), Unix seconds or Windows FILETIME
 //! (RAR 5, UTC), each made a date and time or an instant of jiff's, atomos's one calendar
 //! (decision 0107): nothing here counts a day.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A directory's names, or one file through its directory, watched by
 //! inotify(7) and told as changes.
 //!

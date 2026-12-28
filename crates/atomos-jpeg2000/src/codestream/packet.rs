@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::segment` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the segments held of the budget, the work spent per
-// packet, read or skipped, the packets named twice skipped by the
-// precinct's record and the reading without a strict mode are atomos's
-// own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/segment.rs`; the segments
+//! held of the budget, the work spent per packet, read or skipped, the packets
+//! named twice skipped by the precinct's record and the reading without a
+//! strict mode are atomos's own.
+//!
 //! The packets of a tile (T.800 B.9 and B.10): each packet header read --
 //! the code-blocks included, their zero bit-planes, coding passes and
 //! codeword segment lengths -- and the segments' bytes taken from the

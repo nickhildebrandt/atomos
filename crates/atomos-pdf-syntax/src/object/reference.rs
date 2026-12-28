@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `object::ref` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md).
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/object/ref.rs`; one type for an
+//! object's number and generation, and comments read between them, are atomos's
+//! own.
+//!
 //! Indirect references (ISO 32000-2 section 7.3.10).
 //!
 //! An indirect object is labelled `N G obj ... endobj`, its object number

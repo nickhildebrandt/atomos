@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! udev's announcements of the devices it has handled, as its group of
 //! `NETLINK_KOBJECT_UEVENT` carries them: the one reader of them in atomos.
 //!
@@ -706,8 +708,8 @@ mod tests {
     #[test]
     fn the_filter_is_libudev_s_but_drops_a_message_of_another_magic() {
         // libudev 1.7.10's filter for "drm", read back from its socket:
-        // ld [8]; jeq #0xfeedcafe, 1, 0; ret #-1; ld [24];
-        // jeq #0x16664179, 0, 1; ret #-1; ret #0; ret #-1. The magic's
+        // `ld [8]; jeq #0xfeedcafe, 1, 0; ret #-1; ld [24];`
+        // `jeq #0x16664179, 0, 1; ret #-1; ret #0; ret #-1`. The magic's
         // refusal here drops where libudev's keeps.
         let expected = [
             Instruction::load(Size::Word, 8),

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers
 //! and fractions, and binary floating-point and complex numbers of any
 //! precision, correctly rounded -- the numbers the Calculator of the atomos

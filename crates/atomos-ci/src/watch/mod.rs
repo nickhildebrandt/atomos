@@ -39,7 +39,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_conformance::origin::declaration::{self, Kind, Source};
-use atomos_conformance::origin::{KEPT, sums, units};
+use atomos_conformance::origin::{KEPT, Mapped, sums, units};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::civil::Date;
 
@@ -239,6 +239,15 @@ pub fn watched(root: &Path) -> Result<Vec<Watched>, Error> {
             Some(url) => Source::Git(url.to_owned()),
             None => Source::CratesIo,
         };
+        // What the adopting crates' records map of the upstream, for its
+        // items to name where a change lands and its names to be held.
+        let mut mapped = Mapped::default();
+        if kind == Kind::Adopted {
+            for directory in &directories {
+                let text = read(root, &format!("{directory}/ATTRIBUTION.md"))?;
+                mapped.add(directory, &text, &name);
+            }
+        }
         watched.push(Watched {
             directory: directories.join(" and "),
             kind,
@@ -249,6 +258,7 @@ pub fn watched(root: &Path) -> Result<Vec<Watched>, Error> {
             kept,
             units,
             generators,
+            mapped,
         });
     }
     Ok(watched)
@@ -503,7 +513,7 @@ mod tests {
                 "src/a.rs".to_owned(),
                 super::upstreams::File {
                     digest: "1".repeat(64),
-                    bytes: b"a".to_vec(),
+                    bytes: b"fn a() {}\n".to_vec(),
                 },
             )]
             .into())
@@ -548,8 +558,9 @@ mod tests {
     }
 
     /// A checkout: `crates/atomos-a` and `crates/atomos-b` adopt `lib` at
-    /// 1.0.0, `crates/atomos-p` is generated from a Git upstream by two
-    /// commands, and the locks pin `dep` 0.1.0.
+    /// 1.0.0, the second cutting its file from the first's, `crates/atomos-p`
+    /// is generated from a Git upstream by two commands, and the locks pin
+    /// `dep` 0.1.0.
     fn checkout(root: &Path) {
         let adopted = |name: &str| {
             format!(
@@ -563,7 +574,16 @@ mod tests {
             root,
             &[
                 ("crates/atomos-a/Cargo.toml", &adopted("atomos-a")),
+                (
+                    "crates/atomos-a/ATTRIBUTION.md",
+                    "## Files\n\n- `lib:src/a.rs` -> `src/a.rs` -- unchanged but for names\n",
+                ),
                 ("crates/atomos-b/Cargo.toml", &adopted("atomos-b")),
+                (
+                    "crates/atomos-b/ATTRIBUTION.md",
+                    "## Names\n\n- `lib:src/a.rs` `a` -- kept: a C interface\n\n## Files\n\n- \
+                     `lib:src/a.rs` (listed by atomos-a) -> `src/lib.rs` -- cut: the rest\n",
+                ),
                 (
                     "crates/atomos-p/Cargo.toml",
                     "[package]\nname = \"atomos-p\"\n\n[package.metadata.atomos.origin]\nkind = \"generated\"\n\n\
@@ -622,6 +642,16 @@ mod tests {
         );
         assert_eq!(watched[0].units, ["src/a.rs"]);
         assert_eq!(watched[0].kept["src/a.rs"], "1".repeat(64));
+        // What both crates' records map of it, each file by the repository's
+        // root.
+        assert_eq!(
+            watched[0].mapped.files["src/a.rs"],
+            ["crates/atomos-a/src/a.rs", "crates/atomos-b/src/lib.rs"]
+        );
+        assert_eq!(
+            watched[0].mapped.names,
+            [("src/a.rs".to_owned(), "a".to_owned(), None)]
+        );
         assert_eq!(
             watched[1].source_name(),
             "git https://git.example/protocols"

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-ccitt's `group3.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the damaged rows of ISO 32000-2 table 11 in place of upstream's
-// recovery without a limit, the fuel and the names are atomos's own.
 
+//! Follows `hayro-ccitt`: `hayro-ccitt/src/group3.rs`; the damaged rows of ISO
+//! 32000-2 table 11 in place of upstream's recovery without a limit, the fuel
+//! and the names are atomos's own.
+//!
 //! T.4's Group 3 coding: rows in one dimension, or, under `/K` > 0, each
 //! row led by a tag bit that says whether it is coded in one dimension (1)
 //! or two (0) (T.4 4.2.1); end-of-line codes between rows, and the return

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After calloop 0.14.5's `sources::ping` by Elinor Berger and the calloop
-// contributors, under the MIT licence (ATTRIBUTION.md): its design -- an
-// eventfd counted up by a ping and by the last handle's end, the two told
-// apart by the counter's lowest bit -- made over `atomos-syscall`'s eventfd.
 
+//! Follows `calloop`: `src/sources/ping.rs`, `src/sources/ping/eventfd.rs`;
+//! made over atomos-syscall's eventfd.
+//!
 //! A wakeup another thread, or the loop itself, sends: a [`Ping`] makes its
 //! [`PingSource`] call its callback at the loop's next dispatch.
 

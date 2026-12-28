@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From ureq-proto 0.7.2's server by Martin Algesten, under the MIT licence,
-// whose notice is in this crate's ATTRIBUTION.md: the states, each a type
-// consumed by its transition, and their order are theirs; the head read by
-// decision 0336's reader, `Host` and the authority judged, an expectation
-// other than `100-continue` refused, a content left unread read off or the
-// connection closed, and HTTP/1.1 alone are atomos's own.
 
+//! Follows `ureq-proto`: `src/server/amended.rs`, `src/server/mod.rs`,
+//! `src/server/provres.rs`, `src/server/recvbody.rs`, `src/server/recvreq.rs`,
+//! `src/server/send100.rs`, `src/server/sendbody.rs`, `src/server/sendres.rs`,
+//! `src/close_reason.rs`, `src/error.rs`; the head read by decision 0336's
+//! reader, `Host` and the authority judged, an expectation other than
+//! `100-continue` refused, a content left unread read off or the connection
+//! closed, and HTTP/1.1 alone are atomos's own.
+//!
 //! A server's side of HTTP/1.1 (RFC 9112 section 9), one exchange at a
 //! time on one connection, as a machine of states each a type of its own:
 //! a transition consumes the state it leaves, so that a step out of order
 //! -- an answer before the request is read, a second answer, a connection
 //! reused after its content was left unread or after a refusal -- cannot
-//! be written. Adopted from ureq-proto 0.7.2's server (decision 0395; its
+//! be written. Adopted from ureq-proto's server (decision 0395; its
 //! states `RecvRequest`, `Send100`, `RecvBody`, `ProvideResponse`,
 //! `SendResponse`, `SendBody` and `Cleanup`), read onto this crate's one
 //! reader of heads and its strict framing.

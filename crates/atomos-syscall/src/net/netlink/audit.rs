@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The kernel's audit subsystem over `NETLINK_AUDIT`: its status, as
 //! `AUDIT_GET` answers it (`include/uapi/linux/audit.h`, `struct
 //! audit_status`) -- among it how many records the kernel lost, which no

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! tearing-control-v1: whether a surface's content may be shown torn, as
 //! soon as it is ready (`wp_tearing_control_manager_v1`, staging).
 //!

@@ -78,7 +78,7 @@ proptest! {
     }
 }
 
-/// An Ed25519 key, and its PKCS#8 PEM encrypted under `passphrase`.
+/// An Ed25519 key, and its PKCS 8 PEM encrypted under `passphrase`.
 fn encrypted(passphrase: &[u8]) -> (PKey<Private>, Vec<u8>) {
     let key = PKey::generate_ed25519().expect("an Ed25519 key");
     let pem = key

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/generated` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md):
-// its tables' readers. The tables generated from their published sources
-// in `data/`, sorted and searched by halves in place of `phf`'s maps, are
-// atomos's own.
 
+//! Follows `hayro-font`: `hayro-font/src/generated/mod.rs`; the tables
+//! generated from their published sources in `data/`, sorted and searched by
+//! halves in place of `phf`'s maps, are atomos's own.
+//!
 //! The fixed tables of the font layer: glyph names to Unicode, the simple
 //! fonts' encodings (ISO 32000-2 Annex D) and the standard 14's widths.
 //!

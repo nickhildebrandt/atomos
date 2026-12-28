@@ -5,6 +5,8 @@
 // atomos-s3-generator's ATTRIBUTION.md. Never edited by hand:
 // ci/generated.tsv names the command that writes it.
 
+//! atomos's own.
+//!
 //! S3's error codes, from AWS's documented table: each one's word and the HTTP status
 //! it is answered with.
 

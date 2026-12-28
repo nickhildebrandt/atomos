@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The reader follows rustix 1.1.6's `fs::Dir` of its linux_raw backend by Dan
-// Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/linux_raw/fs/dir.rs`; the entries are taken
+//! apart from the bytes by safe code.
+//!
 //! A directory's entries, read with getdents64(2) and taken apart here.
 //!
 //! The kernel writes the entries as records, `struct linux_dirent64`: an
