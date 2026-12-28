@@ -5,7 +5,7 @@
 OpenZFS, the filesystem of every pool
 ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)): its kernel
 module **built in the build sandbox against exactly the kernel the image
-carries**, signed with the machine's Secure Boot db key where it has one, and installed with
+carries**, signed with the project's Secure Boot db key, and installed with
 the programs of the same build as a package atomos wrote, `atomos-openzfs`.
 The image never holds a compiler, a header or DKMS, and atomos never ships a
 module it built elsewhere: every operator's build makes its own, once per
@@ -35,8 +35,8 @@ with it, the ARC's share of the memory (`arc`, [`storage`](storage.md#the-arc)).
 ([`atomos module show zfs`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in)): the step builds for the release it installed,
 the one directory under `/usr/lib/modules`. [`apt`](apt.md) installs the
 libraries the package depends on and then the package itself, by dpkg, under
-the same rules as every package. The **db key**
-(`secure-boot-db.key` and `.crt`, [the CLI](../../manual/src/concepts/the-keys-of-a-build.md#signed-for-secure-boot))
+the same rules as every package. The project's **db key**
+(`secure-boot-db.key` and `.crt` in its keys directory, [the CLI](../../manual/src/concepts/the-keys-of-a-build.md#signed-for-secure-boot))
 signs the modules, as it signs the UKI: every build has it, and none is
 unsigned (Q-405).
 

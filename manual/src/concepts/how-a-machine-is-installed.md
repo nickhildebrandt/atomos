@@ -104,9 +104,10 @@ build it writes from:
   record gives.
 - The unified kernel image and the boot loader are signed by the project's
   Secure Boot db key, their signatures checked as the firmware checks them.
-  The certificate is `secure-boot-db.crt` in the machine's keys directory,
-  or in the directory `--keys` names. Where `atomos install` finds no
-  certificate, it does not check the signatures, and says so.
+  The certificate is `secure-boot-db.crt` in the project's keys directory,
+  `atomos.project.keys/`, the one place of the project's db key. Where
+  `atomos install` finds no certificate, it does not check the
+  signatures, and says so.
 
 No private key and no vault is needed for this. The installer reads only
 the certificate.
@@ -302,9 +303,11 @@ $ atomos installer write office-medium.img office --settings gw01=gw01.yaml --se
 
 The firmware starts one systemd-boot from the medium, so every machine's
 firmware has to trust it. Each machine trusts what the project's Secure
-Boot db key signed: `atomos init` makes that key pair once, and every
-machine of the project takes a copy of it. Machines whose db certificates
-differ are refused, and the message names them.
+Boot db key signed: `atomos init` makes that key pair once, in the
+project's keys directory, `atomos.project.keys/`, and every machine of the
+project is signed with it there. A machine whose image that key did not sign
+is refused before anything is written, and the message names its image and
+the certificate.
 
 The medium holds:
 

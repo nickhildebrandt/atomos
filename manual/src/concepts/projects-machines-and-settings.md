@@ -114,8 +114,9 @@ vault is refused. It makes the following:
   sheet to a file first, for any printer. [Administrators and their
   rights](administrators-and-rights.md) explains both.
 - **The vault**, encrypted to your key and to the recovery key.
-- **The keys directory**, with the machine's Secure Boot db key and
-  certificate and its PCR policy key in it, as [Trust and
+- **The keys directory**, with the project's Secure Boot db key and
+  certificate in it, one for all its machines, and the machine's PCR policy
+  key in a directory of its own below it, as [Trust and
   keys](trust-and-keys.md#the-keys-an-image-is-signed-with) describes.
 - **`AGENTS.md`**, what a coding agent working on the project reads first:
   what the project is, the commands of its loop, where the manual says more

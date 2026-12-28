@@ -508,6 +508,7 @@ impl Testing<'_> {
                     vault: Some(carried),
                     opened,
                     root: Some(&root),
+                    project_keys: Some(&place.shared_keys()),
                     asking,
                     breaking: !left_out
                         .contains(&crate::command_line::arguments::LeftOut::Breaking),
@@ -587,6 +588,7 @@ fn tested(
     } = arguments;
     let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
     let recording = testing::recording(report, *coverage)?;
+    let project_keys = testing::image_s_project_keys(keys.as_ref());
     let asked = testing::Asked {
         memory: *memory,
         recording: recording.as_ref(),
@@ -594,6 +596,10 @@ fn tested(
         vault: vault.as_deref(),
         opened: None,
         root: keys.as_deref(),
+        // An image's: the one above `--keys`. A configuration's machine is
+        // tested with its own project's, once it is known which it is
+        // (`testing::Built::tested`).
+        project_keys: project_keys.as_deref(),
         asking,
         breaking,
         left_out: leave_out,

@@ -146,15 +146,16 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
 
 #[test]
 fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key() {
-    // Decision 0063, Q-405: a project has one Secure Boot db key, which
-    // `atomos init` makes for its first machine. A copy of an example was
-    // begun by no `init` and has none: its build is refused before anything
-    // is fetched, naming the files that belong there (REQ-SIGN-47) and the
-    // command that makes them -- which, run exactly as printed, makes them,
-    // their directory named in the copy's `.gitignore` as `atomos init` names
-    // it, and the build goes past the db key to the machine's PCR policy key,
-    // the next it reads. Another machine of the project is then told to copy
-    // the project's pair, never to make a second.
+    // Decision 0063, Q-405: a project has one Secure Boot db key, for all its
+    // machines, which `atomos init` makes in the project's keys directory. A
+    // copy of an example was begun by no `init` and has none: its build is
+    // refused before anything is fetched, naming the files that belong there
+    // (REQ-SIGN-47) and the command that makes them -- which, run exactly as
+    // printed, makes them, their directory named in the copy's `.gitignore`
+    // as `atomos init` names it, and the build goes past the db key to the
+    // machine's PCR policy key, the next it reads. Another machine of the
+    // project then signs with the same pair, and its build too goes past the
+    // db key.
     let at = Workspace::new("keys-db");
     let office = at.join("office");
     std::fs::create_dir(&office).expect("the copy's directory");
@@ -200,7 +201,7 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
     let (ok, said) = build("gw");
     assert!(!ok, "{said}");
     assert!(
-        said.contains("no Secure Boot db key in office/atomos.project.keys/gw: ")
+        said.contains("no Secure Boot db key in office/atomos.project.keys, the project's keys: ")
             && said.contains("`secure-boot-db.key` and `secure-boot-db.crt` belong there"),
         "{said}"
     );
@@ -208,10 +209,7 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
         .split('`')
         .find(|quoted| quoted.starts_with("atomos key create "))
         .unwrap_or_else(|| panic!("no command named: {said}"));
-    assert_eq!(
-        printed,
-        "atomos key create secure-boot-db --machine gw -p office"
-    );
+    assert_eq!(printed, "atomos key create secure-boot-db -p office");
     let keys = office.join("atomos.project.keys");
     assert!(!keys.exists(), "a build made keys unasked: {said}");
 
@@ -239,15 +237,9 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
 
     let (ok, said) = build("desk");
     assert!(!ok, "{said}");
+    assert!(!said.contains("no Secure Boot db key"), "{said}");
     assert!(
-        said.contains("no Secure Boot db key in office/atomos.project.keys/desk: ")
-            && said.contains(
-                "office/atomos.project.keys/gw/secure-boot-db.key is the project's Secure Boot \
-                 db key"
-            )
-            && said.contains("copy it and its certificate into office/atomos.project.keys/desk")
-            && !said.contains("atomos key create"),
+        said.contains("no PCR policy key in office/atomos.project.keys/desk: "),
         "{said}"
     );
-    assert!(!keys.join("desk").exists(), "{said}");
 }

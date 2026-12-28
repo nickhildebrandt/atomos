@@ -83,23 +83,19 @@ acknowledge:
     because: the operator pushes the class no version
 ```
 
-Then each machine is given its keys, which a checkout does not hold: its PCR
-policy key, and the project's one Secure Boot db key, made for the first
-machine and copied for every other. Then the project is checked and built;
+Then the project is given its keys, which a checkout does not hold: its one
+Secure Boot db key, in its keys, which every machine's build signs with, and
+each machine's PCR policy key. Then the project is checked and built;
 the build asks the passphrase of your administrator key, and makes each
 end's key of each link in the vault.
 
 ```console
+$ atomos key create secure-boot-db
 $ atomos key create pcr-policy --machine gw-berlin
-$ atomos key create secure-boot-db --machine gw-berlin
 $ atomos key create pcr-policy --machine gw-vienna
-$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/gw-vienna/
 $ atomos key create pcr-policy --machine gw-zurich
-$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/gw-zurich/
 $ atomos key create pcr-policy --machine files
-$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/files/
 $ atomos key create pcr-policy --machine laptop
-$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/laptop/
 $ atomos validate
 $ atomos build
 ```

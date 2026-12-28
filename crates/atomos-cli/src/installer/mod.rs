@@ -25,10 +25,10 @@
 //!
 //! **One boot loader trusted by every machine.** The firmware starts one
 //! systemd-boot from the medium, and each machine's firmware trusts what
-//! the project's db key signed (Q-405): the key `atomos init` made, which
-//! every machine of the project takes a copy of. A project whose machines'
-//! db certificates differ has no loader all of them start, and is refused,
-//! naming them.
+//! the project's db key signed (Q-405): the key `atomos init` made, in the
+//! project's keys above its machines' own, its one place. Every machine's
+//! build is held to that one certificate, so a machine signed by another
+//! key is refused, naming it, and the loader is one all of them start.
 //!
 //! Writing onto a device is the installer's one way
 //! ([`atomos_installer::device`]):
@@ -71,13 +71,12 @@ pub(crate) fn command(
             destination,
             config,
             images,
-            keys,
             settings,
             cache,
             sector_size,
         } => write(
             destination,
-            (config.as_deref(), images.as_deref(), keys.as_ref()),
+            (config.as_deref(), images.as_deref()),
             (settings, cache.as_ref(), *sector_size),
             yes,
             output,
@@ -104,12 +103,12 @@ struct Read {
 ///
 /// Why it was not written, said before anything was: no project, no machine
 /// to install, a machine's settings not given or not fitting it, what is at
-/// `destination`, a device not confirmed, a build its record or the db
-/// certificate does not hold, machines whose db certificates differ -- or
-/// what went wrong while it was written, naming how far it got.
+/// `destination`, a device not confirmed, a build its record or the
+/// project's db certificate does not hold -- or what went wrong while it
+/// was written, naming how far it got.
 fn write(
     destination: &Path,
-    (config, images, keys): (Option<&Path>, Option<&Path>, Option<&PathBuf>),
+    (config, images): (Option<&Path>, Option<&Path>),
     (settings, cache, files): (&[String], Option<&PathBuf>, Option<sector::Size>),
     yes: (bool, Option<&str>),
     output: &Output,
@@ -143,7 +142,7 @@ fn write(
             return virtual_disk::write(
                 (onto, destination),
                 &machine,
-                (images.unwrap_or(Path::new(".")), keys),
+                images.unwrap_or(Path::new(".")),
                 yes,
                 output,
             );
@@ -162,7 +161,7 @@ fn write(
     for (machine, settings) in machines.iter().zip(settings) {
         read.push(read_of(
             (machine, settings),
-            (images, keys),
+            images,
             (&onto, destination),
             output,
         )?);
@@ -177,8 +176,8 @@ fn write(
 ///
 /// # Errors
 ///
-/// Machines whose db certificates differ, a device not confirmed, a build's
-/// file that changed after it was verified, or what went wrong writing it.
+/// A device not confirmed, a build's file that changed after it was
+/// verified, or what went wrong writing it.
 fn laid_out_and_written(
     project: &Path,
     read: &[Read],
@@ -186,7 +185,6 @@ fn laid_out_and_written(
     (cache, yes): (Option<&PathBuf>, (bool, Option<&str>)),
     output: &Output,
 ) -> Result<(), Error> {
-    one_db_certificate(read)?;
     let carried: Vec<Carried<'_>> = read
         .iter()
         .map(|machine| Carried {
@@ -509,48 +507,24 @@ fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
 }
 
 /// The machine `installed`, read from its finished build in `images` --
-/// held to its record, and its UKI to the db certificate in `keys` or its
-/// own -- and refused where it is the file the medium is written over,
-/// `onto` at `destination`; carrying `settings`, held to it already.
+/// held to its record, and its UKI to its project's db certificate, the one
+/// every machine's of the medium is held to -- and refused where it is the
+/// file the medium is written over, `onto` at `destination`; carrying
+/// `settings`, held to it already.
 fn read_of(
     (Installed { place, name, .. }, settings): (&Installed, String),
-    (images, keys): (&Path, Option<&PathBuf>),
+    images: &Path,
     (onto, destination): (&Onto, &Path),
     output: &Output,
 ) -> Result<Read, Error> {
     let image = images.join(format!("{name}.efi"));
-    let built = finished::Build::of(place, &image, keys, output)?;
+    let built = finished::Build::of(place, &image, output)?;
     not_the_build(onto, destination, &image)?;
     Ok(Read {
         name: name.clone(),
         built: crate::slot::described(&image, built)?,
         settings,
     })
-}
-
-/// Refused where the machines' UKIs are held to different db certificates:
-/// the medium starts one boot loader, which every machine's firmware has to
-/// trust (Q-405).
-fn one_db_certificate(read: &[Read]) -> Result<(), Error> {
-    let Some(first) = read.first() else {
-        return Ok(());
-    };
-    let others: Vec<&str> = read
-        .iter()
-        .filter(|machine| machine.built.certificate != first.built.certificate)
-        .map(|machine| machine.name.as_str())
-        .collect();
-    if !others.is_empty() {
-        anyhow::bail!(
-            "{} and {} are signed by different Secure Boot db keys, and a medium starts one boot \
-             loader, which every machine's firmware has to trust: give every machine of the \
-             project the project's db key, as `atomos init` made it (Q-405) -- nothing has been \
-             written",
-            first.name,
-            others.join(", ")
-        );
-    }
-    Ok(())
 }
 
 /// Refused where what the medium -- or a virtual machine's disk -- is
@@ -697,7 +671,7 @@ mod tests {
     use atomos_output::Output;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{Asked, asked, command, one_db_certificate, read_back, written};
+    use super::{Asked, asked, command, read_back, written};
     use crate::command_line::arguments::Medium;
     use crate::install::finished::tests::a_build;
     use crate::testing::enrolling::tests::{a_db_key, a_system, an_image};
@@ -783,14 +757,12 @@ mod tests {
         at: &Path,
         destination: &Path,
         files: Option<sector::Size>,
-        keys: Option<PathBuf>,
     ) -> Result<(), anyhow::Error> {
         command(
             &Medium::Write {
                 destination: destination.to_owned(),
                 config: Some(at.join("laptop.atomos.yaml")),
                 images: Some(at.to_owned()),
-                keys,
                 settings: settings(at),
                 cache: None,
                 sector_size: files,
@@ -801,10 +773,9 @@ mod tests {
     }
 
     /// The office in `at`, each machine it installs built, no db
-    /// certificate named.
+    /// certificate in its keys.
     fn an_office_built(at: &Path) -> Vec<u8> {
         office(at);
-        std::fs::create_dir_all(at.join("keys")).expect("made");
         let uki = an_image();
         built(at, "laptop", &uki);
         built(at, "desk", &uki);
@@ -824,7 +795,6 @@ mod tests {
         let (system, _) = a_system();
         let output = Output::new(false);
         let medium = at.join("medium.img");
-        let keys = at.join("keys");
         // The office read -- every build verified and opened -- then
         // `replaced`, then the medium laid out and written.
         let replaced_then_written = |replaced: &dyn Fn()| -> Result<(), anyhow::Error> {
@@ -839,7 +809,7 @@ mod tests {
                 .map(|machine| {
                     super::read_of(
                         (machine, settled(&machine.name)),
-                        (at, Some(&keys)),
+                        at,
                         (&onto, &medium),
                         &output,
                     )
@@ -925,7 +895,6 @@ mod tests {
                     destination: medium.clone(),
                     config: Some(at.join(config)),
                     images: Some(at.to_owned()),
-                    keys: Some(at.join("keys")),
                     settings: given,
                     cache: None,
                     sector_size: None,
@@ -1028,7 +997,7 @@ mod tests {
             (Some(sector::Size::Bytes4096), sector::Size::Bytes4096),
         ] {
             let medium = at.join(format!("medium-{}.img", sector.bytes()));
-            written_into(at, &medium, files, Some(at.join("keys"))).expect("a medium");
+            written_into(at, &medium, files).expect("a medium");
             assert_eq!(
                 atomos_image::read::sector(&medium).expect("a table"),
                 sector
@@ -1244,7 +1213,7 @@ mod tests {
             .expect("opened")
             .set_len(40 << 30)
             .expect("large");
-        written_into(at, &medium, None, Some(at.join("keys"))).expect("a medium");
+        written_into(at, &medium, None).expect("a medium");
         let length = std::fs::metadata(&medium).expect("there").len();
         assert!(length < 40 << 30, "{length} bytes: emptied first");
         let head = std::fs::read(&medium)
@@ -1258,14 +1227,13 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         an_office_built(at);
-        let keys = Some(at.join("keys"));
         // A link, though it leads to a file: refused, said where it leads,
         // and what it leads to as it was.
         let theirs = at.join("theirs.img");
         std::fs::write(&theirs, b"theirs").expect("written");
         let link = at.join("link.img");
         std::os::unix::fs::symlink(&theirs, &link).expect("a link");
-        let said = refused(written_into(at, &link, None, keys.clone()));
+        let said = refused(written_into(at, &link, None));
         assert!(
             said.contains(&format!(
                 "{} is a link to {}, and a disk is written by its own name",
@@ -1278,7 +1246,7 @@ mod tests {
         // A name under /dev the kernel made no disk of: never a file there,
         // in memory, standing in the way of the node it makes later.
         let missing = PathBuf::from(format!("/dev/atomos-test-{}", std::process::id()));
-        let said = refused(written_into(at, &missing, None, keys.clone()));
+        let said = refused(written_into(at, &missing, None));
         assert!(
             said.contains("is not there, and a disk under /dev is one the kernel made"),
             "{said}"
@@ -1288,13 +1256,13 @@ mod tests {
         let shm = tempfile::tempdir_in("/dev/shm").expect("a directory in memory");
         let file = shm.path().join("medium.img");
         std::fs::write(&file, b"not a disk").expect("written");
-        let said = refused(written_into(at, &file, None, keys.clone()));
+        let said = refused(written_into(at, &file, None));
         assert!(said.contains("is a file under /dev"), "{said}");
         assert_eq!(std::fs::read(&file).expect("there"), b"not a disk");
         // A directory is neither; a name under a file cannot be looked at.
-        let said = refused(written_into(at, at, None, keys.clone()));
+        let said = refused(written_into(at, at, None));
         assert!(said.contains("is neither a disk nor a file"), "{said}");
-        let said = refused(written_into(at, &theirs.join("under"), None, keys));
+        let said = refused(written_into(at, &theirs.join("under"), None));
         assert!(said.starts_with("cannot look at "), "{said}");
     }
 
@@ -1318,7 +1286,6 @@ mod tests {
                     destination: destination.to_owned(),
                     config: Some(at.join(config)),
                     images: None,
-                    keys: None,
                     settings: Vec::new(),
                     cache: None,
                     sector_size: None,
@@ -1358,7 +1325,6 @@ mod tests {
                 destination: medium.clone(),
                 config: Some(at.join("built.efi")),
                 images: None,
-                keys: None,
                 settings: Vec::new(),
                 cache: None,
                 sector_size: None,
@@ -1391,7 +1357,6 @@ mod tests {
                 destination: medium.clone(),
                 config: Some(at.join("atomos.project.yaml")),
                 images: None,
-                keys: None,
                 settings: Vec::new(),
                 cache: None,
                 sector_size: None,
@@ -1405,32 +1370,40 @@ mod tests {
             "{said}"
         );
         assert!(!medium.exists(), "nothing written");
-        // Machines signed by two db keys: no one boot loader starts both.
+        // Every machine's build is held to the project's one db
+        // certificate, in its keys above its machines' own (Q-405): the
+        // medium starts one boot loader, which every machine's firmware
+        // trusts. A machine signed by another key is refused, naming the
+        // project's certificate.
         let other = tempfile::tempdir().expect("a directory");
         let at = other.path();
         office(at);
-        for machine in ["laptop", "desk"] {
-            let keys = at.join("atomos.project.keys").join(machine);
-            std::fs::create_dir_all(&keys).expect("made");
-            a_db_key(&keys);
-            let signer = atomos_engine::secure_boot::Signer::new(
+        let signer = |keys: &Path| {
+            std::fs::create_dir_all(keys).expect("made");
+            a_db_key(keys);
+            atomos_engine::secure_boot::Signer::new(
                 &std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("the key"),
                 &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate"),
             )
-            .expect("a signer");
-            let uki = signer.sign(an_image()).expect("signed");
-            built_with(at, machine, (&uki, &uki));
-        }
-        let said = refused(written_into(at, &medium, None, None));
+            .expect("a signer")
+        };
+        let project = at.join("atomos.project.keys");
+        let ours = signer(&project).sign(an_image()).expect("signed");
+        let theirs = signer(&at.join("another"))
+            .sign(an_image())
+            .expect("signed");
+        built_with(at, "laptop", (&ours, &ours));
+        built_with(at, "desk", (&theirs, &theirs));
+        let said = refused(written_into(at, &medium, None));
         assert!(
-            said.contains(
-                "laptop and desk are signed by different Secure Boot db keys, and a medium starts \
-                 one boot loader"
-            ),
+            said.contains(&format!(
+                "{} is not one the db key of {} signed, and nothing has been written",
+                at.join("desk.efi").display(),
+                project.join("secure-boot-db.crt").display()
+            )),
             "{said}"
         );
         assert!(!medium.exists(), "nothing written");
-        one_db_certificate(&[]).expect("no machine, and no two keys");
     }
 
     #[test]
@@ -1529,7 +1502,6 @@ mod tests {
                 destination: device.clone(),
                 config: Some(at.join("laptop.atomos.yaml")),
                 images: Some(at.to_owned()),
-                keys: None,
                 settings: settings(at),
                 cache: None,
                 sector_size: None,
@@ -1555,7 +1527,6 @@ mod tests {
                 destination: medium.clone(),
                 config: Some(at.join("laptop.atomos.yaml")),
                 images: Some(at.to_owned()),
-                keys: Some(at.join("keys")),
                 settings: settings(at),
                 cache: None,
                 sector_size: None,
@@ -1574,7 +1545,7 @@ mod tests {
         let link = at.join("devices");
         std::os::unix::fs::symlink("/dev", &link).expect("a link");
         let missing = link.join(format!("atomos-test-{}", std::process::id()));
-        let said = refused(written_into(at, &missing, None, Some(at.join("keys"))));
+        let said = refused(written_into(at, &missing, None));
         assert!(
             said.contains("is not there, and a disk under /dev is one the kernel made"),
             "{said}"
@@ -1591,7 +1562,7 @@ mod tests {
         an_office_built(at);
         for ending in ["qcow2", "vmdk", "vhd", "vhdx", "vdi", "QCOW2"] {
             let file = at.join(format!("medium.{ending}"));
-            let said = refused(written_into(at, &file, None, Some(at.join("keys"))));
+            let said = refused(written_into(at, &file, None));
             assert!(
                 said.contains("a medium is a raw disk")
                     && said.contains(".img or .raw")
@@ -1602,7 +1573,7 @@ mod tests {
         }
         // A raw disk's endings, and a name of no format's, are written.
         for name in ["medium.img", "medium.raw", "medium"] {
-            written_into(at, &at.join(name), None, Some(at.join("keys"))).expect(name);
+            written_into(at, &at.join(name), None).expect(name);
         }
     }
 
@@ -1612,7 +1583,7 @@ mod tests {
         let at = directory.path();
         an_office_built(at);
         let nowhere = at.join("gone/medium.img");
-        let said = refused(written_into(at, &nowhere, None, Some(at.join("keys"))));
+        let said = refused(written_into(at, &nowhere, None));
         assert!(
             said.contains(&format!("cannot write {}", nowhere.display())),
             "{said}"
@@ -1626,12 +1597,7 @@ mod tests {
         an_office_built(at);
         for file in ["laptop.efi", "desk.root.raw", "laptop.manifest.json"] {
             let before = std::fs::read(at.join(file)).expect("there");
-            let said = refused(written_into(
-                at,
-                &at.join(file),
-                None,
-                Some(at.join("keys")),
-            ));
+            let said = refused(written_into(at, &at.join(file), None));
             assert!(said.contains("of a build it is written from"), "{said}");
             assert_eq!(
                 std::fs::read(at.join(file)).expect("there"),
