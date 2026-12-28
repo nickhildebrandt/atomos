@@ -13240,9 +13240,9 @@ the layer and the template (`systemd::accepting::instances_slice`); and
 `every_service_says_the_slice_of_the_layer_decision_0152_assigns_it` holds
 every service of every golden case to the slice of the layer the decision
 assigns it, by an oracle written from the decision; the claims `layers:floor`,
-`layers:workload_bounded`, `layers:manager_share`, `layers:tasks_from_the_start` and
-`layers:lower_layers_serve` hold every running
-image to it, and the catalogue of exhaustion attacks sets upon it. Upward
+`layers:workload_bounded`, `layers:manager_share`, `layers:tasks_from_the_start`, `layers:workload_unpressed`,
+`layers:killed_in_order` and `layers:lower_layers_serve` hold every running image to it, and the catalogue of exhaustion
+attacks sets upon it. Upward
 edges are not checked yet: the units' graph checked at build time, and a
 claim `layers:no_upward_edge` with it, are still to come (DM-e, decision
 0152). Until then, the two left -- a router pair member's Kea ordered after
