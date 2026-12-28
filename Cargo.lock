@@ -4030,6 +4030,7 @@ dependencies = [
  "atomos-jpeg",
  "atomos-metadata",
  "atomos-picture",
+ "atomos-picture-loader",
  "atomos-png",
  "atomos-resample",
  "atomos-statistics",
