@@ -171,11 +171,11 @@ pub fn measured<R: Recorder>(
         let found = match cycle {
             Ok(slept) => {
                 record.evidence.push(format!(
-                    "cycle {number}: asleep {} ms, resumed {} ms after the alarm (to within {} ms), the deepest state {} per mille",
+                    "cycle {number}: asleep {} ms, resumed {} ms after the alarm (to within {} ms), the deepest state {}",
                     slept.asleep / 1_000_000,
                     slept.resume / 1_000_000,
                     (slept.uncertainty + 999_999) / 1_000_000,
-                    slept.hardware_share()
+                    slept.said_share()
                 ));
                 let split = recorder
                     .as_deref_mut()
@@ -315,7 +315,10 @@ fn judged(
         .iter()
         .map(|sleep| microseconds(sleep.resume))
         .collect();
-    let shares: Vec<i64> = slept.iter().map(|sleep| sleep.hardware_share()).collect();
+    let shares: Vec<i64> = slept
+        .iter()
+        .filter_map(|sleep| sleep.hardware_share())
+        .collect();
     record
         .measures
         .push(Measure::new("cycles", i64::from(cycles), Unit::Count));
@@ -334,7 +337,7 @@ fn judged(
                 .push(Measure::new(name, value, Unit::Microseconds));
         }
     }
-    if let Some(most) = slept.iter().map(|sleep| sleep.awake()).max() {
+    if let Some(most) = slept.iter().filter_map(|sleep| sleep.awake()).max() {
         record
             .measures
             .push(Measure::new("awake-in-sleep-max", most, Unit::Microseconds));
