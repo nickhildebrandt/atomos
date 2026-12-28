@@ -109,6 +109,14 @@ and for the framing all families share.
      with its fuzz target `read_socket_diagnostics` kept; no caller
      outside `atomos-testkit` changes, as the crate's types end at its
      `sockets` module.
+   - *Amended 2026-12-28* (block doubledebts; the owner's release of the
+     crate on 2026-12-27, D-20261227-1953, and his rule on doubles,
+     D-20261226-2249): the crate left. `atomos_netlink::sock_diag` writes
+     `inet_diag_req_v2` and reads `inet_diag_msg`, its attribute
+     `INET_DIAG_SKV6ONLY` and `unix_diag_msg`, laid out as
+     `linux/inet_diag.h` and `linux/unix_diag.h` say, about the 120 lines
+     estimated here; the harness's `sockets` module and the fuzz target
+     `read_socket_diagnostics` read through it.
 5. **The connection tracker's messages stay atomos's** (`atomos-feeds`,
    `conntrack::Asked` and `Reply`), their attributes walked by
    `netlink-packet-core`'s `NlasIterator`. `netlink-packet-netfilter`

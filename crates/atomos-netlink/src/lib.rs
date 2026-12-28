@@ -25,6 +25,8 @@
 //!   [`nl80211`]'s subset -- a radio's interface types, combinations and
 //!   protections, its interfaces and the regulatory domain.
 //! - [`nftables`]: the tables `nf_tables` holds, read only.
+//! - [`sock_diag`]: the sockets' diagnostics -- the request for the
+//!   internet's sockets and the kernel's word of each socket.
 //! - [`attributes`]: netlink's attributes, read and written for the
 //!   families whose messages are atomos's own.
 //!
@@ -33,9 +35,9 @@
 //! attribute it refused come with the errno ([`Explanation`]).
 //!
 //! **The messages are `netlink-packet-core`'s** (decision 0121), each
-//! family's payload its own crate's or, for a family no maintained crate
-//! has at the workspace's `netlink-packet-core` -- the controller,
-//! ethtool, nl80211, `nf_tables` (decision 0360) -- its reader's own type:
+//! family's payload the route family's crate's or its reader's own type
+//! -- the controller, ethtool, nl80211, `nf_tables` (decision 0360), the
+//! sockets' diagnostics (decision 0312, point 4, amended 2026-12-28):
 //! anything that is
 //! [`netlink_packet_core::NetlinkDeserializable`] is read here, and anything
 //! that is [`netlink_packet_core::NetlinkSerializable`] framed.
@@ -86,6 +88,7 @@ pub mod generic;
 pub mod nftables;
 pub mod nl80211;
 pub mod route;
+pub mod sock_diag;
 
 use std::{fmt, io};
 

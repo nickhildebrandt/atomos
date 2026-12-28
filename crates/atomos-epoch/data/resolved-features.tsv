@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	bf5a1b3553a4d406
+inputs	0d2b33ba3edcbbd6
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -439,7 +439,6 @@ workspace	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_path
 workspace	muldiv 1.0.1	-
 workspace	netlink-packet-core 0.9.0	-
 workspace	netlink-packet-route 0.34.0	-
-workspace	netlink-packet-sock-diag 0.5.0	-
 workspace	new_debug_unreachable 1.0.6	-
 workspace	num-derive 0.4.2	-
 workspace	num-integer 0.1.47	i128
@@ -1027,7 +1026,6 @@ workspace-tests	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shape
 workspace-tests	muldiv 1.0.1	-
 workspace-tests	netlink-packet-core 0.9.0	-
 workspace-tests	netlink-packet-route 0.34.0	-
-workspace-tests	netlink-packet-sock-diag 0.5.0	-
 workspace-tests	new_debug_unreachable 1.0.6	-
 workspace-tests	num-derive 0.4.2	-
 workspace-tests	num-integer 0.1.47	i128
