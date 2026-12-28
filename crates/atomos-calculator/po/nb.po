@@ -674,6 +674,9 @@ msgstr "Hovedmeny"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "Et ark kan ha høyst %s funksjoner: slett én først"
@@ -707,6 +710,12 @@ msgstr "Avogadros tall"
 
 msgid "Bars"
 msgstr "Bar"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "Bit"
@@ -779,6 +788,12 @@ msgstr "Sammenligning (Kronecker Delta)"
 
 msgid "Complex"
 msgstr "Kompleks"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "Kubikkmeter"
@@ -891,6 +906,9 @@ msgstr "Gulv er kun definert for reelle tall"
 
 msgid "Foot-Pounds"
 msgstr "Fot-Pund"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "Frekvens"
@@ -1415,6 +1433,9 @@ msgstr "Nullte rot av et tall er ikke definert"
 msgid "Thermodynamics"
 msgstr "Termodynamikk"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Tonn"
 
@@ -1447,6 +1468,9 @@ msgstr "Ukjent enhet «%s»"
 
 msgid "Unknown variable “%s”"
 msgstr "Ukjent variabel «%s»"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Volum"
@@ -2474,6 +2498,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"
