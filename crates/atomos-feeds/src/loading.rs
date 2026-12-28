@@ -927,6 +927,7 @@ mod tests {
                 now,
                 url: Box::new(Feed::urls),
                 resolving: Box::new(|_| Vec::new()),
+                data: crate::data::run::Context::of_the_machine(now),
             }
         }
 
