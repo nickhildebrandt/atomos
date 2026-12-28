@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// atomos's own, written from mmap(2) and munmap(2) (Linux 6.12, glibc 2.41).
+
+//! The one `mmap(2)` of atomos, each use of it a [`Kind`] of its own, and
+//! `munmap(2)` at the end; and what is asked of a mapping's whole range --
+//! its pages locked into memory (`mlock(2)`), and which of them are there
+//! (`mincore(2)`) -- by the value that owns it (SC-20).
+
+// The one place `mmap(2)` and `munmap(2)` are called (ci/owners.tsv): a
+// second call is refused by Clippy, not by care.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the one mapping call and its unmapping, each use a kind of its own under SC-20 (CONTRIBUTING.md \u{a7}3; ci/owners.tsv)"
+)]
+
+use std::os::fd::AsRawFd as _;
+
+use crate::Errno;
+use crate::mapping::{Kind, SMALLEST_PAGE};
+
+/// Memory mapped, at `address` for `length` bytes; unmapped when it is
+/// dropped. Owned by this value alone (SC-20): its address never leaves
+/// it, and no memory of it is read or written through it by this crate.
+#[derive(Debug)]
+pub struct Mapping {
+    /// Where the kernel mapped it.
+    address: *mut libc::c_void,
+    /// How long it is, in bytes.
+    length: usize,
+}
+
+/// `mmap(2)` of `length` bytes as `kind` maps them, with what that kind
+/// takes -- a file and an offset into it, a multiple of the page's size,
+/// for the shared kind: the one call, each kind one arm of it with its own
+/// safety sentence.
+///
+/// # Errors
+///
+/// The kernel's, and [`Errno::INVAL`] for an offset past what a file can
+/// hold.
+pub fn map(length: usize, kind: Kind<'_>) -> Result<Mapping, Errno> {
+    let address = match kind {
+        Kind::Shared {
+            file,
+            offset,
+            writable,
+        } => {
+            let offset = libc::off_t::try_from(offset).map_err(|_| Errno::INVAL)?;
+            let protection = if writable {
+                libc::PROT_READ | libc::PROT_WRITE
+            } else {
+                libc::PROT_READ
+            };
+            // SAFETY: SC-2 -- the descriptor is borrowed for the call;
+            // SC-20, the shared kind -- a null address lets the kernel
+            // choose a place no other memory of the process holds, so
+            // nothing of ours is replaced; the mapping it returns is owned
+            // by the one `Mapping` made of it, and its memory, which
+            // another process may write at any moment, is never handed out
+            // as a slice.
+            unsafe {
+                libc::mmap(
+                    std::ptr::null_mut(),
+                    length,
+                    protection,
+                    libc::MAP_SHARED,
+                    file.as_raw_fd(),
+                    offset,
+                )
+            }
+        }
+    };
+    if address == libc::MAP_FAILED {
+        return Err(Errno::last());
+    }
+    Ok(Mapping { address, length })
+}
+
+impl Mapping {
+    /// How many bytes it maps.
+    #[must_use]
+    pub const fn mapped(&self) -> usize {
+        self.length
+    }
+
+    /// Where it lies, as a number: for a test to find it among the
+    /// process's mappings, never to reach its memory.
+    #[must_use]
+    pub fn at(&self) -> usize {
+        self.address.addr()
+    }
+
+    /// `mlock(2)`: every page of it read in, where it was not, and kept in
+    /// memory until it is unmapped.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's: [`Errno::NOMEM`] or [`Errno::PERM`] past the bound
+    /// the process may lock (`RLIMIT_MEMLOCK`).
+    pub fn lock(&self) -> Result<(), Errno> {
+        // SAFETY: SC-20 -- the mapping's own range, whole, as the kernel
+        // made it for this value; locking reads nothing of it into ours.
+        super::checked(unsafe { libc::mlock(self.address, self.length) }).map(drop)
+    }
+
+    /// `mincore(2)`: for each page of it, a byte whose lowest bit says
+    /// whether the page is in memory, written into the first bytes of
+    /// `pages`, which holds at least one byte for each of the smallest page
+    /// Linux has ([`SMALLEST_PAGE`]) -- as many as the mapping's pages, or
+    /// more, whatever the machine's page is (SC-3).
+    ///
+    /// # Errors
+    ///
+    /// [`Errno::INVAL`] where `pages` holds fewer; the kernel's.
+    pub fn resident(&self, pages: &mut [u8]) -> Result<(), Errno> {
+        if pages.len() < self.length.div_ceil(SMALLEST_PAGE) {
+            return Err(Errno::INVAL);
+        }
+        // SAFETY: SC-20 -- the mapping's own range, whole; SC-3 -- the
+        // kernel writes one byte for each page of that range, never more
+        // than one for each `SMALLEST_PAGE` of it, which `pages` was
+        // checked above to hold.
+        super::checked(unsafe { libc::mincore(self.address, self.length, pages.as_mut_ptr()) })
+            .map(drop)
+    }
+}
+
+impl Drop for Mapping {
+    fn drop(&mut self) {
+        // SAFETY: SC-20 -- the mapping is this value's own, made by `map`
+        // with this address and length, and no reference into it outlives
+        // the value, so no other memory is unmapped. An error is not possible for a mapping the kernel made with these
+        // bounds, and none could be acted on at a drop.
+        let _unmapped = unsafe { libc::munmap(self.address, self.length) };
+    }
+}

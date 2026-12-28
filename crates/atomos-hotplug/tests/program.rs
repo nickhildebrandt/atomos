@@ -892,6 +892,14 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
         started_apart(&["serve", "--seat", "seat0"], &root, refused, None).0,
         1
     );
+    // On a seat, logind waits for its delay lock on the way to sleep: its
+    // own program and libraries are held first (decision 0400).
+    let said = String::from_utf8_lossy(&journal);
+    assert!(
+        said.contains("<6>atomos-hotplug: holds its own ")
+            && said.contains(" KiB, in memory while logind waits for it\n"),
+        "{said}"
+    );
     let systemd = machine.directory.path().join("notify");
     let socket = std::os::unix::net::UnixDatagram::bind(&systemd).expect("systemd's socket");
     let (wake, told) = UnixStream::pair().expect("a pair");
