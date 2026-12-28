@@ -14,7 +14,7 @@ use std::sync::Arc;
 use atomos_event_loop::{Generic, LoopHandle, PostAction};
 use atomos_journal::Priority;
 use atomos_wayland::access::ClientAccess;
-use wayland_server::backend::ClientId;
+use atomos_wayland_server::{ClientId, DisconnectReason};
 
 use super::{Error, Screen, Session};
 use crate::questions::{Cancel, Event as Question, Presence, Questions};
@@ -120,7 +120,7 @@ impl<S: Screen> Session<S> {
             }
             Question::Ended(cookie) => {
                 if let Some(client) = questions.book_mut().end(&cookie) {
-                    self.end_prompt_client(client);
+                    self.end_prompt_client(&client);
                 }
             }
             Question::Unreceived(cookie) => {
@@ -140,12 +140,12 @@ impl<S: Screen> Session<S> {
 
     /// Ends the connection of `client`, of the Prompt role: its windows are
     /// withdrawn at once, its objects go at the next dispatch.
-    fn end_prompt_client(&mut self, client: ClientId) {
+    fn end_prompt_client(&mut self, client: &ClientId) {
         self.desktop.withdraw_prompt_client(client.clone());
-        self.display.handle().backend_handle().kill_client(
-            client,
-            wayland_server::backend::DisconnectReason::ConnectionClosed,
-        );
+        self.display
+            .handle()
+            .backend_handle()
+            .kill_client(client, DisconnectReason::ConnectionClosed);
     }
 
     /// Ends every live question's connection, telling the daemon why where
@@ -159,7 +159,7 @@ impl<S: Screen> Session<S> {
             if let (Some(cancel), Some(questions)) = (cancel, &mut self.questions) {
                 questions.tell_cancelled(&cookie, cancel);
             }
-            self.end_prompt_client(client);
+            self.end_prompt_client(&client);
         }
     }
 
@@ -175,12 +175,9 @@ impl<S: Screen> Session<S> {
             return;
         };
         let display = self.display.handle();
-        questions.book_mut().forget_gone(|client| {
-            display
-                .backend_handle()
-                .get_client_data(client.clone())
-                .is_err()
-        });
+        questions
+            .book_mut()
+            .forget_gone(|client| display.backend_handle().get_client_data(client).is_err());
         let presence = Presence {
             locked: self.desktop.is_locked(),
             front: self.in_front,

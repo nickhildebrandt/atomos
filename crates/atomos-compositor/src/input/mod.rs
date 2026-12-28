@@ -47,8 +47,8 @@ use std::os::fd::OwnedFd;
 
 use atomos_journal::Priority;
 use atomos_wayland::seat::{AxisFrame, Gesture, GestureUpdate};
-use wayland_server::Resource as _;
-use wayland_server::backend::ObjectId;
+use atomos_wayland_server::ObjectId;
+use atomos_wayland_server::Resource as _;
 use xkbcommon::xkb;
 
 use crate::desktop::{Desktop, Direction, Mode, SwitcherView, Workspaces};

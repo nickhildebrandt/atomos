@@ -20,9 +20,12 @@ use std::ffi::CString;
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, ObjectId, Parsed, Permit, Resource,
+    ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
 use crate::WireString;
 use crate::wayland::server::{wl_seat, wl_surface};
@@ -107,7 +110,7 @@ pub const EVENT_DONE_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_DONE_OPCODE: u16 = 0;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// specifies the seat and serial of the activating event
@@ -188,6 +191,18 @@ impl Request {
             Self::Commit => 3,
             Self::Destroy => 4,
         }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match *self {}
     }
 }
 
@@ -280,6 +295,8 @@ impl std::hash::Hash for XdgActivationTokenV1 {
 impl Resource for XdgActivationTokenV1 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -302,7 +319,7 @@ impl Resource for XdgActivationTokenV1 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -319,8 +336,8 @@ impl Resource for XdgActivationTokenV1 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -336,8 +353,9 @@ impl Resource for XdgActivationTokenV1 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        _permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -345,11 +363,11 @@ impl Resource for XdgActivationTokenV1 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => read_set_serial(display, arguments),
-            1 => read_set_app_id(arguments),
-            2 => read_set_surface(display, arguments),
-            3 => Some(Request::Commit),
-            4 => Some(Request::Destroy),
+            0 => read_set_serial(display, arguments).map(Parsed::Request),
+            1 => read_set_app_id(arguments).map(Parsed::Request),
+            2 => read_set_surface(display, arguments).map(Parsed::Request),
+            3 => Some(Parsed::Request(Request::Commit)),
+            4 => Some(Parsed::Request(Request::Destroy)),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -388,7 +406,7 @@ impl Resource for XdgActivationTokenV1 {
 /// `set_serial`, read from its arguments; none where they are not what its table says.
 fn read_set_serial(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Uint(serial)), Some(Argument::Object(seat))) = (
         arguments.next(),
@@ -402,7 +420,7 @@ fn read_set_serial(
 
 /// `set_app_id`, read from its arguments; none where they are not what its table says.
 fn read_set_app_id(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Str(Some(app_id))) = arguments.next() else {
         return None;
@@ -414,13 +432,27 @@ fn read_set_app_id(
 /// `set_surface`, read from its arguments; none where they are not what its table says.
 fn read_set_surface(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Object(surface)) = arguments.next() else {
         return None;
     };
     let surface = wl_surface::WlSurface::from_id(display, surface).ok()?;
     Some(Request::SetSurface { surface })
+}
+
+impl<U, D> Served<U, D> for XdgActivationTokenV1 {
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _resource: &Self,
+        making: Making,
+        _data: &U,
+        _display: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {}
+    }
 }
 
 impl XdgActivationTokenV1 {
@@ -436,8 +468,8 @@ impl XdgActivationTokenV1 {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: XDG_ACTIVATION_TOKEN_V1_INTERFACE.name,
         opcode,

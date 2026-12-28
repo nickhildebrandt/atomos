@@ -20,9 +20,12 @@ use std::ffi::CString;
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, ObjectId, Parsed, Permit, Resource,
+    ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
 use crate::WireString;
 use crate::wayland::interfaces::WL_DATA_OFFER_INTERFACE;
@@ -137,7 +140,7 @@ pub const EVENT_ACTION_SINCE: u32 = 3;
 /// This event's opcode on the wire.
 pub const EVENT_ACTION_OPCODE: u16 = 2;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// accept one of the offered mime types
@@ -187,7 +190,7 @@ pub enum Request {
         /// mime type desired by receiver
         mime_type: WireString,
         /// file descriptor for data transfer
-        fd: OwnedFd,
+        fd: Kept<OwnedFd>,
     },
     /// destroy data offer
     ///
@@ -274,6 +277,18 @@ impl Request {
             Self::Finish => 3,
             Self::SetActions { .. } => 4,
         }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match *self {}
     }
 }
 
@@ -416,6 +431,8 @@ impl std::hash::Hash for WlDataOffer {
 impl Resource for WlDataOffer {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -438,7 +455,7 @@ impl Resource for WlDataOffer {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -455,8 +472,8 @@ impl Resource for WlDataOffer {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -472,8 +489,9 @@ impl Resource for WlDataOffer {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        _permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -481,11 +499,11 @@ impl Resource for WlDataOffer {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => read_accept(arguments),
-            1 => read_receive(arguments),
-            2 => Some(Request::Destroy),
-            3 => Some(Request::Finish),
-            4 => read_set_actions(arguments),
+            0 => read_accept(arguments).map(Parsed::Request),
+            1 => read_receive(arguments).map(Parsed::Request),
+            2 => Some(Parsed::Request(Request::Destroy)),
+            3 => Some(Parsed::Request(Request::Finish)),
+            4 => read_set_actions(arguments).map(Parsed::Request),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -529,7 +547,7 @@ impl Resource for WlDataOffer {
 
 /// `accept`, read from its arguments; none where they are not what its table says.
 fn read_accept(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Uint(serial)), Some(Argument::Str(mime_type))) = (
         arguments.next(),
@@ -549,7 +567,7 @@ fn read_accept(
 
 /// `receive`, read from its arguments; none where they are not what its table says.
 fn read_receive(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Str(Some(mime_type))), Some(Argument::Fd(fd))) = (
         arguments.next(),
@@ -563,7 +581,7 @@ fn read_receive(
 
 /// `set_actions`, read from its arguments; none where they are not what its table says.
 fn read_set_actions(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Uint(dnd_actions)), Some(Argument::Uint(preferred_action))) = (
         arguments.next(),
@@ -577,6 +595,20 @@ fn read_set_actions(
         dnd_actions,
         preferred_action,
     })
+}
+
+impl<U, D> Served<U, D> for WlDataOffer {
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _resource: &Self,
+        making: Making,
+        _data: &U,
+        _display: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {}
+    }
 }
 
 impl WlDataOffer {
@@ -653,8 +685,8 @@ impl WlDataOffer {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: WL_DATA_OFFER_INTERFACE.name,
         opcode,

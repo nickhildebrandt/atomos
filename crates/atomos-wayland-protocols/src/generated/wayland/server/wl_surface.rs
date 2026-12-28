@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::wayland::interfaces::WL_SURFACE_INTERFACE;
 use crate::wayland::server::{wl_buffer, wl_callback, wl_output, wl_region};
@@ -195,7 +198,7 @@ pub const EVENT_PREFERRED_BUFFER_TRANSFORM_SINCE: u32 = 6;
 /// This event's opcode on the wire.
 pub const EVENT_PREFERRED_BUFFER_TRANSFORM_OPCODE: u16 = 3;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// delete surface
@@ -319,46 +322,6 @@ pub enum Request {
         width: i32,
         /// height of damage rectangle
         height: i32,
-    },
-    /// request a frame throttling hint
-    ///
-    /// ```text
-    /// Request a notification when it is a good time to start drawing a new
-    /// frame, by creating a frame callback. This is useful for throttling
-    /// redrawing operations, and driving animations.
-    ///
-    /// When a client is animating on a wl_surface, it can use the 'frame'
-    /// request to get notified when it is a good time to draw and commit the
-    /// next frame of animation. If the client commits an update earlier than
-    /// that, it is likely that some updates will not make it to the display,
-    /// and the client is wasting resources by drawing too often.
-    ///
-    /// The frame request will take effect on the next wl_surface.commit.
-    /// The notification will only be posted for one frame unless
-    /// requested again. For a wl_surface, the notifications are posted in
-    /// the order the frame requests were committed.
-    ///
-    /// The server must send the notifications so that a client
-    /// will not send excessive updates, while still allowing
-    /// the highest possible update rate for clients that wait for the reply
-    /// before drawing again. The server should give some time for the client
-    /// to draw and commit after sending the frame callback events to let it
-    /// hit the next output refresh.
-    ///
-    /// A server should avoid signaling the frame callbacks if the
-    /// surface is not visible in any way, e.g. the surface is off-screen,
-    /// or completely obscured by other opaque surfaces.
-    ///
-    /// The object returned by this request will be destroyed by the
-    /// compositor after the callback is fired and as such the client must not
-    /// attempt to use it after that point.
-    ///
-    /// The callback_data passed in the callback is the current time, in
-    /// milliseconds, with an undefined base.
-    /// ```
-    Frame {
-        /// callback object for the frame request
-        callback: New<wl_callback::WlCallback>,
     },
     /// set opaque region
     ///
@@ -622,6 +585,70 @@ pub enum Request {
         /// surface-local y coordinate
         y: i32,
     },
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::Destroy => 0,
+            Self::Attach { .. } => 1,
+            Self::Damage { .. } => 2,
+            Self::SetOpaqueRegion { .. } => 4,
+            Self::SetInputRegion { .. } => 5,
+            Self::Commit => 6,
+            Self::SetBufferTransform { .. } => 7,
+            Self::SetBufferScale { .. } => 8,
+            Self::DamageBuffer { .. } => 9,
+            Self::Offset { .. } => 10,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
+    /// request a frame throttling hint
+    ///
+    /// ```text
+    /// Request a notification when it is a good time to start drawing a new
+    /// frame, by creating a frame callback. This is useful for throttling
+    /// redrawing operations, and driving animations.
+    ///
+    /// When a client is animating on a wl_surface, it can use the 'frame'
+    /// request to get notified when it is a good time to draw and commit the
+    /// next frame of animation. If the client commits an update earlier than
+    /// that, it is likely that some updates will not make it to the display,
+    /// and the client is wasting resources by drawing too often.
+    ///
+    /// The frame request will take effect on the next wl_surface.commit.
+    /// The notification will only be posted for one frame unless
+    /// requested again. For a wl_surface, the notifications are posted in
+    /// the order the frame requests were committed.
+    ///
+    /// The server must send the notifications so that a client
+    /// will not send excessive updates, while still allowing
+    /// the highest possible update rate for clients that wait for the reply
+    /// before drawing again. The server should give some time for the client
+    /// to draw and commit after sending the frame callback events to let it
+    /// hit the next output refresh.
+    ///
+    /// A server should avoid signaling the frame callbacks if the
+    /// surface is not visible in any way, e.g. the surface is off-screen,
+    /// or completely obscured by other opaque surfaces.
+    ///
+    /// The object returned by this request will be destroyed by the
+    /// compositor after the callback is fired and as such the client must not
+    /// attempt to use it after that point.
+    ///
+    /// The callback_data passed in the callback is the current time, in
+    /// milliseconds, with an undefined base.
+    /// ```
+    Frame {
+        /// callback object for the frame request
+        callback: New<wl_callback::WlCallback>,
+    },
     /// get a release callback
     ///
     /// ```text
@@ -652,22 +679,12 @@ pub enum Request {
     },
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::Destroy => 0,
-            Self::Attach { .. } => 1,
-            Self::Damage { .. } => 2,
             Self::Frame { .. } => 3,
-            Self::SetOpaqueRegion { .. } => 4,
-            Self::SetInputRegion { .. } => 5,
-            Self::Commit => 6,
-            Self::SetBufferTransform { .. } => 7,
-            Self::SetBufferScale { .. } => 8,
-            Self::DamageBuffer { .. } => 9,
-            Self::Offset { .. } => 10,
             Self::GetRelease { .. } => 11,
         }
     }
@@ -851,6 +868,8 @@ impl std::hash::Hash for WlSurface {
 impl Resource for WlSurface {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -873,7 +892,7 @@ impl Resource for WlSurface {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -890,8 +909,8 @@ impl Resource for WlSurface {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -907,8 +926,9 @@ impl Resource for WlSurface {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -916,18 +936,18 @@ impl Resource for WlSurface {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_attach(display, arguments),
-            2 => read_damage(arguments),
-            3 => read_frame(display, arguments),
-            4 => read_set_opaque_region(display, arguments),
-            5 => read_set_input_region(display, arguments),
-            6 => Some(Request::Commit),
-            7 => read_set_buffer_transform(arguments),
-            8 => read_set_buffer_scale(arguments),
-            9 => read_damage_buffer(arguments),
-            10 => read_offset(arguments),
-            11 => read_get_release(display, arguments),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_attach(display, arguments).map(Parsed::Request),
+            2 => read_damage(arguments).map(Parsed::Request),
+            3 => read_frame(display, permit, arguments).map(Parsed::Making),
+            4 => read_set_opaque_region(display, arguments).map(Parsed::Request),
+            5 => read_set_input_region(display, arguments).map(Parsed::Request),
+            6 => Some(Parsed::Request(Request::Commit)),
+            7 => read_set_buffer_transform(arguments).map(Parsed::Request),
+            8 => read_set_buffer_scale(arguments).map(Parsed::Request),
+            9 => read_damage_buffer(arguments).map(Parsed::Request),
+            10 => read_offset(arguments).map(Parsed::Request),
+            11 => read_get_release(display, permit, arguments).map(Parsed::Making),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -970,7 +990,7 @@ impl Resource for WlSurface {
 /// `attach`, read from its arguments; none where they are not what its table says.
 fn read_attach(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Object(buffer)),
@@ -989,7 +1009,7 @@ fn read_attach(
 
 /// `damage`, read from its arguments; none where they are not what its table says.
 fn read_damage(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Int(x)),
@@ -1010,19 +1030,21 @@ fn read_damage(
 /// `frame`, read from its arguments; none where they are not what its table says.
 fn read_frame(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let Some(Argument::NewId(callback)) = arguments.next() else {
         return None;
     };
-    let callback = New::wrap(wl_callback::WlCallback::from_id(display, callback).ok()?);
-    Some(Request::Frame { callback })
+    let callback = permit
+        .new_object(wl_callback::WlCallback::from_id(display, callback).ok()?);
+    Some(Making::Frame { callback })
 }
 
 /// `set_opaque_region`, read from its arguments; none where they are not what its table says.
 fn read_set_opaque_region(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Object(region)) = arguments.next() else {
         return None;
@@ -1038,7 +1060,7 @@ fn read_set_opaque_region(
 /// `set_input_region`, read from its arguments; none where they are not what its table says.
 fn read_set_input_region(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Object(region)) = arguments.next() else {
         return None;
@@ -1053,7 +1075,7 @@ fn read_set_input_region(
 
 /// `set_buffer_transform`, read from its arguments; none where they are not what its table says.
 fn read_set_buffer_transform(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Int(transform)) = arguments.next() else {
         return None;
@@ -1066,7 +1088,7 @@ fn read_set_buffer_transform(
 
 /// `set_buffer_scale`, read from its arguments; none where they are not what its table says.
 fn read_set_buffer_scale(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Int(scale)) = arguments.next() else {
         return None;
@@ -1076,7 +1098,7 @@ fn read_set_buffer_scale(
 
 /// `damage_buffer`, read from its arguments; none where they are not what its table says.
 fn read_damage_buffer(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Int(x)),
@@ -1096,7 +1118,7 @@ fn read_damage_buffer(
 
 /// `offset`, read from its arguments; none where they are not what its table says.
 fn read_offset(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Int(x)), Some(Argument::Int(y))) = (
         arguments.next(),
@@ -1110,13 +1132,32 @@ fn read_offset(
 /// `get_release`, read from its arguments; none where they are not what its table says.
 fn read_get_release(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let Some(Argument::NewId(callback)) = arguments.next() else {
         return None;
     };
-    let callback = New::wrap(wl_callback::WlCallback::from_id(display, callback).ok()?);
-    Some(Request::GetRelease { callback })
+    let callback = permit
+        .new_object(wl_callback::WlCallback::from_id(display, callback).ok()?);
+    Some(Making::GetRelease { callback })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for WlSurface {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl WlSurface {
@@ -1201,8 +1242,8 @@ impl WlSurface {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: WL_SURFACE_INTERFACE.name,
         opcode,

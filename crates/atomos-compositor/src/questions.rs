@@ -70,7 +70,7 @@ use atomos_json::{Map, Value};
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
 use atomos_wayland_protocols::role::ShellRole;
-use wayland_server::backend::ClientId;
+use atomos_wayland_server::ClientId;
 
 /// The interface, by its name.
 pub const INTERFACE: &str = "io.atomos.Login.Leader";
@@ -768,7 +768,7 @@ mod tests {
     /// cookie of this session served.
     #[test]
     fn a_connection_is_admitted_once_for_a_live_question_of_this_session_alone() {
-        let display = wayland_server::Display::<()>::new().expect("a display");
+        let display = atomos_wayland_server::Display::<()>::new().expect("a display");
         let (_ours, theirs) = UnixStream::pair().expect("a pair");
         let client = display
             .handle()
@@ -879,7 +879,7 @@ mod tests {
     /// nothing and tells nothing.
     #[test]
     fn presence_is_read_and_told_only_where_it_differs_from_what_was_told() {
-        let display = wayland_server::Display::<()>::new().expect("a display");
+        let display = atomos_wayland_server::Display::<()>::new().expect("a display");
         let (_ours, theirs) = UnixStream::pair().expect("a pair");
         let client = display
             .handle()
@@ -972,5 +972,5 @@ mod tests {
     #[derive(Debug)]
     struct Unattached;
 
-    impl wayland_server::backend::ClientData for Unattached {}
+    impl atomos_wayland_server::ClientData for Unattached {}
 }

@@ -273,6 +273,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          | crates/atomos-hardware/ | minor | CONTRIBUTING §5 | the processor's level |\n\
          | crates/atomos-secret/ | minor | CONTRIBUTING §5 | the secrets |\n\
          | crates/atomos-wayland/ | minor | CONTRIBUTING §5 | the protocol |\n\
+         | crates/atomos-wayland-server/ | minor | CONTRIBUTING §5 | the server's wire |\n\
          | crates/atomos-xtask/ | minor | CONTRIBUTING §5 | the tasks |\n",
     ),
     (
@@ -323,6 +324,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
             "| atomos-terminal-text | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-wayland | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-wayland-server | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-xtask | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ),
     ),
