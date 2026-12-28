@@ -7,9 +7,10 @@
 //!
 //! - **Battery Level**: one row for the machine's batteries taken
 //!   together, as the service reports them -- `CcBatteryRow`'s level bar,
-//!   percentage and state. The service reports no time left, so the row
-//!   says the state alone, as upstream does without one (`get_details_string`
-//!   with a time of zero).
+//!   percentage and state. The row says the state alone, as upstream does
+//!   without a time (`get_details_string` with a time of zero): the time
+//!   left the service reports (`toEmpty`, `toFull`, roadmap M22.704) is
+//!   not shown yet.
 //! - **Power Mode**: a radio row per profile the hardware offers, in
 //!   upstream's order -- Performance, Balanced, Power Saver -- the one in
 //!   force chosen (`ActiveProfile`'s); choosing one asks the service
