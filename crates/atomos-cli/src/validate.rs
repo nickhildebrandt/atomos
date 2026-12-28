@@ -410,7 +410,7 @@ fn told(
         .collect();
     crate::reading::warned(output, &unsaid);
     // Never an error, and never silent: whether a resolver answers depends on
-    // the network the target will be on, and the build machine is somewhere
+    // the network the target will be on, and the build host is somewhere
     // else. The same question is asked again on the machine itself, where the
     // answer means something. Information of the catalogue, by its
     // identifier (decision 0154).

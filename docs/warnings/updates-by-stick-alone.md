@@ -1,13 +1,13 @@
 # updates-by-stick-alone
 
-**Versions reach the machine by an installer stick alone.** · Category:
+**Versions reach the machine by an installation medium alone.** · Category:
 security · Kind: [held until acknowledged](README.md#four-kinds) --
 [acknowledged in the configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
 No network reaches the machine's receiver, so a new version reaches it only
-by an installer stick. Every single machine of a project that admits an
+by an installation medium. Every single machine of a project that admits an
 administrator takes the versions an administrator pushes with `atomos
 publish` by default: it runs a receiver of its own, which admits over
 mutual TLS a certificate an administrator issues for this machine alone,

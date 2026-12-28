@@ -2,7 +2,7 @@
 
 //! Mutual TLS between `atomos publish` and a machine's receiver (decision
 //! 0098): the one connection versions are pushed over and a machine's
-//! report read over, without a Management Server.
+//! report read over, where the project has no Management Plane.
 //!
 //! Each side is held to a key the other knew before it connected:
 //!

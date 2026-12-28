@@ -67,7 +67,7 @@ mod left;
 #[path = "sandbox/limits.rs"]
 mod limits;
 
-/// The machine a recipe's build sees: the same on every build machine, and
+/// The machine a recipe's build sees: the same on every build host, and
 /// described by the sandbox.
 #[path = "sandbox/hermetic.rs"]
 mod hermetic;
@@ -153,7 +153,7 @@ const TESTS: &[common::Named] = &[
     ),
     (
         "what a maintainer script gives an account it made is the account's, in the image \
-         and on the build machine",
+         and on the build host",
         an_account_a_script_made,
     ),
     (
@@ -248,7 +248,7 @@ const TESTS: &[common::Named] = &[
         recipe::a_shipped_recipe_builds_by_its_own_commands,
     ),
     (
-        "a recipe's program sees the described machine, never the build machine: its kernel, \
+        "a recipe's program sees the described machine, never the build host: its kernel, \
          processors, memory, account, places and environment",
         hermetic::a_recipe_sees_the_description_s_machine,
     ),
@@ -984,7 +984,7 @@ fn a_pipe_given_away(work: &Path) {
 /// What a package's maintainer script does when it makes a system account:
 /// adds it, gives it a directory, writes there as it, and gives files to ids
 /// at both ends of the range -- `daemon`'s 1 and `nobody`'s 65534. Each owner
-/// is in the image as the script gave it, and on the build machine the kept
+/// is in the image as the script gave it, and on the build host the kept
 /// tree holds each under an id of the range of subordinate ids, the same
 /// distance apart: the kernel kept them, nothing else did (decision 0055) --
 /// and the account's directory is closed to the person building.
@@ -1032,7 +1032,7 @@ POSTINST
         assert_eq!((entry.owner, entry.mode), (owner, mode), "{path}");
     }
 
-    // On the build machine: root is the person building, every other id one
+    // On the build host: root is the person building, every other id one
     // of their range -- in the tree on disk, which what the programs made
     // reaches before the next run.
     laid_on_disk(&sandbox, &mut tree);
@@ -1348,7 +1348,7 @@ fn not_the_machine(work: &Path) {
 }
 
 /// A program that asks the machine for its name is told the image's, not the
-/// build machine's: a maintainer script writes what it is told into the image.
+/// build host's: a maintainer script writes what it is told into the image.
 fn not_the_machine_s_name(work: &Path) {
     for (shape, named) in [
         // The name in the image's /etc/hostname.
@@ -1728,7 +1728,7 @@ fn processes() -> Vec<(u32, Vec<String>)> {
 }
 
 /// The programs run in a PID namespace of their own, under a `/proc` that is
-/// theirs: no process of the build machine's -- the build among them -- is
+/// theirs: no process of the build host's -- the build among them -- is
 /// there to be read, and no process's root leads anywhere but the tree. With
 /// the machine's `/proc` bound in, `/proc/<the build>/root` was the machine's
 /// whole filesystem. And of the sandbox's own parts only the programs'
@@ -1738,7 +1738,7 @@ fn processes() -> Vec<(u32, Vec<String>)> {
 /// a breaker per guard; oracle: the command lines `/proc` shows, which
 /// anyone may read).
 fn processes_of_its_own(work: &Path) {
-    // A file only the build machine has, at a path the tree does not.
+    // A file only the build host has, at a path the tree does not.
     let marker = work.join("only-out-here");
     std::fs::write(&marker, b"the machine's").expect("a marker");
     // The sentinel as a pattern that does not match the line of the `grep`
@@ -1792,7 +1792,7 @@ fn processes_of_its_own(work: &Path) {
 
 /// `/dev` holds the ordinary devices and nothing that reaches the machine's
 /// disks, terminals or shared memory -- the six consoles are names, so that
-/// what a package writes about them is the same on every build machine;
+/// what a package writes about them is the same on every build host;
 /// `/sys` is an empty filesystem of the sandbox's own, which can be read
 /// and not written: one mount, whatever the machine mounted inside its own
 /// `/sys`, and nothing in it -- neither the machine's devices nor its
@@ -1897,7 +1897,7 @@ fn devices_of_its_own_in(shape: Shape, work: &Path) {
 }
 
 /// §15.5: the programs have a network of their own with nothing in it -- not
-/// the mirror, not the build machine. What they see of networks is the
+/// the mirror, not the build host. What they see of networks is the
 /// loopback a new network namespace has, and nothing else: the build fetches
 /// what they install from before they run.
 fn reaches_no_network(work: &Path) {

@@ -78,7 +78,7 @@ use crate::room::Room;
 use crate::rootfs::Rootfs;
 
 /// dpkg, the image's own, by its path: the one program of the package
-/// module's grant (§15.5) -- never the build machine's, and never from a
+/// module's grant (§15.5) -- never the build host's, and never from a
 /// `PATH`.
 pub const DPKG: &str = "/usr/bin/dpkg";
 
@@ -173,7 +173,7 @@ impl Cache {
         Self::PixbufLoaders,
     ];
 
-    /// The program, by its path in the image -- never the build machine's,
+    /// The program, by its path in the image -- never the build host's,
     /// and never from a `PATH`.
     #[must_use]
     pub const fn program(self) -> &'static str {
@@ -585,7 +585,7 @@ pub struct Refusal(pub String);
 pub struct Wanted {
     /// Its path below the root of Debian's archives, as the index names
     /// it: `debian/pool/main/v/vim/vim_9.1.1230-2_amd64.deb`. Which host
-    /// serves it is the build machine's fact.
+    /// serves it is the build host's fact.
     pub path: String,
     /// The name the programs look for it under where downloads are kept.
     pub file: String,

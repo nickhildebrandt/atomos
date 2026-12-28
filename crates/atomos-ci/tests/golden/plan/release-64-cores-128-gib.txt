@@ -82,6 +82,6 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
 left out, not in the release tier:
   affected                  run in: feature
   fuzz                      in no tier: the router's VM runs it, by its name
-  mutation                  in no tier: the build machines' idle class runs it, by its name
+  mutation                  in no tier: the build hosts' idle class runs it, by its name
   candidate                 in no tier: a gate VM runs it, by its name, while the toolchain snapshot records a candidate
   sanitizers                in no tier: the router's VM runs it, by its name

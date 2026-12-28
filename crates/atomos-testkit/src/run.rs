@@ -701,7 +701,7 @@ pub const SETPRIV: &str = "/usr/bin/setpriv";
 /// under [`SETPRIV`], which asks the kernel to kill it when that thread ends
 /// (`PR_SET_PDEATHSIG`) and then becomes it. A test killed -- its binary's
 /// timeout, `SIGKILL` -- runs no `Drop`, and a daemon it started lived on:
-/// 125 test buses on a build machine held an inotify instance each until
+/// 125 test buses on a build host held an inotify instance each until
 /// none was left (2026-12-21, measurement 0170). For a server a test keeps
 /// while it runs: a bus, a compositor, a TPM, an SSH daemon, a sound server.
 #[must_use]

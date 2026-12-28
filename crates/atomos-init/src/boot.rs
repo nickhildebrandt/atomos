@@ -604,13 +604,16 @@ pub const SETUP_CANNOT_START: &str = "atomos Setup cannot start";
 /// machine, who has no journal to read and, by design, no shell.
 #[must_use]
 pub fn cannot_start(doing: &str, because: &str, next: &NextStep) -> String {
-    const MENU: &str = "choose the version before or its atomos Setup in the boot menu, which \
-                        holding the space bar shows as the machine starts; if neither starts, \
-                        start the machine from an atomos installation medium";
+    let menu = format!(
+        "choose the version before or its {} in the boot menu, which holding the space bar shows \
+         as the machine starts; if neither starts, start the machine from an atomos {}",
+        atomos_terms::ATOMOS_SETUP,
+        atomos_terms::INSTALLATION_MEDIUM
+    );
     let (what, then) = match next {
         NextStep::VersionBefore(again) => (VERSION_CANNOT_START, again.said()),
-        NextStep::Menu => (ATOMOS_CANNOT_START, MENU.to_owned()),
-        NextStep::Medium => (SETUP_CANNOT_START, MENU.to_owned()),
+        NextStep::Menu => (ATOMOS_CANNOT_START, menu),
+        NextStep::Medium => (SETUP_CANNOT_START, menu),
         NextStep::Entry => (
             ATOMOS_CANNOT_START,
             "start it by the boot entry its installer wrote, which hands it no line of its own, \

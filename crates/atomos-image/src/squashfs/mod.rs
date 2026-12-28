@@ -131,7 +131,7 @@ pub trait Decompressor {
 /// The kernel's squashfs decompressor works from a workspace sized for one
 /// block, refuses a frame asking for more, and reports it as a failed
 /// allocation; `unsquashfs`, which allocates as it goes, reads the same image
-/// perfectly. So an image can pass every test on the build machine and be
+/// perfectly. So an image can pass every test on the build host and be
 /// unmountable on the machine it was built for. Telling the compressor the
 /// size shrinks the declared window to fit the data
 /// ([measurement 0003](../../../../docs/measurements/0003-unprivileged-boot-harness.md)).

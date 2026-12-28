@@ -51,7 +51,7 @@ fn a_machine_without_a_vault_has_no_keyring_and_none_of_its_libraries() {
 /// Debian's own package database, asked which package carries each library
 /// the keyring is linked against (§7): every one comes with a package the
 /// module installs, or with the C library's, which every image has. The
-/// build machine's database, which is Debian 13's as the image is; a library
+/// build host's database, which is Debian 13's as the image is; a library
 /// the program comes to link that no package here brings is one the image
 /// would lack.
 #[test]

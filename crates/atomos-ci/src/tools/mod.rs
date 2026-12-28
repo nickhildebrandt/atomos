@@ -129,7 +129,7 @@ const AFL_RUNTIME_BUILT: [&str; 3] = ["afl", "config", "--build"];
 
 /// The most of the clock rustup may take to install the release the
 /// checkout pins, with its components and targets: about forty times the
-/// 13.6 s a fresh install of 1.101.0 took on a build machine at a load of
+/// 13.6 s a fresh install of 1.101.0 took on a build host at a load of
 /// three to four per core (2026-12-28), almost all of it the download, in
 /// whole five minutes up -- a line forty times slower still installs it.
 const TOOLCHAIN_INSTALLED: Duration = Duration::from_mins(10);

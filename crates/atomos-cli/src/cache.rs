@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos cache`: where the build machine's cache stands, pruned now,
+//! `atomos cache`: where the build host's cache stands, pruned now,
 //! emptied, or a record kept elsewhere registered -- and what every command
 //! that fills the cache does at its end, registering what it used as its
 //! root and collecting what nothing reaches (the owner, 2026-12-15;
@@ -20,7 +20,7 @@ use atomos_output::{Output, Summary, size};
 
 use crate::command_line::arguments::{Kept, a_cache_size};
 
-/// The variable a build machine's operator caps the cache with, where the
+/// The variable a build host's operator caps the cache with, where the
 /// flag does not (Q-213).
 const VARIABLE: &str = "ATOMOS_CACHE_SIZE";
 
@@ -249,7 +249,7 @@ pub(crate) fn said(collected: Option<&Collected>) -> String {
     said.push(match collected.cap {
         None => format!("{kept} kept"),
         Some(cap) => format!(
-            "{kept} kept, {} the build machine's cap of {}",
+            "{kept} kept, {} the build host's cap of {}",
             within(collected.kept.bytes, cap),
             size(cap)
         ),
@@ -275,7 +275,7 @@ fn freed(collected: &Collected) -> String {
     let why: Vec<String> = [
         (collected.unreached, "nothing uses"),
         (collected.over_project, "over the project's cap"),
-        (collected.over_cap, "over the build machine's cap"),
+        (collected.over_cap, "over the build host's cap"),
     ]
     .into_iter()
     .filter(|(amount, _)| amount.entries > 0)
@@ -306,7 +306,7 @@ fn entries(count: u64) -> String {
     }
 }
 
-/// How much the whole cache may keep, as the build machine's operator
+/// How much the whole cache may keep, as the build host's operator
 /// says: `--cache-size`, or [`VARIABLE`] where it said nothing; no cap
 /// where neither says (Q-213; the owner, 2026-12-15: without one,
 /// reachability alone decides).
@@ -367,11 +367,11 @@ fn registered_as(root: &Path, root_of: &Root, how: Registration) -> Result<(), E
     })
 }
 
-/// What a command's builds are bounded by: the build machine's cap on the
+/// What a command's builds are bounded by: the build host's cap on the
 /// whole cache, and their project's on what the project's roots alone reach.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Caps {
-    /// The build machine's operator's (Q-213).
+    /// The build host's operator's (Q-213).
     pub(crate) machine: Option<u64>,
     /// The project the builds are of, where they are one's.
     pub(crate) project: Option<Project>,
@@ -688,7 +688,7 @@ mod tests {
                 roots: 1,
                 ..collected(amount(2, 1 << 20), none, none)
             })),
-            "1.0 MiB freed: 2 entries nothing uses; 3.0 GiB kept, under the build machine's cap \
+            "1.0 MiB freed: 2 entries nothing uses; 3.0 GiB kept, under the build host's cap \
              of 4.0 GiB; the root of a record that is gone taken away"
         );
         assert_eq!(
@@ -697,8 +697,8 @@ mod tests {
                 roots: 2,
                 ..collected(none, none, amount(1, 1 << 20))
             })),
-            "1.0 MiB freed: 1 entry over the build machine's cap; 3.0 GiB kept, over, by what \
-             running builds hold, the build machine's cap of 2.0 GiB; the roots of 2 records \
+            "1.0 MiB freed: 1 entry over the build host's cap; 3.0 GiB kept, over, by what \
+             running builds hold, the build host's cap of 2.0 GiB; the roots of 2 records \
              that are gone taken away"
         );
         assert_eq!(
@@ -708,7 +708,7 @@ mod tests {
                 ..collected(amount(1, 1 << 20), amount(1, 1 << 20), amount(1, 1 << 20))
             })),
             "3.0 MiB freed: 1 entry nothing uses, 1 entry over the project's cap, 1 entry over \
-             the build machine's cap; the project's roots alone reach 1.0 GiB, under its cap \
+             the build host's cap; the project's roots alone reach 1.0 GiB, under its cap \
              of 1.0 GiB; 3.0 GiB kept"
         );
         assert_eq!(

@@ -1,4 +1,4 @@
-# The server: a fixed address on the office's network and the router the
+# The server: a static address on the office's network and the router the
 # provider names with it, and the resolvers it asks, which no server of the
 # network tells it.
 

@@ -388,7 +388,7 @@ the run's tier: three times the most its last five runs took, the
 stage's floor at the least, the stage's bound of the never measured where
 it has no run yet; a run that hung raises it no further than that bound,
 or three times the most a run that did not hang took. Each stage declares
-its two bounds, sized from what the stages took on the build machines
+its two bounds, sized from what the stages took on the build hosts
 ([measurement 0194](measurements/0194-stage-durations-and-the-bounds-of-a-job.md)):
 
 | Stages | Floor | Never measured |
@@ -408,7 +408,7 @@ its two bounds, sized from what the stages took on the build machines
 | candidate | 3 h | 6 h |
 
 A floor is about twice the slowest passing run measured on any build
-machine, so that a slow run after five fast ones is not ended. Where a
+host, so that a slow run after five fast ones is not ended. Where a
 stage's tests hold deadlines of their own -- each step of affected and
 mechanism, each acceptance test of effect, up to eight hours never
 measured in the release tier -- those are the first line, and the
@@ -825,7 +825,7 @@ stages, in execution order, and the tiers that run them:
   outstanding  release
   measurements release
   budgets      release
-  mutation     none: the build machines' idle class runs it, by its name
+  mutation     none: the build hosts' idle class runs it, by its name
   candidate    none: a gate VM runs it, by its name, while the toolchain snapshot records a candidate
   sanitizers   none: the router's VM runs it, by its name
 ```
@@ -1565,7 +1565,7 @@ its images, and every run takes a copy of one. Before it lays anything
 out, the bench asks `df` how much room the file system of `--into` has and
 refuses to start where it cannot hold every seed of both versions and one
 run's copy: six gibibytes a seed (`--seed-room`), from four seeds of the
-studio and the office that took 13 GB and filled a build machine's 32 GB
+studio and the office that took 13 GB and filled a build host's 32 GB
 system disk on 2026-12-23. So the bench writes below a machine's large
 disk -- the release tier into `target/bench/run` -- never into a home
 directory on its system disk.
@@ -1584,7 +1584,7 @@ that size neither shown nor ruled out, which passes the gate as `same`
 does ([decision 0343](decisions/0343-the-statistics-of-every-measurement.md);
 the estimators are `atomos-statistics`', which every measurement is said
 in). The wall time is said
-beside it with its own interval and never gates: on a shared build machine
+beside it with its own interval and never gates: on a shared build host
 it varies with the others' load far beyond what a change shows, while the
 processor time of the same work varies by a few per cent
 ([measurement 0191](measurements/0191-the-bench-s-baseline.md)). Why not a
@@ -1810,7 +1810,7 @@ and why:
   noise. An interval at 99 % already holds the noise of the runs it is made
   of; the least change only says what size of a difference is worth a red
   gate. [Measurement 0191](measurements/0191-the-bench-s-baseline.md), the
-  same version twice on a loaded build machine, tells what the processor
+  same version twice on a loaded build host, tells what the processor
   time resolves there.
 - **Processor time gates, wall time is said**: the research judged both;
   0191 measured wall times varying by up to a factor of 3.3 between rounds
@@ -2146,7 +2146,7 @@ file left unstaged and the reason said.
 runs them as merge drivers (gitattributes(5), "Defining a custom merge
 driver"; decision 0252, amended 2026-12-28) at every merge, cherry-pick
 and rebase in a clone set up for them -- a lane's rebase onto develop and
-a fold on a build machine alike -- so the shared files most blocks change
+a fold on a build host alike -- so the shared files most blocks change
 stop none of them where the merge resolves them. `.gitattributes` is the one table:
 it names each shared file's driver -- `atomos-rows` for the indices, the
 roadmap, `CONTRIBUTING.md` and the lists of `ci/`, `atomos-numbers` for
@@ -2156,7 +2156,7 @@ marks `derived:` -- and each driver is the fold's own merge of that kind,
 `timeout --kill-after=30 600 cargo --locked xtask fold <merge> --driver
 %O %A %B %P`: Git waits on a driver without a deadline of its own, so the
 command holds one, about eleven times a cold build of the task on a
-loaded build machine (52 s, 2026-12-28).
+loaded build host (52 s, 2026-12-28).
 
 Git hands a driver the base, ours and theirs as files and the path, takes
 the result from ours's file, and the verdict from its exit: 0 merged, 1 in
@@ -2174,7 +2174,7 @@ no stage, a developer's checkout, since no stage merges in the checkout
 '^merge\.atomos-'` shows them -- and Git merges a file whose driver is
 undefined as text, without a word. A clone is set up for the drivers only
 where Cargo builds (the coordinator's ruling of 2026-12-28): vm-gate's
-checkouts and the folds on a build machine are to write the keys
+checkouts and the folds on a build host are to write the keys
 themselves, which is the coordinator's part and not built here; the
 workstation's clones stay on Git's text merge and the index form. So
 `cargo xtask fold` says in one line where the configuration lacks a
@@ -2628,7 +2628,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Job | Command | Schedule | Needs | Where |
 | --- | --- | --- | --- | --- |
 | Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
-| Mutation | `cargo xtask schedule run mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the build machines' idle class |
+| Mutation | `cargo xtask schedule run mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the build hosts' idle class |
 | Whole coverage | `cargo xtask schedule run coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
 | Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
 | Budgets judged | `cargo xtask schedule run budgets-judged`: finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
@@ -2796,7 +2796,7 @@ does, so that either kind of scheduler takes it as it is.
 
 ## The router's finds
 
-Fuzzing runs on the router's VM and mutation on the build machines' idle
+Fuzzing runs on the router's VM and mutation on the build hosts' idle
 class, around the clock, and the sanitizers once a day ("The sanitizers",
 below), in no stage (decision 0059, amended 2026-12-28: the router's disk
 holds fuzzing alone). What they find comes back through one task, which

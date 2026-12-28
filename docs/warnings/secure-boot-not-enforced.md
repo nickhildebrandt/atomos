@@ -11,7 +11,7 @@ or in setup mode, holding no platform key. `atomos doctor` says it,
 whatever image it is given or none, and exits with 4:
 
 ```text
-error[secure-boot-not-enforced]: Secure Boot is off: the firmware starts whatever it is given, with whatever command line a boot entry hands it, and nothing holds the machine to atomos's signed images -- turn it on in the firmware's setup
+error[secure-boot-not-enforced]: Secure Boot is off: the firmware starts whatever it is given, with whatever command line a boot entry hands it, and nothing holds the machine to atomos's signed images -- turn it on in the firmware settings
 ```
 
 On an installed machine the unit that reads its hardware at every start
@@ -34,6 +34,6 @@ never silently.
 
 ## What to do
 
-Turn Secure Boot on in the firmware's setup. In setup mode, enrol the
+Turn Secure Boot on in the firmware settings. In setup mode, enrol the
 project's keys -- `atomos install` says how -- or leave setup mode in the
-firmware's setup.
+firmware settings.

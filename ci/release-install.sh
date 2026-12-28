@@ -27,7 +27,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGES="${ATOMOS_DISTRO_IMAGES:-/var/tmp/atomos-distros/images}"
 WORK="${ATOMOS_DISTRO_WORK:-/var/tmp/atomos-distros/work}"
-# A boot and cloud-init in about three minutes on the build machine and the
+# A boot and cloud-init in about three minutes on the build host and the
 # test laptop (measured with the other distributions' machines, M15.8); the
 # installation is the package and what apt resolves for it, a few megabytes.
 BOOTED_WITHIN=600

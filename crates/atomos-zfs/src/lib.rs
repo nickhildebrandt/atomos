@@ -40,7 +40,7 @@
 //!
 //! A caller begins with [`Zfs::open`], and asks the libraries once they
 //! open: here whether the pool `data` is there. On a machine whose kernel
-//! has no ZFS module of the pinned release -- a build machine -- the opening
+//! has no ZFS module of the pinned release -- a build host -- the opening
 //! is refused, saying why, and nothing is asked:
 //!
 //! ```
@@ -994,7 +994,7 @@ mod tests {
         //! the M19.51 QEMU test runs this crate's tests
         //! (`crates/atomos-cli/tests/acceptance/pooled.rs`, `binding_held_where_zfs_is`)
         //! with the image's own OpenZFS, the pinned release -- and never on a
-        //! build machine, where pools would be the kernel's, shared by every run
+        //! build host, where pools would be the kernel's, shared by every run
         //! (the build VMs have no ZFS module). There each test holds the other
         //! half of its partition: ZFS cannot be reached, and nothing is made.
 

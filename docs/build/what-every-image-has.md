@@ -5,7 +5,7 @@ atomos makes nothing in the shadow (CONTRIBUTING §6a, the owner's rule of
 configuration, or written down and argued. This page is the second half for
 everything a build makes that no line of the configuration names — what
 every image carries, what a block brings beyond its own fields, and what a
-build leaves on the build machine — each with where it is argued. A thing
+build leaves on the build host — each with where it is argued. A thing
 made that is neither declared nor on this page is a defect.
 
 What follows from a configuration without being written in it is also said
@@ -40,7 +40,7 @@ package's script makes for itself, by name: `messagebus` (D-Bus) on every
 image, and with the block that installs
 their package `sshd`,
 `unbound`, `_kea`, the groups `netdev` and `pipewire`. atomos writes
-their ids from Debian's own lists, never from the build machine
+their ids from Debian's own lists, never from the build host
 ([the accounts Debian makes](accounts.md), [decision
 0026](../decisions/0026-the-accounts-debian-makes.md)). atomos itself makes
 those `users:` declares and, with the block that needs one, a service
@@ -205,7 +205,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | a machine that takes updates (`updates`, an administrator of the project) | `atomos-receive`, the receiver's account; `systemd-boot`'s boot counting, `libssl3t64` and `tpm2-tools`; the receiver's socket units and TCP 7443 opened where `updates.reachable_from` says, for the versions an administrator pushes over mutual TLS | [`updates`](../modules/updates.md) |
 | `hardware: wifi` | the wireless country: the site's `country`, else the time zone where it is one country's alone | [`drivers`](../modules/drivers.md) |
 
-## On the build machine
+## On the build host
 
 | What | Where | Argued in |
 | --- | --- | --- |

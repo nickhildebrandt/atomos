@@ -1472,7 +1472,7 @@ fn a_directory_whose_disk_cannot_hold_the_seeds_is_refused_before_anything_is_la
     // Technique: boundary values of the room -- one byte short of each
     // seed and a run's copy, and exactly that -- and fault injection,
     // a directory df cannot answer for. Oracle: the rule the bench
-    // keeps since a run filled a build machine's system disk: room for
+    // keeps since a run filled a build host's system disk: room for
     // every seed it makes and one copy, or nothing written.
     let into = Path::new("/srv/bench");
     let seed = 6_u64 << 30;
@@ -1863,7 +1863,7 @@ fn studio(root: &Path, refused: &[String; 2]) -> PathBuf {
 #[test]
 fn the_studio_is_operated_as_atomos_asks_and_measured_as_its_administrator() {
     // Technique: example, the studio's refusals as atomos said them on
-    // a build machine. Oracle: the operator's rules (bench/operator.rs)
+    // a build host. Oracle: the operator's rules (bench/operator.rs)
     // -- each write where its refusal asks, the administrator's key in
     // the run's own directory and removed when it is done, every
     // command given the run's passphrase -- and the statuses.

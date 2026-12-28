@@ -117,7 +117,7 @@ fn beside_the_system(path: &Path) -> Result<(Vec<u8>, String), Error> {
     Ok((loader, version))
 }
 
-/// A finished build's machine as an installer medium carries it: its UKI,
+/// A finished build's machine as an installation medium carries it: its UKI,
 /// version and boot loader as they were verified, its system and
 /// verity partition held open ([`Held`]) -- written later through what was
 /// opened, one machine at a time, so that a medium of many machines is

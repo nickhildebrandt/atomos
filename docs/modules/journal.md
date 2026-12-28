@@ -201,7 +201,7 @@ it reads, entry by entry: what that costs a reader is measured in
 
 Measured, scaled (QEMU, 2026-12-26, build16, the guest's load 2.5 to 2.6):
 journald took 900 to 3 400 lines a second in a guest on a loaded build
-machine, so the journal was measured at an eighth of 4 GiB with the same
+host, so the journal was measured at an eighth of 4 GiB with the same
 file counts -- 464 thousand entries, about 345 MB, kept once in 43 files of
 8 MiB and once in 310 of 1 MiB, the ratio of journald's 128 MiB to these
 16 MiB. Each was read whole (`journalctl -D <directory> -b -o cat`) five

@@ -564,7 +564,7 @@ fn sound_caps(sound: SoundCodec) -> &'static str {
 /// Every encoder of the catalogue's table whose elements the machine has
 /// records a whole video in its container and codec, with its container's
 /// sound, at the settings the model gives it: libvpx's VP9 and SVT-AV1's
-/// AV1 on the build machines, the graphics processor's too where a VA-API
+/// AV1 on the build hosts, the graphics processor's too where a VA-API
 /// driver is installed.
 fn every_encoder() {
     let root = scratch("encoders-");
@@ -605,7 +605,7 @@ fn every_encoder() {
 
 /// MP4 with AAC, the container and sound of H.264 on the graphics
 /// processor, records whole and is read as such, with a picture codec MP4
-/// holds that a build machine encodes without a graphics processor
+/// holds that a build host encodes without a graphics processor
 /// (SVT-AV1's AV1, through its parser): the branch builds every container
 /// with every sound alike.
 fn mp4_with_aac() {

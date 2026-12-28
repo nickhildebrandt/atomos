@@ -2263,7 +2263,7 @@ const AT_THE_LEAST: [Round; 8] = [
 /// cost of journald's most of 4 GiB in 256 files of
 /// [`atomos_config::schema::journal::FILE_MOST`] rather than 32 of its own
 /// 128 MiB, at an eighth of the scale: journald took 900 to 3 400 lines a
-/// second in a guest on a loaded build machine, so 4 GiB would take hours.
+/// second in a guest on a loaded build host, so 4 GiB would take hours.
 /// In a unit of the system's own: for files of 8 MiB and then of 1 MiB --
 /// a drop-in of journald's in `/run`, journald started again, its archives
 /// removed -- the journal flooded with [`FLOODED_LINES`] lines each other

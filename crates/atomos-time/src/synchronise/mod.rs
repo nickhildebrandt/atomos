@@ -1378,7 +1378,7 @@ mod tests {
         }
     }
 
-    /// Debian's Public Suffix List, as the build machine and an image
+    /// Debian's Public Suffix List, as the build host and an image
     /// have it.
     pub(super) fn debian_suffixes() -> SuffixList {
         program::suffixes(Path::new(atomos_publicsuffix::DEBIAN))

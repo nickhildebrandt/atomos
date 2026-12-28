@@ -48,7 +48,7 @@ pub(crate) fn declared() -> Vec<Declared> {
     ]
 }
 
-/// The gateway with its way out on a fixed address its provider handed it,
+/// The gateway with its way out on a static address its provider handed it,
 /// and the provider's router beside it (Q-275).
 pub(crate) fn fixed() -> Vec<Declared> {
     let mut networks = declared();
@@ -219,7 +219,7 @@ pub(crate) fn joined() -> Vec<Declared> {
 
 /// The gateway as Berlin's end of a link between sites, `ber-ham` (Q-274):
 /// at its address on its network alone, the other end let in from the other
-/// site's networks, dialled at its fixed address, the way kept open.
+/// site's networks, dialled at its static address, the way kept open.
 pub(crate) fn linked() -> Vec<Declared> {
     let mut networks = declared();
     networks.push(Declared {

@@ -867,7 +867,7 @@ fn autosave_failed() {
 /// the text, whether GtkSourceView's loader took the file for ISO 8859-15
 /// or fell back. Technique: equivalence partitioning of the loader's
 /// readings -- a text of several lines, which it detects as ISO 8859-15,
-/// and one short line, where it falls back (measured on a build machine,
+/// and one short line, where it falls back (measured on a build host,
 /// 2026-12-22). Oracle: the bytes of the file read back, the file's own
 /// with the edit's byte, and the characters ISO 8859-1 gives those bytes.
 fn latin1_kept() {

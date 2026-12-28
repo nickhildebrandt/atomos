@@ -5750,7 +5750,7 @@ stage_fuzz() {
     # two ways in one place would have the two builds overwriting each other.
     # For the baseline (decision 0301): cargo-afl (0.18.2) sets RUSTFLAGS
     # itself, which makes Cargo leave .cargo/config.toml's out, with -C
-    # target-cpu=native -- the build machine's processor -- and the
+    # target-cpu=native -- the build host's processor -- and the
     # environment's RUSTFLAGS after it; the later -C target-cpu is the one
     # rustc takes (measured on a build VM, 2026-12-27). A build for the
     # machine's own processor is refused by atomos-hardware (C-PROCESSOR-2).

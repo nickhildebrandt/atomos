@@ -405,7 +405,7 @@ fn a_project_without_a_receiver_ships_nothing_and_carries_no_certificate() {
 
 #[test]
 fn a_class_s_devices_neither_ship_nor_carry_one_certificate_between_them() {
-    // Every machine of the project is told the receiver; a class's devices
+    // Every machine of the project is told the receiver; a class's machines
     // would share one certificate, and are given none (M18.10).
     let project = format!(
         "{}name: office\nmachines:\n  - name: gw\n    instances: one\n  - name: desk\n    \

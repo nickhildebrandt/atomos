@@ -743,6 +743,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-terms",
  "atomos-test-harness",
  "atomos-test-image",
  "atomos-test-world",
@@ -1078,6 +1079,7 @@ dependencies = [
  "atomos-security-documents",
  "atomos-settings",
  "atomos-syscall-process",
+ "atomos-terms",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
@@ -2291,6 +2293,7 @@ dependencies = [
  "atomos-init",
  "atomos-pools-model",
  "atomos-syscall",
+ "atomos-terms",
  "atomos-testkit",
  "atomos-update-interface",
  "hex",
@@ -2369,6 +2372,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-terms",
  "atomos-testkit",
  "atomos-version",
  "hex",
@@ -5003,6 +5007,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-terms"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-test-harness"
 version = "0.1.0"
 dependencies = [
@@ -5472,6 +5480,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-terms",
  "atomos-testkit",
  "atomos-time-record",
  "atomos-tpm",

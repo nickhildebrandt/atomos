@@ -181,11 +181,12 @@ pub(super) fn secure_boot(efivars: &Efivars<'_>, certificate: &Path) -> Result<S
     anyhow::bail!(
         "Secure Boot is on in this machine's firmware, and its db does not hold the project's db \
          certificate, {}: the firmware would refuse atomos's boot loader and start the next \
-         entry, the other system's. Enrol the certificate in db -- in the firmware's setup, its \
-         Secure Boot key management, from the file on a FAT-formatted stick; atomos has no \
-         enrolment of its own yet (roadmap M8.5) -- or turn Secure Boot off, and install again; \
-         nothing has been written",
-        certificate.display()
+         entry, the other system's. Enrol the certificate in db -- in the {}, their Secure \
+         Boot key management, from the file on a FAT-formatted stick; atomos has no enrolment \
+         of its own yet (roadmap M8.5) -- or turn Secure Boot off, and install again; nothing \
+         has been written",
+        certificate.display(),
+        atomos_terms::FIRMWARE_SETTINGS
     )
 }
 
@@ -329,7 +330,10 @@ mod tests {
         let refused = said(secure_boot(&efivars, &certificate).expect_err("no db"));
         assert!(
             refused.contains("its db does not hold the project's db certificate")
-                && refused.contains("Enrol the certificate in db"),
+                && refused.contains(&format!(
+                    "Enrol the certificate in db -- in the {}, their Secure Boot key management",
+                    atomos_terms::FIRMWARE_SETTINGS
+                )),
             "{refused}"
         );
         let lists = |data: Vec<Vec<u8>>| {

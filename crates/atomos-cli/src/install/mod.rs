@@ -560,7 +560,7 @@ fn sockets_here(root: &Path) -> std::collections::BTreeSet<String> {
 /// Where an installation writes what it builds and the images of the
 /// devices it writes: a directory of its own under the cache -- the one
 /// named, or the user's, as a build's -- that nobody else may write to. Never
-/// the system's temporary directory: an installation writing over a device
+/// the system's temporary directory: an installation erasing a disk
 /// runs as root, and a name there every user can predict is one another can
 /// make first, a link to a file root would then write over.
 ///

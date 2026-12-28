@@ -660,7 +660,7 @@ from their packages' own units -- ssh, dbus, journald, logind, udevd,
 hostnamed, NetworkManager, wpa_supplicant, zed, smartd -- get theirs with
 their manifests (roadmap M4.290). AppArmor 4.1's parser takes every
 profile of four examples' images, in 30 to 75 ms of one processor per image
-on a build machine ([measurement 0510](../measurements/0510-compiling-the-system-services-apparmor-profiles.md));
+on a build host ([measurement 0510](../measurements/0510-compiling-the-system-services-apparmor-profiles.md));
 inside a test guest at boot, compiled and loaded as root, a desktop's 21
 take 164 to 516 ms and a router's 42 from 426 ms to 2.1 s ([measurement
 0526](../measurements/0526-loading-the-system-services-apparmor-profiles-at-boot.md)).

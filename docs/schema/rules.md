@@ -385,7 +385,7 @@ vault entry, a test, a variable — is one grammar:
 | **What a service speaks** | an application protocol of [the catalogue](protocols.md), `https`; where the software listens elsewhere than its standard, `/` and the port, `postgresql/15432`; for software the catalogue does not describe, its transport and port, `tcp/7777` | a port alone where a protocol of the catalogue is meant; the standard port written, `https/443`; `80` |
 | **A port whose protocol the field says** | the number: WireGuard's `port: 51820` (UDP) | `udp/51820` |
 | **A path on the machine** | absolute: `/srv/backup` | relative, `~` |
-| **A path on the build machine** | relative to the file that names it, or absolute | `~`, a variable of the shell |
+| **A path on the build host** | relative to the file that names it, or absolute | `~`, a variable of the shell |
 | **A URL** | absolute, with its scheme: `https://intranet.example.com/` | a host alone |
 | **A mail address** | RFC 5322's plain form: a dot-atom local part, `@`, a domain of two labels or more in lower-case letters, digits and hyphens -- `ada@example.org`, 254 characters at most | a display name, a quoted local part, an address literal, a capital in the domain |
 | **A program to run** | a list: the program by its absolute path, then each argument — `[/usr/bin/git, rev-parse, HEAD]` | a string, a name looked up on `PATH` |
@@ -762,8 +762,8 @@ now on is built to the rules above.
   no default
   ([projects](../planning/projects.md#a-single-machine-a-class-or-a-router-pair)).
 - **S-INSTANCE-2. Only a single machine, or a router pair, provides
-  anything**, is referred to by name, has a fixed address, or has a secret
-  made for it at build time; a class's devices are told apart by the
+  anything**, is referred to by name, has a static address, or has a secret
+  made for it at build time; a class's machines are told apart by the
   installer.
 - **S-INSTANCE-3. A pair is read as two single machines**, `<name>-a` and
   `<name>-b`, and every rule of a single machine holds for each member; it
@@ -783,7 +783,7 @@ now on is built to the rules above.
   carry its wiring and disks but no `hostname`, which is refused there at
   its line.
 - **S-INSTANCE-5 (rule 5). A class's data is each device's**: no hub pulls
-  a class, whose devices have no fixed address to be reached at (Q-454); a
+  a class, whose devices have no static address to be reached at (Q-454); a
   device's own backup is M10's, still to be built.
 
 ## Reachability
@@ -821,7 +821,7 @@ now on is built to the rules above.
   WireGuard keys, the device vault's key — and the build refuses to bake
   one into a class's image ([Single machine or
   class](#single-machine-or-class)). The device vault's key waits for the
-  installer: until it makes each device's, a class's devices derive it from
+  installer: until it makes each machine's, a class's machines derive it from
   the one vault their image carries.
 - **S-SECRET-4. Across the network, a certificate, never a password**
   (Q-264): what is reached over a network proves who connects with a
@@ -1130,16 +1130,16 @@ today, with what ends it.
 | `because` | Why something is right anyway, a sentence on one line, for an acknowledged warning, a name the threat feeds let through, or a confirmed use of the recovery key. | conjunction; value | English | `reason`, `comment`, `justification` |
 | `between` | The two machines of the project a link joins, by their names. | preposition; references; a relation word | English |  |
 | `blank_after` | How long a kiosk's screen stays lit with nobody touching the machine before the compositor turns its output off. | participle; value | English | `screen_timeout`, `idle_timeout`, `dpms`, `blank` |
-| `body` | The content a request carries in a test, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image. | singular; value | standard: RFC 9110 | `data`, `payload`, `content` |
+| `body` | The content a request carries in a test, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image. | singular; value | standard: RFC 9110 | `data`, `payload`, `content` |
 | `bonds` | Network adapters bundled into one link by the Linux kernel's bonding driver, each bond by its name for a network's `socket` to name, in a machine's file and, by the adapters' hardware addresses, in its settings file. | plural; entries | tool: the Linux kernel's bonding driver | `teams`, `lags`, `aggregates` |
 | `brake` | The velocity brake, for each class of security-critical acts how many one administrator, and all administrators together, may make in an hour and in a day before the next waits for an approval. | singular; block | atomos: The owner's word for the mechanism (Q-481, one global velocity brake); "rate limit" already names a service's limits per client. | `rate_limit`, `throttle`, `quota` |
 | `buckets` | The project's buckets, each declared once under its name, its name in the S3 API too, and named by the workloads whose objects they keep. | plural; entries; a reference named for its list | tool: Amazon S3 API | `object_stores`, `storage` |
 | `by` | The machine of the project a project's test is asked by, or the administrator who admitted, vouched for, confirmed or replaced something, by name. | preposition; reference; a relation word | English |  |
-| `cache` | How much of the build machine's disk the project's builds may keep in the build cache, kept to what an image or a record still uses where it is not written. | singular; block | English | `build_cache`, `store` |
+| `cache` | How much of the build host's disk the project's builds may keep in the build cache, kept to what an image or a record still uses where it is not written. | singular; block | English | `build_cache`, `store` |
 | `capacity` | The room a virtual machine's pool's partition offers on the disk the build makes, sparse until written, an extent and not a bound. | singular; value | English | `size`, `disk_size` |
 | `certificate_revocations` | The brake's limits, rates such as `2/h` or `10/d`, on certificates revoked, by one administrator or under `project` by all together. | plural; values | atomos: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes. |  |
 | `collection` | The organisation's own TAXII 2.1 collection a threat entry takes instead of a feed, by its URL. | singular; value | standard: TAXII 2.1 (OASIS) | `feed_url`, `taxii`, `source` |
-| `command` | A program to run with no shell, as a list of its absolute path and its arguments, for a variable's value on the build machine, a service, a kiosk's application, a workload's container or its migrator, or a test that holds where the program ends with 0. | singular; values; a test's kind | English | `exec`, `cmd`, `run` |
+| `command` | A program to run with no shell, as a list of its absolute path and its arguments, for a variable's value on the build host, a service, a kiosk's application, a workload's container or its migrator, or a test that holds where the program ends with 0. | singular; values; a test's kind | English | `exec`, `cmd`, `run` |
 | `concurrent` | How many forwarded connections each client of a network may have at once. | adjective; value | English | `max_connections`, `limit`, `at_once` |
 | `confidentiality` | The protection need of a workload's data against disclosure, `normal`, `high` or `very_high`, BSI 200-2's three categories. | mass; value | standard: BSI 200-2 | `secrecy`, `classification`, `sensitivity` |
 | `confirmed` | An administrator's confirmation that a use of the recovery key is known, with why it is right and their signature over both. | participle; block | English |  |
@@ -1184,20 +1184,20 @@ today, with what ends it.
 | `extensions` | The PostgreSQL extensions a database is created with, from the reviewed list. | plural; values | tool: PostgreSQL (CREATE EXTENSION) | `plugins`, `modules` |
 | `external` | Whether something lies outside the organisation's own reach, an administrator who is none of its staff or a pool whose members may be on a disk anybody can take out, USB, an SD card, Thunderbolt or IEEE 1394. | adjective; value | English | `contractor`, `removable` |
 | `feed` | A threat feed, by the catalogue's word, `feodo`, `urlhaus`, `threatfox` or `drop`; a threat entry writes it or a `collection`. | singular; value | English | `list`, `blocklist`, `source` |
-| `file` | A file by its path, a variable's value read and trimmed from the build machine, a machine's configuration file beside the project's, or in a test an absolute path on the machine that is to be a file. | singular; value; a test's kind | English | `path`, `filename` |
+| `file` | A file by its path, a variable's value read and trimmed from the build host, a machine's configuration file beside the project's, or in a test an absolute path on the machine that is to be a file. | singular; value; a test's kind | English | `path`, `filename` |
 | `file_cache` | The share of the memory left once what the machine runs has its share that its file cache, ZFS's adaptive replacement cache, may take, on a machine with a pool. | singular; value | English | `arc`, `zfs_arc`, `cache` |
-| `files` | Files copied into the image at build time, each from a path on the build machine to an absolute path in the image, and in a test the files it places on the machine just before it is asked and removes after. | plural; entries | English | `copies`, `assets` |
+| `files` | Files copied into the image at build time, each from a path on the build host to an absolute path in the image, and in a test the files it places on the machine just before it is asked and removes after. | plural; entries | English | `copies`, `assets` |
 | `fingerprint` | The fingerprint of the key of the administrator a use of the recovery key admitted, `SHA256:...` as OpenSSH prints it. | singular; value | tool: OpenSSH | `hash`, `digest` |
 | `firewall` | What the machine lets one network reach of another through it, and at what rates. | singular; block | English | `filter`, `nftables`, `acl` |
 | `free` | How much space a test's `disk` is to have free at least, a size, `1GiB`. | adjective; value | English | `available`, `min_free` |
-| `from` | Where something starts, the network a forwarding rule lets through or a test is asked from, or the path on the build machine a copied file comes from. | preposition; reference; a relation word | English | `source`, `src` |
-| `gateway` | The IPv4 address of the next-hop router, beside a machine's fixed address on a network the internet is behind. | singular; value | standard: RFC 1122 | `router`, `via`, `next_hop` |
+| `from` | Where something starts, the network a forwarding rule lets through or a test is asked from, or the path on the build host a copied file comes from. | preposition; reference; a relation word | English | `source`, `src` |
+| `gateway` | The IPv4 address of the next-hop router, beside a machine's static address on a network the internet is behind. | singular; value | standard: RFC 1122 | `router`, `via`, `next_hop` |
 | `group` | A group of accounts by its name, the group owning a copied file, `root` where it is not written, or in a test a group the machine is to know. | singular; value; a test's kind | standard: POSIX.1-2017 | `gid` |
 | `groups` | The supplementary groups an account is a member of, by their names, on its machine alone -- never a person's, and never an Identity group, which no file writes; its own group is made regardless. | plural; values | standard: POSIX.1-2017 | `gids`, `memberships`, `roles`, `teams` |
 | `hardware` | The coarse categories of hardware the machine has to work with, which bring their drivers and firmware, `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio` or `wifi`. | mass; values | English | `devices`, `drivers`, `firmware` |
 | `holds` | What a pool holds, a set of `backups`, `state`, `builds` and `tests`, what a dataset holds, the workload its properties follow, and in a test whether the asserted property holds or is asked not to. *Departs:* A pool's `holds` and a test's `holds` are two senses of one word; M3.178 renames the pool's `purpose`. The test's stays, the owner's word (Q-337 d) and S-BOOLEAN-6's one stated exception. | verb; value | English |  |
 | `host_keys` | Each single machine's SSH host key as an administrator vouched for it, by the machine's name, which the project's SSH host authority certifies. | plural; entries | tool: OpenSSH | `known_hosts`, `fingerprints` |
-| `hostname` | What the machine is called, in its settings file where the file names it, left out for a class's device. | singular; value | standard: RFC 1123 | `name`, `host` |
+| `hostname` | What the machine is called, in its settings file where the file names it, left out for a class's machine. | singular; value | standard: RFC 1123 | `name`, `host` |
 | `hours` | When a site's people work, a weekly time such as `monday-friday 07:00-19:00`, or `always`, within which the continuity model counts an outage's hours. | plural; value | English | `opening_hours`, `business_hours`, `schedule` |
 | `http` | In a test, a page by its URL that the machine answers with `status`, asked with `method` and `body`, holding `contains` or what `json` selects where the test says so, asked from `from` at the machine's address on `network`. | singular; value | standard: RFC 9110 | `url`, `web`, `page` |
 | `identity_changes` | The brake's limits on changes to persons' identities, a list of rates per hour or per day, for one administrator or, under `project`, for every administrator together. | plural; values | atomos: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes. |  |
@@ -1272,7 +1272,7 @@ today, with what ends it.
 | `port` | A TCP or UDP port, `tcp/22`, that a test asks to answer or a forwarding is asked on, or the UDP port a WireGuard network's provider or a link's ends answer on. *Departs:* A WireGuard network's and a link's `port` is a bare number, `51820`, where every other port is written with its protocol, `tcp/22`; M3.177 makes it `udp/51820`. | singular; value; a test's kind | standard: RFC 9293 and RFC 768 | `socket`, `adapter` |
 | `ports` | TCP or UDP ports, each `tcp/80` or `udp/53`, that a forwarding permission is narrowed to. | plural; values | standard: RFC 9293 and RFC 768 |  |
 | `position` | Where a site or a room is, by latitude and longitude, and the radius its machines are within, the project's own record and never told to an application. | singular; block | English | `location`, `coordinates`, `geo` |
-| `pppoe` | A PPPoE session a machine's network is reached through, with the account it logs in with, in place of a fixed or DHCP address. | singular; block | standard: RFC 2516 |  |
+| `pppoe` | A PPPoE session a machine's network is reached through, with the account it logs in with, in place of a static or DHCP address. | singular; block | standard: RFC 2516 |  |
 | `priority` | A default route's place among the machine's several, `1` for the one it goes out by first. | singular; value | English | `metric`, `order`, `weight` |
 | `process` | In a test, a process running on the machine, by the command name the kernel gives it (`comm`). | singular; value | standard: POSIX.1-2017 | `pid`, `program` |
 | `project` | The brake's limits on every administrator's acts taken together, a field for each class of acts as for one administrator. *Departs:* Under `brake` the word means every administrator together, not the project; M3.178 makes it `together`. | singular; block | English | `all`, `global` |
@@ -1366,7 +1366,7 @@ today, with what ends it.
 | `uuid` | The UUID a filesystem carries, by which a mount finds it, as `blkid` and `/dev/disk/by-uuid` show it. | singular; value | tool: util-linux | `device`, `dev`, `partuuid` |
 | `valid_for` | How long a certificate a test asks of stays valid at least, from the moment it is asked. | participle; value | English | `min_validity`, `expires_after`, `horizon` |
 | `value` | What a variable is set to, written in the file as any YAML value, and in a test what a `sysctl` is asked to be set to. *Departs:* A variable's `value` is the one field of any shape (S-SHAPE-1); a test's `value` is text, a second type under the word; roadmap M3.247 decides it. | singular; value | English | `data`, `setting` |
-| `variables` | Named values a file's `${name}` takes, each written in it, read from a file or printed by a command on the build machine, a project's known in every file of it and a machine file's in that file alone. | plural; entries | English | `vars`, `params`, `parameters` |
+| `variables` | Named values a file's `${name}` takes, each written in it, read from a file or printed by a command on the build host, a project's known in every file of it and a machine file's in that file alone. | plural; entries | English | `vars`, `params`, `parameters` |
 | `vault` | The machine's vault, the encrypted store of its secrets, and how it opens at boot. | singular; block | English | `keyring`, `keystore`, `secrets` |
 | `version` | In a test, what the installed version of a Debian `package` is asked to begin with. | singular; value | tool: Debian | `release` |
 | `vlan` | A network's VLAN identifier, the IEEE 802.1Q VID its frames are tagged with. | singular; value | standard: IEEE 802.1Q | `vid`, `vlan_id`, `tag` |
@@ -1493,7 +1493,7 @@ Each row names the rules it holds by their identifiers.
 | S-DATA-2 | The schema's types: no block has a key for one, and `client_groups`, by which a firewall or a resolver once named devices, is refused at its line with the owner's reason (`schema::removed`, `tests/spellings.rs`). Not yet: people, whom `users` holds until M3.35 leaves it to accounts that are not persons. Client PCs, and every device atomos does not build, as runtime data -- not yet: Identity's directory of devices (M6.10, M6.11), its enrolment through the management API (M9.17) |
 | S-DATA-4 | The administrator list's type: a right is one of its five words, and nothing else grants one (decision 0096). A person's, through a role: M3.34's `roles`, and Identity's assignments (M6.10) |
 | S-DATA-5, S-DATA-6 | Not yet: the management API and its register of kinds (M9.17, M5.108), whose contract is [the API standard](../api/standard.md) (API-001, API-002) |
-| S-DATA-7 | Not yet: the command line on a device (M9.14), the same command tree, where a verb that would make such state is refused ([the CLI standard](../cli/standard.md), CLI-092). What a device makes for itself, outside the three kinds, is kept on it: the keyring ([decision 0033](../decisions/0033-the-runtime-vault.md)): the device vault's file on the device's own pool, made there at its first start, its key derived on the device from the vault its image carries, and an entry kept only for a unit the build's table names (`atomos-keyring`'s `device_vault` and `keep`, and their tests). Not yet: a key of each device's own -- a class's devices derive one from the one vault their image carries until the installer makes each device's (rule 4, below) |
+| S-DATA-7 | Not yet: the command line on a device (M9.14), the same command tree, where a verb that would make such state is refused ([the CLI standard](../cli/standard.md), CLI-092). What a device makes for itself, outside the three kinds, is kept on it: the keyring ([decision 0033](../decisions/0033-the-runtime-vault.md)): the device vault's file on the device's own pool, made there at its first start, its key derived on the device from the vault its image carries, and an entry kept only for a unit the build's table names (`atomos-keyring`'s `device_vault` and `keep`, and their tests). Not yet: a key of each device's own -- a class's machines derive one from the one vault their image carries until the installer makes each device's (rule 4, below) |
 | S-WORD-1, S-BLOCK-2 | Review: a word's sense is not a program's to judge |
 | S-WORD-2 | Review |
 | S-WORD-3 | The glossary as data, [`glossary.yaml`](glossary.yaml), each row with its source, read by `atomos-config`'s test `tests/glossary.rs`, which generates the glossary above. Not yet: every key and value of the schema's walk resolved to a row or a catalogue (M3.179) |

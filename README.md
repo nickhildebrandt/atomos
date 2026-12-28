@@ -98,7 +98,7 @@ it rests on, and the pipeline holds the status to them.
 
 ## Requirements
 
-- **Build machine:** Debian 13 on amd64, with a processor that supports
+- **Build host:** Debian 13 on amd64, with a processor that supports
   x86-64-v3 (AVX2, BMI1 and BMI2, FMA, MOVBE): Intel Core from Haswell on,
   AMD from Excavator on. Testing an image needs KVM.
 - **Target machine:** an x86-64 PC of the same processor level with UEFI,
@@ -161,7 +161,7 @@ Build the command line, the programs it places into images, the atomos
 Desktop and its Manual, together and the way a release builds them --
 everything a build of an image refuses without, every program in one set,
 so that cargo resolves each with the features of the release, the commit
-stated and the build machine's paths left out. The first `cargo` in the
+stated and the build host's paths left out. The first `cargo` in the
 checkout installs the Rust release that `rust-toolchain.toml` pins:
 
 <!-- debian-13: build -->
@@ -260,7 +260,7 @@ enforces it.
 | [Decided, not built yet](docs/planning/decided.md) | Decisions taken and not yet implemented, in full |
 | [Roadmap](docs/planning/roadmap.md) | Every planned item to 1.0, with its progress |
 | [Warnings](docs/warnings/README.md) | The catalogue of every warning atomos raises |
-| [Building atomos](docs/building.md) | The build machine, the toolchain and the package |
+| [Building atomos](docs/building.md) | The build host, the toolchain and the package |
 | [What a machine needs](docs/requirements.md) | The hardware atomos supports |
 | [Test kinds](docs/test-kinds.md) | Which kinds of test each crate has |
 | [The manual's style](manual/STYLE.md) | How the manual is written |

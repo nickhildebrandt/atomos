@@ -45,7 +45,7 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileCopy {
-    /// Source path on the build machine, relative to the configuration file.
+    /// Source path on the build host, relative to the configuration file.
     pub from: Spanned<String>,
 
     /// Absolute destination path inside the image.
@@ -156,7 +156,7 @@ impl Described for FileCopy {
                     "from",
                     Kind::Fact,
                     Absence::Refused("what is copied; nothing else says it"),
-                    "Source path on the build machine, relative to the configuration file.",
+                    "Source path on the build host, relative to the configuration file.",
                 ),
                 Field::of(
                     to,
@@ -965,7 +965,7 @@ pub(crate) fn grants_nothing(
     .at()
 }
 
-/// The source is read on the build machine. It may be relative — and usually
+/// The source is read on the build host. It may be relative — and usually
 /// is, because a configuration and the files it ships travel together — but it
 /// may not climb out of the directory the configuration lives in.
 pub(super) fn validate_source(
@@ -1000,10 +1000,10 @@ pub(super) fn validate_source(
 ///
 /// A mode not written is Git's, read from the one bit Git records, and that
 /// rule rests on the source being in the project. A file at an absolute path
-/// is not: its mode on the build machine is a decision of whoever put it
+/// is not: its mode on the build host is a decision of whoever put it
 /// there -- `0600` for a token -- and Git's rule would widen it to `0644`
 /// without a word. Said in the configuration, it is visible and reviewable;
-/// taken from the build machine, it would differ by who built the image.
+/// taken from the build host, it would differ by who built the image.
 fn unstated_mode_of_an_absolute_source(path: &str, from: &Spanned<String>, field: &str) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
@@ -1021,7 +1021,7 @@ fn unstated_mode_of_an_absolute_source(path: &str, from: &Spanned<String>, field
 /// absolute path refused here and for the relative one whose links lead out,
 /// refused by [`crate::inputs`], because they are one case.
 pub(crate) const OUTSIDE_THE_PROJECT: &str = "a mode not written is Git's, and Git does not hold a file outside the project: its \
-     mode on the build machine may keep it private, and the copy would make it everybody's \
+     mode on the build host may keep it private, and the copy would make it everybody's \
      to read. Write the mode you mean";
 
 /// `recursive` and `dot_files` are one decision written in two fields, so

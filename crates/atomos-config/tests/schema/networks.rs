@@ -138,14 +138,14 @@ fn a_fixed_address_on_the_public_network_names_its_gateway() {
             "    gateway: 198.51.100.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         ),
     )
-    .expect("a fixed address and its router");
+    .expect("a static address and its router");
     let lan = theirs("lan", "");
     for (project, source, said) in [
         (uplink, public("198.51.100.20/24", ""), "and no way out"),
         (
             uplink,
             joins("uplink", "    gateway: 198.51.100.1\n"),
-            "a gateway where no fixed address",
+            "a gateway where no static address",
         ),
         (
             &lan,
@@ -153,7 +153,7 @@ fn a_fixed_address_on_the_public_network_names_its_gateway() {
                 "lan",
                 "    address: 192.168.10.5/24\n    gateway: 192.168.10.1\n",
             ),
-            "a gateway where no fixed address",
+            "a gateway where no static address",
         ),
     ] {
         let invalid = expect_invalid_on(project, &source);
@@ -189,7 +189,7 @@ fn a_fixed_address_on_the_public_network_names_its_gateway() {
 #[test]
 fn a_fixed_address_behind_somebody_else_s_router_names_it_too() {
     // Q-275 and Q-330: a network the internet is behind and does not reach
-    // into is a way out as well, and a fixed address on it has no other way
+    // into is a way out as well, and a static address on it has no other way
     // to say where the internet is.
     let home = "networks:\n  - name: home\n    internet: outbound\n";
     let behind = |gateway: &str| joins("home", &format!("    address: 192.168.1.20/24\n{gateway}"));
@@ -197,12 +197,12 @@ fn a_fixed_address_behind_somebody_else_s_router_names_it_too() {
         home,
         &behind("    gateway: 192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n"),
     )
-    .expect("a fixed address and its router");
+    .expect("a static address and its router");
     let invalid = expect_invalid_on(home, &behind(""));
     assert_eq!(invalid.field, "networks.gateway");
     assert_eq!(
         invalid.problem,
-        "a fixed address on \"home\", which the internet is behind, and no way out"
+        "a static address on \"home\", which the internet is behind, and no way out"
     );
 }
 
@@ -259,7 +259,7 @@ fn what_the_internet_is_to_a_network_is_one_of_three_and_absent_none() {
 #[test]
 fn a_network_s_own_range_is_one_beside_an_address_somebody_else_hands_out() {
     // Q-330: what an inward service is accepted from where the internet is
-    // behind the network; a fixed address says it with its prefix length.
+    // behind the network; a static address says it with its prefix length.
     let config = on(
         &theirs("home", "    range: 192.168.1.0/24\n"),
         &joins("home", ""),

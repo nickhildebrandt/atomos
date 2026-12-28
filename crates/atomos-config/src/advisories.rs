@@ -8,7 +8,7 @@
 //! machine.
 //!
 //! Some things are not like that. Whether a resolver answers depends on the
-//! network the *target* will be on, and the build machine is somewhere else —
+//! network the *target* will be on, and the build host is somewhere else —
 //! behind a different firewall, on a different uplink, in a different country.
 //! A build that failed because the machine that ran it could not reach a
 //! resolver would be a build that refuses to produce an image for a network it
@@ -38,7 +38,7 @@ use crate::warnings::{self, Warning};
 
 /// How long to wait for a resolver before saying nothing came back.
 ///
-/// Short: this runs on somebody's build machine while they wait, and a
+/// Short: this runs on somebody's build host while they wait, and a
 /// resolver that takes longer than this to answer a query about the root
 /// servers is one worth hearing about anyway.
 const PATIENCE: Duration = Duration::from_millis(1500);
@@ -46,7 +46,7 @@ const PATIENCE: Duration = Duration::from_millis(1500);
 /// Everything this machine noticed about the configuration.
 ///
 /// Never an error, whatever happens: a network that cannot be reached from
-/// here is the normal case for a build machine that is not the target.
+/// here is the normal case for a build host that is not the target.
 #[must_use]
 pub fn gather(config: &Config) -> Vec<Warning> {
     let mut noticed: Vec<Warning> = an_unknown_timezone(config).into_iter().collect();
@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn silence_runs_out_rather_than_waiting_for_ever() {
-        // The wait is short on purpose: this runs on somebody's build machine
+        // The wait is short on purpose: this runs on somebody's build host
         // while they watch. Counted in the asking thread's own time -- the
         // wait for the silent resolver is its own, a loaded machine's run
         // queue is not (§5d rule 45).
