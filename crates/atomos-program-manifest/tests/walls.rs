@@ -12,7 +12,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     AddressFamily, BASELINE, Capability, ClockAccess, Device, Exception, Group, GroupAccess,
-    Helpers, Kind, Mounting, Network, PersonBus, PersonsOwn, ProgramManifest, RENDER_NODES, Restart, Root, Screen, Session, SessionEnvironment, SystemCalls, User, facts,
+    Helpers, Kind, Mounting, Network, PersonBus, PersonsOwn, ProgramManifest, RENDER_NODES,
+    Restart, Root, Screen, Session, SessionEnvironment, SystemCalls, User, facts,
 };
 
 /// A program that asks for nothing.

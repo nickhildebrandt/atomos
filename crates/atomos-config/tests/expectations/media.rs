@@ -6,7 +6,10 @@
 //! every unit, and GStreamer's plugins by the project's consent.
 
 use atomos_config::expectations::{Breaker, Check, Level, PathKind};
-use atomos_config::media::{CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, SOUND_EXPOSURE, sound_units};
+use atomos_config::media::{
+    CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, SOUND_EXPOSURE,
+    sound_units,
+};
 
 use super::common::claims::{claim, claims, claims_on};
 
