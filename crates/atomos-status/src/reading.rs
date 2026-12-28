@@ -161,7 +161,7 @@ pub enum Assessment {
         /// As of when it holds, where it was told.
         as_of: Option<Timestamp>,
     },
-    /// Not assessable.
+    /// Unknown: not read within its rule's bounds, for its cause.
     Unknown(Cause),
     /// Not this machine's to know.
     Absent(Absence),

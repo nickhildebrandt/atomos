@@ -16,7 +16,9 @@
 //! M7.18): one catalogue, one type, one space of identifiers.
 //!
 //! Beside them, [`status`]: the verdicts and the categories a machine's
-//! status is said in (decision 0302).
+//! status is said in (decision 0302), and the one table each verdict is
+//! said and shown by, which [`Severity::verdict`] maps a finding's severity
+//! onto where its entry declares no verdict.
 
 #![forbid(unsafe_code)]
 
@@ -148,7 +150,10 @@ impl Severity {
     /// Every step, least severe first.
     pub const ALL: [Self; 4] = [Self::Low, Self::Medium, Self::High, Self::Critical];
 
-    /// The word a report and a summary say it with: CVSS's.
+    /// The word a report and a summary say it with: CVSS's. Beside a
+    /// [`status::Verdict`] it is said labelled, "severity: high", never as a
+    /// bare word a person could read as a step of the verdicts' scale
+    /// (CONTRIBUTING §6b, "One scale of how something stands").
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
@@ -156,6 +161,23 @@ impl Severity {
             Self::Medium => "medium",
             Self::High => "high",
             Self::Critical => "critical",
+        }
+    }
+
+    /// The verdict a finding takes whose entry declares a severity and no
+    /// verdict of its own (the coordinator's ruling C9-b, 2026-12-27): a
+    /// critical one is a fault, to be acted on now; a high one a warning,
+    /// within days; a medium and a low one a notice, which asks nothing of
+    /// anyone -- so that only a high and a critical finding reach the
+    /// alarms the plane sends by default (Q-474). An entry that declares its
+    /// verdict at each bound, as every runtime entry does, keeps it. Worse
+    /// is never better: a more severe finding never takes a better verdict.
+    #[must_use]
+    pub fn verdict(self) -> status::Verdict {
+        match self {
+            Self::Low | Self::Medium => status::Verdict::Notice,
+            Self::High => status::Verdict::Warning,
+            Self::Critical => status::Verdict::Fault,
         }
     }
 }
@@ -250,6 +272,7 @@ impl Entry {
 #[cfg(test)]
 mod tests {
     use super::{Category, Entry, Kind, Known, Severity};
+    use crate::status::Verdict;
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
@@ -266,6 +289,30 @@ mod tests {
             let rank = |severity: Severity| Severity::ALL.iter().position(|step| *step == severity);
             proptest::prop_assert_eq!(worst.and_then(rank), steps.iter().copied().max());
             proptest::prop_assert_eq!(least.and_then(rank), steps.iter().copied().min());
+        }
+    }
+
+    /// Verifies: REQ-STATUS-23. Technique: exhaustive. Oracle: specification
+    /// (the coordinator's ruling C9-b of 2026-12-27).
+    ///
+    /// Every severity takes one verdict, as the ruling maps it, and the map
+    /// is monotone: of any two severities the worse never takes the better
+    /// verdict.
+    #[test]
+    fn a_severity_takes_the_verdict_of_the_ruling_and_worse_is_never_better() {
+        assert_eq!(
+            Severity::ALL.map(Severity::verdict),
+            [
+                Verdict::Notice,
+                Verdict::Notice,
+                Verdict::Warning,
+                Verdict::Fault
+            ]
+        );
+        for one in Severity::ALL {
+            for other in Severity::ALL.into_iter().filter(|other| *other >= one) {
+                assert!(other.verdict() >= one.verdict(), "{one} and {other}");
+            }
         }
     }
 

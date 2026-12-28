@@ -221,6 +221,33 @@ the configuration is, naming the decision that took it
   findings the image carries keep
   [decision 0154](0154-one-taxonomy-of-findings.md)'s kinds; status shows
   each scale in its place, never a third.
+  **Amended 2026-12-27** (block verdictwords, roadmap M7.102; the
+  coordinator's ruling C9-b on the clarity review's round 9, root V): the
+  numbers are those built, fine 0, notice 1, warning 2, unknown 3, fault 4
+  -- an unknown ranks above a warning, as the research of the dashboards
+  (§3.3) has it, so that the list above, read as a numbering, put the two
+  last the wrong way round. Each step is said by one table beside the
+  verdict (`atomos_catalogue::status::Verdict::presentation`): its word,
+  on every panel and in every row; its heading as a page's headline alone
+  (a finding's page, Settings' top line, the home page; the coordinator,
+  2026-12-27 21:05), the research's words "Normal operation",
+  "Recommendations", "Attention required", "Not assessable" and, for a
+  fault, "Fault: act now"; its count ("2 warnings"); its colour,
+  green, blue, amber, grey and red; and its mark, the ASCII character a
+  line of text begins with (` `, `i`, `!`, `?`, `x`). The priority a
+  finding of it is said at in the journal is the one column still missing:
+  the priority's type is in `atomos-journal`, which the table's crate may
+  not reach (decision 0200), and it becomes a column with the block that
+  moves the type into `atomos-error` (M7.106). Every surface reads them there -- `atomos status`, the
+  generated dashboards, Settings, the seat, the plane's messages -- and
+  none writes a verdict as a literal (CONTRIBUTING §6b). "Critical" is a
+  step of a finding's severity (Q-617) alone, and a severity beside a
+  verdict is labelled ("severity: high"); a finding whose entry declares a
+  severity and no verdict takes fault where it is critical, warning where
+  high, notice where medium or low (`atomos_catalogue::Severity::verdict`).
+  What Q-476 asked, that one sees at once whether all is well, there are
+  only hints, or something is to be done, is kept by the scale and its
+  colours.
 
 ### Who sees what
 
@@ -392,7 +419,10 @@ About has two parts, as upstream GNOME's About became after GNOME 50
 ("Merge system details into toplevel about page", April 2026):
 
 - **the top**, with "Needs attention" only when something is wrong, worst
-  first;
+  first; **amended 2026-12-27** (the coordinator's ruling C9-b, "Five
+  verdicts" above): the top line is the machine's verdict's heading from
+  the scale's one table ("Attention required" where the worst is a
+  warning, "Fault: act now" where a fault), never a word of its own;
 - **"atomos"**: fixed rows with subpages (version and updates, project,
   services, network, time, security, storage and backup, applications,
   people); Network and Time link to the panels that exist;

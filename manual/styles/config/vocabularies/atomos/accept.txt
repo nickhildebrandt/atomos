@@ -146,6 +146,7 @@ nftables
 [Ss]ecret sharing
 [Ss]elf-fencing
 [Ss]ettings file
+[Ss]everity
 [Ss]ignature database
 [Ss]ingle-active
 [Ss]ite
@@ -166,6 +167,7 @@ nftables
 [Uu]plink
 [Vv]ault
 [Vv]dev
+[Vv]erdict
 [Vv]erity
 [Vv]irtual address
 [Vv]irtual machine
