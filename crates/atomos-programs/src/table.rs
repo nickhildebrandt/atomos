@@ -514,6 +514,7 @@ pub const INSTANCE_LISTENER: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -550,10 +551,10 @@ pub const LEASE_NAMES: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: true,
-    tested_on_machines: false,
+    reach: Reach::Carried,
     plane: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-location`, built by `crates/atomos-location`.
@@ -1139,10 +1140,10 @@ pub const UNBOUND_RELOAD: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: true,
-    tested_on_machines: false,
+    reach: Reach::Carried,
     plane: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-update`, built by `crates/atomos-update`.
