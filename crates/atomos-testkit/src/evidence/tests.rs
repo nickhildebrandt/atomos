@@ -12,8 +12,8 @@ use std::time::{Duration, Instant, SystemTime};
 use super::{
     BREAKERS, Bounds, DAEMON_LOG, KEPT_BREAKERS, KEPT_DAEMON, Phase, RUN_CONSOLE, Recording, State,
     TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in, begin_timed, end, export_entries,
-    heard, journal_masked, phase, placed, program, reset, shutting_down, started, swept, told,
-    waiting,
+    heard, journal_masked, phase, placed, program, reset, shutting_down, spoken_in, started, swept,
+    told, waiting,
 };
 use crate::run::Run;
 use crate::timeout::Timeout;
@@ -739,6 +739,41 @@ fn a_test_that_passed_keeps_every_answer_its_machines_said_and_one_that_failed_t
             String::from_utf8(records(&[run, "TESTD run"])).expect("text"),
         );
     }
+}
+
+#[test]
+fn every_daemon_s_line_is_read_beside_its_console_first_and_once() {
+    // Technique: partition of the consoles -- one with its daemon's line
+    // beside it, one with none -- and of the lines, one beside a console
+    // and one under the workspace that no console found has beside it (a
+    // prober's). Oracle: `spoken_in`'s contract: the lines in the
+    // consoles' order, then every other daemon's line, none twice, and the
+    // consoles that have none.
+    let (_directory, workspace, _record) = places();
+    let deep = workspace.join("prober");
+    std::fs::create_dir_all(&deep).expect("a directory");
+    for file in [
+        workspace.join("gw.serial.log"),
+        workspace.join("gw.testd.log"),
+        workspace.join("desk.serial.log"),
+        deep.join("prober.testd.log"),
+    ] {
+        std::fs::write(file, "").expect("written");
+    }
+    let found = [
+        workspace.join("gw.serial.log"),
+        workspace.join("desk.serial.log"),
+    ];
+    assert_eq!(
+        spoken_in(&workspace, &found),
+        (
+            vec![
+                workspace.join("gw.testd.log"),
+                deep.join("prober.testd.log")
+            ],
+            vec![workspace.join("desk.serial.log")]
+        )
+    );
 }
 
 #[test]

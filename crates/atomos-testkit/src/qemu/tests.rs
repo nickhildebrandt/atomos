@@ -2705,7 +2705,7 @@ mod quitting {
     use atomos_syscall::process::ChildStatus;
     use atomos_syscall_process::process::{Pid, Signal, kill_process};
 
-    use crate::qemu::{Machine, Unstopped};
+    use crate::qemu::{Machine, Unstopped, ended_as};
     use crate::timeout::Timeout;
 
     /// How QEMU, played, takes its `quit`.
@@ -2787,6 +2787,23 @@ mod quitting {
             ),
         };
         (directory, machine, monitor)
+    }
+
+    /// Verifies: how QEMU ended is said as its status says it -- its exit
+    /// code, or the signal that ended it and whether its memory was dumped.
+    /// Technique: partition, each way a child ends (waitid(2)'s `CLD_*`).
+    /// Oracle: specification.
+    #[test]
+    fn how_qemu_ended_is_said_by_its_exit_code_or_by_its_signal() {
+        assert_eq!(ended_as(ChildStatus::Exited(1)), "exit status: 1");
+        assert_eq!(
+            ended_as(ChildStatus::Killed(Signal::KILL)),
+            "signal: SIGKILL"
+        );
+        assert_eq!(
+            ended_as(ChildStatus::Dumped(Signal::SYS)),
+            "signal: SIGSYS, its memory dumped"
+        );
     }
 
     /// Verifies: a machine told to quit has quit only once QEMU has ended
