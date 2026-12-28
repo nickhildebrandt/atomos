@@ -6,8 +6,9 @@
 //! content -- a length, chunks with their extensions and trailers, a
 //! response read to the connection's close ([`Framing`], [`Decoder`],
 //! [`Encoder`]); the request's authority ([`Authority`]); a field value's
-//! parameters and the challenges an authentication field lists
-//! ([`parameters`], [`challenges`]); and the two
+//! parameters, the media type a `Content-Type` names and the challenges an
+//! authentication field lists ([`parameters`], [`MediaType`],
+//! [`Fields::media_type`], [`challenges`]); and the two
 //! parties' state machines, the [`server`]'s and the [`client`]'s, with an
 //! intermediary's rules ([`forwarding`]), adopted from ureq-proto (its
 //! `ATTRIBUTION.md`). The one reader of HTTP/1.1 in atomos (decisions 0336
@@ -43,12 +44,19 @@
 //! head off any stream, a byte at a time, so that what follows it -- a
 //! body, a tunnel, the next request -- is left in the stream for whoever
 //! reads it.
+//!
+//! An HTTP date and a `Retry-After` are read here too, by the one reader of
+//! them in atomos, told the moment it is read at ([`http_date`],
+//! [`imf_fixdate`], [`retry_after`]), and the date a server sends is written
+//! by jiff's printer of it ([`imf_fixdate_written`]): a client and a server
+//! need nothing else for a date.
 
 #![forbid(unsafe_code)]
 
 mod authority;
 pub mod client;
 mod content;
+mod date;
 pub mod forwarding;
 mod framing;
 mod grammar;
@@ -61,9 +69,11 @@ use std::fmt;
 
 pub use authority::{Authority, Hostless, Scheme, Target};
 pub use content::{Decoder, Encoder, Malformed, Piece, Unwritten};
+pub use date::{http_date, imf_fixdate, imf_fixdate_written, retry_after};
 pub use framing::{Delimitation, Framing, Unframed};
 pub use parameter::{
-    Challenge, Parameter, Unreadable, challenge_list, challenges, parameter_list, parameters, quote,
+    Challenge, MediaType, Parameter, Unreadable, challenge_list, challenges, parameter_list,
+    parameters, quote,
 };
 pub use request::{Request, RequestLine};
 pub use response::{Response, StatusLine};
