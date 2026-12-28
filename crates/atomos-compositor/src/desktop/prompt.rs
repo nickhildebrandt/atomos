@@ -44,8 +44,8 @@ use atomos_wayland::access;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::Resource as _;
-use wayland_server::backend::{ClientId, ObjectId};
+use atomos_wayland_server::Resource as _;
+use atomos_wayland_server::{ClientId, ObjectId};
 
 use super::{Changed, Desktop, Placed, ShellSurface, Window, translucent};
 use crate::questions::Cancel;
@@ -408,7 +408,7 @@ mod tests {
     use atomos_wayland::output::{Identity, Mode, Output, State};
     use atomos_wayland::seat::KeymapFile;
     use atomos_wayland_protocols::WireString;
-    use wayland_server::Display;
+    use atomos_wayland_server::Display;
 
     use super::Desktop;
 
