@@ -16,7 +16,7 @@
 //! account by the one throttle, whoever makes it (decision 0270): the way
 //! a person came to the machine changes nothing of either.
 
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -30,7 +30,8 @@ use atomos_password_policy::normalisation;
 use atomos_password_policy::policy::Policy;
 use atomos_password_policy::throttle::{Place, Throttle};
 use atomos_peer::Roots;
-use atomos_secret::{Buffer, Bytes, SecretString};
+use atomos_secret::SecretString;
+use atomos_varlink::framer::SecretFramer;
 
 use crate::authentication::{self, Authentication, Event, Outcome};
 use crate::caller::{self, Caller};
@@ -51,9 +52,6 @@ pub const MOST_CONNECTIONS: usize = 8;
 /// compromise, the one reason to change a password).
 pub const COMPROMISED: &str = "This password is on the list of passwords known from breaches, \
                                which are guessed first: change it now.";
-
-/// The bytes read from a connection at a time.
-const CHUNK: usize = 4096;
 
 /// How the daemon tells who a connection is from.
 pub type Identify = dyn Fn(&UnixStream, &[Account], Option<u32>) -> Caller + Send + Sync;
@@ -247,63 +245,11 @@ pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
     }
 }
 
-/// A connection's frames, read into secret memory that is wiped when it
-/// goes: made large enough at the start never to move, and holding what
-/// came after a frame's NUL for the next.
-struct Frames<'stream> {
-    /// The connection.
-    stream: Uninterrupted<&'stream UnixStream>,
-    /// What came and is not yet a frame.
-    pending: Buffer,
-}
-
-impl<'stream> Frames<'stream> {
-    /// Frames of `stream`.
-    fn of(stream: Uninterrupted<&'stream UnixStream>) -> Self {
-        Self {
-            stream,
-            pending: Buffer::with_capacity(protocol::LONGEST + CHUNK),
-        }
-    }
-
-    /// The next frame: the bytes before the NUL, wiped when they go; `None`
-    /// at the end of the stream, after the connection's silence outlasted
-    /// its timeout, or where no NUL comes within [`protocol::LONGEST`]
-    /// bytes.
-    fn next(&mut self) -> Option<Bytes> {
-        let pending = &mut self.pending;
-        loop {
-            if let Some(end) = pending.expose_secret().iter().position(|&byte| byte == 0) {
-                // A NUL that came in the same read as the bytes past the
-                // longest still ends a frame too long.
-                if end >= protocol::LONGEST {
-                    return None;
-                }
-                let frame = atomos_secret::bytes(&pending.expose_secret()[..end]);
-                // The frame and its NUL taken away: what came after moved
-                // to the front, and the bytes it moved from wiped.
-                let length = pending.len();
-                pending.expose_secret_mut().rotate_left(end + 1);
-                pending.truncate(length - (end + 1));
-                return Some(frame);
-            }
-            if pending.len() >= protocol::LONGEST {
-                return None;
-            }
-            let filled = pending.len();
-            pending.resize(filled + CHUNK);
-            // An end, a silence past the timeout and an error all end the
-            // connection.
-            let count = self
-                .stream
-                .read(&mut pending.expose_secret_mut()[filled..])
-                .unwrap_or(0);
-            pending.truncate(filled + count);
-            if count == 0 {
-                return None;
-            }
-        }
-    }
+/// A connection's framer: its calls read into secret memory, wiped as each
+/// goes, a frame refused that is [`protocol::LONGEST`] bytes long or more
+/// with its NUL.
+fn framer() -> SecretFramer {
+    SecretFramer::new(protocol::LONGEST - 1)
 }
 
 /// What a step follows: a call that handed no answer, or an answer --
@@ -368,27 +314,32 @@ impl Connection<'_> {
         // a continue -- a debugger, the cgroup's freezer -- never end a
         // connection, only its silence does.
         let silence = self.daemon.answer_within + self.daemon.step_within;
-        let mut frames = Frames::of(Uninterrupted::unbounded(stream));
+        let mut reader = Uninterrupted::unbounded(stream);
+        let mut frames = framer();
         let mut writer = Uninterrupted::new(stream, silence);
         loop {
             let under_way = !matches!(self.state, State::Idle);
-            frames
-                .stream
-                .set_deadline(under_way.then(|| Instant::now() + silence));
-            let Some(frame) = frames.next() else {
+            reader.set_deadline(under_way.then(|| Instant::now() + silence));
+            // An end, a silence past the timeout, an error and a frame too
+            // long all end the connection.
+            let Ok(Some(frame)) = frames.next(&mut reader) else {
                 break;
             };
             let reply = match protocol::read(frame.expose_secret()) {
                 Err(Unreadable::Malformed) => break,
-                Err(Unreadable::Refused(failure)) => Some(Reply::Varlink(failure.reply())),
+                Err(Unreadable::Refused(failure)) => Some(Reply::Varlink(failure.into_reply())),
                 Ok(Call { method, oneway }) => {
                     let reply = self.answer(method);
                     (!oneway).then_some(reply)
                 }
             };
             drop(frame);
+            // Written from secret memory, and wiped with what the reply
+            // held: a reply may say back what the caller sent.
             if let Some(reply) = reply
-                && writer.write_all(&protocol::write(&reply)).is_err()
+                && writer
+                    .write_all(protocol::write(reply).expose_secret())
+                    .is_err()
             {
                 break;
             }
@@ -690,7 +641,7 @@ mod tests {
     use atomos_peer::Roots;
     use atomos_secret::SecretString;
 
-    use super::{CHUNK, Frames, HUSHED_FOR, Hush, accounts, identified, kept};
+    use super::{HUSHED_FOR, Hush, accounts, framer, identified, kept};
     use crate::caller::Caller;
     use crate::people::Account;
     use crate::protocol::{Person, PromptStyle};
@@ -766,37 +717,39 @@ mod tests {
         assert_eq!(hush.heard(later + HUSHED_FOR), Some(String::new()));
     }
 
+    /// Boundary value analysis on the longest frame (`protocol::LONGEST`,
+    /// its NUL counted): a call padded to one byte short of it is a frame;
+    /// one padded to it is refused once that many bytes came, its NUL never
+    /// read. Oracle: the frame's own length.
     #[test]
-    fn a_frame_is_no_longer_than_the_longest_however_the_reads_fell() {
+    fn a_frame_is_shorter_than_the_longest_and_one_as_long_is_refused() {
         use std::io::Write as _;
-        // A call padded with spaces, its NUL one byte past the longest. The
-        // reads fall where a first short one left them: the read that
-        // passes the longest brings the NUL with it.
         let call = br#"{"method":"de.ts13.atomos.Login.Cancel"}"#;
-        let short = 100;
-        let mut sent = vec![b' '; crate::protocol::LONGEST - short];
-        sent[..call.len()].copy_from_slice(call);
-        sent.push(0);
-        sent.extend_from_slice(&[b' '; CHUNK]);
-        let (mut client, daemon) = UnixStream::pair().expect("a pair");
-        client.write_all(&sent).expect("sent");
-        drop(client);
         let within = atomos_testkit::timeout::Timeout::Answer.duration();
-        let mut frames = Frames::of(atomos_cryptography::tls::Uninterrupted::new(
-            &daemon, within,
-        ));
-        frames.pending.extend_from_slice(&vec![b' '; short]);
-        assert!(frames.next().is_none());
-        // One byte shorter, the same call is a frame.
-        let (mut client, daemon) = UnixStream::pair().expect("a pair");
-        client.write_all(&sent[1..]).expect("sent");
-        drop(client);
-        let mut frames = Frames::of(atomos_cryptography::tls::Uninterrupted::new(
-            &daemon, within,
-        ));
-        frames.pending.extend_from_slice(&vec![b' '; short]);
-        let frame = frames.next().expect("a frame");
-        assert_eq!(frame.expose_secret().len(), crate::protocol::LONGEST - 1);
+        for (length, taken) in [
+            (crate::protocol::LONGEST - 1, true),
+            (crate::protocol::LONGEST, false),
+        ] {
+            let mut sent = vec![b' '; length];
+            sent[..call.len()].copy_from_slice(call);
+            sent.push(0);
+            let (mut client, daemon) = UnixStream::pair().expect("a pair");
+            let writing = std::thread::spawn(move || client.write_all(&sent).expect("sent"));
+            let mut reader = atomos_cryptography::tls::Uninterrupted::new(&daemon, within);
+            let mut frames = framer();
+            let frame = frames.next(&mut reader);
+            assert_eq!(
+                frame
+                    .as_ref()
+                    .ok()
+                    .and_then(Option::as_ref)
+                    .map(|frame| frame.expose_secret().len()),
+                taken.then_some(length),
+                "{length}"
+            );
+            drop(frame);
+            writing.join().expect("written");
+        }
     }
 
     /// Roots under `at` in which this test's own process is of the login

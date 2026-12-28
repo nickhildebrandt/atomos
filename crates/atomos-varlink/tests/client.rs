@@ -90,6 +90,33 @@ fn a_call_is_answered_and_further_replies_come_where_more_was_asked() {
     assert!(!last.reply.continues);
 }
 
+/// A call that carries a secret is sent from the secret memory it was
+/// written into, and reaches the service as the call it is: the service's
+/// reply names the method and the secret's length it read (the oracle is
+/// the call written).
+#[test]
+fn a_call_with_a_secret_is_sent_as_the_call_it_is() {
+    let mut client = served(|call, _| {
+        let answer = call.parameters["answer"].as_str().expect("a string");
+        vec![(
+            Reply::new(object(
+                json!({ "method": call.method, "length": answer.len() }),
+            )),
+            Vec::new(),
+        )]
+    });
+    let within = Timeout::Answer.duration();
+    let frame = atomos_varlink::message::secret_call(
+        "org.example.Thing.Answer",
+        "answer",
+        "a \"quoted\" secret",
+    );
+    client.send_secret(frame, within).expect("sent");
+    let reply = client.receive(within).expect("answered").reply;
+    assert_eq!(reply.parameters["method"], "org.example.Thing.Answer");
+    assert_eq!(reply.parameters["length"], 17);
+}
+
 /// Boundary value: the bytes received count each reply as it was on the
 /// wire, its NUL among them, white space a service padded it with too --
 /// not as it reads.

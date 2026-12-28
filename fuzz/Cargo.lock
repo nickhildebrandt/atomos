@@ -3090,6 +3090,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "serde",
  "thiserror",
 ]
 

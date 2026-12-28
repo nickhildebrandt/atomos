@@ -489,7 +489,9 @@ fn an_idle_connection_is_kept_and_one_silent_under_way_is_closed() {
 fn varlink_s_own_interface_is_answered() {
     let bed = Bed::new(&Made::default());
     let mut greeter = bed.connect(Caller::Greeter);
-    greeter.send(&atomos_login::protocol::write(&atomos_login::protocol::Reply::Done)[..0]);
+    greeter.send(
+        &atomos_login::protocol::write(atomos_login::protocol::Reply::Done).expose_secret()[..0],
+    );
     let raw = |client: &mut common::Client, text: &str| {
         let mut frame = text.as_bytes().to_vec();
         frame.push(0);
@@ -970,4 +972,439 @@ fn a_program_of_the_machine_s_authenticates_through_pam_exec_and_the_daemon() {
             "Too many failed attempts: the next is taken in {FIRST_WAIT} s."
         )]
     );
+}
+
+/// The variable that makes this program a child that sends one password's
+/// frame, by the case it names, and scans its own memory for it.
+const SCANNED: &str = "ATOMOS_LOGIN_TEST_SCANNED";
+
+/// How long a password the scan's child makes is, in characters.
+const PASSWORD: usize = 48;
+
+/// How long a piece of the password the scan looks for is, wherever in it
+/// the piece begins: long enough that no other bytes are one by chance --
+/// 92 characters drawn twelve times --, short enough that a copy freed to
+/// the allocator, which writes its own words over the first 16 bytes of
+/// what was freed, is found from 28 bytes of it up -- the 32 a string
+/// grown a byte at a time leaves behind among them.
+const PIECE: usize = 12;
+
+/// Requirement: a frame that carries a password leaves no copy of it in the
+/// daemon's memory outside the wiped buffer it was read into -- after it is
+/// answered, through PAM where an authentication is under way and by the
+/// daemon alone where none is, when its connection is cut half way through
+/// it, and when the daemon refuses it: no call, for what follows it, a
+/// field Varlink does not define, parameters or a message that are no
+/// object, or a reply in its place; or the password where the method takes
+/// none, or in a form it does not take; or where Varlink's own interface
+/// says it back, as the interface it was asked to describe (the
+/// coordinator's test of 2026-12-27, 02-loginframes item 4a; decision
+/// 0156). Technique: each case in a child of this program of
+/// its own, never a thread beside other tests, in which a daemon serves a
+/// greeter that sends the password's frame from secret memory -- the
+/// password made there at run time -- and then the child reads every range
+/// its mappings list through `/proc/self/mem`, page by page, having made
+/// all the room it reads into before the case, so that the allocator hands
+/// it no chunk a copy was freed into. Oracle: the kernel's view of the
+/// process's memory -- secret memory and the clock's pages it refuses to
+/// read, which the child counts; no page it reads may hold any twelve
+/// bytes in a row of the password. A further case copies the frame into a vector,
+/// and the scan must find it there: the oracle's own breaker, so that a
+/// scan that finds nothing can be believed. The child prints counts and the
+/// names of mappings, never a byte it read.
+///
+/// Three copies are atomos-json's, which leaves them unwiped, and wait for
+/// it (roadmap M3.104, their carrier): the password holds no character
+/// JSON escapes, a quotation mark or a reverse solidus, which it unescapes
+/// into a scratch buffer of its own -- found by this scan with the frame
+/// read alone; and two cases are scanned and their counts said, but not
+/// judged: the password in a member named twice, which the second
+/// replaces, and bytes after the call, whose error's place atomos-json
+/// works out by `memchr`'s vectorised search over the input up to it,
+/// which leaves pieces of it on the reading thread's stack (found by this
+/// scan: gone with a scalar search in its place).
+#[test]
+fn a_password_s_frame_leaves_no_copy_outside_secret_memory() {
+    if let Some(case) = std::env::var_os(SCANNED) {
+        scanned_child(&case.to_string_lossy());
+        return;
+    }
+    // One frame a child: a copy freed in one case could be written over by
+    // the next case's allocations, and so hide.
+    for case in [
+        "answered",
+        "unasked",
+        "cut",
+        "refused field",
+        "refused trailer",
+        "refused parameters",
+        "refused array",
+        "refused reply",
+        "misplaced begin",
+        "misplaced answer",
+        "described",
+        "described more",
+        "refused duplicate",
+        "copied",
+    ] {
+        let ran = atomos_testkit::run::command(std::env::current_exe().expect("this program"))
+            .args([
+                "--exact",
+                "a_password_s_frame_leaves_no_copy_outside_secret_memory",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(SCANNED, case)
+            .output()
+            .expect("started");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        assert!(ran.status.success(), "{case}: {said}");
+        // The harness writes the test's name before what the test prints,
+        // on the same line.
+        let counts = format!("scanned {case}:");
+        let scanned = said
+            .lines()
+            .find_map(|line| line.find(&counts).map(|at| &line[at..]))
+            .expect("the child's counts");
+        println!("{scanned}");
+    }
+}
+
+/// A frame of the test's own around `password`: `before`, the password as
+/// a JSON string, `after` and the NUL -- written in secret memory, as a
+/// client writes a secret.
+fn framed(before: &str, password: &str, after: &str) -> atomos_secret::Buffer {
+    let mut frame =
+        atomos_secret::Buffer::with_capacity(before.len() + password.len() + after.len() + 3);
+    frame.extend_from_slice(before.as_bytes());
+    frame.push(b'"');
+    frame.extend_from_slice(password.as_bytes());
+    frame.push(b'"');
+    frame.extend_from_slice(after.as_bytes());
+    frame.push(0);
+    frame
+}
+
+/// The child: the case sent, its memory scanned and judged.
+#[expect(
+    clippy::print_stdout,
+    reason = "the child's counts, read by the test that started it from its output"
+)]
+fn scanned_child(case: &str) {
+    let scanner = Scanner::new();
+    // The password, made in secret memory: printable characters drawn
+    // there, but for the two JSON escapes.
+    let password = atomos_secret::SecretBox::<[u8; PASSWORD]>::init_with_mut(|bytes| {
+        atomos_cryptography::random::private(bytes).expect("random bytes");
+        for byte in bytes.iter_mut() {
+            *byte = match b'!' + *byte % 92 {
+                b'"' => b'}',
+                b'\\' => b'~',
+                printable => printable,
+            };
+        }
+    });
+    let text = std::str::from_utf8(password.expose_secret()).expect("printable");
+    let bed = Bed::new(&Made::default());
+    let copied = sent(case, &bed, text);
+    let scan = scanner.scan(password.expose_secret());
+    drop(copied);
+    println!(
+        "scanned {case}: {} pages read, {} not readable by the process; refused by the kernel: {:?}; holding a piece: {:?}",
+        scan.read, scan.unreadable, scan.refused, scan.holding
+    );
+    match case {
+        "copied" => assert!(!scan.holding.is_empty(), "the copy is found"),
+        "refused duplicate" | "refused trailer" => {}
+        _ => assert!(scan.holding.is_empty(), "no copy outside secret memory"),
+    }
+}
+
+/// The scan's `case` sent to the daemon of `bed`, the password `text` in
+/// it, and the daemon's answer judged; the copy the oracle's breaker
+/// keeps, for its case alone.
+fn sent(case: &str, bed: &Bed, text: &str) -> Option<Vec<u8>> {
+    let answer = format!("{}.Answer", atomos_login::protocol::INTERFACE);
+    let frame = atomos_varlink::message::secret_call(&answer, "answer", text);
+    let call = format!(r#"{{"method":"{answer}","parameters":{{"answer":"#);
+    let described =
+        r#"{"method":"org.varlink.service.GetInterfaceDescription","parameters":{"interface":"#;
+    let mut greeter = bed.connect(Caller::Greeter);
+    match case {
+        // An authentication under way: the answer read, normalised, kept
+        // for the list's check, handed to PAM -- the tests' stack, whose
+        // `pam_exec` gives it to its checker -- and refused.
+        "answered" => {
+            let asked = step(greeter.call("Begin", &json!({"account": "alice"})));
+            assert_eq!(asked["prompt"]["style"], "secret");
+            refused_with(
+                &mut greeter,
+                &[frame.expose_secret(), &[0]],
+                "de.ts13.atomos.Login.AuthenticationFailed",
+            );
+        }
+        // No authentication is under way: the answer is read, refused and
+        // dropped by the daemon alone -- PAM, which keeps what it is given
+        // as it likes, never sees it.
+        "unasked" => refused_with(
+            &mut greeter,
+            &[frame.expose_secret(), &[0]],
+            "de.ts13.atomos.Login.NotAuthenticating",
+        ),
+        // The password as the interface Varlink's own is asked to
+        // describe: the daemon's reply says it back, and the greeter reads
+        // that reply into secret memory too, so that its own copy is none
+        // the scan finds.
+        "described" => described_back(&mut greeter, described, text),
+        // The same, asking for more replies, which Varlink's own interface
+        // does not give: the answer made before the flag was judged goes
+        // unsent.
+        "described more" => refused_with(
+            &mut greeter,
+            &[framed(described, text, r#"},"more":true}"#).expose_secret()],
+            "org.varlink.service.InvalidParameter",
+        ),
+        // The password in a member named twice: atomos-json replaces it by
+        // the second and drops it unwiped (M3.104), so the case is said,
+        // not judged.
+        "refused duplicate" => refused_with(
+            &mut greeter,
+            &[framed(&call, text, r#","answer":"x"}}"#).expose_secret()],
+            "de.ts13.atomos.Login.NotAuthenticating",
+        ),
+        // The frame up to the password's last byte, and the connection
+        // ended: the daemon's reader comes to the end in the middle of the
+        // frame, and the connection ends -- its end seen by the greeter.
+        "cut" => {
+            let bytes = frame.expose_secret();
+            greeter.send(&bytes[..bytes.len() - 3]);
+            greeter
+                .stream
+                .shutdown(std::net::Shutdown::Write)
+                .expect("ended");
+            assert_eq!(greeter.reply(), None);
+        }
+        // What is no call the daemon reads -- a field Varlink does not
+        // define, bytes after the call, parameters that are no object, a
+        // message that is no object, a reply --: its connection ended
+        // unanswered.
+        unread if unread.starts_with("refused ") => {
+            let (before, after) = match unread {
+                "refused field" => (call, r#"},"after":1}"#),
+                "refused trailer" => (call, "}} after"),
+                "refused parameters" => (format!(r#"{{"method":"{answer}","parameters":"#), "}"),
+                "refused array" => ("[".to_owned(), "]"),
+                _ => (r#"{"parameters":{"answer":"#.to_owned(), "}}"),
+            };
+            greeter.send(framed(&before, text, after).expose_secret());
+            assert_eq!(greeter.reply(), None);
+        }
+        // The password where the method takes none, or in a form `Answer`
+        // does not take: the call refused, and the connection kept.
+        misplaced if misplaced.starts_with("misplaced ") => {
+            let (method, before, after) = if misplaced == "misplaced begin" {
+                ("Begin", "", "}}")
+            } else {
+                ("Answer", "[", "]}}")
+            };
+            let method = format!("{}.{method}", atomos_login::protocol::INTERFACE);
+            let before = format!(r#"{{"method":"{method}","parameters":{{"answer":{before}"#);
+            refused_with(
+                &mut greeter,
+                &[framed(&before, text, after).expose_secret()],
+                "org.varlink.service.InvalidParameter",
+            );
+        }
+        // The oracle's breaker: a copy in ordinary memory.
+        _ => return Some(frame.expose_secret().to_vec()),
+    }
+    None
+}
+
+/// `described`, the password `text` and the call's end sent by
+/// `greeter`, and the reply -- which says the password back -- read into
+/// secret memory and judged there: Varlink's own interface found no
+/// interface of that name.
+fn described_back(greeter: &mut common::Client, described: &str, text: &str) {
+    greeter.send(framed(described, text, "}}").expose_secret());
+    let mut replies = atomos_varlink::framer::SecretFramer::new(1024);
+    let reply = replies
+        .next(&mut greeter.stream)
+        .expect("read")
+        .expect("a reply");
+    let refused = b"\"error\":\"org.varlink.service.InterfaceNotFound\"";
+    assert!(
+        reply
+            .expose_secret()
+            .windows(refused.len())
+            .any(|window| window == refused),
+        "refused as an interface not found"
+    );
+}
+
+/// `pieces` sent by `greeter`, and the call refused with `error`.
+fn refused_with(greeter: &mut common::Client, pieces: &[&[u8]], error: &str) {
+    for piece in pieces {
+        greeter.send(piece);
+    }
+    assert_eq!(
+        greeter.reply().expect("answered").expect_err("refused").0,
+        error
+    );
+}
+
+/// A scan of this process's memory, its room all made before the case it
+/// judges runs: once it reads, it asks the allocator for nothing, so that
+/// no chunk a copy was freed into is handed to the scan and written over
+/// before it is read.
+struct Scanner {
+    /// The size of a page.
+    page: usize,
+    /// `/proc/self/maps`, read into room made beforehand.
+    maps: String,
+    /// A page and the bytes of the page before it a piece may begin in.
+    window: Vec<u8>,
+    /// The pages the kernel refused to read: their mapping's line and the
+    /// error's number, one entry each.
+    refused: Vec<(usize, i32)>,
+    /// The pages that hold a piece of the password: their mapping's line.
+    holding: Vec<usize>,
+}
+
+/// What a scan found, said by counts and the names of mappings alone.
+struct Scan {
+    /// The pages read.
+    read: usize,
+    /// The pages of mappings the process may not read itself, passed by.
+    unreadable: usize,
+    /// The pages the kernel refused to read, by their mapping's name and
+    /// the error.
+    refused: std::collections::BTreeMap<String, usize>,
+    /// The pages that hold a piece of the password, by their mapping's
+    /// name.
+    holding: std::collections::BTreeMap<String, usize>,
+}
+
+/// The name of the mapping `line` of `/proc/self/maps` describes.
+fn mapping(line: &str) -> &str {
+    line.split_whitespace().nth(5).unwrap_or("[anonymous]")
+}
+
+impl Scanner {
+    /// A scanner with room for what it reads.
+    fn new() -> Self {
+        let page = atomos_syscall_process::memory::page_size().expect("the page size");
+        Self {
+            page,
+            maps: String::with_capacity(1 << 22),
+            window: vec![0; page + PIECE - 1],
+            refused: Vec::with_capacity(1 << 16),
+            holding: Vec::with_capacity(1 << 16),
+        }
+    }
+
+    /// Every page of this process's readable mappings read through
+    /// `/proc/self/mem`, and searched for every piece of [`PIECE`] bytes in
+    /// a row of `password`, wherever it begins -- across the end of one
+    /// page and the start of the next in a mapping too.
+    fn scan(mut self, password: &[u8]) -> Scan {
+        use std::io::Read as _;
+        use std::os::unix::fs::FileExt as _;
+        // The bytes a piece begins with, so that most bytes read are passed
+        // over at one look: on the stack, as the scan asks the allocator
+        // for nothing.
+        let mut begins = [false; 256];
+        for piece in password.windows(PIECE) {
+            begins[usize::from(piece[0])] = true;
+        }
+        let room = self.maps.capacity();
+        std::fs::File::open("/proc/self/maps")
+            .expect("the mappings")
+            .read_to_string(&mut self.maps)
+            .expect("read");
+        assert_eq!(
+            self.maps.capacity(),
+            room,
+            "the mappings read into their room"
+        );
+        let memory = std::fs::File::open("/proc/self/mem").expect("the memory");
+        let (mut read, mut unreadable) = (0, 0);
+        for (number, line) in self.maps.lines().enumerate() {
+            let mut fields = line.split_whitespace();
+            let (start, end) = fields
+                .next()
+                .and_then(|range| range.split_once('-'))
+                .expect("a range");
+            let readable = fields.next().expect("permissions").starts_with('r');
+            let start = u64::from_str_radix(start, 16).expect("an address");
+            let end = u64::from_str_radix(end, 16).expect("an address");
+            let pages = usize::try_from((end - start) / self.page as u64).expect("a count");
+            if !readable {
+                unreadable += pages;
+                continue;
+            }
+            // The bytes before the first page of a mapping are none of its.
+            let mut carried = 0;
+            for index in 0..pages {
+                let at = start + (index * self.page) as u64;
+                let count = match memory.read_at(&mut self.window[carried..carried + self.page], at)
+                {
+                    Ok(count) => count,
+                    Err(error) => {
+                        self.refused
+                            .push((number, error.raw_os_error().unwrap_or(0)));
+                        carried = 0;
+                        continue;
+                    }
+                };
+                read += 1;
+                let length = carried + count;
+                let seen = &self.window[..length];
+                let holds = length >= PIECE
+                    && (0..=length - PIECE).any(|at| {
+                        begins[usize::from(seen[at])]
+                            && password
+                                .windows(PIECE)
+                                .any(|piece| seen[at..at + PIECE] == *piece)
+                    });
+                if holds {
+                    self.holding.push(number);
+                }
+                let kept = length.min(PIECE - 1);
+                self.window.copy_within(length - kept..length, 0);
+                carried = kept;
+            }
+        }
+        // Read: what was found is named, now that the allocator may be
+        // asked again.
+        let lines: Vec<&str> = self.maps.lines().collect();
+        let mut scan = Scan {
+            read,
+            unreadable,
+            refused: std::collections::BTreeMap::new(),
+            holding: std::collections::BTreeMap::new(),
+        };
+        for (number, errno) in self.refused {
+            let error = std::io::Error::from_raw_os_error(errno);
+            *scan
+                .refused
+                .entry(format!(
+                    "{}: {}",
+                    mapping(lines[number]),
+                    atomos_error::said(&error)
+                ))
+                .or_default() += 1;
+        }
+        for number in self.holding {
+            *scan
+                .holding
+                .entry(mapping(lines[number]).to_owned())
+                .or_default() += 1;
+        }
+        scan
+    }
 }

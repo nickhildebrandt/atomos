@@ -4995,6 +4995,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
+ "serde",
  "tempfile",
  "thiserror",
 ]

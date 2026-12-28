@@ -683,9 +683,11 @@ atomos-update = { path = "../crates/atomos-update" }
 # The grammar of a version an os-release states (`read_os_release`).
 atomos-update-interface = { path = "../crates/atomos-update-interface" }
 # A Varlink message, a call or a reply (`read_varlink_message`), a
-# stream of them cut at their NULs by the one framer (`read_varlink_stream`),
-# the login daemon's replies read back (`read_login_call`), and the frame of
-# a reply the greeter reads (`read_login_reply`).
+# stream of them cut at their NULs by the one framer, on its ordinary side
+# and on its secret side, which reads the login daemon's callers' calls into
+# secret memory (`read_varlink_stream`), the login daemon's calls read
+# (`read_login_call`), and the frame of a reply the greeter reads
+# (`read_login_reply`).
 atomos-varlink = { path = "../crates/atomos-varlink" }
 # The location service's calls, a geolocation service's answer, its
 # settings and the offset it keeps (`read_location_call`,
