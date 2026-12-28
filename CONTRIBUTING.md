@@ -1696,6 +1696,7 @@ can test.
 | `atomos-resample` | The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by |
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; never shipped |
+| `atomos-picture-lab` | The picture library's reference lab (roadmap M22.685): the corpora pinned file by file with their sources and terms, surveyed and fetched into the PDF lab's store by their SHA-256, the reference engines pinned by release, a run's readings held to both, and the measures every codec is judged by against the fastest known engines -- processor time, megapixels a second, peak memory, SSIMULACRA2, a colour transform's deviation -- with each format's target; never shipped |
 | `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
 | `atomos-wake-interface` | What the broker that wakes a suspended machine and a person's alarm service speak (decision 0138): where the broker listens, the one unit it answers, and the eight bytes of a request and the byte of its answer, written and read |
@@ -2724,6 +2725,16 @@ inherited from the workspace, each by the crate it is:
   PDF engine's tests and the workspace's tasks (`atomos-manual-build`)
   depend on it, and no engine it measures against is linked or called by
   it (decision 0254 section 8).
+- `atomos-picture-lab` depends on `atomos-pdf-lab`, whose store keeps its
+  corpus files by their SHA-256 and whose listings and fetches survey its
+  sources -- one store and one fetcher of corpora for every lab -- on
+  `atomos-oci`, whose one fetch scheduler fetches every file, on
+  `atomos-statistics`, whose estimator gives a run's median and 90th
+  percentile (decision 0343), and on `atomos-tsv`, the one reader of
+  tab-separated values, which reads every table of it by its declared
+  columns. It is never shipped: the workspace's tasks
+  (`atomos-manual-build`) depend on it, and no reference engine it is
+  judged against is linked or called by it (roadmap M22.685).
 - `atomos-pdf-font` depends on nothing of this project but
   `atomos-budget`, which holds the font programs a document reads in its
   one store, and `atomos-pdf-syntax`, whose objects and streams its fonts
@@ -3517,7 +3528,9 @@ inherited from the workspace, each by the crate it is:
   and takes a release's XML out of its tarball (roadmap M22.74), with
   `atomos-archive` for a member's kind, and on `atomos-pdf-lab`, whose
   survey writes the PDF corpus's table and whose store it fills (decision
-  0254 section 8); nothing
+  0254 section 8), and on `atomos-picture-lab`, whose survey writes the
+  picture corpus's table, filled into a store of the same kind (roadmap
+  M22.685); nothing
   depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing

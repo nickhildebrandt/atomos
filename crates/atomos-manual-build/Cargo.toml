@@ -82,6 +82,9 @@ atomos-output = { workspace = true }
 # The PDF engine's corpus: its tables, its survey and its store (decision
 # 0254 section 8, roadmap M22.193).
 atomos-pdf-lab = { workspace = true }
+# The picture library's corpus: its tables and its survey, fetched into the
+# PDF lab's store (roadmap M22.685).
+atomos-picture-lab = { workspace = true }
 # A PNG's chunks, walked and framed by the one reader of its framing
 # (decision 0251).
 atomos-png = { workspace = true }
