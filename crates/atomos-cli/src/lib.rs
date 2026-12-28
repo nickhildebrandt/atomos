@@ -37,6 +37,7 @@ mod install;
 mod installer;
 mod journal;
 mod key;
+mod ledger;
 mod lock;
 mod machine;
 mod material;
