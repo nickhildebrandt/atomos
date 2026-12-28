@@ -787,12 +787,28 @@ fn killed_with_its_group(child: &Child) {
 /// names them again, and the mark, since a client given no address goes to
 /// the machine's system bus, and a program given neither a state directory
 /// nor a home to the one its user's account names.
+///
+/// # Panics
+///
+/// In a process whose tests the CI's runner runs side by side
+/// ([`crate::sharing`]): a program started there is a fork that
+/// holds every descriptor the tests beside its test have open until it
+/// executes -- a file another is writing, which then cannot be executed
+/// (`ETXTBSY`), a listener another closed, which still takes connections
+/// (§5d rules 36 and 37). The panic names the test, by its thread, and the
+/// list it is to be named in, `ci/forking-tests.tsv`, whose tests the
+/// runner runs each in a process of its own. A test the runner did not
+/// start -- by `cargo test` alone, or a documentation's example -- is told
+/// nothing, and starts its programs.
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
     reason = "the one way a test starts a program: given its buses and its state here"
 )]
 pub fn command(program: impl AsRef<OsStr>) -> Command {
+    if let Some(refused) = crate::sharing::refusal() {
+        panic!("{refused}");
+    }
     let mut command = Command::new(program);
     given_its_surroundings(&mut command);
     command

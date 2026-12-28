@@ -40,6 +40,18 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 /// of no row is this alone.
 const MACHINE_BOUND: &str = "# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n";
 
+/// The header of `ci/forking-tests.tsv`, which declares its columns: a
+/// list of no row is this alone.
+const FORKING: &str = "# kind: data\n# columns:\tcrate\ttarget\ttest\tfeatures\twhy\n";
+
+/// A list of the tests that start a process that names none, beside the
+/// test's other files in `directory`.
+fn no_forking(directory: &Path) -> String {
+    let list = directory.join("forking-tests.tsv");
+    std::fs::write(&list, FORKING).expect("the list of the tests that start a process");
+    list.display().to_string()
+}
+
 /// A directory of the test's own.
 fn directory() -> tempfile::TempDir {
     tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own")
@@ -108,12 +120,12 @@ struct StepsRan {
 
 /// The words of `programs run`: `jobs` at once, the deadlines between
 /// `floor` and `ceiling`, the histories `history` and `times`, writing to
-/// `results`, with the list `bound`, each by its name.
+/// `results`, with the lists `bound` and `forking`, each by its name.
 fn run_words(
     jobs: &str,
     floor: &str,
     ceiling: &str,
-    [history, times, results, bound]: [&str; 4],
+    [history, times, results, bound, forking]: [&str; 5],
 ) -> Vec<String> {
     [
         "programs",
@@ -136,6 +148,8 @@ fn run_words(
         results,
         "--machine-bound",
         bound,
+        "--forking",
+        forking,
     ]
     .iter()
     .map(|word| (*word).to_owned())
@@ -143,7 +157,8 @@ fn run_words(
 }
 
 /// The words of `programs run` for `jobs` at once over the histories
-/// `history` and `times`, writing to `results`, with the list `bound`.
+/// `history` and `times`, writing to `results`, with the list `bound` and
+/// a list of the tests that start a process beside it that names none.
 fn arguments(
     jobs: &str,
     history: &Path,
@@ -151,9 +166,15 @@ fn arguments(
     results: &Path,
     bound: &Path,
 ) -> Vec<String> {
+    let forking = no_forking(bound.parent().unwrap_or(results));
     let [history, times, results, bound] =
         [history, times, results, bound].map(|path| path.display().to_string());
-    run_words(jobs, "1", "1800", [&history, &times, &results, &bound])
+    run_words(
+        jobs,
+        "1",
+        "1800",
+        [&history, &times, &results, &bound, &forking],
+    )
 }
 
 /// What the driver said, handed `arguments` and the input `input`.
@@ -189,16 +210,39 @@ fn lines(steps: &[Step<'_>]) -> String {
 /// `steps` run `jobs` at once, the machine's history at `history`, the
 /// list of the tests bound to the machine `bound`.
 fn steps_ran(root: &Path, jobs: &str, history: &Path, steps: &[Step<'_>], bound: &str) -> StepsRan {
+    steps_forking(root, jobs, history, steps, [bound, ""])
+}
+
+/// `steps` run `jobs` at once, the machine's history at `history`, the
+/// rows of the list of the tests bound to the machine and of the list of
+/// those that start a process `lists`.
+fn steps_forking(
+    root: &Path,
+    jobs: &str,
+    history: &Path,
+    steps: &[Step<'_>],
+    [bound, forking]: [&str; 2],
+) -> StepsRan {
     let results = tempfile::tempdir_in(root).expect("a directory of the run's");
     let list = results.path().join("machine-bound.tsv");
     std::fs::write(&list, format!("{MACHINE_BOUND}{bound}")).expect("the list");
+    let starting = results.path().join("forking-tests.tsv");
+    std::fs::write(&starting, format!("{FORKING}{forking}")).expect("the list");
+    let times = results.path().join("times");
+    let [history, times, directory, list, starting] = [
+        history,
+        times.as_path(),
+        results.path(),
+        list.as_path(),
+        starting.as_path(),
+    ]
+    .map(|path| path.display().to_string());
     let said: Said = Run::new(PROGRAM)
-        .args(arguments(
+        .args(run_words(
             jobs,
-            history,
-            &results.path().join("times"),
-            results.path(),
-            &list,
+            "1",
+            "1800",
+            [&history, &times, &directory, &list, &starting],
         ))
         .stdin(lines(steps))
         .timeout(Timeout::Start)
@@ -1206,9 +1250,15 @@ fn the_runner_refuses_what_it_cannot_read_saying_why() {
     let list = list.display().to_string();
     let history = root.path().join("history").display().to_string();
     let results = root.path().display().to_string();
+    let forking = no_forking(root.path());
     let run = |jobs: &str, list: &str, input: &str| {
         driven(
-            &run_words(jobs, "1", "1800", [&history, &history, &results, list]),
+            &run_words(
+                jobs,
+                "1",
+                "1800",
+                [&history, &history, &results, list, &forking],
+            ),
             input,
         )
     };
@@ -1260,7 +1310,12 @@ fn the_runner_refuses_what_it_cannot_read_saying_why() {
     // The deadline of a history's floor and ceiling held: counts refused.
     for (floor, ceiling) in [("soon", "1800"), ("1", "-1")] {
         let refused = driven(
-            &run_words("1", floor, ceiling, [&history, &history, &results, &list]),
+            &run_words(
+                "1",
+                floor,
+                ceiling,
+                [&history, &history, &results, &list, &forking],
+            ),
             "",
         );
         assert_eq!(refused.code, Some(1), "{}", refused.all());
@@ -1375,13 +1430,19 @@ fn a_step_s_files_that_cannot_be_written_fail_the_run_saying_which() {
     let list = root.path().join("machine-bound.tsv");
     std::fs::write(&list, MACHINE_BOUND).expect("the list");
     let list = list.display().to_string();
+    let forking = no_forking(root.path());
     let history = root.path().join("history").display().to_string();
     // A step's output that cannot be written, its programs having run.
     let blocked = tempfile::tempdir_in(root.path()).expect("results");
     std::fs::create_dir(blocked.path().join("0.ran")).expect("in the way");
     let in_the_way = blocked.path().display().to_string();
     let unsaid = driven(
-        &run_words("1", "1", "1800", [&history, &history, &in_the_way, &list]),
+        &run_words(
+            "1",
+            "1",
+            "1800",
+            [&history, &history, &in_the_way, &list, &forking],
+        ),
         &format!(
             "0\t60\t{}\n",
             plant(root.path(), "said", &["true"]).display()
@@ -1401,7 +1462,12 @@ fn a_step_s_files_that_cannot_be_written_fail_the_run_saying_which() {
     std::fs::write(&beneath, "").expect("a file");
     let beneath = beneath.join("results").display().to_string();
     let unwritten = driven(
-        &run_words("1", "1", "1800", [&history, &history, &beneath, &list]),
+        &run_words(
+            "1",
+            "1",
+            "1800",
+            [&history, &history, &beneath, &list, &forking],
+        ),
         &format!("0\t60\t{}\n", quick.display()),
     );
     assert_eq!(unwritten.code, Some(1), "{}", unwritten.all());
@@ -2073,5 +2139,209 @@ fn the_bond_s_stage_turns_into_its_program_only_bound_to_its_parent() {
             .contains("it could not be bound to its stage"),
         "{}",
         refused_bond.all()
+    );
+}
+
+/// The variable that makes the two tests below the fixture they drive: the
+/// directory the holder's file is made in. Unset, each is a test of the
+/// runner that runs this program, its own binary, with it set
+/// ([`atomos_testkit::run::test_started`]'s way).
+const FIXTURE: &str = "ATOMOS_FORKING_FIXTURE";
+
+/// The fixture's test that holds a file open for writing, as a test does
+/// that writes a program it then starts (§5d rule 36).
+const HOLDER: &str = "a_file_is_held_open_for_writing_beside_a_test_that_starts_a_program";
+
+/// The fixture's test that starts a program.
+const STARTER: &str = "a_program_started_beside_a_held_file_holds_none_of_it";
+
+/// `open(2)`'s flags as Linux numbers them (`<asm-generic/fcntl.h>`): for
+/// writing, made where it is not there -- and without `O_CLOEXEC`, so that
+/// a fork's copy outlives its program's exec, where `O_CLOEXEC` closes it
+/// only then: the fork's whole life is the window, not its first moment.
+const WRITE_ONLY: u32 = 0o1;
+const CREATE: u32 = 0o100;
+
+/// How the fixture's two tests meet in one process: the holder's file
+/// opened.
+static MEETING: (std::sync::Mutex<bool>, std::sync::Condvar) =
+    (std::sync::Mutex::new(false), std::sync::Condvar::new());
+
+/// The holder's file, held open for the rest of its process's life, as a
+/// test's file is that another test of its process still writes.
+static HELD: std::sync::OnceLock<std::os::fd::OwnedFd> = std::sync::OnceLock::new();
+
+/// The fixture's step: this program, running the two tests side by side
+/// (two threads), its directory `directory`, as the crate `atomos-xtask`'s
+/// target `test/programs`.
+fn holder_and_starter(directory: &Path) -> PathBuf {
+    let mut environment = environment("fixture");
+    environment.insert("CARGO_PKG_NAME".to_owned(), "atomos-xtask".to_owned());
+    environment.insert(FIXTURE.to_owned(), directory.display().to_string());
+    let program = Recorded::new(
+        std::env::current_exe()
+            .expect("this program")
+            .display()
+            .to_string(),
+        owned(&["--exact", HOLDER, STARTER, "--test-threads", "2"]),
+        directory.display().to_string(),
+        environment,
+    );
+    let path = directory.join("fixture.recorded");
+    recorded::write(&path, &[program]).expect("recorded");
+    path
+}
+
+/// Verifies: REQ-CI-6131, REQ-CI-6132. Technique: scenario. Oracle:
+/// specification. Escape: ESC-12. The class and its breakers. Run side by side outside the runner, as a
+/// person's `cargo test` runs them, the program the fixture's starter
+/// starts holds the file the holder writes. Run by the runner side by
+/// side, the starter not listed, the testkit refuses to start it, naming
+/// the test and the list. As the fixture, this test holds the file.
+#[test]
+fn a_file_is_held_open_for_writing_beside_a_test_that_starts_a_program() {
+    if let Some(directory) = std::env::var_os(FIXTURE) {
+        let path =
+            std::ffi::CString::new(Path::new(&directory).join("held").as_os_str().as_bytes())
+                .expect("a path");
+        let held = atomos_syscall_process::file::openat(
+            atomos_syscall_process::file::At::WorkingDirectory,
+            &path,
+            WRITE_ONLY | CREATE,
+            0o600,
+        )
+        .expect("the held file");
+        assert!(HELD.set(held).is_ok(), "the file held once");
+        let (opened, meeting) = &MEETING;
+        *opened.lock().expect("the meeting") = true;
+        meeting.notify_all();
+        return;
+    }
+    let root = directory();
+    // Side by side, as cargo runs them: the class.
+    let said: Said = Run::new(std::env::current_exe().expect("this program"))
+        .args(["--exact", HOLDER, STARTER, "--test-threads", "2"])
+        .env(FIXTURE, root.path())
+        .env_remove(atomos_testkit::sharing::TEST_PROCESS)
+        .timeout(Timeout::Start)
+        .output()
+        .expect("the fixture")
+        .into();
+    assert_eq!(said.code, Some(101), "{}", said.all());
+    assert!(
+        said.output.contains(&format!("test {STARTER} ... FAILED"))
+            && said.output.contains(&format!("test {HOLDER} ... ok"))
+            && said
+                .all()
+                .contains("its program holds the file another test writes"),
+        "{}",
+        said.all()
+    );
+    // By the runner, side by side, the starter not listed: refused.
+    let run = steps_forking(
+        root.path(),
+        "1",
+        &root.path().join("history"),
+        &[step(&holder_and_starter(root.path()))],
+        ["", ""],
+    );
+    let (done, log) = &run.steps[0];
+    assert_eq!(done[0], "failed", "{log}");
+    assert!(
+        log.contains(&format!(
+            "{STARTER} starts a program while the other tests of its program run beside it"
+        )) && log.contains("name the test in ci/forking-tests.tsv")
+            && log.contains(&format!("test {HOLDER} ... ok")),
+        "{log}"
+    );
+}
+
+/// Verifies: REQ-CI-6131. Technique: scenario. Oracle: specification.
+/// Escape: ESC-12. The passer: the starter listed, the runner runs it alone, in a process
+/// of its own, where it holds no file of the holder's, which runs beside
+/// nothing that starts a program. As the fixture, this test starts the
+/// program and reads what it holds.
+#[test]
+fn a_program_started_beside_a_held_file_holds_none_of_it() {
+    if std::env::var_os(FIXTURE).is_some() {
+        // Beside the holder, its file opened first; alone, nothing to wait
+        // for.
+        if std::env::var_os(atomos_testkit::sharing::TEST_PROCESS).as_deref()
+            != Some(std::ffi::OsStr::new("alone"))
+        {
+            let (opened, meeting) = &MEETING;
+            drop(
+                meeting
+                    .wait_while(opened.lock().expect("the meeting"), |opened| !*opened)
+                    .expect("the meeting"),
+            );
+        }
+        let listing = atomos_testkit::run::command("/bin/sh")
+            .args(["-c", "ls -l /proc/self/fd/"])
+            .output()
+            .expect("the program");
+        let listing = String::from_utf8_lossy(&listing.stdout).into_owned();
+        assert!(
+            !listing.contains("/held"),
+            "its program holds the file another test writes: {listing}"
+        );
+        return;
+    }
+    let root = directory();
+    let run = steps_forking(
+        root.path(),
+        "1",
+        &root.path().join("history"),
+        &[step(&holder_and_starter(root.path()))],
+        [
+            "",
+            &format!("atomos-xtask\ttest/programs\t{STARTER}\t-\tsh\n"),
+        ],
+    );
+    let (done, log) = &run.steps[0];
+    assert_eq!(done[0], "ok", "{log}");
+    // Two programs: the holder beside nothing, the starter alone.
+    assert_eq!(log.matches("running 1 test").count(), 2, "{log}");
+    assert!(
+        log.contains(&format!("test {HOLDER} ... ok"))
+            && log.contains(&format!("test {STARTER} ... ok")),
+        "{log}"
+    );
+}
+
+/// Verifies: REQ-CI-6131. Technique: fault-injection. Oracle: specification.
+/// A program with a listed test whose tests cannot be listed is not
+/// started: its step fails, saying why.
+#[test]
+fn a_program_that_cannot_list_its_tests_fails_its_step_saying_why() {
+    let root = directory();
+    let mut environment = environment("unlisted");
+    environment.insert("CARGO_PKG_NAME".to_owned(), "atomos-xtask".to_owned());
+    let path = root.path().join("unlisted.recorded");
+    recorded::write(
+        &path,
+        &[Recorded::new(
+            "/bin/sh".to_owned(),
+            owned(&["-c", "echo no such option >&2; exit 3"]),
+            root.path().display().to_string(),
+            environment,
+        )],
+    )
+    .expect("recorded");
+    let run = steps_forking(
+        root.path(),
+        "1",
+        &root.path().join("history"),
+        &[step(&path)],
+        ["", "atomos-xtask\tbin/sh\tany\t-\tsh\n"],
+    );
+    let (done, log) = &run.steps[0];
+    assert_eq!(done[0], "failed", "{log}");
+    assert!(
+        log.contains(
+            "could not list the tests its step asks for: its listing ended with status 3: \
+             no such option"
+        ),
+        "{log}"
     );
 }
