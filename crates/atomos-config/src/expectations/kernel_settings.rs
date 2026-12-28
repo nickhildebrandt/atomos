@@ -149,6 +149,15 @@ pub(super) const ALWAYS: &[KernelSetting] = &[
     // (decision 0067) -- and BPF for root alone, hardened.
     held("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
     held("kexec", "kernel.kexec_load_disabled", "1"),
+    // No io_uring instance made for any process, root's included: its
+    // operations run past every seccomp filter, and the kernel's exploits
+    // have gone through it (D-20261227-1555-9). The kernel's own switch, on
+    // Debian's kernel, until M24.13: every image lays it, and it has
+    // io_uring. The line's kernel is built without it (decision 0300); when
+    // M24.13 lays it, this row, kexec's and sysrq's are derived from its
+    // configuration (M24.13 waits for them). Its effect is claimed as well
+    // (`hardening:io_uring/refused/<side>`).
+    held("io_uring", "kernel.io_uring_disabled", "2"),
     // A kernel that panics reboots ten seconds after, its message on the
     // console, rather than staying where it stopped: Debian's stays, and a
     // machine nobody sits at without a watchdog would stay with it (Q-296).
