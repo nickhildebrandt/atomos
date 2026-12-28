@@ -39,7 +39,9 @@
 //! own as `xdp-stopped`, which it stops and continues as the runs go on
 //! (`xdp-verdicts`), and marks its clock unsynchronised where it stands, for
 //! a claim that needs the clock not set, as `mark-unsynchronised`
-//! ([`unsynchronised`]). And, run by an operator's test of a measurement's, it
+//! ([`unsynchronised`]); and, started as the program of a unit a claim
+//! makes, reads the credentials systemd handed it by their names, never
+//! saying what they hold, as `read-credentials` ([`credentials`]). And, run by an operator's test of a measurement's, it
 //! times what reading the system from its slot costs, as `read-cost`
 //! ([`read_cost`]). On the machine under test, just before its first
 //! summary, it says what coming up took -- as it started and as every claim
@@ -68,6 +70,7 @@ mod breaking;
 mod claim;
 mod confinement;
 mod coverage;
+mod credentials;
 mod denials;
 mod desktop;
 mod devices;
@@ -630,6 +633,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // stepped: what `updates:clock_wait_unprivileged` makes the
         // updater's raise wait by.
         Some(unsynchronised::VERB) => unsynchronised::mark_unsynchronised(rest),
+        // The credentials systemd handed the unit it runs in, read by their
+        // names and never said: what `updates:quorum_uncredentialed` starts
+        // in a unit made as the units that ask a cluster's etcd are.
+        Some(credentials::VERB) => credentials::read_credentials(rest),
         Some(other) => return attacking(other, rest),
         None => return None,
     })
@@ -1742,6 +1749,7 @@ mod tests {
             "view-local-zone",
             "view-local-zone-remove",
             "flush-infra",
+            "read-credentials",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
