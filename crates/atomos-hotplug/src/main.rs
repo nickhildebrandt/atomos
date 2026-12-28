@@ -5,9 +5,12 @@
 //! 06:24), started by systemd on every machine whose kernel holds new USB
 //! devices.
 //!
+//! Its command line ([`atomos_hotplug::command_line`]), which answers
+//! `--help` and `--version` too:
+//!
 //! - `atomos-hotplug serve`: a machine with no local session, where nobody
 //!   is ever present -- a server, a router;
-//! - `atomos-hotplug serve --seat seat0`: a machine a person sits at, whose
+//! - `atomos-hotplug serve --seat=seat0`: a machine a person sits at, whose
 //!   presence logind says;
 //! - `atomos-hotplug open`: every gate opened, where the service could not
 //!   run ([`atomos_hotplug::opening`]).
@@ -17,22 +20,30 @@
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_hotplug::command_line::COMMAND_LINE;
 use atomos_hotplug::kernel::Kernel;
 use atomos_hotplug::program;
 
 fn main() -> ExitCode {
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
-        return ExitCode::from(status);
-    }
-    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    let invocation = match atomos_output::invoked_with_refusals(
+        &COMMAND_LINE,
+        &identity,
+        &mut atomos_journal::command_line_refusals(
+            &mut atomos_journal::Process,
+            atomos_journal::Priority::Error,
+        ),
+    ) {
+        ControlFlow::Continue(invocation) => invocation,
+        ControlFlow::Break(status) => return ExitCode::from(status),
+    };
     let notify = std::env::var("NOTIFY_SOCKET").ok();
     ExitCode::from(program::started(
-        &words,
+        &invocation,
         Path::new("/"),
         Kernel::open,
         notify.as_deref(),

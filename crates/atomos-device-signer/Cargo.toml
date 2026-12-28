@@ -27,6 +27,9 @@ tested_on_machines = true
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The socket each read and write of which is bounded (§5d rule 38), and a
 # key's curve as the TPM's keys are on it.
 atomos-cryptography = { features = ["tpm"], workspace = true }
@@ -35,6 +38,9 @@ atomos-error = { workspace = true }
 atomos-init = { workspace = true }
 # Its journal lines' priorities, and a run of failed accepts waited out.
 atomos-journal = { workspace = true }
+# Its command line answered on its streams: `--help` and `--version` on
+# standard output, a refusal on standard error (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # Who connected judged by its pidfd, the one way every system service
 # judges it (decision 0216).
 atomos-peer = { workspace = true }
