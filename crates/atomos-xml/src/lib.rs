@@ -23,57 +23,95 @@
 //! `policyconfig` and its DTD in every file -- is read by
 //! [`read_declared`], which takes a declaration of that one type with no
 //! internal subset, by its external identifier or by its name alone:
-//! entities are declared in a document's internal subset, which is
-//! refused, or in the external DTD, which is never fetched, so that no
-//! entity of its own reaches the reader either way. Every reference
-//! but XML's five predefined entities and a character's is refused, and so
-//! is an encoding other than UTF-8, a byte that is no UTF-8 wherever it
-//! stands, a character XML 1.0 cannot hold, a
-//! prefix no declaration binds, an attribute given twice under one
-//! expanded name (Namespaces in XML, section 6.3) and text outside the
-//! root element. So is what XML 1.0 itself calls a fatal error and the
-//! tokeniser lets through unless asked: a comment holding `--` (section
-//! 2.5), and an XML declaration anywhere but at the document's start or of
-//! a version other than 1.0 (section 2.8). Processing instructions are
-//! passed over. A comment is kept only as the comment of the element it
-//! stands before ([`Element::comment`]), the one place a format gives a
-//! comment a meaning -- `xgettext`'s translator notes in a source -- and
-//! every other reader passes over it.
+//! entities are declared in a document's internal subset, which is refused,
+//! or in the external DTD, which is never fetched, so that no entity of its
+//! own reaches the reader either way. Every reference but XML's five
+//! predefined entities and a character's is refused, and so is an encoding
+//! other than UTF-8, a byte that is no UTF-8 wherever it stands, a
+//! character XML 1.0 cannot hold, a prefix no declaration binds, an
+//! attribute given twice under one expanded name (Namespaces in XML,
+//! section 6.3) and text outside the root element. So is every fatal error
+//! XML 1.0 names and every constraint of Namespaces in XML 1.0 a document
+//! without a document type can break: a name its production does not allow,
+//! an attribute not set apart by whitespace or with a `<` in its value,
+//! `]]>` in text, an end tag of another element, a comment holding `--`
+//! (section 2.5), an XML declaration anywhere but at the document's start,
+//! of a version other than 1.0 or not written as its production says
+//! (section 2.8), a processing instruction's target `xml` in another case,
+//! a reserved prefix or namespace declared, a prefix bound to no namespace.
+//! The tokeniser that cuts a document into its constructs is adopted from
+//! quick-xml (`ATTRIBUTION.md`). Processing instructions are passed over. A
+//! comment is kept only as the comment of the element it stands before
+//! ([`Element::comment`]), the one place a format gives a comment a meaning
+//! -- `xgettext`'s translator notes in a source -- and every other reader
+//! passes over it.
 //!
 //! Every refusal says where in the document it was met, by its line and
 //! its column ([`Location`], the one place type of every text format atomos
 //! reads), and so does every element read ([`Element::at`]): a reader
 //! above this one names the place of what it refuses in a document's
 //! terms, never by a byte.
+//!
+//! A feed's title, read in the namespace the caller tells apart:
+//!
+//! ```
+//! use atomos_xml::{Bounds, Spaces, read};
+//!
+//! #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+//! enum Space {
+//!     Atom,
+//!     Other,
+//! }
+//!
+//! impl Spaces for Space {
+//!     fn named(namespace: Option<&[u8]>) -> Self {
+//!         match namespace {
+//!             Some(b"http://www.w3.org/2005/Atom") => Self::Atom,
+//!             _ => Self::Other,
+//!         }
+//!     }
+//! }
+//!
+//! const BOUNDS: Bounds = Bounds {
+//!     bytes: 4096,
+//!     depth: 8,
+//!     elements: 64,
+//!     attributes: 8,
+//!     declarations: 4,
+//!     text: 256,
+//! };
+//!
+//! let feed = read::<Space>(
+//!     b"<a:feed xmlns:a=\"http://www.w3.org/2005/Atom\"><a:title>News &amp; notes</a:title></a:feed>",
+//!     &BOUNDS,
+//! )?;
+//! assert!(feed.is(Space::Atom, "feed"));
+//! assert_eq!(feed.text_of(Space::Atom, "title"), Some("News & notes"));
+//! # Ok::<(), atomos_xml::Error>(())
+//! ```
+//!
+//! The reader is the module `read`, the characters of XML's productions
+//! and the escaping the module `characters`, which a writer of XML shares
+//! with it, and the refusals the module `error`.
 
 #![forbid(unsafe_code)]
 
-use std::borrow::Cow;
-use std::collections::HashSet;
+mod characters;
+mod error;
+mod read;
+
 use std::fmt::Debug;
 
-use atomos_text_location::{Lines, Location};
-use quick_xml::NsReader;
-use quick_xml::XmlVersion;
-use quick_xml::errors::IllFormedError;
-use quick_xml::escape::EscapeError;
-use quick_xml::events::{BytesDecl, BytesStart, Event};
-use quick_xml::name::{NamespaceError, ResolveResult};
+use atomos_text_location::Location;
+
+pub use characters::{escaped, holds};
+pub use error::{Construct, Error, Invalid, Malformed};
+pub use read::{read, read_declared};
 
 /// The longest a namespace's name, its URI, may be: 256 bytes. The
 /// longest any format atomos reads uses is under a hundred; bounding it
 /// bounds what telling two attributes' namespaces apart costs.
 pub const LONGEST_NAMESPACE: usize = 256;
-
-/// The namespace of a declaration, `xmlns` and `xmlns:<prefix>`, as
-/// Namespaces in XML names it: what tells a declaration given twice.
-const DECLARATIONS: &[u8] = b"http://www.w3.org/2000/xmlns/";
-
-/// The most characters of a name a refusal shows.
-const ABRIDGED: usize = 64;
-
-/// The one version of XML a document may declare.
-const VERSION: &[u8] = b"1.0";
 
 /// What a document may make its reader hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,725 +213,5 @@ impl<S: Spaces> Element<S> {
     #[must_use]
     pub fn text_of(&self, space: S, name: &str) -> Option<&str> {
         self.child(space, name).map(|child| child.text.trim())
-    }
-}
-
-/// Why a document could not be read, and where in it: the place the
-/// reader stood when it refused it.
-#[derive(Debug, thiserror::Error)]
-#[error("the XML document, at {at}")]
-pub struct Error {
-    /// Where the reader refused the document.
-    pub at: Location,
-    /// What it refused.
-    #[source]
-    pub why: Invalid,
-}
-
-/// What a document was refused for.
-#[derive(Debug, thiserror::Error)]
-pub enum Invalid {
-    /// More bytes than [`Bounds::bytes`].
-    #[error("the document is larger than the {limit} bytes it may be")]
-    Large {
-        /// The bound.
-        limit: usize,
-    },
-    /// Elements nested deeper than [`Bounds::depth`].
-    #[error("the document nests its elements deeper than the {limit} levels it may")]
-    Deep {
-        /// The bound.
-        limit: usize,
-    },
-    /// More elements than [`Bounds::elements`].
-    #[error("the document holds more than the {limit} elements it may")]
-    Crowded {
-        /// The bound.
-        limit: usize,
-    },
-    /// An element of more attributes than [`Bounds::attributes`].
-    #[error("the document gives an element more than the {limit} attributes it may have")]
-    Attributes {
-        /// The bound.
-        limit: usize,
-    },
-    /// More namespace declarations in scope than [`Bounds::declarations`].
-    #[error("the document has more than the {limit} namespace declarations in scope it may")]
-    Declarations {
-        /// The bound.
-        limit: usize,
-    },
-    /// A namespace's URI longer than [`LONGEST_NAMESPACE`].
-    #[error("the document declares a namespace longer than the {limit} bytes one may be")]
-    Namespace {
-        /// The bound.
-        limit: usize,
-    },
-    /// An element's text, or a comment, longer than [`Bounds::text`].
-    #[error("the document gives an element more than the {limit} bytes of text it may have")]
-    Long {
-        /// The bound.
-        limit: usize,
-    },
-    /// A document type declaration, where none is read, or one with an
-    /// internal subset.
-    #[error(
-        "the document declares a document type, and so entities of its own, which are not read"
-    )]
-    Declared,
-    /// A document type declaration of another type than the one its
-    /// reader takes ([`read_declared`]).
-    #[error("the document declares the document type `{found}`, where `{taken}` is read")]
-    Typed {
-        /// The type its reader takes.
-        taken: String,
-        /// The type it declares, its first characters.
-        found: String,
-    },
-    /// A root element of another name than the document type declares.
-    #[error(
-        "the document declares the document type `{declared}` and its root element is `{found}`"
-    )]
-    Rooted {
-        /// The type it declares.
-        declared: String,
-        /// Its root element's name, its first characters.
-        found: String,
-    },
-    /// A reference to an entity of the document's own.
-    #[error("the document refers to `&{0};`, an entity of its own, which is not read")]
-    Entity(String),
-    /// An encoding other than UTF-8.
-    #[error("the document says it is in `{0}`, and it must be in UTF-8")]
-    Encoding(String),
-    /// An XML declaration after the document's start (XML 1.0, section
-    /// 2.8: a declaration is the first thing a document holds).
-    #[error("the document declares itself XML other than at its start")]
-    Placed,
-    /// An XML declaration of a version other than 1.0.
-    #[error("the document declares XML version `{0}`, and only 1.0 is read")]
-    Version(String),
-    /// A comment holding `--` (XML 1.0, section 2.5).
-    #[error("the document holds a comment with `--` inside it, which XML forbids")]
-    Comment,
-    /// A byte that is no part of a UTF-8 character, wherever it stands
-    /// -- in a comment or a processing instruction too (XML 1.0, section
-    /// 4.3.3: an entity that is not in the encoding it is read in is a
-    /// fatal error).
-    #[error("the document holds a byte that is no UTF-8")]
-    Unicode,
-    /// A character XML 1.0 cannot hold.
-    #[error("the document holds a character XML cannot hold")]
-    Character,
-    /// A prefix no declaration binds.
-    #[error("the document names `{0}:`, a prefix no namespace declaration binds")]
-    Unbound(String),
-    /// An attribute given twice under one expanded name.
-    #[error("the document gives an element its attribute `{0}` twice")]
-    Repeated(String),
-    /// Text, a reference or character data outside the root element.
-    #[error("the document holds text outside its root element")]
-    Outside,
-    /// No well-formed XML.
-    #[error("the document is no well-formed XML")]
-    Syntax(#[source] quick_xml::Error),
-    /// No root element, or one left open.
-    #[error("the document has no root element, or leaves one open")]
-    Unended,
-    /// A second root element.
-    #[error("the document has a second root element")]
-    Roots,
-}
-
-/// `name` abridged to its first characters, as a refusal names it.
-fn abridged(name: &[u8]) -> String {
-    String::from_utf8_lossy(name)
-        .chars()
-        .take(ABRIDGED)
-        .collect()
-}
-
-/// The name `name`: UTF-8 of characters XML holds.
-fn named(name: &[u8]) -> Result<String, Invalid> {
-    std::str::from_utf8(name)
-        .ok()
-        .filter(|name| name.chars().all(holds))
-        .map(str::to_owned)
-        .ok_or(Invalid::Character)
-}
-
-/// The refusal the tokeniser's `error` is: a bound or a refusal of this
-/// crate's where the tokeniser met one first, else its own syntax error.
-fn refusal(error: quick_xml::Error, bounds: &Bounds) -> Invalid {
-    match error {
-        quick_xml::Error::Namespace(NamespaceError::TooManyDeclarations(_)) => {
-            Invalid::Declarations {
-                limit: bounds.declarations,
-            }
-        }
-        quick_xml::Error::Escape(EscapeError::UnrecognizedEntity(_, name)) => {
-            Invalid::Entity(abridged(name.as_bytes()))
-        }
-        quick_xml::Error::IllFormed(IllFormedError::DoubleHyphenInComment) => Invalid::Comment,
-        error => Invalid::Syntax(error),
-    }
-}
-
-/// The URI `resolved` names, none for none; a prefix bound to nothing is
-/// an error.
-fn namespace<'r>(resolved: &ResolveResult<'r>) -> Result<Option<&'r [u8]>, Invalid> {
-    match resolved {
-        ResolveResult::Bound(namespace) => Ok(Some(namespace.0)),
-        ResolveResult::Unbound => Ok(None),
-        ResolveResult::Unknown(prefix) => Err(Invalid::Unbound(abridged(prefix))),
-    }
-}
-
-/// The places of a document's text, as lines and columns: its lines
-/// counted once.
-struct Places<'a> {
-    /// The lines of the document.
-    lines: Lines<'a>,
-}
-
-impl<'a> Places<'a> {
-    /// The places of `text`.
-    fn of(text: &'a str) -> Self {
-        Self {
-            lines: Lines::of(text),
-        }
-    }
-
-    /// The place of the byte at `offset`.
-    fn at(&self, offset: u64) -> Location {
-        self.lines
-            .location(usize::try_from(offset).unwrap_or(usize::MAX))
-    }
-
-    /// `why`, refused at the byte at `offset`.
-    fn refused(&self, offset: u64, why: Invalid) -> Error {
-        Error {
-            at: self.at(offset),
-            why,
-        }
-    }
-}
-
-/// An element open while the reader goes through it: the element, and
-/// how many namespace declarations it made.
-struct Open<S> {
-    /// The element, its children so far.
-    element: Element<S>,
-    /// Its namespace declarations.
-    declarations: usize,
-}
-
-/// The tree as the reader builds it: the elements open, innermost last,
-/// the root once closed, and what the bounds count.
-struct Tree<S> {
-    /// The elements open.
-    open: Vec<Open<S>>,
-    /// The root element, once closed.
-    root: Option<Element<S>>,
-    /// The elements met so far.
-    elements: usize,
-    /// The namespace declarations in scope.
-    in_scope: usize,
-    /// The comment met since the last element's start or end, and since
-    /// text that is not whitespace.
-    comment: Option<String>,
-}
-
-impl<S: Spaces> Tree<S> {
-    /// The element `start`, in `space`, at `at`, opened inside the
-    /// innermost one, within `bounds`.
-    fn opened(
-        &mut self,
-        reader: &NsReader<&[u8]>,
-        start: &BytesStart<'_>,
-        space: S,
-        at: Location,
-        bounds: &Bounds,
-    ) -> Result<(), Invalid> {
-        let comment = self.comment.take();
-        let refused = |failed: Failed| match failed {
-            Failed::Read(error) => refusal(error, bounds),
-            Failed::Refused(error) => error,
-        };
-        if self.root.is_some() {
-            return Err(Invalid::Roots);
-        }
-        if self.open.len() == bounds.depth {
-            return Err(Invalid::Deep {
-                limit: bounds.depth,
-            });
-        }
-        self.elements += 1;
-        if self.elements > bounds.elements {
-            return Err(Invalid::Crowded {
-                limit: bounds.elements,
-            });
-        }
-        let declarations = counted(start, bounds).map_err(refused)?;
-        self.in_scope += declarations;
-        if self.in_scope > bounds.declarations {
-            return Err(Invalid::Declarations {
-                limit: bounds.declarations,
-            });
-        }
-        let attributes = attributes(reader, start).map_err(refused)?;
-        self.open.push(Open {
-            element: Element {
-                space,
-                name: named(start.local_name().as_ref())?,
-                at,
-                attributes,
-                text: String::new(),
-                children: Vec::new(),
-                comment,
-            },
-            declarations,
-        });
-        Ok(())
-    }
-
-    /// The innermost element closed, and its declarations out of scope.
-    fn closed(&mut self) {
-        self.comment = None;
-        // The reader holds every end to its start, so an end always closes
-        // an element that is open.
-        let closed = self.open.pop();
-        self.in_scope -= closed.as_ref().map_or(0, |closed| closed.declarations);
-        let element = closed.map(|closed| closed.element);
-        match self.open.last_mut() {
-            Some(parent) => parent.element.children.extend(element),
-            None => self.root = element,
-        }
-    }
-
-    /// `text` added to the innermost element, held to the bound of an
-    /// element's text; outside the root element, only whitespace, passed
-    /// over.
-    fn appended(&mut self, text: &str, bounds: &Bounds) -> Result<(), Invalid> {
-        let text = held(text)?;
-        if !text.chars().all(is_whitespace) {
-            self.comment = None;
-        }
-        match self.open.last_mut() {
-            Some(innermost) => {
-                let element = &mut innermost.element;
-                if element.text.len() + text.len() > bounds.text {
-                    return Err(Invalid::Long { limit: bounds.text });
-                }
-                element.text.push_str(text);
-            }
-            None if !text.chars().all(is_whitespace) => return Err(Invalid::Outside),
-            None => {}
-        }
-        Ok(())
-    }
-
-    /// The comment `written`, its characters held already, kept for the
-    /// element that begins next, held to the bound of an element's text.
-    fn commented(&mut self, written: &str, bounds: &Bounds) -> Result<(), Invalid> {
-        if written.len() > bounds.text {
-            return Err(Invalid::Long { limit: bounds.text });
-        }
-        self.comment = Some(written.to_owned());
-        Ok(())
-    }
-
-    /// Nothing, where an element is open to hold what the reader met:
-    /// character data and references belong inside the root element.
-    fn inside(&self) -> Result<(), Invalid> {
-        if self.open.is_empty() {
-            Err(Invalid::Outside)
-        } else {
-            Ok(())
-        }
-    }
-}
-
-/// The root element of `input`, its whole tree read within `bounds`, its
-/// names resolved into `S`.
-///
-/// # Errors
-///
-/// [`Error`], naming the bound exceeded or what is malformed, and the
-/// place in `input` where the reader met it.
-pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Error> {
-    document(input, bounds, None)
-}
-
-/// The root element of `input`, as [`read`] reads it, where the document
-/// may declare that its type is `root` with no internal subset --
-/// `<!DOCTYPE policyconfig PUBLIC "..." "...">`, or with no external
-/// identifier either -- or declare none: the
-/// external DTD is never fetched, and a declaration with an internal
-/// subset is refused as [`read`] refuses every one. A document that
-/// declares its type has a root element of that name.
-///
-/// # Errors
-///
-/// [`Error`], naming the bound exceeded or what is malformed, and the
-/// place in `input` where the reader met it; [`Invalid::Typed`] for a
-/// declaration of another type, [`Invalid::Rooted`] for a root element
-/// the declaration does not name.
-pub fn read_declared<S: Spaces>(
-    input: &[u8],
-    bounds: &Bounds,
-    root: &str,
-) -> Result<Element<S>, Error> {
-    document(input, bounds, Some(root))
-}
-
-/// [`read`] where `taken` is none, [`read_declared`] of `taken` where it is
-/// one.
-fn document<S: Spaces>(
-    input: &[u8],
-    bounds: &Bounds,
-    taken: Option<&str>,
-) -> Result<Element<S>, Error> {
-    if input.len() > bounds.bytes {
-        // Refused before a byte is looked at: its start is its place.
-        return Err(Error {
-            at: Location::new(1, 1, 0),
-            why: Invalid::Large {
-                limit: bounds.bytes,
-            },
-        });
-    }
-    // The whole document is UTF-8 before it is read: so the tokeniser
-    // meets no byte that is not in a comment or a processing instruction,
-    // which it passes over, and every place is counted over the text.
-    let text = match std::str::from_utf8(input) {
-        Ok(text) => text,
-        Err(error) => {
-            // The prefix up to the first byte that is no UTF-8 is UTF-8.
-            let read = std::str::from_utf8(&input[..error.valid_up_to()]).unwrap_or_default();
-            return Err(Places::of(read).refused(
-                u64::try_from(error.valid_up_to()).unwrap_or(u64::MAX),
-                Invalid::Unicode,
-            ));
-        }
-    };
-    let places = Places::of(text);
-    let mut reader = NsReader::from_reader(input);
-    reader.config_mut().expand_empty_elements = true;
-    reader.config_mut().check_comments = true;
-    reader
-        .resolver_mut()
-        .set_max_declarations_per_element(bounds.declarations);
-    let mut tree = Tree {
-        open: Vec::new(),
-        root: None,
-        elements: 0,
-        in_scope: 0,
-        comment: None,
-    };
-    let mut declared_type = None;
-    loop {
-        let before = reader.buffer_position();
-        let (resolved, event) = match reader.read_resolved_event() {
-            Ok((resolved, event)) => (namespace(&resolved).map(S::named), event),
-            Err(error) => {
-                return Err(places.refused(reader.error_position(), refusal(error, bounds)));
-            }
-        };
-        let refused = |why| places.refused(before, why);
-        match event {
-            Event::Start(start) => {
-                let space = resolved.map_err(refused)?;
-                tree.opened(&reader, &start, space, places.at(before), bounds)
-                    .map_err(refused)?;
-            }
-            Event::End(_) => tree.closed(),
-            Event::Text(text) => {
-                let text = character_data(&text).map_err(refused)?;
-                tree.appended(&text, bounds).map_err(refused)?;
-            }
-            Event::CData(data) => {
-                let text = character_data(&data).map_err(refused)?;
-                tree.inside().map_err(refused)?;
-                tree.appended(&text, bounds).map_err(refused)?;
-            }
-            Event::GeneralRef(reference) => {
-                let character = match reference
-                    .resolve_char_ref()
-                    .map_err(|error| refused(Invalid::Syntax(error)))?
-                {
-                    Some(character) => character,
-                    None => predefined(&reference)
-                        .ok_or_else(|| refused(Invalid::Entity(abridged(&reference))))?,
-                };
-                tree.inside().map_err(refused)?;
-                tree.appended(character.encode_utf8(&mut [0; 4]), bounds)
-                    .map_err(refused)?;
-            }
-            Event::Decl(declaration) => declared(&declaration, before).map_err(refused)?,
-            Event::DocType(declaration) => {
-                // A document declares its type once, before its root element.
-                if declared_type.is_some() || !tree.open.is_empty() || tree.root.is_some() {
-                    return Err(refused(Invalid::Declared));
-                }
-                declared_type = Some(typed(&declaration, taken).map_err(refused)?);
-            }
-            Event::Eof => break,
-            Event::Comment(written) => {
-                let written = character_data(&written).map_err(refused)?;
-                tree.commented(&written, bounds).map_err(refused)?;
-            }
-            Event::Empty(_) | Event::PI(_) => {}
-        }
-    }
-    match (tree.open.is_empty(), tree.root) {
-        (true, Some(root)) => match declared_type {
-            Some(declared) if root.name != declared => Err(Error {
-                at: root.at,
-                why: Invalid::Rooted {
-                    declared: declared.to_owned(),
-                    found: abridged(root.name.as_bytes()),
-                },
-            }),
-            _ => Ok(root),
-        },
-        _ => Err(places.refused(reader.buffer_position(), Invalid::Unended)),
-    }
-}
-
-/// Nothing, where `declaration`, read at the offset `before`, is one XML
-/// 1.0 allows: first, of version 1.0, and of no encoding but UTF-8. It
-/// stands first as the tokeniser's first event, read from the document's
-/// first byte -- a byte order mark before it, which is no character of the
-/// document (XML 1.0, section 4.3.3) and which an editor may write, is
-/// passed over within that first event.
-fn declared(declaration: &BytesDecl<'_>, before: u64) -> Result<(), Invalid> {
-    if before != 0 {
-        return Err(Invalid::Placed);
-    }
-    let version = declaration.version().map_err(Invalid::Syntax)?;
-    if *version != *VERSION {
-        return Err(Invalid::Version(abridged(&version)));
-    }
-    if let Some(encoding) = declaration.encoding() {
-        let encoding = encoding.map_err(|error| Invalid::Syntax(error.into()))?;
-        if !encoding.eq_ignore_ascii_case(b"utf-8") {
-            return Err(Invalid::Encoding(abridged(&encoding)));
-        }
-    }
-    Ok(())
-}
-
-/// The type a document type declaration, the text between `<!DOCTYPE` and
-/// its `>`, declares, where it is `taken` given by its name and an external
-/// identifier alone: a declaration where none is taken, or one with an
-/// internal subset, is [`Invalid::Declared`], and one of another type
-/// [`Invalid::Typed`].
-fn typed<'t>(declaration: &[u8], taken: Option<&'t str>) -> Result<&'t str, Invalid> {
-    let taken = taken.ok_or(Invalid::Declared)?;
-    if declaration.contains(&b'[') {
-        return Err(Invalid::Declared);
-    }
-    let found = declaration
-        .split(u8::is_ascii_whitespace)
-        .find(|word| !word.is_empty())
-        .unwrap_or_default();
-    if found == taken.as_bytes() {
-        Ok(taken)
-    } else {
-        Err(Invalid::Typed {
-            taken: taken.to_owned(),
-            found: abridged(found),
-        })
-    }
-}
-
-/// Why an element's attributes could not be read: the reader's own
-/// failure, or a refusal of this crate's.
-enum Failed {
-    /// The reader's.
-    Read(quick_xml::Error),
-    /// This crate's.
-    Refused(Invalid),
-}
-
-/// How many namespace declarations `start` makes; its attributes held to
-/// their bound and each declared namespace to [`LONGEST_NAMESPACE`],
-/// before any of them is resolved.
-fn counted(start: &BytesStart<'_>, bounds: &Bounds) -> Result<usize, Failed> {
-    let mut attributes = 0;
-    let mut declarations = 0;
-    for attribute in start.attributes().with_checks(false) {
-        let attribute = attribute.map_err(|error| Failed::Read(error.into()))?;
-        attributes += 1;
-        if attributes > bounds.attributes {
-            return Err(Failed::Refused(Invalid::Attributes {
-                limit: bounds.attributes,
-            }));
-        }
-        if attribute.key.as_namespace_binding().is_some() {
-            declarations += 1;
-            if attribute.value.len() > LONGEST_NAMESPACE {
-                return Err(Failed::Refused(Invalid::Namespace {
-                    limit: LONGEST_NAMESPACE,
-                }));
-            }
-        }
-    }
-    Ok(declarations)
-}
-
-/// The attributes of `start`, each resolved by `reader`; namespace
-/// declarations passed over, and an expanded name given twice refused.
-fn attributes<S: Spaces>(
-    reader: &NsReader<&[u8]>,
-    start: &BytesStart<'_>,
-) -> Result<Vec<Attribute<S>>, Failed> {
-    let mut out = Vec::new();
-    let mut names = HashSet::new();
-    for attribute in start.attributes().with_checks(false) {
-        let attribute = attribute.map_err(|error| Failed::Read(error.into()))?;
-        let key = attribute.key;
-        let (space, local) = if key.as_namespace_binding().is_some() {
-            (Some(DECLARATIONS), key.into_inner())
-        } else {
-            let (resolved, local) = reader.resolver().resolve_attribute(key);
-            (
-                namespace(&resolved).map_err(Failed::Refused)?,
-                local.into_inner(),
-            )
-        };
-        if !names.insert((space, local)) {
-            return Err(Failed::Refused(Invalid::Repeated(abridged(local))));
-        }
-        if space == Some(DECLARATIONS) {
-            continue;
-        }
-        let value = attribute
-            .normalized_value(XmlVersion::Implicit1_0)
-            .map_err(Failed::Read)?;
-        held(&value).map_err(Failed::Refused)?;
-        out.push(Attribute {
-            space: S::named(space),
-            name: named(local).map_err(Failed::Refused)?,
-            value: value.into_owned(),
-        });
-    }
-    Ok(out)
-}
-
-/// Whether `character` is whitespace as XML says it: a space, a tab, a
-/// line feed or a carriage return.
-fn is_whitespace(character: char) -> bool {
-    matches!(character, ' ' | '\t' | '\n' | '\r')
-}
-
-/// `text`, where XML [`holds`] every character of it.
-fn held(text: &str) -> Result<&str, Invalid> {
-    if text.chars().all(holds) {
-        Ok(text)
-    } else {
-        Err(Invalid::Character)
-    }
-}
-
-/// `text` as character data: UTF-8 -- which the whole document is, read
-/// so before a byte of it is tokenised -- of characters XML holds, each
-/// line end, a carriage return and a line feed or a carriage return
-/// alone, one line feed (XML 1.0, section 2.11).
-fn character_data(text: &[u8]) -> Result<Cow<'_, str>, Invalid> {
-    let text = std::str::from_utf8(text)
-        .ok()
-        .filter(|text| text.chars().all(holds))
-        .ok_or(Invalid::Character)?;
-    Ok(if text.contains('\r') {
-        Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
-    } else {
-        Cow::Borrowed(text)
-    })
-}
-
-/// The character one of XML's five predefined entities stands for.
-fn predefined(name: &[u8]) -> Option<char> {
-    match name {
-        b"lt" => Some('<'),
-        b"gt" => Some('>'),
-        b"amp" => Some('&'),
-        b"apos" => Some('\''),
-        b"quot" => Some('"'),
-        _ => None,
-    }
-}
-
-/// Whether XML 1.0 can hold `character` at all: a tab, a line feed, a
-/// carriage return and everything from the space on but the surrogates
-/// and U+FFFE and U+FFFF (XML 1.0, production 2).
-#[must_use]
-pub fn holds(character: char) -> bool {
-    matches!(character, '\t' | '\n' | '\r' | ' '..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..)
-}
-
-/// `text` escaped for an attribute's value or an element's text, so that
-/// it reads back as itself: markup's five characters as their entities,
-/// and a tab, a line feed and a carriage return as their characters'
-/// references, since a reader turns them into spaces in a value and a
-/// carriage return into a line feed in text. The caller has made sure XML
-/// [`holds`] every character.
-#[must_use]
-pub fn escaped(text: &str) -> Cow<'_, str> {
-    if !text
-        .chars()
-        .any(|character| matches!(character, '<' | '>' | '&' | '"' | '\'' | '\t' | '\n' | '\r'))
-    {
-        return Cow::Borrowed(text);
-    }
-    let mut out = String::with_capacity(text.len() + 16);
-    for character in text.chars() {
-        match character {
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '&' => out.push_str("&amp;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            '\t' => out.push_str("&#9;"),
-            '\n' => out.push_str("&#10;"),
-            '\r' => out.push_str("&#13;"),
-            other => out.push(other),
-        }
-    }
-    Cow::Owned(out)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{abridged, is_whitespace, predefined};
-
-    #[test]
-    fn xml_s_whitespace_is_its_four_characters_and_no_other() {
-        for whitespace in [' ', '\t', '\n', '\r'] {
-            assert!(is_whitespace(whitespace), "{whitespace:?}");
-        }
-        for other in ['a', '\u{a0}', '\u{2003}', '\u{b}', '\u{c}'] {
-            assert!(!is_whitespace(other), "{other:?}");
-        }
-    }
-
-    #[test]
-    fn the_five_predefined_entities_stand_for_their_characters() {
-        assert_eq!(
-            [b"lt" as &[u8], b"gt", b"amp", b"apos", b"quot"].map(predefined),
-            [Some('<'), Some('>'), Some('&'), Some('\''), Some('"')]
-        );
-        assert_eq!(predefined(b"nbsp"), None);
-    }
-
-    #[test]
-    fn a_name_is_abridged_to_its_first_characters() {
-        assert_eq!(abridged(b"short"), "short");
-        assert_eq!(
-            abridged("\u{fc}".repeat(100).as_bytes()).chars().count(),
-            64
-        );
-        assert_eq!(abridged(b"\xff"), "\u{fffd}");
     }
 }
