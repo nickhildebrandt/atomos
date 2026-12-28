@@ -58,8 +58,10 @@ settings, laid out as in GNOME:
   again at your next login and after the shell restarts: keeping a
   machine awake longer than you meant to costs its battery, and leaves an
   unlocked screen in front of whoever passes by. It holds off only what
-  your absence would do: closing a laptop's lid still locks its screen,
-  and suspends it where it would have without Keep Awake.
+  your absence would do: closing a laptop's lid still suspends it where
+  it would have without Keep Awake. Closing the lid does not lock the
+  screen: no image locks it yet, not on the lid and not when the system
+  asks it to (roadmap M22.109), so a laptop left open stays unlocked.
 
 The menu is used by the keyboard as by the pointer. Tab moves between its
 buttons in their order and the arrow keys between its rows, Space or
@@ -75,14 +77,17 @@ Do Not Disturb is the notification daemon's, suspending is the system's,
 keeping awake is yours -- the shell asks the session to hold the blanking
 and the suspend off, as every app does while it plays a video, and lets
 go when you turn it off --, and restarting, powering off and logging out
-are the session's, which asks first where an app is still busy. What the
+are the session's, which asks first where an app is still busy. The
+settings daemon is in no image yet (roadmap M22.72): until it is, the
+menu shows no brightness, battery or volume, as it does for any owner
+that is missing. What the
 menu shows is what each owner said, so a brightness key pressed while the
 menu is open moves its slider too, and a volume changed in Settings moves
 the volume's slider. Where an owner is missing, its part of the menu is:
 no volume where the sound server is not reached, no slider without a
 backlight, no Restart, Power Off or Log Out until the session's manager
-has answered that the session may end, no Suspend where the system cannot
-suspend.
+has answered that the session may end; and where the system cannot
+suspend, Suspend is shown greyed, with the reason why (roadmap M22.377).
 
 ```text
   quick settings   --brightness, battery,
@@ -346,13 +351,13 @@ This is the desktop shell's first part. Still to come:
   so that the system takes the session's hold: until then it refuses it,
   which its journal says, and the settings daemon, which honours only
   the holds the system takes, would not see it;
-- Restart, Power Off and Log Out wait for the session's manager, which
-  asks before the session ends where an app is busy: until it runs, the
-  power menu offers Suspend alone;
+- Restart and Power Off wait for atomos answering the system's questions
+  of rights in place of polkit: until then the power menu shows Suspend,
+  Restart and Power Off greyed, and Log Out;
 - a Lock button in the quick settings, once the compositor's screen lock
   follows the system's request to lock: until then there is none, so that
   no button looks as if it locked the screen and did not;
-- the screenshot tool, the on-screen keyboard, and the prompts for a
+- the screenshot tool and the prompts for a
   password the system asks;
 
 ## Related
