@@ -24,6 +24,7 @@ bus:running
 desktop:app/{}
 desktop:compositor/owner
 desktop:compositor/undumpable
+desktop:fonts/mapped
 desktop:fonts/scripts
 desktop:manual/{page}
 desktop:no-kiosk
