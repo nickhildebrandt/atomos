@@ -609,7 +609,10 @@ pub enum Toggle {
     /// A string option set to nothing.
     Clear(Word),
     /// A variable given on the command line: a value of configure's
-    /// cache, or a Makefile's variable on every make line.
+    /// cache, a Makefile's variable on every make line, or a plain
+    /// variable a `CMake` project reads without declaring it an option or a
+    /// cache entry (`if(DEFINED ...)`, SPIRV-Tools'
+    /// `SPIRV-Headers_SOURCE_DIR`).
     Variable(Word, Word),
 }
 
@@ -1311,7 +1314,6 @@ impl RawSwitch {
             let Some(value) = value.cloned() else {
                 return Err(Unbuildable::Valueless(format!("variable: {name}")));
             };
-            Grammar::Variable.held(name.as_str(), "a variable's name")?;
             toggles.push((Toggle::Variable(name, value), true));
         }
         toggles
@@ -2445,6 +2447,9 @@ impl Build {
             }
             Self::Autotools(_) => (Grammar::Autoconf, "an autotools switch's name"),
             Self::Meson(_) => (Grammar::Option, "a meson switch's option"),
+            Self::Cmake(_) if matches!(toggle, Toggle::Variable(..)) => {
+                (Grammar::Option, "a cmake variable's name")
+            }
             Self::Cmake(_) => (Grammar::Option, "a cmake switch's variable"),
             Self::Make(_) => (Grammar::Option, "a make switch's feature"),
             Self::Makefile(_) => (Grammar::Variable, "a makefile switch's variable"),
