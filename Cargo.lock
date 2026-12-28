@@ -1017,6 +1017,7 @@ dependencies = [
  "atomos-programs",
  "atomos-recovery",
  "atomos-replication",
+ "atomos-secret",
  "atomos-security-documents",
  "atomos-syscall-process",
  "atomos-test-world",
