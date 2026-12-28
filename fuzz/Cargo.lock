@@ -1140,6 +1140,7 @@ dependencies = [
  "atomos-installer",
  "atomos-instance-channel",
  "atomos-intake",
+ "atomos-intrusion-detection",
  "atomos-intrusion-rules",
  "atomos-ip-address",
  "atomos-ipp",
@@ -1511,6 +1512,23 @@ dependencies = [
  "atomos-json",
  "jiff",
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-intrusion-detection"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-confinement",
+ "atomos-error",
+ "atomos-ip-address",
+ "atomos-journal",
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-varlink",
  "thiserror",
 ]
 

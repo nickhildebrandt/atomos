@@ -53,6 +53,7 @@ pub mod hardware_harness;
 pub mod hotplug;
 pub mod ingress;
 pub mod instance_listener;
+pub mod intrusion_detection;
 pub mod journal;
 pub mod keyring;
 pub mod location;
@@ -211,6 +212,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-instance-listener",
         messages: instance_listener::MESSAGES,
+    },
+    Program {
+        name: "atomos-intrusion-detection",
+        messages: intrusion_detection::MESSAGES,
     },
     Program {
         name: "atomos-keyring",
