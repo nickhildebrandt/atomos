@@ -110,7 +110,7 @@ crates/atomos-testd/src/probe/mod.rs	123
 crates/atomos-testd/src/probe/pages.rs	30
 crates/atomos-testd/src/probe/ports.rs	38
 crates/atomos-testd/src/probe/provider.rs	90
-crates/atomos-testd/src/probe/ssh.rs	62
+crates/atomos-testd/src/probe/ssh.rs	38
 crates/atomos-testd/src/probe/standing.rs	199
 crates/atomos-testd/src/probe/timing.rs	72
 crates/atomos-testd/src/probe/tls.rs	63

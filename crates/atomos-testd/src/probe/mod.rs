@@ -732,6 +732,9 @@ impl Prober {
                 self.as_device(network, name, kind == "joined-out")
             }
             ("logs-in", [network, account]) => self.as_the_operator(network, account),
+            ("greets", [network, account, greeting]) => {
+                self.as_a_person((network, account), greeting, &crate::answer::talk_to)
+            }
             ("kept", [domain]) => match &self.provided {
                 Ok((directory, target)) => kept(directory, domain, *target),
                 Err(why) => unasked(why.clone()),
@@ -1508,6 +1511,21 @@ mod tests {
             provided: Err("no provider handed".to_owned()),
             logins: BTreeMap::new(),
         }
+    }
+
+    /// Requirement: roadmap M18.55, a login's greeting is the prober's to
+    /// ask, by its network, its account and the greeting the claim says.
+    /// Technique: the claim as the wire writes it, of a prober standing
+    /// nowhere. Oracle: not asked, saying the network it has no wire on.
+    #[test]
+    fn a_login_s_greeting_is_asked_by_the_prober_from_its_network() {
+        let (claims, _) = crate::claim::read(
+            "identity:greeting\t3\tidentity:-\tgreets\tlan\tnick\tMachine: gw\n",
+        );
+        assert_eq!(
+            standing_nowhere().answered(&claims[0], false),
+            Some(Answer::Failed("not asked: no wire is on lan".to_owned()))
+        );
     }
 
     #[test]

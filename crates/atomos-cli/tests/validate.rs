@@ -95,7 +95,7 @@ fn the_worked_example_validates() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("Configuration valid"), "{stdout}");
-    assert!(stdout.contains("\u{2502} Expectations  440"), "{stdout}");
+    assert!(stdout.contains("\u{2502} Expectations  441"), "{stdout}");
 }
 
 /// Every example under `examples/` and the reference project, as a person
@@ -1337,7 +1337,11 @@ fn validate_checks_the_inputs_too() {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let dir = temporary.path();
-    let config = one(dir, "gw", "files:\n  - from: ./absent\n    to: /etc/motd\n");
+    let config = one(
+        dir,
+        "gw",
+        "files:\n  - from: ./absent\n    to: /etc/motd.d/office\n",
+    );
 
     let out = atomos()
         .args(["validate", config.to_str().expect("utf-8 path")])
@@ -1366,7 +1370,11 @@ fn a_source_the_build_cannot_read_is_found_before_anything_says_valid() {
         std::os::fd::AsRawFd::as_raw_fd(&open)
     ))
     .expect("a socket");
-    let config = one(dir, "gw", "files:\n  - from: ./motd\n    to: /etc/motd\n");
+    let config = one(
+        dir,
+        "gw",
+        "files:\n  - from: ./motd\n    to: /etc/motd.d/office\n",
+    );
 
     let out = atomos()
         .args(["validate", config.to_str().expect("utf-8 path")])
@@ -1397,7 +1405,7 @@ fn a_value_a_variable_put_in_is_refused_at_its_place_in_the_file() {
         dir,
         "gw",
         "variables:\n  - name: motd\n    value: ./absent\n\
-         files:\n  - from: \"${motd}\"\n    to: /etc/motd\n",
+         files:\n  - from: \"${motd}\"\n    to: /etc/motd.d/office\n",
     );
     let written = std::fs::read_to_string(&config).expect("the machine's file");
     let (line, column) = written
@@ -2180,7 +2188,7 @@ fn a_machine_held_is_said_although_a_later_one_is_refused_otherwise() {
     let files = std::fs::read_to_string(at.join("files.atomos.yaml")).expect("written");
     std::fs::write(
         at.join("files.atomos.yaml"),
-        format!("{files}files:\n  - from: ./absent\n    to: /etc/motd\n"),
+        format!("{files}files:\n  - from: ./absent\n    to: /etc/motd.d/office\n"),
     )
     .expect("written");
     atomos_config::recommended::write(at).expect("its choices written");

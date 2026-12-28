@@ -1134,6 +1134,16 @@ fn check(check: &Check) -> Vec<String> {
         ],
         Check::Kept { domain } => vec!["kept".to_owned(), domain.clone()],
         Check::LogsIn { network, account } => two("logs-in", network, account),
+        Check::Greets {
+            network,
+            account,
+            greeting,
+        } => vec![
+            "greets".to_owned(),
+            network.clone(),
+            account.clone(),
+            greeting.clone(),
+        ],
         Check::AnswersFor {
             network,
             address,

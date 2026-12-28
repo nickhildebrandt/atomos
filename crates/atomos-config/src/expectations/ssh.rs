@@ -354,6 +354,18 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// Where a person's login is asked from, and as whom: the first network SSH
+/// answers on and the first account that logs in with a key the build made
+/// it (Q-159), whose private half the test is handed -- the login
+/// `ssh:logs_in` asks first. None where SSH is off or no account has such a
+/// key.
+pub(super) fn first_login(config: &Config) -> Option<(String, String)> {
+    let ssh = config.ssh.as_ref()?;
+    let network = ssh.reachable_from.value.first()?;
+    let granted = ssh.users.value.iter().find(|granted| granted.generates())?;
+    Some((network.value.clone(), granted.user.value.clone()))
+}
+
 /// What the image claims of the project's SSH host authority (decision
 /// 0268), where it trusts one: the machine taken by its certificate, or --
 /// its key not certified yet -- refused; and every key the project revoked

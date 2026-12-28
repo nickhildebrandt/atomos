@@ -1913,6 +1913,11 @@ fn around_it() -> Vec<Check> {
             network: String::new(),
             account: String::new(),
         },
+        Check::Greets {
+            network: String::new(),
+            account: String::new(),
+            greeting: String::new(),
+        },
         Check::AnswersFor {
             network: String::new(),
             address: String::new(),

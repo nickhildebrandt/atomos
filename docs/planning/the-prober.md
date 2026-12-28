@@ -166,7 +166,10 @@ image alone lets in, at the address the build set aside.
 
 **As the operator** (Q-159): with each key the build made an account, handed
 from the keys directory, it logs in over SSH from the first network SSH
-answers on, and asks the server who it let in (`ssh:logs_in`).
+answers on, and asks the server who it let in (`ssh:logs_in`). **As a
+person**, it logs in as the first of those accounts on a terminal, running no
+command, and reads what the login shows before its prompt for the machine's
+greeting (`identity:greeting`, roadmap M18.55).
 
 **The daemon's own TLS checker** (Q-249) audits every TLS server the machine
 runs -- each site, the keys of its clock -- from the network a client meets
