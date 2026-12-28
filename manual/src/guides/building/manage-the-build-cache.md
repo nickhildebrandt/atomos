@@ -30,23 +30,23 @@ looks at a cache nothing has been built in yet:
 
 ```console
 $ atomos cache show --cache cache
-┌─ Cache ─[..]
-│ Cache [..] │
-│ Holds           0 B [..]
-│ Running builds  none [..]
-├─ Places ─[..]
-│ steps          nothing kept, nothing used lately, nothing the next collection takes [..]
-│ blobs          nothing kept, nothing used lately, nothing the next collection takes [..]
-│ recipes        nothing kept, nothing used lately, nothing the next collection takes [..]
-│ scan           nothing kept, nothing used lately, nothing the next collection takes [..]
-│ packages/pool  nothing kept, nothing used lately, nothing the next collection takes [..]
-│ tests          nothing kept, nothing used lately, nothing the next collection takes [..]
-│ sources        nothing kept, nothing used lately, nothing the next collection takes [..]
-│ manifests      nothing kept, nothing used lately, nothing the next collection takes [..]
-│ outputs        nothing kept, nothing used lately, nothing the next collection takes [..]
-├─ Roots ─[..]
-│ none  nothing reached: every entry goes an hour after its last use [..]
-└─[..]
+┌─ Cache ──────────────────────────────────────────────────────────────────────────────────────────┐
+│ Cache           [..]                                                                             │
+│ Holds           0 B                                                                              │
+│ Running builds  none                                                                             │
+├─ Places ─────────────────────────────────────────────────────────────────────────────────────────┤
+│ steps          nothing kept, nothing used lately, nothing the next collection takes              │
+│ blobs          nothing kept, nothing used lately, nothing the next collection takes              │
+│ recipes        nothing kept, nothing used lately, nothing the next collection takes              │
+│ scan           nothing kept, nothing used lately, nothing the next collection takes              │
+│ packages/pool  nothing kept, nothing used lately, nothing the next collection takes              │
+│ tests          nothing kept, nothing used lately, nothing the next collection takes              │
+│ sources        nothing kept, nothing used lately, nothing the next collection takes              │
+│ manifests      nothing kept, nothing used lately, nothing the next collection takes              │
+│ outputs        nothing kept, nothing used lately, nothing the next collection takes              │
+├─ Roots ──────────────────────────────────────────────────────────────────────────────────────────┤
+│ none  nothing reached: every entry goes an hour after its last use                               │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 On a build machine each place says how much is **kept**, because a root
