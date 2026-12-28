@@ -9,7 +9,10 @@
 //! still opening, whose end logind tells of by no signal. The latch is kept
 //! in the runtime directory, so a restart changes nothing of it; a `delay`
 //! inhibitor of sleep is held so that the round that remembers what is
-//! admitted at the sleep runs before the machine sleeps.
+//! admitted at the sleep runs before the machine sleeps -- and since logind
+//! waits for it then, its own program and libraries are held in memory
+//! while it serves a seat, so that the round reads none of them from a disk
+//! that sleeps (decision 0400).
 //!
 //! **It ends** where it cannot go on ([`Ended::Failed`]), where systemd asks
 //! it to stop -- `SIGTERM`, read from a descriptor: the first process of a
@@ -33,6 +36,7 @@ use atomos_hardware_admission_interface::confinement::{Confined, Role};
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::drivers::Families;
 use atomos_journal::Priority;
+use atomos_resident_interface::held::Held;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::signal::{
     Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd, signalfd_read,
@@ -93,6 +97,25 @@ const MODULES: &str = "usr/lib/modules";
 /// until the machine stops.
 const RUNTIME: &str = "run/atomos-hotplug";
 
+/// Its own program and libraries held in memory (decision 0400), said in
+/// `journal`: what it holds, and each file it could not hold, with why.
+fn held(journal: &mut dyn Write) -> Held {
+    let (held, unheld) = Held::of_the_process();
+    for why in &unheld {
+        say(journal, Priority::Warning, said(why));
+    }
+    say(
+        journal,
+        Priority::Info,
+        format_args!(
+            "holds its own {} files, {} KiB, in memory while logind waits for it",
+            held.files(),
+            held.bytes() / 1024
+        ),
+    );
+    held
+}
+
 /// The program started with `words` on the machine whose root is `root`
 /// (`/` on a machine): `open`, every gate opened, confined to the switches
 /// it writes ([`opening::opened`]); or `serve [--seat <seat>]`, the service
@@ -127,6 +150,9 @@ pub fn started<S: Stop, A: Announcements>(
             return 2;
         }
     };
+    // Where a person sits, logind waits for its delay lock on the way to
+    // sleep: its own pages held for as long as it serves.
+    let _held = seat.map(|_| held(journal));
     let release = atomos_syscall::system::release().unwrap_or_default();
     let places = Places {
         sys,

@@ -63,13 +63,18 @@ fn confined(blocks: &str, source: &str) -> Vec<String> {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "every daemon's place, one machine's list after another, read best whole"
+)]
 fn every_daemon_is_measured_where_it_runs() {
     // The clock's keeper, smartd, the power service, the USB admission
     // service with its opening and the self-tests of the disks atomos holds
     // whole (roadmap M7.92) on every machine -- the time service's three
     // units (decision 0207), and its server where the machine serves time
-    // (roadmap M5.155) --, the keyring where the vault opens
-    // at boot, NetworkManager where there are networks, Unbound where one is
+    // (roadmap M5.155) --, the keyring where the vault opens at boot, the
+    // service that holds the way to sleep in memory (decision 0400),
+    // NetworkManager where there are networks, Unbound where one is
     // served, and Kea and the service naming its leases where one is handed
     // addresses, and the fetcher of the DNS threat feeds and its loader where
     // the resolver asks upstream, and the unit that sizes the connection
@@ -167,6 +172,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-disk-self-test-extended.service",
             "atomos-ingress.service",
             "atomos-ingress@lan.service",
+            "atomos-resident.service",
             "NetworkManager.service"
         ]
     );
@@ -234,9 +240,12 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-hotplug-open.service",
             "atomos-power.service",
             "atomos-disk-self-test-short.service",
-            "atomos-disk-self-test-extended.service"
+            "atomos-disk-self-test-extended.service",
+            "atomos-resident.service"
         ]
     );
+    // A virtual machine holds no way to sleep: it has no lid, and its disk
+    // is its hypervisor's (decision 0400, item 12).
     assert_eq!(
         confined("", "target: vm\n"),
         [
