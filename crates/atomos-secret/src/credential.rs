@@ -2,24 +2,48 @@
 
 //! The one reader of a credential: a secret systemd hands a service as a
 //! file in the directory `$CREDENTIALS_DIRECTORY` names (systemd.exec(5),
-//! "Credentials"), read straight into a [`SecretBox`](crate::SecretBox).
+//! "Credentials"), read straight into a [`SecretBox`] --
+//! and of a key of a length its reader names ([`key`]), whether systemd
+//! handed it over or a program keeps it in a file of its own.
 //!
-//! systemd lays each credential on a filesystem of the unit's own in
-//! memory, readable by the unit alone, and bounds it at [`LONGEST`] bytes.
-//! The reader asks the file how long it is and reads it into a buffer of
-//! that size and one byte more, which never grows: a buffer that grows is
-//! moved, and the old place is freed unwiped. A file longer than it said, or
-//! longer than systemd lets a credential be, is refused rather than read
+//! **The open.** A credential is opened by its name as it is, never looked
+//! at first: `openat(2)` with [`READ_UNFOLLOWED`] --
+//! `O_NOFOLLOW`, so that a symbolic link at the name is refused by the open
+//! itself ([`Error::Linked`]), whenever it was put there; `O_NONBLOCK`, so
+//! that a named pipe opens at once rather than waiting for a writer;
+//! `O_NOCTTY`, so that a terminal never becomes the service's; `O_CLOEXEC`.
+//! What it is -- a regular file, how long, whose, open to whom -- is then
+//! asked of the open descriptor (`fstat(2)`), the one file that is read: a
+//! look at the name before the open would judge a file the name may no
+//! longer be by the time it is opened.
+//!
+//! **The read.** systemd lays each credential on a filesystem of the unit's
+//! own in memory, readable by the unit alone, and bounds it at [`LONGEST`]
+//! bytes. [`bytes`] and [`text`] read the file into a buffer of the length
+//! it says and one byte more, which never grows: a buffer that grows is
+//! moved, and the old place is freed unwiped. A file longer than it said,
+//! or longer than systemd lets a credential be, is refused rather than read
 //! further. What is read is copied into a box of its exact length, and the
-//! buffer wiped.
+//! buffer wiped. [`key`] reads a key of the length its caller names
+//! straight into its box, nothing of it anywhere else, and refuses a file
+//! of any other length, or one open to more than its caller allows
+//! ([`Access`]).
 //!
-//! Every service of atomos's reads its credentials here: a secret is never
-//! a plain `String` on its way in.
+//! Every service of atomos's reads its credentials here, and every key of a
+//! fixed length kept in a file is read by [`key`]: a secret is never a plain
+//! `String` on its way in.
 
-use std::io;
+use std::ffi::CString;
+use std::fs::{File, Metadata};
+use std::io::{self, Read};
+use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::{Bytes, SecretString};
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::file::{At, READ_UNFOLLOWED, openat};
+
+use crate::{Bytes, SecretBox, SecretString, Zeroize as _};
 
 /// The variable systemd names the credentials directory in.
 pub const DIRECTORY: &str = "CREDENTIALS_DIRECTORY";
@@ -27,6 +51,12 @@ pub const DIRECTORY: &str = "CREDENTIALS_DIRECTORY";
 /// The longest credential systemd hands a unit: 1 MiB, its
 /// `CREDENTIAL_SIZE_MAX`.
 pub const LONGEST: usize = 1024 * 1024;
+
+/// A file's permission bits for others than its owner and its group.
+const OTHERS: u32 = 0o007;
+
+/// A file's permission bits for its group.
+const GROUP: u32 = 0o070;
 
 /// Why a credential could not be read.
 #[derive(Debug, thiserror::Error)]
@@ -57,19 +87,82 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
-    /// It is longer than systemd lets a credential be, or grew while it
-    /// was read.
-    #[error("the credential `{name}` is longer than {LONGEST} bytes, or grew while it was read")]
+    /// It says it is longer than systemd lets a credential be.
+    #[error("the credential `{name}` is longer than {LONGEST} bytes")]
     Oversized {
         /// The credential's name.
         name: String,
     },
-    /// It is no regular file -- a directory, a FIFO, a device -- which
-    /// systemd never hands over, and which an open might wait on for ever.
+    /// It held more than its descriptor said when it was opened: it grew
+    /// while it was read, or it is a file of the kernel's that says less
+    /// than it holds. What is past what it said is never read.
+    #[error("the credential `{name}` holds more than its descriptor said")]
+    Grown {
+        /// The credential's name.
+        name: String,
+    },
+    /// It is no regular file -- a directory, a named pipe, a socket, a
+    /// device -- which systemd never hands over: said by its open
+    /// descriptor, or by the open itself where the kernel opens no such
+    /// file (`ENXIO`: a socket, a device without its driver).
     #[error("the credential `{name}` is no regular file")]
     Irregular {
         /// The credential's name.
         name: String,
+    },
+    /// Its name is a symbolic link, which is never followed: the kernel's
+    /// `ELOOP` at an open that follows no link at the name (open(2),
+    /// `O_NOFOLLOW`). A loop of links on the way to the directory is
+    /// answered with the same number, and said the same.
+    #[error("the credential `{name}` is a symbolic link, which is never followed")]
+    Linked {
+        /// The credential's name.
+        name: String,
+    },
+    /// A key's file is open to others than its owner and its group: a bit
+    /// of others', which no reader allows.
+    #[error(
+        "the credential `{name}` is open to others than its owner and its group (mode {mode:04o})"
+    )]
+    Exposed {
+        /// The credential's name.
+        name: String,
+        /// Its permission bits, as its descriptor says them.
+        mode: u32,
+    },
+    /// A key's file is open to its group further than its reader allows.
+    #[error(
+        "the credential `{name}` is open to its group (mode {mode:04o}) further than its reader allows ({allowed:04o})"
+    )]
+    Shared {
+        /// The credential's name.
+        name: String,
+        /// Its permission bits, as its descriptor says them.
+        mode: u32,
+        /// The group's bits its reader allows ([`Access::group`]).
+        allowed: u32,
+    },
+    /// A key's file is another account's than its reader names.
+    #[error("the credential `{name}` is the account {uid}'s, where it is to be {owner}'s")]
+    Owned {
+        /// The credential's name.
+        name: String,
+        /// Whose it is.
+        uid: u32,
+        /// Whose it is to be ([`Access::owner`]).
+        owner: u32,
+    },
+    /// A key's file holds another number of bytes than its reader names --
+    /// by what its descriptor says, or by what was read where it shrank
+    /// while it was read.
+    #[error("the credential `{name}` holds {length} bytes, where it is to hold {expected}")]
+    Length {
+        /// The credential's name.
+        name: String,
+        /// How many it holds.
+        length: u64,
+        /// How many it is to hold.
+        expected: usize,
     },
     /// A credential read as text is not UTF-8.
     #[error("the credential `{name}` is no text")]
@@ -79,8 +172,27 @@ pub enum Error {
     },
 }
 
+/// Whom a key's file may be open to beside its owner, and whose it is to
+/// be: what [`key`] holds the file to. Others than its owner and its group
+/// may never have a bit of it, whatever the access.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Access {
+    /// The group's permission bits the file may have (of `0o070`); any
+    /// other bit of the group's is refused ([`Error::Shared`]). A
+    /// credential systemd copies for a unit that runs as another user is
+    /// root's, its reading granted to the unit by an access control list
+    /// whose mask the group's bits show (`0o040`: `LoadCredential=` as the
+    /// release deployment saw it on systemd 257, 2026-12-27).
+    pub group: u32,
+    /// The account the file is to be owned by ([`Error::Owned`]), where it
+    /// matters; any where none -- a credential is the manager's copy,
+    /// whoever's it is.
+    pub owner: Option<u32>,
+}
+
 /// The credentials directory systemd handed this process, where it handed
-/// one: what [`bytes`] and [`text`] are given in a service's program.
+/// one: what [`bytes`], [`text`] and [`key`] are given in a service's
+/// program.
 #[must_use]
 pub fn directory() -> Option<PathBuf> {
     std::env::var_os(DIRECTORY).map(PathBuf::from)
@@ -139,6 +251,145 @@ pub fn text(directory: Option<&Path>, name: &str) -> Result<SecretString, Error>
     })
 }
 
+/// The key `name` in `directory` -- a credential systemd handed over, or a
+/// file a program keeps its key in -- of exactly `N` bytes, read straight
+/// into its box: a regular file, `access.owner`'s where it names one, with
+/// no bit for others and none of its group's beyond `access.group`, as its
+/// open descriptor says, and of `N` bytes, as it says and as it reads.
+///
+/// # Errors
+///
+/// [`Error`], why it could not be read: [`Error::Irregular`],
+/// [`Error::Linked`], [`Error::Owned`], [`Error::Exposed`],
+/// [`Error::Shared`] or [`Error::Length`] where it is not such a key, and
+/// [`Error::Grown`] where it held more than its descriptor said.
+pub fn key<const N: usize>(
+    directory: Option<&Path>,
+    name: &str,
+    access: Access,
+) -> Result<SecretBox<[u8; N]>, Error> {
+    let (mut file, metadata) = opened(directory, name)?;
+    let named = || name.to_owned();
+    if let Some(owner) = access.owner
+        && metadata.uid() != owner
+    {
+        return Err(Error::Owned {
+            name: named(),
+            uid: metadata.uid(),
+            owner,
+        });
+    }
+    let mode = metadata.mode() & 0o7777;
+    if mode & OTHERS != 0 {
+        return Err(Error::Exposed {
+            name: named(),
+            mode,
+        });
+    }
+    if mode & GROUP & !access.group != 0 {
+        return Err(Error::Shared {
+            name: named(),
+            mode,
+            allowed: access.group & GROUP,
+        });
+    }
+    if usize::try_from(metadata.len()).ok() != Some(N) {
+        return Err(Error::Length {
+            name: named(),
+            length: metadata.len(),
+            expected: N,
+        });
+    }
+    // Read straight into secret memory: no copy of it on the heap first.
+    let mut key = SecretBox::<[u8; N]>::default();
+    filled(&mut file, key.expose_secret_mut(), name)?;
+    Ok(key)
+}
+
+/// The credential `name` in `directory`, opened as it is -- through no link
+/// at its name, without waiting ([`READ_UNFOLLOWED`]) -- and what its
+/// descriptor says it is: a regular file, else [`Error::Irregular`].
+fn opened(directory: Option<&Path>, name: &str) -> Result<(File, Metadata), Error> {
+    let directory = directory.ok_or(Error::Ungiven)?;
+    if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\0']) {
+        return Err(Error::Unnamed {
+            name: name.to_owned(),
+        });
+    }
+    let unread = |source: io::Error| Error::Unread {
+        name: name.to_owned(),
+        source,
+    };
+    let path = CString::new(directory.join(name).as_os_str().as_bytes())
+        .map_err(|error| unread(error.into()))?;
+    let file = match openat(At::WorkingDirectory, &path, READ_UNFOLLOWED, 0) {
+        Ok(opened) => File::from(opened),
+        Err(Errno::NOENT) => {
+            return Err(Error::Absent {
+                name: name.to_owned(),
+            });
+        }
+        Err(Errno::LOOP) => {
+            return Err(Error::Linked {
+                name: name.to_owned(),
+            });
+        }
+        Err(Errno::NXIO) => {
+            return Err(Error::Irregular {
+                name: name.to_owned(),
+            });
+        }
+        Err(error) => return Err(unread(error.into())),
+    };
+    let metadata = file.metadata().map_err(unread)?;
+    if !metadata.is_file() {
+        return Err(Error::Irregular {
+            name: name.to_owned(),
+        });
+    }
+    Ok((file, metadata))
+}
+
+/// `into` filled from `reader`, and `reader` at its end there: a read
+/// interrupted by a signal is made again; a reader that ends before `into`
+/// is full is [`Error::Length`], one that gives a byte more
+/// [`Error::Grown`], that byte wiped.
+fn filled(reader: &mut impl Read, into: &mut [u8], name: &str) -> Result<(), Error> {
+    let unread = |source: io::Error| Error::Unread {
+        name: name.to_owned(),
+        source,
+    };
+    let mut count = 0;
+    while count < into.len() {
+        match reader.read(&mut into[count..]) {
+            Ok(0) => {
+                return Err(Error::Length {
+                    name: name.to_owned(),
+                    length: u64::try_from(count).unwrap_or(u64::MAX),
+                    expected: into.len(),
+                });
+            }
+            Ok(read) => count += read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(unread(error)),
+        }
+    }
+    let mut past = [0; 1];
+    loop {
+        match reader.read(&mut past) {
+            Ok(0) => return Ok(()),
+            Ok(_) => {
+                past.zeroize();
+                return Err(Error::Grown {
+                    name: name.to_owned(),
+                });
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(unread(error)),
+        }
+    }
+}
+
 /// The credential `name` in `directory`, read whole into a buffer that
 /// never grows ([`crate::whole`]), and handed to `kept`, which copies what
 /// it keeps into a box of its own.
@@ -147,49 +398,39 @@ fn read_whole<T>(
     name: &str,
     kept: impl FnOnce(&[u8]) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    let directory = directory.ok_or(Error::Ungiven)?;
-    if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\0']) {
-        return Err(Error::Unnamed {
+    let (mut file, metadata) = opened(directory, name)?;
+    // As long as the file says it is, no longer than systemd lets a
+    // credential be; a file longer than it said is refused, never read
+    // further.
+    let said = usize::try_from(metadata.len()).unwrap_or(usize::MAX);
+    if said > LONGEST {
+        return Err(Error::Oversized {
             name: name.to_owned(),
         });
     }
-    let unread = |source: io::Error| match source.kind() {
-        io::ErrorKind::NotFound => Error::Absent {
-            name: name.to_owned(),
-        },
-        io::ErrorKind::FileTooLarge => Error::Oversized {
+    let read = crate::whole(&mut file, said).map_err(|source| match source.kind() {
+        io::ErrorKind::FileTooLarge => Error::Grown {
             name: name.to_owned(),
         },
         _ => Error::Unread {
             name: name.to_owned(),
             source,
         },
-    };
-    let path = directory.join(name);
-    // Looked at before it is opened: a FIFO's open waits for a writer.
-    if !std::fs::metadata(&path).map_err(unread)?.is_file() {
-        return Err(Error::Irregular {
-            name: name.to_owned(),
-        });
-    }
-    let mut file = std::fs::File::open(path).map_err(unread)?;
-    // As long as the file says it is: a file longer than it said is
-    // refused, as one longer than systemd lets a credential be.
-    let said = usize::try_from(file.metadata().map_err(unread)?.len()).unwrap_or(usize::MAX);
-    if said > LONGEST {
-        return Err(unread(io::ErrorKind::FileTooLarge.into()));
-    }
-    let read = crate::whole(&mut file, said).map_err(unread)?;
+    })?;
     kept(read.expose_secret())
 }
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::Path;
 
     use proptest::prelude::*;
 
-    use super::{Error, LONGEST, NOT_GIVEN, bytes, directory, given_bytes, text};
+    use super::{
+        Access, Error, LONGEST, NOT_GIVEN, bytes, directory, filled, given_bytes, key, text,
+    };
+    use crate::tests::parts;
 
     /// A credentials directory holding `files`, as systemd lays one out.
     fn laid(files: &[(&str, &[u8])]) -> tempfile::TempDir {
@@ -199,6 +440,18 @@ mod tests {
         }
         directory
     }
+
+    /// The file `name` in `directory` given the permission bits `mode`.
+    fn moded(directory: &Path, name: &str, mode: u32) {
+        std::fs::set_permissions(directory.join(name), std::fs::Permissions::from_mode(mode))
+            .expect("its mode");
+    }
+
+    /// A key's file as a unit's own copy is: its owner's alone.
+    const ALONE: Access = Access {
+        group: 0,
+        owner: None,
+    };
 
     /// systemd.exec(5): a credential is the file of its name, its bytes as
     /// they were handed over. The oracle is the bytes written.
@@ -274,6 +527,7 @@ mod tests {
         let at = Some(directory.path());
         assert!(matches!(bytes(None, "key"), Err(Error::Ungiven)));
         assert!(matches!(text(None, "key"), Err(Error::Ungiven)));
+        assert!(matches!(key::<32>(None, "key", ALONE), Err(Error::Ungiven)));
         let absent = bytes(at, "missing").expect_err("absent");
         assert!(matches!(&absent, Error::Absent { name } if name == "missing"));
         assert_eq!(
@@ -306,22 +560,118 @@ mod tests {
         );
     }
 
-    /// A name the system cannot follow -- a link to itself -- cannot be
-    /// read: the error is the system's, kept as its source (§5d rule 39).
+    /// open(2) with `O_NOFOLLOW`: a link at the name is refused with
+    /// `ELOOP`, whether it leads to a regular file or to itself, and
+    /// nothing it leads to is read. Technique: equivalence partitioning of
+    /// what a link leads to. Oracle: open(2).
+    #[test]
+    fn a_link_at_a_credential_s_name_is_refused_never_followed() {
+        let directory = laid(&[("key", &[7; 32])]);
+        let at = Some(directory.path());
+        std::os::unix::fs::symlink("a-loop", directory.path().join("a-loop")).expect("made");
+        std::os::unix::fs::symlink(directory.path().join("key"), directory.path().join("link"))
+            .expect("made");
+        for name in ["a-loop", "link"] {
+            for refused in [
+                bytes(at, name).map(drop),
+                text(at, name).map(drop),
+                key::<32>(at, name, ALONE).map(drop),
+            ] {
+                assert!(
+                    matches!(&refused, Err(Error::Linked { name: said }) if said == name),
+                    "{name}: {refused:?}"
+                );
+            }
+        }
+        assert_eq!(
+            bytes(at, "link").expect_err("refused").to_string(),
+            "the credential `link` is a symbolic link, which is never followed"
+        );
+    }
+
+    /// open(2) with `O_NONBLOCK`: a named pipe with no writer opens at
+    /// once, and what its descriptor says refuses it, within the bound a
+    /// thread's answer has, never a wait for a writer that never comes.
+    /// Technique: equivalence partitioning of what is no regular file --
+    /// a named pipe, a socket (`ENXIO` at the open), a directory. Oracle:
+    /// open(2).
+    #[test]
+    fn a_named_pipe_or_a_socket_is_refused_without_waiting() {
+        let directory = laid(&[]);
+        atomos_syscall::fs::mknodat(
+            atomos_syscall::fs::CWD,
+            directory.path().join("pipe"),
+            atomos_syscall::fs::FileType::Fifo,
+            atomos_syscall::fs::Mode::from_raw_mode(0o600),
+            0,
+        )
+        .expect("a named pipe");
+        let _socket = std::os::unix::net::UnixListener::bind(directory.path().join("socket"))
+            .expect("a socket");
+        std::fs::create_dir(directory.path().join("folder")).expect("a directory");
+        let at = directory.path().to_owned();
+        let (said, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let answers: Vec<_> = ["pipe", "socket", "folder"]
+                .into_iter()
+                .flat_map(|name| {
+                    [
+                        bytes(Some(&at), name).map(drop),
+                        text(Some(&at), name).map(drop),
+                        key::<32>(Some(&at), name, ALONE).map(drop),
+                    ]
+                    .map(|answer| (name, answer))
+                })
+                .collect();
+            said.send(answers).expect("heard");
+        });
+        let answers = heard
+            .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
+            .expect("answered without waiting for a writer");
+        assert_eq!(answers.len(), 9);
+        for (name, answer) in answers {
+            assert!(
+                matches!(&answer, Err(Error::Irregular { name: said }) if said == name),
+                "{name}: {answer:?}"
+            );
+        }
+    }
+
+    /// A name the kernel cannot open for another reason than these --
+    /// longer than a name may be (`ENAMETOOLONG`), or a directory whose
+    /// path holds a NUL, which no call can be handed -- or a regular file
+    /// whose read fails cannot be read: the error is the system's, kept as
+    /// its source (§5d rule 39). Oracle: open(2), and proc(5), whose
+    /// `/proc/<pid>/mem` is a regular file that answers a read at an
+    /// address the process has not mapped -- its first page, below
+    /// `vm.mmap_min_addr` -- with `EIO`.
     #[test]
     fn a_credential_that_cannot_be_read_says_why_beneath() {
         let directory = laid(&[]);
-        std::os::unix::fs::symlink("a-loop", directory.path().join("a-loop")).expect("made");
-        let unread = bytes(Some(directory.path()), "a-loop").expect_err("unread");
-        let Error::Unread { name, source } = &unread else {
-            panic!("another error than Unread");
-        };
-        assert_eq!(name, "a-loop");
-        // ELOOP, the system's word for a link it gave up following.
-        assert_eq!(source.raw_os_error(), Some(40));
+        let long = "a".repeat(256);
+        let unread = bytes(Some(directory.path()), &long).expect_err("unread");
+        // ENAMETOOLONG, the system's word for a name longer than 255 bytes.
+        assert!(
+            matches!(&unread, Error::Unread { name, source }
+                if name == &long && source.raw_os_error() == Some(36)),
+            "{unread:?}"
+        );
         assert_eq!(
             unread.to_string(),
-            "the credential `a-loop` could not be read"
+            format!("the credential `{long}` could not be read")
+        );
+        let failed = bytes(Some(Path::new("/proc/self")), "mem").expect_err("unread");
+        // EIO, the kernel's answer to a read of memory not mapped.
+        assert!(
+            matches!(&failed, Error::Unread { name, source }
+                if name == "mem" && source.raw_os_error() == Some(5)),
+            "{failed:?}"
+        );
+        let nul = key::<32>(Some(Path::new("/run/a\0b")), "key", ALONE).expect_err("unread");
+        assert!(
+            matches!(&nul, Error::Unread { name, source }
+                if name == "key" && source.kind() == std::io::ErrorKind::InvalidInput),
+            "{nul:?}"
         );
     }
 
@@ -339,7 +689,7 @@ mod tests {
         assert!(matches!(&past, Error::Oversized { name } if name == "past"));
         assert_eq!(
             past.to_string(),
-            "the credential `past` is longer than 1048576 bytes, or grew while it was read"
+            "the credential `past` is longer than 1048576 bytes"
         );
     }
 
@@ -355,7 +705,176 @@ mod tests {
             "the kernel says its file is empty"
         );
         let refused = bytes(Some(kernel), "stat").expect_err("refused");
-        assert!(matches!(&refused, Error::Oversized { name } if name == "stat"));
+        assert!(matches!(&refused, Error::Grown { name } if name == "stat"));
+        assert_eq!(
+            refused.to_string(),
+            "the credential `stat` holds more than its descriptor said"
+        );
+    }
+
+    /// A key of its length, its owner's alone, is read whole into its box,
+    /// whether systemd's copy is the unit's alone (`0400`) or its reading
+    /// is granted to the group the access allows (`0440`). The oracle is
+    /// the bytes written.
+    #[test]
+    fn a_key_of_its_length_and_its_owner_s_alone_is_read_whole() {
+        let seed: Vec<u8> = (0..32).collect();
+        let directory = laid(&[("seed", &seed)]);
+        let at = Some(directory.path());
+        let mine = std::fs::metadata(directory.path().join("seed"))
+            .expect("there")
+            .uid();
+        for (mode, access) in [
+            (0o600, ALONE),
+            (0o400, ALONE),
+            (
+                0o440,
+                Access {
+                    group: 0o040,
+                    owner: None,
+                },
+            ),
+            (
+                0o600,
+                Access {
+                    group: 0,
+                    owner: Some(mine),
+                },
+            ),
+        ] {
+            moded(directory.path(), "seed", mode);
+            let read = key::<32>(at, "seed", access).expect("read");
+            assert_eq!(read.expose_secret().as_slice(), seed.as_slice(), "{mode:o}");
+        }
+    }
+
+    /// Each way a key's file is not the key's is its own error, naming the
+    /// credential and its mode, length or owner, never its bytes.
+    /// Technique: equivalence partitioning over each permission bit of
+    /// the group's and others', the owner, and boundary values of the
+    /// length (one byte short, one long). Oracle: the access asked for.
+    #[test]
+    fn a_key_open_to_more_than_its_access_another_s_or_not_its_length_is_refused() {
+        let directory = laid(&[("seed", &[7; 32]), ("short", &[7; 31]), ("long", &[7; 33])]);
+        let at = Some(directory.path());
+        let readable = Access {
+            group: 0o040,
+            owner: None,
+        };
+        for mode in [0o604, 0o602, 0o601, 0o644, 0o4644] {
+            moded(directory.path(), "seed", mode);
+            for access in [ALONE, readable] {
+                let refused = key::<32>(at, "seed", access).expect_err("exposed");
+                assert!(
+                    matches!(&refused, Error::Exposed { name, mode: said }
+                        if name == "seed" && *said == mode),
+                    "{mode:o}: {refused:?}"
+                );
+            }
+        }
+        for (mode, access, allowed) in [
+            (0o640, ALONE, 0),
+            (0o620, ALONE, 0),
+            (0o610, ALONE, 0),
+            (0o660, readable, 0o040),
+            (0o650, readable, 0o040),
+        ] {
+            moded(directory.path(), "seed", mode);
+            let refused = key::<32>(at, "seed", access).expect_err("shared");
+            assert!(
+                matches!(&refused, Error::Shared { name, mode: said, allowed: allows }
+                    if name == "seed" && *said == mode && *allows == allowed),
+                "{mode:o}: {refused:?}"
+            );
+        }
+        moded(directory.path(), "seed", 0o640);
+        assert_eq!(
+            key::<32>(at, "seed", ALONE)
+                .expect_err("shared")
+                .to_string(),
+            "the credential `seed` is open to its group (mode 0640) further than its reader allows (0000)"
+        );
+        moded(directory.path(), "seed", 0o644);
+        assert_eq!(
+            key::<32>(at, "seed", ALONE)
+                .expect_err("exposed")
+                .to_string(),
+            "the credential `seed` is open to others than its owner and its group (mode 0644)"
+        );
+        moded(directory.path(), "seed", 0o600);
+        let mine = std::fs::metadata(directory.path().join("seed"))
+            .expect("there")
+            .uid();
+        let other = mine.wrapping_add(1);
+        let owned = key::<32>(
+            at,
+            "seed",
+            Access {
+                group: 0,
+                owner: Some(other),
+            },
+        )
+        .expect_err("another's");
+        assert!(
+            matches!(&owned, Error::Owned { name, uid, owner }
+                if name == "seed" && *uid == mine && *owner == other),
+            "{owned:?}"
+        );
+        assert_eq!(
+            owned.to_string(),
+            format!("the credential `seed` is the account {mine}'s, where it is to be {other}'s")
+        );
+        for (name, length) in [("short", 31), ("long", 33)] {
+            moded(directory.path(), name, 0o600);
+            let refused = key::<32>(at, name, ALONE).expect_err("not a key's length");
+            assert!(
+                matches!(&refused, Error::Length { name: said, length: held, expected: 32 }
+                    if said == name && *held == length),
+                "{name}: {refused:?}"
+            );
+        }
+        assert_eq!(
+            key::<32>(at, "short", ALONE)
+                .expect_err("short")
+                .to_string(),
+            "the credential `short` holds 31 bytes, where it is to hold 32"
+        );
+    }
+
+    /// A key's file that changes between what its descriptor says and what
+    /// is read -- it shrinks, it grows, it fails -- is refused, whatever
+    /// signals interrupt the reads; one that reads as it said fills the
+    /// key whole. Technique: equivalence partitioning of what a read after
+    /// the descriptor's answer gives. Oracle: the bytes given.
+    #[test]
+    fn a_key_is_filled_to_its_end_and_refused_where_its_file_changed_beneath_it() {
+        let mut into = [0; 8];
+        filled(&mut parts(&[b"pass", b"word"], None), &mut into, "seed").expect("filled");
+        assert_eq!(&into, b"password");
+        let short = filled(&mut parts(&[b"pass"], None), &mut [0; 8], "seed").expect_err("short");
+        assert!(
+            matches!(&short, Error::Length { name, length: 4, expected: 8 } if name == "seed"),
+            "{short:?}"
+        );
+        let long =
+            filled(&mut parts(&[b"password", b"!"], None), &mut [0; 8], "seed").expect_err("long");
+        assert!(
+            matches!(&long, Error::Grown { name } if name == "seed"),
+            "{long:?}"
+        );
+        for given in [&[b"pass".as_slice()][..], &[b"password"]] {
+            let failed = filled(
+                &mut parts(given, Some(std::io::ErrorKind::ConnectionReset)),
+                &mut [0; 8],
+                "seed",
+            )
+            .expect_err("failed");
+            assert!(
+                matches!(&failed, Error::Unread { name, source }
+                    if name == "seed" && source.kind() == std::io::ErrorKind::ConnectionReset),
+                "{failed:?}"
+            );
+        }
     }
 
     #[test]
@@ -380,6 +899,30 @@ mod tests {
             let directory = laid(&[("any", &contents)]);
             let read = bytes(Some(Path::new(directory.path())), "any").expect("read");
             prop_assert_eq!(read.expose_secret(), contents.as_slice());
+        }
+
+        /// A key's file of any length around its own is read as written
+        /// where its length is the key's, and refused naming its length
+        /// otherwise (a property test over lengths from nought to twice a
+        /// key's; the oracle is the bytes written and their count).
+        #[test]
+        fn a_key_is_read_at_its_length_alone(
+            contents in proptest::collection::vec(any::<u8>(), 0..=64),
+        ) {
+            let directory = laid(&[("key", &contents)]);
+            moded(directory.path(), "key", 0o600);
+            let read = key::<32>(Some(directory.path()), "key", ALONE);
+            if contents.len() == 32 {
+                let read = read.expect("read");
+                prop_assert_eq!(read.expose_secret().as_slice(), contents.as_slice());
+            } else {
+                let held = u64::try_from(contents.len()).expect("a length");
+                prop_assert!(
+                    matches!(&read, Err(Error::Length { name, length, expected: 32 })
+                        if name == "key" && *length == held),
+                    "{read:?}"
+                );
+            }
         }
     }
 }
