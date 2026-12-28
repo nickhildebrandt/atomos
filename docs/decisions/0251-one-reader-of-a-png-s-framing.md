@@ -1,7 +1,9 @@
 # 0251 -- One reader of a PNG's framing: `atomos-png`
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22 by the coordinator
-(the editor2 block, after the openraster block's review) · **Paragraphs:**
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22 by the coordinator
+(the editor2 block, after the openraster block's review) · **Amended by:**
+[0421](0421-one-picture-library-of-atomos-s-own.md) (`png` adopted into
+`atomos-png`: every PNG framed here again) · **Paragraphs:**
 §4, §5, §5d rule 28, §7
 
 ## Context
@@ -70,3 +72,19 @@ or cut either read as exactly its bytes or refused) and the fuzz target
 `read_png`. A stricter framing anywhere is stricter everywhere: a type that
 is not four letters is now refused by the viewer and the manual builder
 too.
+
+## Amendments
+
+### 2026-12-27: every PNG framed here again (decision 0421)
+
+The block codecowners (handed 2026-12-25, on train J's line, not on
+develop at this writing) narrows "every PNG atomos reads or writes" to
+atomos's own code, because the `png` crate atomos depends on frames what
+it decodes itself, with its own CRC-32 (`crc32fast`). Decision 0421 adopts
+`png` into `atomos-png` (04-pngadopt, roadmap M22.688), so that its
+decoder and encoder take their chunks from this crate's walker and their
+CRC-32 from `atomos-crc`: the narrowing loses its reason and ends when
+04-pngadopt lands, and from then "every PNG atomos reads or writes is
+framed by one function" holds as first written. The crate then holds
+more than the framing (the header, decoding, encoding, APNG and the one
+PNG predictor, decision 0421 point 8); the framing stays its one walker.

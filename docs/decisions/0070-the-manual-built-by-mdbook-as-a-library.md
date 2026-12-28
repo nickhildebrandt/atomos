@@ -6,7 +6,9 @@ design (atomos-coordination `research/user-documentation.md`, its toolchain
 decided by the coordinator); the licence exception it needs waits for Q-407
 · **Paragraphs:** §4, §5, §8, §8a, §11 · **Amended by:**
 [0087](0087-the-documentation-explains-the-principles.md);
-[0200](0200-the-ci-in-rust.md)
+[0200](0200-the-ci-in-rust.md);
+[0421](0421-one-picture-library-of-atomos-s-own.md) (the website's WebP
+written through `atomos-picture-write`)
 
 > **Amended 2026-12-20** (reconciliation R-50): **Q-407 is answered** --
 > (a), by the owner's voice, 2026-12-13: mdBook builds the manual, and the
@@ -216,3 +218,14 @@ alone and never of an image. The Image Editor will write WebP with it too.
   smaller still, but its encoders are C or slow and lossy, and a
   screenshot of text is to stay sharp. Lossy WebP was not taken for the
   same reason.
+
+## Amended 2026-12-27: the website's WebP through the one picture writer (decision 0421)
+
+The website's lossless WebP is written through `atomos-picture-write`,
+whose WebP is `atomos-webp`: `image-webp` adopted as atomos's own code
+(04-webpadopt, roadmap M22.691), no longer a dependency of the task's
+`atomos-manual-build`, when 08-picturewriteusers lands; its PNG through the same
+writer by `atomos-png`. The manual builder writes in its own process, the
+pictures being files of this repository (decision 0421 point 4). The
+reasons above -- lossless, no program run, no C library bound -- hold for
+the adopted encoder as for the crate.

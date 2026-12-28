@@ -844,13 +844,15 @@ mod tests {
             "[package]\nname = \"atomos-secret\"\n",
         ),
         // The specification's book at its least (CONTRIBUTING §7a), which
-        // levels every crate the tree holds: the one above.
+        // levels every crate the tree holds: the one above and
+        // atomos-hardware, below.
         (
             "docs/specification/README.md",
             "# The specification\n\n\
              | Code | Area | Ids | Page | Crates and modules |\n| --- | --- | --- | --- | --- |\n\
              | FIXTURE | the fixture | `REQ-FIXTURE-<n>` | -- | `atomos-secret` |\n\n\
              | Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
+             | crates/atomos-hardware/ | minor | Q-1 | the crate of the baseline's guard |\n\
              | crates/atomos-secret/ | minor | Q-1 | a crate a secret passes through |\n",
         ),
         (
@@ -875,6 +877,7 @@ mod tests {
              | atomos-desktop-kit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-engine | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-hardware | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-keyring | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n\
@@ -884,12 +887,38 @@ mod tests {
              | atomos-terminal-text | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ), // The places of the rules of single files: the processor's level,
-        // the modules' contract, and the manual's one directory the kit's
-        // Help and a desktop session both name.
+        // its guards and the crate that holds them (C-PROCESSOR-2), the
+        // modules' contract, and the manual's one directory the kit's Help
+        // and a desktop session both name.
         (
             ".cargo/config.toml",
-            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\n\
+            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\
+             rustdocflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\n\
              [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"\n",
+        ),
+        (
+            "crates/atomos-hardware/Cargo.toml",
+            "[package]\nname = \"atomos-hardware\"\n",
+        ),
+        (
+            "crates/atomos-hardware/src/lib.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n//!\n//! ```\n\
+             //! assert_eq!(1 + 1, 2);\n//! ```\n\nmod level;\n",
+        ),
+        (
+            "crates/atomos-hardware/src/level.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The level.\n\n\
+             #[cfg(not(all(target_feature = \"avx\", target_feature = \"avx2\", \
+             target_feature = \"bmi1\", target_feature = \"bmi2\", \
+             target_feature = \"cmpxchg16b\", target_feature = \"f16c\", \
+             target_feature = \"fma\", target_feature = \"lzcnt\", \
+             target_feature = \"movbe\", target_feature = \"popcnt\", \
+             target_feature = \"sse3\", target_feature = \"sse4.1\", \
+             target_feature = \"sse4.2\", target_feature = \"ssse3\", \
+             target_feature = \"xsave\")))]\ncompile_error!(\"not built for x86-64-v3\");\n\n\
+             #[cfg(any(target_feature = \"aes\", target_feature = \"pclmulqdq\", \
+             target_feature = \"avx512f\"))]\ncompile_error!(\"built beyond x86-64-v3\");\n\n\
+             fn f() {}\n",
         ),
         (
             "crates/atomos-modules/tests/contract.rs",
@@ -1035,13 +1064,15 @@ mod tests {
 
     /// The lists the lint rules read beside the records, each declared and
     /// of no row but the one a breaker lays (\u{a7}10), and the fuzz
-    /// targets' project of no target.
+    /// targets' project of no target, holding the baseline's guard.
     const DECLARED: [(&str, &str); 11] = [
-        // The fuzz targets' project, of no target, and the debts of the
+        // The fuzz targets' project, of no target, which links the crate of
+        // the baseline's guard (C-PROCESSOR-2), and the debts of the
         // checksummed formats' rule and of the libraries' examples.
         (
             "fuzz/Cargo.toml",
-            "[package]\nname = \"atomos-fuzz\"\n\n[workspace]\n",
+            "[package]\nname = \"atomos-fuzz\"\n\n[workspace]\n\n[dependencies]\n\
+             atomos-hardware = { path = \"../crates/atomos-hardware\" }\n",
         ),
         (
             "ci/fuzz-checksums.tsv",
