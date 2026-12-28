@@ -424,7 +424,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        Answer, Atomos, PROBE, Said, Unoperated, entry_asked, operated, opens_the_key, refusals,
+        Answer, Atomos, PROBE, Said, Unoperated, entry_asked, opens_the_key, operated, refusals,
     };
     use crate::{Change, Operation, Probe, Write};
 

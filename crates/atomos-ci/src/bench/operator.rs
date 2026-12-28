@@ -268,7 +268,9 @@ esac
         assert_eq!(
             read("asked.log").lines().collect::<Vec<_>>(),
             [
-                format!("admin init . bench --mail bench@example.org --yes --passphrase-file - {key} {proxy}"),
+                format!(
+                    "admin init . bench --mail bench@example.org --yes --passphrase-file - {key} {proxy}"
+                ),
                 format!("validate gw.atomos.yaml --yes {key} {proxy}"),
                 format!("validate gw.atomos.yaml --yes {key} {proxy}"),
                 format!("vault set uplink --generate --yes --passphrase-file - {key} {proxy}"),

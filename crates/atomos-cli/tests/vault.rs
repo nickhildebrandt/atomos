@@ -979,8 +979,8 @@ fn a_build_whose_passphrase_is_had_makes_its_key_material_and_its_own_vault() {
     .map(str::to_owned)
     .into_iter()
     .chain(["--settings".to_owned(), settings])
-        .chain(["--output".to_owned(), "nowhere/gw".to_owned()])
-        .collect();
+    .chain(["--output".to_owned(), "nowhere/gw".to_owned()])
+    .collect();
     let (ok, said) = run(&at, &arguments, &[PHRASE]);
     assert!(!ok, "{said}");
     let steps = [

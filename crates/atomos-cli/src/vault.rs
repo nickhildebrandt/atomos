@@ -1724,8 +1724,8 @@ mod tests {
 
     use super::{
         Asking, MACHINE_VAULT, Reason, anchor_now, beside, held_to, key_file_from, locked, made_by,
-        made_for, names, of_the_machine, opened, paired_as_kept, passphrase_of,
-        shadow, strong, write, write_project,
+        made_for, names, of_the_machine, opened, paired_as_kept, passphrase_of, shadow, strong,
+        write, write_project,
     };
     use crate::material::tests::LettingGo;
 
