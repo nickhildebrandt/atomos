@@ -41,13 +41,23 @@
 //! bound is the attacker's own unit's, the workload's tasks' or the pool's,
 //! that bound lifted; the log flood, with no bound to lift, by the base's
 //! lines lost.
+//! While a claim waits, the test daemon that asks it watches its attacker
+//! for the first sight of it outside the bound's reach ([`Overrun`]; decision
+//! 0152, amended 2026-12-27): an attacker of the memory or a fork bomb whose
+//! units run outside the workload's slice, beneath none of its bounds, and a
+//! thread bomb's workload holding more tasks than its configuration's bound,
+//! its slice having refused none -- each while the workload counted none of
+//! its bounds met. Where it sees one it ends the claim's script by its
+//! `TERM`, which cleans up as any failure does, and fails the claim saying
+//! what it saw: an attacker held by its bound is never seen so, and a broken
+//! one no longer waits out [`STILL`] or its outer bound.
 //! Floods over the network and parser bombs are the catalogue's next rows
 //! (roadmap M4.89).
 
 use super::layers::{ENDING, MEASURED, bash, judged, none_killed, on_every_end};
 use super::{
-    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in,
-    reading,
+    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Overrun, Section, Takes,
+    dropped_in, reading,
 };
 use crate::layers::WORKLOAD;
 use crate::schema::Config;
@@ -192,8 +202,9 @@ const _: () = assert!(
 /// holds more of either, the machine's running time then kept in `$moved`
 /// (the prelude's `run_time`, read again by its `ran_since`); and `reached`,
 /// what it came to, for a claim that failed to say, and how the claim was
-/// run meanwhile ([`SCHEDULED`]) -- said as well where its time ran out, by
-/// its `TERM`.
+/// run meanwhile ([`SCHEDULED`]) -- said as well where its `TERM` ended it:
+/// its time's, run out, or the test daemon's, which saw the attacker past
+/// its bound ([`Overrun`]).
 const ADVANCING: &str = "holding() { echo $(( $(cat $work/memory.current) + $(cat \
                          $work/memory.swap.current 2>/dev/null || echo 0) )); }; \
                          advanced() { local now tasks; now=$(holding); tasks=$(cat \
@@ -207,7 +218,7 @@ const ADVANCING: &str = "holding() { echo $(( $(cat $work/memory.current) + $(ca
                          held_most=$(holding); tasked_most=$(cat $work/pids.current); \
                          began=$SECONDS; run_time; moved=$run_at; \
                          queued_at=$(queued); unrun_at=$(unrun); \
-                         trap 'start_unended; noted \"the claim ran out of its time: \
+                         trap 'start_unended; noted \"the claim was ended by a TERM: \
                          $(reached)\"; exit 124' TERM; ";
 
 /// The words that say how the claim itself was run while its attacker
@@ -430,6 +441,9 @@ struct Attack<'a> {
     noted: &'a str,
     /// What takes the bound away.
     breaker: Breaker,
+    /// What the test daemon watches the attacker for, to end the claim at
+    /// its first sight of the attacker outside the bound's reach.
+    overrun: Overrun,
 }
 
 /// The claim of an [`Attack`]: started, waited for while it advances
@@ -449,6 +463,7 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
         met_by,
         noted,
         breaker,
+        overrun,
     } = attack;
     let script = format!(
         "{MET}{MEASURED}{SIZED}{sized_for}bounds=$(met); stood_at=$(stood); \
@@ -477,6 +492,7 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
             takes,
+            overrun,
             argv: bash(claimed(ATTACK_MOST), &script),
         },
     }
@@ -514,6 +530,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 met_by: "met_by=\"its tasks or its memory, as the workload counts them\"; ",
                 noted: "",
                 breaker: placed_in_the_base_held(),
+                overrun: Overrun::Slice,
             },
             takes,
         ),
@@ -529,6 +546,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 met_by: MEMORY_MET_BY,
                 noted: "",
                 breaker: placed_in_the_base_held(),
+                overrun: Overrun::Slice,
             },
             takes,
         ),
@@ -547,6 +565,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 met_by: MEMORY_MET_BY,
                 noted: SHARED_FILES,
                 breaker: placed_in_the_base_held(),
+                overrun: Overrun::Slice,
             },
             takes,
         ),
@@ -616,6 +635,7 @@ fn thread_bomb(takes: Takes) -> Expectation {
                  bounded: its pids.max is max, and its memory held the threads back first\"; fi; ",
             noted: "",
             breaker: dropped_in(WORKLOAD, Section::Slice, "TasksMax=infinity\n"),
+            overrun: Overrun::Tasks,
         },
         takes,
     )
@@ -701,6 +721,7 @@ fn file_descriptors(takes: Takes) -> Expectation {
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
             takes,
+            overrun: Overrun::Unwatched,
             argv: bash(claimed(FILES_OUTER + ATTACK_SECONDS), &script),
         },
     }
@@ -762,6 +783,7 @@ fn log_flood(takes: Takes) -> Expectation {
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
             takes,
+            overrun: Overrun::Unwatched,
             argv: bash(claimed(FLOODED), &script),
         },
     }
@@ -906,6 +928,7 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
             takes,
+            overrun: Overrun::Unwatched,
             argv: bash(claimed(FILLED), &script),
         },
     })

@@ -1481,3 +1481,21 @@ fn a_machine_s_console_that_cannot_be_read_is_said_as_the_record_ends() {
         )
     );
 }
+
+#[test]
+fn a_workspace_s_console_lines_are_read_in_the_order_of_their_paths() {
+    let (_directory, workspace, _) = places();
+    let numbered = workspace.join("consoles/1");
+    std::fs::create_dir_all(&numbered).expect("made");
+    std::fs::write(numbered.join("gw01.serial.log"), b"TESTD a\r\nbad \xff\n").expect("written");
+    std::fs::write(workspace.join("serial.log"), "booted\n").expect("written");
+    std::fs::write(workspace.join("xserial.log"), "no console\n").expect("written");
+    assert_eq!(
+        super::console_lines(&workspace),
+        ["TESTD a", "bad \u{fffd}", "booted"]
+    );
+    assert_eq!(
+        super::console_lines(&workspace.join("none")),
+        Vec::<String>::new()
+    );
+}

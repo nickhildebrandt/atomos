@@ -372,9 +372,9 @@ fn an_attack_the_round_after_leaves_to_the_attack_round_is_not_lost_and_nothing_
     // attack round's, another), and an attack that never held. Oracle:
     // the daemon's own reason, atomos_test_world::answer::THE_ATTACK_ROUND.
     use atomos_test_world::answer::THE_ATTACK_ROUND;
-    let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\tbash\n\
-                      layers:lower_layers_serve\t3\tlayers:-\tattack\tworkload\tbash\n\
-                      exhaustion:log_flood\t3\texhaustion:-\tattack\tworkload\tbash\n\
+    let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\tunwatched\tbash\n\
+                      layers:lower_layers_serve\t3\tlayers:-\tattack\tworkload\tunwatched\tbash\n\
+                      exhaustion:log_flood\t3\texhaustion:-\tattack\tworkload\tunwatched\tbash\n\
                       layers:floor\t2\tlayers:-\tcommand-succeeds\tbash\n";
     let held = Held::of(
         "TESTD ok exhaustion:fork_bomb [exhaustion:-]\n\

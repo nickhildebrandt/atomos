@@ -100,7 +100,7 @@ pub(crate) fn read_whole(
     patience: Duration,
     pause: Duration,
 ) -> Result<Ran, String> {
-    let mut ran = ran_once(argv, patience)?;
+    let mut ran = ran_once(argv, patience, &mut crate::answer::unwatched)?;
     for _ in 1..READS {
         if !left_a_file_out(argv, &ran) {
             return Ok(ran);
@@ -111,7 +111,7 @@ pub(crate) fn read_whole(
                       time to open the file it rotated to, which it says nowhere"
         )]
         std::thread::sleep(pause);
-        ran = ran_once(argv, patience)?;
+        ran = ran_once(argv, patience, &mut crate::answer::unwatched)?;
     }
     ran.whole = !left_a_file_out(argv, &ran);
     Ok(ran)
@@ -893,7 +893,7 @@ impl Asking<'static> {
 /// `systemctl show`, given `patience`.
 fn users_number(asking: Asking<'_>, unit: &str, patience: Duration) -> Result<Option<u32>, String> {
     let argv = [asking.systemctl, "show", unit, "--property=User", "--value"];
-    let ran = crate::answer::ran_once(&argv, patience)?;
+    let ran = crate::answer::ran_once(&argv, patience, &mut crate::answer::unwatched)?;
     if !ran.worked {
         return Err(format!(
             "{} exited with {}, so the unit's user is not known: {}",
@@ -926,7 +926,7 @@ fn users_number(asking: Asking<'_>, unit: &str, patience: Duration) -> Result<Op
 /// after it would say nothing of such a line.
 pub(crate) fn synced(journalctl: &str, patience: Duration) -> Result<(), String> {
     let argv = [journalctl, "--sync"];
-    let ran = crate::answer::ran_once(&argv, patience)?;
+    let ran = crate::answer::ran_once(&argv, patience, &mut crate::answer::unwatched)?;
     if ran.worked {
         Ok(())
     } else {
