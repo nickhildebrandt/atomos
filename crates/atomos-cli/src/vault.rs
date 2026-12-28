@@ -1779,6 +1779,18 @@ mod tests {
     /// the bytes given; the read's error kind.
     #[test]
     fn a_secret_given_is_read_whole_and_a_failure_is_said() {
+        /// A reader that gives some bytes, then fails.
+        struct FailingMidway(bool);
+        impl std::io::Read for FailingMidway {
+            fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+                if std::mem::replace(&mut self.0, true) {
+                    return Err(std::io::ErrorKind::BrokenPipe.into());
+                }
+                let half = b"half a secret";
+                into[..half.len()].copy_from_slice(half);
+                Ok(half.len())
+            }
+        }
         let at = tempfile::tempdir().expect("a directory");
         let file = at.path().join("secret");
         let given: Vec<u8> = (0..=u8::MAX).cycle().take(3000).collect();
@@ -1794,18 +1806,6 @@ mod tests {
                 if source.kind() == std::io::ErrorKind::IsADirectory),
             "{failed:?}"
         );
-        /// A reader that gives some bytes, then fails.
-        struct FailingMidway(bool);
-        impl std::io::Read for FailingMidway {
-            fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
-                if std::mem::replace(&mut self.0, true) {
-                    return Err(std::io::ErrorKind::BrokenPipe.into());
-                }
-                let half = b"half a secret";
-                into[..half.len()].copy_from_slice(half);
-                Ok(half.len())
-            }
-        }
         let halfway = atomos_secret::whole(&mut FailingMidway(false), super::ENTRY_LONGEST)
             .expect_err("failed midway");
         assert_eq!(halfway.kind(), std::io::ErrorKind::BrokenPipe);
