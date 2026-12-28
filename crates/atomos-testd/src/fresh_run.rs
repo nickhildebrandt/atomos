@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `service-manager run <name> <seconds>`: a unit started for a run of its
+//! `service-manager run NAME SECONDS`: a unit started for a run of its
 //! own, begun after whatever the caller prepared, and that run named by its
 //! invocation -- the one step by which a claim that prepares something and
 //! then starts a unit is judged by the run it asked for.
@@ -283,15 +283,18 @@ impl Heard {
 ///
 /// [`Failed::Unrested`] where the unit did not come to rest in time,
 /// [`Failed::Unnamed`] where no run of the start was named in time, or the
-/// start's job ended with none begun; the manager's refusal, and what
-/// failed on the bus.
+/// start's job ended with none begun, [`Failed::Uncounted`] where the
+/// deadline lies past what the clock counts; the manager's refusal, and
+/// what failed on the bus.
 pub(crate) fn fresh_run(
     bus: &mut Connection,
     name: &str,
     within: Duration,
     said: &mut dyn FnMut(String),
 ) -> Result<Ran, Failed> {
-    let deadline = Instant::now().checked_add(within).ok_or(Failed::Usage)?;
+    let deadline = Instant::now()
+        .checked_add(within)
+        .ok_or(Failed::Uncounted(within))?;
     let path = manager::load_unit(name)?.on(bus, left(deadline))?;
     bus.add_match(&unit::changes(&path)?, left(deadline))
         .map_err(Failed::Bus)?;

@@ -86,9 +86,9 @@ impl Prober {
 /// What the daemon at `myself` is told to be the provider at `place` with,
 /// from the terms in `directory`: the zone's primary server where it takes
 /// an RFC 2136 update there, `zone_server`, and its HTTPS otherwise --
-/// answering where a machine asks from too, where `asked`. Both hold the TLS
-/// themselves, under the world's certificate and its key written beside the
-/// terms.
+/// answering where a machine asks from too, where `asked`, by `--address`.
+/// Both hold the TLS themselves, under the world's certificate and its key
+/// written beside the terms.
 fn provider_server(
     (address, port): (Ipv4Addr, u16),
     myself: &str,
@@ -100,15 +100,11 @@ fn provider_server(
     } else {
         "serve-provider"
     };
-    let mut argv = vec![
-        myself.to_owned(),
-        command.to_owned(),
-        format!("{address}:{port}"),
-        directory.display().to_string(),
-    ];
+    let mut argv = vec![myself.to_owned(), command.to_owned()];
     if asked && !zone_server {
-        argv.push("address".to_owned());
+        argv.push("--address".to_owned());
     }
+    argv.extend([format!("{address}:{port}"), directory.display().to_string()]);
     argv
 }
 
@@ -163,6 +159,11 @@ mod tests {
     use std::net::Ipv4Addr;
     use std::path::Path;
 
+    use crate::program::tests::reached;
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- the zone's server, and
+    /// the HTTPS each way: with `--address` and without. Oracle:
+    /// specification (the daemon's tree reads each as the command meant).
     #[test]
     fn the_provider_is_its_zone_server_or_its_https_each_holding_its_tls_itself() {
         let told = |kind| {
@@ -197,10 +198,21 @@ mod tests {
             [
                 "/usr/bin/atomos-testd",
                 "serve-provider",
+                "--address",
                 "198.19.0.7:443",
                 "/run/p",
-                "address"
             ]
         );
+        for (kind, command) in [
+            ((true, false), "serve-update"),
+            ((false, false), "serve-provider"),
+            ((false, true), "serve-provider"),
+        ] {
+            assert_eq!(
+                reached(&told(kind), "/usr/bin/atomos-testd"),
+                [command],
+                "{kind:?}"
+            );
+        }
     }
 }

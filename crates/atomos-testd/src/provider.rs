@@ -17,7 +17,7 @@
 use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -290,7 +290,7 @@ impl Https {
                 let (server, answer, at) = (Arc::clone(&server), Arc::clone(&answer), at.clone());
                 std::thread::spawn(move || {
                     if let Err(why) = exchanged(stream, &server, &*answer) {
-                        crate::say(
+                        crate::program::say(
                             atomos_journal::Priority::Info,
                             &format!(
                                 "{at}: a request is not answered: {}",
@@ -301,7 +301,7 @@ impl Https {
                 });
             },
             std::thread::sleep,
-            |priority, _, line| crate::say(priority, line),
+            |priority, _, line| crate::program::say(priority, line),
         );
     }
 }
@@ -323,29 +323,18 @@ fn exchanged(stream: TcpStream, server: &Server, answer: &Answering) -> Result<(
     Ok(())
 }
 
-/// `serve-provider <address:port> <directory> [address]`: the provider's
-/// HTTPS at the address and port, under the world's certificate and its key
-/// the prober wrote into the directory -- dyndns2's update and, with
-/// `address`, the address a request came from wherever else it asks, as
-/// [`https`] answers them from the terms there.
+/// `serve-provider [--address] AT DIRECTORY`: the provider's HTTPS at `at`,
+/// an address and port, under the world's certificate and its key the
+/// prober wrote into `directory` -- dyndns2's update and, where `address`,
+/// the address a request came from wherever else it asks, as [`https`]
+/// answers them from the terms there.
 ///
 /// # Errors
 ///
-/// Other arguments, or a server that could not be bound ([`Https::bound`]).
-pub(crate) fn serving(arguments: &[String]) -> Result<Https, String> {
-    let (at, directory, address) = match arguments {
-        [at, directory] => (at, directory, false),
-        [at, directory, address] if address == "address" => (at, directory, true),
-        _ => {
-            return Err(
-                "its arguments are the address and port, the provider's directory and \
-                 `address`, or not"
-                    .to_owned(),
-            );
-        }
-    };
-    let answered = PathBuf::from(directory);
-    Https::bound(at, Path::new(directory), move |stream, peer| {
+/// A server that could not be bound ([`Https::bound`]).
+pub(crate) fn serving(at: &str, directory: &Path, address: bool) -> Result<Https, String> {
+    let answered = directory.to_path_buf();
+    Https::bound(at, directory, move |stream, peer| {
         https(&answered, address, peer, stream)
     })
 }
@@ -488,7 +477,7 @@ fn conversing(
             });
         },
         pause,
-        |priority, _, line| crate::say(priority, line),
+        |priority, _, line| crate::program::say(priority, line),
     );
 }
 
@@ -1143,15 +1132,7 @@ pub(crate) mod tests {
             "pass:word",
         );
         let authority = certified(at, "dyndns.example.net");
-        let directory = at.display().to_string();
-        let bound = |listening: &str| {
-            serving(&[
-                listening.to_owned(),
-                directory.clone(),
-                "address".to_owned(),
-            ])
-            .expect("bound")
-        };
+        let bound = |listening: &str| serving(listening, at, true).expect("bound");
         let answered = asked_over_tls(
             bound("127.0.0.1:0"),
             ("dyndns.example.net", &authority),
@@ -1209,12 +1190,7 @@ pub(crate) mod tests {
         let authority = at.join("authority.pem");
         std::fs::write(&authority, certified(at, "dyndns.example.net")).expect("written");
         let asked = |group: &str, request: &str| {
-            let server = serving(&[
-                "127.0.0.1:0".to_owned(),
-                at.display().to_string(),
-                "address".to_owned(),
-            ])
-            .expect("bound");
+            let server = serving("127.0.0.1:0", at, true).expect("bound");
             let to = server.listener.local_addr().expect("its address");
             std::thread::spawn(move || server.serve());
             // The request is typed by the run's own thread: a client the
@@ -1268,46 +1244,19 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_provider_is_bound_as_its_arguments_say() {
+    fn the_provider_is_bound_where_its_certificate_and_its_address_are_had() {
         let temporary = workspace("serve");
         let at = temporary.path();
-        let directory = at.display().to_string();
-        for wrong in [
-            Vec::new(),
-            vec!["127.0.0.1:0".to_owned()],
-            vec![
-                "127.0.0.1:0".to_owned(),
-                directory.clone(),
-                "addresses".to_owned(),
-            ],
-            vec![
-                "127.0.0.1:0".to_owned(),
-                directory.clone(),
-                "address".to_owned(),
-                "more".to_owned(),
-            ],
-        ] {
-            assert_eq!(
-                serving(&wrong).err().as_deref(),
-                Some(
-                    "its arguments are the address and port, the provider's directory and \
-                     `address`, or not"
-                ),
-                "{wrong:?}"
-            );
-        }
         // No certificate the prober wrote.
         let certificate = at.join(crate::probe::CERTIFICATE);
-        let why = serving(&["127.0.0.1:0".to_owned(), directory.clone()])
-            .err()
-            .unwrap_or_default();
+        let why = serving("127.0.0.1:0", at, false).err().unwrap_or_default();
         assert!(
             why.starts_with(&format!("{}: ", certificate.display())),
             "{why}"
         );
         let _ = certified(at, "dyndns.example.net");
         // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
-        let why = serving(&["192.0.2.1:443".to_owned(), directory])
+        let why = serving("192.0.2.1:443", at, false)
             .err()
             .unwrap_or_default();
         assert!(

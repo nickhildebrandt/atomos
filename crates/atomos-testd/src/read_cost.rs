@@ -22,7 +22,7 @@
 //!   with what the devices read meanwhile -- run to its end, or to its
 //!   readiness: a system service until its manager has it started, a
 //!   program of a person's session until its first window's first frame is
-//!   shown ([`Start`]);
+//!   shown ([`Started`]);
 //! - **random reads of 4 KiB**: pages drawn uniformly over the regular files
 //!   under a directory, by a seeded generator so that every packing of the
 //!   same tree is asked the same pages where the same files are mapped (the
@@ -43,15 +43,18 @@
 //! file system's, not the hashing's.
 
 use std::collections::{BTreeMap, HashSet};
+use std::num::NonZeroUsize;
 use std::os::unix::fs::{FileExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::{Invocation, Unreadable};
 use atomos_error::said;
 use atomos_statistics::{Level, Sample};
 use atomos_syscall_process::random::Seeded;
 use atomos_terminal_text::Foreign;
+use atomos_testd::values::Started;
 use atomos_testd::wayland_log::{Frames, Message};
 
 /// What begins every line the subcommand says, so that the harness finds
@@ -125,91 +128,32 @@ const PERCENTILES: [(u32, Level); 5] = [
 /// What the subcommand is asked: where to read, how often, with which
 /// seed, where to say it, and which programs to start.
 #[derive(Debug, PartialEq, Eq)]
-struct Asked {
+pub(crate) struct Asked {
     under: PathBuf,
     reads: usize,
     seed: u64,
     report: PathBuf,
     /// Each a program to start cold, and what it is timed to.
-    programs: Vec<Start>,
-}
-
-/// The grammar of the arguments, said where they are refused.
-const GRAMMAR: &str = "read-cost: <under> <reads> <seed> <report> \
-                       [<program>[,<argument>]... | service:<unit> | \
-                       window:<person>:<program>[,<argument>]...]...";
-
-/// A program started cold, and what its start is timed to.
-#[derive(Debug, PartialEq, Eq)]
-enum Start {
-    /// A program and its arguments, run to its end: `<program>[,<argument>]...`.
-    Ended(Vec<String>),
-    /// A system service, `service:<unit>`, started until its manager has it
-    /// started: `systemctl start` returns once the start job is done, which
-    /// is when the unit's own type says the service is ready -- `READY=1`
-    /// for `Type=notify`, its name on the bus for `Type=dbus`.
-    Service(String),
-    /// A program of a person's session, `window:<person>:<program>[,<argument>]...`,
-    /// started in the person's service manager as an app is, until the
-    /// first frame of its first window is shown: the compositor's frame
-    /// callback for the first commit of a toplevel's surface with a buffer,
-    /// as libwayland's own log says it ([`Frames`]).
-    Window {
-        /// The person whose session it is started in.
-        person: String,
-        /// The program and its arguments.
-        argv: Vec<String>,
-    },
-}
-
-impl Start {
-    /// A word of the arguments, read as [`GRAMMAR`] says.
-    fn read(word: &str) -> Result<Self, String> {
-        if let Some(unit) = word.strip_prefix("service:") {
-            return if unit.is_empty() {
-                Err(format!("read-cost: {word} names no unit"))
-            } else {
-                Ok(Self::Service(unit.to_owned()))
-            };
-        }
-        if let Some(rest) = word.strip_prefix("window:") {
-            return match rest.split_once(':') {
-                Some((person, program)) if !person.is_empty() && !program.is_empty() => {
-                    Ok(Self::Window {
-                        person: person.to_owned(),
-                        argv: program.split(',').map(str::to_owned).collect(),
-                    })
-                }
-                _ => Err(format!("read-cost: {word} names no person and program")),
-            };
-        }
-        Ok(Self::Ended(word.split(',').map(str::to_owned).collect()))
-    }
+    programs: Vec<Started>,
 }
 
 impl Asked {
-    /// [`GRAMMAR`].
-    fn read(arguments: &[String]) -> Result<Self, String> {
-        let [under, reads, seed, report, programs @ ..] = arguments else {
-            return Err(GRAMMAR.to_owned());
-        };
-        let reads = reads
-            .parse::<usize>()
-            .ok()
-            .filter(|reads| *reads > 0)
-            .ok_or_else(|| format!("read-cost: {reads} is no number of reads"))?;
-        let seed = seed
-            .parse::<u64>()
-            .map_err(|_| format!("read-cost: {seed} is no seed"))?;
+    /// What `invocation`, of `read-cost UNDER READS SEED REPORT
+    /// [PROGRAM[,ARGUMENT]... | service:UNIT |
+    /// window:PERSON:PROGRAM[,ARGUMENT]...]...`, asks.
+    ///
+    /// # Errors
+    ///
+    /// A value of a type the tree does not read it as.
+    pub(crate) fn of(invocation: &Invocation) -> Result<Self, Unreadable> {
+        use crate::program::one;
+
         Ok(Self {
-            under: PathBuf::from(under),
-            reads,
-            seed,
-            report: PathBuf::from(report),
-            programs: programs
-                .iter()
-                .map(|word| Start::read(word))
-                .collect::<Result<_, _>>()?,
+            under: one(invocation, 0)?,
+            reads: one::<NonZeroUsize>(invocation, 1)?.get(),
+            seed: one(invocation, 2)?,
+            report: one(invocation, 3)?,
+            programs: invocation.operand::<Started>(4)?,
         })
     }
 }
@@ -519,20 +463,19 @@ impl Machine {
 
 /// `read-cost`, as the daemon is run: what [`measured`] says, written to
 /// the report, or why it could not be.
-pub(crate) fn read_cost(arguments: &[String]) -> ExitCode {
-    crate::exited("read-cost", reported(arguments, &Machine::this()))
+pub(crate) fn read_cost(asked: &Asked) -> ExitCode {
+    crate::program::exited("read-cost", reported(asked, &Machine::this()))
 }
 
-/// The arguments read, the machine measured, and every line written to
+/// The machine measured as `asked` says, and every line written to
 /// the report at once, after the last read: nothing is said while a time
 /// is taken.
 #[expect(
     clippy::disallowed_methods,
     reason = "the read-cost measurement's report on a test machine, appended whole in one write: no state of a machine (§5d rule 52)"
 )]
-fn reported(arguments: &[String], machine: &Machine) -> Result<(), String> {
-    let asked = Asked::read(arguments)?;
-    let mut lines = measured(&asked, machine)?;
+fn reported(asked: &Asked, machine: &Machine) -> Result<(), String> {
+    let mut lines = measured(asked, machine)?;
     lines.push(format!("uptime\tat-report\t{}", machine.uptime()?));
     let mut text = String::new();
     for line in lines.iter().map(String::as_str).chain(["end"]) {
@@ -556,8 +499,10 @@ fn measured(asked: &Asked, machine: &Machine) -> Result<Vec<String>, String> {
         .programs
         .iter()
         .filter_map(|start| match start {
-            Start::Window { person, .. } => Some((person.as_str(), machine.account(person).ok()?)),
-            Start::Ended(_) | Start::Service(_) => None,
+            Started::Window { person, .. } => {
+                Some((person.as_str(), machine.account(person).ok()?))
+            }
+            Started::Ended(_) | Started::Service(_) => None,
         })
         .collect();
     let state = machine.settled(&sessions)?;
@@ -577,9 +522,9 @@ fn measured(asked: &Asked, machine: &Machine) -> Result<Vec<String>, String> {
     for (index, program) in asked.programs.iter().enumerate() {
         for round in 1..=ROUNDS {
             lines.push(match program {
-                Start::Ended(argv) => started(argv, round, machine)?,
-                Start::Service(unit) => service_started(unit, round, machine)?,
-                Start::Window { person, argv } => {
+                Started::Ended(argv) => started(argv, round, machine)?,
+                Started::Service(unit) => service_started(unit, round, machine)?,
+                Started::Window { person, argv } => {
                     window_shown((person, argv), (index, round), machine)?
                 }
             });
@@ -1152,7 +1097,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, MARK, Machine, PAGE, SPAN, Seen, Start, difference, drawn, maps_paths, meminfo,
+        Asked, MARK, Machine, PAGE, SPAN, Seen, Started, difference, drawn, maps_paths, meminfo,
         of_the_system, pages, quoted_said, reached, regular_files, reported, service_started, stat,
         summary, told, window_shown,
     };
@@ -1296,49 +1241,44 @@ mod tests {
         tree
     }
 
-    fn arguments(words: &[&str]) -> Vec<String> {
-        words.iter().map(|word| (*word).to_owned()).collect()
+    /// What `read-cost` with `words` asks, read by the tree.
+    fn arguments(words: &[&str]) -> Asked {
+        let mut line = vec!["read-cost"];
+        line.extend(words);
+        let invocation =
+            atomos_testkit::command_line::started(&atomos_testd::command_line::COMMAND_LINE, &line)
+                .unwrap_or_else(|why| panic!("{why}"));
+        Asked::of(&invocation).expect("asked")
     }
 
-    // Requirement: the subcommand's arguments as docs/boot/testd.md states
-    // them. Technique: partition (well formed, too few, no number, nought
-    // reads, no seed). Oracle: the grammar.
+    /// Verifies: REQ-ARG-17. Technique: partition (programs and none).
+    /// Oracle: specification (`read-cost`'s command line,
+    /// docs/boot/testd.md: each program and its arguments apart by commas).
     #[test]
-    fn the_arguments_are_read_as_their_grammar_says_and_refused_otherwise() {
+    fn the_arguments_are_read_as_their_grammar_says() {
         assert_eq!(
-            Asked::read(&arguments(&[
+            arguments(&[
                 "/usr",
                 "8",
                 "3",
                 "/dev/console",
                 "/bin/a,--version",
                 "/bin/b"
-            ])),
-            Ok(Asked {
+            ]),
+            Asked {
                 under: PathBuf::from("/usr"),
                 reads: 8,
                 seed: 3,
                 report: PathBuf::from("/dev/console"),
                 programs: vec![
-                    Start::Ended(vec!["/bin/a".to_owned(), "--version".to_owned()]),
-                    Start::Ended(vec!["/bin/b".to_owned()])
+                    Started::Ended(vec!["/bin/a".to_owned(), "--version".to_owned()]),
+                    Started::Ended(vec!["/bin/b".to_owned()])
                 ],
-            })
+            }
         );
-        assert!(
-            Asked::read(&arguments(&["/usr", "8", "3"])).is_err_and(|why| why.contains("<under>"))
-        );
-        assert!(
-            Asked::read(&arguments(&["/usr", "x", "3", "/r"]))
-                .is_err_and(|why| why.contains("x is no number"))
-        );
-        assert!(
-            Asked::read(&arguments(&["/usr", "0", "3", "/r"]))
-                .is_err_and(|why| why.contains("0 is no number"))
-        );
-        assert!(
-            Asked::read(&arguments(&["/usr", "1", "-3", "/r"]))
-                .is_err_and(|why| why.contains("-3 is no seed"))
+        assert_eq!(
+            arguments(&["/usr", "1", "0", "/r"]).programs,
+            Vec::<Started>::new()
         );
     }
 
@@ -1736,8 +1676,16 @@ mod tests {
     // program named). Oracle: each error names what failed.
     #[test]
     fn what_cannot_be_measured_is_said_and_nothing_is_reported() {
-        // As the daemon runs it: arguments it cannot read end it in failure.
-        assert_eq!(super::read_cost(&[]), std::process::ExitCode::FAILURE);
+        // As the daemon runs it: a tree it cannot read ends it in failure.
+        assert_eq!(
+            super::read_cost(&arguments(&[
+                "/nonexistent/tree",
+                "1",
+                "1",
+                "/nonexistent/r"
+            ])),
+            std::process::ExitCode::FAILURE
+        );
         let at = tempfile::TempDir::new().expect("a directory");
         let tree = tree(at.path(), 2, 100);
         let report = at.path().join("report").display().to_string();
@@ -1823,16 +1771,16 @@ mod tests {
     #[test]
     fn a_start_is_read_as_its_end_a_service_s_readiness_or_a_window_s_first_frame() {
         assert_eq!(
-            Start::read("/bin/a,-V"),
-            Ok(Start::Ended(vec!["/bin/a".to_owned(), "-V".to_owned()]))
+            Started::read("/bin/a,-V"),
+            Ok(Started::Ended(vec!["/bin/a".to_owned(), "-V".to_owned()]))
         );
         assert_eq!(
-            Start::read("service:unbound.service"),
-            Ok(Start::Service("unbound.service".to_owned()))
+            Started::read("service:unbound.service"),
+            Ok(Started::Service("unbound.service".to_owned()))
         );
         assert_eq!(
-            Start::read("window:ada:/usr/bin/atomos-files,--new-window"),
-            Ok(Start::Window {
+            Started::read("window:ada:/usr/bin/atomos-files,--new-window"),
+            Ok(Started::Window {
                 person: "ada".to_owned(),
                 argv: vec![
                     "/usr/bin/atomos-files".to_owned(),
@@ -1840,16 +1788,25 @@ mod tests {
                 ],
             })
         );
-        assert!(Start::read("service:").is_err_and(|why| why.contains("names no unit")));
+        assert_eq!(
+            Started::read("service:"),
+            Err(atomos_testd::values::Error::NoUnit("service:".to_owned()))
+        );
         for word in ["window:", "window:ada", "window::/bin/a", "window:ada:"] {
-            assert!(
-                Start::read(word).is_err_and(|why| why.contains("no person and program")),
+            assert_eq!(
+                Started::read(word),
+                Err(atomos_testd::values::Error::NoPersonAndProgram(
+                    word.to_owned()
+                )),
                 "{word}"
             );
         }
         assert!(
-            Asked::read(&arguments(&["/usr", "1", "3", "/r", "service:"]))
-                .is_err_and(|why| why.contains("service: names no unit"))
+            atomos_testkit::command_line::started(
+                &atomos_testd::command_line::COMMAND_LINE,
+                &["read-cost", "/usr", "1", "3", "/r", "service:"]
+            )
+            .is_err_and(|why| why.to_string().contains("service: names no unit"))
         );
     }
 

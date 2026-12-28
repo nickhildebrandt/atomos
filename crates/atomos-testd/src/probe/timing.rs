@@ -3,12 +3,11 @@
 //! How long a connection takes (Q-256): the middle of a handful, timed by this
 //! daemon again inside the namespace it is asked from.
 
-use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_statistics::Sample;
 
-use super::{PATIENCE, Prober, itself};
+use super::{PATIENCE, Prober, again, itself};
 use crate::answer::{Answer, content, output_within, value};
 
 impl Prober {
@@ -24,16 +23,12 @@ impl Prober {
             Ok(program) => program,
             Err(why) => return Answer::Failed(why),
         };
-        let at = address.to_string();
-        let argv = [
-            "ip",
-            "netns",
-            "exec",
+        let argv = again(
             &from.namespace,
             &program,
-            "ask-time",
-            &at,
-        ];
+            ("ask-time", &[&address.to_string()]),
+        );
+        let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         let clock = format!("the clock at {address}");
         let ran = output_within(&argv, PATIENCE);
         let ran = ran
@@ -66,19 +61,12 @@ impl Prober {
             Ok(both) => both,
             Err(why) => return unasked(why),
         };
-        let at = address.to_string();
-        let argv = [
-            "ip",
-            "netns",
-            "exec",
+        let argv = again(
             &from.namespace,
             &program,
-            "ask-nts",
-            &at,
-            name,
-            port,
-            &roots,
-        ];
+            ("ask-nts", &[&address.to_string(), name, port, &roots]),
+        );
+        let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         let asked = format!("the clock of {name} at {address} from {network}");
         match run(&argv) {
             Ok(printed) => match crate::nts::Heard::read(printed.trim()) {
@@ -116,17 +104,12 @@ impl Prober {
             Ok(program) => program,
             Err(why) => return Answer::Failed(why),
         };
-        let at = address.to_string();
-        let argv = [
-            "ip",
-            "netns",
-            "exec",
+        let argv = again(
             &from.namespace,
             &program,
-            "time-connections",
-            &at,
-            number,
-        ];
+            ("time-connections", &[&address.to_string(), number]),
+        );
+        let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         let ran = match output_within(&argv, PATIENCE) {
             Ok(ran) if ran.worked => ran,
             Ok(ran) => return Answer::Failed(ran.said.trim().to_owned()),
@@ -199,24 +182,15 @@ const TIMED: usize = 5;
 /// bound of a test's is.
 const CONNECTED_WITHIN: Duration = Duration::from_secs(2);
 
-/// `time-connections <address> <port>`: how long a TCP connection to the
-/// address takes, in microseconds, the middle of [`TIMED`] -- said on a line
-/// of its own -- or, where one is not made, why.
+/// `time-connections ADDRESS PORT`: how long a TCP connection to `at`
+/// takes, in microseconds, the middle of [`TIMED`] -- said on a line of its
+/// own -- or, where one is not made, why.
 #[expect(
-    clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn time_connections(arguments: &[String]) -> std::process::ExitCode {
-    let [address, port] = arguments else {
-        eprintln!("time-connections: <address> <port>");
-        return std::process::ExitCode::FAILURE;
-    };
-    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
-        eprintln!("time-connections: {address}:{port} is no address and port");
-        return std::process::ExitCode::FAILURE;
-    };
-    match middle_of(std::net::SocketAddrV4::new(address, port)) {
+pub(crate) fn time_connections(at: std::net::SocketAddrV4) -> std::process::ExitCode {
+    match middle_of(at) {
         Ok(micros) => {
             println!("{micros}");
             std::process::ExitCode::SUCCESS
@@ -411,6 +385,12 @@ mod tests {
                 .as_str()
             )
         );
+        let line = ran.borrow().first().cloned().unwrap_or_default();
+        let words: Vec<&str> = line.split(' ').collect();
+        assert_eq!(
+            crate::program::tests::reached(&words, &program),
+            ["ask-nts"]
+        );
         // The alarm, the stale record's: failed.
         assert!(matches!(
             asked(&printing(
@@ -464,5 +444,23 @@ mod tests {
             "{why}"
         );
         drop(listener);
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition (each clock and
+    /// connection asked from a network's namespace). Oracle: specification
+    /// (the daemon's tree reads each as the command meant).
+    #[test]
+    fn each_asking_is_started_as_the_daemon_s_tree_reads_it() {
+        for (command, words) in [
+            ("ask-time", &["192.0.2.1"][..]),
+            ("time-connections", &["192.0.2.1", "22"]),
+            (
+                "ask-nts",
+                &["192.0.2.1", "gw.home.arpa", "4460", "/run/r.pem"],
+            ),
+        ] {
+            let argv = crate::probe::again("probe0", "/testd", (command, words));
+            assert_eq!(crate::program::tests::reached(&argv, "/testd"), [command]);
+        }
     }
 }

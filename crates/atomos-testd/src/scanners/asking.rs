@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `ask-scanner <socket> [--more] [--close-after <bytes>] <method>
-//! [<parameters>]`: one call of `de.ts13.atomos.Scanner` made at the scan
+//! `ask-scanner [--more] [--close-after=BYTES] SOCKET METHOD [PARAMETERS]`:
+//! one call of `de.ts13.atomos.Scanner` made at the scan
 //! service's socket, as an app of the person's makes it, and every reply
 //! said as it comes, one JSON object a line, `at` the microseconds of the
 //! machine's monotonic clock (as [`super`] says its lines) and `took` those
-//! since the call was sent. `<parameters>` is the call's, a JSON object,
+//! since the call was sent. `PARAMETERS` is the call's, a JSON object,
 //! `{}` where it is left out; `--more` asks for every reply a scan streams.
 //!
 //! A reply that hands a page over names its descriptor's index
@@ -25,11 +25,13 @@ use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use atomos_arguments::{Invocation, Unreadable};
 use atomos_cryptography::digest::Hashing;
 use atomos_error::said;
 use atomos_json::{Map, Value, json};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
+use atomos_testd::values::{Method, Parameters};
 use atomos_varlink::client::{Answer, Client};
 use atomos_varlink::message::Call;
 
@@ -63,66 +65,40 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    /// What `arguments` ask.
+    /// What `invocation`, of `ask-scanner`, asks.
     ///
     /// # Errors
     ///
-    /// How the command is called, and why `arguments` are not that.
-    pub(crate) fn read(arguments: &[String]) -> Result<Self, String> {
-        let usage = |why: &str| {
-            format!(
-                "{why}: ask-scanner <socket> [--more] [--close-after <bytes>] <method> \
-                 [<parameters>]"
-            )
-        };
-        let (socket, mut rest) = arguments.split_first().ok_or_else(|| usage("no socket"))?;
-        let (mut more, mut close_after) = (false, None);
-        loop {
-            match rest {
-                [flag, after @ ..] if flag == "--more" => {
-                    more = true;
-                    rest = after;
-                }
-                [flag, bytes, after @ ..] if flag == "--close-after" => {
-                    close_after = Some(bytes.parse().map_err(|_| usage("no count of bytes"))?);
-                    rest = after;
-                }
-                _ => break,
-            }
-        }
-        let (method, parameters) = match rest {
-            [method] => (method, Map::new()),
-            [method, parameters] => match atomos_json::from_str(parameters) {
-                Ok(Value::Object(parameters)) => (method, parameters),
-                _ => return Err(usage("the parameters are no JSON object")),
-            },
-            _ => return Err(usage("no method, or more than its parameters")),
-        };
-        if method.is_empty() || !method.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
-            return Err(usage("no method's name"));
-        }
+    /// A value of a type the tree does not read it as.
+    pub(crate) fn of(invocation: &Invocation) -> Result<Self, Unreadable> {
+        use crate::program::one;
+
+        let Method(method) = one(invocation, 1)?;
+        let parameters = invocation
+            .operand::<Parameters>(2)?
+            .into_iter()
+            .next()
+            .map_or_else(Map::new, |Parameters(parameters)| parameters);
         Ok(Self {
-            socket: PathBuf::from(socket),
-            method: method.clone(),
+            socket: one(invocation, 0)?,
+            method,
             parameters,
-            more,
-            close_after,
+            more: invocation.flag(&atomos_testd::command_line::MORE),
+            close_after: invocation.value(&atomos_testd::command_line::CLOSE_AFTER)?,
         })
     }
 }
 
-/// `ask-scanner`: the call `arguments` ask made, and every reply said on
+/// `ask-scanner`: the call `asked` names made, and every reply said on
 /// `out`.
 ///
 /// # Errors
 ///
-/// Other arguments, no service at the socket, and what [`conversed`] fails
-/// with.
-pub(crate) fn ask(arguments: &[String], out: &mut impl Write) -> Result<(), String> {
-    let asked = Asked::read(arguments)?;
+/// No service at the socket, and what [`conversed`] fails with.
+pub(crate) fn ask(asked: &Asked, out: &mut impl Write) -> Result<(), String> {
     let client = Client::connect(&asked.socket, LIMIT, PATIENCE)
         .map_err(|error| format!("{}: {}", asked.socket.display(), said(&error)))?;
-    conversed(client, &asked, PATIENCE, out)
+    conversed(client, asked, PATIENCE, out)
 }
 
 /// The call `asked` names made over `client`, each reply waited for
@@ -273,18 +249,25 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
+    use atomos_arguments::{FromArgument, Unreadable};
     use atomos_json::{Value, json};
     use atomos_syscall::event::{PollFd, PollFlags};
     use atomos_syscall::time::Timespec;
+    use atomos_testd::command_line::COMMAND_LINE;
+    use atomos_testkit::command_line::started;
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::client::Client;
     use atomos_varlink::connection::{Connection, Descriptors, Filled};
     use atomos_varlink::message::{Message, Reply};
 
-    use super::{Asked, conversed, read_page};
+    use super::{Asked, Method, Parameters, conversed, read_page};
 
-    fn words(words: &[&str]) -> Vec<String> {
-        words.iter().map(|word| (*word).to_owned()).collect()
+    /// What `ask-scanner` with `words` asks, read by the tree.
+    fn told(words: &[&str]) -> Asked {
+        let mut line = vec!["ask-scanner"];
+        line.extend(words);
+        let invocation = started(&COMMAND_LINE, &line).unwrap_or_else(|why| panic!("{why}"));
+        Asked::of(&invocation).expect("told")
     }
 
     /// A pipe: its reading end, and its writing end.
@@ -359,25 +342,24 @@ mod tests {
         })
     }
 
-    // Requirement: `ask-scanner` is told the socket, `--more` and
-    // `--close-after <bytes>`, the method of `de.ts13.atomos.Scanner` and its
-    // parameters, a JSON object, and says its usage with why otherwise
-    // (its usage, roadmap M22.96). Technique: syntax -- every flag and
-    // the parameters given and left out, and each mutated once: nothing,
-    // no method, a word past the parameters, a count that is no number,
-    // parameters that are no object or no JSON, a method named with its
-    // interface, an empty one. Oracle: specification, the usage.
+    /// Verifies: REQ-ARG-17. Technique: syntax -- every flag and the
+    /// parameters given and left out, the flags before the socket, between
+    /// the operands and after them; a method and parameters each mutated
+    /// once: parameters that are no object or no JSON, a method named with
+    /// its interface, an empty one. Oracle: specification (`ask-scanner`'s
+    /// command line, roadmap M22.96: the socket, `--more`, `--close-after`,
+    /// a method of `de.ts13.atomos.Scanner` and its parameters, a JSON
+    /// object).
     #[test]
     fn a_call_is_told_by_its_socket_its_flags_its_method_and_its_parameters() {
-        let asked = Asked::read(&words(&[
+        let asked = told(&[
             "/run/atomos-scand/de.ts13.atomos.Scanner",
             "--more",
             "--close-after",
             "65536",
             "Scan",
             r#"{"scanner":"uuid:x","input":"platen"}"#,
-        ]))
-        .expect("told");
+        ]);
         assert_eq!(
             asked.socket.to_str(),
             Some("/run/atomos-scand/de.ts13.atomos.Scanner")
@@ -389,23 +371,30 @@ mod tests {
             Value::Object(asked.parameters),
             json!({ "scanner": "uuid:x", "input": "platen" })
         );
-        let plain = Asked::read(&words(&["/s", "ListScanners"])).expect("told");
+        let plain = told(&["/s", "ListScanners"]);
         assert!(!plain.more);
         assert_eq!(plain.close_after, None);
         assert!(plain.parameters.is_empty());
-        for (arguments, expected) in [
-            (&[][..], "no socket"),
-            (&["/s"], "no method, or more"),
-            (&["/s", "A", "{}", "more"], "no method, or more"),
-            (&["/s", "--close-after", "x", "Scan"], "no count of bytes"),
-            (&["/s", "Scan", "[1]"], "no JSON object"),
-            (&["/s", "Scan", "{"], "no JSON object"),
-            (&["/s", "de.ts13.atomos.Scanner.Scan"], "no method's name"),
-            (&["/s", ""], "no method's name"),
-        ] {
-            let why = Asked::read(&words(arguments)).expect_err("refused");
-            assert!(why.contains(expected), "{arguments:?}: {why}");
-            assert!(why.contains("ask-scanner <socket>"), "{why}");
+        assert_eq!(
+            told(&["--more", "/s", "Scan", "{}"]),
+            Asked {
+                more: true,
+                ..told(&["/s", "Scan"])
+            }
+        );
+        for (word, why) in [("[1]", "no JSON object"), ("{", "no JSON object")] {
+            assert_eq!(
+                Parameters::from_argument(std::ffi::OsStr::new(word)),
+                Err(Unreadable::because(why)),
+                "{word}"
+            );
+        }
+        for word in ["de.ts13.atomos.Scanner.Scan", ""] {
+            assert_eq!(
+                Method::from_argument(std::ffi::OsStr::new(word)),
+                Err(Unreadable::because("no method's name, letters and digits")),
+                "{word}"
+            );
         }
     }
 
@@ -454,8 +443,7 @@ mod tests {
                 (last, Vec::new()),
             ],
         );
-        let asked =
-            Asked::read(&words(&["/s", "--more", "Scan", r#"{"input":"platen"}"#])).expect("told");
+        let asked = told(&["/s", "--more", "Scan", r#"{"input":"platen"}"#]);
         let mut out = Vec::new();
         conversed(
             Client::over(ours, 1024 * 1024),
@@ -507,8 +495,7 @@ mod tests {
         );
         first.continues = true;
         let served = service(theirs, |_| {}, vec![(first, vec![reading])]);
-        let asked =
-            Asked::read(&words(&["/s", "--more", "--close-after", "4096", "Scan"])).expect("told");
+        let asked = told(&["/s", "--more", "--close-after", "4096", "Scan"]);
         let mut out = Vec::new();
         conversed(
             Client::over(ours, 1024 * 1024),
@@ -532,12 +519,7 @@ mod tests {
                 .clone(),
         );
         let served = service(theirs, |_| {}, vec![(refused, Vec::new())]);
-        let asked = Asked::read(&words(&[
-            "/s",
-            "GetCapabilities",
-            r#"{"scanner":"uuid:x"}"#,
-        ]))
-        .expect("told");
+        let asked = told(&["/s", "GetCapabilities", r#"{"scanner":"uuid:x"}"#]);
         let mut out = Vec::new();
         conversed(
             Client::over(ours, 1024 * 1024),
@@ -571,7 +553,7 @@ mod tests {
         );
         first.continues = true;
         let served = service(theirs, |_| {}, vec![(first, Vec::new())]);
-        let asked = Asked::read(&words(&["/s", "--more", "Scan"])).expect("told");
+        let asked = told(&["/s", "--more", "Scan"]);
         let why = conversed(
             Client::over(ours, 1024 * 1024),
             &asked,
@@ -597,10 +579,9 @@ mod tests {
         );
         // No service at the socket at all.
         let nowhere = "/nonexistent/atomos-testd/de.ts13.atomos.Scanner";
-        let why = super::ask(&words(&[nowhere, "ListScanners"]), &mut Vec::new())
-            .expect_err("no service");
+        let why =
+            super::ask(&told(&[nowhere, "ListScanners"]), &mut Vec::new()).expect_err("no service");
         assert!(why.starts_with(nowhere), "{why}");
-        assert!(super::ask(&[], &mut Vec::new()).is_err());
     }
 
     #[test]
@@ -637,7 +618,7 @@ mod tests {
         });
         let mut out = Vec::new();
         super::ask(
-            &words(&[&socket.to_string_lossy(), "ListScanners"]),
+            &told(&[&socket.to_string_lossy(), "ListScanners"]),
             &mut out,
         )
         .expect("asked");
@@ -708,7 +689,7 @@ mod tests {
                 theirs.read_exact(&mut byte).expect("the call");
             }
         });
-        let asked = Asked::read(&words(&["/s", "ListScanners"])).expect("told");
+        let asked = told(&["/s", "ListScanners"]);
         let why = conversed(
             Client::over(ours, 1024 * 1024),
             &asked,
@@ -732,7 +713,7 @@ mod tests {
             );
             first.continues = true;
             let served = service(theirs, |_| {}, vec![(first, vec![reading])]);
-            let asked = Asked::read(&words(&["/s", "--more", "Scan"])).expect("told");
+            let asked = told(&["/s", "--more", "Scan"]);
             let why = conversed(
                 Client::over(ours, 1024 * 1024),
                 &asked,

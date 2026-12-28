@@ -258,23 +258,16 @@ pub(crate) fn answer(pages: &[Stood], stream: impl Read + Write) -> Result<(), s
     })
 }
 
-/// `serve-page <address:port> <directory>`: the world's pages the file
-/// [`PAGES`] in the directory holds, served over HTTPS at the address and
-/// port under the world's certificate and its key the prober wrote beside
-/// it, each request as [`answer`] answers it.
+/// `serve-page AT DIRECTORY`: the world's pages the file [`PAGES`] in
+/// `directory` holds, served over HTTPS at `at`, an address and port, under
+/// the world's certificate and its key the prober wrote beside it, each
+/// request as [`answer`] answers it.
 ///
 /// # Errors
 ///
-/// Other arguments, a file of pages that does not read, or a server that
-/// could not be bound ([`Https::bound`]).
-pub(crate) fn serving(arguments: &[String]) -> Result<Https, String> {
-    let [at, directory] = arguments else {
-        return Err(
-            "its arguments are the address and port, and the directory of the world's pages"
-                .to_owned(),
-        );
-    };
-    let directory = Path::new(directory);
+/// A file of pages that does not read, or a server that could not be bound
+/// ([`Https::bound`]).
+pub(crate) fn serving(at: &str, directory: &Path) -> Result<Https, String> {
     let written = directory.join(PAGES);
     let pages = std::fs::read_to_string(&written)
         .map_err(|error| format!("{}: {}", written.display(), atomos_error::said(&error)))
@@ -320,7 +313,7 @@ mod tests {
         let at = temporary.path();
         std::fs::write(at.join(PAGES), status().line()).expect("written");
         let authority = certified(at, "status.example.net");
-        let server = serving(&["127.0.0.1:0".to_owned(), at.display().to_string()]).expect("bound");
+        let server = serving("127.0.0.1:0", at).expect("bound");
         let answer = asked_over_tls(
             server,
             ("status.example.net", &authority),
@@ -331,46 +324,29 @@ mod tests {
     }
 
     #[test]
-    fn the_world_s_pages_are_bound_as_their_arguments_and_their_file_say() {
+    fn the_world_s_pages_are_bound_as_their_file_and_their_certificate_say() {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-pages-")
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
-        let directory = at.display().to_string();
         let pages = at.join(PAGES);
-        let why = |arguments: &[String]| serving(arguments).err().unwrap_or_default();
-        for wrong in [
-            Vec::new(),
-            vec![directory.clone()],
-            vec![
-                "127.0.0.1:0".to_owned(),
-                directory.clone(),
-                "more".to_owned(),
-            ],
-        ] {
-            assert_eq!(
-                why(&wrong),
-                "its arguments are the address and port, and the directory of the world's pages",
-                "{wrong:?}"
-            );
-        }
-        let told = ["127.0.0.1:0".to_owned(), directory];
+        let why = || serving("127.0.0.1:0", at).err().unwrap_or_default();
         assert!(
-            why(&told).starts_with(&format!("{}: ", pages.display())),
+            why().starts_with(&format!("{}: ", pages.display())),
             "no file"
         );
         std::fs::write(&pages, "name\tstatus.example.net\t-\n").expect("written");
-        assert!(why(&told).ends_with("is no page"), "{}", why(&told));
+        assert!(why().ends_with("is no page"), "{}", why());
         // The pages, and no certificate the prober wrote beside them.
         std::fs::write(&pages, status().line()).expect("written");
         assert!(
-            why(&told).starts_with(&format!(
+            why().starts_with(&format!(
                 "{}: ",
                 at.join(crate::probe::CERTIFICATE).display()
             )),
             "{}",
-            why(&told)
+            why()
         );
     }
 

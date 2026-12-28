@@ -110,21 +110,28 @@ fn a_holder_refused_every_thread_asks_again_while_the_machine_beside_it_answers(
     assert!(refused >= 2, "{said}");
 }
 
+/// Verifies: REQ-ARG-17. Technique: partition -- no most, one that is no
+/// number, a word too many. Oracle: specification (the tree's refusals in
+/// GNU's words, with the usage status).
 #[test]
 fn arguments_that_are_not_a_most_are_refused() {
-    for arguments in [
-        &["hold-threads"][..],
-        &["hold-threads", "many"],
-        &["hold-threads", "5", "60"],
+    let testd = env!("CARGO_BIN_EXE_atomos-testd");
+    for (arguments, why) in [
+        (&["hold-threads"][..], "missing most operand"),
+        (
+            &["hold-threads", "many"],
+            "invalid argument 'many' for 'MOST': not a decimal number",
+        ),
+        (&["hold-threads", "5", "60"], "extra operand '60'"),
     ] {
-        let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
+        let out = Run::new(testd)
             .args(arguments)
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert!(!out.status.success(), "{arguments:?}: {out:?}");
+        assert_eq!(out.status.code(), Some(2), "{arguments:?}: {out:?}");
         assert_eq!(
             String::from_utf8_lossy(&out.stderr),
-            "hold-threads: usage: hold-threads <most>\n"
+            format!("{testd}: {why}\nTry '{testd} hold-threads --help' for more information.\n")
         );
     }
 }
@@ -179,6 +186,7 @@ fn a_file_is_filled_until_its_file_system_is_full_and_what_it_took_said() {
 
 #[test]
 fn a_file_that_cannot_be_written_and_arguments_that_are_no_file_are_refused() {
+    let testd = env!("CARGO_BIN_EXE_atomos-testd");
     let refused = |arguments: &[&str]| {
         let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
             .args(arguments)
@@ -192,14 +200,23 @@ fn a_file_that_cannot_be_written_and_arguments_that_are_no_file_are_refused() {
         nowhere.starts_with("fill-memory: /proc/atomos-nowhere/file could not be written: "),
         "{nowhere}"
     );
-    for arguments in [
-        &["fill-memory", "/dev/full", "/dev/full"][..],
-        &["fill-memory", "--held", "none"],
-        &["fill-memory", "--held"],
+    for (arguments, why) in [
+        (
+            &["fill-memory", "/dev/full", "/dev/full"][..],
+            "extra operand '/dev/full'",
+        ),
+        (
+            &["fill-memory", "--held", "none"],
+            "invalid argument 'none' for '--held': not a decimal number",
+        ),
+        (
+            &["fill-memory", "--held"],
+            "option '--held' requires an argument",
+        ),
     ] {
         assert_eq!(
             refused(arguments),
-            "fill-memory: usage: fill-memory [<file> | --held <mebibytes>]\n",
+            format!("{testd}: {why}\nTry '{testd} fill-memory --help' for more information.\n"),
             "{arguments:?}"
         );
     }

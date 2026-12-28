@@ -75,7 +75,7 @@ const LONGEST: u64 = 3600;
 
 /// Trace a rest as `arguments` ask, and say it on `out`.
 pub(crate) fn trace_rest(arguments: &[String], out: &mut impl Write) -> ExitCode {
-    crate::exited(
+    crate::program::exited(
         "trace-rest",
         traced(
             arguments,

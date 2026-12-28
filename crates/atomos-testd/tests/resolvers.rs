@@ -33,6 +33,20 @@ fn quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
 }
 
+/// The daemon's resolver at `address` -- a word as the shell reads it,
+/// `$resolver` too -- answering from the zone under `at`, over TLS as well
+/// with the certificate and key there where `certified`: the line a script
+/// of these tests starts it by.
+fn serving_dns(address: &str, at: &Path, certified: bool) -> String {
+    let at = at.display();
+    let flags = if certified {
+        format!(" --certificate={at}/certificate.pem --key={at}/key.pem")
+    } else {
+        String::new()
+    };
+    format!("{} serve-dns{flags} {address} {at}/zone", quoted(DAEMON))
+}
+
 /// `contents` written at `path` under `root`, its directories made.
 fn laid(root: &Path, path: &str, contents: &str) {
     let at = root.join(path.trim_start_matches('/'));
@@ -211,8 +225,7 @@ fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them
          ip link set lo up && ip address add 9.9.9.9/32 dev lo && ip address add \
          149.112.112.112/32 dev lo || exit 1\n\
          mount -t tmpfs tmpfs /run && mkdir /run/unbound || exit 1\n\
-         for resolver in 9.9.9.9 149.112.112.112; do {daemon} serve-dns $resolver {at}/zone \
-         {at}/certificate.pem {at}/key.pem >> {at}/world.log 2>&1 & done\n\
+         for resolver in 9.9.9.9 149.112.112.112; do {world} >> {at}/world.log 2>&1 & done\n\
          i=0; until [ \"$(ss -Hltn 'sport = :853' | wc -l)\" -eq 2 ]; do i=$((i + 1)); \
          [ $i -lt 100 ] || {{ echo '== the world never listened'; exit 1; }}; sleep 0.1; done\n\
          asked() {{ echo \"== $1\"; shift; \"$@\" 2>&1; }}\n\
@@ -238,7 +251,7 @@ fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them
          asked reaches-mended env {daemon_s} {asked}\n\
          echo '== end'\n",
         laid = atomos_testkit::oracle::laid_over_with(&[&layer]),
-        daemon = quoted(DAEMON),
+        world = serving_dns("$resolver", at, true),
         at = at.display(),
         asked = reaches.asked,
         breaks = quoted(&reaches.breaks),
@@ -416,9 +429,8 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
          for address in 9.9.9.9 149.112.112.112 {project}; do ip address add $address/32 dev lo \
          || exit 1; done\n\
          mount -t tmpfs tmpfs /run && mkdir /run/unbound || exit 1\n\
-         for resolver in 9.9.9.9 149.112.112.112; do {daemon} serve-dns $resolver {at}/zone \
-         {at}/certificate.pem {at}/key.pem >> {at}/world.log 2>&1 & done\n\
-         {daemon} serve-dns {project} {at}/zone >> {at}/world.log 2>&1 &\n\
+         for resolver in 9.9.9.9 149.112.112.112; do {world} >> {at}/world.log 2>&1 & done\n\
+         {project_s} >> {at}/world.log 2>&1 &\n\
          i=0; until [ \"$(ss -Hltn 'sport = :53' | wc -l)\" -eq 3 ] && [ \"$(ss -Hltn \
          'sport = :853' | wc -l)\" -eq 2 ]; do i=$((i + 1)); [ $i -lt 100 ] || {{ echo '== the \
          world never listened'; exit 1; }}; sleep 0.1; done\n\
@@ -433,7 +445,8 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
          asked world dig @127.0.0.1 +tries=1 +time=5 a.root-servers.net A\n\
          echo '== end'\n",
         laid = atomos_testkit::oracle::laid_over_with(&[&layer]),
-        daemon = quoted(DAEMON),
+        world = serving_dns("$resolver", at, true),
+        project_s = serving_dns(PROJECT_S, at, false),
         at = at.display(),
         project = PROJECT_S,
         name = PROJECT_NAME,
@@ -528,5 +541,24 @@ fn a_machine_s_own_resolver_asks_the_project_s_for_the_project_s_names() {
             under(&printed, "world").contains(answered),
             "{what}: {printed}"
         );
+    }
+}
+
+/// Verifies: REQ-ARG-17. Technique: partition -- the world's resolver,
+/// over TLS, and the project's, in the clear. Oracle: specification
+/// (atomos-testd's tree, `atomos_testd::command_line::COMMAND_LINE`).
+#[test]
+fn the_resolvers_are_started_as_the_daemon_s_tree_reads_them() {
+    for (certified, flags) in [(true, 2), (false, 0)] {
+        let line = serving_dns(RESOLVERS[0], Path::new("/at"), certified);
+        let words: Vec<&str> = line.split(' ').skip(1).collect();
+        let invocation = atomos_testkit::command_line::started(
+            &atomos_testd::command_line::COMMAND_LINE,
+            &words,
+        )
+        .unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(invocation.command().name, "serve-dns", "{line}");
+        assert_eq!(invocation.operands, [RESOLVERS[0], "/at/zone"], "{line}");
+        assert_eq!(invocation.given.len(), flags, "{line}");
     }
 }

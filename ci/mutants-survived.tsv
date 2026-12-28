@@ -1116,7 +1116,6 @@ crates/atomos-testd/src/full.rs	replace places -> Vec<(String, PathBuf)> with ve
 crates/atomos-testd/src/full.rs	replace places -> Vec<(String, PathBuf)> with vec![(String::new(), Default::default())]	1	40:5	2026-12-13	ee63406d
 crates/atomos-testd/src/full.rs	replace places -> Vec<(String, PathBuf)> with vec![]	1	40:5	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	delete ! in main	1	160:17	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	delete ! in round	3	286:16 303:12 328:16	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	delete match arm Some("air") in main	1	126:9	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	delete match arm Some("ask-time") in main	1	117:9	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	delete match arm Some("audit-tls") in main	1	119:9	2026-12-13	ee63406d
@@ -1130,36 +1129,15 @@ crates/atomos-testd/src/main.rs	delete match arm Some("serve-provider") in main	
 crates/atomos-testd/src/main.rs	delete match arm Some("serve-update") in main	1	106:9	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	delete match arm Some("time-connections") in main	1	129:9	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	replace && with || in main	2	227:20 227:30	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace && with || in round	4	286:13 287:13 316:21 321:40	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace + with * in round	1	360:34	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace + with - in round	1	360:34	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	replace += with *= in main	1	177:20	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	replace += with -= in main	1	177:20	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace < with <= in round	1	321:29	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace < with == in round	1	321:29	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace < with > in round	1	321:29	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	replace == with != in main	1	227:15	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace == with != in round	1	357:44	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	replace answering -> ExitCode with Default::default()	1	481:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace asked_once with ()	1	372:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace asking_the_time -> ExitCode with Default::default()	1	447:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace listening -> ExitCode with Default::default()	1	427:5	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	replace match guard breaking::asked() with false in main	1	181:37	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	replace match guard breaking::asked() with true in main	1	181:37	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	replace match guard ran.worked with false in main	1	199:28	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	replace match guard ran.worked with true in main	1	199:28	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace round -> (Vec<bool>, usize) with (vec![], 0)	1	276:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace round -> (Vec<bool>, usize) with (vec![], 1)	1	276:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace round -> (Vec<bool>, usize) with (vec![false], 0)	1	276:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace round -> (Vec<bool>, usize) with (vec![false], 1)	1	276:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace round -> (Vec<bool>, usize) with (vec![true], 0)	1	276:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace round -> (Vec<bool>, usize) with (vec![true], 1)	1	276:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace said with ()	1	259:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace serving -> ExitCode with Default::default()	1	394:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace tell with ()	1	382:5	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace updating -> ExitCode with Default::default()	1	466:5	2026-12-13	ee63406d
 crates/atomos-testd/src/main.rs	replace || with && in main	2	161:9 162:9	2026-12-13	ee63406d
-crates/atomos-testd/src/main.rs	replace || with && in round	1	324:28	2026-12-13	ee63406d
 crates/atomos-testd/src/probe/audits.rs	delete ! in Prober::audited_by	1	69:29	2026-12-13	a3c6499e
 crates/atomos-testd/src/probe/audits.rs	replace + with *	1	132:74	2026-12-13	a3c6499e
 crates/atomos-testd/src/probe/audits.rs	replace match guard found.contains("[fail]") || found.contains("[warn]") with false in ssh_found	1	173:34	2026-12-13	a3c6499e

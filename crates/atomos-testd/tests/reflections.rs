@@ -184,25 +184,22 @@ fn a_flood_of_one_device_s_announcements_is_sent_paced_and_heard_whole() {
     assert_eq!(heard.len(), 200);
 }
 
+/// Verifies: REQ-ARG-17. Technique: equivalence partitioning of each
+/// command's words -- none, and a protocol or a number it cannot read --
+/// all refused before any socket is opened. Oracle: specification (the
+/// tree's refusals in GNU's words, with the usage status).
 #[test]
-fn each_reflection_command_refuses_what_it_does_not_take_and_says_what_it_takes() {
-    // Technique: equivalence partitioning of each command's arguments --
-    // none, and a protocol or an address it cannot read -- all refused
-    // before any socket is opened. Oracle: docs/boot/testd.md's grammar of
-    // the three commands, and §6: a refusal ends the program with a failure
-    // and says, on its standard error, what the command takes.
+fn each_reflection_command_refuses_what_it_does_not_take_in_gnu_s_words() {
     for (arguments, said) in [
-        (
-            &["announce"][..],
-            "announce: announce takes mdns or ssdp, the address it announces from",
-        ),
+        (&["announce"][..], "missing protocol operand"),
         (
             &["announce", "llmnr", "10.40.0.2", "seen-1,tcp/80,10.40.0.2"],
-            "announce: announce takes mdns or ssdp",
+            "invalid argument 'llmnr' for 'PROTOCOL'\nValid arguments are:\n  - 'mdns'\n  - \
+             'ssdp'",
         ),
         (
             &["hear-reflections", "mdns", "10.40.0.1", "10.40.0.2"],
-            "hear-reflections: hear-reflections takes mdns or ssdp, the address it hears at",
+            "missing milliseconds operand",
         ),
         (
             &[
@@ -211,16 +208,22 @@ fn each_reflection_command_refuses_what_it_does_not_take_and_says_what_it_takes(
                 "many",
                 "seen-1,tcp/80,10.40.0.2",
             ],
-            "flood-announcements: flood-announcements takes the address it floods from",
+            "invalid argument 'many' for 'COUNT': not a decimal number",
         ),
     ] {
         let out = Run::new(DAEMON)
             .args(arguments)
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(out.status.code(), Some(1), "{arguments:?}: {out:?}");
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(stderr.starts_with(said), "{arguments:?}: {stderr}");
+        assert_eq!(out.status.code(), Some(2), "{arguments:?}: {out:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            format!(
+                "{DAEMON}: {said}\nTry '{DAEMON} {} --help' for more information.\n",
+                arguments[0]
+            ),
+            "{arguments:?}"
+        );
         assert_eq!(String::from_utf8_lossy(&out.stdout), "", "{arguments:?}");
     }
 }

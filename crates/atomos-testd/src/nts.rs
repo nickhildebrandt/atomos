@@ -13,6 +13,7 @@
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, UdpSocket};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::nts::Key;
@@ -89,15 +90,15 @@ impl Heard {
     }
 }
 
-/// `ask-nts <address> <name> <port> <roots>`: the clock at the address
-/// asked over NTS for the name, its keys agreed on the port, trusting the
-/// roots in the file named alone, and what it answered said.
+/// `ask-nts ADDRESS NAME PORT ROOTS`: the clock at `address` asked over NTS
+/// for `name`, its keys agreed on `port`, trusting the roots in the file
+/// `roots` alone, and what it answered said.
 ///
 /// # Errors
 ///
-/// The arguments are none, or the clock was not asked to the end: why.
-pub(crate) fn ask(arguments: &[String]) -> Result<(), String> {
-    asking(arguments, key_exchange::NTP_PORT)
+/// The clock was not asked to the end: why.
+pub(crate) fn ask(address: Ipv4Addr, name: &str, port: u16, roots: &Path) -> Result<(), String> {
+    asking((address, name, port, roots), key_exchange::NTP_PORT)
 }
 
 /// [`ask`], the time asked on `ntp` where the exchange names no port of its
@@ -106,15 +107,12 @@ pub(crate) fn ask(arguments: &[String]) -> Result<(), String> {
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-fn asking(arguments: &[String], ntp: u16) -> Result<(), String> {
-    let [address, name, port, roots] = arguments else {
-        return Err("<address> <name> <port> <roots>".to_owned());
-    };
-    let address: Ipv4Addr = address
-        .parse()
-        .map_err(|_| format!("{address:?} is no address"))?;
-    let port: u16 = port.parse().map_err(|_| format!("{port:?} is no port"))?;
-    let roots = std::fs::read(roots).map_err(|error| format!("{roots}: {}", said(&error)))?;
+fn asking(
+    (address, name, port, roots): (Ipv4Addr, &str, u16, &Path),
+    ntp: u16,
+) -> Result<(), String> {
+    let roots =
+        std::fs::read(roots).map_err(|error| format!("{}: {}", roots.display(), said(&error)))?;
     let client = NtsClient::trusting_only(&roots).map_err(|error| said(&error))?;
     let heard = asked(&client, IpAddr::V4(address), name, (port, ntp))?;
     println!("{}", heard.written());
@@ -474,21 +472,13 @@ mod tests {
         // The same from the command, which says it on one line.
         let roots = directory.path().join("roots.pem");
         std::fs::write(&roots, &certificate).expect("written");
-        let arguments = |roots: &Path| {
-            [
-                "127.0.0.1",
-                NAME,
-                &ports.0.to_string(),
-                &roots.display().to_string(),
-            ]
-            .map(str::to_owned)
-        };
-        assert_eq!(asking(&arguments(&roots), ports.1), Ok(()));
+        let arguments = (Ipv4Addr::LOCALHOST, NAME, ports.0, roots.as_path());
+        assert_eq!(asking(arguments, ports.1), Ok(()));
         // Trusting another's certificate alone: no key exchange.
         let (another, _) = NtsServer::self_certified(NAME).expect("another's");
         std::fs::write(&roots, &another).expect("written");
         assert!(
-            asking(&arguments(&roots), ports.1)
+            asking(arguments, ports.1)
                 .is_err_and(|why| why.starts_with("the key exchange at 127.0.0.1:"))
         );
         // The record made stale -- unsynchronised -- as its breaker makes it:
@@ -520,35 +510,23 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-ARG-17. Technique: error guessing -- roots that are not
+    /// there. Oracle: specification (the file named and why).
     #[test]
-    fn the_command_is_told_an_address_a_name_and_roots_it_reads() {
-        let told = |arguments: &[&str]| {
-            asking(
-                &arguments
-                    .iter()
-                    .map(|word| (*word).to_owned())
-                    .collect::<Vec<_>>(),
-                1,
-            )
-        };
-        assert_eq!(told(&[]), Err("<address> <name> <port> <roots>".to_owned()));
-        assert_eq!(
-            told(&["here", NAME, "4460", "/roots.pem"]),
-            Err("\"here\" is no address".to_owned())
-        );
-        assert_eq!(
-            told(&["127.0.0.1", NAME, "ntske", "/roots.pem"]),
-            Err("\"ntske\" is no port".to_owned())
-        );
+    fn the_command_reads_its_roots_and_fails_where_they_are_none() {
+        let localhost = Ipv4Addr::LOCALHOST;
         assert!(
-            told(&["127.0.0.1", NAME, "4460", "/nonexistent/roots.pem"])
-                .is_err_and(|why| why.starts_with("/nonexistent/roots.pem: "))
+            asking(
+                (localhost, NAME, 4460, Path::new("/nonexistent/roots.pem")),
+                1
+            )
+            .is_err_and(|why| why.starts_with("/nonexistent/roots.pem: "))
         );
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let roots = directory.path().join("roots.pem");
         std::fs::write(&roots, "no roots").expect("written");
-        assert!(told(&["127.0.0.1", NAME, "4460", &roots.display().to_string()]).is_err());
-        assert!(super::ask(&[]).is_err());
+        assert!(asking((localhost, NAME, 4460, &roots), 1).is_err());
+        assert!(super::ask(localhost, NAME, 4460, &roots).is_err());
     }
 
     /// How a test's own server of NTS goes wrong, or does not.

@@ -70,7 +70,8 @@ atomos-hexadecimal = { workspace = true }
 # The image tree a shipped image is delivered from.
 atomos-modulekit = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51).
+# beside the test (§5d rule 51); and a unit's command lines, read as
+# systemd hands them on.
 atomos-testkit = { workspace = true }
 # A test's files of any number, depth and mode (roadmap M3.151).
 proptest = { workspace = true }

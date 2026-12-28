@@ -35,7 +35,7 @@ const TEXT: &str = "text";
 
 /// `draft-writes <store directory> <round> <bytes> <report>`.
 pub(crate) fn draft_writes(arguments: &[String]) -> ExitCode {
-    crate::exited("draft-writes", reported(arguments))
+    crate::program::exited("draft-writes", reported(arguments))
 }
 
 /// The arguments read, the round's version written, and its time written

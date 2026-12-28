@@ -489,6 +489,13 @@ mod tests {
                  86400 --at 913601"
             )
         );
+        for line in &commands[1..=2] {
+            let words: Vec<&str> = line.split(' ').collect();
+            assert_eq!(
+                crate::program::tests::reached(&words, &program),
+                ["horizon"]
+            );
+        }
         assert_eq!(
             asked((true, "1000000\n"), (true, "1000000\n")).0,
             Answer::Ok(value("1000000"))

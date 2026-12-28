@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `service-manager <question> <arguments>`: systemd's manager asked
+//! `service-manager QUESTION`: systemd's manager asked
 //! through atomos's one client of it (`atomos-systemd-client`) on the
 //! system bus, its answers written a line each, `Name=value`, as `systemctl
 //! show` writes the same properties, so that a QEMU test holds every
 //! reading to what systemd's own tools read on the same machine.
 //!
-//! - `unit <name>`: the unit's object as `GetUnit` answers it beside the
+//! - `unit NAME`: the unit's object as `GetUnit` answers it beside the
 //!   one the client escapes itself (`Object=`, `Escaped=`), the Unit
 //!   interface's properties (`GetAll`), and a service's or a timer's own --
 //!   a timer's times in microseconds, as the bus carries them;
-//! - `list <state> <pattern>`: `ListUnitsByPatterns`, a unit's name a line;
-//! - `start <name>`: `StartUnit`, its job waited for to its end (`Job=`);
-//! - `run <name> <seconds>`: a run of the unit's own, begun once no run of
-//!   it is under way or queued, and named once it ended (`Waited=` for each
+//! - `list STATE PATTERN`: `ListUnitsByPatterns`, a unit's name a line;
+//! - `start NAME`: `StartUnit`, its job waited for to its end (`Job=`);
+//! - `run NAME SECONDS`: a run of the unit's own, begun once no run of it
+//!   is under way or queued, and named once it ended (`Waited=` for each
 //!   state waited out, `InvocationID=`; [`crate::fresh_run`]), within the
-//!   seconds given, counted once the bus is reached -- failing, as `start`
-//!   does, where its job ended otherwise than `done`;
-//! - `freeze <name>`, `thaw <name>`: `FreezeUnit`, `ThawUnit`, and the
+//!   seconds given, a day at most, counted once the bus is reached --
+//!   failing, as `start` does, where its job ended otherwise than `done`;
+//! - `freeze NAME`, `thaw NAME`: `FreezeUnit`, `ThawUnit`, and the
 //!   unit's freezer state after (`FreezerState=`);
-//! - `unit-of <pid>`: `GetUnitByPIDFD` of the process's pidfd (`Id=`,
+//! - `unit-of PID`: `GetUnitByPIDFD` of the process's pidfd (`Id=`,
 //!   `InvocationID=`, `Object=`).
 //!
 //! A refusal of the manager's is said by its type first --
@@ -30,6 +30,7 @@ use std::collections::VecDeque;
 use std::fmt::Display;
 use std::time::Duration;
 
+use atomos_arguments::{Invocation, Unreadable};
 use atomos_dbus::connection::{self, Connection};
 use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::Errno;
@@ -37,6 +38,7 @@ use atomos_syscall_process::process::Pid;
 use atomos_systemd_client::manager::{self, Mode};
 use atomos_systemd_client::unit::{self, ActiveState, UnitPath};
 use atomos_systemd_client::{Error, Property, service, timer};
+use atomos_testd::values::{ProcessId, State, Within};
 
 use crate::fresh_run::fresh_run;
 
@@ -48,11 +50,6 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// Why a question was not answered.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Failed {
-    /// The arguments name no question.
-    #[error(
-        "usage: service-manager unit|start|freeze|thaw <name> | run <name> <seconds> | list <state> <pattern> | unit-of <pid>"
-    )]
-    Usage,
     /// The system bus could not be reached.
     #[error("the system bus could not be reached")]
     Bus(#[source] connection::Error),
@@ -76,6 +73,10 @@ pub(crate) enum Failed {
     /// instead, in words.
     #[error("{0}")]
     Unnamed(String),
+    /// A run's deadline lies past what the monotonic clock counts from
+    /// now.
+    #[error("{0:?} from now is past what the clock counts")]
+    Uncounted(Duration),
 }
 
 impl Failed {
@@ -91,41 +92,56 @@ impl Failed {
     }
 }
 
-/// A question the arguments ask.
+/// A question the command line asks.
 #[derive(Debug, PartialEq, Eq)]
-enum Question<'a> {
+pub(crate) enum Question {
     /// A unit's object and properties.
-    Unit(&'a str),
+    Unit(String),
     /// The units in a state whose name matches a pattern.
-    List(ActiveState, &'a str),
+    List(ActiveState, String),
     /// A unit started.
-    Start(&'a str),
-    /// A unit started for a run of its own, within the seconds given.
-    Run(&'a str, u64),
+    Start(String),
+    /// A unit started for a run of its own, within the time given.
+    Run(String, Duration),
     /// A unit frozen.
-    Freeze(&'a str),
+    Freeze(String),
     /// A unit thawed.
-    Thaw(&'a str),
+    Thaw(String),
     /// The unit a process runs in.
     UnitOf(Pid),
 }
 
-/// The question `arguments` ask, where they ask one.
-fn question(arguments: &[String]) -> Option<Question<'_>> {
-    Some(match arguments {
-        [asked, name] if asked == "unit" => Question::Unit(name),
-        [asked, state, pattern] if asked == "list" => {
-            Question::List(ActiveState::read(state)?, pattern)
-        }
-        [asked, name] if asked == "start" => Question::Start(name),
-        [asked, name, seconds] if asked == "run" => Question::Run(name, seconds.parse().ok()?),
-        [asked, name] if asked == "freeze" => Question::Freeze(name),
-        [asked, name] if asked == "thaw" => Question::Thaw(name),
-        [asked, process] if asked == "unit-of" => {
-            Question::UnitOf(Pid::from_raw(process.parse().ok()?)?)
-        }
-        _ => return None,
-    })
+impl Question {
+    /// The question the command `named` beneath `service-manager` asks,
+    /// with what `invocation` gives it.
+    ///
+    /// # Errors
+    ///
+    /// A command the tree does not have, or a value of a type the tree does
+    /// not read it as.
+    pub(crate) fn of(named: &str, invocation: &Invocation) -> Result<Self, Unreadable> {
+        use crate::program::one;
+
+        Ok(match named {
+            "unit" => Self::Unit(one(invocation, 0)?),
+            "list" => {
+                let State(state) = one(invocation, 0)?;
+                Self::List(state, one(invocation, 1)?)
+            }
+            "start" => Self::Start(one(invocation, 0)?),
+            "run" => {
+                let Within(within) = one(invocation, 1)?;
+                Self::Run(one(invocation, 0)?, within)
+            }
+            "freeze" => Self::Freeze(one(invocation, 0)?),
+            "thaw" => Self::Thaw(one(invocation, 0)?),
+            "unit-of" => {
+                let ProcessId(process) = one(invocation, 0)?;
+                Self::UnitOf(process)
+            }
+            _ => return Err(Unreadable::because("no question of the manager's")),
+        })
+    }
 }
 
 /// `service-manager`, run against the bus at `address`: the answer on
@@ -134,24 +150,23 @@ fn question(arguments: &[String]) -> Option<Question<'_>> {
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn asked(address: &str, arguments: &[String]) -> Result<(), String> {
-    answered(address, arguments, &mut |line| println!("{line}"))
+pub(crate) fn asked(address: &str, question: &Question) -> Result<(), String> {
+    answered(address, question, &mut |line| println!("{line}"))
         .map_err(|failed| format!("{}{}", failed.kind(), atomos_error::said(&failed)))
 }
 
-/// The lines that answer `arguments`, asked of the manager on the bus at
+/// The lines that answer `question`, asked of the manager on the bus at
 /// `address`, each given to `said` as it comes: a run's `Waited=` while
 /// the run is waited out.
 fn answered(
     address: &str,
-    arguments: &[String],
+    question: &Question,
     said: &mut dyn FnMut(String),
 ) -> Result<(), Failed> {
-    let question = question(arguments).ok_or(Failed::Usage)?;
     let mut bus = Connection::open(address, PATIENCE).map_err(Failed::Bus)?;
     let lines = match question {
         Question::Unit(name) => described(&mut bus, name),
-        Question::List(state, pattern) => Ok(manager::units_by_patterns(&[state], &[pattern])?
+        Question::List(state, pattern) => Ok(manager::units_by_patterns(&[*state], &[pattern])?
             .on(&mut bus, PATIENCE)?
             .into_iter()
             .map(|listed| listed.name)
@@ -166,6 +181,7 @@ fn answered(
             Ok(vec![freezer(&mut bus, name)?])
         }
         Question::UnitOf(process) => {
+            let process = *process;
             let pidfd = pidfd_open(process, PidfdFlags::empty())
                 .map_err(|errno| Failed::Process(process.as_raw_nonzero().get(), errno))?;
             let placed = manager::unit_of_process(pidfd)?.on(&mut bus, PATIENCE)?;
@@ -178,8 +194,8 @@ fn answered(
                 format!("Object={}", placed.path),
             ])
         }
-        Question::Run(name, seconds) => {
-            let ran = fresh_run(&mut bus, name, Duration::from_secs(seconds), said)?;
+        Question::Run(name, within) => {
+            let ran = fresh_run(&mut bus, name, *within, said)?;
             said(format!(
                 "InvocationID={}",
                 atomos_hexadecimal::encode(&ran.invocation)
@@ -315,6 +331,8 @@ fn freezer(bus: &mut Connection, name: &str) -> Result<String, Failed> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use atomos_dbus::message::{Kind, Message};
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::signature::Type;
@@ -322,10 +340,11 @@ mod tests {
     use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_syscall_process::process::Pid;
     use atomos_systemd_client::unit::{ActiveState, UnitPath};
+    use atomos_testd::command_line::COMMAND_LINE;
     use atomos_testkit::bus::{Bus, Configuration};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Failed, Question, answered, asked, question};
+    use super::{Failed, Question, answered, asked};
 
     /// The lines answered to `words`, asked of the manager on the bus at
     /// `address`, in the order they came.
@@ -364,8 +383,14 @@ mod tests {
     /// The job the played manager queues.
     const JOB: &str = "/org/freedesktop/systemd1/job/7";
 
-    fn arguments(words: &[&str]) -> Vec<String> {
-        words.iter().map(ToString::to_string).collect()
+    /// The question `words` after `service-manager` ask, read by the
+    /// tree.
+    fn arguments(words: &[&str]) -> Question {
+        let mut line = vec!["service-manager"];
+        line.extend(words);
+        let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, &line)
+            .unwrap_or_else(|why| panic!("{why}"));
+        Question::of(invocation.command().name, &invocation).expect("a question")
     }
 
     /// A property's value, as `Get` answers it.
@@ -701,41 +726,56 @@ mod tests {
 
     #[test]
     fn each_question_is_read_from_its_words_and_no_other() {
-        let pid = Pid::from_raw(1).expect("a process");
+        let pid = Pid::from_raw(i32::MAX).expect("a process");
         for (words, read) in [
             (
                 &["unit", "a.service"][..],
-                Some(Question::Unit("a.service")),
+                Question::Unit("a.service".to_owned()),
             ),
             (
                 &["list", "active", "*.timer"],
-                Some(Question::List(ActiveState::Active, "*.timer")),
+                Question::List(ActiveState::Active, "*.timer".to_owned()),
             ),
-            (&["start", "a.service"], Some(Question::Start("a.service"))),
+            (
+                &["start", "a.service"],
+                Question::Start("a.service".to_owned()),
+            ),
             (
                 &["run", "a.service", "60"],
-                Some(Question::Run("a.service", 60)),
+                Question::Run("a.service".to_owned(), Duration::from_secs(60)),
             ),
-            (&["run", "a.service"], None),
-            (&["run", "a.service", "-1"], None),
             (
                 &["freeze", "a.service"],
-                Some(Question::Freeze("a.service")),
+                Question::Freeze("a.service".to_owned()),
             ),
-            (&["thaw", "a.service"], Some(Question::Thaw("a.service"))),
-            (&["unit-of", "1"], Some(Question::UnitOf(pid))),
-            (&["list", "awake", "*.timer"], None),
-            (&["unit-of", "0"], None),
-            (&["unit-of", "one"], None),
-            (&["unit"], None),
-            (&[], None),
+            (
+                &["thaw", "a.service"],
+                Question::Thaw("a.service".to_owned()),
+            ),
+            (&["unit-of", "2147483647"], Question::UnitOf(pid)),
         ] {
-            assert_eq!(question(&arguments(words)), read, "{words:?}");
+            assert_eq!(arguments(words), read, "{words:?}");
         }
-        assert!(matches!(
-            lines("unix:path=/nowhere", &["stop"]),
-            Err(Failed::Usage)
-        ));
+        for (word, why) in [("0", "no process"), ("2147483648", "no process")] {
+            assert_eq!(
+                <super::ProcessId as atomos_arguments::FromArgument>::from_argument(
+                    std::ffi::OsStr::new(word)
+                ),
+                Err(atomos_arguments::Unreadable::because(why)),
+                "{word}"
+            );
+        }
+        let invocation = atomos_testkit::command_line::started(
+            &COMMAND_LINE,
+            &["service-manager", "unit", "a.service"],
+        )
+        .unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(
+            Question::of("stop", &invocation),
+            Err(atomos_arguments::Unreadable::because(
+                "no question of the manager's"
+            ))
+        );
     }
 
     #[test]
@@ -924,14 +964,17 @@ mod tests {
         );
         assert!(matches!(refused, Err(Failed::Job(result)) if result == "failed"));
         assert_eq!(said, [format!("InvocationID={}", "02".repeat(16))]);
-        // Seconds that are no number ask nothing, nor more than a clock
-        // can count from now.
-        let most = u64::MAX.to_string();
-        for seconds in ["soon", most.as_str()] {
-            assert!(matches!(
-                lines(bus.address(), &["run", RUNS[0], seconds]),
-                Err(Failed::Usage)
-            ));
+        // Seconds that are no number ask nothing, nor more than a day:
+        // the tree refuses them (`command_line`'s refusals).
+        for seconds in ["soon", "86401"] {
+            assert!(
+                atomos_testkit::command_line::started(
+                    &COMMAND_LINE,
+                    &["service-manager", "run", RUNS[0], seconds],
+                )
+                .is_err(),
+                "{seconds}"
+            );
         }
     }
 
@@ -942,7 +985,7 @@ mod tests {
         assert!(said(&["start", "denied.service"]).starts_with("access-denied: "));
         assert!(said(&["start", "asking.service"]).starts_with("authorisation-required: "));
         assert!(said(&["unit", "absent.service"]).starts_with("no-such-unit: "));
-        // A process that is not there; no bus; no question.
+        // A process that is not there; no bus.
         let gone = said(&["unit-of", &i32::MAX.to_string()]);
         assert!(
             gone.starts_with(&format!("process {} could not be opened: ", i32::MAX)),
@@ -956,11 +999,6 @@ mod tests {
         assert!(
             why.starts_with("the system bus could not be reached: "),
             "{why}"
-        );
-        assert!(
-            asked(bus.address(), &arguments(&["stop"]))
-                .expect_err("no question")
-                .starts_with("usage: ")
         );
         assert_eq!(
             asked(bus.address(), &arguments(&["thaw", "a.service"])),

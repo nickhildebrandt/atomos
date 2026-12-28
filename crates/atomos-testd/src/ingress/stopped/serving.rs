@@ -8,25 +8,11 @@ use std::collections::BTreeSet;
 use std::io::{BufRead, Write};
 use std::time::{Duration, Instant};
 
-use super::{COMMAND, MANY, ONES, STOPPED, Said};
+use super::{MANY, ONES, STOPPED, Said};
 
 /// How long a round of runs of one lasts, by the process's own clock: the
 /// daemon asks for rounds until enough of its stops fell into them.
 pub(crate) const ONES_FOR: Duration = Duration::from_millis(250);
-
-/// The frame the process is to run, from its arguments: the frame in
-/// hexadecimal.
-///
-/// # Errors
-///
-/// How the command is called, where they are not that.
-pub(crate) fn told(arguments: &[String]) -> Result<Vec<u8>, String> {
-    match arguments {
-        [frame] => atomos_hexadecimal::decode::<Vec<u8>>(frame)
-            .map_err(|error| format!("{frame}: {}", atomos_error::said(&error))),
-        _ => Err(format!("{COMMAND} <the frame, in hexadecimal>")),
-    }
-}
 
 /// An instance of the program, as the process runs it.
 pub(crate) trait Runs {
@@ -92,9 +78,9 @@ mod tests {
     use std::collections::BTreeSet;
     use std::io::Write;
 
-    use super::{Runs, serve, told};
+    use super::{Runs, serve};
     use crate::ingress::PASS;
-    use crate::ingress::stopped::{COMMAND, MANY, ONES, STOPPED, Said};
+    use crate::ingress::stopped::{MANY, ONES, STOPPED, Said};
 
     /// Runs that come to `verdict`, the first `cut` runs of many cut short
     /// once each; how many runs of many and of one were made, and of any
@@ -129,24 +115,6 @@ mod tests {
             let cut = u32::from(repeat > 1 && self.cut > 0);
             self.cut -= cut;
             self.verdict.clone().map(|verdict| (verdict, cut))
-        }
-    }
-
-    #[test]
-    fn the_process_is_told_its_frame_in_hexadecimal() {
-        let arguments = |words: &[&str]| -> Vec<String> {
-            words.iter().map(|word| (*word).to_owned()).collect()
-        };
-        assert_eq!(told(&arguments(&["0a0b"])), Ok(vec![10, 11]));
-        assert_eq!(
-            told(&arguments(&["0g"])),
-            Err("0g: the character at byte 1 is no hexadecimal digit".to_owned())
-        );
-        for wrong in [&[][..], &["0a", "0b"]] {
-            assert_eq!(
-                told(&arguments(wrong)),
-                Err(format!("{COMMAND} <the frame, in hexadecimal>"))
-            );
         }
     }
 

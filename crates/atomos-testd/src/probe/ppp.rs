@@ -70,17 +70,9 @@ fn nothing<T>(_: &T) -> String {
 /// How long a step waits for what the session's other end sends.
 const HEARD_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// `attach-ppp <card>`: the steps, each said; a failure where the arguments
-/// are wrong or a step that every later one needs failed.
-#[expect(
-    clippy::print_stderr,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-pub(crate) fn attach_ppp(arguments: &[String]) -> ExitCode {
-    let [card] = arguments else {
-        eprintln!("attach-ppp <card>: the card a PPPoE session is connected on, up");
-        return ExitCode::FAILURE;
-    };
+/// `attach-ppp CARD`: the steps on `card`, each said; a failure where a
+/// step that every later one needs failed.
+pub(crate) fn attach_ppp(card: &str) -> ExitCode {
     if attached(card).is_some() {
         ExitCode::SUCCESS
     } else {
@@ -276,7 +268,7 @@ mod tests {
         // be connected on a card it has none of: the steps end there.
         let exit = |code: ExitCode| format!("{code:?}");
         assert_eq!(
-            exit(super::attach_ppp(&["atomos-none".to_owned()])),
+            exit(super::attach_ppp("atomos-none")),
             exit(ExitCode::FAILURE)
         );
     }

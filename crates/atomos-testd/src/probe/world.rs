@@ -387,28 +387,20 @@ fn resolvers_certified(
 /// What runs the world's resolver at `address` in `namespace`: the daemon
 /// at `myself`, `serve-dns`, answering from the world's zone -- over TLS
 /// too, with the certificate and the key `tls` names, where given.
-fn resolver(
+pub(super) fn resolver(
     namespace: &str,
     myself: &str,
     address: Ipv4Addr,
     tls: Option<&(PathBuf, PathBuf)>,
 ) -> Vec<String> {
-    let mut argv: Vec<String> = [
-        "ip",
-        "netns",
-        "exec",
-        namespace,
-        myself,
-        "serve-dns",
-        &address.to_string(),
-        &zone(),
-    ]
-    .map(str::to_owned)
-    .to_vec();
+    let mut argv: Vec<String> = ["ip", "netns", "exec", namespace, myself, "serve-dns"]
+        .map(str::to_owned)
+        .to_vec();
     if let Some((certificate, key)) = tls {
-        argv.push(certificate.display().to_string());
-        argv.push(key.display().to_string());
+        argv.push(format!("--certificate={}", certificate.display()));
+        argv.push(format!("--key={}", key.display()));
     }
+    argv.extend([address.to_string(), zone()]);
     argv
 }
 
@@ -872,6 +864,18 @@ mod tests {
                 "/run/p".to_owned()
             ]
         );
+        // Read by the daemon's tree as the server of pages it starts.
+        assert_eq!(
+            crate::program::tests::reached(
+                &super::page_server(
+                    (at, 8443),
+                    Path::new("/usr/bin/atomos-testd"),
+                    Path::new("/run/p")
+                ),
+                "/usr/bin/atomos-testd"
+            ),
+            ["serve-page"]
+        );
     }
 
     #[test]
@@ -944,23 +948,34 @@ mod tests {
                 tls,
             )
         };
-        let plain = [
+        let daemon = [
             "ip",
             "netns",
             "exec",
             "world0",
             "/usr/lib/atomos/atomos-testd",
             "serve-dns",
-            "9.9.9.9",
-            &zone,
         ];
-        assert_eq!(served(None), plain);
-        let certificate = tls.0.display().to_string();
-        let key = tls.1.display().to_string();
+        let answering = ["9.9.9.9", zone.as_str()];
+        assert_eq!(served(None), [&daemon[..], &answering[..]].concat());
+        let certificate = format!("--certificate={}", tls.0.display());
+        let key = format!("--key={}", tls.1.display());
         assert_eq!(
             served(Some(&tls)),
-            [&plain[..], &[certificate.as_str(), key.as_str()]].concat()
+            [
+                &daemon[..],
+                &[certificate.as_str(), key.as_str()],
+                &answering[..]
+            ]
+            .concat()
         );
+        // Each read by the daemon's tree as the resolver it starts.
+        for argv in [served(None), served(Some(&tls))] {
+            assert_eq!(
+                crate::program::tests::reached(&argv, "/usr/lib/atomos/atomos-testd"),
+                ["serve-dns"]
+            );
+        }
     }
 
     #[test]
@@ -1264,6 +1279,10 @@ mod tests {
                 "198.51.100.7",
             ]
         );
+        assert_eq!(
+            crate::program::tests::reached(&relayed, &itself),
+            ["serve-time"]
+        );
     }
 
     #[test]
@@ -1326,6 +1345,35 @@ mod tests {
                 &tail
             ]
             .concat()
+        );
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition (the words the world's
+    /// time server is started with). Oracle: specification (the time
+    /// service's tree, `atomos_time::command_line::COMMAND_LINE`, reads
+    /// them as its `serve` of the record named).
+    #[test]
+    fn a_world_s_time_server_s_words_are_read_by_the_time_service_s_tree() {
+        use atomos_time::command_line::{COMMAND_LINE, SERVE};
+        let argv = super::served(
+            "probe0",
+            &[super::SERVED_AT],
+            (Path::new("/c.pem"), Path::new("/k.pem")),
+            "/run/atomos-probe/clock/status",
+        );
+        let at = argv
+            .iter()
+            .position(|word| word == super::TIME_SERVER)
+            .unwrap_or_else(|| panic!("no time server in {argv:?}"));
+        let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, &argv[at + 1..])
+            .unwrap_or_else(|why| panic!("{why}"));
+        assert!(
+            std::ptr::eq(invocation.command(), &raw const SERVE),
+            "{argv:?}"
+        );
+        assert_eq!(
+            invocation.operands,
+            [std::ffi::OsString::from("/run/atomos-probe/clock/status")]
         );
     }
 }

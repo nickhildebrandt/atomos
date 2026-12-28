@@ -63,7 +63,12 @@ moment is no trusted time either (`5`; the coordinator's ruling of
 back a day an hour after the last trusted moment, a snapshot taken then
 would look a day older than it is -- so it only ever thins less; the
 steerer, which only slews once the clock is set, never brings it back within
-the boot.
+the boot. The program's command line names the
+role a unit runs -- `synchronise`, `steer`, `serve [RECORD]`, `wait
+SECONDS`, `status`, `trusted`, `check [FILE]` and `retain-journal DAYS
+KEEPER DIRECTORY... [--optional=DIRECTORY]...` -- and is read by its tree as
+every program of atomos reads its own, GNU's way: it answers `--help` and
+`--version`, and refuses any other word with status 2.
 And on every machine the [journal](journal.md) module runs `atomos-time
 retain-journal` hourly, which keeps the journal for `retention.security_evidence` days by
 the clock as the steerer set it: the steerer's own entries of its steps,
