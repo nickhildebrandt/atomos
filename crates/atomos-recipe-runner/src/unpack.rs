@@ -329,6 +329,10 @@ fn unpack_within(file: &str, bytes: impl Read, into: &Path, limits: Limits) -> R
                         member: shown.clone(),
                         target: String::from_utf8_lossy(&member.link).into_owned(),
                     })?;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "an unpacked archive's hard link laid as data, as the archive holds it (§5d rule 52)"
+                )]
                 std::fs::hard_link(into.join(named), &target).map_err(unlaid(&target))?;
             }
             Kind::CharacterDevice => return Err(kind(file, shown, "character device")),

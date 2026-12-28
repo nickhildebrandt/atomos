@@ -213,6 +213,46 @@ mod tests {
         text
     }
 
+    /// Verifies: CONTRIBUTING.md §5d rule 3 -- the replacement's crate
+    /// builds its tests once: it depends on no copy of itself, as a
+    /// development dependency that only turns on its own `fault-injection`
+    /// would (the review of replacementonce, finding 7; its tests inject
+    /// under `cfg(test)` instead). Technique: a test of the repository
+    /// itself, both locks. Oracle: specification -- the package's
+    /// dependencies do not name it.
+    #[test]
+    fn the_replacement_s_crate_depends_on_no_copy_of_itself() {
+        const CRATE: &str = "atomos-syscall-process";
+        for (lock, text) in [
+            (
+                "Cargo.lock",
+                std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock")),
+            ),
+            (
+                "fuzz/Cargo.lock",
+                std::fs::read_to_string(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../fuzz/Cargo.lock"
+                )),
+            ),
+        ] {
+            let text = text.expect("the lock");
+            let read = atomos_cargo_workspace::lock::read(&text).expect("a lock");
+            let package = read
+                .packages
+                .iter()
+                .find(|package| package.name == CRATE)
+                .expect("the crate locked");
+            assert!(
+                package.dependencies.iter().all(|dependency| dependency
+                    .split(' ')
+                    .next()
+                    .is_none_or(|name| name != CRATE)),
+                "{lock}: {CRATE} depends on itself"
+            );
+        }
+    }
+
     /// Verifies: REQ-DEP-21. Technique: partition (a crate alone behind
     /// the dependency, one shared with another, the dependency reached
     /// through another). Oracle: specification -- the packages that leave

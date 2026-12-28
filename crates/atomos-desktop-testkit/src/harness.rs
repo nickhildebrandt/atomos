@@ -307,6 +307,10 @@ impl Harness {
     /// end in time or ends by a signal, the display cannot be ended whole,
     /// or a test failed: [`Error::Failed`] names each failed test, and how
     /// the run ended where it did not end by itself.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+    )]
     pub fn run(self) -> Result<ExitCode, Error> {
         // The help, the version and a refused command line are answered
         // before anything starts.

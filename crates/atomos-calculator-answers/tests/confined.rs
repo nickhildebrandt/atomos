@@ -426,7 +426,7 @@ fn linked(name: &str) -> PathBuf {
                 .unwrap_or_else(|error| panic!("a folder: {}", atomos_error::said(&error)));
         }
         // Another test may link it meanwhile.
-        match std::fs::hard_link(this_binary(), &path) {
+        match atomos_testkit::links::hard(this_binary(), &path) {
             Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
                 panic!("linked: {}", atomos_error::said(&error))
             }

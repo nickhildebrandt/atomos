@@ -27,13 +27,13 @@
 //! frees nothing -- so that it starts nothing ([`DOUBLED`]). The two are
 //! made one at the next start, by `atomos-init`, before the ESP is mounted.
 
-use std::io::Read;
+use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 
 use atomos_image::disk;
 use atomos_init::esp::boot_count::{self, Count};
 use atomos_init::esp::trial::{self, Trial};
-use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacement, moved};
 
 use crate::manifest::Held;
 use crate::prefix::{self, Begun, Prefix};
@@ -45,7 +45,7 @@ pub const REFUSED: &str = "EFI/atomos/update-refused";
 
 /// The directory [`REFUSED`] is in, and the brake's ledger
 /// ([`crate::ledger`]).
-pub(crate) const REFUSED_IN: &str = "EFI/atomos";
+pub(crate) const REFUSED_IN: &str = atomos_init::esp::DIRECTORY;
 
 /// How many of them are kept: the newest.
 const REFUSED_KEPT: usize = 16;
@@ -651,14 +651,28 @@ impl Esp {
             .map_err(io("locking the brake's ledger in", &directory))
     }
 
-    /// `text` written whole at `file` under the ESP, and synced.
+    /// `text` written whole at `file` under the ESP over what is there, by
+    /// the one replacement (CONTRIBUTING.md §5d rule 52), synced with its
+    /// directory: a cut power leaves the list before or the list after,
+    /// never one emptied, by which a refused version would be taken again.
+    /// Written under [`atomos_init::esp::STAGING_PREFIX`] until it is named,
+    /// as a FAT volume writes every replacement, and with the mode the
+    /// volume's mount gives every file, as FAT keeps none of its own.
     fn noted(&self, file: &str, text: &str) -> Result<(), Error> {
         let path = self.at.join(file);
         std::fs::create_dir_all(self.at.join(REFUSED_IN))
             .map_err(io("making the directory of", &path))?;
-        std::fs::write(&path, text)
-            .and_then(|()| std::fs::File::open(&path)?.sync_all())
-            .map_err(io("writing", &path))
+        Replacement::beside_with_prefix(
+            &path,
+            Attributes::masked(0o600),
+            Existing::Replaced,
+            atomos_init::esp::STAGING_PREFIX,
+        )
+        .and_then(|replacement| {
+            replacement.file().write_all(text.as_bytes())?;
+            replacement.commit()
+        })
+        .map_err(io("writing", &path))
     }
 
     /// `reader`'s bytes written to [`Self::staged`] for `version`, held to
@@ -1482,6 +1496,57 @@ mod tests {
             said.iter().any(|said| said.starts_with("renaming aside")),
             "{said:?}"
         );
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: fault injection -- a crash before
+    /// each step of the list's write, staged under a name of its own as on
+    /// the ESP's FAT, through the replacement's `fault-injection`. Oracle:
+    /// the invariant -- a version refused before is refused after at every
+    /// stop, never taken again from a list emptied by its write, and a file
+    /// beside the list is a whole list under the ESP's prefix, which PID 1
+    /// forgets before the next mount; and the in-place write it replaces,
+    /// cut between its truncate and its write, as the breaker: the refusal
+    /// lost.
+    #[test]
+    fn a_power_cut_while_a_refusal_is_noted_keeps_every_earlier_refusal() {
+        use atomos_syscall_process::replacement::{Step, injected};
+        for step in Step::ALL {
+            let directory = tempfile::tempdir().expect("a directory");
+            let esp = Esp::at(directory.path());
+            esp.refuse("20261213T1200Z").expect("noted");
+            let staging = injected::unnamed_files_refused();
+            let crash = injected::crash_before(step);
+            let noted = esp.refuse("20261214T1200Z");
+            drop((crash, staging));
+            let case = format!("a crash before {step:?}");
+            // Staged under a name, it is never linked first.
+            assert_eq!(noted.is_err(), step != Step::Link, "{case}");
+            assert!(esp.failed("20261213T1200Z").expect("asked"), "{case}");
+            let kept = directory.path().join(atomos_init::esp::DIRECTORY);
+            for entry in std::fs::read_dir(&kept).expect("listed") {
+                let entry = entry.expect("an entry");
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name != "update-refused" {
+                    assert!(
+                        name.starts_with(atomos_init::esp::STAGING_PREFIX),
+                        "{case}: {name}"
+                    );
+                    assert_eq!(
+                        std::fs::read_to_string(entry.path()).expect("read"),
+                        "20261213T1200Z\n20261214T1200Z\n",
+                        "{case}: a whole list"
+                    );
+                }
+            }
+        }
+        // The breaker: what the write in place, truncate then write, left
+        // where the power went between the two -- an empty list, from which
+        // the version refused before is tried again.
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = Esp::at(directory.path());
+        esp.refuse("20261213T1200Z").expect("noted");
+        std::fs::write(directory.path().join(super::REFUSED), b"").expect("truncated");
+        assert!(!esp.failed("20261213T1200Z").expect("asked"));
     }
 
     #[test]

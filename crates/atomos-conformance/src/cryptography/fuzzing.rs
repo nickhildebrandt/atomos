@@ -30,6 +30,13 @@
 //! what is judged is what cargo unifies, never a manifest's text. The fuzz
 //! targets' workspace, `fuzz/`, is no root of the file and turns it on.
 //!
+//! The same fence holds a seam a crate opens for tests alone -- the
+//! replacement's crashes, `atomos-syscall-process`'s `fault-injection`
+//! (CONTRIBUTING.md §5d rule 52) -- which its manifest names
+//! `testing-only = [...]`: one mechanism, never a second, every build root
+//! leaving it off but the workspace with its tests' dependencies, where the
+//! tests that inject through it are built.
+//!
 //! A name the list holds that is no feature of the crate's is a finding (a
 //! fence of nothing), and so is a list of another form. Where a crate
 //! names such features and the file is not there or not in its form, the
@@ -51,6 +58,21 @@ const ID: &str = "C-CRYPTO-3";
 /// only the fuzz targets may turn on.
 pub(crate) const KEY: &str = "fuzzing-only";
 
+/// The key of `[package.metadata.atomos]` that names a crate's features
+/// only the tests may turn on: a seam no program may hold.
+pub(crate) const TESTING: &str = "testing-only";
+
+/// The build root of the workspace with its tests' dependencies, the one a
+/// [`TESTING`] feature is on in.
+const TESTS: &str = "workspace-tests";
+
+/// Each fence by its key, with the one build root it leaves its features
+/// on in, where there is one.
+const FENCES: [(&str, Option<&str>); 2] = [(KEY, None), (TESTING, Some(TESTS))];
+
+/// A crate's fenced features, each by its name with its fence's key.
+type Fenced<'tree> = BTreeMap<String, (&'tree str, Vec<(String, &'static str)>)>;
+
 /// A finding of the rule at line `line` of `path`.
 fn finding(path: &str, line: usize, message: String) -> Finding {
     Finding {
@@ -62,13 +84,11 @@ fn finding(path: &str, line: usize, message: String) -> Finding {
     }
 }
 
-/// Each crate's features only the fuzz targets may turn on, by its
-/// package's name, beside its manifest's path; what cannot be read, or
-/// names no feature of the crate's, pushed to `found`.
-fn fenced<'tree>(
-    tree: &'tree Tree,
-    found: &mut Vec<Finding>,
-) -> BTreeMap<String, (&'tree str, Vec<String>)> {
+/// Each crate's fenced features -- those only the fuzz targets, or only
+/// the tests, may turn on -- by its package's name, beside its manifest's
+/// path; what cannot be read, or names no feature of the crate's, pushed to
+/// `found`.
+fn fenced<'tree>(tree: &'tree Tree, found: &mut Vec<Finding>) -> Fenced<'tree> {
     let mut fenced = BTreeMap::new();
     for path in manifests::crate_manifests(tree) {
         let table = match manifests::toml_of(tree, path, ID) {
@@ -78,48 +98,59 @@ fn fenced<'tree>(
                 continue;
             }
         };
-        let Some(listed) = table
+        let Some(facts) = table
             .get("package")
             .and_then(|package| package.get("metadata"))
             .and_then(|metadata| metadata.get("atomos"))
-            .and_then(|facts| facts.get(KEY))
         else {
             continue;
         };
         let name = manifests::package_name(&table).unwrap_or(path).to_owned();
-        let Some(features) = listed.as_array().and_then(|listed| {
-            listed
-                .iter()
-                .map(|feature| feature.as_str().map(str::to_owned))
-                .collect::<Option<Vec<String>>>()
-        }) else {
-            found.push(finding(
-                path,
-                0,
-                format!("{name}'s `{KEY}` is no list of the names of its features"),
-            ));
-            continue;
-        };
         let own = table.get("features").and_then(toml::Value::as_table);
-        for feature in &features {
-            if !own.is_some_and(|own| own.contains_key(feature)) {
+        let mut features = Vec::new();
+        let mut fenced_here = false;
+        for (key, _) in FENCES {
+            let Some(listed) = facts.get(key) else {
+                continue;
+            };
+            fenced_here = true;
+            let Some(listed) = listed.as_array().and_then(|listed| {
+                listed
+                    .iter()
+                    .map(|feature| feature.as_str().map(str::to_owned))
+                    .collect::<Option<Vec<String>>>()
+            }) else {
                 found.push(finding(
                     path,
                     0,
-                    format!(
-                        "{name}'s `{KEY}` names `{feature}`, no feature of its [features]: a \
-                         fence of nothing"
-                    ),
+                    format!("{name}'s `{key}` is no list of the names of its features"),
                 ));
+                continue;
+            };
+            for feature in listed {
+                if !own.is_some_and(|own| own.contains_key(&feature)) {
+                    found.push(finding(
+                        path,
+                        0,
+                        format!(
+                            "{name}'s `{key}` names `{feature}`, no feature of its [features]: \
+                             a fence of nothing"
+                        ),
+                    ));
+                }
+                features.push((feature, key));
             }
         }
-        fenced.insert(name, (path, features));
+        if fenced_here {
+            fenced.insert(name, (path, features));
+        }
     }
     fenced
 }
 
 /// C-CRYPTO-3: every build root of the main workspace leaves off each
-/// feature a crate names [`KEY`].
+/// feature a crate names [`KEY`], and each it names [`TESTING`] but the
+/// tests' own.
 fn held(tree: &Tree) -> Vec<Finding> {
     let mut found = Vec::new();
     let fenced = fenced(tree, &mut found);
@@ -180,17 +211,30 @@ fn held(tree: &Tree) -> Vec<Finding> {
                 .lines()
                 .position(|line| line == row)
                 .map_or(0, |at| at + 1);
-            for on in features
-                .split(',')
-                .filter(|on| only.iter().any(|only| only == on))
-            {
+            for on in features.split(',') {
+                let Some((_, key)) = only.iter().find(|(only, _)| only == on) else {
+                    continue;
+                };
+                let left_on = FENCES
+                    .iter()
+                    .find(|(fence, _)| fence == key)
+                    .and_then(|(_, left_on)| *left_on);
+                if left_on == Some(root.as_str()) {
+                    continue;
+                }
+                let why = if *key == KEY {
+                    "it opens a keyed layer for the fuzz targets, whose manifest alone may \
+                     enable it"
+                } else {
+                    "it opens a seam for the tests, which no program may hold, and only the \
+                     build of the workspace with its tests' dependencies may enable it"
+                };
                 found.push(finding(
                     resolved::PATH,
                     line,
                     format!(
                         "the build root {root} turns on {name}'s feature `{on}`, which {path} \
-                         names `{KEY}`: it opens a keyed layer for the fuzz targets, whose \
-                         manifest alone may enable it"
+                         names `{key}`: {why}"
                     ),
                 ));
             }
@@ -206,11 +250,18 @@ const THE_POLICY: (&str, &str) = (
     "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\nfuzzing-only = [\"harness\"]\n\n[features]\naudit = []\nharness = []\n",
 );
 
+/// The replacement's crates, naming its feature `fault-injection` only the
+/// tests may turn on.
+const THE_SEAM: (&str, &str) = (
+    "crates/atomos-syscall-process/Cargo.toml",
+    "[package]\nname = \"atomos-syscall-process\"\n\n[package.metadata.atomos]\ntesting-only = [\"fault-injection\"]\n\n[features]\nfault-injection = []\n",
+);
+
 /// The rule.
 pub(crate) const FUZZING: Rule = Rule {
     id: ID,
     paragraph: ID,
-    holds: "every build root of the main workspace leaves off each feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets -- as the resolved features cargo unifies say",
+    holds: "every build root of the main workspace leaves off each feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets -- and each it names testing-only but the tests' own -- atomos-syscall-process's fault-injection -- as the resolved features cargo unifies say",
     // The absence is the security property itself: a build of a product
     // that holds what the crate exists to keep (decision 0279, class S).
     class: Class::Security,
@@ -287,6 +338,31 @@ pub(crate) const FUZZING: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "a build root but the tests' that turns a testing-only feature on",
+            files: &[
+                THE_SEAM,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-syscall-process 0.1.0\tfault-injection\nworkspace-tests\tatomos-syscall-process 0.1.0\tfault-injection\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a testing-only fence that is no list",
+            files: &[
+                (
+                    "crates/atomos-syscall-process/Cargo.toml",
+                    "[package]\nname = \"atomos-syscall-process\"\n\n[package.metadata.atomos]\ntesting-only = \"fault-injection\"\n\n[features]\nfault-injection = []\n",
+                ),
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-syscall-process 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
     passers: &[
         Case {
@@ -296,6 +372,17 @@ pub(crate) const FUZZING: Rule = Rule {
                 (
                     "crates/atomos-epoch/data/resolved-features.tsv",
                     "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\taudit\nworkspace\tatomos-harnessed 0.1.0\tharness\nworkspace-tests\tatomos-cryptography 0.1.0\taudit\natomos-cli\tatomos-cryptography 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the tests' build alone turns a testing-only feature on",
+            files: &[
+                THE_SEAM,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-syscall-process 0.1.0\t-\nworkspace-tests\tatomos-syscall-process 0.1.0\tfault-injection\natomos-cli\tatomos-syscall-process 0.1.0\t-\n",
                 ),
             ],
             links: &[],
@@ -321,7 +408,9 @@ mod tests {
     /// Verifies: C-CRYPTO-3 never passes emptily on atomos's own workspace.
     /// Technique: a test of the repository itself. Oracle: the brief of
     /// fuzzbehindlayers' fix, 2026-12-27 -- `atomos-cryptography` fences
-    /// `harness`, and no build root of the workspace turns it on.
+    /// `harness`, and no build root of the workspace turns it on; and the
+    /// review of replacementonce, finding 5 -- `atomos-syscall-process`
+    /// fences `fault-injection`, which only the tests' build turns on.
     #[test]
     fn atomos_s_own_workspace_fences_the_binder_s_harness_and_leaves_it_off() {
         // The resolution, named beneath the repository as it is read.
@@ -349,7 +438,13 @@ mod tests {
             fenced
                 .get("atomos-cryptography")
                 .map(|(_, features)| features.as_slice()),
-            Some(["harness".to_owned()].as_slice())
+            Some([("harness".to_owned(), super::KEY)].as_slice())
+        );
+        assert_eq!(
+            fenced
+                .get("atomos-syscall-process")
+                .map(|(_, features)| features.as_slice()),
+            Some([("fault-injection".to_owned(), super::TESTING)].as_slice())
         );
         let judged = super::held(&tree);
         assert!(judged.is_empty(), "{judged:?}");

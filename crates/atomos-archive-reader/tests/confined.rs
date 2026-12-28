@@ -959,7 +959,8 @@ fn a_reader_that_cannot_be_started_again_is_said() -> Result<(), Failed> {
     let folder = directory.path().join("gone");
     std::fs::create_dir(&folder).map_err(|error| common::said(&error))?;
     let program = folder.join(SCRIPTED);
-    std::fs::hard_link(linked(SCRIPTED), &program).map_err(|error| common::said(&error))?;
+    atomos_testkit::links::hard(linked(SCRIPTED), &program)
+        .map_err(|error| common::said(&error))?;
     script(&path, &[one_file_listed(Container::Tar, false), Turn::Exit]);
     let archive = reading::open(
         &Reader::at(&program),
@@ -1122,7 +1123,7 @@ fn linked(name: &str) -> PathBuf {
             std::fs::create_dir_all(folder).expect("a folder");
         }
         // Another test may link it meanwhile.
-        match std::fs::hard_link(this_binary(), &path) {
+        match atomos_testkit::links::hard(this_binary(), &path) {
             Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
                 panic!("linked: {}", common::said(&error))
             }

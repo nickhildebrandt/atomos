@@ -160,7 +160,7 @@ fn written(
         fs::set_permissions(&at, fs::Permissions::from_mode(*mode)).expect("its mode");
     }
     let (first, _) = files.iter().next().expect("one file at least");
-    fs::hard_link(root.join(first), root.join("second-name")).expect("linked");
+    atomos_testkit::links::hard(root.join(first), root.join("second-name")).expect("linked");
     std::os::unix::fs::symlink(first, root.join("link")).expect("a link");
 }
 

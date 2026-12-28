@@ -317,6 +317,10 @@ impl Batch<'_> {
     ///
     /// [`Unpublished`] with what the system says: `InvalidInput` where
     /// `existing` is no regular file.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an extracted archive's hard link laid as data, as the archive holds it (§5d rule 52)"
+    )]
     pub fn hard_link(
         &mut self,
         path: &EntryPath,

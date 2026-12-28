@@ -429,6 +429,10 @@ pub fn events(plan: &Plan, left: &[Left]) -> Vec<String> {
 ///
 /// What the file system said where the run's events could not be added to:
 /// a run whose events are gone cannot say what it left out.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
 pub fn written(directory: &Path, plan: &Plan, left: &[Left]) -> Result<(), std::io::Error> {
     use std::io::Write as _;
     let mut file = std::fs::OpenOptions::new()

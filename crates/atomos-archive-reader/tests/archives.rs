@@ -1116,7 +1116,7 @@ fn the_engine_reads_what_gnu_tar_writes() {
     // A name longer than ustar's 100 bytes, and a hard link.
     let long = format!("project/{}.txt", "long".repeat(40));
     fs::write(root.path().join(&long), "long\n").unwrap_or_else(|error| panic!("{}", said(&error)));
-    fs::hard_link(
+    atomos_testkit::links::hard(
         root.path().join("project/README.md"),
         root.path().join("project/again.md"),
     )

@@ -935,7 +935,7 @@ fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
     // kernel says the name it was opened by, which is no longer it.
     let file = std::fs::File::open(&path).expect("opened");
     let kept = home.path().join("Documents/b");
-    std::fs::hard_link(&path, &kept).expect("linked");
+    atomos_testkit::links::hard(&path, &kept).expect("linked");
     std::fs::remove_file(&path).expect("removed");
     assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(0));
     assert_eq!(std::fs::read_to_string(&kept).expect("still there"), "text");

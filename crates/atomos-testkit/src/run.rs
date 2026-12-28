@@ -2578,6 +2578,7 @@ mod tests {
     /// its child's status -- one test, which asserts every time it runs
     /// alone.
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "the test's streams: no state")]
     fn a_test_s_output_is_what_it_wrote_on_each_stream_and_its_status() {
         const NAME: &str =
             "run::tests::a_test_s_output_is_what_it_wrote_on_each_stream_and_its_status";

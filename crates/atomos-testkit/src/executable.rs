@@ -129,7 +129,7 @@ pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>, mode: u32) {
 pub fn linked(directory: &Path, name: &str) -> PathBuf {
     let path = directory.join(name);
     std::env::current_exe()
-        .and_then(|program| std::fs::hard_link(program, &path))
+        .and_then(|program| crate::links::hard(program, &path))
         .unwrap_or_else(|error| {
             panic!(
                 "this program could not be linked as {}: {}",
@@ -525,6 +525,10 @@ mod tests {
     struct Fork(Vec<Child>);
 
     impl Fork {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+        )]
         fn now(path: &Path) -> Self {
             let file = std::fs::metadata(path).expect("the file");
             let descriptors =
@@ -696,6 +700,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+    )]
     fn a_fork_made_while_this_process_holds_the_file_open_keeps_it_busy_past_its_holder_s_end() {
         // Why a holder opens the file itself (§5d rule 36; measurement
         // 0242): a holder handed a descriptor of this process shares the

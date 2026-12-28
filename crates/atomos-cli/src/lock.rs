@@ -17,6 +17,7 @@
 //! that a daily job knows there is nothing to build.
 
 use std::collections::BTreeSet;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -24,6 +25,7 @@ use anyhow::{Context as _, Error};
 use atomos_engine::lock::{Changes, DownloadChanges, Lock, Locking, Mode};
 use atomos_modulekit::download::Pin;
 use atomos_output::{Output, Route, Summary};
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::build::{Afterwards, Made};
 use crate::cache::Commanding;
@@ -561,7 +563,16 @@ fn images_of(root: &Path, project: &Path, places: &[Place]) -> Result<PathBuf, E
         .filter_map(|place| place.file().file_name())
         .collect();
     std::fs::create_dir_all(&directory)
-        .and_then(|()| std::fs::write(directory.join(PROJECT), project.as_os_str().as_bytes()))
+        .and_then(|()| {
+            // The one replacement (CONTRIBUTING.md §5d rule 52): a build cut
+            // short leaves the project named whole, never a path cut short.
+            replace(
+                &directory.join(PROJECT),
+                Attributes::masked(0o666),
+                Existing::Replaced,
+                |mut file| file.write_all(project.as_os_str().as_bytes()),
+            )
+        })
         .and_then(|()| {
             machines
                 .iter()
@@ -665,6 +676,21 @@ mod tests {
         let lab_images =
             images_of(&cache, &lab.join("atomos.project.yaml"), &[machine(&lab)]).expect("made");
         assert_ne!(office_images, lab_images, "a gateway each, never one");
+        // The project named whole by the one replacement, over a name an
+        // earlier raise left cut short.
+        std::fs::write(office_images.join(super::PROJECT), b"/cut").expect("cut short");
+        images_of(
+            &cache,
+            &office.join("atomos.project.yaml"),
+            &[machine(&office)],
+        )
+        .expect("made");
+        assert_eq!(
+            std::fs::read(office_images.join(super::PROJECT)).expect("named"),
+            std::os::unix::ffi::OsStrExt::as_bytes(
+                crate::reading::project_named(&office.join("atomos.project.yaml")).as_os_str()
+            )
+        );
         // A machine that left the project: its images go at the next raise.
         let left = office_images.join("ap.atomos.yaml");
         std::fs::create_dir_all(&left).expect("made");
@@ -686,6 +712,44 @@ mod tests {
         assert!(office_images.exists(), "its project is there");
         assert!(!lab_images.exists() && !unnamed.exists());
         assert!(cache.join("lock/notes").exists(), "no directory of images");
+    }
+
+    /// Verifies: REQ-FILE-1, REQ-FILE-6. Technique: fault injection -- a
+    /// crash before each step of the one replacement's commit, as a build
+    /// stopped while it names its project. Oracle: the invariant -- the name
+    /// reads as before or as the project's, whole, and the next build names
+    /// it.
+    #[test]
+    fn a_crash_at_any_step_of_naming_the_project_leaves_the_old_name_or_the_whole_new() {
+        use atomos_syscall_process::replacement::{Step, injected};
+
+        let directory = directory();
+        let office = directory.path().join("office");
+        std::fs::create_dir_all(&office).expect("made");
+        let project = office.join("atomos.project.yaml");
+        std::fs::write(&project, "name: x\n").expect("written");
+        let cache = directory.path().join("cache");
+        let images = images_of(&cache, &project, &[machine(&office)]).expect("made");
+        let named = std::fs::read(images.join(super::PROJECT)).expect("named");
+        for step in Step::ALL {
+            std::fs::write(images.join(super::PROJECT), b"/moved").expect("an earlier name");
+            {
+                let _crash = injected::crash_before(step);
+                // Stopped, but where the commit stages under a name of its
+                // own from the start, and so links none.
+                assert!(
+                    images_of(&cache, &project, &[machine(&office)]).is_err() || step == Step::Link
+                );
+            }
+            let now = std::fs::read(images.join(super::PROJECT)).expect("whole");
+            assert!(now == b"/moved" || now == named, "{step:?}: {now:?}");
+            images_of(&cache, &project, &[machine(&office)]).expect("made again");
+            assert_eq!(
+                std::fs::read(images.join(super::PROJECT)).expect("named"),
+                named,
+                "{step:?}"
+            );
+        }
     }
 
     fn machine(at: &Path) -> Place {

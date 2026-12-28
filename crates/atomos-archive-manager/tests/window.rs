@@ -152,7 +152,8 @@ fn linked_as(name: &str) -> PathBuf {
         // A hard link, never a copy: a copy written by this process could
         // be held open for writing by a fork on another thread when it is
         // started (§5d rule 36). The target directory is one file system.
-        std::fs::hard_link(&program, &path).unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::links::hard(&program, &path)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     path
 }

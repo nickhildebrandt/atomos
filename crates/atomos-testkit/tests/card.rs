@@ -427,6 +427,10 @@ fn scripting(part: Part) -> std::process::Command {
 
 /// The part this program was run again as, played: what [`main`] does
 /// before anything else, where it was.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+)]
 fn script(part: Part) -> ExitCode {
     use std::io::{BufRead as _, Write as _};
     let answered = || {

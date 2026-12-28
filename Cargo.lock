@@ -4321,7 +4321,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
- "hex",
  "proptest",
  "tempfile",
  "thiserror",

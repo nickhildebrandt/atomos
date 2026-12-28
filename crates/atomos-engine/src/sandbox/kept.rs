@@ -213,6 +213,10 @@ pub fn sync(
     for (name, file) in &record.links {
         remove(base, name).map_err(at(name))?;
         let to = within(base, name).map_err(at(name))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a kept tree's hard links laid as data, as its record names them (§5d rule 52)"
+        )]
         fs::hard_link(within(base, file).map_err(at(file))?, &to).map_err(at(name))?;
     }
     fs::remove_dir_all(staged)

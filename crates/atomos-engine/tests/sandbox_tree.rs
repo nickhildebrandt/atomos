@@ -280,7 +280,7 @@ fn two_names_in_two_directories_are_decided_by_path_order_too() {
     fs::create_dir_all(root.join("a")).expect("a directory");
     fs::create_dir_all(root.join("z")).expect("another");
     fs::write(root.join("z/file"), b"ELF").expect("written");
-    fs::hard_link(root.join("z/file"), root.join("a/link")).expect("a second name");
+    atomos_testkit::links::hard(root.join("z/file"), root.join("a/link")).expect("a second name");
 
     let read = read_back(&root).expect("read back");
     assert_eq!(
@@ -637,7 +637,7 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_reaches_the_tree_as
     // Two names the programs gave one new file, and an access control list
     // a program set on it.
     left(&upper.join("srv/a"), "linked");
-    fs::hard_link(upper.join("srv/a"), upper.join("srv/b")).expect("a second name");
+    atomos_testkit::links::hard(upper.join("srv/a"), upper.join("srv/b")).expect("a second name");
     given_an_acl(&upper.join("srv/a"));
     std::os::unix::fs::symlink("usr/sbin", upper.join("bin")).expect("a link");
     // Whatever made the directories in this test made them with the

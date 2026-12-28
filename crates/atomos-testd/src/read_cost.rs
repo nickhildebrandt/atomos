@@ -525,6 +525,10 @@ pub(crate) fn read_cost(arguments: &[String]) -> ExitCode {
 /// The arguments read, the machine measured, and every line written to
 /// the report at once, after the last read: nothing is said while a time
 /// is taken.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the read-cost measurement's report on a test machine, appended whole in one write: no state of a machine (§5d rule 52)"
+)]
 fn reported(arguments: &[String], machine: &Machine) -> Result<(), String> {
     let asked = Asked::read(arguments)?;
     let mut lines = measured(&asked, machine)?;

@@ -215,7 +215,7 @@ fn shared(from: &Path, to: &Path) {
             std::fs::create_dir(&there).unwrap_or_else(|error| panic!("{}", said(&error)));
             shared(&entry.path(), &there);
         } else {
-            std::fs::hard_link(entry.path(), &there)
+            atomos_testkit::links::hard(entry.path(), &there)
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
         }
     }

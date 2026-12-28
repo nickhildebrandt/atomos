@@ -707,7 +707,7 @@ mod tests {
         let other = at.join("other.raw");
         std::fs::write(&other, [0u8; 512]).expect("a disk");
         std::os::unix::fs::symlink(&disk, at.join("link.raw")).expect("a link");
-        std::fs::hard_link(&disk, at.join("hard.raw")).expect("a hard link");
+        atomos_testkit::links::hard(&disk, at.join("hard.raw")).expect("a hard link");
         let identity = |name: &str| Found::at(&at.join(name)).expect("found").identity();
         let node = |path: &Path| {
             let metadata = std::fs::metadata(path).expect("there");

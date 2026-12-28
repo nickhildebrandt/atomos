@@ -231,6 +231,11 @@ pub fn exited_line(status: u8) -> Result<String, atomos_json::Error> {
 ///
 /// The events that could not be opened or written to, or the line that
 /// could not be made ([`exited_line`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI run's events, the CI's own record: a line appended at its end, no state a \
+              program's next start needs (§5d rule 52)"
+)]
 pub fn exited(directory: &Path, status: u8) -> Result<(), std::io::Error> {
     use std::io::Write as _;
     let line = exited_line(status).map_err(std::io::Error::other)?;

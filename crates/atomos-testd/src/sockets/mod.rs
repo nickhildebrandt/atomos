@@ -1149,6 +1149,10 @@ pub(crate) fn said(after: &str, claims: &[crate::claim::Claim]) {
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a process's own record, appended a line at a time on the test machine's serial console: no state its next start reads (§5d rule 52)"
+)]
 fn said_to(after: &str, claims: &[crate::claim::Claim], serial: &std::path::Path) {
     let lines = said_of(after, claims, machine::read);
     if let Err(why) = said_on(&lines, || {
@@ -2349,6 +2353,10 @@ mod tests {
     // [`super::LINE`] bytes, one byte more) and error guessing (a line that
     // cannot be opened). Oracle: the bytes written.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+    )]
     fn the_lines_are_written_a_line_a_write_each_bounded() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let path = directory.path().join("serial");

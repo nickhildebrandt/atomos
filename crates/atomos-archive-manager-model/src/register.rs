@@ -213,6 +213,10 @@ impl Register {
     }
 
     /// The new mark of `token`, made and locked.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the extraction's mark, read by the next start's sweep: NUL-framed folders appended unsynced and locked by its holder for its life -- a kill leaves it whole, and a power cut or a torn tail only leaves a folder unlisted, its hidden files hidden and never under a name that looks complete; a sync a folder would cost 15 ms, 75 s for 5,000 folders (§5d rule 52)"
+    )]
     fn held(&self, token: &str) -> Result<(PathBuf, Locked), io::Error> {
         let path = self.folder.join(token);
         let file = OpenOptions::new()

@@ -30,6 +30,7 @@ use atomos_kernel_modules::builtin::Builtin;
 use atomos_kernel_modules::tree::Tree;
 use atomos_kernel_modules::{Name, aliases, dependencies, soft};
 use atomos_syscall::net::netlink::uevent::{self, Heard};
+use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 
 use crate::sys;
 
@@ -496,7 +497,9 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
 /// The ESP at `partition`, before anything mounts it, rid of the names a cut
 /// power left on one chain in [`esp::BOOT_IMAGES`] -- a rename of a UKI's
 /// stopped between its two writes -- one of each set kept as `started` has
-/// it ([`esp::forgotten`]): what was forgotten said, and what could not be,
+/// it ([`esp::forgotten`]), and of the files a stopped write left in
+/// [`esp::DIRECTORY`] under a name of its own ([`esp::staged`]): what was
+/// forgotten said, and what could not be,
 /// each set on its own, and what could not be looked at. Never a reason to
 /// stop: the kernel's FAT driver taking either name away the usual way
 /// would give back clusters the other still names, and the next UKI written
@@ -527,6 +530,30 @@ fn repaired(partition: &Path, started: &esp::Started) {
                     ),
                 );
             }
+            for name in done.staged {
+                crate::say(
+                    Info,
+                    &format!(
+                        "atomos-init: {}/{name} on {} was a file the machine was writing when it \
+                         stopped, and is forgotten, its clusters kept where the name it was \
+                         given holds them\n",
+                        esp::DIRECTORY,
+                        partition.display()
+                    ),
+                );
+            }
+            for (name, why) in done.unforgotten {
+                crate::say(
+                    Warning,
+                    &format!(
+                        "atomos-init: {}/{name} on {} was a file the machine was writing when it \
+                         stopped, and could not be forgotten, so it is left: {}\n",
+                        esp::DIRECTORY,
+                        partition.display(),
+                        atomos_error::said(&why)
+                    ),
+                );
+            }
             for (name, why) in done.left {
                 crate::say(
                     Warning,
@@ -553,12 +580,16 @@ fn repaired(partition: &Path, started: &esp::Started) {
 }
 
 /// What [`repairs`] did: the names it forgot, the stray staged UKIs it
-/// took away ([`esp::stray`]), and those it could not, with why.
+/// took away ([`esp::stray`]), and those it could not, with why; and the
+/// files of atomos's own directory a write left under a name of its own
+/// ([`esp::staged`]) that it forgot, and those it could not.
 #[derive(Debug, Default)]
 struct Repaired {
     forgot: Vec<String>,
     strays: Vec<String>,
     left: Vec<(String, atomos_init::esp::shared::Error)>,
+    staged: Vec<String>,
+    unforgotten: Vec<(String, atomos_init::esp::shared::Error)>,
 }
 
 /// What [`repaired`] forgot on the ESP at `partition`, synced, as `started`
@@ -596,7 +627,23 @@ fn repairs(
             Err(why) => done.left.push((name, why)),
         }
     }
-    if !done.forgot.is_empty() || !done.strays.is_empty() {
+    // A write of atomos's own directory a stop left under a name of its own
+    // ([`esp::STAGING_PREFIX`]): on the clusters of the name it was given,
+    // where its rename was cut short, so forgotten here, where atomos's own
+    // FAT code keeps them, and never taken away through the kernel's driver.
+    let staged: Vec<String> = volume
+        .names(esp::DIRECTORY)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| esp::staged(name))
+        .collect();
+    for name in staged {
+        match volume.forgotten(&format!("{}/{name}", esp::DIRECTORY)) {
+            Ok(_) => done.staged.push(name),
+            Err(why) => done.unforgotten.push((name, why)),
+        }
+    }
+    if !done.forgot.is_empty() || !done.strays.is_empty() || !done.staged.is_empty() {
         file.sync_all().map_err(Error::Io)?;
     }
     Ok(done)
@@ -644,46 +691,83 @@ fn drawn() -> Result<[u8; 16], Error> {
 }
 
 /// The ID on the ESP mounted at `at`, or a new one written there where there
-/// is no file, on the disk before this returns -- the file, the directory
-/// made for it and the table that gives it room -- as the ESP stays mounted
-/// for the running machine; and whether it was made.
+/// is no file, on the disk before this returns -- the directory made for it
+/// and the table that gives it room, then the file by the one replacement
+/// (CONTRIBUTING.md §5d rule 52), never over one there -- as the ESP stays
+/// mounted for the running machine; and whether it was made. A cut power
+/// leaves no file or the whole ID, never one cut short, which every later
+/// boot would read as [`Error::NotAnId`]; a file written meanwhile is read.
 fn read_or_make(at: &Path) -> Result<(String, bool), Error> {
     let file = &at.join(esp::ID_FILE);
     match std::fs::read(file) {
-        Ok(content) => esp::machine_id(&content)
-            .map(|id| (id, false))
-            .ok_or_else(|| Error::NotAnId {
-                path: file.to_owned(),
-            }),
+        Ok(content) => read_id(file, &content),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let id = esp::fresh_machine_id(drawn()?);
-            if let Some(directory) = file.parent() {
-                std::fs::create_dir_all(directory).map_err(|why| Error::Unmade {
-                    path: directory.to_owned(),
+            let directory = at.join(esp::DIRECTORY);
+            std::fs::create_dir_all(&directory)
+                // The directory and its entry written out with the whole
+                // volume: the replacement syncs the directory it names the
+                // file in, and nothing above it.
+                .and_then(|()| {
+                    Ok(atomos_syscall::fs::syncfs(&std::fs::File::open(
+                        &directory,
+                    )?)?)
+                })
+                .map_err(|why| Error::Unmade {
+                    path: directory.clone(),
                     why,
                 })?;
-            }
-            let mut written = std::fs::File::create(file).map_err(|why| Error::Uncreated {
-                path: file.to_owned(),
-                why,
-            })?;
-            written
-                .write_all(format!("{id}\n").as_bytes())
-                // Everything of the volume written out, and then, by the
-                // file's own sync, past the disk's cache.
-                .and_then(|()| Ok(atomos_syscall::fs::syncfs(&written)?))
-                .and_then(|()| written.sync_all())
-                .map_err(|why| Error::Unwritten {
-                    path: file.to_owned(),
-                    why,
-                })?;
-            Ok((id, true))
+            made(file, &id)
         }
         Err(why) => Err(Error::Unread {
             path: file.to_owned(),
             why,
         }),
     }
+}
+
+/// `id` written whole as the machine's at `file`, whose directory is there,
+/// by the one replacement (CONTRIBUTING.md §5d rule 52), never over a file
+/// there, and whether it was: an ID another start laid meanwhile is read
+/// instead, as the machine's.
+fn made(file: &Path, id: &str) -> Result<(String, bool), Error> {
+    let replacement = Replacement::beside_with_prefix(
+        file,
+        Attributes::masked(0o644),
+        Existing::Refused,
+        esp::STAGING_PREFIX,
+    )
+    .map_err(|why| Error::Uncreated {
+        path: file.to_owned(),
+        why,
+    })?;
+    let written = replacement
+        .file()
+        .write_all(format!("{id}\n").as_bytes())
+        .and_then(|()| replacement.commit());
+    match written {
+        Ok(()) => Ok((id.to_owned(), true)),
+        // Another wrote it meanwhile: that one is the machine's.
+        Err(why) if why.kind() == std::io::ErrorKind::AlreadyExists => {
+            let content = std::fs::read(file).map_err(|why| Error::Unread {
+                path: file.to_owned(),
+                why,
+            })?;
+            read_id(file, &content)
+        }
+        Err(why) => Err(Error::Unwritten {
+            path: file.to_owned(),
+            why,
+        }),
+    }
+}
+/// The ID `content` of the file at `file` holds, read rather than made.
+fn read_id(file: &Path, content: &[u8]) -> Result<(String, bool), Error> {
+    esp::machine_id(content)
+        .map(|id| (id, false))
+        .ok_or_else(|| Error::NotAnId {
+            path: file.to_owned(),
+        })
 }
 
 /// The partition GUID the firmware's variable names, or nothing on a machine
@@ -1089,7 +1173,8 @@ mod tests {
     use atomos_init::esp::shared::Shared;
 
     use super::{
-        Error, Kernel, Modules, Priority, each_forgotten, esp, read_or_make, read_variable, repairs,
+        Error, Kernel, Modules, Priority, each_forgotten, esp, made, read_or_make, read_variable,
+        repairs,
     };
 
     /// The size of the ESP the tests make.
@@ -1342,6 +1427,176 @@ mod tests {
             )),
             "{said}"
         );
+    }
+
+    /// Verifies: REQ-FILE-1, REQ-FILE-6. Technique: example-based -- the
+    /// ID written where none is, and where another start laid one between
+    /// this one's read and its write. Oracle: specification -- a name taken
+    /// meanwhile is refused and the other's ID read as the machine's, its
+    /// file untouched; never an error that stops PID 1.
+    #[test]
+    fn an_id_another_start_laid_meanwhile_is_the_machine_s() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-machine-id-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        std::fs::create_dir_all(at.join(esp::DIRECTORY)).expect("made");
+        let file = at.join(esp::ID_FILE);
+        let ours = "0123456789abcdef0123456789abcdef";
+        assert_eq!(made(&file, ours).expect("made"), (ours.to_owned(), true));
+        assert_eq!(
+            std::fs::read(&file).expect("laid"),
+            format!("{ours}\n").as_bytes()
+        );
+        let theirs = "fedcba9876543210fedcba9876543210";
+        assert_eq!(
+            made(&file, theirs).expect("the one laid, read"),
+            (ours.to_owned(), false)
+        );
+        assert_eq!(
+            std::fs::read(&file).expect("kept"),
+            format!("{ours}\n").as_bytes()
+        );
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: fault injection -- a crash before
+    /// each step of the ID's write, staged under a name of its own as on
+    /// the ESP's FAT, through the replacement's `fault-injection`; and the
+    /// in-place write it replaces, cut after its first byte, as the breaker.
+    /// Oracle: the invariant -- the boot after reads the whole ID the first
+    /// laid, or makes one where none was laid, never a file that is no ID;
+    /// a file beside it is a whole ID under the ESP's prefix, which PID 1
+    /// forgets before the next mount.
+    #[test]
+    fn a_power_cut_while_the_id_is_made_leaves_no_id_or_the_whole_one() {
+        use atomos_syscall_process::replacement::{Step, injected};
+        for step in Step::ALL {
+            let temporary = tempfile::Builder::new()
+                .prefix("atomos-init-machine-id-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            let at = temporary.path();
+            let staging = injected::unnamed_files_refused();
+            let crash = injected::crash_before(step);
+            let first = read_or_make(at);
+            drop((crash, staging));
+            let case = format!("a crash before {step:?}");
+            assert_eq!(first.is_err(), step != Step::Link, "{case}");
+            let laid = std::fs::read(at.join(esp::ID_FILE)).ok();
+            let (id, made) = read_or_make(at).expect("the next boot's ID");
+            match laid {
+                Some(laid) => {
+                    assert_eq!(esp::machine_id(&laid), Some(id), "{case}");
+                    assert!(!made, "{case}");
+                }
+                None => assert!(made, "{case}"),
+            }
+            for entry in std::fs::read_dir(at.join(esp::DIRECTORY)).expect("listed") {
+                let name = entry.expect("an entry").file_name();
+                let name = name.to_string_lossy();
+                if name != "machine.id" {
+                    assert!(esp::staged(&name), "{case}: {name}");
+                    let left = std::fs::read(at.join(esp::DIRECTORY).join(&*name)).expect("read");
+                    assert!(esp::machine_id(&left).is_some(), "{case}: a whole ID");
+                }
+            }
+        }
+        // The breaker: what the write in place left where the power went
+        // after its first byte, which every boot after refuses.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-machine-id-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        std::fs::create_dir_all(at.join(esp::DIRECTORY)).expect("made");
+        std::fs::write(at.join(esp::ID_FILE), b"5").expect("cut after a byte");
+        assert!(matches!(read_or_make(at), Err(Error::NotAnId { .. })));
+    }
+
+    /// Verifies: REQ-FILE-1, REQ-FILE-6. Technique: fault injection on the
+    /// volume -- the two states a stopped write leaves in atomos's own
+    /// directory on FAT: its name of its own on the clusters of the name it
+    /// was given (a rename cut short), and alone on its own. Oracle: the
+    /// invariant -- both forgotten before the mount, the ID read whole, and
+    /// the clusters of the one alone given back, none of the other's.
+    #[test]
+    fn a_write_a_stop_left_in_atomos_s_directory_is_forgotten_before_the_esp_is_mounted() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-staged-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path().join("esp.img");
+        let none = esp::Started::default();
+        std::fs::File::create(&path)
+            .and_then(|file| file.set_len(BYTES))
+            .expect("sized");
+        // The volume holds the machine's ID already.
+        let file = an_esp(&path);
+        let id = b"0123456789abcdef0123456789abcdef\n";
+        let pair = format!("{}/{}0123456789abcdef", esp::DIRECTORY, esp::STAGING_PREFIX);
+        let alone = format!("{}/{}fedcba9876543210", esp::DIRECTORY, esp::STAGING_PREFIX);
+        let in_use = |file: &File| Shared::open(file, 0, BYTES).expect("FAT32").in_use();
+        {
+            let mut esp = Shared::open(&file, 0, BYTES).expect("FAT32");
+            esp.put(&pair, b"").expect("put");
+        }
+        // The pair's name of its own on the ID's chain, as a rename cut short
+        // leaves it.
+        on_the_uki_s_chain(
+            &file,
+            // The short alias beside the pair's long name: a file's (no
+            // directory bit, no long-name piece), with no extension, which
+            // the UKI's alias and the directory's own entry each lack.
+            &|entry| {
+                entry[..7] == *b"ATOMOS~"
+                    && entry[8..11] == *b"   "
+                    && entry[11] & 0x10 == 0
+                    && entry[11] != 0x0F
+            },
+            33,
+            false,
+        );
+        let before = in_use(&file);
+        Shared::open(&file, 0, BYTES)
+            .expect("FAT32")
+            .put(&alone, &[7; 5_000])
+            .expect("put");
+        let listed = Shared::open(&file, 0, BYTES)
+            .expect("FAT32")
+            .names(esp::DIRECTORY)
+            .expect("listed");
+        let done = repairs(&path, &none).expect("repaired");
+        let mut staged = done.staged.clone();
+        staged.sort();
+        assert_eq!(
+            staged,
+            [
+                format!("{}0123456789abcdef", esp::STAGING_PREFIX),
+                format!("{}fedcba9876543210", esp::STAGING_PREFIX)
+            ],
+            "listed {listed:?}, not forgotten {:?}",
+            done.unforgotten
+        );
+        assert!(done.unforgotten.is_empty() && done.forgot.is_empty() && done.strays.is_empty());
+        let esp = Shared::open(&file, 0, BYTES).expect("FAT32");
+        assert_eq!(
+            esp.file(esp::ID_FILE, WHOLE).expect("read"),
+            Some(id.to_vec())
+        );
+        let names = esp.names(esp::DIRECTORY).expect("listed");
+        assert!(
+            names.len() == 1 && names[0].eq_ignore_ascii_case("machine.id"),
+            "{names:?}"
+        );
+        assert_eq!(
+            in_use(&file),
+            before,
+            "the clusters of the one alone given back"
+        );
+        // Again: nothing.
+        let done = repairs(&path, &none).expect("looked at");
+        assert!(done.staged.is_empty() && done.unforgotten.is_empty());
     }
 
     #[test]

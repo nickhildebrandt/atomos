@@ -64,6 +64,9 @@ thiserror = { workspace = true }
 # What writes the command line this reads the verified root from (decision
 # 0061): one set of words on both sides.
 atomos-image = { workspace = true }
+# The crashes of a power cut, injected at each step of the writers' one
+# replacement (CONTRIBUTING.md §5d rule 52).
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 # The kernel command line is a parser boundary (§7): fuzzed through the

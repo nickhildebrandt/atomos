@@ -1183,6 +1183,10 @@ fn manufactured(tpm: &Tpm, patience: Duration) -> Result<(), Error> {
 /// # Errors
 ///
 /// Where it cannot be opened.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
+)]
 fn logged(tpm: &Tpm) -> Result<File, Error> {
     File::options()
         .create(true)
@@ -1322,6 +1326,16 @@ pub(super) mod tests {
         }
     }
 
+    /// A stand-in machine's log at `path`, opened to append to as its
+    /// daemon or its programs write it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a stand-in machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
+    )]
+    fn appended(path: &Path) -> std::io::Result<std::fs::File> {
+        std::fs::OpenOptions::new().append(true).open(path)
+    }
+
     /// A machine running in `at` whose daemon answers each line said to it
     /// on its line with the line `answers` makes of it. The daemon's thread
     /// gives back every line it heard once the machine is gone -- the test
@@ -1345,10 +1359,7 @@ pub(super) mod tests {
                 let mut heard = Vec::new();
                 for line in std::io::BufReader::new(stream).lines() {
                     let line = line.expect("a line");
-                    let mut log = std::fs::OpenOptions::new()
-                        .append(true)
-                        .open(&serial)
-                        .expect("the log");
+                    let mut log = appended(&serial).expect("the log");
                     writeln!(log, "{}", answers(&line)).expect("written");
                     heard.push(line);
                 }
@@ -2171,9 +2182,7 @@ pub(super) mod tests {
             std::io::BufReader::new(line)
                 .read_line(&mut asked)
                 .expect("asked");
-            std::fs::OpenOptions::new()
-                .append(true)
-                .open(&said)
+            appended(&said)
                 .and_then(|mut file| {
                     file.write_all(
                         b"TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
@@ -2874,10 +2883,7 @@ pub(super) mod tests {
                 std::io::BufReader::new(stream)
                     .read_line(&mut heard)
                     .expect("a line");
-                let mut log = std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(&serial)
-                    .expect("the log");
+                let mut log = appended(&serial).expect("the log");
                 // A line the console cut, and then the whole answer.
                 log.write_all(b"[ 41.2] TESTD broke a:b\tit could not be broken: ")
                     .expect("written");
@@ -2953,10 +2959,7 @@ pub(super) mod tests {
                     } else {
                         format!("[ 3.0] TESTD ok {}\n", line.trim_start_matches("ask "))
                     };
-                    let mut log = std::fs::OpenOptions::new()
-                        .append(true)
-                        .open(&serial)
-                        .expect("the log");
+                    let mut log = appended(&serial).expect("the log");
                     log.write_all(answer.as_bytes()).expect("written");
                     heard.push(line);
                 }

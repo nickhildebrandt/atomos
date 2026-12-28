@@ -2598,6 +2598,16 @@ mod tests {
         ),
         (
             "C-CRYPTO-3",
+            "a build root but the tests' that turns a testing-only feature on",
+            "the build root workspace turns on atomos-syscall-process's feature `fault-injection`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a testing-only fence that is no list",
+            "`testing-only` is no list of the names of its features",
+        ),
+        (
+            "C-CRYPTO-3",
             "a resolution not in its form",
             "is not in its form: line 2 is a file without its inputs line",
         ),

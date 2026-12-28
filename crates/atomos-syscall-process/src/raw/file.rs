@@ -65,7 +65,14 @@ pub(crate) fn mkdirat(directory: RawFd, path: &CStr, mode: u32) -> Result<(), Er
     checked(unsafe { libc::mkdirat(directory, path.as_ptr(), mode) }).map(drop)
 }
 
-/// `linkat(2)`.
+/// `linkat(2)`: the one call of atomos that gives a file a second name,
+/// made for the one replacement and for what lays hard links as data
+/// (`crate::replacement`, `crate::file::linkat`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one link of atomos: the replacement's and the hard links laid as data \
+              (CONTRIBUTING §5d rule 52)"
+)]
 pub(crate) fn linkat(
     from_directory: RawFd,
     from: &CStr,
