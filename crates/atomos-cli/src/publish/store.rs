@@ -15,8 +15,8 @@
 //!
 //! A version's generation is atomos's release as the generation vector of
 //! its build holds it, read from its build's record by the one reader of
-//! that vector ([`atomos_engine::manifest::generations`], roadmap M16.2):
-//! today the Debian release its root was laid from, carried by
+//! that vector ([`atomos_engine::recorded::Head::generations`], roadmap
+//! M16.2): today the Debian release its root was laid from, carried by
 //! `base-files` ([`atomos_modules::updates::RELEASE_CARRIER`]). When atomos
 //! leaves Debian, the record names atomos's own release and only that
 //! carrier changes; the rule and the chain stay as they are.
@@ -54,6 +54,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_config::warnings::{self, Warning};
+use atomos_engine::recorded::Head;
 use atomos_hardware::requirements::Requirements;
 use atomos_modulekit::migration::names::Generation;
 use atomos_modulekit::module::Module as _;
@@ -269,14 +270,24 @@ impl Store {
 
     /// The version kept under `name`: a directory whose record names it,
     /// and its generation. A directory still being filled, or anything
-    /// else, is none; a version whose generation does not read is what was
-    /// said of it, naming its directory.
+    /// else, is none; a record this atomos does not read, or a version
+    /// whose generation does not read, is what was said of it, naming its
+    /// directory.
     fn recorded(&self, name: &str) -> Option<Result<Kept, Error>> {
         let at = self.at.join(name);
         let record = std::fs::read_to_string(beside_its_uki(&self.at, name, RECORD)).ok()?;
-        let version = atomos_engine::manifest::version(&record)?;
+        let head = match Head::read(&record) {
+            Ok(head) => head,
+            Err(unread) => {
+                return Some(Err(Error::new(unread).context(format!(
+                    "{} keeps a record this atomos does not read",
+                    at.display()
+                ))));
+            }
+        };
+        let version = head.version()?.to_owned();
         (version == name).then(|| {
-            let generation = generation(&record).with_context(|| {
+            let generation = generation(&head).with_context(|| {
                 format!(
                     "{} keeps the version {version}, and its record's generation does not read",
                     at.display()
@@ -292,9 +303,10 @@ impl Store {
     /// Every version kept, oldest first: each directory whose record names
     /// it and its generation, in the order of their names, which versions
     /// sort as. A directory still being filled or taken away, or anything
-    /// else there, is passed over; so is a version whose generation does not
-    /// read, which is answered beside, said naming its directory and why
-    /// ([`passed_over`]), as no chain can know where it stands.
+    /// else there, is passed over; so is a record that does not read, or a
+    /// version whose generation does not read, each answered beside, said
+    /// naming its directory and why ([`passed_over`]), as no chain can know
+    /// where it stands.
     ///
     /// # Errors
     ///
@@ -318,18 +330,22 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// The build's record names no version or carries no release; a version
-    /// kept already whose UKI is another; or a file cannot be read, copied
-    /// or put in place.
+    /// The build's record is no record, names no version or carries no
+    /// release; a version kept already whose UKI is another; or a file
+    /// cannot be read, copied or put in place.
     pub(crate) fn keep(&self, uki: &Path) -> Result<Kept, Error> {
         let from = finished(uki);
         let record_at = &from[4];
         let record = std::fs::read_to_string(record_at)
             .with_context(|| format!("reading {}", record_at.display()))?;
-        let version = atomos_engine::manifest::version(&record)
-            .with_context(|| format!("{} names no version", record_at.display()))?;
+        let head =
+            Head::read(&record).with_context(|| format!("reading {}", record_at.display()))?;
+        let version = head
+            .version()
+            .with_context(|| format!("{} names no version", record_at.display()))?
+            .to_owned();
         let generation =
-            generation(&record).with_context(|| format!("reading {}", record_at.display()))?;
+            generation(&head).with_context(|| format!("reading {}", record_at.display()))?;
         let kept = Kept {
             version,
             generation,
@@ -426,7 +442,7 @@ impl Store {
     /// does not read, a UKI whose `.osrel` names another version or another
     /// declaration than its record, or whose command line names no system
     /// its verity partition holds, or a record of the hop's or the target's
-    /// that says nothing of the requirements.
+    /// that is no record.
     pub(crate) fn described(
         &self,
         (project, machine): (&str, &str),
@@ -505,18 +521,30 @@ impl Store {
         Ok(())
     }
 
+    /// The head of the record the kept `version`'s build wrote, and where
+    /// it is.
+    ///
+    /// # Errors
+    ///
+    /// A record that cannot be read, or is no record of a build.
+    fn head(&self, version: &str) -> Result<(PathBuf, Head), Error> {
+        let at = self.record(version);
+        let reading = || format!("reading {}", at.display());
+        let record = std::fs::read_to_string(&at).with_context(reading)?;
+        let head = Head::read(&record).with_context(reading)?;
+        Ok((at, head))
+    }
+
     /// What the kept `version` declares of whom its machine trusts and how
     /// it brakes, as its build's record says.
     ///
     /// # Errors
     ///
-    /// A record that cannot be read, declares nothing -- a build of a
-    /// machine that takes no updates -- or what does not read.
+    /// A record that cannot be read, is no record, declares nothing -- a
+    /// build of a machine that takes no updates -- or what does not read.
     fn declared(&self, version: &str) -> Result<atomos_update::manifest::Declared, Error> {
-        let at = self.record(version);
-        let record =
-            std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
-        let declaration = atomos_engine::manifest::declaration(&record).with_context(|| {
+        let (at, head) = self.head(version)?;
+        let declaration = head.declaration().with_context(|| {
             format!(
                 "{} declares nothing of whom the machine trusts, which every build of a machine \
                  that takes updates records -- take {} away and publish a build of the version \
@@ -525,7 +553,7 @@ impl Store {
                 self.at.join(version).display()
             )
         })?;
-        atomos_update::manifest::declaration(&declaration)
+        atomos_update::manifest::declaration(declaration)
             .with_context(|| format!("reading what {} declares", at.display()))
     }
 
@@ -534,17 +562,9 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// A record that cannot be read, or says nothing of the requirements.
+    /// A record that cannot be read, or is no record.
     fn required(&self, version: &str) -> Result<Requirements, Error> {
-        let at = self.record(version);
-        let record =
-            std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
-        atomos_engine::manifest::requirements(&record).with_context(|| {
-            format!(
-                "{} says nothing of what the version needs of a machine's hardware",
-                at.display()
-            )
-        })
+        Ok(self.head(version)?.1.requirements().clone())
     }
 }
 
@@ -705,17 +725,15 @@ fn held(path: &Path) -> Result<Held, Error> {
     Ok(Held { bytes, sha256 })
 }
 
-/// atomos's release of the build whose record is `record`: the entry of
-/// its generation vector, read by the one reader of it.
+/// atomos's release of the build whose record's head is `head`: the entry
+/// of its generation vector, read by the one reader of it.
 ///
 /// # Errors
 ///
-/// The text is no record, its release's carrier says no generation, or it
-/// carries none.
-fn generation(record: &str) -> Result<Generation, Error> {
+/// Its release's carrier says no generation, or it carries none.
+fn generation(head: &Head) -> Result<Generation, Error> {
     let updates = atomos_modules::updates::Updates.migrations();
-    let vector = atomos_engine::manifest::generations(record, updates.components())
-        .context("the text is no build's record")??;
+    let vector = head.generations(updates.components())?;
     vector
         .get(atomos_modules::updates::RELEASE)
         .with_context(|| {
@@ -1189,8 +1207,9 @@ mod tests {
         };
         assert_eq!(described().expect("described").declared, declared);
         // A record that declares nothing -- of a machine that takes no
-        // updates -- or what does not read: nothing is described.
-        std::fs::write(&record, "{}").expect("written");
+        // updates -- or what does not read, and a text that is no record:
+        // nothing is described.
+        std::fs::write(&record, crate::slot::tests::a_record_of("gw").json()).expect("written");
         let why = described().expect_err("declares nothing");
         assert_eq!(
             why,
@@ -1202,10 +1221,23 @@ mod tests {
                 at.join(&hop.version).display()
             )
         );
-        std::fs::write(&record, r#"{"declaration": "brake nothing\n"}"#).expect("written");
+        let declaring = atomos_engine::manifest::Manifest {
+            declaration: "brake nothing\n".to_owned(),
+            ..crate::slot::tests::a_record_of("gw")
+        };
+        std::fs::write(&record, declaring.json()).expect("written");
         let why = described().expect_err("does not read");
         assert!(
             why.starts_with(&format!("reading what {} declares: ", record.display())),
+            "{why}"
+        );
+        std::fs::write(&record, "{}").expect("written");
+        let why = described().expect_err("no record");
+        assert!(
+            why.starts_with(&format!(
+                "reading {}: it is not the record of a build: ",
+                record.display()
+            )),
             "{why}"
         );
     }
@@ -1262,21 +1294,24 @@ mod tests {
             why.starts_with("reading ") && why.contains("20240101t0000z.manifest.json"),
             "{why}"
         );
-        // A record that declares alone, of no requirements.
-        let declaring = atomos_json::json!({ "declaration": declared.declaration().lines() });
-        std::fs::write(&record, declaring.to_string()).expect("written");
+        needing(&version, (1 << 30, 2), &declared);
         let why = described().expect_err("the system is not there");
         assert!(
             why.starts_with("reading ") && why.contains(&hop.version) && !why.contains("record"),
             "{why}"
         );
         std::fs::write(file(Part::System), &system).expect("written");
+        // A record without its requirements is of another form: no record.
+        let whole = std::fs::read_to_string(&record).expect("the record");
+        let mut without: atomos_json::Value = atomos_json::from_str(&whole).expect("JSON");
+        without
+            .as_object_mut()
+            .expect("a record is an object")
+            .remove("requirements");
+        std::fs::write(&record, without.to_string()).expect("written");
         let why = described().expect_err("no requirements");
-        assert!(
-            why.ends_with("says nothing of what the version needs of a machine's hardware"),
-            "{why}"
-        );
-        needing(&version, (1 << 30, 2), &declared);
+        assert!(why.contains("missing field `requirements`"), "{why}");
+        std::fs::write(&record, whole).expect("written");
         let manifest = described().expect("described");
         assert_eq!(manifest.declared, declared);
         assert_eq!(
@@ -1322,10 +1357,14 @@ mod tests {
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         // One whose record carries no base-files, one of another version,
-        // and one that reads.
+        // one whose record this atomos does not read, and one that reads.
         for (name, written) in [
             ("20240201t0000z", record("20240201t0000z", None)),
             ("20240301t0000z", record("20240401t0000z", None)),
+            (
+                "20240401t0000z",
+                "{\"version\": \"20240401t0000z\"}".to_owned(),
+            ),
             ("20240501t0000z", record("20240501t0000z", Some("13.8"))),
         ] {
             std::fs::create_dir(at.join(name)).expect("made");
@@ -1339,8 +1378,9 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["20240501t0000z"]
         );
-        // The one whose generation does not read is said, naming its
-        // directory and why; the record of another version is no version.
+        // The one whose generation does not read and the one whose record
+        // does not read are said, naming their directories and why; the
+        // record of another version is no version.
         let said: Vec<(&str, String)> = passed
             .iter()
             .map(|unread| {
@@ -1348,9 +1388,10 @@ mod tests {
                 (warning.id(), warning.text)
             })
             .collect();
+        assert_eq!(said.len(), 2, "{said:?}");
         assert_eq!(
-            said,
-            [(
+            said[0],
+            (
                 "version-passed-over",
                 format!(
                     "{} keeps the version 20240201t0000z, and its record's generation does \
@@ -1359,7 +1400,16 @@ mod tests {
                      it away; take it away and publish a build of the version again",
                     at.join("20240201t0000z").display()
                 )
-            )]
+            )
+        );
+        assert_eq!(said[1].0, "version-passed-over");
+        assert!(
+            said[1].1.starts_with(&format!(
+                "{} keeps a record this atomos does not read: it is not the record of a build: ",
+                at.join("20240401t0000z").display()
+            )),
+            "{}",
+            said[1].1
         );
         // And no prune takes it away.
         assert!(store.pruned("20240501t0000z").is_empty());
@@ -1413,22 +1463,19 @@ mod tests {
             let said = atomos_error::said(store.keep(&uki).expect_err(why).as_ref());
             assert!(said.contains(why), "{said}");
         };
+        let recorded = |written: &str| {
+            std::fs::write(uki.with_extension("manifest.json"), written).expect("written");
+        };
         refused("reading ");
-        std::fs::write(uki.with_extension("manifest.json"), "{}").expect("written");
+        recorded("{}");
+        refused("it is not the record of a build: ");
+        recorded(&record("2024-06-01", Some("13.8")));
         refused("names no version");
-        std::fs::write(
-            uki.with_extension("manifest.json"),
-            record("20240601t0000z", None),
-        )
-        .expect("written");
+        recorded(&record("20240601t0000z", None));
         refused("carries no base-files, which atomos's release is read from");
         // Its files: one not there is said, and what was staged of it is
         // taken away the next time.
-        std::fs::write(
-            uki.with_extension("manifest.json"),
-            record("20240601t0000z", Some("13.8")),
-        )
-        .expect("written");
+        recorded(&record("20240601t0000z", Some("13.8")));
         refused("copying ");
         assert!(at.join("published/20240601t0000z.new").is_dir());
         // Its boot loader too: a version is kept as the finished build it is.

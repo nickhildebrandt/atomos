@@ -977,12 +977,13 @@ pub enum Fault {
         source: std::io::Error,
     },
     /// A line of the trend file is no row.
-    #[error("line {line} of the trend {} is no row", path.display())]
+    #[error("the trend {} does not read", path.display())]
     TrendMalformed {
         /// The file.
         path: PathBuf,
-        /// The line, from one.
-        line: usize,
+        /// The line that is no row, and why.
+        #[source]
+        source: record::Unrowed,
     },
 }
 
@@ -1455,9 +1456,9 @@ fn earlier_runs(path: &Path, row: &Row) -> Result<Option<atomos_statistics::Runs
             });
         }
     };
-    let earlier = combined::rows(&text).map_err(|line| Fault::TrendMalformed {
+    let earlier = record::trend_rows(&text).map_err(|source| Fault::TrendMalformed {
         path: path.to_path_buf(),
-        line,
+        source,
     })?;
     Ok(combined::combined(&earlier, row))
 }
@@ -1970,13 +1971,27 @@ mod tests {
             "not a row\n",
             "nothing kept over a trend that does not read"
         );
-        assert_eq!(
-            Fault::TrendMalformed {
-                path: trend.clone(),
-                line: 1
-            }
-            .to_string(),
-            format!("line 1 of the trend {} is no row", trend.display())
+        let malformed = super::earlier_runs(&trend, &latency_row("aaaa", 0, 0))
+            .expect_err("a trend that does not read");
+        assert!(
+            atomos_error::said(&malformed).starts_with(&format!(
+                "the trend {} does not read: line 1 is no trend row: ",
+                trend.display()
+            )),
+            "{malformed:?}"
+        );
+        std::fs::write(
+            &trend,
+            format!(
+                "{}\n{}",
+                latency_row("aaaa", -500, 2_000).line(),
+                latency_row("aaaa", -500, 2_000).line()
+            ),
+        )
+        .expect("written");
+        assert!(
+            super::earlier_runs(&trend, &latency_row("aaaa", -500, 2_000)).is_ok(),
+            "a blank line between rows is none, read as the comparison reads it"
         );
         let unreadable = directory.path().join("a-directory");
         std::fs::create_dir(&unreadable).expect("made");

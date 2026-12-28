@@ -739,8 +739,9 @@ pub(super) fn keeps_what_testd_links(image: &Path) -> Result<(), Error> {
     }
     let record =
         std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
-    let kept = atomos_engine::manifest::kept(&record)
-        .with_context(|| format!("{} names no packages the image keeps", at.display()))?;
+    let kept = atomos_engine::recorded::Head::read(&record)
+        .with_context(|| format!("{} names no packages the image keeps", at.display()))?
+        .kept();
     let lacking: Vec<String> = atomos_test_image::lacking(&kept)
         .into_iter()
         .map(|(library, package)| format!("{library} of {package}"))
@@ -2335,8 +2336,8 @@ pub(super) mod tests {
     #[test]
     fn an_image_that_keeps_no_package_of_what_testd_links_is_not_fitted() {
         // No record beside the image, one that keeps every package, one
-        // whose tooling's removal took out one of them, one that names no
-        // packages, and one that does not read.
+        // whose tooling's removal took out one of them, one that is no
+        // record, and one that does not read.
         let directory = tempfile::tempdir().expect("a cache");
         let image = directory.path().join("gw.efi");
         let record = directory.path().join("gw.manifest.json");
@@ -2361,10 +2362,13 @@ pub(super) mod tests {
                 record.display()
             )
         );
-        std::fs::write(&record, "{}").expect("a record");
+        std::fs::write(&record, "{}").expect("no record");
         let unnamed = super::keeps_what_testd_links(&image).expect_err("no packages");
         assert!(
-            atomos_error::said(unnamed.as_ref()).ends_with("names no packages the image keeps"),
+            atomos_error::said(unnamed.as_ref()).starts_with(&format!(
+                "{} names no packages the image keeps: it is not the record of a build: ",
+                record.display()
+            )),
             "{unnamed:?}"
         );
         std::fs::remove_file(&record).expect("removed");

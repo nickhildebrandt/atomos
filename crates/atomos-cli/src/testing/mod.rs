@@ -888,7 +888,7 @@ impl Built {
         };
         let own = carried(&self.made.uki)?;
         let theirs = run_beside(&neighbours)?;
-        let unrun: Vec<&str> = atomos_config::expectations::wire::Network::all(&own.networks)
+        let unrun: Vec<String> = atomos_test_world::networks::Network::read(&own.networks)
             .map_err(|why| anyhow!("{}: its networks, {why}", self.made.uki.display()))?
             .into_iter()
             .map(|network| network.name)
@@ -1654,9 +1654,18 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     })
 }
 
-/// Whether the prober said a claim about itself does not hold.
+/// Whether the prober said a claim about itself does not hold, or a line
+/// of its claims could not be read.
 fn prober_doubts_itself(said: &str) -> bool {
-    said.lines().any(|line| line.contains("TESTD failed "))
+    said.lines()
+        .any(|line| match atomos_test_world::said::Said::read(line) {
+            Some(atomos_test_world::said::Said::Answer(answer)) => {
+                answer.speaker == atomos_test_world::answer::Speaker::Machine
+                    && answer.verdict == atomos_test_world::answer::Verdict::Failed
+            }
+            Some(atomos_test_world::said::Said::Unreadable(_)) => true,
+            _ => false,
+        })
 }
 
 #[cfg(test)]

@@ -88,10 +88,10 @@ use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_pppoe::redial::{REFUSED_FIRST, REFUSED_LONGEST, SPREAD};
 use atomos_serving::Backoff;
+use atomos_settings::secrets::Table;
 use atomos_vault::Vault;
 
 use crate::dials::{self, ACTIVATING, Act, DEACTIVATED, Dials, PPPOE};
-use crate::secrets::Table;
 use crate::state::Cause;
 
 /// NetworkManager's name on the bus.

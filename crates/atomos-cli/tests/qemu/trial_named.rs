@@ -135,7 +135,9 @@ struct OneShotDisk {
 fn laid_twice(at: &Path) -> OneShotDisk {
     let fitted = signed_test_image(at);
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
-    let version = atomos_engine::manifest::version(&record)
+    let version = atomos_engine::recorded::Head::read(&record)
+        .ok()
+        .and_then(|head| head.version().map(str::to_owned))
         .unwrap_or_else(|| panic!("a record that names its version: {record}"));
     let older = atomos_image::disk::version_name(&days_before(&version, 1));
     let counted = format!("{older}+3-0.efi");

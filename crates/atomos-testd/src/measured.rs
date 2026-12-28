@@ -34,10 +34,9 @@
 //! while it was read -- a unit that ended -- holds nothing.
 //!
 //! It says them just before its first round's summary, in lines of their
-//! own beginning [`MARK`]; a reading that failed is said once, with why, in
-//! place of all of them: a measurement that is partly there is none. The
-//! lines' grammar is docs/boot/testd.md's, which the bench reads them by:
-//! the other half is in a crate this one may not depend on (§5).
+//! own ([`atomos_test_world::measured`], the one definition the bench reads
+//! them by too); a reading that failed is said once, with why, in place of
+//! all of them: a measurement that is partly there is none.
 
 use std::path::{Path, PathBuf};
 
@@ -45,10 +44,7 @@ use atomos_error::said;
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 use atomos_syscall_process::Errno;
 use atomos_test_world::TEST_SLICE;
-
-/// What begins every line of the readings, so that the bench finds them
-/// among the console's.
-pub(crate) const MARK: &str = "TESTD measured";
+use atomos_test_world::measured::{Measured, Moment};
 
 /// The clock tick of `/proc/stat` (`USER_HZ`): a hundredth of a second on
 /// every architecture atomos builds for, whatever the kernel's own `HZ`
@@ -79,17 +75,6 @@ impl Places {
     }
 }
 
-/// A moment of the machine's: the kernel's monotonic clock, and the
-/// processor time the machine had spent by then, the daemon's own taken
-/// out, each in nanoseconds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Moment {
-    /// The kernel's monotonic clock.
-    pub(crate) clock: u64,
-    /// The processor time spent, the daemon's own taken out.
-    pub(crate) processor: u64,
-}
-
 /// What coming up took.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Readings {
@@ -106,20 +91,17 @@ impl Readings {
     /// The lines the daemon says (docs/boot/testd.md): the two moments, the
     /// count of units, and a line for each.
     pub(crate) fn lines(&self) -> Vec<String> {
-        let mut lines = vec![
-            format!(
-                "{MARK} started {} {}",
-                self.started.clock, self.started.processor
-            ),
-            format!("{MARK} ready {} {}", self.ready.clock, self.ready.processor),
-            format!("{MARK} units {}", self.memory.len()),
+        let units = u64::try_from(self.memory.len()).unwrap_or(u64::MAX);
+        let mut measured = vec![
+            Measured::Started(self.started),
+            Measured::Ready(self.ready),
+            Measured::Units(units),
         ];
-        lines.extend(
-            self.memory
-                .iter()
-                .map(|(unit, bytes)| format!("{MARK} memory {unit} {bytes}")),
-        );
-        lines
+        measured.extend(self.memory.iter().map(|(unit, bytes)| Measured::Memory {
+            unit: unit.clone(),
+            bytes: *bytes,
+        }));
+        measured.iter().map(Measured::written).collect()
     }
 }
 
@@ -173,7 +155,7 @@ impl Measuring {
         });
         match read {
             Ok(readings) => readings.lines(),
-            Err(why) => vec![format!("{MARK} nothing\t{why}")],
+            Err(why) => vec![Measured::Nothing(why).written()],
         }
     }
 }
@@ -412,11 +394,12 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
+    use atomos_test_world::measured::PREFIX;
     use proptest::prelude::*;
 
     use super::{
-        Errno, MARK, Measuring, Moment, Places, Readings, Timespec, busy_of, gone, moment,
-        nanoseconds, own_group, pss_of, unit_named, usage_of,
+        Errno, Measuring, Moment, Places, Readings, Timespec, busy_of, gone, moment, nanoseconds,
+        own_group, pss_of, unit_named, usage_of,
     };
 
     /// A file under `root` at `path`, its directories made.
@@ -511,9 +494,12 @@ mod tests {
         let ready = moment(&measuring.places).expect("read");
         assert_eq!(
             lines[0],
-            format!("{MARK} started {} {}", started.clock, started.processor)
+            format!("{PREFIX}started {} {}", started.clock, started.processor)
         );
-        assert!(lines[1].starts_with(&format!("{MARK} ready ")), "{lines:?}");
+        assert!(
+            lines[1].starts_with(&format!("{PREFIX}ready ")),
+            "{lines:?}"
+        );
         assert!(
             lines[1].ends_with(&format!(" {}", ready.processor)),
             "{lines:?}"
@@ -521,10 +507,10 @@ mod tests {
         assert_eq!(
             lines[2..],
             [
-                format!("{MARK} units 3"),
-                format!("{MARK} memory init.scope 65536"),
-                format!("{MARK} memory nginx.service 139264"),
-                format!("{MARK} memory user@1000.service 524288"),
+                format!("{PREFIX}units 3"),
+                format!("{PREFIX}memory init.scope 65536"),
+                format!("{PREFIX}memory nginx.service 139264"),
+                format!("{PREFIX}memory user@1000.service 524288"),
             ]
         );
         // No reader of answers takes a reading for one: `measured` is no
@@ -544,7 +530,7 @@ mod tests {
         // reads too: the same readings written as the page writes them.
         let page: Vec<&str> = include_str!("../../../docs/boot/testd.md")
             .lines()
-            .filter(|line| line.starts_with(MARK))
+            .filter(|line| line.starts_with(PREFIX))
             .collect();
         let readings = Readings {
             started: Moment {
@@ -585,7 +571,7 @@ mod tests {
             let lines = measuring.said();
             assert_eq!(lines.len(), 1, "{path}: {lines:?}");
             assert!(
-                lines[0].starts_with(&format!("{MARK} nothing\t")),
+                lines[0].starts_with(&format!("{PREFIX}nothing\t")),
                 "{path}: {lines:?}"
             );
         }
@@ -655,7 +641,7 @@ mod tests {
             std::fs::set_permissions(&path, was).expect("opened");
             assert_eq!(lines.len(), 1, "{below}: {lines:?}");
             assert!(
-                lines[0].starts_with(&format!("{MARK} nothing\t")) && lines[0].contains("worker"),
+                lines[0].starts_with(&format!("{PREFIX}nothing\t")) && lines[0].contains("worker"),
                 "{below}: {lines:?}"
             );
         }
@@ -750,11 +736,11 @@ mod tests {
             };
             let lines = readings.lines();
             prop_assert_eq!(lines.len(), 3 + readings.memory.len());
-            prop_assert_eq!(&lines[0], &format!("{MARK} started {started_clock} {started_processor}"));
-            prop_assert_eq!(&lines[1], &format!("{MARK} ready {ready_clock} {ready_processor}"));
-            prop_assert_eq!(&lines[2], &format!("{MARK} units {}", readings.memory.len()));
+            prop_assert_eq!(&lines[0], &format!("{PREFIX}started {started_clock} {started_processor}"));
+            prop_assert_eq!(&lines[1], &format!("{PREFIX}ready {ready_clock} {ready_processor}"));
+            prop_assert_eq!(&lines[2], &format!("{PREFIX}units {}", readings.memory.len()));
             for ((unit, bytes), line) in readings.memory.iter().zip(&lines[3..]) {
-                prop_assert_eq!(line, &format!("{MARK} memory {unit} {bytes}"));
+                prop_assert_eq!(line, &format!("{PREFIX}memory {unit} {bytes}"));
             }
         }
     }
