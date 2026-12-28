@@ -126,7 +126,7 @@ msgstr "Skener dokumenta"
 
 #. Tooltip for stop button
 msgid "Stop"
-msgstr ""
+msgstr "Zaustavi"
 
 msgid "S_top"
 msgstr "Z_austavi"
@@ -140,8 +140,8 @@ msgstr "_Skeniraj"
 msgid "Main Menu"
 msgstr ""
 
-msgid "Export"
-msgstr ""
+msgid "Save As"
+msgstr "Spremi kao"
 
 msgid "Scanner"
 msgstr ""
@@ -281,7 +281,7 @@ msgid "Scan a page before saving the document."
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Prečaci tipkovnice"
 
 msgid "translator-credits"
 msgstr ""
@@ -454,9 +454,6 @@ msgstr ""
 msgid "Scan Multiple Pages"
 msgstr ""
 
-msgid "Save As"
-msgstr "Spremi kao"
-
 msgid "_Save"
 msgstr "_Spremi"
 
@@ -478,8 +475,11 @@ msgstr ""
 msgid "Save current document?"
 msgstr "Spremi trenutni dokument?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Ako ne spremite, promjene će biti trajno izgubljene."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Spremi dokument prije zatvaranja?"
@@ -494,7 +494,7 @@ msgstr "Datoteka naziva “%s” već postoji.  Želite li ju zamijeniti?"
 msgid "_Replace"
 msgstr "_Zamijeni"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Zatvori bez spremanja"
 
 msgid "_Cancel"
@@ -532,16 +532,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Preslaganje stranica"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Kombiniraj strane"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Kombiniraj strane (obrnuto)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Okreni neparne stranice naopako"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Okreni parne stranice naopako"
 
 msgid "Reverse"
@@ -582,7 +582,7 @@ msgid "Scan a Single Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -614,12 +614,8 @@ msgid "Delete Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr ""
+msgid "Save As"
+msgstr "Spremi kao"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

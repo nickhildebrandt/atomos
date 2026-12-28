@@ -692,11 +692,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Prozesuak"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Bilatu"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Freskatu"
 
@@ -704,7 +704,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Mendekotasunak"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Propietateak"
 

@@ -30,6 +30,8 @@
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::shortcuts::{Scope, Shortcut};
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::acts;
+use atomos_desktop_vocabulary::key::Key;
 
 use crate::messages::shortcuts as title;
 
@@ -40,224 +42,255 @@ pub const PAGE: &str = "page";
 pub const VIEW: &str = "view";
 
 /// How many keys the table holds.
-const ROWS: usize = 54;
+const ROWS: usize = 53;
 
-/// Every key of the Text Editor, in the order of the shortcuts dialog.
+/// Every key of the Text Editor, in the order of the shortcuts dialog: its
+/// general rows first, so that they join the kit's in one section. A
+/// common act's row is named and keyed as the desktop's vocabulary names
+/// and keys the act (R23.9).
 pub const TABLE: [Shortcut; ROWS] = [
+    Shortcut::action(
+        translation::SECTION_GENERAL,
+        title::WRAP,
+        "settings.wrap-text",
+        &[Key::named("w").alt()],
+    ),
+    Shortcut::action(
+        translation::SECTION_GENERAL,
+        title::FULLSCREEN,
+        "win.toggle-fullscreen",
+        acts::FULLSCREEN.keys,
+    ),
     Shortcut::action(
         title::WINDOWS,
         title::NEW_WINDOW,
         "app.new-window",
-        &["<Control>n"],
+        acts::NEW_WINDOW.keys,
     ),
-    Shortcut::action(
+    Shortcut::focused(title::WINDOWS, title::NEXT_TAB, acts::NEXT_TAB.keys),
+    Shortcut::focused(title::WINDOWS, title::PREVIOUS_TAB, acts::PREVIOUS_TAB.keys),
+    Shortcut::focused(
         title::WINDOWS,
-        title::MOVE_TO_NEW_WINDOW,
-        "page.move-to-new-window",
-        &["<Shift><Control>n"],
+        title::TAB_BY_NUMBER,
+        &[Key::named("1").alt()],
     ),
-    Shortcut::focused(title::WINDOWS, title::NEXT_TAB, &["<Control>Page_Down"]),
-    Shortcut::focused(title::WINDOWS, title::PREVIOUS_TAB, &["<Control>Page_Up"]),
-    Shortcut::focused(title::WINDOWS, title::TAB_BY_NUMBER, &["<Alt>1"]),
     Shortcut::focused(
         title::WINDOWS,
         title::REORDER_AFTER,
-        &["<Shift><Control>Page_Down"],
+        &[Key::named("Page_Down").control().shift()],
     ),
     Shortcut::focused(
         title::WINDOWS,
         title::REORDER_BEFORE,
-        &["<Shift><Control>Page_Up"],
+        &[Key::named("Page_Up").control().shift()],
     ),
     Shortcut::action(
         title::WINDOWS,
-        title::RESTORE_CLOSED_TAB,
+        title::REOPEN_CLOSED_TAB,
         "win.undo-close-page",
-        &["<Shift><Control>t"],
+        acts::REOPEN_CLOSED_TAB.keys,
     ),
     Shortcut::action(
         title::ZOOM,
         title::ZOOM_IN,
         "page.zoom-in",
-        &["<Control>plus", "<Control>equal", "<Control>KP_Add"],
+        acts::ZOOM_IN.keys,
     ),
     Shortcut::action(
         title::ZOOM,
         title::ZOOM_OUT,
         "page.zoom-out",
-        &["<Control>minus", "<Control>KP_Subtract"],
+        acts::ZOOM_OUT.keys,
     ),
     Shortcut::action(
         title::ZOOM,
         title::RESET_ZOOM,
         "page.zoom-one",
-        &["<Control>0", "<Control>KP_0"],
+        acts::RESET_ZOOM.keys,
     ),
     Shortcut::action(
         title::DOCUMENTS,
-        title::NEW_DOCUMENT,
+        title::NEW_TAB,
         "session.new-draft",
-        &["<Control>t"],
+        acts::NEW_TAB.keys,
     ),
-    Shortcut::action(title::DOCUMENTS, title::BROWSE, "win.open", &["<Control>o"]),
+    Shortcut::action(title::DOCUMENTS, title::OPEN, "win.open", acts::OPEN.keys),
     Shortcut::action(
         title::DOCUMENTS,
-        title::BROWSE_FOLDER,
+        title::OPEN_FOLDER,
         "win.open-folder",
-        &["<Shift><Control>o"],
+        &[Key::named("o").control().shift()],
     ),
     Shortcut::action(
         title::DOCUMENTS,
         title::FOLDER_PANE,
         "win.toggle-folder",
-        &["F9"],
+        &[Key::named("F9")],
     ),
     Shortcut::action(
         title::DOCUMENTS,
         title::FIND_DOCUMENT,
         "win.focus-search",
-        &["<Control>k"],
+        &[Key::named("k").control()],
     ),
-    Shortcut::action(title::DOCUMENTS, title::SAVE, "page.save", &["<Control>s"]),
+    Shortcut::action(title::DOCUMENTS, title::SAVE, "page.save", acts::SAVE.keys),
     Shortcut::action(
         title::DOCUMENTS,
         title::SAVE_AS,
         "page.save-as",
-        &["<Shift><Control>s"],
+        acts::SAVE_AS.keys,
     ),
     Shortcut::action(
         title::DOCUMENTS,
         title::PRINT,
         "page.print",
-        &["<Control>p"],
-    ),
-    Shortcut::action(
-        title::DOCUMENTS,
-        title::FIND_REPLACE,
-        "page.begin-search",
-        &["<Control>f"],
+        acts::PRINT.keys,
     ),
     Shortcut::action(
         title::DOCUMENTS,
         title::PROPERTIES,
         "win.toggle-properties",
-        &["<Alt>Return"],
+        acts::PROPERTIES.keys,
     ),
-    Shortcut::focused(title::CLIPBOARD, title::COPY, &["<Control>c"]),
-    Shortcut::focused(title::CLIPBOARD, title::CUT, &["<Control>x"]),
-    Shortcut::focused(title::CLIPBOARD, title::PASTE, &["<Control>v"]),
+    Shortcut::focused(title::CLIPBOARD, title::COPY, acts::COPY.keys),
+    Shortcut::focused(title::CLIPBOARD, title::CUT, acts::CUT.keys),
+    Shortcut::focused(title::CLIPBOARD, title::PASTE, acts::PASTE.keys),
     Shortcut::action(
         title::CLIPBOARD,
         title::COPY_ALL,
         "page.copy-all",
-        &["<Shift><Control>c"],
+        &[Key::named("c").control().shift()],
     ),
     Shortcut::bound(
         title::CLIPBOARD,
         title::DUPLICATE_LINES,
         VIEW,
         "buffer.duplicate-line",
-        &["<Shift><Control>d", "<Control><Alt>d"],
+        &[
+            Key::named("d").control().shift(),
+            Key::named("d").control().alt(),
+        ],
     ),
-    Shortcut::focused(title::UNDO_REDO, title::UNDO, &["<Control>z"]),
-    Shortcut::focused(title::UNDO_REDO, title::REDO, &["<Shift><Control>z"]),
-    Shortcut::focused(title::EDITING, title::EMOJI, &["<Control>period"]),
+    Shortcut::focused(title::UNDO_REDO, title::UNDO, acts::UNDO.keys),
+    Shortcut::focused(title::UNDO_REDO, title::REDO, acts::REDO.keys),
+    Shortcut::focused(title::EDITING, title::INSERT_EMOJI, acts::INSERT_EMOJI.keys),
     Shortcut::action(
         title::EDITING,
-        title::SEARCH,
+        title::FIND,
         "page.begin-search",
-        &["<Control>f"],
+        acts::FIND.keys,
     ),
     Shortcut::action(
         title::EDITING,
-        title::REPLACE,
+        title::FIND_AND_REPLACE,
         "page.begin-replace",
-        &["<Control>h"],
+        acts::FIND_AND_REPLACE.keys,
     ),
     Shortcut::bound(
         title::EDITING,
         title::NEXT_MATCH,
         VIEW,
         "search.move-next(false)",
-        &["<Control>g"],
+        &[Key::named("g").control()],
     ),
     Shortcut::bound(
         title::EDITING,
         title::PREVIOUS_MATCH,
         VIEW,
         "search.move-previous(false)",
-        &["<Shift><Control>g"],
+        &[Key::named("g").control().shift()],
     ),
     Shortcut::bound(
         title::EDITING,
         title::CLOSE_SEARCH,
         PAGE,
         "search.hide",
-        &["Escape"],
+        &[Key::named("Escape")],
     ),
-    Shortcut::focused(title::EDITING, title::INCREMENT, &["<Shift><Control>a"]),
-    Shortcut::focused(title::EDITING, title::DECREMENT, &["<Shift><Control>x"]),
-    Shortcut::focused(title::EDITING, title::OVERWRITE, &["Insert"]),
-    Shortcut::focused(title::EDITING, title::CARET, &["F7"]),
-    Shortcut::focused(title::SELECTIONS, title::SELECT_ALL, &["<Control>a"]),
+    Shortcut::focused(
+        title::EDITING,
+        title::INCREMENT,
+        &[Key::named("a").control().alt()],
+    ),
+    Shortcut::focused(
+        title::EDITING,
+        title::DECREMENT,
+        &[Key::named("x").control().shift()],
+    ),
+    Shortcut::focused(title::EDITING, title::OVERWRITE, &[Key::named("Insert")]),
+    Shortcut::focused(title::EDITING, title::CARET, &[Key::named("F7")]),
+    Shortcut::focused(title::SELECTIONS, title::SELECT_ALL, acts::SELECT_ALL.keys),
+    Shortcut::focused(
+        title::SELECTIONS,
+        title::SELECT_NONE,
+        acts::SELECT_NONE.keys,
+    ),
     Shortcut::bound(
         title::SELECTIONS,
         title::SELECT_LINE,
         VIEW,
         "buffer.select-line",
-        &["<Control>l"],
+        &[Key::named("l").control().shift()],
     ),
-    Shortcut::focused(title::MOVEMENTS, title::DOCUMENT_START, &["<Control>Home"]),
-    Shortcut::focused(title::MOVEMENTS, title::DOCUMENT_END, &["<Control>End"]),
-    Shortcut::focused(title::MOVEMENTS, title::PARAGRAPH_START, &["<Control>Up"]),
-    Shortcut::focused(title::MOVEMENTS, title::PARAGRAPH_END, &["<Control>Down"]),
-    Shortcut::focused(title::MOVEMENTS, title::LINES_UP, &["<Alt>Up"]),
-    Shortcut::focused(title::MOVEMENTS, title::LINES_DOWN, &["<Alt>Down"]),
+    Shortcut::focused(
+        title::MOVEMENTS,
+        title::DOCUMENT_START,
+        &[Key::named("Home").control()],
+    ),
+    Shortcut::focused(
+        title::MOVEMENTS,
+        title::DOCUMENT_END,
+        &[Key::named("End").control()],
+    ),
+    Shortcut::focused(
+        title::MOVEMENTS,
+        title::PARAGRAPH_START,
+        &[Key::named("Up").control()],
+    ),
+    Shortcut::focused(
+        title::MOVEMENTS,
+        title::PARAGRAPH_END,
+        &[Key::named("Down").control()],
+    ),
+    Shortcut::focused(title::MOVEMENTS, title::LINES_UP, &[Key::named("Up").alt()]),
+    Shortcut::focused(
+        title::MOVEMENTS,
+        title::LINES_DOWN,
+        &[Key::named("Down").alt()],
+    ),
     Shortcut::bound(
         title::MOVEMENTS,
         title::GO_TO_LINE,
         PAGE,
         "page.show-goto-line",
-        &["<Control>i"],
+        &[Key::named("i").control()],
     ),
     Shortcut::focused(
         title::DELETION,
         title::DELETE_WORD_START,
-        &["<Control>BackSpace"],
+        &[Key::named("BackSpace").control()],
     ),
     Shortcut::focused(
         title::DELETION,
         title::DELETE_WORD_END,
-        &["<Control>Delete"],
+        &[Key::named("Delete").control()],
     ),
     Shortcut::focused(
         title::DELETION,
         title::DELETE_PARAGRAPH_START,
-        &["<Shift><Control>BackSpace"],
+        &[Key::named("BackSpace").control().shift()],
     ),
     Shortcut::focused(
         title::DELETION,
         title::DELETE_PARAGRAPH_END,
-        &["<Shift><Control>Delete"],
+        &[Key::named("Delete").control().shift()],
     ),
     Shortcut::bound(
         title::DELETION,
         title::DELETE_LINE,
         VIEW,
         "buffer.delete-line",
-        &["<Control>d"],
-    ),
-    Shortcut::action(
-        translation::SECTION_GENERAL,
-        title::WRAP,
-        "settings.wrap-text",
-        &["<Alt>w"],
-    ),
-    Shortcut::action(
-        translation::SECTION_GENERAL,
-        title::FULLSCREEN,
-        "win.toggle-fullscreen",
-        &["F11"],
+        &[Key::named("d").control()],
     ),
 ];
 
@@ -267,40 +300,50 @@ pub const TABLE: [Shortcut; ROWS] = [
 /// and Down; Enter alone is the text box's, which activates
 /// `search.activate`. The shortcuts dialog lists them as Next Match and
 /// Previous Match.
-pub const SEARCH_ENTRY: [(&str, &[&str]); 4] = [
+pub const SEARCH_ENTRY: [(&str, &[Key]); 4] = [
     (
         "search.move-next(false)",
-        &["<Control>g", "Down", "KP_Down"],
+        &[
+            Key::named("g").control(),
+            Key::named("Down"),
+            Key::named("KP_Down"),
+        ],
     ),
     (
         "search.move-previous(false)",
         &[
-            "<Shift><Control>g",
-            "Up",
-            "KP_Up",
-            "<Shift>Return",
-            "<Shift>KP_Enter",
+            Key::named("g").control().shift(),
+            Key::named("Up"),
+            Key::named("KP_Up"),
+            Key::named("Return").shift(),
+            Key::named("KP_Enter").shift(),
         ],
     ),
     (
         "search.move-next(true)",
-        &["<Control>Return", "<Control>KP_Enter"],
+        &[
+            Key::named("Return").control(),
+            Key::named("KP_Enter").control(),
+        ],
     ),
     (
         "search.move-previous(true)",
-        &["<Shift><Control>Return", "<Shift><Control>KP_Enter"],
+        &[
+            Key::named("Return").control().shift(),
+            Key::named("KP_Enter").control().shift(),
+        ],
     ),
 ];
 
 /// The search bar's own key: Escape returns the cursor to where the search
 /// began and closes the bar (the dialog's Close Search).
-pub const SEARCH_BAR: [(&str, &[&str]); 1] = [("search.cancel", &["Escape"])];
+pub const SEARCH_BAR: [(&str, &[Key]); 1] = [("search.cancel", &[Key::named("Escape")])];
 
 /// The shortcuts of a key table: each key a trigger of its action, with the
 /// action's target as the shortcut's arguments. A key or a name GTK does
 /// not read is left out, as the table test holds every one readable.
 pub fn shortcuts(
-    table: impl IntoIterator<Item = (&'static str, &'static [&'static str])>,
+    table: impl IntoIterator<Item = (&'static str, &'static [Key])>,
 ) -> Vec<gtk::Shortcut> {
     let mut shortcuts = Vec::new();
     for (detailed, keys) in table {
@@ -308,7 +351,7 @@ pub fn shortcuts(
             continue;
         };
         for key in keys {
-            let Some((keyval, modifiers)) = gtk::accelerator_parse(*key) else {
+            let Some((keyval, modifiers)) = gtk::accelerator_parse(key.to_string()) else {
                 continue;
             };
             let shortcut = gtk::Shortcut::new(
@@ -332,13 +375,27 @@ pub fn is_key_of(title: Label, key: gtk::gdk::Key, modifiers: gtk::gdk::Modifier
         .iter()
         .filter(|row| row.title == title)
         .flat_map(|row| row.keys)
-        .filter_map(|written| gtk::accelerator_parse(*written))
+        .filter_map(|written| gtk::accelerator_parse(written.to_string()))
         .any(|(written, held)| written.to_lower() == key.to_lower() && held == modifiers)
+}
+
+/// The first key of the row titled `title`, as GTK names it in the user's
+/// language (`Ctrl+T`): what a hint that names a key says, read from the
+/// table rather than written into the hint. Empty where no row has the
+/// title or GTK cannot name its key.
+#[must_use]
+pub fn key_label(title: Label) -> String {
+    TABLE
+        .iter()
+        .filter(|row| row.title == title)
+        .filter_map(|row| row.keys.first())
+        .find_map(|key| gtk::accelerator_parse(key.to_string()))
+        .map_or_default(|(key, modifiers)| gtk::accelerator_get_label(key, modifiers).to_string())
 }
 
 /// The detailed action and keys of the rows the class `widget` binds
 /// ([`PAGE`], [`VIEW`]), for the class to bind them.
-pub fn rows(widget: &'static str) -> impl Iterator<Item = (&'static str, &'static [&'static str])> {
+pub fn rows(widget: &'static str) -> impl Iterator<Item = (&'static str, &'static [Key])> {
     TABLE
         .iter()
         .filter_map(move |row| match (row.scope, row.action) {

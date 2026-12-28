@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Aẓar uzmir (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr ""
-
 msgid "Square Root"
 msgstr ""
 
@@ -126,9 +123,6 @@ msgstr ""
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -138,7 +132,7 @@ msgstr ""
 msgid "Imaginary Unit"
 msgstr ""
 
-msgid "Factorize [Ctrl+F]"
+msgid "Factorize"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -634,7 +628,7 @@ msgid "View"
 msgstr ""
 
 msgid "Calculate"
-msgstr ""
+msgstr "Siḍen"
 
 msgid "_Keypad"
 msgstr ""
@@ -1969,7 +1963,7 @@ msgid "zettabyte,zettabytes,ZB"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Inegzumen n unasiw (K)"
 
 msgid "translator-credits"
 msgstr ""
@@ -2067,7 +2061,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Sefsex"
 
 msgid "Finished"
 msgstr ""
@@ -2124,7 +2118,7 @@ msgid "Basic"
 msgstr "Azadur"
 
 msgid "Scientific"
-msgstr ""
+msgstr "Ussnan (S)"
 
 msgid "Financial"
 msgstr "Anaẓraf"
@@ -2236,24 +2230,24 @@ msgstr ""
 msgid "Defined Variables"
 msgstr "Imuttiyen yettubadun"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Ldi deg usfaylu amaynut"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "Asfaylu amaynut"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2317,14 +2311,6 @@ msgid "Keyboard Entry"
 msgstr "Anekcum n unasiw"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr ""
 
@@ -2344,19 +2330,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Nɣel"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Senteḍ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Err-d"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr ""
 
