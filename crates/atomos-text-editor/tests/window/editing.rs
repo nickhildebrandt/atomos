@@ -18,6 +18,7 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{completed, ran_for};
 use atomos_journal::Priority;
 use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_SAVED;
+use atomos_text_editor::consent::Consent;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
 use atomos_text_editor::page::Page;
@@ -27,7 +28,7 @@ use atomos_text_editor_model::settings::Source;
 use sourceview5::prelude::*;
 
 use super::{
-    activate, drained, fresh_settings, opened, page, pages, respond, revealed_banners, said,
+    activate, bytes, drained, fresh_settings, opened, page, pages, respond, revealed_banners, said,
     scratch, text_of, until, window,
 };
 
@@ -103,8 +104,12 @@ pub(super) fn editing_tests() -> Vec<Test> {
             autosave_not_over_restored,
         ),
         Test::new(
-            "a_file_reached_as_the_administrator_is_not_saved_by_itself",
-            autosave_not_as_administrator,
+            "a_file_the_person_may_not_write_is_not_saved_by_itself",
+            autosave_not_read_only,
+        ),
+        Test::new(
+            "a_text_whose_bytes_are_shown_as_codes_is_not_saved_by_itself",
+            autosave_not_over_codes,
         ),
         Test::new(
             "an_open_question_about_the_changes_holds_the_save_by_itself",
@@ -192,11 +197,6 @@ fn begun(document: &Document) -> Rc<Cell<u32>> {
         }
     });
     count
-}
-
-/// The bytes of the file at `path`.
-fn bytes(path: &Path) -> Vec<u8> {
-    std::fs::read(path).unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// Requirement: M12.22, Shift+Ctrl+D duplicates the cursor's line below
@@ -538,8 +538,17 @@ fn undiscovered_line_ends() {
     fresh_settings()
         .set_boolean(setting::DISCOVER_SETTINGS, false)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    activate(&page, "page.reload");
-    until("the file read again", || {
+    // Read again as a first read is, the text having nothing to lose:
+    // Reload is offered only while the file changed on disk.
+    let reading = document.clone();
+    completed("the file read again", async move {
+        reading
+            .reload(super::pages::consented(&reading), None)
+            .await
+            .map(|_| ())
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the line ends of the file", || {
         !document.busy() && document.newline_type() == lf
     });
     document.place_cursor(&document.end_iter());
@@ -864,18 +873,23 @@ fn autosave_failed() {
 /// Requirement: M12.22, `EditorConfig`'s `charset = latin1` keeps a Latin-1
 /// file's bytes: the eight bytes ISO 8859-15 reads otherwise (`A4 A6 A8 B4
 /// B8 BC BD BE`) are written back as they were after an edit elsewhere in
-/// the text, whether GtkSourceView's loader took the file for ISO 8859-15
-/// or fell back. Technique: equivalence partitioning of the loader's
-/// readings -- a text of several lines, which it detects as ISO 8859-15,
-/// and one short line, where it falls back (measured on a build machine,
-/// 2026-12-22). Oracle: the bytes of the file read back, the file's own
-/// with the edit's byte, and the characters ISO 8859-1 gives those bytes.
+/// the text, whether the file was read in the legacy set of the person's
+/// language, Windows-1252, or in ISO 8859-1, the last resort; a file in
+/// UTF-16, which its byte order mark names, is not read as Latin-1.
+/// Technique: equivalence partitioning of the readings -- the eight bytes
+/// alone, which Windows-1252 reads, and with 0x81, which it does not (the
+/// WHATWG index leaves 0x81 to a control code, glibc's iconv to none); and
+/// a UTF-16 text; and a file read again in a set the person chose, which
+/// stands. Oracle: the bytes of the file read back, the file's own with
+/// the edit's byte, and the characters ISO 8859-1 gives those bytes; the
+/// UTF-16 text as Python's codec writes it; KOI8-R's 0xE9, U+0418 (RFC
+/// 1489).
 fn latin1_kept() {
     let scratch = scratch();
     let window = window();
     let eight = b"\xa4\xa6\xa8\xb4\xb8\xbc\xbd\xbe";
     let long = [eight as &[u8], b"\r\nsecond line\r\nthird\r\n"].concat();
-    let short = [eight as &[u8], b"\n"].concat();
+    let short = [eight as &[u8], b"\x81\n"].concat();
     for (name, contents) in [("long", long), ("short", short)] {
         let directory = scratch.path().join(name);
         let page = configured(
@@ -900,6 +914,43 @@ fn latin1_kept() {
         let expected = [&contents[..contents.len() - newline.len()], b"x", newline].concat();
         assert_eq!(bytes(&directory.join("configured.txt")), expected, "{name}");
     }
+    let page = configured(
+        &window,
+        &scratch.path().join("utf16"),
+        "charset = latin1\ntab_width = 3",
+        b"\xff\xfeh\x00i\x00",
+        "tab-width",
+    );
+    let document = page.document();
+    until("the UTF-16 file read", || !document.busy());
+    drained();
+    assert_eq!(text_of(&document), "hi", "a UTF-16 file read as Latin-1");
+    // A legacy set the person chose stands over `charset = latin1`.
+    let latin = configured(
+        &window,
+        &scratch.path().join("chosen"),
+        "charset = latin1\ntab_width = 3",
+        b"\xe9t\xe9\n",
+        "tab-width",
+    )
+    .document();
+    until("the file read as ISO 8859-1", || {
+        !latin.busy() && latin.charset() == "ISO-8859-1"
+    });
+    let consent = Consent::unchanged(&latin).unwrap_or_else(|| panic!("changed"));
+    let reading = latin.clone();
+    completed("the read in KOI8-R", async move {
+        reading.reload(consent, Some("KOI8-R")).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    until("the reads settled", || !latin.busy());
+    // KOI8-R's 0xE9 is U+0418; read again as Latin-1 it would be U+00E9.
+    assert_eq!(
+        text_of(&latin),
+        "\u{418}t\u{418}",
+        "the person's choice undone"
+    );
     window.destroy();
 }
 
@@ -1101,13 +1152,14 @@ fn autosave_not_over_restored() {
     fresh_settings();
 }
 
-/// Requirement: M12.22, review decision 2: a file reached as the
-/// administrator is never saved by itself -- a save there asks for a
-/// password. Technique: equivalence partitioning, a document of an
-/// `admin://` file beside one of a local file, both new and edited alike.
-/// Oracle: the local one's file written a pause after its edit; no save
-/// begun for the administrator's, which stays modified, and no banner.
-fn autosave_not_as_administrator() {
+/// Requirement: M12.22, review decision 2, as atomos keeps it since it
+/// writes nothing as the administrator: a file the person may not write is
+/// never saved by itself. Technique: equivalence partitioning, a document
+/// of a file of mode 0444 beside one of a writable file, both changed
+/// alike. Oracle: the writable one's file written a pause after its edit;
+/// no save begun for the other, which `access(2)` says is not writable,
+/// which stays modified, and no failure said.
+fn autosave_not_read_only() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
     let window = window();
@@ -1119,18 +1171,89 @@ fn autosave_not_as_administrator() {
     until("the local document saving itself", || {
         local.exists() && bytes(&local) == b"local\n" && !control.busy()
     });
-    let administrator =
-        Document::for_file(&drafts, &gio::File::for_uri("admin:///nowhere/held.txt"));
-    let page = pages::added(&window, &administrator);
-    assert!(administrator.is_administrator());
-    let saves = begun(&administrator);
-    administrator.set_text("held");
+    let held = scratch.path().join("held.txt");
+    std::fs::write(&held, "held\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o444))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let unwritable = atomos_syscall::fs::accessat(
+        atomos_syscall::fs::CWD,
+        held.as_path(),
+        atomos_syscall::fs::Access::WRITE_OK,
+        atomos_syscall::fs::AtFlags::empty(),
+    )
+    .is_err();
+    let document = Document::for_file(&drafts, &gio::File::for_path(&held));
+    let page = pages::added(&window, &document);
+    let reading = document.clone();
+    completed("the read", async move {
+        reading.load(super::pages::consented(&reading), None).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(
+        unwritable,
+        "a file of mode 0444 is writable for this process (root's): the test \
+         cannot hold its claim here"
+    );
+    assert!(document.read_only());
+    let saves = begun(&document);
+    document.set_text("changed");
     let edited = Instant::now();
     ran_for((pause() + pause()).saturating_sub(edited.elapsed()));
-    assert_eq!(saves.get(), 0, "saved by itself as the administrator");
-    assert!(administrator.is_modified());
-    assert!(revealed_banners(&page).is_empty(), "a failure said");
-    administrator.set_modified(false);
+    assert_eq!(
+        saves.get(),
+        0,
+        "a file the person may not write saved by itself"
+    );
+    assert!(document.is_modified());
+    assert_eq!(bytes(&held), b"held\n");
+    assert!(
+        revealed_banners(&page)
+            .iter()
+            .all(|banner| banner == "You can read this file but not change it"),
+        "a failure said"
+    );
+    document.set_modified(false);
+    window.destroy();
+    fresh_settings();
+}
+
+/// Requirement: M12.22 and M22.706, and the ruling on U+0000 of
+/// 2026-12-29: a text showing the codes of bytes no encoding read is never
+/// saved over its file, by itself or by hand. Technique:
+/// equivalence partitioning, a file its byte order mark names UTF-8 whose
+/// 0xE9 and 0x81 UTF-8 does not read, edited with autosave on. Oracle: the
+/// file's bytes as written, and no save begun a pause after the edit.
+fn autosave_not_over_codes() {
+    let scratch = scratch();
+    let drafts = scratch.path().join("drafts");
+    let window = window();
+    autosave(true);
+    let shown = scratch.path().join("shown.txt");
+    std::fs::write(&shown, b"\xef\xbb\xbfcaf\xe9 \x81\n")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let document = Document::for_file(&drafts, &gio::File::for_path(&shown));
+    pages::added(&window, &document);
+    let reading = document.clone();
+    completed("the read", async move {
+        reading.load(super::pages::consented(&reading), None).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(document.shows_codes());
+    let saves = begun(&document);
+    document.insert_at_cursor("typed ");
+    let edited = Instant::now();
+    ran_for((pause() + pause()).saturating_sub(edited.elapsed()));
+    assert_eq!(saves.get(), 0, "bytes shown as codes saved by itself");
+    assert!(document.is_modified());
+    assert_eq!(bytes(&shown), b"\xef\xbb\xbfcaf\xe9 \x81\n");
+    // Nor by hand: the file is never saved over (the ruling on U+0000 of
+    // 2026-12-29), and its codes stay codes.
+    let saving = document.clone();
+    let refused = completed("the save by hand", async move { saving.save(None).await });
+    assert!(refused.is_err_and(|error| error.matches(gio::IOErrorEnum::ReadOnly)));
+    assert_eq!(bytes(&shown), b"\xef\xbb\xbfcaf\xe9 \x81\n");
+    assert!(document.shows_codes());
+    document.set_modified(false);
     window.destroy();
     fresh_settings();
 }

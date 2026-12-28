@@ -43,7 +43,7 @@ use atomos_text_editor::recent_row::RecentRow;
 use atomos_text_editor::save_changes;
 use atomos_text_editor::settings::SCHEMA;
 use atomos_text_editor::statusbar::Statusbar;
-use atomos_text_editor::window::{ADMINISTRATOR_ICON, MODIFIED_ICON, Window};
+use atomos_text_editor::window::{MODIFIED_ICON, Window};
 use atomos_text_editor::{application, style};
 use atomos_text_editor_model::session as model;
 
@@ -119,8 +119,8 @@ pub(super) fn shell_tests() -> Vec<Test> {
         Test::new("the_logout_is_held_off_while_a_page_is_modified", inhibited),
         Test::new("the_file_dialog_opens_the_chosen_file", file_dialog),
         Test::new(
-            "a_file_reached_as_the_administrator_is_marked",
-            administrator_marked,
+            "a_file_of_no_path_is_named_by_its_address_unescaped",
+            addressed,
         ),
         Test::new("the_application_opens_what_it_is_handed", handed),
         Test::new(
@@ -943,8 +943,7 @@ fn dropped() {
 }
 
 /// A tab carries the modified mark as its icon while its page has unsaved
-/// changes, and loses it once the page is saved; its indicator, the
-/// administrator's mark, stays empty for a file of the person's own.
+/// changes, and loses it once the page is saved.
 fn tab_marked_until_saved() {
     let scratch = scratch();
     let window = window();
@@ -958,10 +957,6 @@ fn tab_marked_until_saved() {
         named(&tab),
         Some(MODIFIED_ICON.to_owned()),
         "a changed page is not marked"
-    );
-    assert!(
-        tab.indicator_icon().is_none(),
-        "a file of the person's own is marked as the administrator's"
     );
     activate(&marked, "page.save");
     until("the page saved", || !marked.is_modified());
@@ -1801,36 +1796,28 @@ fn file_dialog() {
     alone.destroy();
 }
 
-/// A file reached as the administrator is marked with a warning in the
-/// header bar and as its tab's indicator, and its title's tooltip and its
-/// tab's name it by its address unescaped, having no path.
-fn administrator_marked() {
-    let address = "admin:///nowhere/marked%20%26%20held.txt";
+/// A file of no path -- an address no backend of the test's GIO serves --
+/// is named by its address unescaped in its title's tooltip and its
+/// tab's, unmarked.
+fn addressed() {
+    let address = "sftp://example.org/marked%20%26%20held.txt";
     let window = window();
     windows().open(&window, &gio::File::for_uri(address), None);
-    until("the administrator's file tried", || {
-        window
-            .visible_page()
-            .is_some_and(|page| page.document().is_administrator() && !page.document().busy())
+    until("the address tried", || {
+        window.visible_page().is_some_and(|page| {
+            page.document()
+                .file()
+                .is_some_and(|file| file.uri() == address)
+                && !page.document().busy()
+        })
     });
-    assert!(
-        all::<gtk::Image>(&window)
-            .iter()
-            .any(|image| image.is_visible()
-                && image.icon_name().as_deref() == Some(ADMINISTRATOR_ICON)),
-        "the administrator's file is not marked"
-    );
     let tab = window.tab_view().page(&page(&window));
-    assert_eq!(
-        icon_named(tab.indicator_icon()),
-        Some(ADMINISTRATOR_ICON.to_owned()),
-        "the administrator's tab is not marked"
-    );
+    assert_eq!(icon_named(tab.indicator_icon()), None, "the tab is marked");
     assert!(
         tab.icon().is_none(),
-        "the administrator's unchanged file is marked modified"
+        "the unchanged file is marked modified"
     );
-    let tip = "admin:///nowhere/marked & held.txt";
+    let tip = "sftp://example.org/marked & held.txt";
     assert_eq!(label_tooltips(&window, tip), 2, "no title says {tip}");
     assert_eq!(tooltip_shown(&window, &page(&window)), tip);
     page(&window).document().set_modified(false);
@@ -2667,7 +2654,10 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
     window.raise(&page);
     let reading = document.clone();
     completed("the restored draft read", async move {
-        reading.load(None).await.map(|_| ())
+        reading
+            .load(super::pages::consented(&reading), None)
+            .await
+            .map(|_| ())
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let revealer = all::<gtk::Revealer>(&page)

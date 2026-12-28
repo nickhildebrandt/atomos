@@ -68,6 +68,7 @@ fn draft(number: u64, name: Option<&str>, stashed: i64) -> Draft {
         uri: name.map(uri),
         stashed,
         remnant: false,
+        codes: false,
     }
 }
 
@@ -88,6 +89,7 @@ fn full_session() -> State {
             uri: None,
             stashed: 150,
             remnant: true,
+            codes: true,
         })
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drafts
@@ -404,9 +406,10 @@ mod reading_and_writing {
         );
         assert_eq!(
             keys(&value["drafts"][0]),
-            ["id", "remnant", "stashed", "title", "uri"]
+            ["codes", "id", "remnant", "stashed", "title", "uri"]
         );
         assert_eq!(value["drafts"][0]["remnant"], json!(true));
+        assert_eq!(value["drafts"][0]["codes"], json!(true));
         assert_eq!(value["drafts"][1]["remnant"], json!(false));
         assert_eq!(
             value["drafts"][1]["uri"],
@@ -487,6 +490,7 @@ mod reading_and_writing {
             ("/windows/0", "pages"),
             ("/drafts/0", "stashed"),
             ("/drafts/0", "remnant"),
+            ("/drafts/0", "codes"),
         ] {
             let mut value = base.clone();
             value
@@ -1262,6 +1266,7 @@ mod drafts {
             uri: Some(uri("a")),
             stashed: 30,
             remnant: true,
+            codes: false,
         };
         drafts
             .stash(updated.clone())
@@ -1461,6 +1466,7 @@ fn any_state() -> impl Strategy<Value = State> {
                     uri,
                     stashed,
                     remnant,
+                    codes: !remnant,
                 };
                 state
                     .drafts
