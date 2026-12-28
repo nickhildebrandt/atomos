@@ -448,8 +448,9 @@ mod tests {
     use std::net::Ipv4Addr;
     use std::time::Duration;
 
-    use crate::claim::Claim;
     use atomos_monotonic::Moved;
+
+    use crate::claim::Claim;
 
     #[test]
     fn the_machine_is_looked_for_only_where_the_network_handed_the_prober_a_lease() {
