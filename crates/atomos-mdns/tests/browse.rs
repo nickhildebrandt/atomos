@@ -362,6 +362,8 @@ fn run_alone(name: &str) {
         .arg(std::env::current_exe().expect("the test's own binary"))
         .args(["--exact", name, "--nocapture", "--test-threads=1"])
         .env(ALONE, name)
+        // The bound `timeout` is handed, past the testkit's strictest.
+        .timeout(Timeout::Start)
         .output()
         .expect("timeout is installed");
     let said = format!(

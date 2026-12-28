@@ -82,7 +82,7 @@ fn copied(from: &Path, to: &Path) {
         if path.is_dir() {
             copied(&path, &into);
         } else {
-            std::fs::copy(&path, &into).expect("a file of the example");
+            atomos_testkit::mode::copied(&path, &into).expect("a file of the example");
         }
     }
 }

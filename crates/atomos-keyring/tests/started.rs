@@ -41,6 +41,8 @@ fn the_start_says_its_periods_to_journald_by_their_identity_and_field() {
         .arg(std::env::current_exe().expect("the test's own binary"))
         .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
         .env(INSIDE, "1")
+        // The bound `timeout` is handed, past the testkit's strictest.
+        .timeout(Timeout::Start)
         .output()
         .expect("timeout and unshare are installed");
     let said = format!(
@@ -92,6 +94,8 @@ fn inside() {
         )
         .stdout(std::process::Stdio::null())
         .stderr(stream.reopen().expect("the stream"))
+        // The bound `timeout` is handed, past the testkit's strictest.
+        .timeout(Timeout::Start)
         .status()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The keyring's own failure, not the bound's (124).

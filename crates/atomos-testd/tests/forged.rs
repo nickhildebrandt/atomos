@@ -137,6 +137,8 @@ fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
             "sh",
             DAEMON,
         ])
+        // The bound `timeout` is handed, past the testkit's strictest.
+        .timeout(Timeout::Start)
         .output()
         .expect("unshare runs");
     let steps = String::from_utf8_lossy(&ran.stdout);

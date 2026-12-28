@@ -614,6 +614,8 @@ fn dpkg_holds_older(installed: &str, fixed: &str) -> bool {
             fixed,
         ])
         .env("LC_ALL", "C.UTF-8")
+        // The bound `timeout` is handed, past the testkit's strictest.
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .unwrap_or_else(|error| {
             panic!(

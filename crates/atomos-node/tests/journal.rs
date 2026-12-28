@@ -110,6 +110,8 @@ fn written(directory: &Path, asked: &Asked) -> Vec<PathBuf> {
             if asked.compact { "1" } else { "0" },
         )
         .env("SYSTEMD_JOURNAL_COMPRESS", asked.compression)
+        // The bound `timeout` is handed, past the testkit's strictest.
+        .timeout(Timeout::Start)
         .output()
         .expect("unshare runs; the mechanism stage checks that it is installed");
     assert!(
@@ -145,6 +147,8 @@ fn exported(selection: &str) -> Vec<Exported> {
         .args(atomos_testkit::oracle::words(journal_files::JOURNALCTL))
         .args([selection, "-o", "export"])
         .envs(journal_files::ENVIRONMENT)
+        // The bound `timeout` is handed, past the testkit's strictest.
+        .timeout(Timeout::Start)
         .output()
         .expect("timeout runs");
     assert!(

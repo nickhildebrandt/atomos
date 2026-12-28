@@ -36,7 +36,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::{Child, ChildStderr, Command, Stdio};
+use std::process::{Child, ChildStderr, Stdio};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -444,7 +444,7 @@ pub fn started_by_the_bus(
     program: &Path,
     identifier: &str,
     request: Request<'_>,
-    prepared: impl FnOnce(&mut Command),
+    prepared: impl FnOnce(&mut atomos_testkit::run::Command),
 ) -> Served {
     let (_bus, connection, said, mut running) = started_as_a_service(program, prepared);
     wait_owned(&connection, identifier, &said);
@@ -536,7 +536,7 @@ pub struct Unasked {
 pub fn started_by_the_bus_unasked(
     program: &Path,
     identifier: &str,
-    prepared: impl FnOnce(&mut Command),
+    prepared: impl FnOnce(&mut atomos_testkit::run::Command),
 ) -> Unasked {
     let (_bus, connection, said, mut running) = started_as_a_service(program, prepared);
     wait_owned(&connection, identifier, &said);
@@ -547,7 +547,11 @@ pub fn started_by_the_bus_unasked(
         Timeout::Start,
         || said.closed(),
     );
-    let ended = running.0.take().map(|mut child| child.wait()).transpose();
+    let ended = running
+        .0
+        .take()
+        .map(|mut child| atomos_testkit::run::reaped(&mut child, Timeout::Start))
+        .transpose();
     let status = surely(&format!("{identifier}'s end"), ended);
     Unasked {
         exit: status.and_then(|status| status.code()),
@@ -562,7 +566,7 @@ pub fn started_by_the_bus_unasked(
 /// and the program, ended as it goes.
 fn started_as_a_service(
     program: &Path,
-    prepared: impl FnOnce(&mut Command),
+    prepared: impl FnOnce(&mut atomos_testkit::run::Command),
 ) -> (atomos_testkit::bus::Bus, gio::DBusConnection, Said, Running) {
     let bus = atomos_testkit::bus::Bus::start("served");
     let mut command = atomos_testkit::run::command(program);
@@ -663,7 +667,11 @@ fn quit(
         Timeout::Answer,
         || said.closed(),
     );
-    let ended = running.0.take().map(|mut child| child.wait()).transpose();
+    let ended = running
+        .0
+        .take()
+        .map(|mut child| atomos_testkit::run::reaped(&mut child, Timeout::Answer))
+        .transpose();
     let status = surely(&format!("{identifier}'s end"), ended);
     status.and_then(|status| status.code())
 }
@@ -743,11 +751,8 @@ struct Running(Option<Child>);
 
 impl Drop for Running {
     fn drop(&mut self) {
-        if let Some(child) = self.0.as_mut()
-            && child.try_wait().ok().flatten().is_none()
-        {
-            let _ = child.kill();
-            let _ = child.wait();
+        if let Some(child) = self.0.as_mut() {
+            atomos_testkit::run::stopped(child);
         }
     }
 }
@@ -883,6 +888,7 @@ mod tests {
     use std::sync::Mutex;
 
     use atomos_testkit::run::command;
+    use atomos_testkit::timeout::Timeout;
 
     use super::{Running, kept_to_end, surely};
 
@@ -925,7 +931,7 @@ mod tests {
             .stdin(Stdio::null())
             .spawn()
             .expect("cat started");
-        let status = ended.wait().expect("cat ended");
+        let status = atomos_testkit::run::reaped(&mut ended, Timeout::Answer).expect("cat ended");
         drop(Running(Some(ended)));
         assert!(status.success());
         drop(Running(None));

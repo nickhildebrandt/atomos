@@ -45,6 +45,8 @@ fn namespaced(name: &str, inside: fn()) {
             "--test-threads=1",
         ])
         .env(INSIDE, "1")
+        // `timeout` ends it within 90 s, past the testkit's strictest bound.
+        .timeout(atomos_testkit::timeout::Timeout::Boot)
         .output()
         .expect("timeout and unshare are installed");
     let said = format!(

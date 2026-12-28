@@ -25,7 +25,7 @@ use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::realtime::{Seated, a_seated_desktop};
-use crate::common::shown_property;
+use crate::common::{journal_cursor, shown_property};
 use crate::nothing_failed_to_start;
 
 /// The login screen's compositor's unit.
@@ -64,15 +64,6 @@ fn unit_state(seated: &Seated, unit: &str) -> String {
     ));
     println!("READ greeter: {unit}\n{shown}");
     shown
-}
-
-/// The journal's cursor now: what [`awaited`] reads after.
-fn cursor(seated: &Seated) -> String {
-    let said = seated.as_root("journalctl -b -n 1 --no-pager --show-cursor -o cat");
-    said.lines()
-        .find_map(|line| line.strip_prefix("-- cursor: "))
-        .unwrap_or_else(|| panic!("no cursor in:\n{said}"))
-        .to_owned()
 }
 
 /// The first line of the login screen's, its compositor's or the daemon's
@@ -160,7 +151,7 @@ fn greeter_started(seated: &Seated) -> (u32, String, String) {
         atomos_login::protocol::SOCKET
     ));
     let uid = greeter_uid(seated);
-    let start = cursor(seated);
+    let start = journal_cursor(|script| seated.as_root(script));
     seated.as_root(&format!("systemctl start {COMPOSITOR} {screen}"));
     let (screen_pid, compositor_pid) = main_pids(seated);
 
@@ -224,7 +215,7 @@ fn refused_elsewhere(seated: &Seated, uid: u32) {
     let screen = login_screen_unit();
     // A process of the greeter's account in a unit of another name: closed
     // by the daemon and by the compositor, each saying why.
-    let elsewhere = cursor(seated);
+    let elsewhere = journal_cursor(|script| seated.as_root(script));
     let refused = seated.as_root(&format!(
         "systemd-run --uid={account} --wait --pipe --collect --unit=atomos-greeter-elsewhere \
          varlinkctl call {daemon} de.ts13.atomos.Login.ListPeople '{{}}' 2>&1 || true; \
@@ -252,7 +243,7 @@ fn refused_elsewhere(seated: &Seated, uid: u32) {
     // the caller meets it, its connection closed unanswered -- not started
     // anew, which would end the login screen's connection, and spend one
     // of the login screen's starts.
-    let named_alike = cursor(seated);
+    let named_alike = journal_cursor(|script| seated.as_root(script));
     let refused = seated.as_root(&format!(
         "systemctl start user@{uid}.service && \
          systemd-run --uid={account} --wait --pipe --collect --setenv=XDG_RUNTIME_DIR=/run/user/{uid} \
@@ -286,7 +277,7 @@ fn a_compositor_killed(seated: &Seated, screen_pid: &str, compositor_pid: &str) 
     let screen = login_screen_unit();
     // A compositor killed: started again, and the login screen, whose
     // screen ended, with it -- served by the new compositor.
-    let killed = cursor(seated);
+    let killed = journal_cursor(|script| seated.as_root(script));
     seated.as_root(&format!("kill -KILL {compositor_pid}"));
     let again = awaited(seated, &killed, "the greeter is served, process ");
     let (later_screen, later_compositor) = main_pids(seated);
@@ -322,7 +313,7 @@ fn a_login_screen_killed_until_its_starts_are_spent(seated: &Seated) {
     ));
     let (mut current, compositor_pid) = main_pids(seated);
     for restart in 1..=2 {
-        let killed = cursor(seated);
+        let killed = journal_cursor(|script| seated.as_root(script));
         seated.as_root(&format!("kill -KILL {current}"));
         let again = awaited(seated, &killed, "the greeter is served, process ");
         let (next, compositor) = main_pids(seated);
@@ -343,7 +334,7 @@ fn a_login_screen_killed_until_its_starts_are_spent(seated: &Seated) {
     }
     // The third failure in the minute, whose start would be the fourth:
     // failed, and its compositor stopped with it -- stopped, not failed.
-    let spent = cursor(seated);
+    let spent = journal_cursor(|script| seated.as_root(script));
     seated.as_root(&format!("kill -KILL {current}"));
     // systemd refuses the fourth start, and keeps the third failure's
     // cause as the unit's result (systemd 257: `signal`, the kill).
