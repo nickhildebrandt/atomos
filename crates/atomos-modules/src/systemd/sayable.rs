@@ -533,7 +533,7 @@ fn asks_the_time_service_alone(service: &Service, case: Root) -> bool {
 /// group it may run in (`ProgramManifest::peer_group`): the admission
 /// service's relay.
 fn served(case: Root) -> Option<&'static str> {
-    matches!(case, Root::Peripherals).then_some(atomos_hotplug::relay::ACCOUNT)
+    matches!(case, Root::Peripherals).then_some(atomos_hardware_admission_interface::relay::ACCOUNT)
 }
 
 /// What in the group a service runs in a unit may not say, if anything: a
