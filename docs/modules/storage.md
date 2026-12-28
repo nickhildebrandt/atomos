@@ -1409,10 +1409,12 @@ labels a creation cut short left is refused, and the pool is not created:
 the machine says which, at the error level. A label whose checksum does not
 hold, a stray magic, data beside a label, or the signature of another
 format is anything — never what a creation cut short left. Clearing such a disk is a
-person's decision — `zpool labelclear` for an old pool, or an erase by atomos's
-own means, Disks or the storage commands — never the machine's. util-linux's
-`wipefs` is on no image ([decision 0300](../decisions/0300-the-exit-from-debian.md),
-point 4).
+person's decision — `zpool labelclear` for an old pool, util-linux's `wipefs`
+as root (through `run0`, an administrator's), or an erase by Disks — never the
+machine's. What `wipefs` may do to the machine's own disks is held by the
+machine's rights alone: no person reaches a disk's node
+([decision 0300](../decisions/0300-the-exit-from-debian.md), point 4 as
+amended 2026-12-28).
 
 **A pool is created once.** Changing `disks` or `survives` of a pool that
 exists changes nothing on the machine: its creation finds the pool and

@@ -567,8 +567,13 @@ proptest! {
                 defaults[*at]
             );
         }
-        let text = reprofiled(include_str!("../data/recipes/util-linux-libraries.yaml"), &profile);
-        let recipe = read("util-linux-libraries", &text).expect("a recipe");
+        // Its inputs taken out: their places' flags are the plan's, which the
+        // tests of `keys.rs` hold.
+        let text = reprofiled(
+            &without_block(include_str!("../data/recipes/util-linux.yaml"), "inputs:"),
+            &profile,
+        );
+        let recipe = read("util-linux", &text).expect("a recipe");
         let line = BASE;
         let planned = plan(&recipe, &line);
         let variable = |name: &str| {
@@ -933,13 +938,13 @@ fn a_cargo_recipe_without_a_library_is_cargo_s_build_alone() {
 /// plan's hold step.
 #[test]
 fn a_build_is_held_to_what_its_plan_says() {
-    let recipe = recipe("util-linux-libraries");
+    let recipe = recipe("util-linux");
     let environment = [7; 32];
     let base = key(&recipe, &BASE, &environment, &[1; 32]);
     let text = file_of(&recipe);
     assert!(text.contains("conditional: BUILD_LIBUUID\n"));
     let renamed = read(
-        "util-linux-libraries",
+        "util-linux",
         &text.replace("conditional: BUILD_LIBUUID\n", "conditional: BUILD_OTHER\n"),
     )
     .expect("a recipe");
@@ -968,7 +973,7 @@ fn a_build_is_held_to_what_its_plan_says() {
 /// reason is not.
 #[test]
 fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
-    for name in ["k3s", "openssl", "util-linux-libraries", "zlib-rs"] {
+    for name in ["k3s", "openssl", "util-linux", "zlib-rs"] {
         let recipe = recipe(name);
         assert_eq!(recipe.compiler, Compiler::Clang, "{name}");
         let environment = plan(&recipe, &BASE).environment;
@@ -979,14 +984,11 @@ fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
             );
         }
     }
-    let util_linux = recipe("util-linux-libraries");
+    let util_linux = recipe("util-linux");
     let text = file_of(&util_linux);
     let gcc = |reason: &str| -> Recipe {
-        read(
-            "util-linux-libraries",
-            &format!("{text}compiler:\n  gcc: {reason}\n"),
-        )
-        .expect("a recipe built by GCC")
+        read("util-linux", &format!("{text}compiler:\n  gcc: {reason}\n"))
+            .expect("a recipe built by GCC")
     };
     let decided = gcc("{decision: D-20261224-0016}");
     let cited = gcc("{upstream: [configure.ac:1]}");
@@ -1007,7 +1009,7 @@ fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
     // The default is never written; GCC never without why.
     for refused in ["compiler: clang\n", "compiler:\n  gcc: {}\n"] {
         assert!(
-            read("util-linux-libraries", &format!("{text}{refused}")).is_err(),
+            read("util-linux", &format!("{text}{refused}")).is_err(),
             "{refused:?} read"
         );
     }
@@ -1076,21 +1078,33 @@ fn reprofiled(text: &str, profile: &str) -> String {
     format!("{}profile:\n{profile}", without_block(text, "profile:"))
 }
 
-/// The line's util-linux recipe as a recipe of `kind`: its `without`
-/// switches, which only autotools spells, and the symbols of `config.log`,
-/// which only an autotools switch names, taken out -- and for the kernel
-/// each switch's `-` written `_`, as a Kconfig symbol is; and its release
-/// flags, which only an autotools, a make or a Makefile's build names.
+/// The line's util-linux recipe as a recipe of `kind`: its `with` and
+/// `without` switches, which only autotools spells, its directories set by
+/// `set`, and what of `config.log` each switch is held to, which only an
+/// autotools switch names, taken out -- and for the kernel each switch's
+/// `-` written `_`, as a Kconfig symbol is; its inputs, which no test of
+/// another kind lays; and its release flags, which only an autotools, a
+/// make or a Makefile's build names.
 fn util_linux_as(kind: &str) -> String {
     let mut text = String::new();
     let mut without = false;
-    for line in include_str!("../data/recipes/util-linux-libraries.yaml").lines() {
+    let recipe = without_block(include_str!("../data/recipes/util-linux.yaml"), "inputs:");
+    for line in recipe.lines() {
         if line.starts_with("      - ") {
-            without = line.starts_with("      - without: ");
+            without = ["      - with: ", "      - without: ", "      - set: "]
+                .iter()
+                .any(|kind| line.starts_with(kind));
         }
-        let symbol = ["conditional: ", "define: ", "summary: "]
-            .iter()
-            .any(|key| line.trim_start().starts_with(key));
+        let symbol = [
+            "conditional: ",
+            "define: ",
+            "summary: ",
+            "output: ",
+            "checked: ",
+            "records: ",
+        ]
+        .iter()
+        .any(|key| line.trim_start().starts_with(key));
         if !without && !symbol {
             match line.split_once(": ") {
                 Some((toggle, name)) if kind == "kernel" && toggle.starts_with("      - ") => {
@@ -1133,7 +1147,7 @@ fn util_linux_as(kind: &str) -> String {
 #[test]
 fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     let text = util_linux_as("kernel").replace(
-        "      - disable: all_programs\n        verified_in: [configure.ac:896-897]\n",
+        "      - disable: static\n        verified_in: [\"configure.ac:246\", \"m4/ltoptions.m4:214-246\"]\n",
         "      - set: LSM\n        value: landlock,lockdown,yama,apparmor,bpf\n        \
          verified_in: [security/Kconfig:1]\n",
     );
@@ -1184,7 +1198,8 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
         "CONFIG_LSM=\"landlock,lockdown,yama,apparmor,bpf\""
     );
     assert_eq!(lines[1], "CONFIG_libuuid=y");
-    assert!(lines.contains(&"# CONFIG_nls is not set".to_owned()));
+    assert!(lines.contains(&"# CONFIG_login is not set".to_owned()));
+    assert!(lines.contains(&"CONFIG_nls=y".to_owned()));
     assert!(!planned.steps.contains(&Step::SeparateDebug));
     // Its configuration after its own defaults is held to its switches
     // before it builds: the record merge_config.sh's strict mode reads.
@@ -1357,7 +1372,7 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
         said[0].starts_with(
             "run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc \
              --localstatedir=/var --buildtype=release --wrap-mode=nodownload \
-             -Dauto_features=disabled -Dall-programs=disabled"
+             -Dauto_features=disabled -Dstatic=disabled"
         ),
         "{}",
         said[0]
@@ -1374,7 +1389,7 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
              -DCMAKE_INSTALL_PREFIX=/usr \
              -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc \
              -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release \
-             -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -Dall-programs=OFF"
+             -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -Dstatic=OFF"
         ),
         "{}",
         said[0]
@@ -1424,9 +1439,9 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
 }
 
 /// The line's util-linux recipe with `build` as its build: its release and
-/// outputs, another build system's section.
+/// outputs, another build system's section, and none of its inputs.
 fn util_linux_built_by(build: &str) -> String {
-    let text = include_str!("../data/recipes/util-linux-libraries.yaml");
+    let text = &without_block(include_str!("../data/recipes/util-linux.yaml"), "inputs:");
     let start = text.find("\nbuild:\n").expect("its build") + 1;
     // Its tuning row stays: every build these tests give it names its
     // release by flags, as util-linux's autotools build does.
@@ -2585,7 +2600,7 @@ fn each_recipe_s_outputs_are_linked_hardened() {
     for (recipe_name, file, program) in [
         ("openssl", "openssl", true),
         ("openssl", "legacy.so", false),
-        ("util-linux-libraries", "libuuid.so.1.3.0", false),
+        ("util-linux", "libuuid.so.1.3.0", false),
         ("zlib-rs", "libz.so.1", false),
         ("libbz2-rs", "libbz2.so.1.0", false),
         ("kbd", "loadkeys", true),
@@ -2830,7 +2845,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("spirv-llvm-translator".to_owned(), 1_795_700_379),
             ("spirv-tools".to_owned(), 1_795_533_365),
             ("systemd".to_owned(), 1_797_518_573),
-            ("util-linux-libraries".to_owned(), 1_789_987_631),
+            ("util-linux".to_owned(), 1_789_987_631),
             ("vulkan-headers".to_owned(), 1_797_565_990),
             ("vulkan-loader".to_owned(), 1_797_573_575),
             ("wayland-protocols".to_owned(), 1_793_289_692),

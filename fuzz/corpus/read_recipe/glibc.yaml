@@ -17,8 +17,10 @@
 # Left out: the name service cache daemon, the time-zone tools (the line
 # compiles IANA's data by its own recipe) and SELinux; not shipped: the
 # empty libraries kept since 2.34 for programs linked before it (libdl,
-# libpthread, librt, libutil, libanl), the debugging malloc, NIS's libnsl
-# and the compat, db and hesiod name services, and ldd, a shell script.
+# libpthread, librt, libutil, libanl; libpthread.a, librt.a and libutil.a
+# are development outputs, which util-linux's configure links), the
+# debugging malloc, NIS's libnsl and the compat, db and hesiod name
+# services, and ldd, a shell script.
 # Its libraries in /usr/lib, one directory, not x86-64's /lib64.
 #
 # Its record is read: its one configure records in config.log the output
@@ -190,6 +192,18 @@ outputs:
     - file: /usr/lib/libm-2.44.a
       mode: "0644"
     - file: /usr/lib/libmvec.a
+      mode: "0644"
+    # The empty archives kept since 2.34, for what links -lpthread, -lrt
+    # and -lutil, as POSIX's c99 accepts the first two: util-linux's
+    # configure looks for pthread_atfork, mq_open and openpty there
+    # (configure.ac:790-794, 841-842, 948-963@v2.42.4), and without them
+    # builds libuuid without its per-thread cache of uuidd's time UUIDs,
+    # and no script and scriptlive.
+    - file: /usr/lib/libpthread.a
+      mode: "0644"
+    - file: /usr/lib/librt.a
+      mode: "0644"
+    - file: /usr/lib/libutil.a
       mode: "0644"
     - link: /usr/lib/libmvec.so
       target: libmvec.so.1

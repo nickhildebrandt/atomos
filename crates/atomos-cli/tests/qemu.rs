@@ -287,6 +287,11 @@ mod ids_kept;
 // time, and a hundred crashes of one (roadmap M22.32, measurement 0380).
 #[path = "qemu/started.rs"]
 mod started;
+// The machine's own disks held by its rights: a person's wipefs refused
+// by the kernel, root's reading them (decision 0300, point 4 as amended
+// 2026-12-28).
+#[path = "qemu/disks_held.rs"]
+mod disks_held;
 
 use std::path::Path;
 

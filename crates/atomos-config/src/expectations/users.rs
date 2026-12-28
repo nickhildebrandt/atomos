@@ -149,6 +149,24 @@ fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
             )),
         },
     }];
+    // The machine's own disks are held by its rights, never by leaving a
+    // program out (decision 0300, point 4 as amended 2026-12-28): their
+    // nodes are root's and the `disk` group's, and nothing an account runs
+    // raises a privilege (decision 0325), so the kernel refuses whatever a
+    // process of the account opens them with -- util-linux's fdisk, sfdisk
+    // and wipefs alike. An account the configuration gives `disk` is given
+    // the disks on purpose, and claims no refusal.
+    if !user.groups.iter().any(|group| group.value == DISK_GROUP) {
+        out.push(Expectation {
+            breaker: accounts(&with_member(name, DISK_GROUP)),
+            id: format!("users:disks_refused/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::CommandSucceeds {
+                argv: shell(&disks_refused(name)),
+            },
+        });
+    }
     // `id -nG` always lists the account's own group, so `adm` would have been
     // found in `admin`.
     for group in &user.groups {
@@ -167,6 +185,50 @@ fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
         });
     }
     out
+}
+
+/// The group whose members the kernel lets open the machine's disks: udev
+/// gives every disk's node and its partitions' to root and this group,
+/// readable and writable by both alone.
+const DISK_GROUP: &str = "disk";
+
+/// Whether a process running as `name` -- its id, its group and the
+/// supplementary groups the account database gives it, as a log-in has
+/// them -- is refused by the kernel every block device of the machine its
+/// driver says is not removable, and the one that holds `/` and what lies
+/// beneath it whether removable or not, and each of their partitions, for
+/// reading and for reading and writing alike, with `EACCES`: the disks and
+/// what is laid over them alike -- device-mapper's, RAID's, loop and zram
+/// devices -- whose nodes udev gives root and `disk` as it gives a disk's.
+/// Any other removable device is a person's own medium, which the seat may
+/// be given. The device of `/` is found by its number (`mountpoint -d`),
+/// the disk beneath a partition by its parent in sysfs and what a mapped
+/// device is laid over by its `slaves`; a root on no block device (a ZFS
+/// dataset) names none, and its pool's disks are held as every fixed disk
+/// is. At least one block device is found, so a machine whose devices were
+/// all missed fails. The refusal is read in the C locale (`LC_ALL=C`), as
+/// `sh` says it whatever language the machine speaks ("Permission
+/// denied"). `setpriv` starts the process, as the account database alone
+/// says it, without PAM, which `runuser` needs and an image laid from the
+/// recipes does not have (decision 0300, point 4).
+fn disks_refused(name: &str) -> String {
+    format!(
+        "gid=$(id -g {name}) || exit 1; own=' '; \
+         up() {{ p=$(readlink -f \"$1\"); [ -e \"$p/partition\" ] && p=${{p%/*}}; \
+         case $own in *\" ${{p##*/}} \"*) return 0;; esac; own=\"$own${{p##*/}} \"; \
+         for s in \"$p\"/slaves/*; do [ -e \"$s\" ] && up \"$s\"; done; return 0; }}; \
+         root=$(mountpoint -d /) && [ -e \"/sys/dev/block/$root\" ] && up \"/sys/dev/block/$root\"; \
+         found=; for block in /sys/block/*; do \
+         [ -e \"$block/dev\" ] || continue; found=1; \
+         case $own in *\" ${{block##*/}} \"*) ;; \
+         *) [ \"$(cat \"$block/removable\")\" = 0 ] || continue;; esac; \
+         for part in \"$block\" \"$block\"/\"${{block##*/}}\"*; do [ -e \"$part/dev\" ] || continue; \
+         for way in '<' '<>'; do \
+         said=$(setpriv --reuid={name} --regid=\"$gid\" --init-groups env LC_ALL=C sh -c \
+         \"exec 3$way /dev/${{part##*/}}\" 2>&1) && exit 1; \
+         case $said in *'Permission denied'*) ;; *) exit 1;; esac; done; done; done; \
+         [ -n \"$found\" ]"
+    )
 }
 
 /// The account gone from the files that say it exists -- written there
@@ -196,6 +258,16 @@ fn without_member(name: &str, group: &str) -> String {
          for (at = 1; at <= count; at++) if (members[at] != \"{name}\") $4 = $4 ($4 == \"\" ? \
          \"\" : \",\") members[at] }} {{ print }}' /etc/group > /run/atomos-broken-edit && cat \
          /run/atomos-broken-edit > /etc/group && rm /run/atomos-broken-edit"
+    )
+}
+
+/// `name` added to the members of `group` in `/etc/group`, written there as
+/// [`without_member`] takes one out.
+fn with_member(name: &str, group: &str) -> String {
+    format!(
+        "awk -F: -v OFS=: '$1 == \"{group}\" {{ $4 = ($4 == \"\" ? \"{name}\" : $4 \",{name}\") }} \
+         {{ print }}' /etc/group > /run/atomos-broken-edit && cat /run/atomos-broken-edit > \
+         /etc/group && rm /run/atomos-broken-edit"
     )
 }
 
