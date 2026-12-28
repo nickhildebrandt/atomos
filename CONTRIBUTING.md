@@ -1913,7 +1913,7 @@ can test.
 | `atomos-code-coverage` | Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML |
 | `atomos-grafana` | Grafana's formats as atomos writes and reads them (roadmap M5.167): the uids atomos gives, file provisioning of data sources and dashboards, the settings people's dashboards rely on, dashboards of schema v2 written as Grafana 13's resource files, and a person's dashboard file of the classic model or of schema v2 read as hostile input, checked against what it may name and rewritten -- the one generator of Grafana's formats, which the plane's pages (M7.23) extend |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
-| `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, and the columns every character takes, from a table generated from the Unicode Character Database |
+| `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, and the columns every character takes, from a table generated from the Unicode Character Database; and a transcript of the documentation, its notation read once and rendered for readers as the terminal showed it |
 | `atomos-catalogue` | The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts and categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client: the one client's driver over this crate's TCP step and atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237), through the proxies it is handed -- what every program of atomos asks the network over, each by its policy in the register of them all |
@@ -3242,7 +3242,11 @@ inherited from the workspace, each by the crate it is:
   columns of every character are pure, a table generated from the Unicode
   Character Database's files the crate holds (archreview R26-9), so that
   every crate that shows another's text -- `atomos-output`, the planned
-  core commands' quoting -- shares one classification and one width.
+  core commands' quoting -- shares one classification and one width. Its
+  `transcript` holds the documentation's transcript notation and its one
+  rendering for readers (§8), pure too, so that the tests' matcher
+  (`atomos-testkit`), their reader of a page (`atomos-cli`'s tests) and
+  the manual's build read one notation one way.
 - `atomos-catalogue` depends on nothing of this project: the shape of an
   entry of the catalogue of findings and the one severity (decision 0154,
   roadmap M3.114), which `atomos-config` declares its entries in and
@@ -9287,18 +9291,40 @@ the brain; §8a binds the manual.
   every line whole and in order, to the end. `...` on a line of its own
   leaves lines out. **What the reader can do nothing with and what moves
   with every change** -- a cache key's prefix, a digest, a time, a
-  version, a commit -- is shown as `[..]`, which stands for one field of
-  the line: a value without white space, the white space beside it any run
-  of it, so that a column keeps its width. Every other character is held as
-  it is: `[..]  2 min` does not pass `12 min`, and `error: [..]` does not
-  pass an error of several words. The page says once what it stands for.
-  The rule has one implementation, `atomos_testkit::transcript`, and one
-  reader of a transcript, `atomos-cli`'s `tests/common/transcript.rs`, for
-  `tests/documented.rs` and `tests/manual.rs` both (decision 0087).
+  version, a commit, a path that is each reader's own -- is written as
+  `[..]`, which stands for one field of the line: a value without white
+  space, the white space beside it any run of it, so that a column keeps
+  its width. Every other character is held as it is: `[..]  2 min` does
+  not pass `12 min`, and `error: [..]` does not pass an error of several
+  words. A box is written as the program draws it where no terminal is
+  attached, a hundred columns wide, every border in full; only a value in
+  it is left open. The notation's markers and its reading into commands,
+  statuses and output are `atomos_terminal_text::transcript`'s; the rule
+  has one implementation, `atomos_testkit::transcript`, and the tests one
+  reader of a page's transcript, `atomos-cli`'s
+  `tests/common/transcript.rs`, for `tests/documented.rs` and
+  `tests/manual.rs` both (decision 0087).
   **What tells the reader something** -- a count of claims or of steps, a
   decision and its reason -- is shown as it is and held to the tool: a
   changed count is a changed product, and the page changes with it. Never
   paste a value that is true of one commit only.
+- **The source holds the notation; a reader is shown what the terminal
+  showed** (decision 0087, amended 2026-12-28): a page built for a person
+  -- the manual's, a finding's -- shows a transcript by the one rendering,
+  `atomos_terminal_text::transcript::rendered`. The command as it is
+  typed; the status line left out where an error line the page shows says
+  the run failed, and said at the end as `(exit status <n>)`, or
+  `(failed)`, where nothing the page shows does; a step's time left out,
+  as one run's on one machine, and `failed after [..] s` shown as
+  `failed`; every other `[..]` and a line `...` shown as an ellipsis, a
+  field before a column's gap keeping the column; a command whose whole
+  output is left out shown alone. No page explains the notation, as no
+  reader meets it. The manual's preprocessor renders every page's
+  transcripts so, in one place (§8a): the pages of `src/` and the pages
+  the build generates alike, so that a page writer -- the findings' among
+  them -- writes the notation as its test runs it and renders nothing.
+  The website's cut (§8b) keeps its own rules until it renders by the
+  same function (roadmap M14.65).
 - **Every module parameter appears in the documentation and has at least one
   example.** Being mentioned in a table is not the same as being shown.
 - **Every module its page, and every page a module's** (C-DOCS-3,
@@ -9493,7 +9519,9 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   boots is fenced `console,ignore`, with `<!-- stage 3: <why not here> -->`
   above it; stage 3 follows every page that has one, every transcript in
   its order, each command as the page writes it, on an atomos installed as
-  the package installs it.
+  the package installs it. The manual's preprocessor shows every
+  transcript, run here or in stage 3, as the terminal showed it (§8): the
+  page's source keeps the notation its tests read.
 - **One style, one vocabulary.** Vale holds the prose to the Google
   developer documentation style as `manual/.vale.ini` adapts it -- British
   English, no Oxford comma, no contractions -- and to the terminology:
