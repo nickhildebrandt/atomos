@@ -57,8 +57,13 @@ pub const WORLD: &str = "00";
 pub struct Country {
     /// The ISO 3166 alpha-2 code, or [`WORLD`].
     pub code: String,
-    /// What it was derived from, for the build log.
+    /// What it was derived from, in words that hold wherever the project
+    /// file's lines stand: the build log says them, and the image's file that
+    /// tells a wireless card its country.
     pub because: String,
+    /// The line of the project file that writes it: the site's `country`'s,
+    /// where that is what it was derived from.
+    pub line: Option<u64>,
 }
 
 /// The country this machine is in, as far as the configuration says.
@@ -67,10 +72,8 @@ pub fn of(config: &Config) -> Country {
     if let Some(country) = &config.country {
         return Country {
             code: country.value.clone(),
-            because: format!(
-                "its site's `country`, line {} of the project file",
-                country.defined.line()
-            ),
+            because: "its site's `country`".to_owned(),
+            line: Some(country.defined.line()),
         };
     }
     let timezone = config.timezone.value.as_str();
@@ -78,6 +81,7 @@ pub fn of(config: &Config) -> Country {
         return Country {
             code: code.to_owned(),
             because: format!("the timezone {timezone} is its alone"),
+            line: None,
         };
     }
     Country {
@@ -86,6 +90,7 @@ pub fn of(config: &Config) -> Country {
             "the timezone {timezone} is no one country's, and the site writes none: the world \
              domain, which is legal everywhere"
         ),
+        line: None,
     }
 }
 
