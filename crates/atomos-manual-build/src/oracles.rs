@@ -538,6 +538,10 @@ fn written(tree: &Rootfs, root: &Path) -> Result<(), Error> {
         }
     }
     for (place, to) in links {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "an oracle's tree's hard links laid as data, as its archive holds them (§5d rule 52)"
+        )]
         std::fs::hard_link(&to, &place).map_err(file("linking", &place))?;
     }
     // Deepest first, so that a directory made read-only does not refuse

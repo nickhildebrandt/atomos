@@ -59,8 +59,10 @@
 //! refused where it is a link.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::Timestamp;
 use jiff::civil::Date;
 
@@ -1471,21 +1473,34 @@ impl Repository {
 }
 
 /// `plan` made in the checkout at `root`: its seeds and regressions added
-/// to the corpora, its tables written.
+/// to the corpora, its tables written -- each file whole by the one
+/// replacement (CONTRIBUTING.md §5d rule 52), so that a run cut short
+/// leaves no table or input cut short for the commit after it.
 ///
 /// # Errors
 ///
 /// A file that could not be written.
 pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
-    let wrong = |path: &Path| {
-        let path = path.to_owned();
-        move |source| Error::File { path, source }
+    let written = |file: &Path, bytes: &[u8]| {
+        replace(
+            file,
+            Attributes::masked(0o666),
+            Existing::Replaced,
+            |mut written| written.write_all(bytes),
+        )
+        .map_err(|source| Error::File {
+            path: file.to_owned(),
+            source,
+        })
     };
     for (path, bytes) in &plan.added {
         let file = root.join(path);
         let parent = file.parent().unwrap_or(root);
-        std::fs::create_dir_all(parent).map_err(wrong(parent))?;
-        std::fs::write(&file, bytes).map_err(wrong(&file))?;
+        std::fs::create_dir_all(parent).map_err(|source| Error::File {
+            path: parent.to_owned(),
+            source,
+        })?;
+        written(&file, bytes)?;
     }
     for (path, text) in [
         (survivors::PATH, survivors::write(&plan.survivors)),
@@ -1497,8 +1512,7 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
         ),
     ] {
         let text = text.map_err(|source| Error::Unwritable { path, source })?;
-        let file = root.join(path);
-        std::fs::write(&file, text).map_err(wrong(&file))?;
+        written(&root.join(path), text.as_bytes())?;
     }
     Ok(())
 }

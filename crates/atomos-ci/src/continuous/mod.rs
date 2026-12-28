@@ -264,6 +264,10 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
 ///
 /// The campaign is no line of the record ([`Campaign::line`]), or what the
 /// file system answered.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
 pub fn recorded(results: &Path, campaign: &Campaign) -> Result<(), Failure> {
     let path = results.join("fuzzing.tsv");
     let line = campaign.line().map_err(Failure::Unrecorded)?;

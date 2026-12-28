@@ -933,6 +933,10 @@ fn revision(root: &Path) -> Result<String, Unrevised> {
 }
 
 /// `line` added to the end of the file at `path`, made where it is not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sanitizer runs' record, the CI's own: a line appended for each run, no state a program's next start needs (§5d rule 52)"
+)]
 fn append(path: &Path, line: &str) -> Result<(), std::io::Error> {
     std::fs::OpenOptions::new()
         .create(true)

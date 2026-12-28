@@ -788,6 +788,10 @@ fn within(bounding: Option<(&Path, u64)>) -> String {
 /// kills in the run's own groups, and a machine killed so ends without a
 /// word, which its test reads as a machine that stopped answering. A count
 /// that cannot be read is said through `output`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's log appended a sentence on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
 fn killed(run: &Run, test: &str, groups: &[PathBuf; 2], output: &Output) -> Result<(), Error> {
     let mut killed = 0;
     for group in groups {
