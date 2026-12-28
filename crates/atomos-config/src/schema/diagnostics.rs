@@ -91,7 +91,7 @@ pub const SYSTEM: &str = "system";
 pub const EVERYTHING: &str = "everything";
 
 /// The `diagnostics` block.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Diagnostics {
     /// Whose detail is raised: every component's, or those named.
@@ -154,6 +154,17 @@ pub enum Debug {
 }
 
 /// A list of words of a closed set: `everything`, then the components.
+/// As a person writes it: `[everything]`, or the components' words, each as
+/// written -- the machine's assembled form ([`crate::assembled_form`]).
+impl serde::Serialize for Debug {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Everything => serializer.collect_seq([EVERYTHING]),
+            Self::Components(words) => serializer.collect_seq(words),
+        }
+    }
+}
+
 impl Shaped for Debug {
     const SHAPE: Shape = {
         let (Some(Self::Everything | Self::Components(_)) | None) = None::<Self>;

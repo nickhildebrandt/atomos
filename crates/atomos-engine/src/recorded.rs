@@ -36,6 +36,10 @@
 //!   the recorded state are what the extractor chooses from, and the image
 //!   is held to the record's list of them after the steps have run.
 //!
+//! The build takes the record's version too, and the inputs the record names
+//! with their moments ([`crate::lock::Input`]): the same inputs give the same
+//! version (roadmap M9.78).
+//!
 //! Wherever an input cannot be had as recorded, the build is refused, naming
 //! the input ([`Refusal`]): it is a build of other inputs, which is a new
 //! build, not this one again.
@@ -90,6 +94,12 @@ pub struct Recorded {
     /// The build's moment, RFC 3339 in UTC, as the record says it: what a
     /// raise says of the record it takes a command's value from.
     pub built: String,
+    /// The version it was built as, which a build from it is too: the
+    /// newest moment of its inputs, or the one its build was asked for.
+    pub version: String,
+    /// Each input it was built from, with its moment, as its lock list held
+    /// them ([`crate::lock::Input`]): what a build from it records again.
+    pub inputs: Vec<crate::lock::Input>,
     /// The archive its packages came from, when a step installed any.
     pub archive: Option<Archive>,
     /// Every variable the build filled, of every file of the project.
@@ -128,6 +138,8 @@ struct Whole {
     #[serde(deserialize_with = "Option::deserialize")]
     toolchain: Option<Toolchain>,
     configuration: String,
+    version: String,
+    inputs: Vec<crate::lock::Input>,
     #[serde(deserialize_with = "Option::deserialize")]
     archive: Option<Archive>,
     variables: Vec<Variable>,
@@ -141,8 +153,6 @@ struct Whole {
     packages: Vec<Package>,
     durations: Vec<Took>,
     built: String,
-    #[serde(rename = "version")]
-    _version: IgnoredAny,
     #[serde(rename = "declaration")]
     _declaration: IgnoredAny,
     #[serde(rename = "image")]
@@ -317,6 +327,8 @@ impl From<Whole> for Recorded {
             toolchain: whole.toolchain,
             configuration: whole.configuration,
             built: whole.built,
+            version: whole.version,
+            inputs: whole.inputs,
             archive: whole.archive,
             variables: whole.variables,
             steps: whole
@@ -1127,6 +1139,8 @@ mod tests {
             toolchain: Some(toolchain()),
             configuration: "gw".to_owned(),
             built: "2026-12-09T01:30:00Z".to_owned(),
+            version: "20261209t0130z".to_owned(),
+            inputs: Vec::new(),
             archive: Some(Archive {
                 source: "Debian's archive".to_owned(),
                 answered: true,

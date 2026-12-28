@@ -247,6 +247,7 @@ atomos lock update
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
     --from-record <RECORD>
+    --keys <KEYS>
 
 atomos module
 

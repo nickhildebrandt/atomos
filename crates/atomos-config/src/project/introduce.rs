@@ -23,7 +23,7 @@ use crate::schema::{Config, at};
 
 /// A machine of the project on a network this machine runs, as its resolver
 /// answers it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Neighbour {
     /// Its host name.
     pub name: String,
@@ -51,7 +51,7 @@ pub struct Neighbour {
 
 /// One port a machine of the project answers on from a network another
 /// machine runs (Q-492): one of its openings there, as the provider sees it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct Reached {
     /// TCP or UDP.
     pub protocol: Protocol,
@@ -68,7 +68,7 @@ pub struct Reached {
 /// What every machine of a project trusts of its own (round 15): the project's
 /// CA root, where a machine of the project serves NTS (Q-263) and DNS over
 /// TLS (Q-634) with a certificate of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Trust {
     /// The machines whose clock and resolver it is trusted for: each serves
     /// the networks it runs NTS and DNS over TLS with a certificate of the
@@ -114,7 +114,7 @@ impl Trust {
 /// The machine of a project that runs a network another is on, as that
 /// one is told of it (round 15, the project's test world, step 4): which
 /// resolver answers its name there.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct NamedBy {
     /// Its address on the network, without its prefix length: the one its
     /// clients reach it at, which the observer of isolation tells apart.

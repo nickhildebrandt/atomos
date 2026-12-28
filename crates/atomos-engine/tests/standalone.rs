@@ -186,6 +186,7 @@ fn locked_as(lock: Lock, mode: Mode) -> Locking {
         at: None,
         image: IMAGE.to_owned(),
         mode,
+        current: None,
     }
 }
 

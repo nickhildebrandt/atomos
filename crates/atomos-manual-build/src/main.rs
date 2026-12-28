@@ -306,9 +306,9 @@ enum SiteTask {
         /// canonical address, the sitemap and the preview card are written
         /// beneath it. Defaults to a placeholder, `https://atomos.invalid/`.
         url: Option<String>,
-        /// The day the build is dated by, `YYYY-MM-DD`: the revision's, as
-        /// `ci/revision.py` states it. `security.txt` expires 364 days
-        /// after it; without it, none is written.
+        /// The day the build is dated by, `YYYY-MM-DD`: the revision's, the
+        /// day part of the time `ci/revision.py` states. `security.txt`
+        /// expires 364 days after it; without it, none is written.
         date: Option<String>,
         /// The Impressum: a text file of the publisher's details, kept
         /// outside the repository, its paragraphs apart by an empty line.

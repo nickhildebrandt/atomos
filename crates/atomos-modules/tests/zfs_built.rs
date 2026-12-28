@@ -130,6 +130,7 @@ fn built(at: &Path, downloads: &Path, signing: &Signing, lock: Lock) -> Assemble
         at: None,
         image: "pooled".to_owned(),
         mode: Mode::Kept,
+        current: None,
     };
     build::assemble_locked(
         (&config.clone().into(), &registry, &Sources::new(".")),

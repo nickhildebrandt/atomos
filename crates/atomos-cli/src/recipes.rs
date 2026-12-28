@@ -161,7 +161,7 @@ fn made(
         (config, registry, &sources),
         (sandbox.as_ref(), signing),
         &store,
-        prepared.locked(crate::lock::locking(
+        prepared.locked(crate::lock::planning(
             taking.as_ref(),
             &config.name.value.to_string(),
         )),

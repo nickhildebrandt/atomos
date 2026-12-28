@@ -169,10 +169,12 @@ fn published(setting: &Setting, said: &mut Said, target: &Path, first: &Path) {
 /// The website, built into `target` with the manual the check built into
 /// `first`, and its output checked by the build.
 fn site(setting: &Setting, said: &mut Said, target: &Path, first: &Path) {
-    let Some(date) = setting.variable("ATOMOS_COMMIT_DATE") else {
+    let Some(committed) = setting.variable("ATOMOS_COMMIT_DATE") else {
         said.fail("the website: the run stated no revision to date it by (decision 0068)");
         return;
     };
+    // Dated by the revision's day: the date part of the commit's time.
+    let date = committed.split('T').next().unwrap_or(committed);
     let site = setting
         .cargo(["xtask", "build", "site", "--into"])
         .arg(target.join("site/check"))
@@ -398,7 +400,7 @@ mod tests {
             let dated = setting(
                 root,
                 &root.join("cargo"),
-                &[("ATOMOS_COMMIT_DATE", "2026-12-29")],
+                &[("ATOMOS_COMMIT_DATE", "2026-12-29T10:03:00Z")],
             );
             program(&diagrams, "drawn\n", "", 0);
             layout(0);

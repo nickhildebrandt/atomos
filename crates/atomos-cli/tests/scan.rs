@@ -688,6 +688,7 @@ fn a_member_s_bill(modules: Option<&str>) -> String {
         configuration: "member".to_owned(),
         built: "2026-12-30T12:00:00Z".to_owned(),
         version: "20261230t1200z".to_owned(),
+        inputs: Vec::new(),
         declaration: String::new(),
         image: atomos_engine::manifest::Image {
             bytes: 1,

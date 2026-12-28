@@ -69,7 +69,7 @@ use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The whole firewall.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Firewall {
     /// Named sets of clients inside a network: removed, and refused where
@@ -164,7 +164,7 @@ pub const MOST_A_SECOND: u32 = 65_535;
 /// What each client of a network may have forwarded instead of what every
 /// client may (Q-156's successor, roadmap M5.64): connections at once, new
 /// ones a second, or both, each raised or lowered from the image's own.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Connections {
     /// Forwarded connections each client may have at once.
@@ -233,7 +233,7 @@ impl Connections {
 }
 
 /// One permission.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Route {
     /// The source network.
@@ -452,7 +452,7 @@ pub struct Port {
 /// The two protocols a route may carry -- and the only two this machine
 /// answers on: §12's "everything else is forbidden in principle" is kept by
 /// there being no way to write anything else.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Protocol {
     /// TCP.
     Tcp,

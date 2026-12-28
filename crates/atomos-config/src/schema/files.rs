@@ -49,7 +49,7 @@ use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value};
 
 /// One file copied into the image.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileCopy {
     /// A file of the project, by its path from the configuration file --
@@ -295,7 +295,7 @@ impl FileCopy {
 /// A file's mode as the file writes it, a copy's and a test's file's: text,
 /// which a quoted mode is and a symbolic one too, never a number YAML made of
 /// an unquoted one.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Mode(String);
 
 impl Mode {

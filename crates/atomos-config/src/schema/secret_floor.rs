@@ -355,6 +355,13 @@ impl Floor {
     }
 }
 
+/// As the file writes it: the field's path ([`SecretField::path`]).
+impl serde::Serialize for SecretField {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.path())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Error, Floor, Measure, SAE_PASSPHRASE, SecretField, TSIG_SECRET};

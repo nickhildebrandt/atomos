@@ -2276,6 +2276,13 @@ pub enum Pins {
         /// project's newest finished record the cache keeps.
         #[arg(long, value_name = "RECORD")]
         from_record: Option<PathBuf>,
+
+        /// Where the cryptographic material this build produces is kept, and
+        /// read from again so that an update keeps the machine's identity.
+        /// Defaults to the machine's own directory in the project's keys,
+        /// `atomos.project.keys/<machine>/`.
+        #[arg(long)]
+        keys: Option<PathBuf>,
     },
 }
 

@@ -137,7 +137,7 @@ pub const SECURITY_AUTHORITY: &str = "/etc/atomos/telemetry-security-authority.p
 
 /// Where the project's telemetry is received: a receiver of OTLP/HTTP every
 /// machine of the project ships its journal to (roadmap M7.5).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Telemetry {
     /// The receiver's address: `https://`, its host -- a name, never an
@@ -160,7 +160,7 @@ pub struct Telemetry {
 
 /// A receiver of the project's other than the journal's, in the words the
 /// journal's is named in.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Receiver {
     /// Its address, as [`Telemetry::to`].

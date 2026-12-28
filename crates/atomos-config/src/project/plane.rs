@@ -200,7 +200,7 @@ pub fn kind(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Kind {
 /// What a machine is to its project's plane, as every part of atomos after
 /// the check reads it (Q-511): a value for each state there is, and none
 /// for a plane in an image project, which no project can be.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Management {
     /// A machine of an image project: versions pushed to it or carried on
     /// a stick, no plane to report to -- and why its project has none.
@@ -227,7 +227,7 @@ pub enum Management {
 
 /// Why an image project's machine has no plane, as `atomos validate`
 /// explains it ([`crate::decisions`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Unmanaged {
     /// Its project's files hold no [`Trigger`] and write no plane.
     Untriggered,
@@ -239,7 +239,7 @@ pub enum Unmanaged {
 /// Where a managed project's images are built (Q-472; D-20261229-1147-11:
 /// "Images are built in the management; the way for images built
 /// elsewhere is the coordinator's to choose, signed by an administrator").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Builds {
     /// On the pool of a single machine that holds `builds`, which the
     /// files are asked for once the plane's scheduler is built (roadmap
@@ -254,7 +254,7 @@ pub enum Builds {
 
 /// A plane on the perimeter, where another machine with no desktop session
 /// is not.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Perimeter {
     /// Why its machine is on the perimeter: what the internet reaches,
     /// what it serves.

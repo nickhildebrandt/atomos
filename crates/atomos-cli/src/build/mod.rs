@@ -21,6 +21,7 @@ use atomos_cache::usage::Reference;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::actions::Seat;
 use atomos_engine::build::prepare;
+use atomos_engine::lock::Kind;
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
 use atomos_modulekit::module::Asking;
@@ -223,6 +224,7 @@ struct Ready {
     handed: Vec<peers::Handed>,
     servers: std::collections::BTreeMap<String, String>,
     sources: atomos_modulekit::sources::Sources,
+    /// The build, with the lock list as it takes it ([`locking_of`]).
     prepared: atomos_engine::build::Prepared,
     /// The project's lock list, as this build takes it.
     taking: Option<crate::lock::Taking>,
@@ -362,6 +364,56 @@ fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
         programs.program(&atomos_programs::TESTD)?;
     }
     Ok(())
+}
+
+/// The lock list as the engine takes it where the build takes one,
+/// `taking` ([`crate::lock::locking`]), with the image's own inputs as this
+/// build takes them, each by its kind and its SHA-256: its configuration as
+/// it is assembled, in its canonical form; the public halves of the keys it
+/// is signed with, of the key material it carries and of the SSH host
+/// authority and certificate bound into it; and the vault it carries, where
+/// it carries one -- what the lock list holds of it beside atomos, the
+/// archive and the downloads.
+///
+/// # Errors
+///
+/// A configuration serde's writer refuses, or a signer that gave no public
+/// half of a key it holds.
+fn locking_of(
+    (read, prepared, keys): (
+        &Read,
+        &atomos_engine::build::Prepared,
+        &atomos_engine::signing::Signing,
+    ),
+    vaulted: Option<&Carried>,
+    taking: Option<&crate::lock::Taking>,
+) -> Result<Option<atomos_engine::lock::Locking>, Error> {
+    let hosts = &read.config.ssh_hosts;
+    let bound = [
+        (
+            "ssh-host-authority",
+            hosts.authority.as_ref().map(ToString::to_string),
+        ),
+        (
+            "ssh-host-previous-authority",
+            hosts.previous_authority.as_ref().map(ToString::to_string),
+        ),
+        ("ssh-host-certificate", hosts.certificate.clone()),
+    ];
+    let public = prepared.public_halves().chain(
+        bound
+            .iter()
+            .filter_map(|(name, half)| half.as_deref().map(|half| (*name, half))),
+    );
+    let mut own = vec![
+        (
+            Kind::Configuration,
+            crate::lock::configuration(&read.config, prepared)?,
+        ),
+        (Kind::Keys, crate::lock::keys(keys, public)?),
+    ];
+    own.extend(vaulted.map(|carried| (Kind::Vault, crate::lock::vault(&carried.vault))));
+    Ok(crate::lock::locking(taking, &read.config, &own))
 }
 
 /// The key material the configuration wants, loaded from where the build
@@ -574,7 +626,7 @@ fn ready(
     let sources = crate::program::sources_beside(place.file());
     // The lock list's pins and identities are facts a module declares from
     // (roadmap M3.137), so the plan is derived with them.
-    let locking = crate::lock::locking(taking.as_ref(), &config.name.value.to_string());
+    let locking = crate::lock::planning(taking.as_ref(), &config.name.value.to_string());
     // The invocation's one fetch scheduler, which every build of it shares.
     let (plan, fetcher) = (Asking::new(config, proofs), crate::fetching::shared()?);
     let prepared = route.step_timed("Derive build plan", Timed::phase("plan"), || {
@@ -583,6 +635,7 @@ fn ready(
     })?;
     let prepared = as_recorded(prepared, inputs.record, (&display, &read), route)?
         .reaching(crate::fetching::reaching()?);
+    let locking = locking_of((&read, &prepared, &keys), vaulted.as_ref(), taking.as_ref())?;
     Ok(Ready {
         display,
         read,
@@ -603,7 +656,7 @@ fn ready(
         handed,
         servers,
         sources,
-        prepared,
+        prepared: prepared.locked(locking),
         taking,
     })
 }
@@ -938,7 +991,7 @@ pub(crate) fn build(
         (config, &registry, &sources),
         &sandbox,
         cache.store(),
-        prepared.locked(crate::lock::locking(taking.as_ref(), &image)),
+        prepared,
         delivery(
             (&read, &display),
             (&booted, &programs, vaulted.as_ref(), &crates),

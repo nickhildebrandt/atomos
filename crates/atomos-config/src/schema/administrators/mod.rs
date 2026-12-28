@@ -124,7 +124,7 @@ const PROOF_ABSENT: &str = "none, where the entry names no keys of a seed: writt
      never by hand";
 
 /// One administrator, as the project file lists them.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Administrator {
     /// Their name in the project.
@@ -343,7 +343,7 @@ impl Described for Administrator {
 
 /// A key an administrator held before, and its signature over the entry of
 /// the key that renewed it (Q-389).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeyRenewal {
     /// The key before, as OpenSSH writes it.
@@ -429,7 +429,7 @@ impl Administrator {
 
 /// One right granted to an administrator, and where it is held: on every
 /// machine of the project, on the machines named, or at the sites named.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Granted {
     /// The right, a word of the catalogue: `full`, `rollout`, `enrol`,
@@ -503,7 +503,7 @@ pub struct Places<'a> {
 }
 
 /// An administrator's admission of another: who, and their signature.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Admission {
     /// The administrator who admitted them.
@@ -1332,7 +1332,7 @@ pub fn holds_full(entry: &Administrator) -> bool {
 /// its days are no part of it: nothing at a machine reads them, and the
 /// first that will -- the admission to the attested report read from afar
 /// (roadmap M17.17) -- brings back what it reads.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Appointed {
     /// Their name in the project.
     pub name: String,

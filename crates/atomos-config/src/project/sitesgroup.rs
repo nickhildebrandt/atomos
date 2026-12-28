@@ -62,7 +62,8 @@ pub const MEMBER_DATA: &str = "/var/lib/atomos-sites-member";
 pub const MEMBER_ETCD: &str = "/var/lib/atomos-sites-member/etcd";
 
 /// A seat of the group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Seat {
     /// Its site's one voter.
     Member,
@@ -117,7 +118,7 @@ pub struct Seating {
 
 /// One seat of the group, as every machine of it is told: the machine, its
 /// site, and the addresses the other members reach it at.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Seated {
     /// The machine's name.
     pub machine: String,
@@ -133,7 +134,7 @@ pub struct Seated {
 /// What a machine of the group is told of it: its own seat and every seat
 /// of the project, by static addresses from the signed version (the cold
 /// start's item 4: never by names the group's own sites serve).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SitesGroup {
     /// This machine's name.
     pub machine: String,

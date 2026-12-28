@@ -5,13 +5,13 @@
 //!
 //! Stated, never read: the tooling that starts a build computes the revision
 //! with Git itself (`ci/revision.py`) and states it in `ATOMOS_COMMIT` and
-//! `ATOMOS_COMMIT_DATE` -- and, for a build from a record to hold the atomos
-//! that builds to (Q-328), the compiler in `ATOMOS_TOOLCHAIN`; this script
-//! reads them through
-//! `atomos-revision`, which holds them to their form, and runs no command and
-//! reads no repository (§3). Neither commit nor date set, and the build says
-//! `unknown` beside the version; one without the other, or any written
-//! otherwise, stops it.
+//! `ATOMOS_COMMIT_DATE`, the commit and its time at UTC to the second --
+//! and, for a build from a record to hold the atomos that builds to
+//! (Q-328), the compiler in `ATOMOS_TOOLCHAIN`; this script reads them
+//! through `atomos-revision`, which holds them to their form, and runs no
+//! command and reads no repository (§3). Neither commit nor date set, and
+//! the build says `unknown` beside the version; one without the other, or
+//! any written otherwise, stops it.
 //!
 //! The three variables are all it depends on, and all it says to Cargo it
 //! depends on: an edit to a file of the working tree runs it again for no

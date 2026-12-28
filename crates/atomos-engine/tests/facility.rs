@@ -2235,6 +2235,7 @@ fn recipes_alone(
         atomos_engine::lock::Lock::default().downloading(vec![atomos_engine::lock::Download {
             name: COUNTRIES.name.to_owned(),
             pin,
+            moment: 1_796_000_000,
             images: std::collections::BTreeSet::from(["gw".to_owned()]),
         }]);
     let prepared = atomos_engine::build::prepare(
@@ -2254,6 +2255,7 @@ fn recipes_alone(
         lock,
         image: "gw".to_owned(),
         mode: atomos_engine::lock::Mode::Held,
+        current: None,
     }));
     atomos_engine::build::recipes(
         (&config.clone().into(), &registry, &sources),

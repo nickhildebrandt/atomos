@@ -192,6 +192,7 @@ mod tests {
             at: None,
             image: "gw".to_owned(),
             mode: Mode::Kept,
+            current: None,
         };
         let (kept, lock) = super::ids_kept(&config, Some(&locking), Some(earlier), &given);
         // What the lock list kept as the build started, to hold the tree to.
