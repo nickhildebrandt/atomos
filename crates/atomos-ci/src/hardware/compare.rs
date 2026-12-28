@@ -44,6 +44,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_output::Output;
+use atomos_quantity_notation::{Notation, Share};
 use atomos_statistics::{Level, differed};
 
 use super::record::{Row, Verdict};
@@ -412,11 +413,11 @@ impl Compared {
     pub fn line(&self) -> String {
         let estimate = if self.ratio {
             format!(
-                "factor {:.3} [{:.3}, {:.3}], least {:.1} %",
+                "factor {:.3} [{:.3}, {:.3}], least {}",
                 self.estimate,
                 self.low,
                 self.high,
-                self.least * 100.0
+                Share::tenths(self.least * 100.0).written(&Notation::ENGLISH)
             )
         } else {
             format!(
@@ -435,11 +436,11 @@ impl Compared {
             Drift::Unasked | Drift::Steady(_) => String::new(),
         };
         format!(
-            "{} {}: {} -- {estimate}, at {:.1} %, runs {} and {}{drift}",
+            "{} {}: {} -- {estimate}, at {}, runs {} and {}{drift}",
             self.claim,
             self.figure,
             self.judgement.word(),
-            self.confidence * 100.0,
+            Share::tenths(self.confidence * 100.0).written(&Notation::ENGLISH),
             self.runs.0,
             self.runs.1
         )

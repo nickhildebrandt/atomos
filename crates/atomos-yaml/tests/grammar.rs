@@ -760,7 +760,7 @@ fn a_text_past_its_bytes_is_refused_before_it_is_read() {
     let error = events::read(&text).expect_err("too large");
     assert_eq!(
         error.to_string(),
-        "line 1, column 1: the text is longer than 16 MiB, which no file atomos reads comes near"
+        "line 1, column 1: the text is longer than 16\u{a0}MiB, which no file atomos reads comes near"
     );
 }
 

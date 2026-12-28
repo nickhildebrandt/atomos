@@ -66,13 +66,13 @@ Dialog AtomosSystemMonitorProcessProperties [named]
                                   Generic GtkBox
                                     Label GtkLabel "CPU" [named]
                                   Generic GtkBox
-                                    Label GtkLabel "15.0 %" [named]
+                                    Label GtkLabel "15.0%" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
                                     Label GtkLabel "Memory" [named]
                                   Generic GtkBox
-                                    Label GtkLabel "1.1\u{a0}GB" [named]
+                                    Label GtkLabel "1\u{a0}GiB" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
@@ -84,25 +84,25 @@ Dialog AtomosSystemMonitorProcessProperties [named]
                                   Generic GtkBox
                                     Label GtkLabel "Virtual Memory" [named]
                                   Generic GtkBox
-                                    Label GtkLabel "4.4\u{a0}GB" [named]
+                                    Label GtkLabel "4.1\u{a0}GiB" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
                                     Label GtkLabel "Resident Memory" [named]
                                   Generic GtkBox
-                                    Label GtkLabel "1.1\u{a0}GB" [named]
+                                    Label GtkLabel "1.0\u{a0}GiB" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
                                     Label GtkLabel "Writable Memory" [named]
                                   Generic GtkBox
-                                    Label GtkLabel "67.1\u{a0}MB" [named]
+                                    Label GtkLabel "64\u{a0}MiB" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
                                     Label GtkLabel "Shared Memory" [named]
                                   Generic GtkBox
-                                    Label GtkLabel "4.1\u{a0}kB" [named]
+                                    Label GtkLabel "4\u{a0}KiB" [named]
                       Group AdwPreferencesGroup
                         Generic GtkBox
                           Generic GtkBox

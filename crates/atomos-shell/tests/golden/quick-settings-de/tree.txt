@@ -5,7 +5,7 @@ Window GtkWindow
         Button GtkButton
           Generic GtkBox
             Img GtkImage
-            Label GtkLabel "57%" [named]
+            Label GtkLabel "57\u{a0}%" [named]
         Generic GtkBox
         Button GtkButton [named]
           Img GtkImage

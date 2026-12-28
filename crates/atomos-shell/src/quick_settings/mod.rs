@@ -73,8 +73,9 @@ use std::cell::{Cell, RefCell};
 
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::journal;
-use atomos_gettext::filled;
+use atomos_desktop_kit::numbers;
 use atomos_journal::Priority;
+use atomos_quantity_notation::Share;
 use atomos_shell_model::quick_settings::{self, Action, Answer, Device, Direction, PowerMenu};
 use gio::prelude::*;
 use glib::subclass::prelude::*;
@@ -1039,11 +1040,10 @@ impl QuickSettings {
             imp.power_icon.replace(icon);
             self.notify_power_icon();
         }
+        // The charge by the one writer of a share (§5d rule 54), as
+        // Settings' Power page writes it.
         let percentage = battery.map_or_else(String::new, |percent| {
-            filled(
-                &messages::text(&messages::BATTERY_PERCENTAGE),
-                &[percent.to_string()],
-            )
+            Share::whole(f64::from(percent)).written(&numbers::notation())
         });
         if *imp.percentage.borrow() != percentage {
             imp.percentage.replace(percentage);

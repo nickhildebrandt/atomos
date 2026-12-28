@@ -6,20 +6,21 @@
 
 mod common;
 
+use atomos_quantity_notation::{Measurement, Numbers};
 use atomos_testkit::floats;
 use atomos_weather_model::TimeZone;
 use atomos_weather_model::condition::Kind;
 use atomos_weather_model::forecast::{Forecast, Length, Step};
 use atomos_weather_model::text::Clock;
 use atomos_weather_model::trends::{Trend, trends};
-use atomos_weather_model::units::{System, Units};
+use atomos_weather_model::units::Units;
 use proptest::prelude::*;
 
 use common::forecasts::{forecast, hourly, instant, oslo, oslo_zone, period, step, utc};
 
 const METRIC: Units = Units {
-    system: System::Metric,
-    radix: '.',
+    measurement: Measurement::Metric,
+    numbers: Numbers::C,
 };
 
 /// The start of the forecasts made here: midnight, UTC.
@@ -220,7 +221,7 @@ fn frost_tonight_is_named_while_it_is_above_freezing() {
         Trend::FrostTonight { lowest: -2.0 }
             .text(&Clock::TwentyFourHour, METRIC)
             .to_string(),
-        "Frost tonight, down to \u{2212}2\u{b0}"
+        "Frost tonight, down to \u{2212}2\u{a0}\u{b0}C"
     );
     // At 23:00 the night is under way; before 06:00 it is the night of now.
     assert_eq!(at(&forecast, 23), [Trend::FrostTonight { lowest: -2.0 }]);
@@ -265,7 +266,7 @@ fn tomorrow_three_degrees_warmer_or_colder_is_named() {
     assert_eq!(found, [Trend::WarmerTomorrow { high: 9.0 }]);
     assert_eq!(
         found[0].text(&Clock::TwentyFourHour, METRIC).to_string(),
-        "Warmer tomorrow, with a high of 9\u{b0}"
+        "Warmer tomorrow, with a high of 9\u{a0}\u{b0}C"
     );
     let colder = |hour: i64| {
         if hour % 24 == 12 {
@@ -279,7 +280,7 @@ fn tomorrow_three_degrees_warmer_or_colder_is_named() {
     assert_eq!(found, [Trend::ColderTomorrow { high: 5.5 }]);
     assert_eq!(
         found[0].text(&Clock::TwentyFourHour, METRIC).to_string(),
-        "Colder tomorrow, with a high of 6\u{b0}"
+        "Colder tomorrow, with a high of 6\u{a0}\u{b0}C"
     );
     let slight = |hour: i64| {
         if hour % 24 == 12 {

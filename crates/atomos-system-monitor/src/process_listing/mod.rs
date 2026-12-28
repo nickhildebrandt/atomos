@@ -18,6 +18,7 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::numbers;
 use atomos_gettext::Message;
 use atomos_system_monitor_model::open_files::OpenFile;
 use atomos_system_monitor_model::proc::maps::Map;
@@ -25,7 +26,7 @@ use atomos_system_monitor_model::processes::Process as Value;
 use atomos_system_monitor_model::reader;
 use atomos_system_monitor_model::signal::Target;
 
-use crate::messages::{self, Units};
+use crate::messages;
 use crate::process_dialog;
 use crate::sampler::Sampler;
 
@@ -197,9 +198,11 @@ impl Field {
 
 /// The rows of `maps`, as upstream writes them: addresses and offsets in
 /// hexadecimal, eight digits where every map ends below 4 GiB and sixteen
-/// otherwise; sizes in binary units; the device as `major:minor`.
+/// otherwise; sizes in binary units by the one writer of memory (§5d rule
+/// 54); the device as `major:minor`.
 #[must_use]
 pub fn mapped(maps: &[Map]) -> Vec<Vec<Field>> {
+    let notation = numbers::notation();
     let narrow = maps.iter().all(|map| u32::try_from(map.end).is_ok());
     let address = |value: u64| {
         let text = if narrow {
@@ -209,18 +212,7 @@ pub fn mapped(maps: &[Map]) -> Vec<Vec<Field>> {
         };
         Field::number(text, value)
     };
-    let size = |bytes: u64| {
-        Field::number(
-            messages::amount(
-                bytes,
-                Units {
-                    iec: true,
-                    bits: false,
-                },
-            ),
-            bytes,
-        )
-    };
+    let size = |bytes: u64| Field::number(messages::memory(bytes, &notation), bytes);
     maps.iter()
         .map(|map| {
             vec![

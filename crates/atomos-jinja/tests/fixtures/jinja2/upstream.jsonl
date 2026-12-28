@@ -43,7 +43,7 @@
 {"t": "{% raw %}this raw block is missing an end tag\n", "err": "syntax error: unexpected end of raw block (in case:2)", "from": "err_raw_block_missing_end.txt"}
 {"t": "{{ [1, 2, 3] * {} }}\n", "err": "invalid operation: sequences and iterables can only be multiplied with integers (in case:1)", "from": "err_repeat_iterator_with_object.txt"}
 {"t": "{{ [1, 2, 3] * \"3\" }}\n", "err": "invalid operation: strings can only be multiplied with integers (in case:1)", "from": "err_repeat_iterator_with_string.txt"}
-{"t": "{% set count = 100000001 %}{{ (\"x\" * count)|length }}\n", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)", "j2": "100000001\n", "why": "bounded", "from": "err_repeat_string_too_large.txt"}
+{"t": "{% set count = 100000001 %}{{ (\"x\" * count)|length }}\n", "err": "invalid operation: the text is longer than 16\u00a0MiB, which no template comes near (in case:1)", "j2": "100000001\n", "why": "bounded", "from": "err_repeat_string_too_large.txt"}
 {"t": "{{ none|reverse }}\n", "err": "invalid operation: cannot reverse values of type none (in case:1)", "from": "err_reverse_none.txt"}
 {"t": "{{ 2.5|round(digits=1) }}\n", "err": "too many arguments: unexpected keyword argument `digits` (in case:1)", "from": "err_round_unknown_kwarg.txt"}
 {"t": "{{ 2.5|round(method=\"up\") }}\n", "err": "invalid operation: method must be common, ceil or floor (in case:1)", "from": "err_round_unknown_method.txt"}

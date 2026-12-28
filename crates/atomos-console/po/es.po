@@ -372,11 +372,6 @@ msgstr "C_errar"
 msgid "No Font Set"
 msgstr "No se ha establecido ninguna tipografía"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr "%s%%"
-
 msgid "Set the working directory"
 msgstr "Establecer la carpeta de trabajo"
 

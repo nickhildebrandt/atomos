@@ -15,7 +15,8 @@ pub struct Item {
     /// Its name, the last part of its path.
     #[property(get, set)]
     pub(super) name: RefCell<String>,
-    /// Its size, or what a folder holds.
+    /// What the size column sorts it by: a file's bytes, a folder's
+    /// count of the members directly in it, which its cell shows.
     #[property(get, set)]
     pub(super) size: Cell<u64>,
     /// Its size, written for a person.

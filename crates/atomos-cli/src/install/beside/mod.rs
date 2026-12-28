@@ -89,6 +89,7 @@ use atomos_installer::firmware::{Firmware, device_path};
 use atomos_installer::install::{DEVICES, destination, external, machine_id};
 use atomos_installer::installation::{Image, hardware_held};
 use atomos_output::{Output, Summary};
+use atomos_quantity_notation::{Notation, Stored};
 
 use super::firmware::{self, SecureBoot};
 use crate::program::Where;
@@ -831,11 +832,6 @@ impl Plan {
         gpt::Written::reserved_at_the_end(self.sector)
     }
 
-    /// The mebibyte sector `sector` is in, as a size is said.
-    fn mebibyte(&self, sector: u64) -> u64 {
-        self.bytes(sector) >> 20
-    }
-
     /// The partitions the slots are: named and identified for where they
     /// lie, once and for good -- the system goes into slot A's.
     fn partitions(&self) -> Vec<gpt::Partition> {
@@ -874,10 +870,10 @@ impl Plan {
         summary.row([
             "Slots".to_owned(),
             format!(
-                "system A, verity A, system B, verity B: {} in free space, from {} MiB to {} MiB",
-                atomos_output::size(self.bytes(last - first)),
-                self.mebibyte(first),
-                self.mebibyte(last)
+                "system A, verity A, system B, verity B: {} in free space, from {} to {}",
+                Stored(self.bytes(last - first)).written(&Notation::ENGLISH),
+                Stored(self.bytes(first)).exactly(&Notation::ENGLISH),
+                Stored(self.bytes(last)).exactly(&Notation::ENGLISH)
             ),
         ]);
         let image = disk::boot_image(version);
@@ -898,8 +894,8 @@ impl Plan {
         summary.row([
             "ESP".to_owned(),
             format!(
-                "shared, at {} MiB: {}",
-                self.mebibyte(self.esp.0),
+                "shared, at {}: {}",
+                Stored(self.bytes(self.esp.0)).exactly(&Notation::ENGLISH),
                 written.join(", ")
             ),
         ]);
@@ -953,14 +949,14 @@ impl Plan {
             summary.row([
                 "Untouched".to_owned(),
                 format!(
-                    "{}, {} at {} MiB",
+                    "{}, {} at {}",
                     if other.name.is_empty() {
                         "a partition with no name"
                     } else {
                         &other.name
                     },
-                    atomos_output::size(self.bytes(other.extent.sectors())),
-                    self.mebibyte(other.extent.first())
+                    Stored(self.bytes(other.extent.sectors())).written(&Notation::ENGLISH),
+                    Stored(self.bytes(other.extent.first())).exactly(&Notation::ENGLISH)
                 ),
             ]);
         }

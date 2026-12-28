@@ -532,11 +532,11 @@ fn every_stage_began_and_ended(outcome: &Outcome) {
 fn the_log_said(logged: &[String], built: &Built) {
     let line = |start: &str| logged.iter().any(|line| line.starts_with(start));
     assert!(
-        line(&format!("step 1: {} package(s), ", ROOT.len())),
+        line(&format!("step 1: {} packages, ", ROOT.len())),
         "{logged:#?}"
     );
     assert!(
-        line("step 2: 1 package(s), 1 KiB unpacked at most"),
+        line("step 2: 1 package, 1.0\u{a0}kB unpacked at most"),
         "{logged:#?}"
     );
     assert!(

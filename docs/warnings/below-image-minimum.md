@@ -16,7 +16,7 @@
 The machine has less than its image needs at the minimum in one dimension -- memory, processors, a capability, disks or network ports ([the requirements](../requirements.md), [decision 0099](../decisions/0099-hardware-requirements-per-image.md)). `atomos doctor --image` says it once for each shortfall, with what the image needs and what the machine has, and exits with 4:
 
 ```text
-error[below-image-minimum]: memory: 2048 MiB at the minimum, and the machine has 1024 MiB
+error[below-image-minimum]: memory: 2 GiB at the minimum, and the machine has 1.0 GiB
 ```
 
 It is raised where the machine's hardware is known -- `atomos install` before it writes anything, `atomos doctor`, and the machine before an update is written -- never by a build, which knows no machine's hardware.

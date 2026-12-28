@@ -606,7 +606,7 @@ pub(crate) mod tests {
         .expect("said");
         assert!(
             said.said.iter().any(|said| matches!(said, Said::Note(note)
-                if note.starts_with("gw counts 1 deletions by ada (volume:search-index)"))),
+                if note.starts_with("gw counts 1 deletion by ada (volume:search-index)"))),
             "{said:?}"
         );
         assert!(
@@ -639,11 +639,11 @@ pub(crate) mod tests {
         .expect("said");
         assert!(held.held_back);
         assert!(
-            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publications by ada (20261202t0000z)")),
+            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publication by ada (20261202t0000z)")),
             "{held:?}"
         );
         assert!(
-            matches!(&held.said[1], Said::Note(note) if note.starts_with("gw counts 1 administrator grants by ada (bert), needing the recovery key")),
+            matches!(&held.said[1], Said::Note(note) if note.starts_with("gw counts 1 administrator grant by ada (bert), needing the recovery key")),
             "{held:?}"
         );
         assert!(
@@ -662,7 +662,7 @@ pub(crate) mod tests {
         .expect("said");
         assert!(held.held_back);
         assert!(
-            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publications by ada (20261203t0000z), needing four eyes")),
+            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publication by ada (20261203t0000z), needing four eyes")),
             "{held:?}"
         );
         assert!(
@@ -724,7 +724,7 @@ pub(crate) mod tests {
         let second = hex::encode(atomos_cryptography::digest::content(b"second"));
         assert!(
             matches!(exceeded.said.last(), Some(Said::Alert(alert)) if alert.starts_with(&format!(
-                "gw takes this publication, {second}, past a limit -- 1 publications by ada \
+                "gw takes this publication, {second}, past a limit -- 1 publication by ada \
                  (20261204t0000z): the actor's 2 in the last hour of a limit of 1"
             )) && alert.ends_with(&format!("`atomos approve {second}`"))),
             "{exceeded:?}"
@@ -741,7 +741,7 @@ pub(crate) mod tests {
         assert_eq!(
             alerts(&file, &super::now()),
             [format!(
-                "gw: 1 publications by ada executed past its limit, open until a second \
+                "gw: 1 publication by ada executed past its limit, open until a second \
                  administrator acknowledges it -- `atomos approve {second}` -- `atomos brake \
                  show`"
             )]
@@ -763,7 +763,7 @@ pub(crate) mod tests {
         // Shown: both machines, the one past its limit alerting.
         let text = shown(&file, &super::now()).expect("shown");
         assert!(
-            text.contains("== gw\nALERT: 1 publications by ada executed past its limit"),
+            text.contains("== gw\nALERT: 1 publication by ada executed past its limit"),
             "{text}"
         );
         assert!(

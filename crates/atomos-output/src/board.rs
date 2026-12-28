@@ -20,6 +20,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use atomos_quantity_notation::{Notation, Stored};
+
 use crate::look::{self, Look};
 
 /// How often the indicator and the times move.
@@ -269,9 +271,11 @@ impl State {
 fn rendered(look: Look, step: &Running, spinner: &str, width: usize) -> Vec<String> {
     let took = look::duration(step.since.elapsed());
     let right = match step.bytes {
-        Some((done, total)) => {
-            format!("{} of {}  {took}", look::size(done), look::size(total))
-        }
+        Some((done, total)) => format!(
+            "{} of {}  {took}",
+            Stored(done).written(&Notation::ENGLISH),
+            Stored(total).written(&Notation::ENGLISH)
+        ),
         None => took,
     };
     let start = format!(" {spinner} {} ", step.place);
@@ -481,7 +485,7 @@ pub(crate) mod tests {
         let id = board.add(step("Lay the root filesystem"));
         board.update(id, |step| step.bytes = Some((12_900_000, 42_000_000)));
         assert!(
-            seen(&kept)[0].contains("12.3 MiB of 40.1 MiB"),
+            seen(&kept)[0].contains("12.9\u{a0}MB of 42\u{a0}MB"),
             "{:?}",
             seen(&kept)
         );

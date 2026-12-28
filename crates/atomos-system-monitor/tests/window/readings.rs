@@ -267,7 +267,7 @@ fn extras() {
         .into_iter()
         .find(|row| row.pid() == super::source::FIREFOX)
         .unwrap_or_else(|| panic!("no firefox"));
-    assert_eq!(firefox.text(Column::WritableMemory), "536.9\u{a0}MB");
+    assert_eq!(firefox.text(Column::WritableMemory), "512\u{a0}MiB");
     assert_eq!(
         firefox.text(Column::ControlGroup),
         "0::/scripted/firefox.scope"

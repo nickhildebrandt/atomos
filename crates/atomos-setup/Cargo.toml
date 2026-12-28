@@ -40,6 +40,9 @@ atomos-installer = { workspace = true }
 atomos-mounts = { workspace = true }
 # How every atomos program shows what it does (§6b).
 atomos-output = { workspace = true }
+# The system and the memory free, written for a person by the one writer
+# of a quantity, in binary units (§5d rule 54).
+atomos-quantity-notation = { workspace = true }
 # The settings on the ESP, as the installation hands them to the front end.
 atomos-settings = { workspace = true }
 # The floor the image holds its machine to, read from its own tree as its
