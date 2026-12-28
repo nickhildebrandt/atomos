@@ -7,7 +7,7 @@
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use crate::{Machine, Unread, at, number_in};
+use crate::{Places, Unread, at, number_in};
 
 /// One entry of a GPT: its type, and its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,22 +47,28 @@ pub fn entry(entries: &[u8], size: u32, number: u32) -> Option<Entry> {
 }
 
 /// A partition the machine shows, with its GPT entry.
-pub(crate) struct Shown {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
     /// As `/dev` names it: `vdb1`.
-    pub(crate) name: String,
+    pub name: String,
     /// Where sysfs keeps it.
-    pub(crate) here: PathBuf,
+    pub here: PathBuf,
     /// The disk it is of, as `/dev` names it.
-    pub(crate) disk: String,
+    pub disk: String,
     /// Its entry in the disk's table.
-    pub(crate) entry: Entry,
+    pub entry: Entry,
 }
 
 /// Every partition the machine shows now, in the order of their names, with
 /// its entry: a partition whose disk has no table is none of these.
-pub(crate) fn shown(machine: &Machine) -> Result<Vec<Shown>, Unread> {
+///
+/// # Errors
+///
+/// [`Unread`] for a disk whose logical block sysfs does not say, or whose
+/// device cannot be opened or read where its table is.
+pub fn shown(places: &Places) -> Result<Vec<Shown>, Unread> {
     let mut out = Vec::new();
-    let Ok(listing) = std::fs::read_dir(&machine.block) else {
+    let Ok(listing) = std::fs::read_dir(&places.block) else {
         return Ok(out);
     };
     let mut names: Vec<String> = listing
@@ -71,7 +77,7 @@ pub(crate) fn shown(machine: &Machine) -> Result<Vec<Shown>, Unread> {
         .collect();
     names.sort();
     for name in names {
-        let here = machine.block.join(&name);
+        let here = places.block.join(&name);
         // A partition, and the disk it is of: the directory sysfs keeps it
         // in.
         let disk = std::fs::canonicalize(&here)
@@ -82,8 +88,8 @@ pub(crate) fn shown(machine: &Machine) -> Result<Vec<Shown>, Unread> {
         let (Some(number), Some(disk)) = (number, disk) else {
             continue;
         };
-        let block = sectors_of(&machine.block.join(&disk).join("queue/logical_block_size"))?;
-        if let Some(entry) = entry_of(&machine.dev.join(&disk), block, number)? {
+        let block = sectors_of(&places.block.join(&disk).join("queue/logical_block_size"))?;
+        if let Some(entry) = entry_of(&places.dev.join(&disk), block, number)? {
             out.push(Shown {
                 name,
                 here,
@@ -99,7 +105,11 @@ pub(crate) fn shown(machine: &Machine) -> Result<Vec<Shown>, Unread> {
 /// hardware reader reads it ([`atomos_hardware::sysfs::sector_size`]) -- its
 /// logical one, what its table is laid out in, or its physical one -- and
 /// never assumed where it does not say it.
-pub(crate) fn sectors_of(path: &Path) -> Result<u64, Unread> {
+///
+/// # Errors
+///
+/// [`Unread`] for a file that cannot be read, or says no sector size.
+pub fn sectors_of(path: &Path) -> Result<u64, Unread> {
     let text = std::fs::read_to_string(path).map_err(at(path))?;
     atomos_hardware::sysfs::sector_size(&text)
         .map(u64::from)
@@ -134,7 +144,8 @@ fn entry_of(disk: &Path, block: u64, number: u32) -> Result<Option<Entry>, Unrea
 
 /// Whether the disk sysfs keeps at `here` has a partition: a directory in
 /// its own that says which.
-pub(crate) fn partitioned(here: &Path) -> bool {
+#[must_use]
+pub fn partitioned(here: &Path) -> bool {
     std::fs::read_dir(here).is_ok_and(|entries| {
         entries
             .filter_map(Result::ok)
