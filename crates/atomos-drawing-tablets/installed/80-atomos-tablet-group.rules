@@ -1,0 +1,12 @@
+# The group of an event device, for libinput (LIBINPUT_DEVICE_GROUP): a
+# tablet's pen and its touch in one, as libwacom pairs them, given by
+# atomos-tablet-group of atomos-drawing-tablets in place of libinput's
+# libinput-device-group, which libinput built without libwacom does not
+# pair them by.
+
+ACTION=="remove", GOTO="atomos_tablet_group_end"
+KERNEL!="event[0-9]*", GOTO="atomos_tablet_group_end"
+
+ATTRS{phys}=="?*", IMPORT{program}="/usr/lib/atomos/atomos-tablet-group %S%p"
+
+LABEL="atomos_tablet_group_end"
