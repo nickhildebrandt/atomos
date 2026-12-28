@@ -438,19 +438,23 @@ fn holds_its_series_feature_set(port: u16, root: &Path) {
 /// for the host by cargo beneath `at` and not run: its bytes, to be handed
 /// to a machine.
 pub(crate) fn a_crate_s_tests(at: &Path, package: &str, target: &str) -> Vec<u8> {
+    tests_built(at, package, &["--test", target], target)
+}
+
+/// The test program of the library of the crate `package` -- its unit
+/// tests -- built as [`a_crate_s_tests`] builds a target's.
+pub(crate) fn a_crate_s_library_tests(at: &Path, package: &str) -> Vec<u8> {
+    tests_built(at, package, &["--lib"], &package.replace('-', "_"))
+}
+
+/// The test program cargo builds of the crate `package` for `which` -- a
+/// target's words or the library's -- named `target` in cargo's messages.
+fn tests_built(at: &Path, package: &str, which: &[&str], target: &str) -> Vec<u8> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let out = atomos_testkit::run::command(cargo)
-        .args([
-            "test",
-            "--locked",
-            "--offline",
-            "--package",
-            package,
-            "--test",
-            target,
-            "--no-run",
-            "--message-format=json",
-        ])
+        .args(["test", "--locked", "--offline", "--package", package])
+        .args(which)
+        .args(["--no-run", "--message-format=json"])
         .env("CARGO_TARGET_DIR", at.join(format!("{package}-tests")))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
@@ -475,6 +479,46 @@ pub(crate) fn a_crate_s_tests(at: &Path, package: &str, target: &str) -> Vec<u8>
 
 /// The one test of the `zfs_answers` target that asks a machine's OpenZFS.
 const OPENZFS_ASKED: &str = "openzfs_answers_as_recorded_where_a_dataset_is_handed";
+
+/// The test of atomos-syscall-process's replacement that moves a directory
+/// by the fallback of a file system without `RENAME_NOREPLACE` while
+/// another writer takes its place, and fills the one the fallback made.
+const TAKEN_BETWEEN: &str =
+    "replacement::tests::a_name_taken_between_the_fallbacks_calls_is_refused";
+
+/// A move refused where another writer took its place, as a person's
+/// replace sees it, on OpenZFS: the test of atomos-syscall-process that
+/// holds it -- the fallback's rename onto the directory it made, filled
+/// meanwhile, said as a name taken whether the file system answers EEXIST
+/// or ENOTEMPTY -- built for the host and handed to the pooled machine,
+/// run by root with its temporary directory on a dataset of its own below
+/// the pool's root, made there and destroyed again. Atomos's own data lies
+/// on OpenZFS; the build hosts' disks hold XFS and tmpfs.
+pub(crate) fn a_move_s_place_taken_between_is_refused_on_openzfs(at: &Path) {
+    let tests = a_crate_s_library_tests(at, "atomos-syscall-process");
+    let limit = Timeout::Scenario.duration().as_secs();
+    let (_machine, port, root, _) = booted_on_its_pool(at);
+    let (ran, said) = handed_as(
+        "root",
+        port,
+        &root,
+        &format!(
+            "zfs create -o mountpoint=/root/replaced data/atomos-replaced && \
+             stat -f -c 'FILE SYSTEM %T' /root/replaced && \
+             cat > /root/replacement-tests && chmod 0700 /root/replacement-tests && \
+             TMPDIR=/root/replaced timeout {limit} /root/replacement-tests \
+             --exact {TAKEN_BETWEEN} --test-threads=1; ended=$?; \
+             zfs destroy -r data/atomos-replaced; rm -f /root/replacement-tests; exit $ended"
+        ),
+        &tests,
+    );
+    assert!(
+        ran && said.contains("FILE SYSTEM zfs")
+            && said.contains(&format!("test {TAKEN_BETWEEN} ... ok"))
+            && said.contains("test result: ok. 1 passed"),
+        "the replacement's test did not pass on a dataset of the machine's pool:\n{said}"
+    );
+}
 
 /// Q-454's differential oracle on OpenZFS: each kind of call the backup's
 /// programs make of `zfs` (`atomos_testkit::zfs_answers`), made by root of
