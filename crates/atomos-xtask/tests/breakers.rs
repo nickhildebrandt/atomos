@@ -44,7 +44,7 @@ fn git(directory: &Path, arguments: &[&str]) -> String {
 /// A real commit, as a gate's base is, of a repository in `directory`,
 /// which no breaker's repository holds.
 fn a_commit_elsewhere(directory: &Path) -> String {
-    git(directory, &["init", "-q", "."]);
+    atomos_testkit::repository::made(directory, &[]);
     git(
         directory,
         &[

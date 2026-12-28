@@ -443,7 +443,7 @@ mod tests {
     fn a_commit_is_held_for_no_file_an_unread_file_or_no_root() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         let committed = |text: Option<&str>| {
             let path = root.join(FEATURES);
             std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
