@@ -7,8 +7,9 @@
 //! them -- and every decision the same after, but "only this time", which
 //! a restart ends.
 
+use atomos_permissions::containment::Containment;
 use atomos_permissions::decision::{
-    Narrowing, Outcome, Reply, Source, Tables, Verdict, decide, narrowed, replied,
+    Granter, Narrowed, Narrowing, Outcome, Refusal, Reply, Tables, decide, narrowed, replied,
 };
 use atomos_permissions::history::{History, Record};
 use atomos_permissions::once::Once;
@@ -31,20 +32,20 @@ const USED: u64 = 1_766_400_030;
 
 /// The keys the first run is asked for, in the order it is asked.
 fn asked() -> [Key; 5] {
-    let program = |path: &[u8]| Subject::executable(path).expect("a program");
-    let app = |id: &str| format!("app:{id}").parse::<Subject>().expect("an app");
+    let subject = |text: &str| text.parse::<Subject>().expect("a subject");
+    let app = |id: &str| subject(&format!("app:{id}"));
     let key = |subject, resource, object: Option<&str>| {
         Key::new(subject, resource, object.map(str::to_owned)).expect("a key")
     };
     [
         key(app("org.gnome.Maps"), Resource::Location, None),
         key(app("org.gnome.Snapshot"), Resource::Camera, None),
+        key(subject("unit:recorder.service"), Resource::Microphone, None),
         key(
-            program("/home/ana/T\u{e9}l\u{e9}chargements/rec".as_bytes()),
+            subject("terminal:0123456789abcdef0123456789abcdef"),
             Resource::Microphone,
             None,
         ),
-        key(program(b"/memfd:rec (deleted)"), Resource::Microphone, None),
         key(
             app("org.example.Mail"),
             Resource::Secrets,
@@ -70,8 +71,9 @@ fn forecasts() -> Key {
 }
 
 /// `key`'s verdict for instance 1 asking for all of it.
-fn decided(project: &Table, person: &Table, once: &Once, key: &Key) -> Verdict {
-    let tables = Tables::new(project, person, once).expect("tables of their origins");
+fn decided(project: &Table, person: &Table, once: &Once, key: &Key) -> Outcome {
+    let containment = Containment::new();
+    let tables = Tables::new(project, person, once, &containment).expect("tables of their origins");
     decide(tables, key, 1, Access::Whole)
 }
 
@@ -92,11 +94,11 @@ fn first_run(project: &Table) -> (Table, Once, History) {
     for (key, reply) in asked().into_iter().zip(replies) {
         assert_eq!(
             decided(project, &person, &once, &key),
-            Verdict::Ask,
+            Outcome::Ask,
             "{key}"
         );
         replied(&mut person, &mut once, key.clone(), 1, reply).expect("a reply kept");
-        if let Verdict::Granted(access, _) = decided(project, &person, &once, &key) {
+        if let Some(access) = decided(project, &person, &once, &key).access() {
             history.push(Record::new(USED, key, access), USED);
         }
     }
@@ -109,7 +111,7 @@ fn first_run(project: &Table) -> (Table, Once, History) {
             &mut once,
             Narrowing::Approximate(maps)
         ),
-        Ok(Outcome::Kept),
+        Ok(Narrowed::Kept),
         "a precise location made approximate"
     );
     (person, once, history)
@@ -119,33 +121,49 @@ fn first_run(project: &Table) -> (Table, Once, History) {
 fn what_the_person_answered_is_decided_alike_after_a_restart() {
     let project = project();
     let (person, once, _) = first_run(&project);
-    let [maps, snapshot, recorder, unlinked, wallet] = asked();
+    let [maps, snapshot, recorder, terminal, wallet] = asked();
     let kept = [&maps, &snapshot, &recorder, &alarms(), &forecasts()];
-    let before: Vec<Verdict> = kept
+    let before: Vec<Outcome> = kept
         .iter()
         .map(|key| decided(&project, &person, &once, key))
         .collect();
     assert_eq!(
         before,
         [
-            Verdict::Granted(Access::Approximate, Source::Person),
-            Verdict::Denied,
-            Verdict::Granted(Access::Whole, Source::Person),
-            Verdict::Granted(Access::Whole, Source::Project),
-            Verdict::Denied,
+            Outcome::Allowed(Access::Approximate, Granter::Person),
+            Outcome::Refused(Refusal::Denied),
+            Outcome::Allowed(Access::Whole, Granter::Person),
+            Outcome::Allowed(Access::Whole, Granter::Project),
+            Outcome::Refused(Refusal::Ungranted),
         ]
     );
+    // The tab's second answer lasts while the tab does, held and never
+    // written: a restart of the service forgets it with every instance.
+    let (mut written, mut held) = (person.clone(), once.clone());
+    replied(
+        &mut written,
+        &mut held,
+        terminal.clone(),
+        2,
+        Reply::Always(Access::Whole),
+    )
+    .expect("held while the tab lasts");
+    assert_eq!(
+        decided(&project, &written, &held, &terminal),
+        Outcome::Allowed(Access::Whole, Granter::Held)
+    );
+    assert_eq!(written.written(), person.written());
     let person = Table::read(person.written().as_bytes(), Origin::Person).expect("read again");
     let restarted = Once::new();
-    let after: Vec<Verdict> = kept
+    let after: Vec<Outcome> = kept
         .iter()
         .map(|key| decided(&project, &person, &restarted, key))
         .collect();
     assert_eq!(after, before);
-    for ended in [&unlinked, &wallet] {
+    for ended in [&terminal, &wallet] {
         assert_eq!(
             decided(&project, &person, &restarted, ended),
-            Verdict::Ask,
+            Outcome::Ask,
             "{ended}"
         );
     }
@@ -158,7 +176,7 @@ fn the_person_s_table_and_history_are_written_as_their_one_text() {
         person.written(),
         "app:org.gnome.Maps location approximate\n\
          app:org.gnome.Snapshot camera denied\n\
-         program:/home/ana/T\\xc3\\xa9l\\xc3\\xa9chargements/rec microphone allowed\n"
+         unit:recorder.service microphone allowed\n"
     );
     let history = History::read(history.written().as_bytes()).expect("read again");
     let uses: Vec<(u64, u32, String)> = history
@@ -167,16 +185,15 @@ fn the_person_s_table_and_history_are_written_as_their_one_text() {
         .map(|record| (record.at(), record.count(), record.key().to_string()))
         .collect();
     let minute = USED - USED % 60;
-    let program = "program:/home/ana/T\\xc3\\xa9l\\xc3\\xa9chargements/rec microphone";
     assert_eq!(
         uses,
         [
             (minute, 1, "app:org.gnome.Maps location".to_owned()),
-            (minute, 1, program.to_owned()),
+            (minute, 1, "unit:recorder.service microphone".to_owned()),
             (
                 minute,
                 1,
-                "unlinked:/memfd:rec\\x20(deleted) microphone".to_owned()
+                "terminal:0123456789abcdef0123456789abcdef microphone".to_owned()
             ),
             (
                 minute,

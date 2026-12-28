@@ -66,9 +66,10 @@ pub const KEYS: usize = 128;
 pub const RECORDS: usize = PER_KEY * KEYS;
 
 /// Bytes of a line at most: its numbers, the longest subject and object --
-/// a path of [`crate::subject::PATH`] bytes, each escaped to four -- and
-/// the words between them. With [`RECORDS`], what bounds a reader's work.
-pub const LINE: usize = 9 << 10;
+/// a kind's word and a unit's name of [`crate::subject::NAME`] bytes each
+/// -- and the words between them. With [`RECORDS`], what bounds a reader's
+/// work.
+pub const LINE: usize = 1 << 10;
 
 /// The uses of one key in one minute, given as much.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,14 +130,17 @@ pub struct History {
 impl Record {
     /// A use of `key` that began at `at`, in seconds since the Unix epoch,
     /// given `access` -- for a resource that does not coarsen, whole --,
-    /// counted in its minute.
+    /// counted in its minute. The subject is recorded as its text names it
+    /// ([`crate::subject::Subject::as_named`]): an app told by a transient
+    /// scope of its name is counted as the app's use, as the history's
+    /// text says it and reads it back.
     #[must_use]
     pub fn new(at: u64, key: Key, access: Access) -> Self {
         let access = key.resource().given(access);
         Self {
             at: at - at % MINUTE,
             count: 1,
-            key,
+            key: key.into_named(),
             access,
         }
     }
@@ -256,12 +260,12 @@ impl History {
         self.records.retain(|_| kept.next().unwrap_or(false));
     }
 
-    /// Forgets every record of `subject`: an app taken off the machine, or
-    /// the person clearing it.
+    /// Forgets every record of `subject`, as its text names it: an app
+    /// taken off the machine, or the person clearing it.
     pub fn forget(&mut self, subject: &Subject) -> usize {
+        let named = subject.as_named();
         let before = self.records.len();
-        self.records
-            .retain(|record| record.key.subject() != subject);
+        self.records.retain(|record| record.key.subject() != &named);
         before - self.records.len()
     }
 
@@ -355,7 +359,7 @@ mod tests {
 
     use super::{Error, History, KEYS, LINE, MINUTE, PER_KEY, RECORDS, Record, WINDOW};
     use crate::resource::{Access, Resource};
-    use crate::subject::{PATH, Subject};
+    use crate::subject::{NAME, Subject};
     use crate::table::Key;
 
     fn record(at: u64, subject: &str, resource: Resource, access: Access) -> Record {
@@ -381,7 +385,7 @@ mod tests {
     }
 
     const TEXT: &str = "1766400000 1 app:org.gnome.Maps location approximate\n\
-                        1766400000 2 program:/usr/bin/ffmpeg microphone allowed\n\
+                        1766400000 2 terminal:0123456789abcdef0123456789abcdef microphone allowed\n\
                         1766400060 3 app:org.example.Mail secrets allowed app:org.example.Wallet\n";
 
     #[test]
@@ -474,9 +478,16 @@ mod tests {
             History::read(keys.as_bytes()),
             Err(Error::Bounds { line: 1 })
         );
-        let longest = format!("/{}", "\\xe9".repeat(PATH - 1));
-        let line = format!("60 1 program:{longest} secrets allowed program:{longest}");
-        assert!(line.len() <= LINE);
+        let longest = format!("{}.service", "u".repeat(NAME - ".service".len()));
+        let line = format!(
+            "{} {} transient:{longest} notifications allowed\n{} {} transient:{longest} secrets \
+             allowed unit:{longest}",
+            u64::MAX - u64::MAX % MINUTE,
+            u32::MAX,
+            u64::MAX - u64::MAX % MINUTE,
+            u32::MAX,
+        );
+        assert!(line.lines().all(|line| line.len() <= LINE), "{line}");
         assert!(History::read(format!("{line}\n").as_bytes()).is_ok());
         let too_long = format!("60 1 app:a.b camera allowed{}", " ".repeat(LINE));
         assert_eq!(
@@ -499,6 +510,48 @@ mod tests {
             .map(|record| (record.at(), record.count(), record.key().subject().name()))
             .collect();
         assert_eq!(counted, [(600, 3, "a.b"), (600, 1, "c.d"), (660, 1, "a.b")]);
+        assert_eq!(History::read(history.written().as_bytes()), Ok(history));
+    }
+
+    /// Verifies: REQ-PERM-284. Technique: an app's use told by its
+    /// installed unit and by a transient scope of its name, in one minute.
+    /// Oracle: the history's one form -- one record of a key in a minute.
+    ///
+    /// A use is recorded as the subject's text names it: the app's uses in
+    /// one minute, whatever told the app, are one record, which reads back
+    /// as itself.
+    #[test]
+    fn an_app_told_by_a_transient_scope_is_counted_as_the_app() {
+        use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
+
+        let scope = Unit {
+            id: "app-a.b-7.scope".to_owned(),
+            load_state: LoadState::Loaded,
+            active_state: ActiveState::Active,
+            sub_state: "running".to_owned(),
+            transient: true,
+            fragment: String::new(),
+            drop_ins: Vec::new(),
+        };
+        let fleeting = Subject::app(&scope).unwrap();
+        assert!(!fleeting.remembered());
+        assert_eq!(fleeting.as_named(), Subject::from_str("app:a.b").unwrap());
+        let mut history = History::new();
+        history.push(camera(600, "app:a.b"), 700);
+        history.push(
+            Record::new(
+                610,
+                Key::new(fleeting, Resource::Camera, None).unwrap(),
+                Access::Whole,
+            ),
+            700,
+        );
+        let counted: Vec<(u64, u32)> = history
+            .records()
+            .iter()
+            .map(|record| (record.at(), record.count()))
+            .collect();
+        assert_eq!(counted, [(600, 2)]);
         assert_eq!(History::read(history.written().as_bytes()), Ok(history));
     }
 

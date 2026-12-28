@@ -659,8 +659,8 @@ fn project_file(name: &str, proprietary: bool, facts: &Facts) -> Result<String, 
          \x20 security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)\n\
          \n\
          # Whom a desktop's applications have the machine's position looked up\n\
-         # with, as a person grants it: beacondb, free and keyless; google, with\n\
-         # the project's key; none asks nobody. A project with a desktop chooses.\n\
+         # with, as a person grants it: beacondb, free and keyless, or google,\n\
+         # with the project's key. A project with a desktop chooses.\n\
          # location:\n\
          #   lookup: beacondb\n\
          \n\
