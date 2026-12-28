@@ -26,18 +26,23 @@ atomos-programs = { workspace = true }
 # The notification socket's datagram with descriptors beside it (SCM_RIGHTS),
 # and the descriptors systemd handed in, taken.
 atomos-syscall = { workspace = true }
+# A span's trace and span identities as lower-case hexadecimal, as W3C
+# Trace Context writes them (decision 0053, 0352); and a file's identity and
+# an entry's sequence and boot, as journalctl prints them, in the reader's
+# tests.
+hex = { workspace = true }
 # Where a journal file is not as its format says, as an error of the
 # crate's own (§5d rule 22).
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The box a secret is held in, which no field takes: the field's
+# `compile_fail` example and its compiling twin (decision 0352).
+atomos-secret = { workspace = true }
 # Journal files journald wrote (systemd 257.13), which the reader is held
 # to; and the harness's named durations (§5d rule 35): how long journald,
 # started by the oracle, has to come up.
 atomos-testkit = { workspace = true }
-# A file's identity and an entry's sequence and boot, as journalctl prints
-# them, in the reader's tests.
-hex = { workspace = true }
 # The reader held to any input and to every truncation of a file, and what
 # an entry says and what a line is let say, held for every input (§7).
 proptest = { workspace = true }
