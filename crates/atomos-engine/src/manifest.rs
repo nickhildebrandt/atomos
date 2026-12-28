@@ -161,8 +161,9 @@ pub struct Service {
 pub struct Peer {
     /// Its address.
     pub address: String,
-    /// Which way what flows goes, seen from the service.
-    pub flow: atomos_config::openings::Direction,
+    /// Which way what flows goes, seen from the service, as CycloneDX
+    /// says it.
+    pub flow: atomos_cyclonedx_form::Flow,
     /// What flows, by its name: `backups`, `address-leases`,
     /// `control-plane`, `pod-network`.
     pub data: &'static str,
@@ -191,12 +192,23 @@ fn services(config: &atomos_config::schema::Config) -> Vec<Service> {
                 trust_boundary: of.peer().is_none(),
                 peer: of.exchange(opening.protocol()).map(|exchange| Peer {
                     address: exchange.peer.to_owned(),
-                    flow: exchange.direction,
+                    flow: flow(exchange.direction),
                     data: exchange.data,
                 }),
             }
         })
         .collect()
+}
+
+/// The configuration's `direction` as CycloneDX says it: the one place
+/// the two meet.
+const fn flow(direction: atomos_config::openings::Direction) -> atomos_cyclonedx_form::Flow {
+    use atomos_config::openings::Direction;
+    use atomos_cyclonedx_form::Flow;
+    match direction {
+        Direction::Outbound => Flow::Outbound,
+        Direction::BiDirectional => Flow::BiDirectional,
+    }
 }
 
 /// The names of the accounts and groups an image defines: as its own
@@ -536,7 +548,11 @@ pub enum Scope {
 }
 
 impl Scope {
-    /// The word the record, the list and the bill write it with.
+    /// Every scope.
+    pub const ALL: [Self; 2] = [Self::Required, Self::Excluded];
+
+    /// The word the record and the list write it with, and the list is read
+    /// by.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
@@ -1235,13 +1251,26 @@ pub(crate) mod tests {
                     trust_boundary: false,
                     peer: Some(Peer {
                         address: peer.to_owned(),
-                        flow: atomos_config::openings::Direction::Outbound,
+                        flow: atomos_cyclonedx_form::Flow::Outbound,
                         data: "backups",
                     }),
                 }],
                 "{machine}"
             );
         }
+    }
+
+    /// Verifies: REQ-SEC-236. Technique: partition, by each direction the
+    /// configuration says. Oracle: specification (CycloneDX's
+    /// `dataFlowDirection` words for the same ways).
+    #[test]
+    fn a_direction_the_configuration_says_is_the_flow_cyclonedx_says() {
+        use atomos_config::openings::Direction;
+        use atomos_cyclonedx_form::Flow;
+        assert_eq!(
+            [Direction::Outbound, Direction::BiDirectional].map(super::flow),
+            [Flow::Outbound, Flow::BiDirectional]
+        );
     }
 
     /// Verifies: REQ-BUILD-716. Technique: partition. Oracle: specification.
