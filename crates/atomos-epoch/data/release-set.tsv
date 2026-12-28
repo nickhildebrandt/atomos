@@ -29,6 +29,7 @@ atomos-test-setup	atomos-test-setup	beside	release	-	usr/lib/atomos
 atomos-testd	atomos-testd	beside	release	-	usr/lib/atomos
 atomos-time	atomos-time	beside	release	-	usr/lib/atomos
 atomos-trial-generator	atomos-trial-generator	beside	release	-	usr/lib/atomos
+atomos-unbound-reload	atomos-unbound-reload	beside	release	-	usr/lib/atomos
 atomos-update	atomos-update	beside	release	-	usr/lib/atomos
 atomos-manual-build	atomos-manual-build	release-tool	release	-	-
 atomos-archive-manager	atomos-archive-manager	desktop	release	schema	usr/bin
