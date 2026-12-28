@@ -3,14 +3,19 @@
 //! atomos's own.
 //!
 //! What the kernel says under `/proc` of a process group's processes and
-//! their threads (`proc_pid(5)`): the processes of a group, the threads of a
-//! process, and a thread's files -- its name (`comm`), its `stat`, where it
-//! waits (`wchan`), the system call it is in (`syscall`) and its kernel
-//! stack (`stack`) -- each as the kernel wrote it, and a thread's time on a
-//! processor and waiting for one (`schedstat`) as its line says it, read where `/proc` lets
-//! the caller's own user read it and the kernel's answer said where not.
-//! The CI's test runner reads them of a program its deadline cut, before
-//! the first signal (roadmap M0.465).
+//! their threads (`proc_pid(5)`): the processes of a group, a process's
+//! `stat`, the threads of a process and its children, the calling thread,
+//! and a thread's files -- its name (`comm`), its `stat`, its scheduling
+//! (`schedstat`), its children (`children`), where it waits (`wchan`), the
+//! system call it is in (`syscall`) and its kernel stack (`stack`) -- each
+//! as the kernel wrote it, and a thread's time on a processor and waiting
+//! for one (`schedstat`) as its line says it ([`Scheduled`]), read where
+//! `/proc` lets the caller's own user read it and the kernel's answer said
+//! where not; and the fields of a `stat` line ([`stat_field`]). The CI's
+//! test runner reads them of a program its deadline cut, before the first
+//! signal (roadmap M0.465), and [`crate::accounting`] reads every count of
+//! a process's work and waits through them (the coordinator's ruling of
+//! 2026-12-29: one reader of `/proc/<pid>/stat` and its threads).
 //!
 //! Every reader takes the process tree's root, `/proc` on a machine and a
 //! directory a test lays out as one. A process that ends while it is read
@@ -38,6 +43,12 @@ pub enum ThreadFile {
     /// `stack`: its kernel stack, a frame a line; `CAP_SYS_ADMIN` is needed
     /// to read it.
     Stack,
+    /// `schedstat`: its time on a processor, its wait for one and its
+    /// turns, the scheduler's counts (`sched-stats.rst`).
+    Schedstat,
+    /// `children`: the processes it started that are still its children,
+    /// their IDs apart by spaces.
+    Children,
 }
 
 impl ThreadFile {
@@ -50,8 +61,38 @@ impl ThreadFile {
             Self::Wchan => "wchan",
             Self::Syscall => "syscall",
             Self::Stack => "stack",
+            Self::Schedstat => "schedstat",
+            Self::Children => "children",
         }
     }
+}
+
+/// The field of a `stat` line that names the state: `R` running or
+/// runnable, `S` asleep, `D` asleep and uninterruptible -- a disk's wait
+/// among them.
+pub const STATE: usize = 3;
+
+/// The field of a `stat` line that names the process group.
+const GROUP: usize = 5;
+
+/// The field of a `stat` line that holds its flags, the kernel's `PF_*`.
+const FLAGS: usize = 9;
+
+/// Field `field` of a `stat` line (`<root>/<pid>/stat`,
+/// `<root>/<pid>/task/<tid>/stat`), counted from one as `proc_pid_stat(5)`
+/// counts them, from the third, [`STATE`], on: none where there is none.
+/// The name, the second, is in parentheses and may hold any character --
+/// so the fields are counted from the *last* `)`, as procps reads them.
+#[must_use]
+pub fn stat_field(written: &str, field: usize) -> Option<&str> {
+    let (_, after) = written.rsplit_once(')')?;
+    after.split_whitespace().nth(field.checked_sub(STATE)?)
+}
+
+/// [`stat_field`] as a number: none where it is none or no number.
+#[must_use]
+pub fn stat_number(written: &str, field: usize) -> Option<u64> {
+    stat_field(written, field)?.parse().ok()
 }
 
 /// What a `stat` line says of its process or thread that a reader here
@@ -74,15 +115,10 @@ impl Stat {
     /// no such fields.
     #[must_use]
     pub fn read(written: &str) -> Option<Self> {
-        let (_, after) = written.rsplit_once(')')?;
-        let mut fields = after.split_whitespace();
-        let state = fields.next()?.to_owned();
-        let group = fields.nth(1)?.parse().ok()?;
-        let flags = fields.nth(3)?.parse().ok()?;
         Some(Self {
-            state,
-            group,
-            flags,
+            state: stat_field(written, STATE)?.to_owned(),
+            group: stat_field(written, GROUP)?.parse().ok()?,
+            flags: stat_field(written, FLAGS)?.parse().ok()?,
         })
     }
 }
@@ -148,6 +184,54 @@ pub fn of_group(root: &Path, group: u32) -> Result<Vec<u32>, io::Error> {
         .collect())
 }
 
+/// The `stat` of the process `pid` under `root`, as the kernel wrote it:
+/// the counts of every thread it has and had, and of its reaped children.
+///
+/// # Errors
+///
+/// What the kernel answered: the process ended.
+pub fn process_stat(root: &Path, pid: u32) -> Result<String, io::Error> {
+    std::fs::read_to_string(root.join(pid.to_string()).join("stat"))
+}
+
+/// The children of the process `pid` under `root`, through every one of
+/// its threads ([`ThreadFile::Children`]): none where it is gone, and a
+/// thread that ended while it was read passed over.
+#[must_use]
+pub fn children(root: &Path, pid: u32) -> Vec<u32> {
+    threads(root, pid)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|thread| thread_file(root, pid, thread, ThreadFile::Children).ok())
+        .flat_map(|listed| {
+            listed
+                .split_ascii_whitespace()
+                .filter_map(|child| child.parse().ok())
+                .collect::<Vec<u32>>()
+        })
+        .collect()
+}
+
+/// The ID of the calling thread, as `<root>/thread-self` names it
+/// (`<pid>/task/<tid>`).
+///
+/// # Errors
+///
+/// What the kernel answered where the link cannot be read, and
+/// [`io::ErrorKind::InvalidData`] where it names no thread by a number.
+pub fn calling_thread(root: &Path) -> Result<u32, io::Error> {
+    let named = std::fs::read_link(root.join("thread-self"))?;
+    named
+        .file_name()
+        .and_then(|name| name.to_str()?.parse().ok())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{} names no thread", named.display()),
+            )
+        })
+}
+
 /// The directory of the threads of the process `pid` under `root`.
 fn tasks(root: &Path, pid: u32) -> PathBuf {
     root.join(pid.to_string()).join("task")
@@ -183,7 +267,10 @@ pub fn thread_file(
 mod tests {
     use std::path::Path;
 
-    use super::{Scheduled, Stat, ThreadFile, of_group, thread_file, threads};
+    use super::{
+        STATE, Scheduled, Stat, ThreadFile, calling_thread, children, of_group, process_stat,
+        stat_field, stat_number, thread_file, threads,
+    };
 
     /// Verifies: REQ-CI-612. Technique: syntax. Oracle: specification.
     /// `proc_pid_stat(5)`: a name with spaces and parentheses, the fields
@@ -227,6 +314,22 @@ mod tests {
         assert_eq!(Scheduled::read("x 7"), None);
         assert_eq!(Scheduled::read("5 x"), None);
         assert_eq!(Scheduled::read(""), None);
+    }
+
+    /// Technique: syntax. Oracle: `proc_pid_stat(5)` -- fields counted
+    /// from one, the name the second, every field after the name's last
+    /// parenthesis.
+    #[test]
+    fn a_stat_s_fields_are_counted_from_the_name_s_last_parenthesis() {
+        let fields: Vec<String> = (3..=52).map(|field| field.to_string()).collect();
+        let line = format!("4711 (a (b) c) {}\n", fields.join(" ")).replacen(" 3 ", " D ", 1);
+        assert_eq!(stat_field(&line, STATE), Some("D"));
+        assert_eq!(stat_number(&line, 5), Some(5));
+        assert_eq!(stat_number(&line, 52), Some(52));
+        assert_eq!(stat_number(&line, STATE), None, "a state is no number");
+        assert_eq!(stat_field(&line, 2), None, "the name is not counted");
+        assert_eq!(stat_field(&line, 53), None);
+        assert_eq!(stat_field("no name", 5), None);
     }
 
     /// Verifies: REQ-CI-612. Technique: partition. Oracle: specification.
@@ -279,6 +382,36 @@ mod tests {
             .map(ThreadFile::word),
             ["comm", "stat", "wchan", "syscall", "stack"]
         );
+        // A process's children, through each of its threads, and none of
+        // one gone.
+        std::fs::write(
+            root.join("12").join("task").join("12").join("children"),
+            "20 21 ",
+        )
+        .expect("its children");
+        std::fs::write(
+            root.join("12").join("task").join("13").join("children"),
+            "22",
+        )
+        .expect("its children");
+        assert_eq!(children(root, 12), vec![20, 21, 22]);
+        assert_eq!(children(root, 9), Vec::<u32>::new());
+        assert_eq!(
+            process_stat(root, 40).expect("read"),
+            "40 (other) S 1 40 40 0 -1 4194560\n"
+        );
+        assert!(process_stat(root, 9).is_err());
+        assert_eq!(
+            [ThreadFile::Schedstat, ThreadFile::Children].map(ThreadFile::word),
+            ["schedstat", "children"]
+        );
+        // A link that names no thread by a number.
+        std::os::unix::fs::symlink("12/task/nobody", root.join("thread-self")).expect("a link");
+        assert_eq!(
+            calling_thread(root).expect_err("no number").kind(),
+            std::io::ErrorKind::InvalidData
+        );
+        assert!(calling_thread(&root.join("missing")).is_err());
     }
 
     /// Verifies: REQ-CI-612. Technique: scenario. Oracle: observation.
@@ -298,5 +431,11 @@ mod tests {
         // Its name, as the kernel ends it, with a newline.
         let name = thread_file(root, own, own, ThreadFile::Comm).expect("its name");
         assert!(name.len() > 1 && name.ends_with('\n'), "{name:?}");
+        // The calling thread is one of them, and the process's own `stat`
+        // names its group as its threads' do.
+        let calling = calling_thread(root).expect("this thread");
+        assert!(threads(root, own).expect("its threads").contains(&calling));
+        let whole = process_stat(root, own).expect("its stat");
+        assert_eq!(Stat::read(&whole).map(|stat| stat.group), Some(group));
     }
 }

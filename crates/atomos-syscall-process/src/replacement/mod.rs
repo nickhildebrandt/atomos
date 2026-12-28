@@ -954,6 +954,190 @@ fn whole_on_fat(kernel: Kernel, at: At<'_>, path: &CStr) -> Result<(), io::Error
     synced_on_fat(&opened)
 }
 
+/// A file made to be named once it is whole, by nobody read before: what a
+/// cache entry is. A move, as [`moved`] is, and as unsynced (rule 52):
+/// every reader of a cache holds what it reads to its length and its hash.
+///
+/// Never renamed from one directory into another: such a rename takes the
+/// file system's one lock of them, which every writer on it waits for in
+/// turn -- six builds' packs, a block's entry each, queued on it by the
+/// hundreds (measurement 0459). Two ways, by where its name is known:
+///
+/// - **Beside its name** ([`Staged::beside`]), where the name is known
+///   before it is written -- an entry under a key: under a name of its own
+///   in the name's directory, `prefix` and 64 bits of the kernel's
+///   randomness, and renamed within it (`renameat2(2)`), which locks that
+///   one directory alone. Not `O_TMPFILE`: on XFS an unnamed file is put on
+///   its allocation group's list of unlinked files as it is made and taken
+///   off as it is linked, under the group's one lock, and 64 threads
+///   writing a directory's unnamed files queued on it (measurement 0459).
+/// - **Elsewhere** ([`Staged::in_directory`]), where the name is known only
+///   once the file is written -- a feed's digest: made `O_TMPFILE` where
+///   the file system has unnamed files, and named by `linkat(2)`, which
+///   locks the one directory the name is made in; a name taken already is
+///   replaced, where it is to be, by a name of its own beside the target
+///   renamed within that directory. Where the file system has no unnamed
+///   file, under a name of its own and moved as [`moved`] moves.
+///
+/// A name of its own a killed writer left its caller sweeps by `prefix`.
+/// Dropped before it is named, it is gone.
+#[derive(Debug)]
+pub struct Staged {
+    /// The directory it was made in.
+    directory: File,
+    /// Its content.
+    file: File,
+    /// What it asks of the kernel.
+    kernel: Kernel,
+    /// How it is reached until it is named.
+    staging: Staging,
+    /// How a name of its own begins.
+    prefix: String,
+}
+
+impl Staged {
+    /// A new file in `directory`, made with `mode` less the umask, to be
+    /// named once it is whole, there or in another directory.
+    ///
+    /// # Errors
+    ///
+    /// The directory cannot be opened or written in.
+    pub fn in_directory(directory: &Path, mode: u32, prefix: &str) -> Result<Self, io::Error> {
+        Self::made(directory, mode, (KERNEL, prefix))
+    }
+
+    /// A new file under a name of its own in `directory`, made with `mode`
+    /// less the umask, to be given a name of that directory once it is
+    /// whole. A `directory` that is itself a link is refused, never
+    /// followed -- as no directory, `ENOTDIR` --: its caller need not look
+    /// at it first.
+    ///
+    /// # Errors
+    ///
+    /// The directory is a link, or cannot be opened or written in.
+    pub fn beside(directory: &Path, mode: u32, prefix: &str) -> Result<Self, io::Error> {
+        let opened = File::from(openat(
+            At::WorkingDirectory,
+            &c(directory.as_os_str())?,
+            flags(libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC),
+            0,
+        )?);
+        let (file, staging) = made_named(&opened, (mode, prefix))?;
+        Ok(Self {
+            directory: opened,
+            file,
+            kernel: KERNEL,
+            staging,
+            prefix: prefix.to_owned(),
+        })
+    }
+
+    /// [`in_directory`](Self::in_directory), the kernel asked as `kernel`
+    /// does.
+    fn made(
+        directory: &Path,
+        mode: u32,
+        (kernel, prefix): (Kernel, &str),
+    ) -> Result<Self, io::Error> {
+        let directory = File::from(openat(
+            At::WorkingDirectory,
+            &c(directory.as_os_str())?,
+            flags(libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC),
+            0,
+        )?);
+        let (file, staging) = staged_in(&directory, kernel, (mode, prefix))?;
+        Ok(Self {
+            directory,
+            file,
+            kernel,
+            staging,
+            prefix: prefix.to_owned(),
+        })
+    }
+
+    /// Its content's file, open for reading and writing at its start.
+    #[must_use]
+    pub fn file(&self) -> &File {
+        &self.file
+    }
+
+    /// Given the name `to`: over a file there where `existing` is
+    /// [`Existing::Replaced`], never where it is [`Existing::Refused`].
+    /// Not synced.
+    ///
+    /// # Errors
+    ///
+    /// [`io::ErrorKind::AlreadyExists`] where the name is taken and
+    /// nothing may be replaced, or what the kernel answered: `to` as it was,
+    /// and the file gone either way.
+    pub fn named(mut self, to: &Path, existing: Existing) -> Result<(), io::Error> {
+        let target = c(to.as_os_str())?;
+        match std::mem::replace(&mut self.staging, Staging::Settled) {
+            Staging::Named(own) => {
+                // Removed with it where the move fails.
+                self.staging = Staging::Named(own.clone());
+                moved_with(
+                    self.kernel,
+                    Name::in_directory(self.directory.as_fd(), &own),
+                    Name::path(to),
+                    existing,
+                )?;
+                self.staging = Staging::Settled;
+                Ok(())
+            }
+            // Settled it never is here: naming it takes it whole.
+            Staging::Unnamed | Staging::Settled => match self.linked(&target) {
+                Ok(()) => Ok(()),
+                Err(Errno::EXIST) if existing == Existing::Replaced => self.replacing(to, &target),
+                Err(errno) => Err(errno.into()),
+            },
+        }
+    }
+
+    /// The unnamed file linked under `name`, through its descriptor's name
+    /// in `/proc`, as [`Replacement`]'s is.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the unnamed file given its name, which a name taken refuses (§5d rule 52)"
+    )]
+    fn linked(&self, name: &CStr) -> Result<(), Errno> {
+        linkat(
+            At::WorkingDirectory,
+            &descriptor_path(self.kernel.descriptors, &self.file),
+            At::WorkingDirectory,
+            name,
+            flags(libc::AT_SYMLINK_FOLLOW),
+        )
+    }
+
+    /// The file at `to`, `target`, replaced: the unnamed file linked under
+    /// a name of its own beside it, and that renamed over it within their
+    /// one directory; the name of its own taken away where the rename
+    /// fails.
+    fn replacing(&self, to: &Path, target: &CStr) -> Result<(), io::Error> {
+        let own = c(directory_of(to).join(own_name(&self.prefix)?).as_os_str())?;
+        self.linked(&own)?;
+        (self.kernel.renamed)(At::WorkingDirectory, &own, At::WorkingDirectory, target, 0).map_err(
+            |errno| {
+                let _ = unlinkat(At::WorkingDirectory, &own, 0);
+                io::Error::from(errno)
+            },
+        )
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        // The unnamed file goes with its descriptor; one of a name of its
+        // own is removed, as a replacement's is.
+        if let Staging::Named(name) = &self.staging
+            && let Ok(name) = c(name)
+        {
+            let _ = unlinkat(At::Directory(self.directory.as_fd()), &name, 0);
+        }
+    }
+}
+
 /// What a name holds, as a move tells it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -1185,6 +1369,12 @@ fn staged_in(
         Err(errno) if without_unnamed_files(errno) => {}
         Err(errno) => return Err(errno.into()),
     }
+    made_named(directory, (mode, prefix))
+}
+
+/// A file under a name of its own in `directory`, `prefix` and 64 random
+/// bits, made with `mode`.
+fn made_named(directory: &File, (mode, prefix): (u32, &str)) -> Result<(File, Staging), io::Error> {
     let name = own_name(prefix)?;
     let file = openat(
         At::Directory(directory.as_fd()),

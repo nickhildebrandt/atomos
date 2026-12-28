@@ -60,7 +60,7 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_syscall::process::{sched_getaffinity, sched_setaffinity};
-use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_syscall::time::{ClockId, clock_elapsed};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
@@ -340,11 +340,7 @@ pub fn processors_of(id: u32) -> Vec<usize> {
 #[must_use]
 pub fn thread_time() -> Duration {
     let thread = atomos_syscall::thread::gettid().expect("this thread");
-    let time = clock_gettime(ClockId::ThreadCpuTime(thread)).expect("this thread's clock");
-    Duration::new(
-        u64::try_from(time.tv_sec).unwrap_or_default(),
-        u32::try_from(time.tv_nsec).unwrap_or_default(),
-    )
+    clock_elapsed(ClockId::ThreadCpuTime(thread)).expect("this thread's clock")
 }
 
 /// Each processor's counts at one moment, by its number: the ticks

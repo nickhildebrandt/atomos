@@ -731,7 +731,7 @@ fn read_both(
     ] {
         let said = said.clone();
         let too_much = std::sync::Arc::clone(too_much);
-        std::thread::spawn(atomos_journal::event::inherited(move || {
+        std::thread::spawn(crate::spent::accounted(move || {
             let mut bytes = Vec::new();
             if let Some(pipe) = pipe {
                 let _ = std::io::Read::take(pipe, LARGEST + 1).read_to_end(&mut bytes);

@@ -1304,10 +1304,10 @@ fn photo() -> &'static [u8] {
 fn processor_nanoseconds(pidfd: BorrowedFd<'_>) -> u64 {
     let stat = std::fs::read_to_string(format!("/proc/{}/schedstat", process_id(pidfd)))
         .expect("its schedstat");
-    stat.split_whitespace()
-        .next()
-        .and_then(|nanoseconds| nanoseconds.parse().ok())
+    let ran = atomos_syscall_process::accounting::Scheduled::said(&stat)
         .expect("its processor time")
+        .ran;
+    u64::try_from(ran.as_nanos()).expect("nanoseconds of a test's run")
 }
 
 /// The process ID of `pidfd`, read from its entry in this process's
@@ -1328,16 +1328,11 @@ fn process_id(pidfd: BorrowedFd<'_>) -> u32 {
 fn all_threads_nanoseconds(pidfd: BorrowedFd<'_>) -> u64 {
     let stat =
         std::fs::read_to_string(format!("/proc/{}/stat", process_id(pidfd))).expect("its stat");
-    // The fields after the command's name, which ends at the last ')':
-    // the state is the first, user and system time the 12th and 13th.
-    let after = &stat[stat.rfind(')').expect("its name") + 1..];
-    let ticks: u64 = after
-        .split_whitespace()
-        .skip(11)
-        .take(2)
-        .map(|ticks| ticks.parse::<u64>().expect("ticks"))
-        .sum();
-    ticks * 10_000_000
+    // Its user and system time, in ticks of the clock (USER_HZ).
+    let processor = atomos_syscall_process::accounting::Times::said(&stat)
+        .expect("its user and system time")
+        .processor();
+    u64::try_from(processor.as_nanos()).expect("nanoseconds of a test's run")
 }
 
 /// One first frame of the 24-megapixel photo for a screen, by a helper of
