@@ -207,6 +207,41 @@ that can monitor employees' behaviour needs the works council's agreement
 (§87(1) no. 6 BetrVG), so a company that turns such a category on for its
 staff asks its works council first.
 
+## The browser's lists
+
+The browser is to read lists of its own: filter lists of advertising,
+tracking and cookie notices, and lists of the names of phishing and
+malware sites. They change faster than atomos releases, so `atomos-feeds`
+can fetch them too, by the same code, each as often as its header's
+`Expires` line says and never more often than hourly. Each list is checked
+as it arrives -- its form, that it lists something, how far it moved
+against the version kept -- and the set of lists is replaced in one step;
+a list that fails its checks keeps the last good version, and the journal
+says why. The set holds every list's text as published and a file of
+their licences, `licences.txt`.
+
+None of this protects you yet. No unit runs the fetcher, the browser reads
+no list, and no list of dangerous sites is taken: until the parts of the
+browser that bring them arrive, the browser blocks nothing by these lists
+and warns of no site by them. Still to come as well: behind a project's
+router, no machine is to ask a list's publisher -- the router is to fetch
+every list and serve the last good versions to the project's machines over
+the project's own authenticated connection.
+
+No publisher signs its list. A list is taken over HTTPS from the host its
+publisher publishes it on and checked before it is used. A publisher whose
+host serves a poisoned list is caught only by those checks: that is the
+limit of these lists, and atomos signs nothing for them.
+
+atomos takes a list only where its licence, and the terms of every source
+it is built from, let the router pass it on and the machine compile it, as
+read at the publisher's page: uBlock Origin's, EasyList's and AdGuard's
+filter lists. URLhaus is not one of them: abuse.ch's terms let nobody pass
+it on or derive from it. Peter Lowe's list and Phishing Army's state no
+licence that allows it; the lists of dangerous sites of HaGeZi and of the
+Phishing Database project are built from sources whose terms are not all
+known. Each waits until its terms allow it.
+
 ## Related
 
 - [Security model and hardening](security-model.md)

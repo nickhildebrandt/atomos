@@ -196,6 +196,8 @@ pub struct Context {
     pub url: Locating,
     /// The addresses a name the machine never refuses resolves to.
     pub resolving: Resolving,
+    /// What a run for a program's data is given ([`crate::data::run`]).
+    pub data: crate::data::run::Context,
 }
 
 impl std::fmt::Debug for Context {
@@ -222,6 +224,9 @@ impl Context {
     /// resolver, and now.
     #[must_use]
     pub fn of_the_machine() -> Self {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
         Self {
             settings: PathBuf::from(settings::FILE),
             directory: PathBuf::from(DIRECTORY),
@@ -233,11 +238,10 @@ impl Context {
             control: PathBuf::from(atomos_unbound_control::SOCKET),
             forgetting: Box::new(crate::conntrack::forget),
             client: atomos_https::Client::new(atomos_http_agent::policy::FEEDS),
-            now: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since| since.as_secs()),
+            now,
             url: Box::new(Feed::urls),
             resolving: Box::new(resolved),
+            data: crate::data::run::Context::of_the_machine(now),
         }
     }
 }
@@ -381,7 +385,8 @@ pub fn run(
             Priority::Error,
             format_args!(
                 "asked {rest:?}: atomos-feeds is started as `fetch`, `load`, `settle`, `metrics`, \
-                 `take {CHANGED}`, `take {LISTED}` or `reload` and the zones it names by its units"
+                 `take {CHANGED}`, `take {LISTED}`, `reload` and the zones it names, or `data` and \
+                 the program it fetches for, by its units"
             ),
         );
         return 2;
@@ -393,26 +398,20 @@ pub fn run(
         Command::Take(request) => return taken(&context.requests.join(request), journal),
         Command::Reload(zones) => return crate::reloading::run(&zones, context, journal),
         Command::Metrics => return crate::loading::provided(context, (input, output), journal),
+        Command::Data(words) => return crate::data::run::run(&words, &context.data, journal),
         Command::Fetch | Command::Load | Command::Settle => {}
     }
-    let settings = match std::fs::read(&context.settings)
-        .map_err(|error| atomos_error::said(&error))
-        .and_then(|text| settings::read(&text).map_err(|error| atomos_error::said(&error)))
-    {
-        Ok(settings) => settings,
-        Err(why) => {
-            say(
-                journal,
-                Priority::Error,
-                format_args!("its settings, {}: {why}", context.settings.display()),
-            );
-            return 2;
-        }
+    let Some(settings) = settings_of(context, journal) else {
+        return 2;
     };
     match run {
         Command::Load => return crate::loading::run(&settings, context, journal),
         Command::Settle => return crate::settling::run(&settings, context, journal),
-        Command::Fetch | Command::Take(_) | Command::Reload(_) | Command::Metrics => {}
+        Command::Fetch
+        | Command::Take(_)
+        | Command::Reload(_)
+        | Command::Metrics
+        | Command::Data(_) => {}
     }
     let (needed, resolved) = needed(&settings, context, journal);
     let mut changes = Changes::default();
@@ -479,6 +478,25 @@ pub fn run(
     if again { RETRY } else { 0 }
 }
 
+/// The settings the build wrote, as `context` places them: none, said,
+/// where they cannot be read or do not read.
+fn settings_of(context: &Context, journal: &mut dyn atomos_journal::Journal) -> Option<Settings> {
+    match std::fs::read(&context.settings)
+        .map_err(|error| atomos_error::said(&error))
+        .and_then(|text| settings::read(&text).map_err(|error| atomos_error::said(&error)))
+    {
+        Ok(settings) => Some(settings),
+        Err(why) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!("its settings, {}: {why}", context.settings.display()),
+            );
+            None
+        }
+    }
+}
+
 /// The command `rest`, the words after the program's name, asks for: none
 /// where it is not one the units start it with.
 fn command(rest: &[OsString]) -> Option<Command> {
@@ -491,6 +509,7 @@ fn command(rest: &[OsString]) -> Option<Command> {
             .into_iter()
             .find(|name| request == name)
             .map(Command::Take),
+        [asked, words @ ..] if asked == "data" => Some(Command::Data(words.to_vec())),
         [asked, zones @ ..] if asked == "reload" && !zones.is_empty() => zones
             .iter()
             .map(|zone| zone.to_str().and_then(|zone| zone.parse().ok()))
@@ -515,6 +534,8 @@ enum Command {
     Take(&'static str),
     /// Tell the resolver to read these zones again, in this order.
     Reload(Vec<Name>),
+    /// Fetch a program's data, as these words after `data` ask.
+    Data(Vec<OsString>),
 }
 
 /// The request at `place` taken away, as a loader's first step: its exit
@@ -629,7 +650,8 @@ fn asked(
         );
         return Asked::default();
     }
-    let waiting = kept::waiting(&context.directory, feed).filter(|until| *until > context.now);
+    let waiting =
+        kept::waiting(&context.directory, feed.word()).filter(|until| *until > context.now);
     let outcome = match waiting {
         Some(until) => Ok(Outcome::Waiting(until)),
         None => fetched(feed, settings, needed, before.as_ref(), context, journal),
@@ -670,7 +692,7 @@ fn asked(
                 until.saturating_sub(context.now).div_ceil(60)
             );
             if waiting.is_none()
-                && let Err(error) = kept::wait(&context.directory, feed, until)
+                && let Err(error) = kept::wait(&context.directory, feed.word(), until)
             {
                 let failure = Failure::Kept(error);
                 say(
@@ -1312,6 +1334,13 @@ mod tests {
                         Vec::new()
                     }
                 }),
+                // A program's data in the test's directory: the program's
+                // own tests fetch none ([`crate::data::run`]'s do).
+                data: crate::data::run::Context {
+                    directory: self.directory.path().join("data"),
+                    baseline: self.directory.path().join("baseline"),
+                    ..crate::data::run::Context::of_the_machine(now)
+                },
             }
         }
 
@@ -1717,7 +1746,10 @@ mod tests {
             "<3>atomos-feeds: threatfox: its publisher asked to be left alone for 10 more \
              minutes; no version is kept, and it blocks nothing\n"
         );
-        assert_eq!(kept::waiting(&world.state(), Feed::Threatfox), Some(1_600));
+        assert_eq!(
+            kept::waiting(&world.state(), Feed::Threatfox.word()),
+            Some(1_600)
+        );
         // Asked nothing meanwhile.
         let (_, said) = world.run(1_300);
         assert!(said.contains("for 5 more minutes"), "{said}");
@@ -1728,10 +1760,10 @@ mod tests {
             said.contains("threatfox: 1 entries, the zone changed"),
             "{said}"
         );
-        assert_eq!(kept::waiting(&world.state(), Feed::Threatfox), None);
+        assert_eq!(kept::waiting(&world.state(), Feed::Threatfox.word()), None);
         // Where the wait cannot be remembered, it is said, and the next run
         // asks again.
-        std::fs::create_dir(kept::waiting_file(&world.state(), Feed::Threatfox))
+        std::fs::create_dir(kept::waiting_file(&world.state(), Feed::Threatfox.word()))
             .expect("a directory in its place");
         world.publish(
             Feed::Threatfox,
@@ -1990,8 +2022,25 @@ mod tests {
         assert_eq!(
             String::from_utf8_lossy(&journal),
             "<3>atomos-feeds: asked []: atomos-feeds is started as `fetch`, `load`, `settle`, \
-             `metrics`, `take changed`, `take listed` or `reload` and the zones it names by its \
-             units\n"
+             `metrics`, `take changed`, `take listed`, `reload` and the zones it names, or `data` \
+             and the program it fetches for, by its units\n"
+        );
+        // A program's data is fetched by the data's own run, which needs no
+        // settings and names the programs it knows.
+        let mut journal = Vec::new();
+        assert_eq!(
+            run(
+                ["p", "data", "mail"].map(OsString::from),
+                &world.context(0),
+                (&mut &b""[..], &mut std::io::sink()),
+                &mut journal
+            ),
+            2
+        );
+        assert!(
+            String::from_utf8_lossy(&journal).contains("\"mail\" is no program atomos-feeds"),
+            "{}",
+            String::from_utf8_lossy(&journal)
         );
         // A request it does not know of is no request to take.
         let mut journal = Vec::new();
