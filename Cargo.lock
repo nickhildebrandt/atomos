@@ -3026,6 +3026,7 @@ dependencies = [
  "atomos-archive-read",
  "atomos-cache",
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-http",
  "atomos-http-agent",

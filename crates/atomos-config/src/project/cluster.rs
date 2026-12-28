@@ -324,6 +324,20 @@ pub struct Cluster {
     /// `atomos-node cluster-join` to lay among the manifests k3s applies,
     /// the file with no object where the project declares no workload.
     pub objects: String,
+    /// The workloads it runs whose image is a local one (Q-709), each by the
+    /// workload's name and the image's: what a build of a member takes from
+    /// the container tool of the computer that builds.
+    pub local_images: Vec<LocalImage>,
+}
+
+/// A workload's image of the computer that builds, as the cluster that runs
+/// the workload names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalImage {
+    /// The workload's name.
+    pub workload: String,
+    /// The image's name and tag, as `local_image` writes it.
+    pub name: String,
 }
 
 impl Cluster {
@@ -374,6 +388,7 @@ pub(super) fn provisional(project: &Project, entry: &Entry) -> Option<Cluster> {
         address: String::new(),
         entered: at(block),
         objects: String::new(),
+        local_images: Vec::new(),
     })
 }
 
@@ -563,6 +578,16 @@ pub(super) fn clustered(
     machines: &mut [(&Entry, String, Config)],
 ) -> Result<(), Error> {
     let (objects, entries) = given(project, path)?;
+    let local_images: Vec<LocalImage> = project
+        .workloads
+        .iter()
+        .filter_map(|workload| {
+            workload.local_image.as_ref().map(|name| LocalImage {
+                workload: workload.name.value.clone(),
+                name: name.value.clone(),
+            })
+        })
+        .collect();
     for site in &project.sites {
         let Some(block) = &site.cluster else {
             continue;
@@ -616,6 +641,7 @@ pub(super) fn clustered(
                 address: own.address.clone(),
                 entered: at(block),
                 objects: objects.clone(),
+                local_images: local_images.clone(),
             });
             if let Some(published) = &mut config.published {
                 published.entries = entries.clone();

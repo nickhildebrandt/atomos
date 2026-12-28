@@ -126,7 +126,7 @@ const TESTS: &[common::Named] = &[
         unknown_package,
     ),
     (
-        "what the cache could not keep is said, and the build goes on",
+        "what the cache could not keep is said, a local image's parts after it, and the build goes on",
         cache_unkept,
     ),
     (
@@ -242,6 +242,9 @@ struct Building {
     /// The build's own fetcher, of a scheduler the test sets, or none: the
     /// build makes its own of the standard settings.
     fetcher: Option<atomos_oci::fetch::Fetcher>,
+    /// What the cache did not keep of what was taken for the build before
+    /// it began, handed to it: the parts of a workload's local image.
+    unkept: Vec<atomos_engine::store::Unstored>,
 }
 
 impl Building {
@@ -265,6 +268,7 @@ impl Building {
             room: ROOM,
             limit: LIMIT,
             fetcher: None,
+            unkept: Vec::new(),
         }
     }
 }
@@ -376,7 +380,8 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         .reaching(Setting {
             named: [("debian".to_owned(), asked.root)].into(),
             country: None,
-        });
+        })
+        .unkept(asked.unkept);
     let prepared = match asked.fetcher {
         Some(fetcher) => prepared.fetching(fetcher),
         None => prepared,
@@ -1321,12 +1326,32 @@ fn cache_unkept(work: &Path) {
         std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o555))
             .expect("made read-only");
     }
-    let outcome = a_whole_build(work, &cache, Building::of(served.root(), lock));
+    // What the cache did not keep of a workload's local image, taken
+    // before the build began (Q-709), handed to it in its order.
+    let handed: Vec<atomos_engine::store::Unstored> = ["the configuration", "a layer"]
+        .into_iter()
+        .map(|part| atomos_engine::store::Unstored {
+            summary: format!("a part of the local image localhost/shop:1.4, {part}"),
+            why: "the disk is full".to_owned(),
+        })
+        .collect();
+    let outcome = a_whole_build(
+        work,
+        &cache,
+        Building {
+            unkept: handed.clone(),
+            ..Building::of(served.root(), lock)
+        },
+    );
     for directory in &directories {
         std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o755))
             .expect("made writable again, for the directory to go");
     }
     let built = finished(&outcome);
+    // Said after what the build itself did not keep, in their order.
+    let own = built.report.unstored.len() - handed.len();
+    assert!(own > 0, "{:?}", built.report.unstored);
+    assert_eq!(built.report.unstored[own..], handed[..]);
     let unstored: Vec<&str> = built
         .report
         .unstored

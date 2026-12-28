@@ -827,16 +827,10 @@ fn ran_within(
         because: error.to_string(),
     };
     let mut child = command.spawn().map_err(unstartable)?;
-    let group = atomos_syscall_process::process::Pid::from_child(child.id());
-    // Everything in its group, the command included; quietly, because a group
-    // whose every member has ended is the ordinary case.
+    let leader = child.id();
+    // Everything in its group, the command included.
     let stop_the_group = || {
-        let _ = group.map(|group| {
-            atomos_syscall_process::process::kill_process_group(
-                group,
-                atomos_syscall_process::process::Signal::KILL,
-            )
-        });
+        crate::process_groups::signal(leader, atomos_syscall_process::process::Signal::KILL);
     };
     let slow = || Error::Slow {
         name: name.to_owned(),

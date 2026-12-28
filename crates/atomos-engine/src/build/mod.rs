@@ -539,6 +539,10 @@ pub struct Prepared {
     /// The programs of atomos's own the configuration's modules run
     /// ([`Registry::runs`]), by name: what the stage that lays them names.
     pub(crate) programs: Vec<&'static str>,
+    /// What the cache did not keep of what was taken for the build before
+    /// it began -- the parts of a workload's local image (Q-709) --, said
+    /// after what the build itself did not keep ([`Prepared::unkept`]).
+    pub(crate) unkept: Vec<crate::store::Unstored>,
 }
 
 impl Prepared {
@@ -553,6 +557,15 @@ impl Prepared {
     #[must_use]
     pub fn locked(self, locking: Option<crate::lock::Locking>) -> Self {
         Self { locking, ..self }
+    }
+
+    /// The same build, saying `unkept` -- what the cache did not keep of
+    /// what was taken for it before it began, the parts of the workloads'
+    /// local images (Q-709) -- in its report, after what it did not keep of
+    /// its own and in their order: one list, said in one place.
+    #[must_use]
+    pub fn unkept(self, unkept: Vec<crate::store::Unstored>) -> Self {
+        Self { unkept, ..self }
     }
 
     /// The same build, reaching Debian's archives as the build machine's
@@ -638,6 +651,7 @@ pub fn prepare(
             .iter()
             .map(|run| run.program.name)
             .collect(),
+        unkept: Vec::new(),
     })
 }
 
@@ -656,6 +670,7 @@ pub fn build(
     delivery: Delivery<'_>,
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
+    let handed = std::mem::take(&mut prepared.unkept);
     let stages = prepared.stages(config);
     let waits = prepared.waits();
     let (built, overran) = crate::watchdog::within(
@@ -678,7 +693,11 @@ pub fn build(
     );
     // The stage's own failure is what ending its programs caused: the limit
     // is why.
-    overran.map_or(built, |overran| Err(Error::Overran(Box::new(overran))))
+    let mut built = overran.map_or(built, |overran| Err(Error::Overran(Box::new(overran))))?;
+    // What was not kept of what was taken for the build before it began,
+    // after everything the build did not keep of its own: one list.
+    built.report.unstored.extend(handed);
+    Ok(built)
 }
 
 /// [`build`], every stage held to its limit by whoever watches it.

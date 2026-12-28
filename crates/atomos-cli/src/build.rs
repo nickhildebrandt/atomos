@@ -109,6 +109,11 @@ struct Ready {
     crates: atomos_engine::sbom::crates::Lists,
     /// What the project derives that this build made, the vault lacking it.
     derived: Vec<crate::derived::Made>,
+    /// What the cache did not keep of the local images of the workloads the
+    /// machine's cluster runs, taken from the container tool of the
+    /// computer that builds (Q-709): the build says it among what it did not
+    /// keep of its own.
+    local: Vec<atomos_engine::store::Unstored>,
     named: placing::Named,
     registry: atomos_modulekit::registry::Registry,
     /// The cache the build keeps its results in, where it is, how much it
@@ -466,6 +471,10 @@ fn ready(
         .fetching(crate::fetching::shared()?)
         .reaching(crate::fetching::reaching()?);
     Ok(Ready {
+        // The workloads' local images, once for the invocation, before the
+        // build takes minutes: a tool or image not there is said here
+        // (Q-709). First, while the configuration is borrowed from `read`.
+        local: crate::local_images::shared().taken(config, cache.store(), route)?,
         display,
         read,
         claimed,
@@ -731,6 +740,7 @@ pub(crate) fn build(
         vaulted,
         crates,
         derived,
+        local,
         named,
         registry,
         cache,
@@ -767,10 +777,12 @@ pub(crate) fn build(
         (config, &registry, &sources),
         &sandbox,
         cache.store(),
-        prepared.locked(crate::lock::locking(
-            taking.as_ref(),
-            &config.name.value.to_string(),
-        )),
+        prepared
+            .locked(crate::lock::locking(
+                taking.as_ref(),
+                &config.name.value.to_string(),
+            ))
+            .unkept(local),
         delivery(
             (&read, &display),
             (&booted, &programs, vaulted.as_ref(), &crates),
@@ -1453,7 +1465,7 @@ mod tests {
     use atomos_output::Summary;
 
     use super::{
-        Directory, Made, archive_said, beside_the_images, files_said, packages_said, placing,
+        Directory, Made, archive_said, beside_the_images, files_said, kept, packages_said, placing,
         ran_because, sized, testable, toolchain, version_asked, why_ran,
     };
 
@@ -1536,6 +1548,36 @@ mod tests {
         // Failed once: a second failure finds nothing running.
         leg.failed();
         assert!(leg.running().is_empty());
+    }
+
+    /// Verifies: REQ-CLI-82. Technique: partition. Oracle: specification.
+    ///
+    /// The key material a build made is said with the files it wrote, each
+    /// under "Written" in the order written, and a build that wrote none
+    /// says no such section.
+    #[test]
+    fn the_key_material_is_said_with_the_files_written_of_it() {
+        let material = Material::produced(
+            &[atomos_engine::material::Want {
+                name: "ssh-gw".to_owned(),
+                comment: "gw".to_owned(),
+                kind: atomos_engine::material::Kind::Ssh,
+            }],
+            &atomos_engine::material::Given::new(),
+        )
+        .expect("a key");
+        let keys = std::path::Path::new("keys");
+        let written = [keys.join("ssh-gw"), keys.join("ssh-gw.pub")];
+        let mut expected = Summary::new("Key material in keys");
+        expected.row([
+            "ssh-gw",
+            "made now -- this is the only copy of the private half",
+        ]);
+        assert_eq!(kept(keys, &material, &[]), expected);
+        expected.section("Written");
+        expected.row(["keys/ssh-gw".to_owned()]);
+        expected.row(["keys/ssh-gw.pub".to_owned()]);
+        assert_eq!(kept(keys, &material, &written), expected);
     }
 
     /// A build's tables end with the hardware its image needs, as the

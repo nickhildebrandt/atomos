@@ -1012,6 +1012,7 @@ mod tests {
             address: "192.168.10.2".to_owned(),
             entered: atomos_config::error::Location { line: 1, column: 1 },
             objects: String::new(),
+            local_images: Vec::new(),
         });
         config
     }
