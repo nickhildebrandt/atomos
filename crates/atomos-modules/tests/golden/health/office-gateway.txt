@@ -28,6 +28,7 @@ Description=Watch the temperatures, the fans and the memory's errors
 [Service]
 Type=notify
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-node-health
 Restart=on-failure
 WatchdogSec=3min
@@ -85,6 +86,7 @@ X-AtomosStartedBecause=a temperature, a fan or a memory controller past its limi
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
