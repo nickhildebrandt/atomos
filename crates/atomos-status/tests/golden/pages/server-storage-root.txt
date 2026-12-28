@@ -1,5 +1,5 @@
 store, by its report to workstation                        atomos 20261216t0200z
-4 faults, 2 warnings, 1 item unknown           read 2026-12-26 14:02 UTC as root
+4 faults, 2 warnings, 1 unknown                read 2026-12-26 14:02 UTC as root
 
 Storage
   Storage: pools 1

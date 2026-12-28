@@ -1,5 +1,5 @@
 store, by its report to workstation                        atomos 20261216t0200z
-4 faults, 2 warnings, 1 item unknown         read 2026-12-26 14:02 UTC as anyone
+4 faults, 2 warnings, 1 unknown              read 2026-12-26 14:02 UTC as anyone
 
 x Pool tank: state degraded, used 83 %, disks faulted 1, resilver not started
     disk  slot 4: 112 read errors
