@@ -38,7 +38,6 @@
 
 use std::cell::Cell;
 use std::fmt;
-use std::fmt::Write as _;
 
 use atomos_text_location::{Lines, Location};
 use serde::de::{self, DeserializeOwned, DeserializeSeed, MapAccess, SeqAccess, Visitor};
@@ -252,7 +251,9 @@ where
         form: crate::value::Form::Canonical,
     })?;
     let mut text = String::with_capacity(128);
-    written(&value, &mut text, strings)?;
+    written(&value, &mut text, &|text, string| {
+        quoted(text, string, strings);
+    })?;
     Ok(text)
 }
 
@@ -268,9 +269,49 @@ where
     to_string(value).map(String::into_bytes)
 }
 
-/// Appends `value`'s canonical text to `text`, its strings written as
-/// `strings` says.
-fn written(value: &Value, text: &mut String, strings: Strings) -> Result<(), Error> {
+/// The canonical text of `value`, as [`to_string`] writes it, with each
+/// character of its strings and its members' names that `picked` chooses
+/// written as JSON's escape of its UTF-16 code units (RFC 8259 §7): the
+/// same value, its text changed only inside its strings, where an escape
+/// stands for the character it names. A character the form escapes
+/// already -- a quotation mark, a reverse solidus, a control character --
+/// keeps the form's escape. So a value's text can stand where a character
+/// must not, as `<` in an HTML page's data block, written by this crate's
+/// one writer of strings.
+///
+/// ```
+/// use atomos_json::canonical::to_string_escaping;
+///
+/// let value = atomos_json::json!({"<": "</script>A"});
+/// let text = to_string_escaping(&value, |character| character == '<' || character == 'A')
+///     .expect("canonical");
+/// assert_eq!(text, r#"{"\u003c":"\u003c/script>\u0041"}"#);
+/// ```
+///
+/// # Errors
+///
+/// As [`to_string`].
+pub fn to_string_escaping<T>(value: &T, picked: impl Fn(char) -> bool) -> Result<String, Error>
+where
+    T: ?Sized + Serialize,
+{
+    let value = value.serialize(crate::value::Serializer {
+        form: crate::value::Form::Canonical,
+    })?;
+    let mut text = String::with_capacity(128);
+    written(&value, &mut text, &|text, string| {
+        crate::ser::quoted_picking(text, string, &picked);
+    })?;
+    Ok(text)
+}
+
+/// Appends `value`'s canonical text to `text`, each string and member's
+/// name as `quoted` writes it.
+fn written(
+    value: &Value,
+    text: &mut String,
+    quoted: &dyn Fn(&mut String, &str),
+) -> Result<(), Error> {
     match value {
         Value::Null => text.push_str("null"),
         Value::Bool(true) => text.push_str("true"),
@@ -285,14 +326,14 @@ fn written(value: &Value, text: &mut String, strings: Strings) -> Result<(), Err
                 });
             }
         },
-        Value::String(string) => quoted(text, string, strings),
+        Value::String(string) => quoted(text, string),
         Value::Array(items) => {
             text.push('[');
             for (index, item) in items.iter().enumerate() {
                 if index > 0 {
                     text.push(',');
                 }
-                written(item, text, strings)?;
+                written(item, text, quoted)?;
             }
             text.push(']');
         }
@@ -308,9 +349,9 @@ fn written(value: &Value, text: &mut String, strings: Strings) -> Result<(), Err
                 if index > 0 {
                     text.push(',');
                 }
-                quoted(text, name, strings);
+                quoted(text, name);
                 text.push(':');
-                written(member, text, strings)?;
+                written(member, text, quoted)?;
             }
             text.push('}');
         }
@@ -322,37 +363,14 @@ fn written(value: &Value, text: &mut String, strings: Strings) -> Result<(), Err
 fn quoted(text: &mut String, string: &str, strings: Strings) {
     match strings {
         Strings::Unicode => crate::ser::quoted(text, string),
-        Strings::Ascii => quoted_ascii(text, string),
-    }
-}
-
-/// Appends `string` to `text` as Firefox's `CanonicalJSON` quotes it, by
-/// `jsesc`'s escapes for JSON (`json: true`, `lowercaseHex: true`): the
-/// quotation mark and the reverse solidus after a reverse solidus; the
-/// backspace, the tab, the line feed, the form feed and the carriage return
-/// by their letters; every other code unit outside U+0020 to U+007E as
-/// `\u` and four lowercase hexadecimal digits.
-fn quoted_ascii(text: &mut String, string: &str) {
-    text.push('"');
-    for character in string.chars() {
-        match character {
-            '"' => text.push_str("\\\""),
-            '\\' => text.push_str("\\\\"),
-            '\u{8}' => text.push_str("\\b"),
-            '\t' => text.push_str("\\t"),
-            '\n' => text.push_str("\\n"),
-            '\u{c}' => text.push_str("\\f"),
-            '\r' => text.push_str("\\r"),
-            ' '..='~' => text.push(character),
-            _ => {
-                for unit in character.encode_utf16(&mut [0; 2]) {
-                    // A String takes whatever is written to it: no error.
-                    let _ = write!(text, "\\u{unit:04x}");
-                }
-            }
+        // Firefox's `CanonicalJSON`, by `jsesc`'s escapes for JSON (`json:
+        // true`, `lowercaseHex: true`): the form's escapes, and every other
+        // code unit outside U+0020 to U+007E as `\u` and four lowercase
+        // hexadecimal digits -- this crate's one writer of strings, picking.
+        Strings::Ascii => {
+            crate::ser::quoted_picking(text, string, &|character| !matches!(character, ' '..='~'));
         }
     }
-    text.push('"');
 }
 
 /// The value a JSON text holds, in whatever form it is written -- white
@@ -390,7 +408,7 @@ where
 {
     let value = read(input)?;
     let mut canonical = String::with_capacity(input.len());
-    written(&value, &mut canonical, Strings::Unicode)?;
+    written(&value, &mut canonical, &crate::ser::quoted)?;
     if let Some(offset) = difference(canonical.as_bytes(), input) {
         let at = located(input, offset);
         return Err(match input.get(offset) {
