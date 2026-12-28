@@ -3634,6 +3634,7 @@ dependencies = [
  "atomos-jpeg",
  "atomos-metadata",
  "atomos-picture",
+ "atomos-picture-loader",
  "atomos-resample",
  "atomos-statistics",
  "atomos-syscall",
