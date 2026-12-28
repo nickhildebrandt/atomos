@@ -457,7 +457,7 @@ device's wiring the image file writes where every device it builds has the
 same, and the installation otherwise -- never both. A word of one home
 leaves it empty. The keys that left the language (`schema::removed`) are
 refused in every home and have none. This table is the oracle of the test
-`crates/atomos-config/tests/layout.rs`, and its installation's rows of a
+`crates/atomos-config/tests/it/layout.rs`, and its installation's rows of a
 test of `atomos-settings` (`text.rs`), each reading the keys from the type
 its reader reads.
 
