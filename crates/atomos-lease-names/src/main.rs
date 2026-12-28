@@ -18,6 +18,7 @@ fn main() -> std::process::ExitCode {
     let Some(context) = Context::of_the_machine() else {
         atomos_journal::say(
             atomos_journal::Priority::Error,
+            &atomos_journal::message::lease_names::LEASE_NAMES_NOT_ASKED,
             "its unit names no state directory (STATE_DIRECTORY), where it keeps what it told",
         );
         return std::process::ExitCode::from(2);
