@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The frame clock's tests: when each frame is aimed and dispatched, and
+//! the property tests that hold its aim to the display's blanks, in a file
+//! of their own beside the clock they hold.
+
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
 use super::{
