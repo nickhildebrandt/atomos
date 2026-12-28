@@ -11,7 +11,6 @@ use std::sync::atomic::Ordering;
 
 use atomos_wayland::compositor::{CompositorHandler, CompositorState};
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
-use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
 use atomos_wayland::retained::{Retained, RetainedHandler};
 use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, SeatHandler, SeatState};
@@ -29,11 +28,11 @@ use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::ZwpTextInpu
 use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3 as ServerTextInput;
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
+use atomos_wayland_server::{Client, DisplayHandle};
+use atomos_wayland_server::{ClientId, Descriptors};
 use wayland_client::protocol::wl_registry::WlRegistry;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_server::backend::ClientId;
-use wayland_server::{Client, DisplayHandle};
 
 use super::server::{KEYMAP, Kept, REPEAT, Served, screen};
 use super::{Neighbour, World, bound};
@@ -99,7 +98,7 @@ impl Typist {
         Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
-            descriptors: Descriptors::new(),
+            descriptors: handle.descriptors(),
             retained: Retained::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
@@ -168,12 +167,6 @@ impl DataDeviceHandler for Typist {
     fn drag_ended(&mut self) {}
 
     fn drag_refused(&mut self, _origin: &ServerSurface, _serial: Serial) {}
-}
-
-impl DescriptorHandler for Typist {
-    fn descriptors(&self) -> &Descriptors {
-        &self.descriptors
-    }
 }
 
 impl RetainedHandler for Typist {

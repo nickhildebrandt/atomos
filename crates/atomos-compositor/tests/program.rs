@@ -1784,7 +1784,9 @@ fn a_greeter_s_compositor_binds_its_socket_and_closes_a_connection_of_no_login_s
         Ok(Some(Signal::STOP))
     );
     let mut client = UnixStream::connect(&socket).expect("connected");
-    client.write_all(b"unread").expect("written");
+    // The close does not wait for the bytes: when it comes first, the
+    // kernel refuses them (EPIPE) and the end is a plain one.
+    let written = client.write_all(b"unread").map_err(|error| error.kind());
     atomos_syscall::process::pidfd_send_signal(&process, Signal::CONT).expect("continued");
     let closed = opening(Priority::Notice, &COMPOSITOR_CONNECTION_CLOSED_UNREAD);
     let refused = line_after(&mut program.lines, &closed);
@@ -1795,12 +1797,17 @@ fn a_greeter_s_compositor_binds_its_socket_and_closes_a_connection_of_no_login_s
              screen's unit alone"
         )
     );
-    // Closed already, as its line said: the read ends at once.
+    // Closed already, as its line said: the read ends at once, reset over
+    // the bytes it never read, or at their end when none came in time.
     let mut heard = Vec::new();
-    assert_eq!(
-        client.read_to_end(&mut heard).map_err(|error| error.kind()),
-        Err(std::io::ErrorKind::ConnectionReset)
-    );
+    let ended = client.read_to_end(&mut heard).map_err(|error| error.kind());
+    match written {
+        Ok(()) => assert_eq!(ended, Err(std::io::ErrorKind::ConnectionReset)),
+        Err(kind) => {
+            assert_eq!(kind, std::io::ErrorKind::BrokenPipe);
+            assert_eq!(ended, Ok(0));
+        }
+    }
     // Asked to stop, it ends as any compositor does: its socket removed,
     // and no status of anybody else's.
     let (succeeded, said, runtime) = stopped(program);
