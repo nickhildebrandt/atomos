@@ -18,7 +18,10 @@ computing the statement itself and refusing another; **amended
 `ATOMOS_TOOLCHAIN`, which every record names and `--from-record` holds the
 atomos that builds to; **amended 2026-12-28** (roadmap M14.64,
 D-20261227-1912-7): no manual pages, so no day compiled apart from the
-line · **Amends:**
+line; **amended 2026-12-28 by
+[0409](0409-what-a-window-can-do-a-command-can-do.md)**: a compatible
+command's `--version` says `NAME (atomos) VERSION` on its first line and
+this record's line on its second · **Amends:**
 [§5](../../CONTRIBUTING.md#5-workspace-and-dependency-direction) (two
 crates), the record of a build ([the manifest](../build/manifest.md)) and
 `--from-record` ([Q-328](../QUESTIONS.md)); Q-423 and Q-491 as amended
@@ -27,7 +30,8 @@ decision of 2026-12-20 (research `build-identity-without-gix`, roadmap
 M2.15: the revision computed by Git and stated, gitoxide gone); the block
 of 2026-12-25 (roadmap M2.7, Q-328: the compiler stated and recorded);
 the owner's decision of 2026-12-27 19:12 (D-20261227-1912-7: atomos has no
-manual pages), built by roadmap M14.64 on 2026-12-28
+manual pages), built by roadmap M14.64 on 2026-12-28;
+[0409](0409-what-a-window-can-do-a-command-can-do.md) (a compatible command's first line)
 
 > **Amended 2026-12-28** (the owner, 2026-12-27 19:12, D-20261227-1912-7;
 > built by roadmap M14.64): atomos has no manual pages, so `atomos
@@ -39,6 +43,14 @@ manual pages), built by roadmap M14.64 on 2026-12-28
 > pattern's and `--from-record`'s remain. Where the text below names the
 > day as a value of its own, or `atomos __manual`, it is the record of its
 > day.
+
+> **Amended 2026-12-28** by [decision 0409](0409-what-a-window-can-do-a-command-can-do.md)
+> (the standard's CLI-165): a program compatible with another's -- the
+> commands domain's GNU-compatible commands, `trash`, `xdg-open`, `lp` --
+> answers `--version` with a first line in its reference's form, `NAME
+> (atomos) VERSION`, the version after its last space, atomos named as its
+> package and never its reference's; this record's line, with the commit and its day, follows on the
+> second. Every other program says the one line below.
 
 ## Context
 
