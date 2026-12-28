@@ -19,6 +19,7 @@
 mod common;
 
 use std::net::Ipv4Addr;
+use std::os::fd::BorrowedFd;
 use std::os::unix::net::UnixDatagram;
 use std::time::Duration;
 
@@ -28,7 +29,7 @@ use atomos_json::{Value, json};
 use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_manager::control::REFUSED;
 use atomos_network_manager::hosting::{Engines, FIRST_RESTART, PACE};
-use atomos_network_manager::kernel::{Action as Write, Kernel};
+use atomos_network_manager::kernel::{Action as Write, Devices, Kernel, Regulatory};
 use atomos_network_manager::model::{self, HISTORY, Model, Object};
 use atomos_network_manager::netlink::Error;
 use atomos_network_manager::profile::layer::{Change, Layer};
@@ -43,6 +44,7 @@ use atomos_network_manager::snapshot::{self, Store, layers};
 use atomos_network_manager::transaction::{BARRIER, Layers, Transactions};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_manager::wifi::station;
+use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::RecvFlags;
 use atomos_syscall::net::netlink::udev::{self, Event, Refusal};
 use atomos_testkit::timeout::Timeout;
@@ -51,8 +53,8 @@ use atomos_varlink::message::Call;
 
 use common::persons::wireless_home;
 use common::{
-    CARDS, EVERYTHING, Fake, Heard, Hosting, Keeping, call, called, engine_reply, gateway, lineage,
-    name, server, switch_port,
+    CARDS, EVERYTHING, Fake, Heard, Hosting, Keeping, call, called, engine_reply, features,
+    gateway, lineage, name, server, switch_port,
 };
 
 /// What a test runs the loop with, besides the kernel.
@@ -238,6 +240,34 @@ fn a_card_not_there_is_said_and_keeps_nothing_else_from_being_ready() {
     );
 }
 
+/// Verifies: REQ-NET-666 (research atomos-network-manager, section 4.5:
+/// what the kernel cannot hold is a finding, said and never asked again).
+/// Technique: state-transition. Oracle: specification.
+/// A finding is said once while it lasts, by its weight: an offload a
+/// driver cannot change weakens what was asked, a warning; the kernel's
+/// regulatory domain left as it is where the plan names no country is the
+/// kernel's word, a notice.
+#[test]
+fn a_finding_is_said_once_by_its_weight() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let uplink = fake.indices()["uplink"];
+    fake.devices
+        .features
+        .insert(uplink, features(uplink, "uplink", true, &[]));
+    fake.devices.regulatory = Some(Regulatory {
+        country: "00".to_owned(),
+    });
+    let (_, journal) = ran(&mut fake, &mut Heard::default(), &mut Told::default(), 3);
+    for said in [
+        "<4>atomos-network-manager: the driver of uplink cannot turn the offload rx-gro-list off, \
+         and it is left on\n",
+        "<5>atomos-network-manager: the plan names no country: the kernel's regulatory domain, 00, \
+         is left as it is (00 is the world's, the most restrictive)\n",
+    ] {
+        assert_eq!(journal.matches(said).count(), 1, "{said}{journal}");
+    }
+}
+
 #[test]
 fn a_card_no_served_network_is_on_is_said_at_notice() {
     let mut fake = Fake::with_cards(&["lan_a", "lan_b", "lab_port"]);
@@ -263,6 +293,18 @@ impl Kernel for CardArriving {
             self.fake.add(self.card, KernelKind::Device, None);
         }
         self.fake.observe()
+    }
+
+    fn devices(&mut self, observed: &Observed) -> Result<Devices, Error> {
+        self.fake.devices(observed)
+    }
+
+    fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
+        self.fake.watched()
+    }
+
+    fn heard(&mut self) -> Result<bool, Error> {
+        self.fake.heard()
     }
 
     fn apply(&mut self, action: &Write) -> Result<(), Error> {
@@ -913,6 +955,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        rfkill: &directory.path().join("rfkill"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping::default();
@@ -1018,6 +1061,7 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        rfkill: &directory.path().join("rfkill"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {
@@ -1065,6 +1109,7 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        rfkill: &directory.path().join("rfkill"),
     };
     let mut journal = Vec::new();
     assert_eq!(
@@ -1103,6 +1148,7 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        rfkill: &directory.path().join("rfkill"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {

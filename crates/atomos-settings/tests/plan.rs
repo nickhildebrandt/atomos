@@ -17,8 +17,8 @@ use std::path::Path;
 use atomos_ip_address::Family;
 use atomos_network_plan::Authentication;
 use atomos_network_plan::{
-    Addressing, BondMode, InterfaceName, LinkKind, Plan, Renewal, Rule, Span, Veto, WayOut, Work,
-    read,
+    Addressing, BondMode, Country, InterfaceName, LinkKind, Plan, Renewal, Rule, Span, Veto, WORLD,
+    WayOut, Work, read,
 };
 use atomos_settings::{Address, Declared, Mode, Place, Settings, plan, profiles};
 use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
@@ -172,7 +172,7 @@ fn machines() -> Vec<(&'static str, Vec<Declared>, Settings)> {
 
 /// The plan of a machine that binds.
 fn planned(declared: &[Declared], settings: &Settings) -> Plan {
-    plan(declared, &[], settings)
+    plan(declared, &[], settings, None)
         .unwrap_or_else(|error| panic!("bound: {}", atomos_error::said(&error)))
 }
 
@@ -186,6 +186,35 @@ fn every_machine_s_plan_is_its_golden_copy() {
             planned(&declared, &settings).json(),
         );
     }
+}
+
+/// Verifies: REQ-NET-666 (Q-067, Q-518: the regulatory domain from the
+/// machine's country). Technique: equivalence partitioning. Oracle:
+/// specification.
+/// The country the configuration derives is the plan's: the gateway in
+/// Germany names DE, and its golden copy says so; the world's domain, which
+/// the configuration says as `00`, is no country, and a plan of it names
+/// none; a code of neither is refused.
+#[test]
+fn a_machine_s_country_is_its_plan_s_and_the_world_s_is_none() {
+    let germany = Country::of_domain("DE").expect("a country's code");
+    assert_eq!(
+        germany.map(|country| country.code().to_owned()),
+        Some("DE".to_owned())
+    );
+    let made = plan(&declared(), &[], &settings("gw01"), germany)
+        .unwrap_or_else(|error| panic!("bound: {}", atomos_error::said(&error)));
+    atomos_testkit::golden::held(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/plan/countried.json"),
+        made.json(),
+    );
+    assert_eq!(made.country, germany);
+    let back = read(made.json().as_bytes())
+        .unwrap_or_else(|error| panic!("read back: {}", atomos_error::said(&error)));
+    assert_eq!(back, made);
+    assert_eq!(Country::of_domain(WORLD), Ok(None));
+    assert_eq!(planned(&declared(), &settings("gw01")).country, None);
+    assert!(Country::of_domain("de").is_err());
 }
 
 #[test]
@@ -213,7 +242,7 @@ fn networks_that_come_to_one_link_s_name_are_refused_at_the_build() {
          network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n",
     )
     .expect("settings");
-    let refused = plan(&networks, &[], &settings).expect_err("one name twice");
+    let refused = plan(&networks, &[], &settings, None).expect_err("one name twice");
     assert_eq!(
         atomos_error::said(&refused),
         "the networks make a network plan the Network Manager would refuse: the network plan \
@@ -550,10 +579,17 @@ fn a_wireguard_network_is_its_tunnel_and_a_joined_one_a_tunnel_beside_the_wire()
         .iter()
         .find(|link| link.name.word() == "vpn")
         .expect("the tunnel");
-    let LinkKind::Wireguard { port, key, peers } = &vpn.kind else {
+    let LinkKind::Wireguard {
+        port,
+        key,
+        peers,
+        beside,
+    } = &vpn.kind
+    else {
         panic!("no tunnel: {vpn:?}");
     };
     assert_eq!((*port, key.word()), (51821, "wireguard_vpn"));
+    assert_eq!(beside, &None, "a network of its own is beside no wire");
     let peers: Vec<(&str, String, bool, Option<u16>)> = peers
         .iter()
         .map(|peer| {
@@ -602,6 +638,18 @@ fn a_wireguard_network_is_its_tunnel_and_a_joined_one_a_tunnel_beside_the_wire()
             .any(|address| address.link.word() == "private-wg"
                 && address.local.to_string() == "192.168.10.1/32")
     );
+    // And the wire it is beside named, which answers ARP for its peers.
+    let wire = made
+        .networks
+        .iter()
+        .find(|network| network.name.word() == "private")
+        .map(|network| network.link.clone())
+        .expect("the wire's network");
+    let beside = made.links.iter().find_map(|link| match &link.kind {
+        LinkKind::Wireguard { beside, .. } if link.name.word() == "private-wg" => beside.clone(),
+        _ => None,
+    });
+    assert_eq!(beside, Some(wire));
 
     // A link between sites: its other end dialled, the way kept open.
     let made = planned(&linked(), &settings("gw01"));
@@ -610,9 +658,10 @@ fn a_wireguard_network_is_its_tunnel_and_a_joined_one_a_tunnel_beside_the_wire()
         .iter()
         .find(|link| link.name.word() == "ber-ham")
         .expect("the link");
-    let LinkKind::Wireguard { peers, .. } = &link.kind else {
+    let LinkKind::Wireguard { peers, beside, .. } = &link.kind else {
         panic!("no tunnel: {link:?}");
     };
+    assert_eq!(beside, &None, "a link between sites is a tunnel of its own");
     assert_eq!(peers[0].endpoint.as_deref(), Some("198.51.100.20:51820"));
     assert_eq!(peers[0].keepalive, Some(25));
     assert_eq!(peers[0].allowed.len(), 2);
@@ -666,7 +715,7 @@ fn the_plan_holds_the_image_s_vetoes_each_once_in_the_order_of_their_units() {
     let networks = uplink(Authentication::Chap);
     let settings = dialled("tagged");
     assert_eq!(planned(&networks, &settings).vetoes, [] as [Veto; 0]);
-    let made = plan(&networks, &given, &settings)
+    let made = plan(&networks, &given, &settings, None)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         made.vetoes,
@@ -674,7 +723,7 @@ fn the_plan_holds_the_image_s_vetoes_each_once_in_the_order_of_their_units() {
     );
     assert_eq!(read(made.json().as_bytes()).ok(), Some(made));
     let twice = [given[1].clone(), given[1].clone()];
-    let refused = plan(&networks, &twice, &settings).expect_err("a unit twice");
+    let refused = plan(&networks, &twice, &settings, None).expect_err("a unit twice");
     assert!(
         atomos_error::said(&refused).contains("atomos-backup-snapshot-data.service"),
         "{}",
@@ -693,7 +742,7 @@ fn an_ssid_is_held_as_it_is_broadcast() {
 /// What `plan` refuses `declared` with, bound by `settings`, which the
 /// profiles refuse it with too: the whole sentence.
 fn refused_as_profiles_refuse(declared: &[Declared], settings: &Settings) -> String {
-    let refused = plan(declared, &[], settings).expect_err("refused");
+    let refused = plan(declared, &[], settings, None).expect_err("refused");
     let theirs = profiles(declared, settings).expect_err("refused by the profiles");
     assert_eq!(refused, theirs);
     refused.to_string()
@@ -766,7 +815,7 @@ fn a_binding_the_profiles_refuse_the_plan_refuses_with_the_same_words() {
 /// sentence.
 fn unplannable(declared: &[Declared], settings: &Settings) -> String {
     profiles(declared, settings).expect("the profiles take it");
-    plan(declared, &[], settings)
+    plan(declared, &[], settings, None)
         .expect_err("refused")
         .to_string()
 }

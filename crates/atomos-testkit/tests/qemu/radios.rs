@@ -66,7 +66,7 @@ const NAME: &str = "radios::the_kernel_s_simulated_radios_are_read_as_iw_reads_t
 
 /// Where the guest keeps the modules, and `iw`.
 const MODULES: &str = "modules";
-const IW: &str = "usr/sbin/iw";
+pub(super) const IW: &str = "usr/sbin/iw";
 
 /// Verifies: REQ-NETLINK-24. Technique: scenario. Oracle: reference.
 /// Two simulated radios: each wiphy's interface types, those it can
@@ -77,9 +77,51 @@ const IW: &str = "usr/sbin/iw";
 #[test]
 fn the_kernel_s_simulated_radios_are_read_as_iw_reads_them() {
     if std::env::var_os(GUEST).is_some() {
-        guest();
+        guest(SAID, found_in_the_guest);
     }
-    let environment = std::env::var_os(ENVIRONMENT)
+    let environment = environment();
+    let at = workspace();
+    let parts = Parts::fetched();
+    let image = guest_image(&parts, &environment, (GUEST, NAME), Vec::new());
+    let verdict = verdict_of(&at, &image, SAID);
+    assert!(verdict.starts_with("agreed"), "{verdict}");
+}
+
+/// What the guest booted from `image`, in the workspace `at`, said after
+/// `said` on its console -- with its console where it did not agree.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(super) fn verdict_of(at: &Path, image: &[u8], said: &str) -> String {
+    let disk = vm_disk(at, image, Vec::new());
+    let mut machine = Machine::start(
+        &firmware(at),
+        at,
+        &machine::Machine {
+            memory: machine::mebibytes(2048),
+            reboot: machine::Reboot::Ends,
+            disks: vec![booted_from(&disk)],
+            ..described(at)
+        },
+    );
+    let console = plain(&machine.finished(Timeout::Boot.duration()));
+    drop(machine);
+    let verdict = console
+        .lines()
+        .find_map(|line| line.split_once(said).map(|(_, verdict)| verdict.to_owned()))
+        .unwrap_or_else(|| panic!("the guest said no verdict:\n{console}"));
+    println!("the guest: {verdict}");
+    if verdict.starts_with("agreed") {
+        verdict
+    } else {
+        format!("{verdict}\n{console}")
+    }
+}
+
+/// The oracles' environment, where the pinned `iw` is.
+pub(super) fn environment() -> PathBuf {
+    std::env::var_os(ENVIRONMENT)
         .filter(|named| !named.is_empty())
         .map_or_else(
             || {
@@ -89,36 +131,21 @@ fn the_kernel_s_simulated_radios_are_read_as_iw_reads_them() {
                 )
             },
             PathBuf::from,
-        );
-    let at = workspace();
-    let parts = Parts::fetched();
-    let disk = vm_disk(&at, &radios_guest_image(&parts, &environment), Vec::new());
-    let mut machine = Machine::start(
-        &firmware(&at),
-        &at,
-        &machine::Machine {
-            memory: machine::mebibytes(2048),
-            reboot: machine::Reboot::Ends,
-            disks: vec![booted_from(&disk)],
-            ..described(&at)
-        },
-    );
-    let console = plain(&machine.finished(Timeout::Boot.duration()));
-    drop(machine);
-    let verdict = console
-        .lines()
-        .find_map(|line| line.split_once(SAID).map(|(_, said)| said.to_owned()))
-        .unwrap_or_else(|| panic!("the guest said no verdict:\n{console}"));
-    println!("the guest: {verdict}");
-    assert!(verdict.starts_with("agreed"), "{verdict}\n{console}");
+        )
 }
 
-/// The guest's UKI: this test as its first process with the libraries it
-/// needs, the radios' modules, and the environment's `iw` with the
-/// libraries the test's left out. Its line names the test, which the
-/// kernel hands the first process as its arguments, and sets [`GUEST`] in
-/// its environment.
-fn radios_guest_image(parts: &Parts, environment: &Path) -> Vec<u8> {
+/// A guest's UKI: the test as its first process with the libraries it
+/// needs, the radios' modules, the environment's `iw` with the libraries
+/// the test's left out, and the files of `more`, each at its path. Its
+/// line names the test, `guest.1`, which the kernel hands the first
+/// process as its arguments, and sets the variable `guest.0` in its
+/// environment.
+pub(super) fn guest_image(
+    parts: &Parts,
+    environment: &Path,
+    (variable, test): (&str, &str),
+    more: Vec<(String, Vec<u8>)>,
+) -> Vec<u8> {
     let me = std::fs::read(std::env::current_exe().expect("the test's own binary"))
         .expect("the test's own binary is readable");
     let iw = std::fs::read(environment.join(IW))
@@ -136,6 +163,9 @@ fn radios_guest_image(parts: &Parts, environment: &Path) -> Vec<u8> {
     for (path, bytes) in files {
         fs.add(&path, 0o755, Entry::File(bytes)).unwrap();
     }
+    for (path, bytes) in more {
+        fs.add(&path, 0o644, Entry::File(bytes)).unwrap();
+    }
     fs.add("lib", 0o777, Entry::Symlink("usr/lib".to_owned()))
         .unwrap();
     for (module, _) in FOR_RADIOS {
@@ -151,39 +181,41 @@ fn radios_guest_image(parts: &Parts, environment: &Path) -> Vec<u8> {
     let line = measured_script(
         parts,
         &mut fs,
-        &format!("console=ttyS0 panic=1 {GUEST}=1 RUST_TEST_THREADS=1 --exact {NAME} --nocapture"),
+        &format!(
+            "console=ttyS0 panic=1 {variable}=1 RUST_TEST_THREADS=1 --exact {test} --nocapture"
+        ),
     );
     uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes())
 }
 
 /// A module's file's name, out of its path.
-fn name_of(module: &str) -> &str {
+pub(super) fn name_of(module: &str) -> &str {
     module.rsplit('/').next().unwrap_or(module)
 }
 
-/// The guest's part, as its first process: its verdict on the console,
-/// then the machine restarted, which ends its QEMU. Never returns.
+/// The guest's part, as its first process: what `found` found, its
+/// verdict, on the console after `said`, then the machine restarted, which
+/// ends its QEMU. Never returns.
 #[expect(
     clippy::print_stdout,
     reason = "the guest's verdict, on the console the kernel gave its first process, which the test outside reads: no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn guest() -> ! {
-    let verdict = match found_in_the_guest() {
+pub(super) fn guest(said: &str, found: fn() -> Result<String, String>) -> ! {
+    let verdict = match found() {
         Ok(agreed) => format!("agreed: {agreed}"),
         Err(why) => format!("disagreed: {why}"),
     };
     // A line of its own: the kernel's may have left one unended.
-    println!("\n{SAID}{verdict}");
+    println!("\n{said}{verdict}");
     atomos_syscall::system::sync();
     let refused = reboot(RebootCommand::Restart);
     panic!("the guest was not restarted: {refused}");
 }
 
-/// What the guest found: the radios loaded, nl80211 read and `iw` asked;
-/// what agreed, or the first thing that did not.
-fn found_in_the_guest() -> Result<String, String> {
-    // The kernel's devices, `/dev/null` among them, which a program asked
-    // is started with as its input.
+/// The kernel's devices mounted -- `/dev/null` among them, which a
+/// program asked is started with as its input -- and the radios' modules
+/// loaded, in a guest.
+pub(super) fn radios_loaded() -> Result<(), String> {
     mount("devtmpfs", "/dev", "devtmpfs", MountFlags::empty(), "")
         .map_err(|error| format!("/dev not mounted: {}", said(&error)))?;
     for (module, parameters) in FOR_RADIOS {
@@ -194,6 +226,13 @@ fn found_in_the_guest() -> Result<String, String> {
         finit_module(&file, &parameters, ModuleFlags::COMPRESSED_FILE)
             .map_err(|error| format!("{name} not loaded: {}", said(&error)))?;
     }
+    Ok(())
+}
+
+/// What the guest found: the radios loaded, nl80211 read and `iw` asked;
+/// what agreed, or the first thing that did not.
+fn found_in_the_guest() -> Result<String, String> {
+    radios_loaded()?;
 
     let mut generic =
         Generic::new().map_err(|error| format!("generic netlink: {}", said(&error)))?;
@@ -295,7 +334,7 @@ fn world(regulatory: &[Nl80211], theirs: &str) -> Result<String, String> {
 }
 
 /// `program` with `arguments`, which has to succeed; what it wrote.
-fn output_of(program: &str, arguments: &[&str]) -> Result<String, String> {
+pub(super) fn output_of(program: &str, arguments: &[&str]) -> Result<String, String> {
     let out = command(program)
         .args(arguments)
         .output()
@@ -523,7 +562,7 @@ fn devices(text: &str) -> BTreeSet<(u32, u32, String, String)> {
 
 /// The global regulatory domain `iw reg get` says: its country and its
 /// rules' frequencies and bandwidths, `(start - end @ bandwidth)`.
-fn global(text: &str) -> Result<(String, Vec<String>), String> {
+pub(super) fn global(text: &str) -> Result<(String, Vec<String>), String> {
     let mut lines = text
         .lines()
         .skip_while(|line| line.trim() != "global")

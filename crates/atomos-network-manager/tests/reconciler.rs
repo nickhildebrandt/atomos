@@ -6,7 +6,7 @@
 //! pruned before the first full pass, no declared link made again; a
 //! refusal blocking its link; a changed route replaced in one write; an
 //! address another node holds a conflict; a delete answered "not there"
-//! looked for again; every link told to promote secondary addresses; a
+//! looked for again; every link's IPv4 settings written before it is up; a
 //! virtual wire's end a card only in a container; and, over arbitrary
 //! states the kernel starts in, every pass converging and the next writing
 //! nothing.
@@ -17,17 +17,18 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_ip_address::{Family, Prefix};
 use atomos_netlink::route::{
-    KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule, UNICAST, WiderRule,
+    InetSetting, KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule,
+    UNICAST, WiderRule,
 };
 use atomos_network_manager::departure::Held;
 use atomos_network_manager::intended::{Facts, IntendedRoute, intended};
 use atomos_network_manager::kernel::{Action, MAIN, PROTOCOL};
 use atomos_network_manager::profile::layer::Layer;
-use atomos_network_manager::reconciler::{Conflict, Missing, Reconciler, compare};
+use atomos_network_manager::reconciler::{Asked, Conflict, Missing, Reconciler, compare};
 use atomos_network_plan::{Link, LinkKind};
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
-use common::{CARDS, Fake, KERNEL, converged, gateway, leased, name, prefix, wanted};
+use common::{CARDS, Fake, KERNEL, asked_at, converged, gateway, leased, name, prefix, wanted};
 
 /// The protocol number of a route an administrator added (`RTPROT_STATIC`).
 const STATIC: u8 = 4;
@@ -35,20 +36,18 @@ const STATIC: u8 = 4;
 /// The type of a route that drops what it matches (`RTN_BLACKHOLE`).
 const BLACKHOLE: u8 = 6;
 
-/// Where in what the kernel was asked the first write of these words is.
-fn asked_at(fake: &Fake, words: &str) -> usize {
-    fake.asked
-        .iter()
-        .position(|action| action.to_string() == words)
-        .unwrap_or_else(|| panic!("never asked: {words}"))
-}
-
 #[test]
 fn a_gateway_converges_in_one_pass_and_the_next_writes_nothing() {
     let (mut fake, mut reconciler) = converged();
     assert!(reconciler.adopted());
     let wanted = wanted();
-    let comparison = compare(&wanted, &fake.held, true, &Held::new());
+    let comparison = compare(
+        &wanted,
+        &fake.held,
+        &fake.devices,
+        true,
+        (&Held::new(), &Asked::new()),
+    );
     assert!(comparison.settled(), "{comparison:?}");
     let again = reconciler.pass(&mut fake, &wanted).expect("a pass");
     assert!(again.converged);
@@ -480,7 +479,13 @@ fn an_address_on_a_link_gone_between_two_dumps_is_passed_over() {
         protocol: PROTOCOL,
         failed: false,
     });
-    let comparison = compare(&wanted(), &observed, true, &Held::new());
+    let comparison = compare(
+        &wanted(),
+        &observed,
+        &fake.devices,
+        true,
+        (&Held::new(), &Asked::new()),
+    );
     assert!(comparison.settled(), "{comparison:?}");
 }
 
@@ -692,35 +697,39 @@ fn a_route_the_kernel_lists_after_its_delete_found_none_is_refused() {
 }
 
 #[test]
-fn every_link_of_the_plan_is_told_to_promote_secondary_addresses() {
+fn every_link_of_the_plan_has_its_ipv4_settings_before_it_is_up() {
     let (fake, _) = converged();
-    for link in &gateway().links {
+    let intended = wanted();
+    assert_ne!(intended.settings, Vec::new());
+    for setting in &intended.settings {
         assert_eq!(
             fake.held
-                .link(link.name.word())
-                .expect("a link of the plan")
-                .promote_secondaries,
-            Some(true),
-            "{}",
-            link.name
+                .link(setting.link.word())
+                .and_then(|link| link.inet.as_ref())
+                .and_then(|inet| inet.get(&setting.setting)),
+            Some(&setting.value),
+            "{setting:?}"
         );
     }
     // The loopback, which the plan does not declare, is left as it is.
     assert_eq!(
-        fake.held.link("lo").expect("lo").promote_secondaries,
-        Some(false)
+        fake.held
+            .link("lo")
+            .and_then(|link| link.inet.as_ref())
+            .and_then(|inet| inet.get(&InetSetting::PromoteSecondaries)),
+        Some(&0)
     );
-    // Told before its addresses come.
-    assert!(
-        asked_at(
-            &fake,
-            "telling lan to promote a secondary address in place of its primary"
-        ) < asked_at(&fake, "adding the address 192.168.10.1/24 to lan")
+    // Set before its addresses come, and before it is up.
+    let promoted = asked_at(
+        &fake,
+        "setting the IPv4 setting promote_secondaries of lan to 1",
     );
+    assert!(promoted < asked_at(&fake, "adding the address 192.168.10.1/24 to lan"));
+    assert!(promoted < asked_at(&fake, "setting lan up"));
     // A link with no IPv4 configuration is told nothing.
     let mut fake = Fake::with_cards(&CARDS);
     for link in &mut fake.held.links {
-        link.promote_secondaries = None;
+        link.inet = None;
     }
     Reconciler::new()
         .pass(&mut fake, &wanted())
@@ -728,7 +737,7 @@ fn every_link_of_the_plan_is_told_to_promote_secondary_addresses() {
     let told = fake
         .asked
         .iter()
-        .filter(|action| matches!(action, Action::Promote(_)))
+        .filter(|action| matches!(action, Action::Configure { .. }))
         .map(ToString::to_string)
         .collect::<Vec<_>>();
     assert!(
@@ -996,9 +1005,15 @@ fn a_kernel_that_holds_no_write_is_given_up_after_its_rounds() {
         .pass(&mut fake, &wanted())
         .expect("a pass");
     assert!(!pass.converged);
-    let first_round = compare(&wanted(), &fake.held, false, &Held::new())
-        .actions
-        .len();
+    let first_round = compare(
+        &wanted(),
+        &fake.held,
+        &fake.devices,
+        false,
+        (&Held::new(), &Asked::new()),
+    )
+    .actions
+    .len();
     assert_eq!(fake.asked.len(), 16 * first_round);
 }
 
@@ -1277,6 +1292,6 @@ proptest! {
         let again = reconciler.pass(&mut fake, &wanted()).expect("a pass");
         prop_assert!(again.converged);
         prop_assert_eq!(again.applied, Vec::new());
-        prop_assert!(compare(&wanted(), &fake.held, true, &Held::new()).settled());
+        prop_assert!(compare(&wanted(), &fake.held, &fake.devices, true, (&Held::new(), &Asked::new())).settled());
     }
 }

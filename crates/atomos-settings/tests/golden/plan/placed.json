@@ -102,5 +102,6 @@
   "sessions": [],
   "wlans": [],
   "vrrp": [],
-  "vetoes": []
+  "vetoes": [],
+  "country": null
 }

@@ -7,7 +7,7 @@
 interface de.ts13.atomos.NetworkManager
 
 # A kind of the model's objects.
-type Kind (network, link, lease, servedLease, enforcement, learntRoute, neighbour)
+type Kind (network, link, lease, servedLease, enforcement, learntRoute, neighbour, radio)
 
 # A network of the plan, and whether it is configured: its link held as
 # declared, the addresses the plan or its lease gives it on that link.
@@ -113,6 +113,21 @@ type Neighbour (
   managementAddresses: []string
 )
 
+# The radios of one kind the machine has, by the kernel's word for the
+# kind (wlan, bluetooth, wwan), as its switches (rfkill) say them: whether
+# software blocks every one of them, null where some are and some not;
+# whether the hardware blocks one, which no software lets go; whether a
+# person's layer asks them blocked -- airplane mode is that request, which
+# the reconciler alone writes --, null where none asks; and what another
+# changed of their soft block since the reconciler held it.
+type Radio (
+  kind: string,
+  softBlocked: ?bool,
+  hardBlocked: bool,
+  intended: ?bool,
+  departures: []string
+)
+
 # One object, in the field of its kind; without one, the object of that
 # key taken away.
 type Object (
@@ -125,7 +140,8 @@ type Object (
   servedLease: ?ServedLease,
   enforcement: ?Enforcement,
   learntRoute: ?LearntRoute,
-  neighbour: ?Neighbour
+  neighbour: ?Neighbour,
+  radio: ?Radio
 )
 
 # What a transaction was made for, and by whom.

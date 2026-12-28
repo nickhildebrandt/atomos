@@ -28,14 +28,15 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::str::FromStr;
 
 use atomos_ip_address::{Family, Prefix};
-use atomos_netlink::route::Congestion;
+use atomos_netlink::route::{Congestion, InetSetting};
 use atomos_network_plan::{
-    Addressing, InterfaceName, LinkKind, Network, OrderedPlan, Plan, held_metric,
+    Addressing, Country, InterfaceName, LinkKind, Network, OrderedPlan, Plan, held_metric,
 };
 
 use crate::hosting::reply::{Neighbour, NeighbourKey};
 use crate::kernel::MAIN;
 use crate::profile::layer::Layer;
+use crate::wifi::rfkill;
 
 /// What the machine learnt of itself and its networks (layer F): what the
 /// intended state reads -- the leases, and whether the machine runs in a
@@ -212,6 +213,88 @@ pub struct Intended {
     /// of a lease the network's engine still holds, before the engine has
     /// told it.
     pub held: Vec<Held>,
+    /// The settings of each link's IPv4 configuration ([`settings`]).
+    pub settings: Vec<IntendedSetting>,
+    /// The offloads of each link ([`offloads`]).
+    pub offloads: Vec<IntendedOffload>,
+    /// The country whose regulatory domain the radios obey; none where the
+    /// plan names none, and the kernel keeps its world domain.
+    pub country: Option<Country>,
+    /// The soft block of every radio of each kind a person asked for
+    /// (layer U): none of a kind no one asked about, whose radios are left
+    /// as the kernel has them.
+    pub radios: Vec<IntendedRadio>,
+}
+
+/// A setting of a link's IPv4 configuration to be: the kernel's
+/// `net.ipv4.conf.<link>.<setting>`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct IntendedSetting {
+    /// The link.
+    pub link: InterfaceName,
+    /// The setting.
+    pub setting: InetSetting,
+    /// Its value.
+    pub value: u32,
+}
+
+/// An offload the reconciler writes: a feature of a link's (`NETIF_F_*`),
+/// by the name ethtool gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Offload {
+    /// Received datagrams kept as a list of their own skbs when coalesced
+    /// (`rx-gro-list`): the firewall counts the list once (measurement
+    /// 0372).
+    GroList,
+    /// Forwarded UDP datagrams coalesced (`rx-udp-gro-forwarding`): the
+    /// firewall counts the coalesced datagram once (measurement 0372).
+    UdpGroForwarding,
+    /// A received frame's VLAN tag taken off by the card
+    /// (`rx-vlan-hw-parse`): hidden from the XDP ingress program, which
+    /// reads it in the frame (decision 0086).
+    VlanTagParsing,
+}
+
+impl Offload {
+    /// The word ethtool and the kernel's `ETH_SS_FEATURES` name it by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::GroList => "rx-gro-list",
+            Self::UdpGroForwarding => "rx-udp-gro-forwarding",
+            Self::VlanTagParsing => "rx-vlan-hw-parse",
+        }
+    }
+}
+
+impl fmt::Display for Offload {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.word())
+    }
+}
+
+/// An offload of a link's to be on or off.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct IntendedOffload {
+    /// The link.
+    pub link: InterfaceName,
+    /// The offload.
+    pub offload: Offload,
+    /// Whether it is to be on.
+    pub on: bool,
+}
+
+/// The soft block of every radio of a kind to be (rfkill).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct IntendedRadio {
+    /// The kind.
+    pub kind: rfkill::Kind,
+    /// Whether its radios are to be blocked by software.
+    pub blocked: bool,
+    /// For a block of every kind, the kinds it leaves alone: those a word
+    /// of their own is said for -- airplane mode, and Wi-Fi let go within
+    /// it. A block of every kind with other kinds apart is another intent.
+    pub apart: Vec<rfkill::Kind>,
 }
 
 /// What a learnt network whose lease is not yet known keeps of its last
@@ -330,6 +413,10 @@ pub fn intended(plan: &OrderedPlan, profiles: &Layer, facts: &Facts) -> Intended
         .contains(&WAY_OUT_CONGESTION)
         .then_some(WAY_OUT_CONGESTION);
     let mut intended = Intended {
+        settings: settings(plan, &links),
+        offloads: offloads(plan, &links),
+        country: plan.country,
+        radios: radios(profiles),
         links,
         contained: facts.contained,
         held: learnt_networks(plan)
@@ -594,6 +681,137 @@ fn learnt(
             suppress_prefix_length: None,
         }),
     }
+}
+
+/// The settings of the IPv4 configuration of each link of `links`, the
+/// links of `plan` and the cards a person may join: every setting the
+/// reconciler writes per link ([`InetSetting::ALL`]), on every link, each
+/// value derived from what the plan says of the link -- the one writer of
+/// per-link values (research atomos-network-manager, section 4.5); the
+/// global ones stay in `/etc/sysctl.d`.
+///
+/// - `proxy_arp` on the wire a `WireGuard` tunnel is beside (Q-017,
+///   Q-132): its clients reach the tunnel's peers as neighbours. Off on
+///   every other link.
+/// - `ignore_routes_with_linkdown` on the link of one of several ways out
+///   (Q-272): one whose cable is out is passed over for the next, and taken
+///   again once its cable is back. Off on every other link.
+/// - `promote_secondaries` on: a subnet's next IPv4 address takes the
+///   primary's place when it goes -- a lease renewed at another address,
+///   a plan's address taken away -- rather than every address of the
+///   subnet going with it.
+/// - Redirects neither taken nor sent, secure or not (CIS Debian 13 3.3.x;
+///   the hardening module's reasons): the kernel takes one where the link
+///   *or* `all` says so, on a machine that does not forward, and sends one
+///   so on every machine, so `all` alone is not enough.
+/// - The kernel's reverse-path filter off: the firewall filters reverse
+///   paths, once, strictly on every link and loosely on a tunnel; the
+///   kernel's takes the higher of the link's value and `all`'s (strict 1,
+///   loose 2), so a link's own 1 or 2 filters whatever `all` says.
+/// - `proxy_arp_pvlan` off: no private VLAN is declared.
+#[must_use]
+pub fn settings(plan: &Plan, links: &[IntendedLink]) -> Vec<IntendedSetting> {
+    let beside: BTreeSet<&InterfaceName> = plan
+        .links
+        .iter()
+        .filter_map(|link| match &link.kind {
+            LinkKind::Wireguard { beside, .. } => beside.as_ref(),
+            _ => None,
+        })
+        .collect();
+    let aside: BTreeSet<&InterfaceName> = plan
+        .networks
+        .iter()
+        .filter(|network| {
+            network
+                .way_out
+                .is_some_and(|way_out| way_out.place.is_some())
+        })
+        .map(|network| &network.link)
+        .collect();
+    let (beside, aside) = (&beside, &aside);
+    links
+        .iter()
+        .flat_map(|link| {
+            let on = |set: &BTreeSet<&InterfaceName>| u32::from(set.contains(&link.name));
+            InetSetting::ALL.into_iter().map(move |setting| {
+                let value = match setting {
+                    InetSetting::ProxyArp => on(beside),
+                    InetSetting::IgnoreRoutesWithLinkdown => on(aside),
+                    InetSetting::PromoteSecondaries => 1,
+                    InetSetting::ProxyArpPvlan
+                    | InetSetting::AcceptRedirects
+                    | InetSetting::SecureRedirects
+                    | InetSetting::SendRedirects
+                    | InetSetting::RpFilter => 0,
+                };
+                IntendedSetting {
+                    link: link.name.clone(),
+                    setting,
+                    value,
+                }
+            })
+        })
+        .collect()
+}
+
+/// The offloads of each link of `links` by its class (research
+/// atomos-network-manager, section 4.5: "per class, read back and
+/// claimed"; roadmap M5.26, M5.27):
+///
+/// - On every link, `rx-gro-list` and `rx-udp-gro-forwarding` off: the
+///   firewall counts a coalesced datagram once, which dilutes a rate that
+///   counts packets and the ceilings per sender (measurement 0372; Q-340,
+///   Q-341). The second stays off until the owner answers where it may be
+///   on (udpbundling, D-20261224-1434-22).
+/// - On every wired card of the plan -- a network's port, a bond's card, a
+///   bridge's port --, the VLAN tag left in the frame (`rx-vlan-hw-parse`
+///   off): the XDP ingress program reads it there, attached to the card
+///   (decision 0086). A card a person may join is no plan's port.
+///
+/// No class has rings, channels or a receive hash of its own yet: those
+/// are M5.27's choices, measured on the router's hardware.
+#[must_use]
+pub fn offloads(plan: &Plan, links: &[IntendedLink]) -> Vec<IntendedOffload> {
+    let off = |link: &IntendedLink, offload: Offload| IntendedOffload {
+        link: link.name.clone(),
+        offload,
+        on: false,
+    };
+    links
+        .iter()
+        .flat_map(|link| {
+            let port = link.kind == LinkKind::Ethernet
+                && plan.links.iter().any(|declared| declared.name == link.name);
+            [Offload::GroList, Offload::UdpGroForwarding]
+                .into_iter()
+                .chain(port.then_some(Offload::VlanTagParsing))
+                .map(move |offload| off(link, offload))
+        })
+        .collect()
+}
+
+/// The soft blocks of the radios the layers ask for, one per kind a word
+/// is said for; a block of every kind leaves the others apart.
+fn radios(profiles: &Layer) -> Vec<IntendedRadio> {
+    let asked = profiles.radios();
+    let apart: Vec<rfkill::Kind> = asked
+        .keys()
+        .copied()
+        .filter(|kind| *kind != rfkill::Kind::All)
+        .collect();
+    asked
+        .iter()
+        .map(|(kind, blocked)| IntendedRadio {
+            kind: *kind,
+            blocked: *blocked,
+            apart: if *kind == rfkill::Kind::All {
+                apart.clone()
+            } else {
+                Vec::new()
+            },
+        })
+        .collect()
 }
 
 /// The cards a person may join with: on a machine where persons sit, each

@@ -83,5 +83,6 @@
     }
   ],
   "vrrp": [],
-  "vetoes": []
+  "vetoes": [],
+  "country": null
 }

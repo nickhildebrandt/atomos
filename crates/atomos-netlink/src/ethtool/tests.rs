@@ -10,7 +10,7 @@ use proptest::prelude::{any, proptest};
 
 use super::{
     Bit, Card, Channel, Count, Counts, Device, Duplex, Ethtool, LinkModes, LinkState, Ring,
-    channels_of, features_of, link_modes_of, link_state_of, rings_of, set_features,
+    channels_of, every_features, features_of, link_modes_of, link_state_of, rings_of, set_features,
 };
 use crate::attributes::{Malformed, Writer, read};
 use crate::generic::{Command, Family, Generic};
@@ -436,6 +436,11 @@ fn each_request_names_its_card_in_a_nested_header() {
         6
     );
     assert!(features_of(Device::Name(&"x".repeat(70_000))).is_err());
+    // Every card's: the same command, and no header, which the kernel
+    // reads as a dump of every device.
+    let every = every_features().expect("written");
+    assert_eq!(every.command(), 11);
+    assert_eq!(every.attributes(), b"");
 }
 
 /// Verifies: REQ-NETLINK-23. Technique: partition. Oracle: specification.

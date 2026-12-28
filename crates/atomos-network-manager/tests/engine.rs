@@ -1057,7 +1057,7 @@ fn kernel_of(cards: &[&str]) -> Observed {
                 carrier: true,
                 state: OperationalState::Up,
                 multicast: true,
-                promote_secondaries: None,
+                inet: None,
                 port: None,
             })
             .collect(),

@@ -25,9 +25,9 @@ use netlink_packet_route::address::{
 };
 use netlink_packet_route::link::{
     AfSpecBridge, AfSpecInet, AfSpecUnspec, BridgeFlag, BridgeVlanInfo, BridgeVlanInfoFlags,
-    InfoBond, InfoBridge, InfoBridgePort, InfoData, InfoKind, InfoMacVlan, InfoPortData,
-    InfoPortKind, InfoVlan, InfoVxlan, LinkAttribute, LinkExtentMask, LinkFlags, LinkInfo,
-    LinkMessage, MacVlanMode, State,
+    InetDevConf, InfoBond, InfoBridge, InfoBridgePort, InfoData, InfoKind, InfoMacVlan,
+    InfoPortData, InfoPortKind, InfoVlan, InfoVxlan, LinkAttribute, LinkExtentMask, LinkFlags,
+    LinkInfo, LinkMessage, MacVlanMode, State,
 };
 use netlink_packet_route::neighbour::{
     NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
@@ -114,14 +114,118 @@ pub struct KernelLink {
     /// Whether it carries multicast to a network (`IFF_MULTICAST`): never
     /// a loopback (`IFF_LOOPBACK`), which reaches only this machine.
     pub multicast: bool,
-    /// Whether removing its primary IPv4 address of a subnet promotes the
-    /// next of the subnet in its place (`promote_secondaries`), rather than
-    /// taking every secondary with it; none where the link has no IPv4
-    /// configuration.
-    pub promote_secondaries: Option<bool>,
+    /// The settings of its IPv4 configuration that atomos writes per link
+    /// ([`InetSetting`]), as `IFLA_INET_CONF` says them; none where the
+    /// link has no IPv4 configuration.
+    pub inet: Option<InetConfiguration>,
     /// Its flags as a bridge's port, where it is one.
     pub port: Option<BridgePort>,
 }
+
+/// A setting of a link's IPv4 configuration that atomos writes per link
+/// (`IPV4_DEVCONF_*` of `linux/ip.h`, the kernel's
+/// `/proc/sys/net/ipv4/conf/<link>/<name>`): each one the kernel reads of
+/// the link itself -- alone, or beside `all` --, so that a value for every
+/// link is a value written on each. Ordered as the kernel numbers them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum InetSetting {
+    /// Whether the link answers ARP for addresses it routes elsewhere
+    /// (`proxy_arp`; on where the link or `all` says so).
+    ProxyArp,
+    /// Whether an ICMP redirect is taken (`accept_redirects`; on a machine
+    /// that does not forward, where the link or `all` says so).
+    AcceptRedirects,
+    /// Whether a redirect from a router of the machine's own is taken
+    /// (`secure_redirects`; where the link or `all` says so).
+    SecureRedirects,
+    /// Whether ICMP redirects are sent (`send_redirects`; where the link
+    /// or `all` says so).
+    SendRedirects,
+    /// The kernel's reverse-path filter (`rp_filter`; the higher of the
+    /// link's value and `all`'s: off 0, strict 1, loose 2).
+    RpFilter,
+    /// Whether removing a subnet's primary IPv4 address promotes the next of
+    /// the subnet in its place rather than taking every secondary with it
+    /// (`promote_secondaries`; where the link or `all` says so).
+    PromoteSecondaries,
+    /// Whether the link answers ARP for addresses on itself, between the
+    /// ports of a private VLAN (`proxy_arp_pvlan`; the link's alone).
+    ProxyArpPvlan,
+    /// Whether a route by the link is passed over while its carrier is
+    /// down (`ignore_routes_with_linkdown`; where the link or `all` says
+    /// so).
+    IgnoreRoutesWithLinkdown,
+}
+
+impl InetSetting {
+    /// Every setting, in the kernel's order.
+    pub const ALL: [Self; 8] = [
+        Self::ProxyArp,
+        Self::AcceptRedirects,
+        Self::SecureRedirects,
+        Self::SendRedirects,
+        Self::RpFilter,
+        Self::PromoteSecondaries,
+        Self::ProxyArpPvlan,
+        Self::IgnoreRoutesWithLinkdown,
+    ];
+
+    /// The number `IFLA_INET_CONF` holds it under (`IPV4_DEVCONF_*`).
+    #[must_use]
+    pub const fn number(self) -> u16 {
+        match self {
+            Self::ProxyArp => 3,
+            Self::AcceptRedirects => 4,
+            Self::SecureRedirects => 5,
+            Self::SendRedirects => 6,
+            Self::RpFilter => 8,
+            Self::PromoteSecondaries => 20,
+            Self::ProxyArpPvlan => 25,
+            Self::IgnoreRoutesWithLinkdown => 29,
+        }
+    }
+
+    /// The word the kernel's sysctl names it by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::ProxyArp => "proxy_arp",
+            Self::AcceptRedirects => "accept_redirects",
+            Self::SecureRedirects => "secure_redirects",
+            Self::SendRedirects => "send_redirects",
+            Self::RpFilter => "rp_filter",
+            Self::PromoteSecondaries => "promote_secondaries",
+            Self::ProxyArpPvlan => "proxy_arp_pvlan",
+            Self::IgnoreRoutesWithLinkdown => "ignore_routes_with_linkdown",
+        }
+    }
+
+    /// Its value in `conf`, as the kernel holds it: a word it never makes
+    /// negative.
+    fn of(self, conf: &InetDevConf) -> u32 {
+        let value = match self {
+            Self::ProxyArp => conf.proxy_arp,
+            Self::AcceptRedirects => conf.accept_redirects,
+            Self::SecureRedirects => conf.secure_redirects,
+            Self::SendRedirects => conf.send_redirects,
+            Self::RpFilter => conf.rp_filter,
+            Self::PromoteSecondaries => conf.promote_secondaries,
+            Self::ProxyArpPvlan => conf.proxy_arp_pvlan,
+            Self::IgnoreRoutesWithLinkdown => conf.ignore_routes_with_linkdown,
+        };
+        value.cast_unsigned()
+    }
+}
+
+impl std::fmt::Display for InetSetting {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.word())
+    }
+}
+
+/// A link's IPv4 configuration: each setting atomos writes per link, with
+/// its value.
+pub type InetConfiguration = BTreeMap<InetSetting, u32>;
 
 /// A bridge port's flags (`IFLA_BRPORT_*`), as the kernel says them of a
 /// link that is a port of a bridge: each where the kernel said it. The
@@ -216,6 +320,42 @@ pub fn set_bridge_port(index: u32, port: &BridgePort) -> RouteNetlinkMessage {
         LinkInfo::PortData(InfoPortData::BridgePort(port.infos())),
     ]));
     RouteNetlinkMessage::NewLink(message)
+}
+
+/// `IFLA_INET_CONF`, within `IFLA_AF_SPEC`'s `AF_INET`.
+const INET_CONFIGURATION: u16 = 1;
+
+/// The request that sets `settings` of the IPv4 configuration of the link
+/// of index `index`, each to its value, leaving the rest as they are:
+/// `RTM_SETLINK` with `IFLA_AF_SPEC`, `AF_INET`, `IFLA_INET_CONF` nested,
+/// one attribute a setting by its number -- a value of nought said as any
+/// other (`inet_set_link_af`). The kernel takes all of them or none
+/// (`inet_validate_link_af` reads each before one is set).
+///
+/// # Errors
+///
+/// [`Overlong`](crate::attributes::Overlong) for more settings than an
+/// attribute can hold, which the eight there are never make.
+pub fn set_inet(
+    index: u32,
+    settings: &[(InetSetting, u32)],
+) -> Result<RouteNetlinkMessage, crate::attributes::Overlong> {
+    let mut writer = crate::attributes::Writer::new();
+    for (setting, value) in settings {
+        writer.u32(setting.number(), *value);
+    }
+    let nested = writer.bytes()?;
+    let mut message = LinkMessage::default();
+    message.header.index = index;
+    message
+        .attributes
+        .push(LinkAttribute::AfSpecUnspec(vec![AfSpecUnspec::Inet(vec![
+            AfSpecInet::Other(netlink_packet_core::DefaultNla::new(
+                INET_CONFIGURATION | crate::attributes::NESTED,
+                nested,
+            )),
+        ])]));
+    Ok(RouteNetlinkMessage::SetLink(message))
 }
 
 /// How a port is a member of a VLAN.
@@ -722,7 +862,7 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
     let mut master = None;
     let mut parent = None;
     let mut kind = KernelKind::Device;
-    let mut promote_secondaries = None;
+    let mut inet = None;
     let mut state = State::Unknown;
     let mut port = None;
     for attribute in &message.attributes {
@@ -736,7 +876,7 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
                 port = port_of(infos);
             }
             LinkAttribute::AfSpecUnspec(families) => {
-                promote_secondaries = promotes(families).or(promote_secondaries);
+                inet = configuration(families).or(inet);
             }
             _ => {}
         }
@@ -755,7 +895,7 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
         state,
         multicast: message.header.flags.contains(LinkFlags::Multicast)
             && !message.header.flags.contains(LinkFlags::Loopback),
-        promote_secondaries,
+        inet,
         port,
     })
 }
@@ -773,12 +913,17 @@ fn port_of(infos: &[LinkInfo]) -> Option<BridgePort> {
     bridged.then(|| data.map_or_else(BridgePort::default, |data| BridgePort::of(data)))
 }
 
-/// Whether a link's IPv4 configuration (`IFLA_INET_CONF`) promotes
-/// secondary addresses, where the link has one.
-fn promotes(families: &[AfSpecUnspec]) -> Option<bool> {
+/// A link's IPv4 configuration (`IFLA_INET_CONF`), the settings atomos
+/// writes per link of it, where the link has one.
+fn configuration(families: &[AfSpecUnspec]) -> Option<InetConfiguration> {
     families.iter().find_map(|family| match family {
         AfSpecUnspec::Inet(inet) => inet.iter().find_map(|found| match found {
-            AfSpecInet::DevConf(conf) => Some(conf.promote_secondaries != 0),
+            AfSpecInet::DevConf(conf) => Some(
+                InetSetting::ALL
+                    .into_iter()
+                    .map(|setting| (setting, setting.of(conf)))
+                    .collect(),
+            ),
             _ => None,
         }),
         _ => None,
@@ -1177,7 +1322,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     use atomos_ip_address::Family;
-    use netlink_packet_core::DefaultNla;
+    use netlink_packet_core::{DefaultNla, Nla as _};
     use netlink_packet_route::address::{
         AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
     };
@@ -1203,10 +1348,10 @@ mod tests {
     };
 
     use super::{
-        BridgePort, Congestion, KernelKind, KernelLink, KernelNeighbour, KernelRoute, KernelRule,
-        LONGEST_CONGESTION_NAME, ObservedRule, UNICAST, VlanMembership, WiderRule, add_vlan,
-        add_vxlan, address, bridge_vlans, link, link_in, neighbour, observed, port_vlans,
-        remove_link, remove_vlan, route, route_message, rule, set_bridge_port,
+        BridgePort, Congestion, InetSetting, KernelKind, KernelLink, KernelNeighbour, KernelRoute,
+        KernelRule, LONGEST_CONGESTION_NAME, ObservedRule, UNICAST, VlanMembership, WiderRule,
+        add_vlan, add_vxlan, address, bridge_vlans, link, link_in, neighbour, observed, port_vlans,
+        remove_link, remove_vlan, route, route_message, rule, set_bridge_port, set_inet,
     };
     use crate::attributes::Malformed;
     use crate::{Heard, Requests};
@@ -1250,7 +1395,7 @@ mod tests {
         assert_eq!(card.master, Some(7));
         assert_eq!(card.parent, None, "a link that names itself is on none");
         assert!(card.up);
-        assert_eq!(card.promote_secondaries, None, "no IPv4 configuration said");
+        assert_eq!(card.inet, None, "no IPv4 configuration said");
         let released = link(&named("eth0", vec![LinkAttribute::Controller(0)])).expect("a link");
         assert_eq!(released.master, None, "master 0 is none");
     }
@@ -1303,7 +1448,7 @@ mod tests {
             carrier,
             state,
             multicast: true,
-            promote_secondaries: None,
+            inet: None,
             port: None,
         }
     }
@@ -1473,6 +1618,46 @@ mod tests {
         assert!(!carrier(LinkFlags::empty(), 1), "down, the attribute on");
     }
 
+    /// Verifies: REQ-NETLINK-6. Technique: boundary. Oracle: specification
+    /// (`inet_set_link_af`, which sets each attribute of `IFLA_INET_CONF`
+    /// it is given by its number, nought as any other).
+    /// A request that sets a link's IPv4 settings says each, its value of
+    /// nought included, by its number in a nested `IFLA_INET_CONF`, in a
+    /// `RTM_SETLINK` of the link's index, and nothing else.
+    #[test]
+    fn the_request_for_a_link_s_ipv4_settings_says_each_by_its_number() {
+        let request = set_inet(
+            7,
+            &[
+                (InetSetting::SendRedirects, 0),
+                (InetSetting::PromoteSecondaries, 1),
+            ],
+        )
+        .expect("written");
+        let RouteNetlinkMessage::SetLink(message) = request else {
+            panic!("a link set: {request:?}");
+        };
+        assert_eq!(message.header.index, 7);
+        let [LinkAttribute::AfSpecUnspec(families)] = message.attributes.as_slice() else {
+            panic!("one attribute: {:?}", message.attributes);
+        };
+        let [AfSpecUnspec::Inet(inet)] = families.as_slice() else {
+            panic!("the IPv4 family alone: {families:?}");
+        };
+        let [AfSpecInet::Other(nested)] = inet.as_slice() else {
+            panic!("one attribute: {inet:?}");
+        };
+        assert_eq!(nested.kind(), 1 | 0x8000, "IFLA_INET_CONF, nested");
+        let mut value = vec![0; nested.value_len()];
+        nested.emit_value(&mut value);
+        let said: Vec<(u16, u32)> = crate::attributes::read(&value)
+            .expect("attributes")
+            .iter()
+            .map(|attribute| (attribute.kind, attribute.u32().expect("a word")))
+            .collect();
+        assert_eq!(said, [(6, 0), (20, 1)]);
+    }
+
     #[test]
     fn the_loopback_is_its_own_kind_whatever_else_it_says() {
         // The kernel's flag decides (`IFF_LOOPBACK`), not a name or a kind.
@@ -1484,32 +1669,61 @@ mod tests {
         assert_eq!(link(&renamed).expect("a link").kind, KernelKind::Loopback);
     }
 
-    /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification
+    /// (`linux/ip.h`'s `IPV4_DEVCONF_*`, and the sysctl's names).
+    /// A link's IPv4 configuration is read as each setting atomos writes
+    /// per link, each by its own field of `IFLA_INET_CONF` -- the field the
+    /// kernel numbers it by, as the request that writes it numbers it --;
+    /// a link whose IPv4 family says no configuration has none.
     #[test]
-    fn a_link_s_ipv4_configuration_says_whether_it_promotes() {
-        let promoting = |promote_secondaries| {
-            let mut conf = InetDevConf::default();
-            conf.promote_secondaries = promote_secondaries;
-            let families = vec![
-                AfSpecUnspec::Inet6(vec![AfSpecInet6::Other(DefaultNla::new(99, Vec::new()))]),
-                AfSpecUnspec::Inet(vec![
-                    AfSpecInet::Other(DefaultNla::new(99, Vec::new())),
-                    AfSpecInet::DevConf(conf),
-                ]),
-            ];
-            link(&named("eth0", vec![LinkAttribute::AfSpecUnspec(families)]))
-                .expect("a link")
-                .promote_secondaries
-        };
-        assert_eq!(promoting(1), Some(true));
-        assert_eq!(promoting(0), Some(false));
+    fn a_link_s_ipv4_configuration_says_each_setting_written_per_link() {
+        let mut conf = InetDevConf::default();
+        conf.proxy_arp = 1;
+        conf.proxy_arp_pvlan = 2;
+        conf.accept_redirects = 3;
+        conf.secure_redirects = 4;
+        conf.send_redirects = 5;
+        conf.rp_filter = 6;
+        conf.promote_secondaries = 7;
+        conf.ignore_routes_with_linkdown = 8;
+        conf.forwarding = 99;
+        let families = vec![
+            AfSpecUnspec::Inet6(vec![AfSpecInet6::Other(DefaultNla::new(99, Vec::new()))]),
+            AfSpecUnspec::Inet(vec![
+                AfSpecInet::Other(DefaultNla::new(99, Vec::new())),
+                AfSpecInet::DevConf(conf),
+            ]),
+        ];
+        let inet = link(&named("eth0", vec![LinkAttribute::AfSpecUnspec(families)]))
+            .expect("a link")
+            .inet
+            .expect("an IPv4 configuration");
+        let read: Vec<(u16, &str, u32)> = inet
+            .iter()
+            .map(|(setting, value)| (setting.number(), setting.word(), *value))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                (3, "proxy_arp", 1),
+                (4, "accept_redirects", 3),
+                (5, "secure_redirects", 4),
+                (6, "send_redirects", 5),
+                (8, "rp_filter", 6),
+                (20, "promote_secondaries", 7),
+                (25, "proxy_arp_pvlan", 2),
+                (29, "ignore_routes_with_linkdown", 8),
+            ]
+        );
+        assert_eq!(InetSetting::ALL.len(), inet.len(), "every setting, once");
+        assert_eq!(InetSetting::RpFilter.to_string(), "rp_filter");
         let silent = vec![AfSpecUnspec::Inet(vec![AfSpecInet::Other(
             DefaultNla::new(99, Vec::new()),
         )])];
         assert_eq!(
             link(&named("eth0", vec![LinkAttribute::AfSpecUnspec(silent)]))
                 .expect("a link")
-                .promote_secondaries,
+                .inet,
             None
         );
     }

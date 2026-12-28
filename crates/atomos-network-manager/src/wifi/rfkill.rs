@@ -15,7 +15,7 @@
 //! hard block, which atomos does not decide by. A read hands one event; a
 //! write of `RFKILL_OP_CHANGE_ALL` switches every radio of a kind.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read as _, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -82,6 +82,37 @@ impl Kind {
             Self::Bluetooth => 2,
             Self::Wwan => 5,
             Self::Other(number) => number,
+        }
+    }
+
+    /// The word the kernel names it by (`/sys/class/rfkill/*/type`;
+    /// `all` as rfkill(8) says the switch of every kind), its number where
+    /// the kernel names it by none.
+    #[must_use]
+    pub fn word(self) -> String {
+        match self.number() {
+            0 => "all".to_owned(),
+            1 => "wlan".to_owned(),
+            2 => "bluetooth".to_owned(),
+            3 => "ultrawideband".to_owned(),
+            4 => "wimax".to_owned(),
+            5 => "wwan".to_owned(),
+            6 => "gps".to_owned(),
+            7 => "fm".to_owned(),
+            8 => "nfc".to_owned(),
+            other => other.to_string(),
+        }
+    }
+}
+
+impl std::fmt::Display for Kind {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::All => formatter.write_str("kind of"),
+            Self::Wlan => formatter.write_str("Wi-Fi"),
+            Self::Bluetooth => formatter.write_str("Bluetooth"),
+            Self::Wwan => formatter.write_str("mobile broadband"),
+            Self::Other(number) => write!(formatter, "kind-{number}"),
         }
     }
 }
@@ -183,6 +214,12 @@ impl Radios {
         }
     }
 
+    /// The kinds of the radios the machine has.
+    #[must_use]
+    pub fn kinds(&self) -> BTreeSet<Kind> {
+        self.switches.values().map(|(kind, ..)| *kind).collect()
+    }
+
     /// Whether every radio of `kind` is blocked, by software or hardware:
     /// `None` where the machine has none.
     #[must_use]
@@ -194,6 +231,20 @@ impl Radios {
             .peekable();
         radios.peek()?;
         Some(radios.all(|(_, soft, hard)| *soft || *hard))
+    }
+
+    /// Whether the soft block of every radio of `kind` -- of every kind
+    /// but those `apart`, for [`Kind::All`] -- is `blocked`: none where
+    /// the machine has no radio of it.
+    #[must_use]
+    pub fn softly(&self, kind: Kind, blocked: bool, apart: &[Kind]) -> Option<bool> {
+        let mut radios = self
+            .switches
+            .values()
+            .filter(|(of, ..)| (kind == Kind::All && !apart.contains(of)) || *of == kind)
+            .peekable();
+        radios.peek()?;
+        Some(radios.all(|(_, soft, _)| *soft == blocked))
     }
 
     /// Whether a radio of `kind` is blocked by the hardware: no software
@@ -251,13 +302,14 @@ impl Switches {
         }
     }
 
-    /// Every radio of `kind` blocked by software, or let go.
+    /// `event` written: every radio of a kind blocked by software, or let
+    /// go, as [`switch_all`] writes it.
     ///
     /// # Errors
     ///
     /// What writing failed with.
-    pub fn switch(&mut self, kind: Kind, blocked: bool) -> Result<(), io::Error> {
-        self.device.write_all(&switch_all(kind, blocked))
+    pub fn write(&mut self, event: &[u8; EVENT]) -> Result<(), io::Error> {
+        self.device.write_all(event)
     }
 }
 
@@ -393,7 +445,7 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].as_ref().unwrap().index, 4);
         assert_eq!(switches.events().unwrap(), Vec::new());
-        switches.switch(Kind::Wlan, true).unwrap();
+        switches.write(&switch_all(Kind::Wlan, true)).unwrap();
         let written = std::fs::read(&path).unwrap();
         assert_eq!(&written[EVENT..], &switch_all(Kind::Wlan, true));
         assert!(Switches::open(&directory.path().join("none")).is_err());

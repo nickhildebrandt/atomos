@@ -8,6 +8,9 @@ QA) · **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 6.5, 7.1 and 11.1 · **Amended by:**
 [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
 
+**Amended 2026-12-28** (lane netreconciler1): the model's kind `radio`,
+of the desktop, read by netvarlink2 (the amendment at the end).
+
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
 (Q-417): the interface, now `de.ts13.atomos.NetworkManager`, its errors and its socket's name -- built from atomos's one namespace, `de.ts13.atomos`, and
@@ -412,3 +415,32 @@ back whatever its pass found different; it now does so no more:
   kernel holds and made again, ever later, until the object is held; a
   departure is never retried, keeps nothing from being ready and makes
   no pass of its own.
+
+## Amendment (2026-12-28, lane netreconciler1): the kind `radio`
+
+The coordinator's ruling of 2026-12-28 on the lane's review. Item 7's
+kinds gain **`radio`**: one object per kind of radio the kernel's
+switches say (rfkill: `wlan`, `bluetooth`, `wwan`, ...), keyed by the
+kernel's word for the kind, saying whether software blocks every radio
+of it (none where some are and some not), whether the hardware blocks
+one, what the layers ask of it -- a kind's own word over the word of
+every kind, which leaves apart the kinds a word of their own is said
+for -- and each departure of that block another made since the
+reconciler held it (roadmap M21.3, its item 4). A machine without
+switches has no radio object. Like every fact of the model it is read
+back from the kernel at every look, never echoed from the intended
+state.
+
+- **Scope: the desktop.** Its reader is the desktop's control of the
+  radios -- airplane mode, Wi-Fi and Bluetooth on and off --, through
+  the accounts of item 6 that read everything (the front end, the node
+  agent, root); no other account of the table reads it.
+- **Its consumer is netvarlink2** (roadmap M21.31), which builds the
+  desktop's call that asks for a block: a request of layer U
+  (`Change::Block`), whose writer of the switches is the reconciler
+  alone.
+- Each departure of the model, of every kind, is made the machine's one
+  type of deviation, `atomos_status::Deviation`, by one function,
+  `Departed::deviation` (CONTRIBUTING §11e; the glossary's `departure`):
+  what 02-statusmodel's `Deviation` carries for a rule's departure, and
+  every other, without a second mapping.

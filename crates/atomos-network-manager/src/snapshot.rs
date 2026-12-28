@@ -229,7 +229,8 @@ pub fn layers(model: &Model) -> Result<Layers, Error> {
             (Object::Network(_), Kind::Network)
             | (Object::Neighbour(_), Kind::Neighbour)
             | (Object::Link(_), Kind::Link)
-            | (Object::LearntRoute(_), Kind::LearntRoute) => {}
+            | (Object::LearntRoute(_), Kind::LearntRoute)
+            | (Object::Radio(_), Kind::Radio) => {}
             _ => return Err(refused()),
         }
     }

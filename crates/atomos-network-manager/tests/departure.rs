@@ -12,20 +12,30 @@
 //! written again only as another object (a card plugged in again, a lease
 //! at another router) or by a reconciler started again. Over arbitrary
 //! sequences of another's changes after convergence, no object held is
-//! written, and each departure begins once and ends once.
+//! written, and each departure begins once and ends once. And what
+//! departed is said in words of its own, by partition.
 
 mod common;
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_catalogue::Severity;
 use atomos_ip_address::Family;
-use atomos_netlink::route::{Congestion, KernelKind, KernelRoute, ObservedRule, UNICAST};
-use atomos_network_manager::departure::{Departure, Ending, Held, Planned, Waiting};
-use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
+use atomos_netlink::route::{
+    Congestion, InetSetting, KernelKind, KernelRoute, ObservedRule, UNICAST,
+};
+use atomos_network_manager::departure::{
+    Departed, Departure, Ending, Held, Incarnation, Planned, Record, Waiting,
+};
+use atomos_network_manager::intended::{
+    Facts, Intended, IntendedRadio, IntendedSetting, Lease, intended,
+};
 use atomos_network_manager::kernel::{Action, MAIN};
 use atomos_network_manager::profile::layer::Layer;
-use atomos_network_manager::reconciler::{Holding, Pass, Reconciler, compare};
+use atomos_network_manager::reconciler::{Asked, Holding, Pass, Reconciler, compare};
+use atomos_network_manager::wifi::rfkill::Kind;
+use atomos_status::{Deviation, Subject, SubjectKind, Timestamp, Value};
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
 use common::{Fake, KERNEL, converged, gateway, leased, name, prefix, wanted};
@@ -118,7 +128,7 @@ fn lan_route(fake: &Fake, protocol: u8) -> KernelRoute {
 }
 
 /// The objects each departure began at, in words.
-fn roots(departures: &[Departure]) -> Vec<String> {
+fn roots(departures: &[Record]) -> Vec<String> {
     departures
         .iter()
         .map(|departure| departure.root.0.to_string())
@@ -383,7 +393,11 @@ fn links_changed_by_hand_are_left_as_they_are_and_the_model_says_so() {
     for link in &mut fake.held.links {
         match link.name.as_str() {
             "lan_a" => link.master = None,
-            "lab" => link.promote_secondaries = Some(false),
+            "lab" => {
+                link.inet
+                    .get_or_insert_with(Default::default)
+                    .insert(InetSetting::PromoteSecondaries, 0);
+            }
             _ => {}
         }
     }
@@ -398,13 +412,18 @@ fn links_changed_by_hand_are_left_as_they_are_and_the_model_says_so() {
         words,
         BTreeSet::from([
             "the link lan_a is to be a member of lan, and is in no master".to_owned(),
-            "the link lab is to be told to promote a subnet's next IPv4 address when its primary \
-             goes, and is told not to"
-                .to_owned(),
+            "the IPv4 setting promote_secondaries of lab is to be 1, and is 0".to_owned(),
         ])
     );
     let wanted = wanted();
-    let holdings = compare(&wanted, &fake.held, true, reconciler.held()).holdings;
+    let holdings = compare(
+        &wanted,
+        &fake.held,
+        &fake.devices,
+        true,
+        (reconciler.held(), reconciler.asked()),
+    )
+    .holdings;
     let holding = |link: &str| {
         let at = wanted
             .links
@@ -414,7 +433,8 @@ fn links_changed_by_hand_are_left_as_they_are_and_the_model_says_so() {
         holdings[at]
     };
     assert_eq!(holding("lan_a"), Holding::Departed);
-    assert_eq!(holding("lab"), Holding::Departed);
+    // The bridge's setting departs, and the bridge is held all the same.
+    assert_eq!(holding("lab"), Holding::Held);
     assert_eq!(holding("lan"), Holding::Held);
     // The member put back in its master by hand: its departure ends, the
     // bridge's stays.
@@ -425,7 +445,10 @@ fn links_changed_by_hand_are_left_as_they_are_and_the_model_says_so() {
     }
     let pass = after_change(&mut fake, &mut reconciler);
     assert_eq!(pass.ended.len(), 1, "{pass:?}");
-    assert_eq!(roots(&pass.departures), ["the link lab"]);
+    assert_eq!(
+        roots(&pass.departures),
+        ["the IPv4 setting promote_secondaries of lab"]
+    );
 }
 
 #[test]
@@ -827,7 +850,10 @@ fn change(fake: &mut Fake, which: u8) {
         5 => {
             for found in &mut fake.held.links {
                 if found.index == index {
-                    found.promote_secondaries = Some(false);
+                    found
+                        .inet
+                        .get_or_insert_with(Default::default)
+                        .insert(InetSetting::PromoteSecondaries, 0);
                 }
             }
         }
@@ -952,7 +978,7 @@ proptest! {
         prop_assert_eq!(pass.conflicts.len(), usize::from(foreign));
         prop_assert!(pass.departures.is_empty());
         prop_assert_eq!(
-            compare(&wanted(), &fake.held, true, &Held::new()).settled(),
+            compare(&wanted(), &fake.held, &fake.devices, true, (&Held::new(), &Asked::new())).settled(),
             !foreign
         );
     }
@@ -964,7 +990,14 @@ fn every_object_of_the_plan_is_planned() {
     let every = Planned::every(&wanted);
     assert_eq!(
         every.len(),
-        wanted.links.len() + wanted.addresses.len() + wanted.routes.len() + wanted.rules.len()
+        wanted.links.len()
+            + wanted.addresses.len()
+            + wanted.routes.len()
+            + wanted.rules.len()
+            + wanted.settings.len()
+            + wanted.offloads.len()
+            + usize::from(wanted.country.is_some())
+            + wanted.radios.len()
     );
     assert!(
         every
@@ -1099,4 +1132,85 @@ fn after_change_to(fake: &mut Fake, reconciler: &mut Reconciler, wanted: &Intend
     assert!(pass.converged, "{pass:?}");
     assert_eq!(fake.asked.len(), asked, "{:?}", &fake.asked[asked..]);
     pass
+}
+
+#[test]
+fn every_radio_s_block_and_a_link_to_be_down_are_said_in_words() {
+    // Partition: a block of every kind with no kind apart, one, two and
+    // three; a link to be down in no master.
+    let every = |apart: &[Kind]| {
+        Planned::Radio(IntendedRadio {
+            kind: Kind::All,
+            blocked: true,
+            apart: apart.to_vec(),
+        })
+        .to_string()
+    };
+    assert_eq!(every(&[]), "the soft block of every radio");
+    assert_eq!(
+        every(&[Kind::Wlan]),
+        "the soft block of every radio but the Wi-Fi radios"
+    );
+    assert_eq!(
+        every(&[Kind::Wlan, Kind::Bluetooth]),
+        "the soft block of every radio but the Wi-Fi and the Bluetooth radios"
+    );
+    assert_eq!(
+        every(&[Kind::Wlan, Kind::Bluetooth, Kind::Wwan]),
+        "the soft block of every radio but the Wi-Fi, the Bluetooth and the mobile broadband \
+         radios"
+    );
+    assert_eq!(
+        Departure::State {
+            up: false,
+            until: None
+        }
+        .to_string(),
+        "is to be down, and is up"
+    );
+}
+
+/// Verifies: CONTRIBUTING §11e (a deviation has one type,
+/// `atomos_status::Deviation`; the coordinator's ruling of 2026-12-28).
+/// Technique: equivalence partitioning. Oracle: specification.
+/// What departed is made the machine's one type of deviation, of the
+/// network: named as the object is said, what it is to be and what it is
+/// in words -- nothing where it is gone --, since when it is seen, medium.
+#[test]
+fn what_departed_is_the_machine_s_one_type_of_deviation() {
+    let since = Timestamp::from_second(1_798_293_720).expect("a moment");
+    let setting = Departed {
+        planned: Planned::Setting(IntendedSetting {
+            link: name("uplink"),
+            setting: InetSetting::AcceptRedirects,
+            value: 0,
+        }),
+        incarnation: Incarnation::default(),
+        on: Some(name("uplink")),
+        departure: Departure::Setting {
+            wanted: 0,
+            found: 1,
+        },
+    };
+    assert_eq!(
+        setting.deviation(since),
+        Deviation {
+            subject: Subject {
+                kind: SubjectKind::Network,
+                name: "the IPv4 setting accept_redirects of uplink".to_owned(),
+            },
+            wanted: Some(Value::Name("0".to_owned())),
+            is: Some(Value::Name("1".to_owned())),
+            since,
+            origin: None,
+            severity: Severity::Medium,
+        }
+    );
+    let gone = Departed {
+        departure: Departure::Gone,
+        ..setting
+    };
+    let deviation = gone.deviation(since);
+    assert_eq!(deviation.wanted, Some(Value::Name("there".to_owned())));
+    assert_eq!(deviation.is, None);
 }

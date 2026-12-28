@@ -29,8 +29,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::departure::Planned;
 use crate::hosting::reply::NeighbourKey;
-use crate::intended::{Facts, Intended, learnt_tables};
+use crate::intended::{Facts, Intended, IntendedRadio, learnt_tables};
+use crate::kernel::Devices;
 use crate::reconciler::{Holding, Reconciler, compare};
+use crate::wifi::rfkill;
 
 /// How many transactions the model keeps.
 pub const HISTORY: usize = 1000;
@@ -56,11 +58,13 @@ pub enum Kind {
     LearntRoute,
     /// A neighbour a link's engine heard of by LLDP.
     Neighbour,
+    /// The radios of one kind the machine has.
+    Radio,
 }
 
 impl Kind {
     /// Every kind.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Network,
         Self::Link,
         Self::Lease,
@@ -68,6 +72,7 @@ impl Kind {
         Self::Enforcement,
         Self::LearntRoute,
         Self::Neighbour,
+        Self::Radio,
     ];
 
     /// The word the interface names it by.
@@ -81,6 +86,7 @@ impl Kind {
             Self::Enforcement => "enforcement",
             Self::LearntRoute => "learntRoute",
             Self::Neighbour => "neighbour",
+            Self::Radio => "radio",
         }
     }
 }
@@ -190,6 +196,30 @@ pub struct LinkObject {
     pub addresses: Vec<String>,
     /// What another changed of it or on it that the kernel held as planned,
     /// each how it is to be and how it is: empty but where it departed.
+    pub departures: Vec<String>,
+}
+
+/// The radios of one kind the machine has, as the kernel's switches say
+/// them (rfkill): whether software blocks them, whether the hardware does,
+/// whether a person's layer asks them blocked -- airplane mode (roadmap
+/// M21.31) is that request, which the reconciler alone writes --, and what
+/// another changed of their soft block since the reconciler held it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RadioObject {
+    /// Their kind, by the kernel's word (`wlan`, `bluetooth`, `wwan`).
+    pub kind: String,
+    /// Whether software blocks every one of them: none where some are
+    /// blocked and some not.
+    pub soft_blocked: Option<bool>,
+    /// Whether the hardware blocks one of them -- a switch on the case,
+    /// the firmware --, which no software lets go.
+    pub hard_blocked: bool,
+    /// Whether a layer asks them blocked: none where none asks, and the
+    /// kernel's block is left as it is.
+    pub intended: Option<bool>,
+    /// What another changed of their soft block that the kernel held as
+    /// intended, each how it is to be and how it is.
     pub departures: Vec<String>,
 }
 
@@ -327,6 +357,8 @@ pub enum Object {
     LearntRoute(LearntRouteObject),
     /// A neighbour of a link.
     Neighbour(NeighbourObject),
+    /// The radios of one kind.
+    Radio(RadioObject),
 }
 
 impl Object {
@@ -341,6 +373,7 @@ impl Object {
             Self::Enforcement(_) => Kind::Enforcement,
             Self::LearntRoute(_) => Kind::LearntRoute,
             Self::Neighbour(_) => Kind::Neighbour,
+            Self::Radio(_) => Kind::Radio,
         }
     }
 }
@@ -728,7 +761,8 @@ fn held_on(observed: &Observed, index: Option<u32>) -> Vec<Prefix> {
 }
 
 /// What `reconciler`'s departures say another changed of the link `name`
-/// or on it: the link's own state, its addresses, the routes by it.
+/// or on it: the link's own state, its addresses, the routes by it, its
+/// settings and offloads.
 fn departures_of(reconciler: &Reconciler, name: &str) -> Vec<String> {
     reconciler
         .departures()
@@ -738,7 +772,9 @@ fn departures_of(reconciler: &Reconciler, name: &str) -> Vec<String> {
             Planned::Link { name: link, .. } => link.word() == name,
             Planned::Address(address) => address.link.word() == name,
             Planned::Route(route) => route.link.word() == name,
-            Planned::Rule(_) => false,
+            Planned::Setting(setting) => setting.link.word() == name,
+            Planned::Offload(offload) => offload.link.word() == name,
+            Planned::Rule(_) | Planned::Country(_) | Planned::Radio(_) => false,
         })
         .map(ToString::to_string)
         .collect()
@@ -749,13 +785,20 @@ fn departures_of(reconciler: &Reconciler, name: &str) -> Vec<String> {
 /// it --, and every other link the kernel has, foreign; and the names of
 /// the declared links the kernel holds as declared.
 fn links(
-    (intended, observed, reconciler): (&Intended, &Observed, &Reconciler),
+    (intended, observed, devices, reconciler): (&Intended, &Observed, &Devices, &Reconciler),
     objects: &mut BTreeMap<Key, Object>,
 ) -> BTreeSet<String> {
     let mut declared = BTreeSet::new();
     let mut usable = BTreeSet::new();
     // The reconciler's own judgement of each link, never a second one.
-    let holdings = compare(intended, observed, false, reconciler.held()).holdings;
+    let holdings = compare(
+        intended,
+        observed,
+        devices,
+        false,
+        (reconciler.held(), reconciler.asked()),
+    )
+    .holdings;
     for (link, holding) in intended.links.iter().zip(holdings) {
         declared.insert(link.name.word().to_owned());
         let found = observed.link(link.name.word());
@@ -964,21 +1007,63 @@ fn layered(facts: &Facts, enforcement: &Enforcement, objects: &mut BTreeMap<Key,
 }
 
 /// Every object a transaction leaves the model with: the plan's networks
-/// and every link, as `reconciler` judges it, the leases, the served leases
-/// and the enforcement.
+/// and every link, as `reconciler` judges it, the leases, the served
+/// leases, the enforcement and the radios.
 #[must_use]
 pub fn objects(
     plan: &Plan,
-    (intended, observed, reconciler): (&Intended, &Observed, &Reconciler),
+    (intended, observed, devices, reconciler): (&Intended, &Observed, &Devices, &Reconciler),
     facts: &Facts,
     enforcement: &Enforcement,
 ) -> BTreeMap<Key, Object> {
     let mut objects = BTreeMap::new();
-    let usable = links((intended, observed, reconciler), &mut objects);
+    let usable = links((intended, observed, devices, reconciler), &mut objects);
     networks((plan, intended, observed, facts), &usable, &mut objects);
     layered(facts, enforcement, &mut objects);
     learnt_routes(plan, observed, &mut objects);
+    radios((intended, devices, reconciler), &mut objects);
     objects
+}
+
+/// The radios of each kind the kernel's switches say the machine has, a
+/// fact read at every look, and what the layers ask of their soft block:
+/// a request of one kind's, or of every kind's.
+fn radios(
+    (intended, devices, reconciler): (&Intended, &Devices, &Reconciler),
+    objects: &mut BTreeMap<Key, Object>,
+) {
+    for kind in devices.radios.kinds() {
+        let soft_blocked = [true, false]
+            .into_iter()
+            .find(|blocked| devices.radios.softly(kind, *blocked, &[]) == Some(true));
+        // A block of every kind is of each kind it does not leave apart.
+        let of = |radio: &IntendedRadio| {
+            radio.kind == kind || (radio.kind == rfkill::Kind::All && !radio.apart.contains(&kind))
+        };
+        let intended = intended
+            .radios
+            .iter()
+            .rev()
+            .find(|radio| of(radio))
+            .map(|radio| radio.blocked);
+        let departures = reconciler
+            .departures()
+            .iter()
+            .flat_map(|departure| &departure.departed)
+            .filter(|departed| matches!(&departed.planned, Planned::Radio(radio) if of(radio)))
+            .map(ToString::to_string)
+            .collect();
+        objects.insert(
+            (Kind::Radio, kind.word()),
+            Object::Radio(RadioObject {
+                kind: kind.word(),
+                soft_blocked,
+                hard_blocked: devices.radios.hard_blocked(kind),
+                intended,
+                departures,
+            }),
+        );
+    }
 }
 
 /// Every route the kernel holds in a learnt network's own table: a fact the

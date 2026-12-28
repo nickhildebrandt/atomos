@@ -59,7 +59,7 @@ fn kernel(links: &[(&str, u32, bool)]) -> Observed {
                     OperationalState::Down
                 },
                 multicast: true,
-                promote_secondaries: None,
+                inet: None,
                 port: None,
             })
             .collect(),

@@ -53,7 +53,10 @@ pub use entities::{
     Place, Plan, Route, Rule, Session, VrrpGroup, WayOut, Wlan, held_metric,
 };
 pub use file::{Error, read};
-pub use names::{InterfaceName, SecretReference, Unnamed, Unreferenced, Untagged, VlanId};
+pub use names::{
+    Country, InterfaceName, SecretReference, Uncountried, Unnamed, Unreferenced, Untagged, VlanId,
+    WORLD,
+};
 pub use renewal::{DAY, LEARNT, NEVER, Renewal, Span, Unrenewable, Veto, Work, minute_of_day};
 pub use sockets::{A_SOCKET, is_hardware_address, is_pci_path, is_socket};
 pub use stack::OrderedPlan;

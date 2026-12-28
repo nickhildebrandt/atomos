@@ -16,11 +16,18 @@
 //! the kernel's prefix routes, a CNI's, an administrator's -- is never
 //! touched (research section 4.13, O6).
 
+use std::collections::BTreeMap;
 use std::fmt;
+use std::os::fd::BorrowedFd;
 
 use atomos_ip_address::Prefix;
-use atomos_netlink::route::{Congestion, KernelRoute, KernelRule, Observed};
-use atomos_network_plan::{BondMode, MacvlanMode};
+use atomos_netlink::ethtool::Features;
+use atomos_netlink::route::{Congestion, InetSetting, KernelRoute, KernelRule, Observed};
+use atomos_network_plan::{BondMode, Country, MacvlanMode};
+use atomos_syscall::event::PollFlags;
+
+use crate::intended::Offload;
+use crate::wifi::rfkill::{self, Radios};
 
 /// The protocol number atomos's routes, rules and addresses carry: 167,
 /// which neither the kernel's `rtnetlink.h` nor iproute2's `rt_protos`
@@ -98,9 +105,34 @@ pub enum Action {
         /// The address.
         local: Prefix,
     },
-    /// A link told to promote the next IPv4 address of a subnet when the
-    /// primary goes (phase T3).
-    Promote(Subject),
+    /// A setting of a link's IPv4 configuration written (phase T3).
+    Configure {
+        /// The link.
+        link: Subject,
+        /// The setting.
+        setting: InetSetting,
+        /// Its value.
+        value: u32,
+    },
+    /// An offload of a link's turned on or off (phase T3).
+    Offload {
+        /// The link.
+        link: Subject,
+        /// The offload.
+        offload: Offload,
+        /// On, or off.
+        on: bool,
+    },
+    /// The regulatory domain asked to be a country's (phase T3): the
+    /// kernel's regulatory core takes it in its own time.
+    Country(Country),
+    /// Every radio of a kind blocked by software, or let go (phase T3).
+    Radios {
+        /// The kind.
+        kind: rfkill::Kind,
+        /// Blocked, or let go.
+        blocked: bool,
+    },
     /// A link set administratively up or down (phase T5).
     SetUp {
         /// The link.
@@ -146,12 +178,17 @@ impl Action {
             Self::Create { name, .. } => Some(name),
             Self::Enslave { link, .. }
             | Self::AddAddress { link, .. }
-            | Self::Promote(link)
+            | Self::Configure { link, .. }
+            | Self::Offload { link, .. }
             | Self::SetUp { link, .. }
             | Self::AddRoute(_, link)
             | Self::ReplaceRoute(_, link)
             | Self::DeleteAddress { link, .. } => Some(&link.name),
-            Self::AddRule(_) | Self::DeleteRoute(_) | Self::DeleteRule(_) => None,
+            Self::AddRule(_)
+            | Self::DeleteRoute(_)
+            | Self::DeleteRule(_)
+            | Self::Country(_)
+            | Self::Radios { .. } => None,
         }
     }
 }
@@ -201,10 +238,29 @@ impl fmt::Display for Action {
             Self::AddAddress { link, local } => {
                 write!(formatter, "adding the address {local} to {}", link.name)
             }
-            Self::Promote(link) => write!(
+            Self::Configure {
+                link,
+                setting,
+                value,
+            } => write!(
                 formatter,
-                "telling {} to promote a secondary address in place of its primary",
+                "setting the IPv4 setting {setting} of {} to {value}",
                 link.name
+            ),
+            Self::Offload { link, offload, on } => write!(
+                formatter,
+                "turning the offload {offload} of {} {}",
+                link.name,
+                if *on { "on" } else { "off" }
+            ),
+            Self::Country(country) => write!(
+                formatter,
+                "asking the kernel for the regulatory domain of {country}"
+            ),
+            Self::Radios { kind, blocked } => write!(
+                formatter,
+                "{} every {kind} radio",
+                if *blocked { "blocking" } else { "letting go" }
             ),
             Self::SetUp { link, up } => write!(
                 formatter,
@@ -252,6 +308,30 @@ impl fmt::Display for Action {
     }
 }
 
+/// What the kernel has of the machine's devices beside the route family's
+/// objects: each link's offloads, the regulatory domain, and the radios'
+/// switches.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Devices {
+    /// The features of each link ethtool says them of, by the link's index.
+    pub features: BTreeMap<u32, Features>,
+    /// The regulatory domain, where the machine has the kernel's wireless
+    /// core (cfg80211, whose generic family nl80211 is); none where it has
+    /// not, and no radio to tell.
+    pub regulatory: Option<Regulatory>,
+    /// The radios' switches, as their events told them.
+    pub radios: Radios,
+}
+
+/// The kernel's regulatory domain.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Regulatory {
+    /// Its country, as the kernel says it: two letters, `00` for the
+    /// world's, or the kernel's words for an intersection (`98`) or none
+    /// (`99`).
+    pub country: String,
+}
+
 /// The kernel, read and written.
 pub trait Kernel {
     /// What it has now: every link, address, route and rule, read whole.
@@ -260,6 +340,30 @@ pub trait Kernel {
     ///
     /// Where it could not be read.
     fn observe(&mut self) -> Result<Observed, crate::netlink::Error>;
+
+    /// What it has now of the devices of the links of `observed`: their
+    /// offloads, the regulatory domain, the radios' switches. A link whose
+    /// features cannot be read -- gone since `observed` was read -- is
+    /// left out.
+    ///
+    /// # Errors
+    ///
+    /// Where what it has could not be read.
+    fn devices(&mut self, observed: &Observed) -> Result<Devices, crate::netlink::Error>;
+
+    /// What tells of a change of the devices beside the route family's
+    /// announcements -- ethtool's, the regulatory core's, the radios'
+    /// switches' --, to be waited on with them: each with the events it is
+    /// waited for.
+    fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)>;
+
+    /// What those announced since the last call taken in, so that they are
+    /// waited on again: whether there was any.
+    ///
+    /// # Errors
+    ///
+    /// Where they could not be read.
+    fn heard(&mut self) -> Result<bool, crate::netlink::Error>;
 
     /// One write.
     ///

@@ -18,23 +18,27 @@ use std::net::{IpAddr, Ipv4Addr};
 use atomos_json::json;
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{
-    KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, UNICAST,
+    InetSetting, KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, UNICAST,
 };
 use atomos_network_manager::hosting::reply::{Neighbour, NeighbourKey};
 use atomos_network_manager::intended::{Facts, Hardware, LeaseRoute, Served, intended};
-use atomos_network_manager::kernel::{Kernel, MAIN};
+use atomos_network_manager::kernel::{Devices, Kernel, MAIN};
 use atomos_network_manager::model::{
     CAUSES, Cause, CauseKind, Change, Delta, Enforced, Enforcement, EnforcementObject, Entry,
     HISTORY, Key, Kind, LearntRouteObject, LeaseObject, LeaseRouteObject, LinkObject, LinkState,
-    Model, NeighbourObject, NetworkAddressing, NetworkObject, Object, ServedLeaseObject,
-    Transaction, Unkind, configured, enforcement_key, learnt_route_key, neighbour_key, objects,
-    served_key,
+    Model, NeighbourObject, NetworkAddressing, NetworkObject, Object, RadioObject,
+    ServedLeaseObject, Transaction, Unkind, configured, enforcement_key, learnt_route_key,
+    neighbour_key, objects, served_key,
 };
-use atomos_network_manager::profile::layer::Layer;
+use atomos_network_manager::profile::layer::{Change as LayerChange, Layer};
 use atomos_network_manager::reconciler::Reconciler;
+use atomos_network_manager::wifi::rfkill::{Event, Kind as Radio, Operation};
 use atomos_network_plan::{Addressing, Link, LinkKind, Network};
 
-use common::{CARDS, Fake, gateway, leased, name, prefix};
+use common::{
+    CARDS, Fake, converged, feature_bit, features, gateway, leased, made_configuration, name,
+    named, prefix,
+};
 
 #[test]
 fn a_kind_is_named_by_its_word_and_read_back() {
@@ -48,7 +52,8 @@ fn a_kind_is_named_by_its_word_and_read_back() {
             "servedLease",
             "enforcement",
             "learntRoute",
-            "neighbour"
+            "neighbour",
+            "radio"
         ]
     );
     for kind in Kind::ALL {
@@ -135,6 +140,7 @@ fn objects_of(
         (
             &intended(&plan, &Layer::default(), facts),
             observed,
+            &Devices::default(),
             &Reconciler::new(),
         ),
         facts,
@@ -369,7 +375,7 @@ fn foreign(index: u32, name: &str, kind: KernelKind, master: Option<u32>) -> Ker
         carrier: true,
         state: OperationalState::Up,
         multicast: true,
-        promote_secondaries: None,
+        inet: None,
         port: None,
     }
 }
@@ -631,6 +637,7 @@ fn a_wireless_card_is_said_by_the_plan_s_word() {
         (
             &intended(&plan, &Layer::default(), &leased()),
             &observed,
+            &Devices::default(),
             &Reconciler::new(),
         ),
         &leased(),
@@ -657,6 +664,7 @@ fn a_session_s_network_is_configured_once_its_link_is_up_and_addressed() {
             (
                 &intended(&plan, &Layer::default(), &leased()),
                 observed,
+                &Devices::default(),
                 &Reconciler::new(),
             ),
             &leased(),
@@ -1304,7 +1312,7 @@ fn a_route_another_took_away_is_a_departure_on_a_link_that_stays_usable() {
     let observed = fake.observe().expect("the kernel");
     let objects = objects(
         &plan,
-        (&wanted, &observed, &reconciler),
+        (&wanted, &observed, &Devices::default(), &reconciler),
         &leased(),
         &Enforcement::default(),
     );
@@ -1346,7 +1354,7 @@ fn a_link_another_changed_is_departed_and_says_what_departed() {
     let observed = fake.observe().expect("the kernel");
     let objects = objects(
         &plan,
-        (&wanted, &observed, &reconciler),
+        (&wanted, &observed, &Devices::default(), &reconciler),
         &leased(),
         &Enforcement::default(),
     );
@@ -1405,4 +1413,210 @@ fn a_link_another_changed_is_departed_and_says_what_departed() {
         atomos_json::to_value(link(&objects, "lab")).expect("JSON")["state"],
         "departed"
     );
+}
+
+/// Verifies: REQ-NET-666 (roadmap M21.31: airplane mode is a request;
+/// decision 0136). Technique: partition. Oracle: specification.
+/// Each kind of radio the kernel's switches say is an object of the model,
+/// by the kernel's word for it: whether software blocks every one of them
+/// -- none where some are and some not --, whether the hardware blocks
+/// one, and what the layers ask of them, a kind's own word over the word
+/// of every kind. A machine without switches has no radio object.
+#[test]
+fn each_kind_of_radio_is_an_object_with_its_blocks_and_the_layer_s_word() {
+    let plan = gateway();
+    let mut layer = Layer::default();
+    for (kind, blocked) in [(Radio::All, true), (Radio::Wlan, false)] {
+        layer.apply(LayerChange::Block { kind, blocked });
+    }
+    let mut devices = Devices::default();
+    for (index, kind, soft, hard) in [
+        (1, Radio::Wlan, false, false),
+        (2, Radio::Bluetooth, true, false),
+        (3, Radio::Bluetooth, false, true),
+        (4, Radio::Wwan, true, true),
+    ] {
+        devices.radios.heard(&Event {
+            index,
+            kind,
+            operation: Operation::Add,
+            soft,
+            hard,
+        });
+    }
+    let radios = |devices: &Devices| -> Vec<(Key, Object)> {
+        objects(
+            &plan,
+            (
+                &intended(&plan, &layer, &leased()),
+                &Observed::default(),
+                devices,
+                &Reconciler::new(),
+            ),
+            &leased(),
+            &Enforcement::default(),
+        )
+        .into_iter()
+        .filter(|((kind, _), _)| *kind == Kind::Radio)
+        .collect()
+    };
+    let radio = |kind: &str, soft_blocked, hard_blocked, intended| {
+        (
+            (Kind::Radio, kind.to_owned()),
+            Object::Radio(RadioObject {
+                kind: kind.to_owned(),
+                soft_blocked,
+                hard_blocked,
+                intended,
+                departures: Vec::new(),
+            }),
+        )
+    };
+    assert_eq!(
+        radios(&devices),
+        [
+            radio("bluetooth", None, true, Some(true)),
+            radio("wlan", Some(false), false, Some(false)),
+            radio("wwan", Some(true), true, Some(true)),
+        ]
+    );
+    assert_eq!(radios(&Devices::default()), []);
+}
+
+/// Verifies: REQ-NET-666 (D-20261223-0659-5). Technique: state-transition.
+/// Oracle: specification.
+/// What another changes of a link's IPv4 setting or offload after the
+/// kernel held it is said on the link's object; what another changes of a
+/// kind of radio's soft block, on that radio's.
+#[test]
+fn a_setting_an_offload_and_a_block_another_changes_are_said_on_their_objects() {
+    let (mut fake, mut reconciler) = converged();
+    let plan = gateway();
+    let mut layer = Layer::default();
+    layer.apply(LayerChange::Block {
+        kind: Radio::Wlan,
+        blocked: true,
+    });
+    let wanted = intended(&plan, &layer, &leased());
+    let uplink = fake.indices()["uplink"];
+    fake.devices
+        .features
+        .insert(uplink, features(uplink, "uplink", false, &[]));
+    let switch = |soft, operation| Event {
+        index: 1,
+        kind: Radio::Wlan,
+        operation,
+        soft,
+        hard: false,
+    };
+    fake.devices.radios.heard(&switch(false, Operation::Add));
+    for _ in 0..2 {
+        let pass = reconciler.pass(&mut fake, &wanted).expect("a pass");
+        assert!(pass.converged, "{pass:?}");
+    }
+    // `sysctl net.ipv4.conf.uplink.accept_redirects=1`, `ethtool -K uplink
+    // rx-gro-list on`, `rfkill unblock wlan`.
+    for link in &mut fake.held.links {
+        if link.index == uplink {
+            link.inet
+                .get_or_insert_with(made_configuration)
+                .insert(InetSetting::AcceptRedirects, 1);
+        }
+    }
+    let turned = fake
+        .devices
+        .features
+        .get_mut(&uplink)
+        .expect("the uplink's features");
+    for set in [&mut turned.wanted, &mut turned.active] {
+        set.bits
+            .insert(feature_bit("rx-gro-list"), named("rx-gro-list", true));
+    }
+    fake.devices.radios.heard(&switch(false, Operation::Change));
+    let pass = reconciler.pass(&mut fake, &wanted).expect("a pass");
+    assert_eq!(pass.applied, Vec::new());
+    let observed = fake.observe().expect("the kernel");
+    let objects = objects(
+        &plan,
+        (&wanted, &observed, &fake.devices, &reconciler),
+        &leased(),
+        &Enforcement::default(),
+    );
+    let mut departures = link(&objects, "uplink").departures.clone();
+    departures.sort();
+    assert_eq!(
+        departures,
+        [
+            "the IPv4 setting accept_redirects of uplink is to be 0, and is 1",
+            "the offload rx-gro-list of uplink is to be off, and is on",
+        ]
+    );
+    let wlan = &objects[&(Kind::Radio, "wlan".to_owned())];
+    assert_eq!(wlan.kind(), Kind::Radio);
+    let Object::Radio(wlan) = wlan else {
+        panic!("a radio: {wlan:?}");
+    };
+    assert_eq!(
+        wlan.departures,
+        ["the soft block of the Wi-Fi radios is to be on, and is off"]
+    );
+}
+
+/// Verifies: REQ-NET-666 (roadmap M21.31: airplane mode is a request).
+/// Technique: state-transition. Oracle: specification.
+/// Airplane mode with Wi-Fi let go, which another breaks by letting the
+/// Bluetooth radios go: the departure is said on the Bluetooth radio's
+/// object alone, never on Wi-Fi's, which that block leaves apart; each
+/// object says the word of its own kind.
+#[test]
+fn a_block_of_every_kind_departs_on_the_kinds_it_does_not_leave_apart() {
+    let plan = gateway();
+    let mut layer = Layer::default();
+    for (kind, blocked) in [(Radio::All, true), (Radio::Wlan, false)] {
+        layer.apply(LayerChange::Block { kind, blocked });
+    }
+    let wanted = intended(&plan, &layer, &leased());
+    let mut fake = Fake::with_cards(&CARDS);
+    for (index, kind) in [(1, Radio::Wlan), (2, Radio::Bluetooth)] {
+        fake.devices.radios.heard(&Event {
+            index,
+            kind,
+            operation: Operation::Add,
+            soft: false,
+            hard: false,
+        });
+    }
+    let mut reconciler = Reconciler::new();
+    for _ in 0..2 {
+        let pass = reconciler.pass(&mut fake, &wanted).expect("a pass");
+        assert!(pass.converged, "{pass:?}");
+    }
+    // `rfkill unblock bluetooth`.
+    fake.devices.radios.heard(&Event {
+        index: 2,
+        kind: Radio::Bluetooth,
+        operation: Operation::Change,
+        soft: false,
+        hard: false,
+    });
+    let pass = reconciler.pass(&mut fake, &wanted).expect("a pass");
+    assert_eq!(pass.applied, Vec::new());
+    let observed = fake.observe().expect("the kernel");
+    let objects = objects(
+        &plan,
+        (&wanted, &observed, &fake.devices, &reconciler),
+        &leased(),
+        &Enforcement::default(),
+    );
+    let radio = |kind: &str| match &objects[&(Kind::Radio, kind.to_owned())] {
+        Object::Radio(radio) => radio.clone(),
+        other => panic!("a radio: {other:?}"),
+    };
+    assert_eq!(radio("wlan").departures, Vec::<String>::new());
+    assert_eq!(radio("wlan").intended, Some(false));
+    assert_eq!(
+        radio("bluetooth").departures,
+        ["the soft block of every radio but the Wi-Fi radios is to be on, and is off"]
+    );
+    assert_eq!(radio("bluetooth").intended, Some(true));
 }

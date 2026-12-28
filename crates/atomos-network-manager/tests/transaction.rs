@@ -17,13 +17,14 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
+use std::os::fd::BorrowedFd;
 use std::time::{Duration, Instant};
 
 use atomos_ip_address::Prefix;
 use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_manager::control::{ElementRequest, Fact};
 use atomos_network_manager::intended::{Facts, Hardware, Lease, Served, awaited};
-use atomos_network_manager::kernel::{Action, Kernel};
+use atomos_network_manager::kernel::{Action, Devices, Kernel};
 use atomos_network_manager::model::{CauseKind, Delta, Kind, Model, enforcement_key};
 use atomos_network_manager::netlink::Error;
 use atomos_network_manager::profile::Profile;
@@ -34,6 +35,7 @@ use atomos_network_manager::transaction::{
     Advanced, BARRIER, ELEMENTS, HOLD_DOWN, LAST_BARRIER, LAST_ROLLBACK, Layers, Refusal, SERVED,
     Transactions,
 };
+use atomos_syscall::event::PollFlags;
 use proptest::prelude::{prop_assert, prop_oneof, proptest};
 use proptest::strategy::{Just, Strategy};
 
@@ -1034,6 +1036,18 @@ struct Blind<'a> {
 }
 
 impl Kernel for Blind<'_> {
+    fn devices(&mut self, observed: &Observed) -> Result<Devices, Error> {
+        self.fake.devices(observed)
+    }
+
+    fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
+        Vec::new()
+    }
+
+    fn heard(&mut self) -> Result<bool, Error> {
+        self.fake.heard()
+    }
+
     fn observe(&mut self) -> Result<Observed, Error> {
         if self.looks > 0 {
             self.looks -= 1;
@@ -1308,6 +1322,18 @@ struct Watched<'a> {
 }
 
 impl Kernel for Watched<'_> {
+    fn devices(&mut self, observed: &Observed) -> Result<Devices, Error> {
+        self.fake.devices(observed)
+    }
+
+    fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
+        Vec::new()
+    }
+
+    fn heard(&mut self) -> Result<bool, Error> {
+        self.fake.heard()
+    }
+
     fn observe(&mut self) -> Result<Observed, Error> {
         if self.blind {
             return Err(Error::Socket(std::io::Error::from_raw_os_error(5)));
