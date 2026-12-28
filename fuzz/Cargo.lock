@@ -481,6 +481,7 @@ name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
+ "atomos-colour",
  "atomos-dbus",
  "atomos-display-scale",
  "atomos-error",

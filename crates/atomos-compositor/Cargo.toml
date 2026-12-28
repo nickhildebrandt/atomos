@@ -54,6 +54,9 @@ name = "greeter"
 # The one catalogue, whose entries are the messages the program says in the
 # journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
 atomos-catalogue = { workspace = true }
+# The matrix of sRGB onto a panel's primaries, the white adapted, by the
+# one colour crate's standards' arithmetic (decision 0430).
+atomos-colour = { workspace = true }
 # logind over the system bus, atomos's own client (decision 0150): the
 # session's control, its devices taken and given back, and a switch of the
 # virtual terminal, the descriptors logind hands over beside its answers;

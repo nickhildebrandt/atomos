@@ -351,6 +351,14 @@ pub trait Screen: Debug {
         false
     }
 
+    /// The heads, by their indices, whose colours the screen came to map
+    /// another way than the frames it shows were drawn by -- at a mode set
+    /// -- since the last call: each is to be drawn whole at its next frame,
+    /// which the session asks for though nothing on it changed.
+    fn take_recoloured(&mut self) -> Vec<usize> {
+        Vec::new()
+    }
+
     /// Leaves the frame on the screen there past the compositor's end, for
     /// the screen's next holder to take over (decision 0294): asked once, as
     /// the session stops, and only while that frame is the handover frame

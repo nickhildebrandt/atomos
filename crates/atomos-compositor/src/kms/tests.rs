@@ -3,7 +3,9 @@
 //! The KMS screen's own tests, in a file of their own beside the screen
 //! they hold (C-LENGTH-1: the module grew past 3000 lines with them).
 
+use std::cell::RefCell;
 use std::path::Path;
+use std::rc::Rc;
 
 use atomos_catalogue::Entry;
 use atomos_journal::Priority;
@@ -11,9 +13,15 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_MONITOR_ON_ANOTHER_GPU,
     COMPOSITOR_OTHER_GPUS_NOT_READ,
 };
+use atomos_syscall::drm::Mode;
 use atomos_syscall_process::Errno;
 
-use super::{all_or_none, drawn_with, refusal, still_there, unshown_monitors};
+use super::{
+    Made, Unmade, all_or_none, colour, drawn_with, refusal, still_there, unshown_monitors,
+};
+use crate::desktop::Desktop;
+use crate::kms::colour::{Step, Unmapped};
+use crate::kms::plan;
 use crate::session;
 
 #[test]
@@ -229,6 +237,7 @@ pub(crate) mod card {
     use crate::desktop::Desktop;
     use crate::input::keyboard::Keyboard;
     use crate::input::layout::Layout;
+    use crate::kms::colour::{Step, Unmapped};
     use crate::kms::plan::{self, Inventory, Object};
     use crate::kms::{Card, Kms, Objects, Running, Standing, Unreadable, cursor};
     use crate::logind::DeviceNumber;
@@ -273,6 +282,16 @@ pub(crate) mod card {
         pub(crate) writes: usize,
         /// The page flips the next read of the card's events says.
         pub(crate) flips: Vec<Flip>,
+        /// The data of every blob made of bytes, in order: the first is
+        /// blob 201.
+        pub(crate) blobs: Vec<Vec<u8>>,
+        /// Every blob made of bytes refused, by errno, once this many were
+        /// made.
+        pub(crate) no_blob: Option<(usize, Errno)>,
+        /// The blobs destroyed.
+        pub(crate) destroyed: Vec<BlobId>,
+        /// Every mode's blob refused, by errno.
+        pub(crate) no_mode_blob: Option<Errno>,
     }
 
     /// The tests' card, and the GBM device of its cursor buffers.
@@ -306,10 +325,26 @@ pub(crate) mod card {
         }
 
         fn create_mode_blob(&self, _mode: &Mode) -> Result<BlobId, Errno> {
+            if let Some(errno) = self.0.borrow().no_mode_blob {
+                return Err(errno);
+            }
             BlobId::of(1).ok_or(Errno::INVAL)
         }
 
-        fn destroy_blob(&self, _blob: BlobId) -> Result<(), Errno> {
+        fn create_blob(&self, data: &[u8]) -> Result<BlobId, Errno> {
+            let mut script = self.0.borrow_mut();
+            if let Some((made, errno)) = script.no_blob
+                && script.blobs.len() >= made
+            {
+                return Err(errno);
+            }
+            script.blobs.push(data.to_vec());
+            let made = u64::try_from(script.blobs.len()).map_err(|_| Errno::NOSPC)?;
+            BlobId::of(200 + made).ok_or(Errno::INVAL)
+        }
+
+        fn destroy_blob(&self, blob: BlobId) -> Result<(), Errno> {
+            self.0.borrow_mut().destroyed.push(blob);
             Ok(())
         }
 
@@ -534,11 +569,9 @@ pub(crate) mod card {
                 .planes
                 .extend([plane_id(2 * head), plane_id(2 * head + 1)]);
             objects.argb.extend([false, plane]);
-            for index in [2 * head, 2 * head + 1] {
-                objects
-                    .properties
-                    .insert(Object::Plane(index), names.clone());
-            }
+            objects.properties.extend(
+                [2 * head, 2 * head + 1].map(|index| (Object::Plane(index), names.clone())),
+            );
         }
         let heads = planes
             .iter()
@@ -558,6 +591,7 @@ pub(crate) mod card {
                         product: None,
                         serial: None,
                     },
+                    colour: Step::Unmapped(Unmapped::NoEdid),
                 };
                 Running {
                     shown: None,
@@ -586,6 +620,9 @@ pub(crate) mod card {
                     },
                     renewing: false,
                     mode_set_us: None,
+                    colour_refused: false,
+                    canvas: None,
+                    drawn_by: None,
                 }
             })
             .collect();
@@ -600,6 +637,7 @@ pub(crate) mod card {
             blanked: false,
             checking: false,
             heads_changed: false,
+            recoloured: Vec::new(),
             numbered: 2,
             said: Vec::new(),
             pointer: cursor::Pointer::new(64, 64),
@@ -1080,4 +1118,363 @@ mod hold {
         kms.drop_head(running);
         assert_eq!(script.borrow().removed, [900, 901].map(FramebufferId::new));
     }
+}
+
+/// A head's colour step mapping sRGB onto Display P3 on a pipeline of
+/// `degamma` and `gamma` entries.
+fn mapped_onto_p3(degamma: u32, gamma: u32) -> Step {
+    let panel = atomos_colour::gamut::Primaries::DISPLAY_P3;
+    Step::Mapped {
+        panel,
+        matrix: atomos_colour::gamut::Primaries::SRGB
+            .matrix_to(&panel)
+            .expect("a matrix"),
+        by: colour::By::Crtc(colour::Pipeline { degamma, gamma }),
+    }
+}
+
+/// Verifies: REQ-DISPLAY-13. Technique: partition, fault-injection. Oracle: specification.
+/// The CRTC's tables made as blobs, all or none. (`struct drm_color_lut` of
+/// eight bytes an entry, `struct drm_color_ctm` of nine S31.32 coefficients).
+#[test]
+fn a_mapped_head_s_tables_are_made_with_its_mode_or_none_are() {
+    let (kms, script) = card::screen([false, false]);
+    let step = mapped_onto_p3(33, 1024);
+    let made = Made::on(&kms.card, &Mode::default(), &step).expect("blobs");
+    assert_eq!(
+        made.ids(),
+        plan::Blobs {
+            mode: 1,
+            degamma: 201,
+            matrix: 202,
+            gamma: 203,
+        }
+    );
+    let lengths: Vec<usize> = script.borrow().blobs.iter().map(Vec::len).collect();
+    assert_eq!(lengths, [33 * 8, 72, 1024 * 8]);
+    made.destroy(&kms.card);
+    let destroyed: Vec<u64> = script
+        .borrow()
+        .destroyed
+        .iter()
+        .map(|blob| blob.value())
+        .collect();
+    assert_eq!(destroyed, [1, 201, 202, 203]);
+    // A head shown as drawn: its mode's blob alone.
+    let plain = Made::on(
+        &kms.card,
+        &Mode::default(),
+        &Step::Unmapped(Unmapped::AtSrgb(atomos_colour::gamut::Primaries::SRGB)),
+    )
+    .expect("a blob");
+    assert_eq!(plain.ids().matrix, 0);
+    // The matrix refused: the table and the mode made before it undone.
+    script.borrow_mut().destroyed.clear();
+    script.borrow_mut().no_blob = Some((4, Errno::NOMEM));
+    assert_eq!(
+        Made::on(&kms.card, &Mode::default(), &step),
+        Err(Unmade::Table(Errno::NOMEM))
+    );
+    let destroyed: Vec<u64> = script
+        .borrow()
+        .destroyed
+        .iter()
+        .map(|blob| blob.value())
+        .collect();
+    assert_eq!(destroyed, [204, 1]);
+    // The mode's refused: no table made, the mode's refusal said.
+    script.borrow_mut().no_mode_blob = Some(Errno::NOMEM);
+    assert_eq!(
+        Made::on(&kms.card, &Mode::default(), &step),
+        Err(Unmade::Mode(Errno::NOMEM))
+    );
+    assert_eq!(script.borrow().blobs.len(), 4);
+}
+
+/// The screen of two heads, the first mapping its colours onto P3 on a
+/// CRTC of the whole pipeline.
+fn screen_mapping() -> (card::Screen, Rc<RefCell<card::Script>>) {
+    let (mut kms, script) = card::screen([false, false]);
+    kms.heads[0].plan.colour = mapped_onto_p3(33, 1024);
+    (kms, script)
+}
+
+/// Verifies: REQ-DISPLAY-13. Technique: decision-table, fault-injection. Oracle: specification.
+/// A monitor is never given up for its colours; detect and warn. The device
+/// refuses the configuration with the CRTC's colours and takes it without
+/// them -- mapped by a pass of the composition, said once, at every mode set
+/// after --; refuses it either way -- the configuration's refusal, the steps
+/// kept, and asked again of fewer heads --; or takes it.
+#[test]
+fn colours_the_device_refuses_on_the_crtc_are_mapped_by_a_pass_and_said() {
+    let blobs = [plan::Blobs::default(); 2];
+    let (mut kms, script) = screen_mapping();
+    script
+        .borrow_mut()
+        .answers
+        .extend([Err(Errno::INVAL), Ok(())]);
+    assert!(kms.test_first(2, &blobs).is_ok());
+    assert!(kms.heads[0].colour_refused && !kms.heads[1].colour_refused);
+    let Step::Mapped { matrix, .. } = mapped_onto_p3(33, 1024) else {
+        panic!("a mapped step");
+    };
+    assert_eq!(
+        kms.heads[0].colour(),
+        Step::Mapped {
+            panel: atomos_colour::gamut::Primaries::DISPLAY_P3,
+            matrix,
+            by: colour::By::Composition,
+        }
+    );
+    assert!(!kms.heads[0].maps(), "no tables on its CRTC");
+    assert_eq!(kms.said, [colour::refused("Virtual-1")]);
+    assert_eq!(script.borrow().commits.len(), 2);
+    // At the next mode set it is mapped by the pass still: asked once,
+    // without its tables, nothing said again.
+    kms.said.clear();
+    assert!(kms.test_first(2, &blobs).is_ok());
+    assert!(kms.heads[0].colour_refused && kms.said.is_empty());
+    assert_eq!(script.borrow().commits.len(), 3);
+    // Refused either way: the configuration's refusal, the steps kept;
+    // asked of the first head alone, taken only without its colours.
+    let (mut kms, script) = screen_mapping();
+    script.borrow_mut().answers.extend([
+        Err(Errno::INVAL),
+        Err(Errno::INVAL),
+        Err(Errno::INVAL),
+        Ok(()),
+    ]);
+    assert!(kms.test_first(2, &blobs).is_err());
+    assert!(kms.heads[0].maps() && kms.said.is_empty());
+    assert!(kms.test_first(1, &blobs).is_ok());
+    assert!(kms.heads[0].colour_refused);
+    assert_eq!(kms.said, [colour::refused("Virtual-1")]);
+    assert_eq!(script.borrow().commits.len(), 4);
+    // Taken with them: one test.
+    let (mut kms, script) = screen_mapping();
+    assert!(kms.test_first(2, &blobs).is_ok());
+    assert!(kms.heads[0].maps());
+    assert_eq!(script.borrow().commits.len(), 1);
+    // Nothing mapped: one test, its refusal the configuration's.
+    let (mut kms, script) = card::screen([false, false]);
+    script.borrow_mut().answers.push_back(Err(Errno::INVAL));
+    assert!(kms.test_first(2, &blobs).is_err());
+    assert_eq!(script.borrow().commits.len(), 1);
+    assert_eq!(kms.said, []);
+}
+
+/// Verifies: REQ-DISPLAY-13. Technique: fault-injection. Oracle: specification.
+/// A mode set is never given up for its colours; detect and warn. The
+/// device holds every table: each head's blobs made. It holds none: each
+/// head's mode alone, the mapping head's colours mapped by the pass, said
+/// once.
+#[test]
+fn a_device_that_will_not_hold_a_colour_table_maps_the_colours_by_the_pass() {
+    let (mut kms, script) = screen_mapping();
+    let made = kms.make_blobs().expect("every blob");
+    let tables: Vec<u64> = made.iter().map(|made| made.ids().matrix).collect();
+    assert_eq!(tables, [202, 0]);
+    assert!(kms.heads[0].maps() && kms.said.is_empty());
+    for made in made {
+        made.destroy(&kms.card);
+    }
+    // Both heads mapping, the second's first table refused: the first's
+    // undone, both mapped by the pass.
+    let (mut kms, script_refusing) = screen_mapping();
+    kms.heads[1].plan.colour = mapped_onto_p3(33, 1024);
+    script_refusing.borrow_mut().no_blob = Some((3, Errno::NOMEM));
+    let made = kms.make_blobs().expect("the modes' blobs");
+    assert!(made.iter().all(|made| made.ids().matrix == 0));
+    let undone: Vec<u64> = script_refusing
+        .borrow()
+        .destroyed
+        .iter()
+        .map(|blob| blob.value())
+        .collect();
+    assert_eq!(
+        undone,
+        [1, 1, 201, 202, 203],
+        "its mode, then the first's blobs"
+    );
+    assert!(
+        kms.heads
+            .iter()
+            .all(|running| running.colour_refused && running.colour().composed().is_some())
+    );
+    assert_eq!(
+        kms.said,
+        [colour::refused("Virtual-1"), colour::refused("Virtual-2")]
+    );
+    assert_eq!(script.borrow().blobs.len(), 3, "the first device's three");
+}
+
+/// Verifies: REQ-DISPLAY-13. Technique: fault-injection. Oracle: specification.
+/// A mode's blob refused -- the device short of memory a moment -- refuses
+/// the mode set: no head's colours are flagged as refused, nothing is said
+/// of them, and a mode set asked again maps them on the CRTC.
+#[test]
+fn a_mode_s_blob_refused_refuses_the_mode_set_and_flags_no_colours() {
+    let (mut kms, script) = screen_mapping();
+    script.borrow_mut().no_mode_blob = Some(Errno::NOMEM);
+    assert_eq!(kms.make_blobs().err(), Some(Errno::NOMEM));
+    assert!(kms.heads.iter().all(|running| !running.colour_refused));
+    assert!(kms.heads[0].maps() && kms.said.is_empty());
+    script.borrow_mut().no_mode_blob = None;
+    let made = kms.make_blobs().expect("every blob");
+    assert_eq!(made[0].ids().matrix, 202);
+}
+
+/// Verifies: REQ-DISPLAY-13. Technique: state-based. Oracle: specification.
+/// A refusal of a CRTC's colours is of its step on that CRTC. Planned the
+/// same, the head stays mapped by the pass, nothing said; on another CRTC,
+/// or with another step, the refusal is forgotten and the new step said.
+#[test]
+fn a_refusal_of_a_crtc_s_colours_lasts_until_the_step_or_the_crtc_changes() {
+    let (mut kms, _script) = screen_mapping();
+    let mut said = Vec::new();
+    let running = &mut kms.heads[0];
+    running.colour_refused = true;
+    let planned = running.plan.clone();
+    running.replan(planned.clone(), &mut said);
+    assert!(running.colour_refused && said.is_empty());
+    running.replan(
+        plan::Head {
+            crtc: planned.crtc + 1,
+            ..planned.clone()
+        },
+        &mut said,
+    );
+    assert!(!running.colour_refused && said.is_empty());
+    running.colour_refused = true;
+    let unmapped = Step::Unmapped(Unmapped::NoEdid);
+    running.replan(
+        plan::Head {
+            colour: unmapped,
+            ..planned
+        },
+        &mut said,
+    );
+    assert!(!running.colour_refused);
+    assert_eq!(said, [colour::said("Virtual-1", &unmapped)]);
+}
+
+/// `pixel`, sRGB-encoded bytes, mapped by `matrix` from linear sRGB to a
+/// panel's linear RGB and encoded again, each channel clipped to the
+/// panel's range (IEC 61966-2-1:1999's transfer, written out apart from the
+/// compositor's).
+fn mapped_by(pixel: [u8; 3], matrix: &atomos_colour::gamut::Matrix) -> [f64; 3] {
+    let linear = pixel.map(|channel| {
+        let value = f64::from(channel) / 255.0;
+        if value <= 0.040_45 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    matrix.map(|row| {
+        let value = (row[0] * linear[0] + row[1] * linear[1] + row[2] * linear[2]).clamp(0.0, 1.0);
+        let encoded = if value <= 0.003_130_8 {
+            value * 12.92
+        } else {
+            1.055 * value.powf(1.0 / 2.4) - 0.055
+        };
+        encoded * 255.0
+    })
+}
+
+/// Verifies: REQ-DISPLAY-13. Technique: state-based. Oracle: specification.
+/// A head whose CRTC maps its colours draws its frames as composed; refused
+/// there, each frame is composed into a canvas and drawn, mapped, by a pass
+/// -- whole at the first, nothing where nothing changed --; mapped on its
+/// CRTC again, the canvas goes and the next frame is drawn whole as
+/// composed. The pointer's opaque sRGB red is the pixel held to the
+/// mapping written out here, within one step of eight bits.
+#[test]
+fn a_head_whose_crtc_refused_its_colours_maps_them_by_a_pass() {
+    let (mut kms, _script) = screen_mapping();
+    let (_display, mut desktop) = card::desktop(Some(8));
+    desktop.place_pointer(0, 10.0, 20.0);
+    let red = [0xff, 0, 0, 0xff];
+    let pixel = |kms: &mut card::Screen, desktop: &mut Desktop| {
+        card::frame_pixel(kms, desktop, 0, (10, 20))
+    };
+    assert_eq!(pixel(&mut kms, &mut desktop), Some(red), "as composed");
+    assert!(kms.heads[0].canvas.is_none());
+    kms.heads[0].colour_refused = true;
+    let mapped = pixel(&mut kms, &mut desktop).expect("drawn whole");
+    let Step::Mapped { matrix, .. } = kms.heads[0].colour() else {
+        panic!("a mapped step");
+    };
+    let expected = mapped_by([0xff, 0, 0], &matrix);
+    for (channel, (&drawn, wanted)) in mapped.iter().zip(expected).enumerate() {
+        assert!(
+            (f64::from(drawn) - wanted).abs() <= 1.0,
+            "channel {channel}: drew {drawn}, mapped {wanted}"
+        );
+    }
+    assert_eq!(mapped[3], 0xff, "opaque");
+    assert_ne!(mapped, red);
+    assert_eq!(
+        kms.heads[0].composer.painted().damaged,
+        u64::from(card::HEAD.width * card::HEAD.height),
+        "a new canvas is drawn whole"
+    );
+    assert_eq!(pixel(&mut kms, &mut desktop), None, "nothing changed");
+    assert!(kms.heads[0].canvas.is_some(), "the canvas kept");
+    kms.heads[0].colour_refused = false;
+    assert_eq!(pixel(&mut kms, &mut desktop), Some(red));
+    assert!(kms.heads[0].canvas.is_none(), "the canvas gone");
+    assert_eq!(
+        kms.heads[0].composer.painted().damaged,
+        u64::from(card::HEAD.width * card::HEAD.height),
+        "the surface's frames were mapped: drawn whole"
+    );
+}
+
+/// Verifies: REQ-DISPLAY-13. Technique: state-based. Oracle: specification.
+/// A head whose colours a mode set maps another way than the frame on its
+/// screen was drawn by is drawn whole at its next frame, asked of the
+/// session though nothing on it changed: its CRTC's colours refused (the
+/// frame drawn as composed, shown unmapped otherwise), taken again (the
+/// frame mapped by the pass, mapped twice otherwise), or its panel's
+/// matrix another. A head drawn as it is mapped is asked nothing.
+#[test]
+fn a_head_mapped_anew_at_a_mode_set_is_drawn_whole_though_nothing_changed() {
+    let (mut kms, _script) = screen_mapping();
+    let (_display, mut desktop) = card::desktop(Some(8));
+    desktop.place_pointer(0, 10.0, 20.0);
+    let whole = u64::from(card::HEAD.width * card::HEAD.height);
+    let redrawn = |kms: &mut card::Screen, desktop: &mut Desktop| {
+        kms.recolour();
+        let asked = kms.take_recoloured();
+        let drawn = card::frame_pixel(kms, desktop, 0, (10, 20));
+        if drawn.is_some() {
+            assert_eq!(kms.heads[0].composer.painted().damaged, whole);
+        }
+        (asked, drawn)
+    };
+    assert!(card::frame_pixel(&mut kms, &mut desktop, 0, (10, 20)).is_some());
+    assert_eq!(redrawn(&mut kms, &mut desktop), (vec![], None), "as it is");
+    kms.heads[0].colour_refused = true;
+    let (asked, mapped) = redrawn(&mut kms, &mut desktop);
+    assert_eq!(asked, [0], "refused on the CRTC: mapped by the pass now");
+    assert!(mapped.is_some_and(|pixel| pixel != [0xff, 0, 0, 0xff]));
+    kms.heads[0].plan.colour = Step::Mapped {
+        panel: atomos_colour::gamut::Primaries::BT2020,
+        matrix: atomos_colour::gamut::Primaries::SRGB
+            .matrix_to(&atomos_colour::gamut::Primaries::BT2020)
+            .expect("a matrix"),
+        by: colour::By::Composition,
+    };
+    let (asked, wider) = redrawn(&mut kms, &mut desktop);
+    assert_eq!(asked, [0], "another matrix");
+    assert!(wider.is_some() && wider != mapped);
+    kms.heads[0].plan.colour = mapped_onto_p3(33, 1024);
+    kms.heads[0].colour_refused = false;
+    assert_eq!(
+        redrawn(&mut kms, &mut desktop),
+        (vec![0], Some([0xff, 0, 0, 0xff])),
+        "on its CRTC again: drawn as composed"
+    );
+    assert_eq!(redrawn(&mut kms, &mut desktop), (vec![], None));
 }
