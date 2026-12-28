@@ -34,9 +34,16 @@
 //! firmware's logo stays on it from power-on until the compositor takes it,
 //! which Debian's kernel -- its framebuffer console takes the screen at
 //! once, with no deferred takeover -- allows only where no virtual console
-//! is mapped to a framebuffer ([`SCREEN_COMMAND_LINE`]). The claim reads
+//! is mapped to a framebuffer ([`UNMAPPED_CONSOLES`]). The claim reads
 //! the kernel's own word for it: no virtual console's driver is the
 //! framebuffer console's.
+//!
+//! **The control group hierarchy favours dynamic modifications** (rule
+//! R22.51, measurement 0216): every start of an app in a unit of its own
+//! changes the hierarchy, and [`FAVOURED_DYNAMIC_MODIFICATIONS`] has the
+//! kernel favour such changes over forks and exits. The claim reads the
+//! kernel's own word for it: the options it shows for the cgroup2
+//! hierarchy, in the mount table of the process that asks.
 //!
 //! The power service the Settings and the settings daemon ask is every
 //! machine's, and so are its claims (`power`).
@@ -84,18 +91,60 @@ use crate::schema::desktop::{BROWSER, MANUAL, SESSION, pages};
 use crate::schema::{Config, FileCopy};
 
 /// What the kernel's command line of a machine with a desktop session says
-/// beyond every image's (decision 0269, measurement 0187): every virtual
-/// console mapped to framebuffer 9, which no driver registers, so that the
-/// framebuffer console takes over none -- neither the firmware's `efifb`
-/// as the kernel starts nor the GPU driver's as it loads -- and the
-/// firmware's logo stays on the screen, untouched, until the compositor
-/// takes it (`fbcon=map:`, `drivers/video/fbdev/core/fbcon.c`). Debian's
-/// kernel is built without the framebuffer console's deferred takeover,
-/// which would leave the screen alone until text is written to it; this is
-/// the one switch it has for the same. No text reaches the screen from the
-/// kernel or from systemd either way: the serial line and the journal keep
-/// every line.
-pub const SCREEN_COMMAND_LINE: &[&str] = &["fbcon=map:9"];
+/// beyond every image's: [`UNMAPPED_CONSOLES`] and
+/// [`FAVOURED_DYNAMIC_MODIFICATIONS`], each claimed by what the running
+/// kernel reports of it.
+pub const DESKTOP_COMMAND_LINE: &[&str] = &[UNMAPPED_CONSOLES, FAVOURED_DYNAMIC_MODIFICATIONS];
+
+/// Every virtual console mapped to framebuffer 9, which no driver
+/// registers (decision 0269, measurement 0187), so that the framebuffer
+/// console takes over none -- neither the firmware's `efifb` as the kernel
+/// starts nor the GPU driver's as it loads -- and the firmware's logo stays
+/// on the screen, untouched, until the compositor takes it (`fbcon=map:`,
+/// `drivers/video/fbdev/core/fbcon.c`). Debian's kernel is built without
+/// the framebuffer console's deferred takeover, which would leave the
+/// screen alone until text is written to it; this is the one switch it has
+/// for the same. No text reaches the screen from the kernel or from
+/// systemd either way: the serial line and the journal keep every line.
+pub const UNMAPPED_CONSOLES: &str = "fbcon=map:9";
+
+/// The cgroup2 hierarchy mounted favouring dynamic modifications (rule
+/// R22.51, measurement 0216), which the kernel's documentation states as
+/// "Reduce the latencies of dynamic cgroup modifications such as task
+/// migrations and controller on/offs at the cost of making hot path
+/// operations such as forks and exits more expensive"
+/// (`Documentation/admin-guide/cgroup-v2.rst`, `favordynmods`, as Linux
+/// 6.12.122's source says it), and "the static usage pattern of creating a
+/// cgroup, enabling controllers, and then seeding it with
+/// `CLONE_INTO_CGROUP` is not affected by this option".
+///
+/// Every start of an app in a unit of its own changes the hierarchy while
+/// the session runs: a control group made, its controllers turned on, its
+/// first process placed -- systemd 257 seeds it with `CLONE_INTO_CGROUP`
+/// (`pidfd_spawn` with `posix_spawnattr_setcgroup_np`, glibc 2.39), so what
+/// the word changes for an app is the rest of the start, measured, not
+/// argued. Measurement 0216 holds both sides on one guest, in
+/// boots alternated with and without the word: what an app's start gains,
+/// and what forks and exits pay, one at a time and on every processor at
+/// once. The word rather than a remount: it is the kernel's default for
+/// every mount and remount of the hierarchy, so that systemd's first mount
+/// has it, and no option of the hierarchy's takes it away while the machine
+/// runs.
+pub const FAVOURED_DYNAMIC_MODIFICATIONS: &str = "cgroup_favordynmods=true";
+
+/// What the kernel shows among the cgroup2 hierarchy's own options -- its
+/// superblock's, the last field of its line in the mount table -- where it
+/// favours dynamic modifications (`cgroup_show_options`,
+/// `kernel/cgroup/cgroup.c`).
+pub const FAVOURED_MOUNT_OPTION: &str = "favordynmods";
+
+/// Where the control group hierarchy is mounted, the unified one alone on
+/// a machine of atomos's: what the claim of its options asks.
+pub const CONTROL_GROUP_HIERARCHY: &str = "/sys/fs/cgroup";
+
+/// The file system the control group hierarchy is, as the mount table
+/// names its type.
+pub const CONTROL_GROUP_FILE_SYSTEM: &str = "cgroup2";
 
 /// Whether a virtual console is drawn on the screen: the framebuffer
 /// console is the driver of one of them and bound to it, as
@@ -255,7 +304,33 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 .collect(),
         },
     });
+    out.push(favoured_dynamic_modifications(origin()));
     out
+}
+
+/// The cgroup2 hierarchy favours dynamic modifications
+/// ([`FAVOURED_DYNAMIC_MODIFICATIONS`]): the option the kernel shows among
+/// the own options of the hierarchy seen at its place, in the mount table
+/// of the process that asks -- not a word anywhere in the table, which a
+/// volume's place or label could hold. Unbreakable: the word sets
+/// the kernel's default for every mount and remount of the hierarchy, and
+/// no option of the hierarchy's clears it.
+fn favoured_dynamic_modifications(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::SetAtStart,
+            "a word of the kernel's command line, read once as it boots: every later mount and \
+             remount of the hierarchy carries it, and only another boot changes it",
+        ),
+        id: "desktop:cgroup/favordynmods".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::MountOption {
+            point: CONTROL_GROUP_HIERARCHY.to_owned(),
+            kind: CONTROL_GROUP_FILE_SYSTEM.to_owned(),
+            option: FAVOURED_MOUNT_OPTION.to_owned(),
+        },
+    }
 }
 
 /// The session's unit is active: the person logged in on the first

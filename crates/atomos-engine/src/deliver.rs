@@ -62,7 +62,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::expectations::{
-    CLUSTER_COMMAND_LINE, CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE,
+    CLUSTER_COMMAND_LINE, CRASH_STORE, DESKTOP_COMMAND_LINE, KERNEL_COMMAND_LINE,
 };
 use atomos_config::layers::PID_MAX;
 use atomos_config::schema::KEYGEN;
@@ -399,11 +399,12 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 /// ([`atomos_image::verity::Verity::cmdline`]) -- signed with the UKI, so
 /// that Secure Boot covers every byte of the system.
 ///
-/// A machine with a screen a session draws on keeps the firmware's logo on
-/// it until the compositor takes it ([`SCREEN_COMMAND_LINE`], decision
-/// 0269). A member of a site's cluster turns off the kubelet's one
-/// controller that systemd does not manage ([`CLUSTER_COMMAND_LINE`],
-/// decision 0148).
+/// A machine with a desktop session keeps the firmware's logo on its screen
+/// until the compositor takes it, and its control group hierarchy favours
+/// the changes every start of an app makes ([`DESKTOP_COMMAND_LINE`],
+/// decision 0269, rule R22.51). A member of a site's cluster turns off the
+/// kubelet's one controller that systemd does not manage
+/// ([`CLUSTER_COMMAND_LINE`], decision 0148).
 ///
 /// A measured image's ([`crate::measured`]) names the record its
 /// `atomos-init` counts into on the share
@@ -412,9 +413,9 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 /// it too.
 fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
-    let screen = SCREEN_COMMAND_LINE.iter().filter(|_| booted.screen);
+    let desktop = DESKTOP_COMMAND_LINE.iter().filter(|_| booted.desktop);
     let cluster = CLUSTER_COMMAND_LINE.iter().filter(|_| booted.cluster);
-    for word in KERNEL_COMMAND_LINE.iter().chain(screen).chain(cluster) {
+    for word in KERNEL_COMMAND_LINE.iter().chain(desktop).chain(cluster) {
         line.push(' ');
         line.push_str(word);
     }
@@ -443,9 +444,9 @@ pub struct Booted<'a> {
     /// Whether it is a virtual machine, whose console is the screen and
     /// the serial line (`VM_CONSOLE`).
     pub virtual_machine: bool,
-    /// Whether a session draws on its screen: a desktop's
-    /// ([`SCREEN_COMMAND_LINE`]).
-    pub screen: bool,
+    /// Whether its configuration sets up a desktop session
+    /// ([`DESKTOP_COMMAND_LINE`]).
+    pub desktop: bool,
     /// Whether it is a member of a site's cluster, whose kubelet requires
     /// the controllers its kernel has ([`CLUSTER_COMMAND_LINE`]).
     pub cluster: bool,
@@ -1533,7 +1534,7 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
 
     use super::{
-        Booted, CLUSTER_COMMAND_LINE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE, Unmet, cmdline,
+        Booted, CLUSTER_COMMAND_LINE, DESKTOP_COMMAND_LINE, KERNEL_COMMAND_LINE, Unmet, cmdline,
         directory, file, needed, setup_release,
     };
 
@@ -1584,16 +1585,20 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_with_a_screen_keeps_the_firmware_s_logo_by_its_command_line() {
+    fn a_desktop_machine_s_line_adds_its_words_after_the_hardening_and_nothing_else() {
         // Decision 0269: a desktop's line maps no virtual console to a
         // framebuffer, so that the firmware's logo stays on the screen until
-        // the compositor takes it; a machine with no session on a screen
-        // keeps its consoles, as a rack's or a router's must for its
-        // operator. Nothing else of the line differs.
-        let words = |screen: bool| -> Vec<String> {
+        // the compositor takes it. Rule R22.51, measurement 0216: it has the
+        // kernel mount the cgroup2 hierarchy favouring dynamic
+        // modifications. A machine without a desktop session keeps its
+        // consoles and the kernel's default: its line is the desktop's
+        // without exactly these two words, which come right after the
+        // image's own hardening and name none of its parameters, so that
+        // neither takes a word of the hardening back.
+        let words = |desktop: bool| -> Vec<String> {
             let booted = Booted {
                 virtual_machine: false,
-                screen,
+                desktop,
                 cluster: false,
                 verity: "roothash=0",
             };
@@ -1602,15 +1607,33 @@ mod tests {
                 .map(str::to_owned)
                 .collect()
         };
-        let (seen, unseen) = (words(true), words(false));
-        for word in SCREEN_COMMAND_LINE {
-            assert!(seen.iter().any(|said| said == word), "{word}: {seen:?}");
-        }
-        let rest: Vec<String> = seen
-            .into_iter()
-            .filter(|said| !SCREEN_COMMAND_LINE.contains(&said.as_str()))
-            .collect();
-        assert_eq!(rest, unseen);
+        let (desktop, other) = (words(true), words(false));
+        assert_eq!(
+            DESKTOP_COMMAND_LINE,
+            ["fbcon=map:9", "cgroup_favordynmods=true"]
+        );
+        let last = KERNEL_COMMAND_LINE.last().expect("a word");
+        let at = other
+            .iter()
+            .position(|said| said == last)
+            .expect("the image's words");
+        let mut expected = other[..=at].to_vec();
+        expected.extend(DESKTOP_COMMAND_LINE.iter().map(|word| (*word).to_owned()));
+        expected.extend(other[at + 1..].iter().cloned());
+        assert_eq!(desktop, expected);
+        let name = |word: &str| {
+            word.split_once('=')
+                .map_or(word, |(name, _)| name)
+                .to_owned()
+        };
+        let hardening: Vec<String> = KERNEL_COMMAND_LINE.iter().map(|word| name(word)).collect();
+        let named: Vec<String> = DESKTOP_COMMAND_LINE.iter().map(|word| name(word)).collect();
+        assert_eq!(named, ["fbcon", "cgroup_favordynmods"]);
+        assert_eq!(
+            named.iter().filter(|word| hardening.contains(word)).count(),
+            0,
+            "{hardening:?}"
+        );
     }
 
     #[test]
@@ -1623,7 +1646,7 @@ mod tests {
         let words = |cluster: bool| -> Vec<String> {
             let booted = Booted {
                 virtual_machine: false,
-                screen: false,
+                desktop: false,
                 cluster,
                 verity: "roothash=0",
             };
@@ -1653,7 +1676,7 @@ mod tests {
     /// the kernel's `COMMAND_LINE_SIZE` of x86, 2,048 bytes with its end.
     ///
     /// Moves every word the build may add to the line at once: a virtual
-    /// machine's with a screen, of a cluster, measured, its system's verity
+    /// machine's with a desktop session, of a cluster, measured, its system's verity
     /// at its widest and atomos Setup's word after it -- the longest line a
     /// UKI carries -- and holds it below the kernel's bound, past which the
     /// kernel cuts the line and `sysctl.kernel.pid_max=`, among the last, is
@@ -1670,7 +1693,7 @@ mod tests {
         .cmdline();
         let booted = Booted {
             virtual_machine: true,
-            screen: true,
+            desktop: true,
             cluster: true,
             verity: &widest,
         };
