@@ -11,7 +11,7 @@ use atomos_base_line::BASE;
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
 use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
-use atomos_recipe::plan::{Step, plan};
+use atomos_recipe::plan::{Plan, Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
 use atomos_recipe::reason::Reason;
 use atomos_recipe::value::{Moment, Version};
@@ -128,12 +128,11 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
     for recipe in atomos_base_line::recipes().expect("the line's recipes") {
         let _ = writeln!(
             text,
-            "== {} {} ({}, {} build, check: {})",
+            "== {} {} ({}, {} build)",
             recipe.name,
             recipe.version,
             recipe.tag,
             recipe.build.kind(),
-            recipe.check
         );
         text.push_str(&tuning(&recipe));
         let format = Format::of(&recipe.build).expect("every image recipe's record is read");
@@ -310,9 +309,9 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
     *recipe.keyed(line, &given).expect("keyed").key().digest()
 }
 
-/// The key of `recipe` in the line, and its check's where it runs one,
-/// with fixed environments, compilers and protocol.
-fn keys(recipe: &Recipe) -> ([u8; 32], Option<[u8; 32]>) {
+/// The key of `recipe` in the line, with fixed environments, compilers and
+/// protocol.
+fn keys(recipe: &Recipe) -> [u8; 32] {
     let environment = Environment {
         output: [0; 32],
         description: [0; 32],
@@ -330,11 +329,7 @@ fn keys(recipe: &Recipe) -> ([u8; 32], Option<[u8; 32]>) {
         inputs: &inputs,
         module_certificate: Some(&TEST_CERTIFICATE),
     };
-    let keyed = recipe.keyed(&BASE, &given).expect("keyed");
-    (
-        *keyed.key().digest(),
-        keyed.check().map(|check| *check.digest()),
-    )
+    *recipe.keyed(&BASE, &given).expect("keyed").key().digest()
 }
 
 /// A profile other than the line's in one setting.
@@ -458,15 +453,8 @@ proptest! {
         let reasoned: String = written
             .lines()
             .map(|line| {
-                // A switch's reason, eight spaces in and a mapping: the
-                // source's own is deeper, and an exception of Go's tests
-                // gives its as quoted text. (No unbalanced brace in a
-                // string here: the coverage stage counts this block's
-                // braces to find its property tests.)
-                let switch_s = line
-                    .strip_prefix("        reason: ")
-                    .is_some_and(|reason| !reason.starts_with('"'));
-                if switch_s {
+                // A switch's reason, not an unsigned source's.
+                if line.starts_with("        reason: ") {
                     "        reason: {open: D-20261223-0640}\n".to_owned()
                 } else {
                     format!("{line}\n")
@@ -1109,10 +1097,10 @@ fn a_kernel_s_test_modules_are_moved_apart_and_the_indexes_made_again() {
 }
 
 /// Requirement: meson and `CMake` build apart from their source, in
-/// [`atomos_recipe::plan::BUILD`], into the line's layout, their switches after the
-/// configuration and the check run where they built, apart from the build
-/// (brief: the build system's kind; 02-recipekeys: the check's own key). Technique: one example of each kind. Oracle: meson's
-/// and `CMake`'s own manuals (`meson setup`, `cmake -S -B`, `DESTDIR`).
+/// [`atomos_recipe::plan::BUILD`], into the line's layout, their switches
+/// after the configuration (brief: the build system's kind). Technique: one
+/// example of each kind. Oracle: meson's and `CMake`'s own manuals (`meson
+/// setup`, `cmake -S -B`, `DESTDIR`).
 #[test]
 fn meson_and_cmake_build_apart_into_the_line_s_layout() {
     let planned = |kind: &str| {
@@ -1142,15 +1130,6 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
         said[2],
         "run in /source: meson install -C /build --no-rebuild --destdir /destination"
     );
-    // The check is run apart from the build, where it built.
-    assert_eq!(
-        meson
-            .check
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>(),
-        ["run in /build: make check"]
-    );
     let cmake = planned("cmake");
     let said = runs(&cmake);
     assert!(
@@ -1165,14 +1144,6 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
         said[0]
     );
     assert_eq!(said[2], "run in /source: cmake --install /build");
-    assert_eq!(
-        cmake
-            .check
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>(),
-        ["run in /build: make check"]
-    );
     assert!(
         cmake
             .environment
@@ -1216,17 +1187,14 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
     }
 }
 
-/// The line's util-linux recipe with `build` as its build: its release,
-/// check and outputs, another build system's section.
+/// The line's util-linux recipe with `build` as its build: its release and
+/// outputs, another build system's section.
 fn util_linux_built_by(build: &str) -> String {
     let text = include_str!("../data/recipes/util-linux-libraries.yaml");
     let start = text.find("\nbuild:\n").expect("its build") + 1;
     // Its tuning row stays: every build these tests give it names its
     // release by flags, as util-linux's autotools build does.
-    let end = (text.find("\nprofile:\n"))
-        .or_else(|| text.find("\ncheck:\n"))
-        .expect("its tuning row or its check")
-        + 1;
+    let end = text.find("\nprofile:\n").expect("its tuning row") + 1;
     format!("{}build:\n{build}{}", &text[..start], &text[end..])
 }
 
@@ -1269,7 +1237,7 @@ const MAKEFILE: &str = "  makefile:\n    directory: lib\n    directories:\n     
 
 /// A Makefile configured by its variables is planned as GNU make takes them:
 /// each variable on every make line, make's data base printed with them before
-/// anything is built and held to them, the targets built, the check, the
+/// anything is built and held to them, the targets built, the
 /// install targets into the destination -- in its directory where it has one,
 /// in the C locale whose words make's data base is read in (brief recipekinds,
 /// item 1: "a Makefile driven by variables"; decision 0300). Its inputs:
@@ -1309,15 +1277,6 @@ fn a_makefile_build_is_held_to_make_s_data_base_and_installs_by_its_targets() {
     );
     assert_eq!(planned.steps[4], Step::SeparateDebug);
     assert_eq!(planned.steps.len(), 5);
-    // The check is run apart from the build, once it is installed.
-    assert_eq!(
-        planned
-            .check
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>(),
-        ["run in /source: make check"]
-    );
     assert!(
         planned
             .environment
@@ -1355,112 +1314,6 @@ fn a_makefile_build_is_held_to_make_s_data_base_and_installs_by_its_targets() {
         "run in /source: make CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib BUILD_STATIC=no"
     );
     assert!(said[0].starts_with("capture in /source: make --print-data-base"));
-}
-
-/// A Makefile's test targets are made with the build's own directory and
-/// variables, so the test builds what the library was built with -- libcap's
-/// `make test` rebuilds the library by its variables (brief recipekinds, item
-/// 1; decision 0300) -- or in a directory of the release the recipe names,
-/// with the compiler and the switches but not the build's directory
-/// variables, which that directory's Makefile may name otherwise (zstd's and
-/// lz4's `tests`, lz4's `LIBDIR := ../lib`; the review of recipekinds,
-/// finding 1); and a check by targets is refused where no Makefile build
-/// gives them, as is a check that is not exactly one form, each at its line.
-/// Its inputs: equivalence partitioning of the check's forms (command,
-/// targets, targets in a directory, none) by build kind, and the refusals of
-/// a field left out or doubled; what decides: the plan of the build's make
-/// line.
-///
-/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
-/// specification.
-#[test]
-fn a_makefile_s_test_targets_are_made_with_the_build_s_variables() {
-    let checked = |build: &str, check: &str| {
-        let text = util_linux_built_by(build).replace(
-            "check:\n  command: [make, check]\n",
-            &format!("check:\n{check}"),
-        );
-        read("lz4", &text)
-    };
-    let targets = "  targets: [test]\n  verified_in: [Makefile:120-121]\n";
-    let recipe = checked(MAKEFILE, targets).expect("a check by targets");
-    assert_eq!(
-        recipe.check.to_string(),
-        "make test, with the build's variables"
-    );
-    let said: Vec<String> = plan(&recipe, &BASE)
-        .check
-        .iter()
-        .map(ToString::to_string)
-        .collect();
-    assert_eq!(
-        said,
-        [
-            "run in /source: make --directory=lib test CC=clang CXX=clang++ PREFIX=/usr \
-             LIBDIR=/usr/lib BUILD_STATIC=no"
-        ]
-    );
-    // In a directory of its own: the compiler and the switches alone.
-    let tests = "  directory: tests\n  targets: [check]\n  verified_in: [Makefile:88-91]\n";
-    let recipe = checked(MAKEFILE, tests).expect("a check in its directory");
-    assert_eq!(
-        recipe.check.to_string(),
-        "make in tests check, with the build's variables"
-    );
-    let said: Vec<String> = plan(&recipe, &BASE)
-        .check
-        .iter()
-        .map(ToString::to_string)
-        .collect();
-    assert_eq!(
-        said,
-        ["run in /source: make --directory=tests check CC=clang CXX=clang++ BUILD_STATIC=no"]
-    );
-    let outside = tests.replace("tests\n", "../tests\n");
-    let text = util_linux_built_by(MAKEFILE).replace(
-        "check:\n  command: [make, check]\n",
-        &format!("check:\n{outside}"),
-    );
-    let refused = read("lz4", &text).expect_err("a directory outside");
-    assert_eq!(
-        refused_at(&refused, "one within the release"),
-        line_of(&text, "  directory: ../tests")
-    );
-    // None runs nothing.
-    let recipe = checked(MAKEFILE, "  none: its tests need a network\n").expect("no check");
-    assert_eq!(plan(&recipe, &BASE).check, Vec::<Step>::new());
-    // Targets of another kind's build, which has no variables to make
-    // them with.
-    let autotools = "  autotools:\n    switches: []\n";
-    let refused = checked(autotools, targets).expect_err("targets of configure's build");
-    // A contradiction of the recipe's own: at its first line.
-    assert_eq!(
-        refused_at(&refused, "only a makefile build has them"),
-        line_of(&util_linux_built_by(autotools), "name: ")
-    );
-    for check in [
-        "  targets: [test]\n",
-        "  targets: []\n  verified_in: [Makefile:1]\n",
-        "  command: [make, test]\n  verified_in: [Makefile:1]\n",
-        "  command: [make, test]\n  targets: [test]\n  verified_in: [Makefile:1]\n",
-        "  none: no reason\n  targets: [test]\n  verified_in: [Makefile:1]\n",
-        "  none: \" \"\n",
-        "  command: []\n",
-        "  directory: tests\n  command: [make, check]\n",
-        "  directory: tests\n  none: its tests need a network\n",
-        "  directory: tests\n  verified_in: [Makefile:1]\n",
-    ] {
-        let refused = checked(MAKEFILE, check).expect_err(check);
-        let text = util_linux_built_by(MAKEFILE).replace(
-            "check:\n  command: [make, check]\n",
-            &format!("check:\n{check}"),
-        );
-        assert_eq!(
-            refused_at(&refused, "exactly one"),
-            line_of(&text, "check:\n") + 1,
-            "{check}"
-        );
-    }
 }
 
 /// `configure` is given the line's directories its script takes and nothing
@@ -1693,11 +1546,6 @@ struct Forms {
     /// The targets that build (makefile) and that install (both).
     targets: Option<String>,
     install: Option<String>,
-    /// The makefile's test targets, made with its variables, where it is
-    /// checked by them, and the directory they are made in where it is
-    /// not the build's.
-    check: Option<String>,
-    checked_in: Option<String>,
     /// How the makefile reads its libraries' directory.
     libdir: Libdir,
     /// The autotools build's script made by Dickey's autoconf, configured
@@ -1715,27 +1563,9 @@ struct Forms {
 }
 
 impl Forms {
-    /// The recipe as written: util-linux's with this build, and the
-    /// makefile's check by targets where it has one.
+    /// The recipe as written: util-linux's with this build.
     fn recipe(&self) -> String {
-        let text = util_linux_built_by(&self.build());
-        match (&self.check, self.makefile) {
-            (Some(check), true) => {
-                let directory = self
-                    .checked_in
-                    .as_ref()
-                    .map_or_else(String::new, |directory| {
-                        format!("  directory: {directory}\n")
-                    });
-                text.replace(
-                    "check:\n  command: [make, check]\n",
-                    &format!(
-                        "check:\n{directory}  targets: [{check}]\n  verified_in: [Makefile:3]\n"
-                    ),
-                )
-            }
-            _ => text,
-        }
+        util_linux_built_by(&self.build())
     }
 
     /// The recipe's build section as written.
@@ -1849,21 +1679,12 @@ impl Forms {
                 other.targets = Some(format!("{}x", self.targets.as_deref().unwrap_or("all")));
             }
             4 | 5 => other.older[0] = !self.older[0],
-            6 if self.makefile => {
-                other.check = Some(format!("{}x", self.check.as_deref().unwrap_or("test")));
-            }
-            6 => other.older[1] = !self.older[1],
+            6 if !self.makefile => other.older[1] = !self.older[1],
             7 if self.makefile => {
                 other.libdir = match self.libdir {
                     Libdir::Absolute => Libdir::Relative,
                     Libdir::Relative => Libdir::Absolute,
                 };
-            }
-            8 if self.makefile && self.check.is_some() => {
-                other.checked_in = Some(format!(
-                    "{}x",
-                    self.checked_in.as_deref().unwrap_or("tests")
-                ));
             }
             // A makefile has none of configure's: its variable's value.
             _ if self.makefile => other.switches[0].1.push('y'),
@@ -1884,8 +1705,7 @@ fn forms() -> impl Strategy<Value = Forms> {
         any::<[bool; 2]>(),
         proptest::option::of("[a-z]{1,8}"),
         proptest::option::of("[a-z]{1,8}"),
-        proptest::option::of("[a-z]{1,8}"),
-        (proptest::option::of("[a-z]{1,8}"), any::<bool>()),
+        any::<bool>(),
         any::<(bool, bool)>(),
         proptest::option::of("[A-Z]{1,8}"),
         proptest::collection::vec(
@@ -1914,8 +1734,7 @@ fn forms() -> impl Strategy<Value = Forms> {
                 older,
                 targets,
                 install,
-                check,
-                (checked_in, relative),
+                relative,
                 (dickey, builddir),
                 bootstrap,
                 switches,
@@ -1925,8 +1744,6 @@ fn forms() -> impl Strategy<Value = Forms> {
                 older,
                 targets,
                 install,
-                check,
-                checked_in,
                 libdir: if relative {
                     Libdir::Relative
                 } else {
@@ -1946,14 +1763,12 @@ proptest! {
     /// A recipe written with the new forms -- a makefile's directory, its
     /// directory variables absolute or relative, targets and variables;
     /// configure's older autoconf, its build apart and its install
-    /// targets; the values a define, an inverse
-    /// define, an output variable and a check's result record; a makefile's
-    /// test targets and their directory; a script by Dickey's autoconf,
-    /// configured in place, bootstrapped -- is planned to the same key each time it is read,
-    /// and a change of any one of them changes the key -- the build's, or the
-    /// check's for what only its check reads, which is keyed apart (roadmap
-    /// M24.81) -- so that a changed field rebuilds or checks again and an
-    /// unchanged recipe is reused (brief recipekinds, item 3 and its tests;
+    /// targets; the values a define, an inverse define, an output variable
+    /// and a check's result record; a script by Dickey's autoconf,
+    /// configured in place, bootstrapped -- is planned to the same key each
+    /// time it is read, and a change of any one of them changes the key, so
+    /// that a changed field rebuilds and an unchanged recipe is reused (brief
+    /// recipekinds, item 3 and its tests;
     /// decision 0056). Its inputs: property over generated
     /// recipes, each changed in one field; what decides: the invariant that a
     /// key names everything its result is made of.
@@ -1971,6 +1786,254 @@ proptest! {
         prop_assert_eq!(key, keyed(&generated), "the same each time");
         let changed = generated.changed(which);
         prop_assert_ne!(key, keyed(&changed), "{:?}", changed);
+    }
+}
+
+/// A step's kind, as the recipes page's table of a plan's steps names it
+/// (`docs/build/recipes.md`, "A plan's steps, by kind"): every kind of
+/// [`Step`], so that a kind the plan gains is named here before it
+/// compiles.
+fn kind_of(step: &Step) -> &'static str {
+    match step {
+        Step::Run { .. } => "run",
+        Step::Capture { .. } => "capture",
+        Step::Hold { .. } => "hold",
+        Step::Unpack { .. } => "unpack",
+        Step::Accepts { .. } => "accepts",
+        Step::Create { .. } => "create",
+        Step::Certificate { .. } => "certificate",
+        Step::Configure { .. } => "configure",
+        Step::Write { .. } => "write",
+        Step::Install { .. } => "install",
+        Step::Link { .. } => "link",
+        Step::SeparateDebug => "separate-debug",
+    }
+}
+
+/// One item of a kind's row in the recipes page's table: a step's kind or
+/// a group of items, and how often it comes -- at least and at most.
+#[derive(Debug)]
+struct Item {
+    /// The step's kind, or the group.
+    what: Either,
+    /// At least, and at most (none: no bound).
+    times: (usize, Option<usize>),
+}
+
+/// A step's kind, or a group of items in parentheses.
+#[derive(Debug)]
+enum Either {
+    Kind(String),
+    Group(Vec<Item>),
+}
+
+impl Item {
+    /// The item a word of the table writes: `run`, `run?`, `unpack*`,
+    /// `run+`, `(create* run)?`.
+    fn written(word: &str) -> Self {
+        let (body, times) = match word.chars().last() {
+            Some('?') => (&word[..word.len() - 1], (0, Some(1))),
+            Some('*') => (&word[..word.len() - 1], (0, None)),
+            Some('+') => (&word[..word.len() - 1], (1, None)),
+            _ => (word, (1, Some(1))),
+        };
+        let what = match body
+            .strip_prefix('(')
+            .and_then(|body| body.strip_suffix(')'))
+        {
+            Some(group) => Either::Group(group.split(' ').map(Self::written).collect()),
+            None => Either::Kind(body.to_owned()),
+        };
+        Self { what, times }
+    }
+
+    /// Each length of a beginning of `steps` that the item takes once.
+    fn once(&self, steps: &[&str]) -> Vec<usize> {
+        match &self.what {
+            Either::Kind(kind) => {
+                if steps.first() == Some(&kind.as_str()) {
+                    vec![1]
+                } else {
+                    Vec::new()
+                }
+            }
+            Either::Group(items) => (0..=steps.len())
+                .filter(|&length| sequence(items, &steps[..length]))
+                .collect(),
+        }
+    }
+}
+
+/// Whether `steps` are the sequence `items` write, whole.
+fn sequence(items: &[Item], steps: &[&str]) -> bool {
+    let Some((item, rest)) = items.split_first() else {
+        return steps.is_empty();
+    };
+    let (least, most) = item.times;
+    // Where the item may have ended after `count` times.
+    let mut ends = vec![0_usize];
+    let mut count = 0;
+    loop {
+        if count >= least && ends.iter().any(|&end| sequence(rest, &steps[end..])) {
+            return true;
+        }
+        if Some(count) == most {
+            return false;
+        }
+        let mut next: Vec<usize> = (ends.iter())
+            .flat_map(|&end| {
+                item.once(&steps[end..])
+                    .into_iter()
+                    .map(move |taken| end + taken)
+            })
+            .collect();
+        next.sort_unstable();
+        next.dedup();
+        if next.is_empty() {
+            return false;
+        }
+        if next == ends {
+            // The item takes nothing more: as often again as it must, it
+            // ends where it ends now.
+            return ends.iter().any(|&end| sequence(rest, &steps[end..]));
+        }
+        ends = next;
+        count += 1;
+    }
+}
+
+/// The recipes page's table of a plan's steps, by kind: each build
+/// system's kind with its row's items.
+fn steps_by_kind() -> std::collections::BTreeMap<String, Vec<Item>> {
+    let page =
+        std::fs::read_to_string(std::path::Path::new(HERE).join("../../docs/build/recipes.md"))
+            .expect("the recipes' page");
+    let (_, table) = page
+        .split_once("### A plan's steps, by kind\n")
+        .expect("the page's table of a plan's steps");
+    table
+        .lines()
+        .skip_while(|line| !line.starts_with("| Kind |"))
+        .skip(2)
+        .take_while(|line| line.starts_with("| `"))
+        .map(|line| {
+            let cells: Vec<&str> = line.split(" | ").collect();
+            let kind = cells[0].trim_start_matches("| ").trim_matches('`');
+            let items = (cells[1].trim_end_matches(" |").split("` `"))
+                .map(|word| Item::written(word.trim_matches('`')))
+                .collect();
+            (kind.to_owned(), items)
+        })
+        .collect()
+}
+
+/// The steps of `recipe`'s plan for an image, each by its kind. The plan
+/// is taken apart whole, every field named and none passed over by `..`:
+/// a part a plan gains -- a list of steps beside its build's, as the
+/// release's own tests once had -- is named here before this compiles
+/// (REQ-BUILD-738, held by this construction and the plans' golden).
+fn kinds(recipe: &Recipe) -> Vec<&'static str> {
+    let Plan {
+        environment: _,
+        steps,
+        outputs: _,
+        effective: _,
+    } = plan(recipe, &BASE);
+    steps.iter().map(kind_of).collect()
+}
+
+/// Verifies: REQ-BUILD-735. Technique: exhaustive -- every recipe of
+/// `data/recipes`, the line's and the toolchain's, each planned for an
+/// image. Oracle: specification -- the recipes page's table of a plan's
+/// steps by kind: each recipe's plan is its kind's row, in its order
+/// (D-20261225-0414-8), and the table names every kind of build. The test
+/// holds the order of the steps by their kinds; that none of them runs the
+/// release's own tests is REQ-BUILD-738's, held by the construction -- the
+/// reader's `deny_unknown_fields`, and `Plan`'s fields and `Step`'s
+/// variants named whole here ([`kinds`], [`kind_of`]) -- and by the plans'
+/// golden, which shows every step's command.
+#[test]
+fn every_recipe_s_plan_is_its_kind_s_build_steps_alone() {
+    let rows = steps_by_kind();
+    let named: Vec<&str> = rows.keys().map(String::as_str).collect();
+    assert_eq!(
+        named,
+        [
+            "autotools",
+            "cargo",
+            "cmake",
+            "go",
+            "headers",
+            "kernel",
+            "make",
+            "makefile",
+            "meson"
+        ]
+    );
+    let mut seen = std::collections::BTreeSet::new();
+    let line = atomos_base_line::recipes().expect("the line's recipes");
+    let toolchain = atomos_base_line::toolchain_recipes().expect("the toolchain's recipes");
+    for recipe in line.iter().chain(&toolchain) {
+        let kind = recipe.build.kind();
+        let steps = kinds(recipe);
+        assert!(
+            sequence(&rows[kind], &steps),
+            "{}, a {kind} build: {steps:?}",
+            recipe.name
+        );
+        seen.insert(kind);
+    }
+    // The recipes build by every kind the table names: the kernel's
+    // headers are the toolchain's.
+    assert_eq!(seen.len(), named.len(), "{seen:?}");
+    // The reader of the table is held to it: a step the row does not name,
+    // or one it names left out, is no sequence of it.
+    let meson = &rows["meson"];
+    assert!(sequence(
+        meson,
+        &["run", "hold", "run", "run", "separate-debug"]
+    ));
+    assert!(!sequence(
+        meson,
+        &["run", "hold", "run", "run", "run", "separate-debug"]
+    ));
+    assert!(!sequence(meson, &["run", "run", "run", "separate-debug"]));
+    let autotools = &rows["autotools"];
+    let plain = ["run", "hold", "run", "run", "separate-debug"];
+    assert!(sequence(autotools, &plain));
+    assert!(sequence(
+        autotools,
+        &[["create", "run"].as_slice(), &plain].concat()
+    ));
+    assert!(!sequence(
+        autotools,
+        &[["create"].as_slice(), &plain].concat()
+    ));
+    // A group that may take nothing, wanted at least once, takes nothing.
+    let any_runs = [Item::written("(run*)+")];
+    assert!(sequence(&any_runs, &[]));
+    assert!(sequence(&any_runs, &["run", "run"]));
+    assert!(!sequence(&any_runs, &["hold"]));
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-BUILD-735. Technique: property -- recipes generated
+    /// with the new forms (a makefile's directory and targets; configure's
+    /// older autoconf, its build apart, Dickey's script, a bootstrap).
+    /// Oracle: specification -- the recipes page's table of a plan's steps
+    /// by kind: the plan of each is its kind's row, in its order. That no
+    /// step runs the release's own tests this does not judge: it is
+    /// REQ-BUILD-738's, held by the construction and the plans' golden.
+    #[test]
+    fn a_generated_recipe_s_plan_is_its_kind_s_build_steps_alone(generated in forms()) {
+        let recipe = read("formed", &generated.recipe()).map_err(|refused| {
+            TestCaseError::fail(format!("{}\n{}", generated.recipe(), atomos_error::said(&refused)))
+        })?;
+        let kind = recipe.build.kind();
+        let steps = kinds(&recipe);
+        prop_assert!(sequence(&steps_by_kind()[kind], &steps), "{kind}: {steps:?}");
     }
 }
 
