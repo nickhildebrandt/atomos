@@ -27,7 +27,7 @@ pub(crate) fn judge(arguments: &[String], output: &Output) -> ExitCode {
         _ => (false, arguments),
     };
     let (path, tier, tree, recorded) = match rest {
-        [path, tier] if replay => (path, tier, crate::judge::UNKNOWN_TREE, None),
+        [path, tier] if replay => (path, tier, crate::history::UNSAID, None),
         [path, tier, tree] if !replay => (path, tier, tree.as_str(), None),
         [path, tier, tree, records, phases] if !replay => (
             path,
@@ -92,11 +92,7 @@ pub(crate) fn judge(arguments: &[String], output: &Output) -> ExitCode {
         Err(error) => return failed(output, &atomos_error::said(&error)),
     };
     if let (Some(phases), Some((_, file))) = (&phases, recorded) {
-        let when = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs()
-            .to_string();
+        let when = history::when(std::time::SystemTime::now());
         for row in phases.rows(&answer, tier, (&when, tree)) {
             if let Err(error) = history::append(file, &row) {
                 return failed(output, &atomos_error::said(&error));
@@ -370,11 +366,7 @@ pub(crate) fn keep(arguments: &[String], output: &Output) -> ExitCode {
         return ExitCode::from(USAGE);
     };
     let row = history::Row {
-        when: std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs()
-            .to_string(),
+        when: history::when(std::time::SystemTime::now()),
         tier: tier.clone(),
         tree: tree.clone(),
         seconds,
