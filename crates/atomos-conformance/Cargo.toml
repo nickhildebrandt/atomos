@@ -35,6 +35,10 @@ atomos-gettext = { workspace = true }
 # A test target's path, made lexically normal as every crate makes a path
 # (§5d rule 28): a leaf.
 atomos-lexical-path = { workspace = true }
+# atomos's namespace and the standards' whose names atomos serves, owns or
+# asks for, by which §5 shipping reads the names a program asks and
+# declares it serves (decision 0319): a leaf.
+atomos-namespace = { workspace = true }
 # The roadmap's rows, read by the workspace's one reader of the roadmap,
 # which every rule that reads the roadmap asks (REQ-CI-6096): a leaf.
 atomos-roadmap = { workspace = true }

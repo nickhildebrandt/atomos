@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_journal::message::Message;
-use atomos_journal::message::camera::CAMERA_WINDOW_STATE;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_NOT_RESPONDING, COMPOSITOR_CLIENT_RESPONDING, COMPOSITOR_CONTENT_CONCEALED,
     COMPOSITOR_HANDOVER_FRAME_LEFT, COMPOSITOR_HANDOVER_FRAME_NOT_LEFT, COMPOSITOR_SERVING,
@@ -1805,6 +1804,7 @@ pub(crate) fn every_app_draws(
     every_app_stopped(machine, port, key);
     no_app_runs(port, key, "an app runs before the first is opened");
     memory_budgets::the_session_s_memory(&budgets, &ask, &as_root, &read);
+    the_apps_found_are_the_kit_s(&as_root);
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
     let apps = atomos_programs::desktop()
         .into_iter()
@@ -1816,11 +1816,7 @@ pub(crate) fn every_app_draws(
             .word();
         let unit = atomos_peer::unit::app_unit(identifier);
         let started = Instant::now();
-        let since = machine.said().lines().count();
         opened(port, key, &[identifier]);
-        if let Some((_, message, words)) = ANSWERED.iter().find(|(name, ..)| *name == app.name) {
-            until_answered(machine, (app.name, since), (*message, *words), &as_root);
-        }
         // Drawn: the screen is the background no more, and still.
         let deadline = Instant::now() + Timeout::Boot.duration();
         loop {
@@ -1877,70 +1873,36 @@ pub(crate) fn every_app_draws(
     }
 }
 
-/// The apps whose first screen waits on an answer from elsewhere, each with
-/// the message its journal says once that screen is defined and the words
-/// that end the entries of it that define it: the Camera's on its portal's
-/// and the cameras' answer, or the bus's lack of a portal --
-/// `camera-window-state`, the window's state unserved, refused, absent,
-/// viewing or failed (`atomos_camera::window::said_state`), the spinner of
-/// its asking before them. The test waits for one of them, an event of
-/// the app's own, never a time, before it looks at the screen.
-static ANSWERED: &[(&str, &Message, &[&str])] = &[(
-    "atomos-camera",
-    &CAMERA_WINDOW_STATE,
-    &["unserved", "refused", "absent", "viewing", "failed"],
-)];
-
-/// Waits until the program `name`, started once the machine had said
-/// `since` lines, says an entry of `message` that ends in one of `words`:
-/// the wait on the line where the test image's journal is forwarded, the
-/// machine's console (`atomos-camera[<pid>]: <text>`), which a person's
-/// own login cannot read of the journal and which shows no entry's
-/// identity, within [`Timeout::Start`]; the entry then found by its
-/// identity in the journal ([`super::entries`]), read by root through `as_root` (decision
-/// 0256: an entry is matched by its identity, never by its prose). The
-/// console's line and the entry are printed.
-fn until_answered(
-    machine: &Machine,
-    (name, since): (&str, usize),
-    (message, words): (&Message, &[&str]),
-    as_root: &dyn Fn(&str) -> String,
-) {
-    let tag = format!("{name}[");
-    let ends = |text: &str| {
-        words
-            .iter()
-            .any(|word| text.trim_end().ends_with(&format!(": {word}")))
-    };
-    let answered = |said: &str| {
-        said.lines()
-            .skip(since)
-            .find(|line| line.contains(&tag) && ends(line))
-            .map(str::to_owned)
-    };
-    let said = machine.waiting_for(
-        &format!(
-            "{name}'s answer, {} ending in any of {words:?}",
-            message.name
-        ),
-        Timeout::Start.duration(),
-        |said| answered(said).is_some(),
-    );
-    let line = answered(&said).unwrap_or_else(|| {
-        panic!(
-            "{name} said no {} ending in any of {words:?}:\n{}",
-            message.name,
-            tail(&plain(&said))
-        )
-    });
-    println!("{line}");
-    let asked = super::entries::command(&format!("-b SYSLOG_IDENTIFIER={name}"), &[]);
-    let entries = super::entries::texts(&as_root(&asked), &[message]);
-    assert!(
-        entries.iter().any(|text| ends(text)),
-        "{name}'s answer on the console is no entry of {}:\n{entries:?}",
-        message.name
-    );
+/// The apps a person can find are the kit's, the table of programs the
+/// oracle: the overview's search ranks the desktop entries laid (GLib's
+/// `g_desktop_app_info_search`, `atomos-shell`'s `state`) and the dock
+/// holds every app (docs/desktop/rules.md), so every app of atomos's has
+/// its entry laid in the desktop image exactly where the Desktop root takes
+/// it -- an app whose service no image carries, the Camera until its
+/// portal, by no search for it (roadmap M22.715, the owner's
+/// D-20261227-1526-22). `as_root` reads the machine as root.
+fn the_apps_found_are_the_kit_s(as_root: &dyn Fn(&str) -> String) {
+    let laid = as_root("ls -1 /usr/share/applications");
+    let kit = atomos_programs::desktop();
+    let apps: Vec<(&str, bool, bool)> = atomos_programs::PROGRAMS
+        .iter()
+        .filter(|program| program.role == atomos_programs::Role::App)
+        .filter_map(|app| {
+            let entry = app.entry()?;
+            let file = entry.rsplit('/').next()?.to_owned();
+            Some((
+                app.name,
+                laid.lines().any(|line| line.trim() == file),
+                kit.contains(&app),
+            ))
+        })
+        .collect();
+    for (name, found, taken) in apps {
+        assert_eq!(
+            found, taken,
+            "{name}'s desktop entry laid ({found}) where the Desktop root takes it ({taken})\n{laid}"
+        );
+    }
 }
 
 /// Keeps `drawn`, the screen `name` was held to its reference by, and that

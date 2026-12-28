@@ -78,14 +78,6 @@ msgstr "Ajastin"
 msgid "Main Menu"
 msgstr "Päävalikko"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Kameraportaalia ei ole"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Tässä järjestelmässä ei ole palvelua, joka antaisi sovelluksille pääsyn kameroihin"
-
 msgid "Missing Camera Permission"
 msgstr "Puuttuva kameran käyttöoikeus"
 

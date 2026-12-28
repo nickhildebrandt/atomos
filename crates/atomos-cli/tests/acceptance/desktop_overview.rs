@@ -46,9 +46,10 @@ const EDGE_COLUMNS: usize = 64;
 /// maximised none, and with the pointer elsewhere, which the claims park at
 /// [`PARKED`]. So the edge tells the overview from the desktop where a
 /// share of the whole screen cannot: the overview's colour, `#222226`, is
-/// libadwaita's dark window background as well, in which the Camera's
-/// window is drawn, and the order the session's windows lie in is the order
-/// their apps first drew, which differs from boot to boot.
+/// libadwaita's dark window background as well, in which every app draws
+/// its window under the dark style -- the Camera's, which drew it always,
+/// in the screen a run kept -- and the order the session's windows lie in
+/// is the order their apps first drew, which differs from boot to boot.
 fn left_edge() -> Region {
     Region {
         left: 0,
@@ -498,7 +499,7 @@ mod tests {
         // past others only moves down and to the right of that place, so
         // no order of the session's windows covers the edge.
         let apps = every_app_alone();
-        assert!(apps.len() >= 10, "{} apps", apps.len());
+        assert!(apps.len() >= 9, "{} apps", apps.len());
         for (app, screen) in &apps {
             assert!(desktop_shown(screen), "{app}");
             assert!(!overview_open(screen), "{app}");

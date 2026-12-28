@@ -78,14 +78,6 @@ msgstr "Odpočet"
 msgid "Main Menu"
 msgstr "Hlavní nabídka"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Chybí portál kamery"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Tento systém nemá službu, která aplikacím zpřístupňuje kamery"
-
 msgid "Missing Camera Permission"
 msgstr "Chybí oprávnění ke kameře"
 

@@ -78,14 +78,6 @@ msgstr "Отброяване"
 msgid "Main Menu"
 msgstr "Основно меню"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Няма портал за камерата"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Тази система няма услуга, която да дава на програмите достъп до камерите"
-
 msgid "Missing Camera Permission"
 msgstr "Липсват права за камерата"
 
