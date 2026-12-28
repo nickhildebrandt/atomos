@@ -19,7 +19,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use crate::answer::output_within;
-use crate::claim::unescape;
+use crate::claim::fields;
 
 /// How long one of the commands that stand an access point up is given.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -66,7 +66,7 @@ impl std::fmt::Debug for Point {
 fn read(text: &str) -> Vec<Point> {
     text.lines()
         .filter_map(|line| {
-            let mut fields = line.split('\t').map(unescape);
+            let mut fields = fields(line).ok()?.into_iter();
             let (Some(network), Some(ssid), Some(passphrase), Some(wire), None) = (
                 fields.next(),
                 fields.next(),

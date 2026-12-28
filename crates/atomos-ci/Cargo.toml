@@ -173,6 +173,9 @@ atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # and whether the run compares with its golden files or blesses them, the
 # one reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
+# Where a table's reader refused a row, which a test of a refusal names
+# whole (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 # The plan, the allotment and the judge, over arbitrary inputs.
 proptest = { workspace = true }
 

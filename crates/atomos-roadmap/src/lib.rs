@@ -2,8 +2,12 @@
 
 //! The workspace's one reader of the roadmap (`docs/planning/roadmap.md`):
 //! its rows, each row's Done and share done, and the rows its table of what
-//! was dropped or changed names -- a leaf, depending on nothing of the
-//! workspace, so that every reader of the roadmap can afford it.
+//! was dropped or changed names -- depending on the lists' reader alone,
+//! so that every reader of the roadmap can afford it. And, beside it, the
+//! workspace's one reader of a day as the repository writes one ([`day`])
+//! and a list's row's debt, its one type ([`Debt`]): a debt is a row of the
+//! repository's rules, ended by a row of the roadmap, and no part of a
+//! table's form, so the lists' reader hands its columns on unread.
 //!
 //! The roadmap is a page of tables, one a milestone's, each row an item of
 //! the plan: `| M0.8 | <item> | <days> | <done> | <source> |`. At its end,
@@ -65,7 +69,12 @@
 
 #![forbid(unsafe_code)]
 
+pub mod day;
+mod debt;
+
 use std::collections::BTreeMap;
+
+pub use debt::{Debt, Unstated};
 
 /// The roadmap, in the repository, from the workspace's root.
 pub const PATH: &str = "docs/planning/roadmap.md";
@@ -421,7 +430,7 @@ pub fn milestones(text: &str) -> BTreeMap<String, Milestone> {
 /// [`Mark`] and a day, in bold, `**Superseded 2026-12-16**`, and the rows
 /// named after it by `into` or `by`, up to the reason that follows them --
 /// in brackets, after a colon or a semicolon -- or the cell's end. A mark
-/// whose day the calendar has not ([`calendar_day`]), or whose day is not
+/// whose day the calendar has not ([`day::written`]), or whose day is not
 /// the whole of the rest of the bold -- `**Superseded at stage B5
 /// (2026-12-23,**`, a supersession still to come -- closes nothing.
 fn closed(line: &str) -> Option<Closed> {
@@ -430,9 +439,7 @@ fn closed(line: &str) -> Option<Closed> {
         let mark = Mark::ALL.into_iter().find(|mark| mark.word() == word)?;
         let day = rest.get(..10)?;
         let after = rest.get(10..)?.strip_prefix("**")?;
-        if !calendar_day(day) {
-            return None;
-        }
+        crate::day::written(day)?;
         let to = after
             .strip_prefix(" into ")
             .or_else(|| after.strip_prefix(" by "))
@@ -453,24 +460,6 @@ fn closed(line: &str) -> Option<Closed> {
             to,
         })
     })
-}
-
-/// Whether `text` is a day the calendar has, written `YYYY-MM-DD`: four
-/// digits, a hyphen, two, a hyphen, two, and a date of the proleptic
-/// Gregorian calendar as jiff's civil date holds one.
-fn calendar_day(text: &str) -> bool {
-    if text.len() != 10
-        || !text.bytes().enumerate().all(|(at, byte)| {
-            if at == 4 || at == 7 {
-                byte == b'-'
-            } else {
-                byte.is_ascii_digit()
-            }
-        })
-    {
-        return false;
-    }
-    text.parse::<jiff::civil::Date>().is_ok()
 }
 
 /// The heading of each milestone of the roadmap `text` -- a line of level
@@ -1331,7 +1320,7 @@ mod tests {
             let text = lines.iter().map(|line| line.concat()).collect::<Vec<_>>().join("\n");
             for row in milestones(&text).into_values() {
                 if let Some(closed) = row.closed {
-                    prop_assert!(super::calendar_day(&closed.day), "{}", closed.day);
+                    prop_assert!(super::day::written(&closed.day).is_some(), "{}", closed.day);
                     prop_assert!(closed.to.is_none_or(|to| !to.is_empty()));
                 }
             }
