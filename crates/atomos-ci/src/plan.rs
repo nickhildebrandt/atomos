@@ -171,6 +171,11 @@ pub enum Work {
     /// judged against the index, its base and the list's history
     /// ([`crate::obsolete`]).
     Obsolete,
+    /// The apps of the Desktop whose look the change touched while their
+    /// pictures stayed as they were, each told with the test that holds
+    /// its window to its picture, against the change's base
+    /// ([`crate::looks`]).
+    Looks,
     /// The flakes stage's rounds over its scope's test programs, by the
     /// driver's own program ([`crate::flakes`]), started in a delegated
     /// scope of the user's service manager, whose processor controller
@@ -392,7 +397,7 @@ impl Job {
                         }))
             }
             Work::Commits { arguments } => arguments.is_empty(),
-            Work::Secrets | Work::Binding | Work::Obsolete => true,
+            Work::Secrets | Work::Binding | Work::Obsolete | Work::Looks => true,
             Work::Legacy { .. } => matches!(
                 self.stage,
                 Stage::Affected | Stage::Mechanism | Stage::Coverage
@@ -463,6 +468,9 @@ impl Job {
             }
             Work::Obsolete => "the rows of ci/obsolete.tsv against the index, its base and the \
                                list's history"
+                .to_owned(),
+            Work::Looks => "the apps whose look the change touched while their pictures stayed \
+                            as they were, against its base, read with git"
                 .to_owned(),
             Work::Budgets => format!(
                 "every absolute budget of {}, one program at a time, the machine quiet and \
@@ -954,6 +962,12 @@ fn jobs_of(
             jobs.push(job("obsolete", Work::Obsolete, OWN));
             jobs
         }
+        // Before the script's tests, which draw no window of a booted
+        // machine (L1 and L2), the apps whose look the change touched while
+        // their pictures stayed as they were, each told with the QEMU test
+        // that holds its window to its picture: it reads Git alone, in a
+        // second, and its lines come first in the stage's log.
+        Stage::Affected => vec![job("looks", Work::Looks, OWN), legacy(arguments)],
         // Beside the script's tests, the lists of compromised passwords
         // built again from their sources (decision 0270): the crate's test
         // built in release and run once, holding the ten million sources'
@@ -1609,6 +1623,38 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-6148. Technique: example -- the affected stage's
+    /// jobs in the feature tier. Oracle: specification -- its first job is
+    /// the driver's own `looks`, which needs little, compares with the
+    /// change's base and says what it does, and the script's tests after
+    /// it.
+    #[test]
+    fn the_affected_stage_tells_the_apps_looks_before_its_tests() {
+        let jobs = jobs_of(
+            Stage::Affected,
+            Tier::Feature,
+            &machine(8, 16),
+            Vec::new(),
+            "named",
+        );
+        let [looks, legacy] = jobs.as_slice() else {
+            panic!("{jobs:?}");
+        };
+        assert_eq!(
+            (looks.id(), legacy.id()),
+            ("affected/looks".to_owned(), "affected/legacy".to_owned())
+        );
+        assert_eq!((&looks.work, looks.need), (&Work::Looks, OWN));
+        assert!(looks.work.is_own() && looks.compares(Tier::Feature));
+        assert_eq!(own("affected/looks", &[]), Some(Work::Looks));
+        assert_eq!(
+            looks.does(),
+            "the apps whose look the change touched while their pictures stayed as they were, \
+             against its base, read with git, the driver's own program: cargo xtask job \
+             affected/looks"
+        );
+    }
+
     /// Verifies: REQ-CI-654. Technique: exhaustive over every stage's
     /// jobs, in the release tier and the commit tier. Oracle: specification
     /// -- the jobs that compare the tree with the change's base are the
@@ -1627,6 +1673,7 @@ mod tests {
         };
         let release = [
             "affected/legacy",
+            "affected/looks",
             "commit/messages",
             "contract/obsolete",
             "coverage/legacy",
@@ -1750,6 +1797,7 @@ mod tests {
                     | Work::Toolchain
                     | Work::Suites
                     | Work::Obsolete
+                    | Work::Looks
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }

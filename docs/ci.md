@@ -864,6 +864,22 @@ to them (C-ESCAPES-2). What reads the trailers afterwards -- which kind
 finds which class, and the escapes of each class -- reads them by these
 names, from the history of `develop`.
 
+The `affected` stage's tests are L1 and L2: none draws a window on a booted
+machine, and the pictures every app of the Desktop is held to, in
+`crates/atomos-cli/tests/golden/desktop/`, are compared by the desktop
+machine's QEMU test in the effect stage alone. So the stage's first job,
+`affected/looks`, reads the change against its base with Git and tells each
+app whose data under its crate's `data/` changed -- but its desktop entry and
+its metainfo, which no window draws -- or whose own window tests' pictures,
+the PNGs under its crate's `tests/golden/`, changed, while its picture did
+not, as a
+`NOTE` line with the files, the picture and the command that holds its window
+to it. It takes a second and fails nothing but a change without a base: a
+definition changed may keep every pixel, and the run that draws the window
+is the one judge
+([CONTRIBUTING §10](../CONTRIBUTING.md#10-ci-and-quality-tooling), "What
+`affected` tells of the apps' looks").
+
 The `budgets` stage is where an absolute performance budget is judged
 strictly ([CONTRIBUTING §5d rule
 45](../CONTRIBUTING.md#5d-code-structure-and-conventions), roadmap M0.469).
