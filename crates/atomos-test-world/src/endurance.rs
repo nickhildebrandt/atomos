@@ -505,7 +505,7 @@ impl Endured {
             self.verdict.word(),
             self.resource.word(),
             self.subject.name(),
-            crate::escape(&self.reason)
+            atomos_tsv::escape(&self.reason)
         )
     }
 
@@ -529,7 +529,7 @@ impl Endured {
             verdict,
             resource,
             subject,
-            reason: crate::unescape(reason),
+            reason: atomos_tsv::unescape(reason).ok()?.into_owned(),
         })
     }
 }
