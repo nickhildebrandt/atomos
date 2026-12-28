@@ -8,7 +8,9 @@ and Q-586: the test laptop runs the hardware tests by itself) ·
 **Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md) ·
 **Amended by:** [0343](0343-the-statistics-of-every-measurement.md): the
 verdict `undecided`, a latency claim's run whose samples did not decide its
-budget, its runs on a machine and image combined by `cargo xtask hardware`
+budget, its runs on a machine and image combined by `cargo xtask hardware`;
+[0400](0400-the-way-to-sleep-and-back-held-in-memory.md) (proposed: the
+`lid` claim measures the system disk's reads around every lid)
 
 > **Amended 2026-12-23** by [decision
 > 0256](0256-one-standard-of-logging-and-diagnosis.md) (the diagnostics
@@ -759,6 +761,34 @@ M22.466).
 - `atomos-frametrace`'s line reader reads the kernel's stacks
   (`<stack trace>` and its ` => ` frames); the frame trace refuses them, as
   its recorder sets no such trigger.
+
+## 2026-12-27: the lid says whether the disk was the cause
+
+([decision 0400](0400-the-way-to-sleep-and-back-held-in-memory.md), block
+sleepinmemory, roadmap M22.625; archreview-r73's R73-18, item 3.) A disk
+may sleep inside itself where the kernel cannot see it: the test laptop's
+USB SSD answered its first read after 45 idle minutes in about 880 ms. The
+`lid` claim reads the system disk's statistics (`/sys/block/<disk>/stat`,
+the kernel's `Documentation/block/stat.rst`) just before the lid closes and
+again once the resume is recorded, and measures what was read between:
+`system-disk-reads`, the reads completed, and `system-disk-read-time`, the
+milliseconds they took together, and says both. The system disk is the
+parent of the partition atomos-init names in `/run/systemd/volatile-root`,
+the one the system was read from. With the way to sleep held in memory a
+closing reads nothing; a slow closing with a read that took long is the
+disk's, and one without a read is not. No bound judges them: they say the
+cause, as the phases do.
+
+
+And a platform that sleeps in S3 -- QEMU's, and a laptop whose firmware
+does not idle in low power -- reports no time in its deepest state: the
+kernel shows `/sys/power/suspend_stats/last_hw_sleep` only where the
+firmware says it idles in low power (`ACPI_FADT_LOW_POWER_S0`). The `lid`
+and `suspend` claims took the missing file for a failure and closed no lid;
+they now say "not reported by the platform, whose firmware does not idle
+in low power", measure no
+`deepest-state`, and hold the sleep to every other bound, so that the lid
+runs in the QEMU test of decision 0400 as on the test laptop.
 
 ## Amended 2026-12-26: the trend and the captures in the CI's own state
 

@@ -146,6 +146,9 @@ atomos-recipe = { workspace = true }
 # A recipe's plan carried out inside the recipe sandbox by the one runner,
 # whose epoch is every recipe key's protocol part (roadmap M24.4).
 atomos-recipe-runner = { workspace = true }
+# The list of what the way to sleep and back reads, its form and its
+# bound, written as the program that holds it reads it (decision 0400).
+atomos-resident = { workspace = true }
 # The keys a build makes or is handed -- SSH's, WireGuard's, Secure Boot's
 # and the PCR policy's private halves -- in the one box, wiped and never
 # printed (decision 0156).

@@ -540,10 +540,16 @@ pub const SLEEP_LOGIND: &str = "/etc/systemd/logind.conf.d/atomos.conf";
 /// Where systemd reads whether the machine may sleep at all.
 pub const SLEEP_CONFIGURATION: &str = "/etc/systemd/sleep.conf.d/atomos.conf";
 
+/// The unit of the service that holds every file the way to sleep and back
+/// reads in memory, on every machine that may sleep (decision 0400).
+pub const SLEEP_RESIDENT_UNIT: &str = "atomos-resident.service";
+
 /// A machine that never sleeps: the lid ignored, in the file and by logind
-/// itself, and asked to suspend it says it cannot. Nothing is claimed of one
-/// that may sleep: it is the system's own behaviour, which no file of
-/// atomos's says, and whether it can is the hardware's.
+/// itself, and asked to suspend it says it cannot. Nothing of the sleep
+/// itself is claimed of one that may sleep: it is the system's own
+/// behaviour, which no file of atomos's says, and whether it can is the
+/// hardware's; the service that holds its way in memory is held running
+/// under its ceiling with every other unit (`hardening:confined/`).
 fn sleep(config: &Config) -> Vec<Expectation> {
     if config.may_sleep() {
         return Vec::new();
