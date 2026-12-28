@@ -53,10 +53,10 @@ mod trace;
 
 use std::collections::BTreeSet;
 
+use atomos_roadmap::{Debt, Unstated};
 use atomos_tsv::declaration::{Column, Kind, declared};
 use atomos_tsv::list::{Row, rows};
 
-use crate::lists::debt::{Debt, Unstated};
 use crate::lists::identity::{TargetKind, TestIdentity};
 use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree};
 
@@ -194,7 +194,7 @@ pub enum Standing {
 pub fn standing(entry: &Entry, today: Day, clean_in_a_row: u32) -> Standing {
     if clean_in_a_row >= MENDED_AFTER {
         Standing::Mended
-    } else if today > entry.debt.until {
+    } else if today > Day::from(entry.debt.until) {
         Standing::Expired
     } else {
         Standing::Quarantined
@@ -605,8 +605,8 @@ fn read_each(text: &str) -> (Vec<Entry>, Vec<(usize, String)>) {
             return (
                 Vec::new(),
                 wrong
-                    .into_iter()
-                    .map(|(line, why)| (line, why.to_string()))
+                    .iter()
+                    .map(|wrong| (wrong.line().unwrap_or_default(), atomos_error::said(wrong)))
                     .collect(),
             );
         }
@@ -636,7 +636,7 @@ fn read_each(text: &str) -> (Vec<Entry>, Vec<(usize, String)>) {
     let (rows, misread) = rows(text, &declaration);
     let mut wrong: Vec<(usize, String)> = misread
         .into_iter()
-        .map(|(line, why)| (line, why.to_string()))
+        .map(|refused| (refused.line(), refused.misfit.to_string()))
         .collect();
     let mut entries = Vec::new();
     for row in &rows {
@@ -1030,15 +1030,16 @@ fn proven(tree: &Tree, today: Day) -> Vec<Finding> {
         found.extend(unproven(entry, today).into_iter().map(said));
         let test = entry.test.to_string();
         // Its row of the ledger as it is written: the signature whole.
-        let subject = [test.as_str(), &entry.signature, &entry.entered.to_string()].join("\t");
+        let entered = entry.entered.to_string();
+        let subject = [test.as_str(), &entry.signature, &entered];
         if let Some(held) = &held
-            && !held.iter().any(|row| row.subject == subject)
+            && !held.iter().any(|row| row.named().eq(subject))
         {
             found.push(said(format!(
                 "{} is in no row of the ledger: add to {LEDGER} the row `{}<TAB>entered by \
                  <lane>` -- the ledger keeps every entry, so that no cause enters twice",
                 entry.test,
-                subject.replace('\t', "<TAB>")
+                subject.join("<TAB>").replace('\t', "<TAB>")
             )));
         }
     }
@@ -1079,7 +1080,7 @@ fn unproven(entry: &Entry, today: Day) -> Vec<String> {
         ));
     }
     let last = entry.entered.plus(HORIZON_DAYS);
-    if entry.debt.until != last {
+    if Day::from(entry.debt.until) != last {
         wrong.push(format!(
             "{test} stands until {}, where it entered on {}: its last day is {HORIZON_DAYS} days \
              after it entered (decision 0259 §9; decision 0358) -- set until: {last}",

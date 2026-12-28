@@ -144,9 +144,10 @@ pub enum Malformed {
     Unwritable {
         /// The package.
         name: String,
-        /// Why it is none.
+        /// Why it is none, boxed: the table's refusal is larger than the
+        /// rest of an index's faults.
         #[source]
-        why: atomos_tsv::Unwritable,
+        why: Box<atomos_tsv::Unwritable>,
     },
     /// What was kept is not text.
     #[error("a kept index that is not text")]
@@ -1033,7 +1034,7 @@ pub fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
             ])
             .map_err(|why| Malformed::Unwritable {
                 name: name.to_owned(),
-                why,
+                why: Box::new(why),
             })?;
         out.push_str(&row);
         out.push('\n');
@@ -1911,8 +1912,8 @@ mod tests {
         assert!(
             matches!(
                 &refused,
-                Err(Malformed::Unwritable { name, why: atomos_tsv::Unwritable::Separator("priority") })
-                    if name == "a"
+                Err(Malformed::Unwritable { name, why })
+                    if name == "a" && **why == atomos_tsv::Unwritable::Separator("priority")
             ),
             "{refused:?}"
         );

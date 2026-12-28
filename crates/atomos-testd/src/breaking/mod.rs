@@ -34,7 +34,7 @@ use atomos_test_world::answer::Takes;
 use atomos_test_world::refusal::Provoked;
 
 use crate::answer::{self, Answer, Asking};
-use crate::claim::{Claim, unescape};
+use crate::claim::{Claim, fields};
 use crate::denials::Unexcused;
 use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
@@ -117,7 +117,7 @@ enum Module {
 fn declared(text: &str) -> BTreeMap<String, Declared> {
     text.split('\n')
         .filter_map(|line| {
-            let fields: Vec<String> = line.split('\t').map(unescape).collect();
+            let fields = fields(line).ok()?;
             match &fields[..] {
                 [id, kind, why] if kind == "unbreakable" => {
                     Some((id.clone(), Declared::Unbreakable(why.clone())))
@@ -921,7 +921,7 @@ impl Broken {
             self.word(),
             claim.id,
             claim.origin,
-            atomos_test_world::escape(&why)
+            atomos_tsv::escape(&why)
         )
     }
 }

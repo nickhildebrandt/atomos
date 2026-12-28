@@ -40,7 +40,7 @@ fn a_network_of_its_own_gets_the_test_s_own_device_in_its_profile_in_a_test_alon
         .public()
         .to_owned();
     let profile = "[connection]\nid=vpn\ntype=wireguard\n\n[wireguard-peer.AAEC]\nallowed-ips=10.99.0.2/32;\n\n[ipv6]\nmethod=disabled\n";
-    let escaped = atomos_test_world::escape(profile);
+    let escaped = atomos_tsv::escape(profile);
     assert_eq!(
         laid(&format!(
             "tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\t{escaped}\n"

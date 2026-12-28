@@ -1305,7 +1305,7 @@ fn why_a_claim_failed_while_broken_is_said_whole_on_its_one_line() {
         .and_then(|rest| rest.rsplit_once("\ttook="))
         .expect(&line);
     assert_eq!(took, "212\tat=1");
-    assert_eq!(atomos_test_world::unescape(said), why);
+    assert_eq!(atomos_tsv::unescape(said).as_deref(), Ok(why));
     assert_eq!(
         Broken::None(String::new()).line(&held, (0, 1), &Hosted::OwnHardware),
         "TESTD broken none a:b [a:1]\t\ttook=0\tat=1"

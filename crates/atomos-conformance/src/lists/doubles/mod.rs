@@ -200,10 +200,11 @@ fn stood(text: &str, findings: &mut Vec<Finding>) -> BTreeMap<Key, Stood> {
     let mut set = BTreeMap::new();
     for row in list::rows(text, &declaration).0 {
         // Two named columns, as the declaration read holds every row to.
-        let (word, item) = row
-            .subject
-            .split_once('\t')
-            .unwrap_or((row.subject.as_str(), ""));
+        let mut named = row.named();
+        let (word, item) = (
+            named.next().unwrap_or_default(),
+            named.next().unwrap_or_default(),
+        );
         let Some(kind) = Kind::read(word) else {
             findings.push(finding(
                 ID,
