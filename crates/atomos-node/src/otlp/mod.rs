@@ -278,29 +278,32 @@ pub enum Error {
         /// Where the field begins.
         at: usize,
     },
-    /// A metric holds neither a gauge nor a sum.
-    #[error("a metric at byte {at} holds neither a gauge nor a sum")]
+    /// A metric holds neither a gauge, a sum nor a histogram.
+    #[error("a metric at byte {at} holds neither a gauge, a sum nor a histogram")]
     Dataless {
         /// Where the metric begins.
         at: usize,
     },
-    /// A metric is of a type atomos does not send: a histogram, an
-    /// exponential histogram, a summary.
-    #[error("a metric at byte {at} is {kind}, where atomos sends a gauge or a sum")]
+    /// A metric is of a type atomos does not send: an exponential
+    /// histogram, a summary.
+    #[error("a metric at byte {at} is {kind}, where atomos sends a gauge, a sum or a histogram")]
     UnheldData {
         /// Where the field of its type begins.
         at: usize,
         /// The type.
         kind: &'static str,
     },
-    /// A sum's aggregation temporality is other than cumulative, the one
-    /// atomos sends -- absent, it is 0, unspecified.
+    /// A sum's or a histogram's aggregation temporality is other than
+    /// cumulative, the one atomos sends -- absent, it is 0, unspecified.
     #[error(
-        "a sum has aggregation temporality {number} at byte {at}, where atomos sends cumulative \
+        "{of} has aggregation temporality {number} at byte {at}, where atomos sends cumulative \
          (2)"
     )]
     UnheldTemporality {
-        /// Where the field begins, or the sum where it has none.
+        /// What it is: a sum, a histogram.
+        of: &'static str,
+        /// Where the field begins, or the sum or histogram where it has
+        /// none.
         at: usize,
         /// The number, as the varint carries it.
         number: u64,

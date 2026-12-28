@@ -1773,6 +1773,7 @@ dependencies = [
 name = "atomos-metrics"
 version = "0.1.0"
 dependencies = [
+ "atomos-catalogue",
  "atomos-error",
  "atomos-json",
  "atomos-namespace",
@@ -1924,6 +1925,7 @@ name = "atomos-node"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-catalogue",
  "atomos-cryptography",
  "atomos-error",
  "atomos-http-agent",
