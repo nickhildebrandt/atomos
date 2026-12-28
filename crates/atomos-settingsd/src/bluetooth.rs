@@ -104,9 +104,8 @@ impl Hosted {
                     journal,
                     Priority::Info,
                     format_args!(
-                        "serving {} at {}",
-                        atomos_bluetooth::service::INTERFACE,
-                        place.socket.display()
+                        "serving {} on its socket",
+                        atomos_bluetooth::service::INTERFACE
                     ),
                 );
                 Some(hosted)

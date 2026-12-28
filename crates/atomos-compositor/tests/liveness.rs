@@ -62,6 +62,11 @@ const WHITE: u32 = 0xffff_ffff;
 /// The close dialog's colour.
 const GREEN: u32 = 0xff00_ff00;
 
+/// How a line names an app that set no identifier: by its empty claim,
+/// never by its window's title, which is a person's content
+/// (CONTRIBUTING §12d).
+const UNIDENTIFIED: &str = "claimed=\"\"";
+
 /// Set in the environment of the test binary started again as the
 /// application's process.
 const CHILD: &str = "ATOMOS_LIVENESS_CHILD";
@@ -236,7 +241,7 @@ fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog
         .strip_suffix(" did not answer a ping within 5000 ms: shown as not responding")
         .expect("said as not responding")
         .to_owned();
-    assert_eq!(client, r#"claimed="" (window 1)"#);
+    assert_eq!(client, format!("{UNIDENTIFIED} (window 1)"));
     // Told the component, which shows its window: the keyboard is the
     // dialog's, and its component is asked whether it answers.
     let told = told_shell(&mut world, &mut dialog);
@@ -587,8 +592,9 @@ const BREAKING_TITLE: &str = "Notes\n\x1b[2J\u{202e}";
 
 /// Verifies: REQ-COMPOSITOR-4. Technique: state-transition, the app's window
 /// titled with a line break, a control sequence and a bidirectional mark.
-/// Oracle: specification (the window named by its client's empty claim and
-/// its title, quoted, in each line).
+/// Oracle: specification (the window named by its client's empty claim
+/// alone in each line, never by its title, which is a person's content:
+/// CONTRIBUTING §12d).
 #[test]
 fn the_person_waits_for_an_application_or_ends_its_process_alone_where_its_unit_is_no_app_s() {
     const TEST: &str =
@@ -637,10 +643,7 @@ fn the_person_waits_for_an_application_or_ends_its_process_alone_where_its_unit_
         liveness_said(&mut world),
         [(
             Priority::Info,
-            format!(
-                "the person waits for claimed=\"\" titled \"Notes\\n\\x1b[2J\\u{{202e}}\" \
-                 (window {number}): it is asked again"
-            )
+            format!("the person waits for {UNIDENTIFIED} (window {number}): it is asked again")
         )]
     );
     // Waited for, it is not ended: the dialog no longer names it.
@@ -670,8 +673,7 @@ fn the_person_waits_for_an_application_or_ends_its_process_alone_where_its_unit_
         [(
             Priority::Notice,
             format!(
-                "the person ended claimed=\"\" titled \"Notes\\n\\x1b[2J\\u{{202e}}\" \
-                 (window {number}): its process alone, \
+                "the person ended {UNIDENTIFIED} (window {number}): its process alone, \
                  as its unit app.slice/{named} is no app's own: SIGKILL sent through the pidfd \
                  of its process, and its connection closed"
             )
@@ -852,8 +854,7 @@ fn a_program_of_a_terminal_ends_alone_and_its_shell_stays() {
         [(
             Priority::Notice,
             format!(
-                "the person ended claimed=\"\" titled \"vim\" \
-                 (window {number}): its process alone, as its unit \
+                "the person ended {UNIDENTIFIED} (window {number}): its process alone, as its unit \
                  {named} is a terminal's shell, which other programs share: SIGKILL sent through \
                  the pidfd of its process, and its connection closed"
             )

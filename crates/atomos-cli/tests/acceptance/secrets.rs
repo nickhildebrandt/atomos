@@ -99,9 +99,8 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
     let gave = desktop.line_of(
         selected,
         |line| {
-            line.contains(&format!(
-                "gave the secret of \"{LABEL}\" in login to {OUTSIDE} as :1."
-            ))
+            line.contains("gave the secret of item ")
+                && line.contains(&format!(" in login to {OUTSIDE} as :1."))
         },
         Timeout::Answer.duration(),
     );
@@ -109,9 +108,8 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
     let kept = desktop.line_of(
         selected,
         |line| {
-            line.contains(&format!(
-                "kept the secret of \"{LABEL}\" in login for {OUTSIDE} as :1."
-            ))
+            line.contains("kept the secret of item ")
+                && line.contains(&format!(" in login for {OUTSIDE} as :1."))
         },
         Timeout::Answer.duration(),
     );
