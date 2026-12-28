@@ -228,6 +228,17 @@ fn environment(named: Option<&OsStr>) -> &str {
     root
 }
 
+/// [`laid_over`], of the environment laid out at `root` rather than the one
+/// [`ENVIRONMENT`] names: a harness's own stand-in environment, which its
+/// tests lay over the machine's as an oracle's is.
+///
+/// # Panics
+///
+/// As [`laid_over`].
+pub(crate) fn laid_over_at(root: &Path) -> String {
+    script(Some(root.as_os_str()), &[])
+}
+
 /// [`laid_over_with`], of the environment `named` names.
 fn script(named: Option<&OsStr>, layers: &[&Path]) -> String {
     let root = environment(named);

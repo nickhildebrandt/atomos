@@ -163,7 +163,7 @@ entered by the block that adds it.
 | [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-OBSERVE-369, REQ-PLANE-13, REQ-SEC-28, REQ-SERVICES-14, REQ-ECOSYSTEM-7, REQ-STATUS-11; owed: BUILD, CONFIG |
 | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | amended 2026-12-22 | in force | REQ-BOOT-24, REQ-DEP-4, REQ-VAULT-41, REQ-VAULT-42, REQ-VAULT-43, REQ-VAULT-44, REQ-VAULT-45, REQ-VAULT-46, REQ-VAULT-47, REQ-VAULT-49, REQ-VAULT-50; owed: CLI, INSTALL |
 | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | - | in force | REQ-BOOT-148, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-CI-587; owed: SYSCALL, DESKTOP |
-| [0158](../decisions/0158-the-postgresql-pooler.md) | - | in force | owed: DATABASE |
+| [0158](../decisions/0158-the-postgresql-pooler.md) | - | in force | REQ-DATABASE-194, REQ-DATABASE-196; owed: DATABASE |
 | [0159](../decisions/0159-the-dependency-model-s-engine.md) | - | in force | REQ-MIGRATIONS-34, REQ-MIGRATIONS-64; owed: BUILD, MODULE |
 | [0160](../decisions/0160-three-retention-classes.md) | - | in force | REQ-UPDATE-103; owed: OBSERVE, CONFIG |
 | [0161](../decisions/0161-graded-containment.md) | - | in force | REQ-FIREWALL-78, REQ-FIREWALL-79, REQ-FIREWALL-80, REQ-FIREWALL-81, REQ-FIREWALL-185, REQ-FIREWALL-186, REQ-FIREWALL-187 |
@@ -188,7 +188,7 @@ entered by the block that adds it.
 | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | amended 2026-12-26 | in force | REQ-ENV-24, REQ-ENV-35, REQ-PERM-78, REQ-PERM-84, REQ-PERM-85, REQ-PERM-86, REQ-PERM-87, REQ-PERM-92, REQ-PERM-97, REQ-PERM-98, REQ-PERM-173, REQ-PERM-174, REQ-PERM-175, REQ-PERM-176, REQ-PERM-177, REQ-PERM-178, REQ-PERM-179, REQ-PERM-180; owed: DESKTOP |
 | [0228](../decisions/0228-the-d-bus-broker-s-core.md) | amended by [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | in force | REQ-PERM-112, REQ-PERM-113, REQ-PERM-114, REQ-PERM-268; owed: BUS |
 | [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | - | in force | REQ-LOGIN-92, REQ-LOGIN-126, REQ-LOGIN-127, REQ-PERM-28, REQ-PERM-29, REQ-PERM-30, REQ-PERM-127, REQ-PERM-129, REQ-PERM-130, REQ-PERM-131, REQ-PERM-132, REQ-PERM-133, REQ-PERM-134, REQ-PERM-137, REQ-PERM-138, REQ-PERM-139, REQ-PERM-140, REQ-PERM-141, REQ-VAULT-169, REQ-VAULT-175, REQ-VAULT-178, REQ-VAULT-186, REQ-VAULT-197, REQ-VAULT-198, REQ-VAULT-205, REQ-VAULT-212 |
-| [0230](../decisions/0230-the-database-standards.md) | amended 2026-12-21 | in force | owed: DATABASE |
+| [0230](../decisions/0230-the-database-standards.md) | amended 2026-12-23 | in force | REQ-DATABASE-188, REQ-DATABASE-189, REQ-DATABASE-190, REQ-DATABASE-191, REQ-DATABASE-192, REQ-DATABASE-193, REQ-DATABASE-194, REQ-DATABASE-195, REQ-DATABASE-196, REQ-DATABASE-197, REQ-DATABASE-198, REQ-DATABASE-199; owed: DATABASE |
 | [0231](../decisions/0231-the-lock-screen-gets-no-selection.md) | - | in force | owed: DESKTOP |
 | [0232](../decisions/0232-the-compositor-draws-the-overview.md) | - | in force | owed: DESKTOP |
 | [0233](../decisions/0233-one-metadata-reader.md) | - | in force | owed: DESKTOP, FORMAT |
@@ -834,7 +834,7 @@ entered by the block that adds it.
 | Q-603 | - | in force | REQ-MIGRATIONS-15, REQ-MIGRATIONS-16, REQ-MIGRATIONS-63, REQ-UPDATE-178; owed: CONTAINER |
 | Q-604 | - | in force | REQ-MIGRATIONS-70, REQ-UPDATE-174 |
 | Q-605 | - | in force | owed: DATABASE |
-| Q-606 | amended 2026-12-20 | in force | owed: DATABASE |
+| Q-606 | amended 2026-12-20 | in force | REQ-DATABASE-194; owed: DATABASE |
 | Q-607 | - | in force | REQ-MIGRATIONS-67, REQ-MIGRATIONS-68, REQ-UPDATE-173 |
 | Q-608 | - | in force | none: a direction, its rule is Q-621 |
 | Q-609 | - | in force | owed: DESKTOP |
@@ -1379,7 +1379,7 @@ entered by the block that adds it.
 | M5.26 | 2026-12-20 | in force | owed: IMAGE, MODULE |
 | M5.27 | 2026-12-20 | in force | owed: IMAGE |
 | M5.28 | 2026-12-22 | in force | owed: NET |
-| M5.29 | 2026-12-21 | in force | owed: DATABASE, CLUSTER, IDENTITY |
+| M5.29 | 2026-12-21 | in force | REQ-DATABASE-188, REQ-DATABASE-189, REQ-DATABASE-190, REQ-DATABASE-191, REQ-DATABASE-192, REQ-DATABASE-193, REQ-DATABASE-194, REQ-DATABASE-195, REQ-DATABASE-196, REQ-DATABASE-197, REQ-DATABASE-198, REQ-DATABASE-199; owed: DATABASE, CLUSTER, IDENTITY |
 | M5.30 | 2026-12-20 | in force | owed: CLUSTER |
 | M5.31 | 2026-12-20 | in force | owed: NET |
 | M5.32 | 2026-12-20 | in force | owed: NET |
@@ -2018,7 +2018,7 @@ entered by the block that adds it.
 | M17.40 | - | in force | owed: FLEET, DESKTOP |
 | M17.41 | amended 2026-12-20 | in force | none: decision records and their amendments written |
 | M16.1 | amended 2026-12-20 | in force | REQ-MIGRATIONS-2, REQ-MIGRATIONS-3, REQ-MIGRATIONS-4, REQ-MIGRATIONS-5, REQ-MIGRATIONS-6, REQ-MIGRATIONS-7, REQ-MIGRATIONS-9, REQ-MIGRATIONS-13, REQ-MIGRATIONS-14, REQ-MIGRATIONS-18, REQ-MIGRATIONS-19, REQ-UPDATE-172 |
-| M16.2 | amended 2026-12-27 | in force | REQ-MIGRATIONS-7, REQ-MIGRATIONS-55, REQ-MIGRATIONS-56, REQ-MIGRATIONS-57, REQ-MIGRATIONS-58, REQ-MIGRATIONS-59, REQ-MIGRATIONS-60, REQ-MIGRATIONS-61, REQ-MIGRATIONS-62, REQ-MIGRATIONS-63, REQ-MIGRATIONS-64, REQ-MIGRATIONS-65, REQ-MIGRATIONS-66, REQ-MIGRATIONS-67, REQ-MIGRATIONS-71, REQ-UPDATE-172, REQ-UPDATE-173; owed: FLEET |
+| M16.2 | amended 2026-12-27 | in force | REQ-DATABASE-189, REQ-MIGRATIONS-7, REQ-MIGRATIONS-55, REQ-MIGRATIONS-56, REQ-MIGRATIONS-57, REQ-MIGRATIONS-58, REQ-MIGRATIONS-59, REQ-MIGRATIONS-60, REQ-MIGRATIONS-61, REQ-MIGRATIONS-62, REQ-MIGRATIONS-63, REQ-MIGRATIONS-64, REQ-MIGRATIONS-65, REQ-MIGRATIONS-66, REQ-MIGRATIONS-67, REQ-MIGRATIONS-71, REQ-UPDATE-172, REQ-UPDATE-173; owed: FLEET |
 | M16.3 | amended 2026-12-20 | in force | REQ-UPDATE-179; owed: TEST |
 | M16.4 | amended 2026-12-20 | in force | REQ-UPDATE-182 |
 | M16.5 | amended 2026-12-20 | in force | owed: CLUSTER |

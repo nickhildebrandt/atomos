@@ -23,6 +23,9 @@ atomos-accounts = { workspace = true }
 # roadmap M3.136).
 atomos-composition = { workspace = true }
 atomos-config = { workspace = true }
+# A migration's phase and the one rule that a contract completes an expand
+# before it (DAS-900, DAS-905): the vocabulary atomos-db's sets share.
+atomos-database-terms = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39): what
 # the kit's steps refuse when the tree will not take what they lay or take
 # out.
