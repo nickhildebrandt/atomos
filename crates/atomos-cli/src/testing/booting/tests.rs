@@ -88,7 +88,7 @@ fn the_answers_are_waited_for_past_the_longest_a_claim_is_given() {
     // Partitions: a claim under a timeout of its own, beside claims
     // under none; claims under none alone. Oracle: timeout(1)'s
     // duration and `--kill-after`, and the daemon's ten seconds more.
-    let attack = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\ttimeout\t\
+    let attack = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\tunwatched\ttimeout\t\
                   --kill-after=20\t642\tbash\t-c\ttrue";
     let plain = "system:hostname/file\t1\tatomos.project.yaml: machines.name:20\tfile\t\
                  /etc/hostname\tgw";
