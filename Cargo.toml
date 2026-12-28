@@ -208,6 +208,7 @@ members = [
     "crates/atomos-colour",
     "crates/atomos-checksum",
     "crates/atomos-monotonic",
+    "crates/atomos-fnmatch",
     "crates/atomos-png",
     "crates/atomos-append",
     "crates/atomos-setting-lines",
@@ -692,6 +693,7 @@ atomos-greeter-model = { path = "crates/atomos-greeter-model", version = "0.1.0"
 atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
 atomos-migrate = { path = "crates/atomos-migrate", version = "0.1.0" }
 atomos-checksum = { path = "crates/atomos-checksum", version = "0.1.0" }
+atomos-fnmatch = { path = "crates/atomos-fnmatch", version = "0.1.0" }
 atomos-connection-table = { path = "crates/atomos-connection-table", version = "0.1.0" }
 atomos-monotonic = { path = "crates/atomos-monotonic", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
