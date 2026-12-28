@@ -642,12 +642,20 @@ repetitions, it leaves a job whose stage found nothing quarantined too, never
 passed; a job that failed with nothing found stays failed; a job that
 passed but for an allowed skip comes out quarantined, each skip kept a
 skip beside its test -- the job's events name its classified tests
-(`classified`) and its skips (`skips`) apart, and the run exits 4. `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]`
+(`classified`) and its skips (`skips`) apart, and the run exits 4. `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]
+[--condition <row> [--seed <seed>]]`
 runs a test of a run's record again as its stage ran it -- its program
 whole, its sibling tests beside it, as cargo started it in that run, under
 the run's mask -- and reads the test's own result line; 300 passes in a
 row mend a test in quarantine, and the summary says that the stage's load
-is no part of what it reproduces.
+is no part of what it reproduces. `--condition` runs it under a row of the
+flakes stage's conditions, as that stage's round did -- `--seed` the seed
+the failure said its row drew from -- and the flakes stage keeps what the
+rerun reads of each test it failed in the run's `flakes-rerun/`, apart
+from the runner's starts and the jobs' logs, which the run's own judging
+reads: each rerun line its failure prints works for a run of that stage
+alone, and no judging takes the rounds' start for cargo's. The starved row is run again by the stage's own
+variables, which its line says.
 
 ## What stops a landing
 
@@ -1388,7 +1396,12 @@ without these stages, whose spread about one median is their work's. Two
 stages that compile have work of the change's size too, `affected` and
 `flakes`, the tests the change adds or edits: their time is said and
 never fails a run, so they count nothing yet -- before roadmap M0.213 lets
-it fail, they are judged for what they ran. Every other stage reads, or
+it fail, they are judged for what they ran. The flakes stage's stage 2 is
+not widened to the tests of the crates that depend on a changed one, nor
+divided into parts: R93-8's narrow scope is the later ruling and made for
+speed, and what a changed product file does to unchanged tests the flakes
+stage finds after the landing, under the same rows (the coordinator,
+2026-12-30, on the block raceclasses2). Every other stage reads, or
 builds, the whole tree whatever the change -- `coverage` too, which runs
 every fixed test -- and its moving level follows the tree's growth.
 The `docs` stage is one of them, and counts nothing (roadmap M0.532,
@@ -2325,11 +2338,13 @@ ATOMOS_DISTRO_IMAGES: where the release tier's installations on other distributi
   set for a machine whose /var/tmp has no room for the distributions' images
 ATOMOS_DISTRO_WORK: where the release tier's installations on other distributions work (default: /var/tmp/atomos-distros/work)
   set for a machine whose /var/tmp has no room for the distributions' machines
+ATOMOS_FLAKES_PLACES: the directory whose tmpfs, xfs and ext4 directories the flakes stage's rows make their temporary directories on, each held to its kind (default: /srv/flakes-<kind>, as ci/host-setup.sh lays them)
+  set for a machine whose places of the flakes stage lie elsewhere, or a test of the stage's own
 ATOMOS_FLAKES_PROGRAMS: the programs the flakes stage runs alone, <crate> <kind>/<name> with a comma between (default: every program of the scope)
   set for a test that failed in a flakes run, run again by itself
-ATOMOS_FLAKES_ROUNDS: how many rounds the flakes stage runs (default: 42 in the release tier, 7 otherwise)
+ATOMOS_FLAKES_ROUNDS: how many rounds the flakes stage runs (default: 42 in the release tier, 11 otherwise)
   set for a machine given more time, or less, than a release's run
-ATOMOS_FLAKES_ROWS: the rows of its conditions the flakes stage's rounds take, by number (default: all seven)
+ATOMOS_FLAKES_ROWS: the rows of its conditions the flakes stage's rounds take, by number (default: all eleven)
   set for a flaky test hunted under the conditions it failed in
 ATOMOS_FLAKES_SEED: the seed a flakes run said, which draws its rounds again (default: drawn anew)
   set for a failure of a flakes run, run again as it ran

@@ -2438,6 +2438,73 @@ mod tests {
         ends
     }
 
+    /// What is not the schedule's own, by the file a path ends in or the
+    /// directory it lies in.
+    const SHARED: &[&str] = &[
+        "crates/atomos-ci/src/process",
+        "crates/atomos-ci/src/task",
+        "crates/atomos-ci/src/model",
+        "crates/atomos-ci/src/toolchain",
+        "crates/atomos-ci/src/json",
+        "crates/atomos-ci/src/repository",
+        "crates/atomos-ci/src/rules",
+        // So does the check of the absolute budgets' record (`cargo
+        // xtask schedule run budgets-judged` on the release VM).
+        "crates/atomos-ci/src/budgets",
+        // What the machine keeps beside the biggest guest a tier boots,
+        // the admission's one reckoning, which the host's tools read
+        // the memory row by (measurement 0501): the driver's, shared.
+        "crates/atomos-ci/src/admission/room",
+        // And the guard of repeatable image steps (`cargo xtask
+        // schedule run steps-compared` on QA's guard VM), whose
+        // checkout is brought to the newest `develop` before each run.
+        "crates/atomos-ci/src/steps",
+        // Its record is kept, and read by its check, through the one
+        // reader and writer of a machine's histories, as the budgets'
+        // record is.
+        "crates/atomos-ci/src/history",
+        // The flakes stage's places and their kinds, which the host's
+        // tools look for (flakes-file-systems), read as the memory row is.
+        "crates/atomos-ci/src/flakes/conditions",
+        "crates/atomos-ci/src/flakes/places",
+        "crates/atomos-conformance/src/lib.rs",
+        "crates/atomos-conformance/src/manifests",
+        // The rule's reader of the records, never the register's.
+        "crates/atomos-conformance/src/origin/attribution",
+        "crates/atomos-conformance/src/origin/cases",
+        "crates/atomos-conformance/src/origin/citations",
+        "crates/atomos-conformance/src/origin/header",
+        "crates/atomos-conformance/src/origin/items",
+        "crates/atomos-conformance/src/origin/lines",
+        "crates/atomos-conformance/src/origin/record",
+        // The root of the crate the declaration's reader lies in: the
+        // one error of a manifest TOML does not read, as
+        // atomos-conformance's root is the rule's.
+        "crates/atomos-cargo-workspace/src/lib.rs",
+        // The one reader of the account databases, which the host's
+        // tools read the person's subordinate ids by: a leaf beneath
+        // the driver, as the package database's reader is.
+        "crates/atomos-accounts/",
+        "crates/atomos-debian/",
+        "crates/atomos-directories/",
+        "crates/atomos-elf/",
+        "crates/atomos-error/",
+        // The one codec of hexadecimal (decision 0053), which the
+        // rule's reader of a record's digests reaches: a leaf beneath
+        // the driver.
+        "crates/atomos-hexadecimal/",
+        "crates/atomos-json/",
+        "crates/atomos-output/",
+        "crates/atomos-syscall-process/",
+        // The content digest of a tree, which the rule's half of the
+        // register's file reaches -- a record's lines held to the bytes
+        // they name -- and the register's reading never does: a leaf
+        // beneath the driver.
+        "crates/atomos-tree-digest/",
+        "crates/atomos-tsv/",
+        "crates/atomos-uri/",
+    ];
+
     /// Verifies: REQ-CI-650. Technique: exhaustive -- every path the code
     /// of the schedule's Rust files takes: `crate::`, `self::`, `super::`
     /// and `mod` within its crate, and `atomos_<crate>::` into another of
@@ -2451,71 +2518,9 @@ mod tests {
     #[test]
     fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         let own: Vec<&str> = super::CODE.iter().map(|(path, _)| *path).collect();
-        // What is not the schedule's own, by the file a path ends in or the
-        // directory it lies in.
-        let shared = [
-            "crates/atomos-ci/src/process",
-            "crates/atomos-ci/src/task",
-            "crates/atomos-ci/src/model",
-            "crates/atomos-ci/src/toolchain",
-            "crates/atomos-ci/src/json",
-            "crates/atomos-ci/src/repository",
-            "crates/atomos-ci/src/rules",
-            // So does the check of the absolute budgets' record (`cargo
-            // xtask schedule run budgets-judged` on the release VM).
-            "crates/atomos-ci/src/budgets",
-            // What the machine keeps beside the biggest guest a tier boots,
-            // the admission's one reckoning, which the host's tools read
-            // the memory row by (measurement 0501): the driver's, shared.
-            "crates/atomos-ci/src/admission/room",
-            // And the guard of repeatable image steps (`cargo xtask
-            // schedule run steps-compared` on QA's guard VM), whose
-            // checkout is brought to the newest `develop` before each run.
-            "crates/atomos-ci/src/steps",
-            // Its record is kept, and read by its check, through the one
-            // reader and writer of a machine's histories, as the budgets'
-            // record is.
-            "crates/atomos-ci/src/history",
-            "crates/atomos-conformance/src/lib.rs",
-            "crates/atomos-conformance/src/manifests",
-            // The rule's reader of the records, never the register's.
-            "crates/atomos-conformance/src/origin/attribution",
-            "crates/atomos-conformance/src/origin/cases",
-            "crates/atomos-conformance/src/origin/citations",
-            "crates/atomos-conformance/src/origin/header",
-            "crates/atomos-conformance/src/origin/items",
-            "crates/atomos-conformance/src/origin/lines",
-            "crates/atomos-conformance/src/origin/record",
-            // The root of the crate the declaration's reader lies in: the
-            // one error of a manifest TOML does not read, as
-            // atomos-conformance's root is the rule's.
-            "crates/atomos-cargo-workspace/src/lib.rs",
-            // The one reader of the account databases, which the host's
-            // tools read the person's subordinate ids by: a leaf beneath
-            // the driver, as the package database's reader is.
-            "crates/atomos-accounts/",
-            "crates/atomos-debian/",
-            "crates/atomos-directories/",
-            "crates/atomos-elf/",
-            "crates/atomos-error/",
-            // The one codec of hexadecimal (decision 0053), which the
-            // rule's reader of a record's digests reaches: a leaf beneath
-            // the driver.
-            "crates/atomos-hexadecimal/",
-            "crates/atomos-json/",
-            "crates/atomos-output/",
-            "crates/atomos-syscall-process/",
-            // The content digest of a tree, which the rule's half of the
-            // register's file reaches -- a record's lines held to the bytes
-            // they name -- and the register's reading never does: a leaf
-            // beneath the driver.
-            "crates/atomos-tree-digest/",
-            "crates/atomos-tsv/",
-            "crates/atomos-uri/",
-        ];
         let named = |file: &str| {
             own.contains(&file)
-                || shared.iter().any(|place| {
+                || SHARED.iter().any(|place| {
                     file.strip_prefix(place).is_some_and(|rest| {
                         rest.is_empty() || place.ends_with('/') || rest.starts_with(['/', '.'])
                     })

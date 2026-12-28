@@ -82,6 +82,13 @@ pub const INPUTS: &[Input] = &[
                  /var/tmp/atomos-distros/work)",
     },
     Input {
+        name: "ATOMOS_FLAKES_PLACES",
+        reason: "a machine whose places of the flakes stage lie elsewhere, or a test of the stage's own",
+        effect: "the directory whose tmpfs, xfs and ext4 directories the flakes stage's rows make \
+                 their temporary directories on, each held to its kind (default: \
+                 /srv/flakes-<kind>, as ci/host-setup.sh lays them)",
+    },
+    Input {
         name: "ATOMOS_FLAKES_PROGRAMS",
         reason: "a test that failed in a flakes run, run again by itself",
         effect: "the programs the flakes stage runs alone, <crate> <kind>/<name> with a comma \
@@ -90,14 +97,14 @@ pub const INPUTS: &[Input] = &[
     Input {
         name: "ATOMOS_FLAKES_ROUNDS",
         reason: "a machine given more time, or less, than a release's run",
-        effect: "how many rounds the flakes stage runs (default: 42 in the release tier, 7 \
+        effect: "how many rounds the flakes stage runs (default: 42 in the release tier, 11 \
                  otherwise)",
     },
     Input {
         name: "ATOMOS_FLAKES_ROWS",
         reason: "a flaky test hunted under the conditions it failed in",
         effect: "the rows of its conditions the flakes stage's rounds take, by number (default: \
-                 all seven)",
+                 all eleven)",
     },
     Input {
         name: "ATOMOS_FLAKES_SEED",
