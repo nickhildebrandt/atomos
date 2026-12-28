@@ -937,6 +937,14 @@ opt-level = 3
 [profile.dev.package.atomos-png]
 opt-level = 3
 
+# The JSON reader's two bound tests each read a fraction of 2^31 + 1 zeros,
+# 2 GiB of text, from a stream, to hold that its exponent saturates rather
+# than stopping the program (R96-9): unoptimised one took 62.0 seconds on a
+# build VM, optimised 2.9. Their overflow checks stay on, as a debug build
+# has them and the shipped profile does, whose bound the tests are.
+[profile.dev.package.atomos-json]
+opt-level = 3
+
 [profile.dev.package.fdeflate]
 opt-level = 3
 
