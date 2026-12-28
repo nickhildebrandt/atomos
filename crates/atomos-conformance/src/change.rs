@@ -225,6 +225,7 @@ pub const CHANGE_RULES: &[ChangeRule] = &[
     crate::legacy::SHRINKS,
     crate::legacy::SCRIPTS,
     crate::specification::cited::RULE,
+    crate::bench_base::MOVED,
 ];
 
 /// What [`check_history`] found, and the introductions it let stand.
