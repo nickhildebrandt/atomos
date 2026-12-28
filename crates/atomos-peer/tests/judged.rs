@@ -373,7 +373,7 @@ fn a_pidfd_handed_over_is_judged_as_a_socket_peer_is() {
     // A unit allowed that is none is refused before anything is read.
     let unnamed = UserUnit {
         slice: "..",
-        name: ASKING.name(),
+        name: ASKING.name,
     };
     assert!(matches!(
         admitted_pidfd(&pidfd, uid, &roots, &units(&[unnamed])),

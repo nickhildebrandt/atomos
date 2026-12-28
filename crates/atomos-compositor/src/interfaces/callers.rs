@@ -283,8 +283,7 @@ impl Callers {
     /// The name of the unit allowed at `index`.
     #[must_use]
     pub fn name_of(&self, index: usize) -> String {
-        self.unit(index)
-            .map_or_default(|unit| unit.name().to_owned())
+        self.unit(index).map_or_default(|unit| unit.name.to_owned())
     }
 
     /// The unit allowed at `index`, as [`Callers::judged`] names it.
@@ -470,7 +469,7 @@ mod tests {
 
     /// The manager's answer of what [`PORTAL`] is: `fields` of `a{sv}`.
     fn unit(fields: Vec<(&str, Value)>) -> Message {
-        let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name()).expect("asked").0);
+        let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name).expect("asked").0);
         let entries = fields
             .into_iter()
             .map(|(key, value)| (key.into(), Value::Variant(Box::new(value))))
@@ -490,7 +489,7 @@ mod tests {
         )
         .expect("as");
         vec![
-            ("Id", Value::from(PORTAL.name())),
+            ("Id", Value::from(PORTAL.name)),
             ("LoadState", Value::from("loaded")),
             ("ActiveState", Value::from("active")),
             ("SubState", Value::from("running")),
@@ -503,8 +502,8 @@ mod tests {
     /// What [`Callers::installed`] says of `answer`, for [`SENDER`] in
     /// [`PORTAL`].
     fn judged_unit(answer: &Message) -> Result<(), String> {
-        let (_, reading) = Callers::unit_asked(":1.2", PORTAL.name()).expect("asked");
-        Callers::installed(SENDER, PORTAL.name(), &reading, answer).map_err(|error| said(&error))
+        let (_, reading) = Callers::unit_asked(":1.2", PORTAL.name).expect("asked");
+        Callers::installed(SENDER, PORTAL.name, &reading, answer).map_err(|error| said(&error))
     }
 
     /// A pidfd of this process.
@@ -740,7 +739,7 @@ mod tests {
 
     #[test]
     fn the_unit_is_asked_of_the_manager_by_its_unique_name() {
-        let (asked, reading) = Callers::unit_asked(":1.2", PORTAL.name()).expect("asked");
+        let (asked, reading) = Callers::unit_asked(":1.2", PORTAL.name).expect("asked");
         assert_eq!(
             asked.destination().map(ToString::to_string).as_deref(),
             Some(":1.2")
@@ -759,7 +758,7 @@ mod tests {
         );
         assert_eq!(reading.method(), "GetAll");
         assert!(matches!(
-            Callers::unit_asked("not a name", PORTAL.name()),
+            Callers::unit_asked("not a name", PORTAL.name),
             Err(atomos_systemd_client::Error::Message(_))
         ));
     }
@@ -803,13 +802,12 @@ mod tests {
             .and_then(|answer| answer.with_body(vec![Value::from(":1.2")]))
             .expect("an answer");
         assert_eq!(
-            Callers::manager(SENDER, PORTAL.name(), &reading, &named).map_err(|error| said(&error)),
+            Callers::manager(SENDER, PORTAL.name, &reading, &named).map_err(|error| said(&error)),
             Ok(":1.2".to_owned())
         );
         let nobody = Message::error(&call, NAME_HAS_NO_OWNER, "no owner").expect("an error");
         assert_eq!(
-            Callers::manager(SENDER, PORTAL.name(), &reading, &nobody)
-                .map_err(|error| said(&error)),
+            Callers::manager(SENDER, PORTAL.name, &reading, &nobody).map_err(|error| said(&error)),
             Err(format!(
                 "the bus named no manager of {SENDER}'s unit atomos-portal.service: the call was refused as org.freedesktop.DBus.Error.NameHasNoOwner: no owner"
             ))
@@ -827,7 +825,7 @@ mod tests {
                 .and_then(|answer| answer.with_body(body))
                 .expect("an answer");
             assert_eq!(
-                Callers::manager(SENDER, PORTAL.name(), &reading, &shapeless)
+                Callers::manager(SENDER, PORTAL.name, &reading, &shapeless)
                     .map_err(|error| said(&error)),
                 Err(format!(
                     "the answer of what {SENDER}'s unit atomos-portal.service is is not of its method's shape"
@@ -873,7 +871,7 @@ mod tests {
 
     #[test]
     fn a_manager_s_refusal_or_an_answer_of_another_shape_is_refused() {
-        let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name()).expect("asked").0);
+        let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name).expect("asked").0);
         let refused = Message::error(&call, NO_REPLY, "the manager went").expect("an error");
         assert_eq!(
             judged_unit(&refused),

@@ -118,7 +118,7 @@ pub fn retrieve(
         return Err(Refusal::AccessDenied(format!(
             "{INTERFACE} answers the portal's front end alone, the process of {}/{}",
             FRONT_END_SLICE,
-            FRONT_END.name()
+            FRONT_END.name
         )));
     }
     let (app, index) = {
