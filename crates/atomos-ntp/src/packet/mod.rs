@@ -1072,10 +1072,13 @@ pub(crate) mod tests {
                 "{production}"
             );
         }
-        let retyped = read(&with(authenticator, &[0x20, 0x05]), &key()).expect("no seal to fail");
-        assert_eq!(retyped.fields().authenticated, Vec::<ExtensionField>::new());
-        assert_eq!(retyped.fields().encrypted, Vec::<ExtensionField>::new());
-        assert!(!retyped.answers(&identifier));
+        // Retyped, the authenticator is a field of another kind: the
+        // packet carries no seal, and a client's reader, which reads no
+        // packet without one, refuses it as unsealed.
+        assert!(matches!(
+            read(&with(authenticator, &[0x20, 0x05]), &key()),
+            Err(Error::Unsealed)
+        ));
     }
 
     /// Verifies: REQ-TIME-6. Technique: partition. Oracle: specification.
@@ -1147,13 +1150,14 @@ pub(crate) mod tests {
         bytes
     }
 
-    /// What a reader made of a packet: read, refused as cut short, or
-    /// refused for its version.
+    /// What a reader made of a packet: read, refused as cut short,
+    /// refused for its version, or framed whole and refused as unsealed.
     fn framing(read: &Result<Packet, Error>) -> &'static str {
         match read {
             Ok(_) => "read",
             Err(Error::Length) => "cut short",
             Err(Error::Version(_)) => "version",
+            Err(Error::Unsealed) => "unsealed",
             Err(_) => "another refusal",
         }
     }
@@ -1167,13 +1171,16 @@ pub(crate) mod tests {
     /// (RFC 7822 is version 4's), so that they are a message
     /// authentication code (RFC 1305). The row: read where L and V and not
     /// T; refused as cut short where not L, or where T; refused for its
-    /// version where L and not V. Rows (reader, length, version, tail):
+    /// version where L and not V. A client's reader reads no packet
+    /// without its seal (RFC 8915 section 5.6), so that where it reads the
+    /// framing it refuses the bare header as unsealed, which is its "read"
+    /// here. Rows (reader, length, version, tail):
     /// 1 server, 48, 4, none -> read; 2 server, 47, 4 -> cut short;
     /// 3 server, 48, 3, none -> read; 4 server, 47, 3 -> cut short;
     /// 5 server, 48, 5 -> version; 6 server, 47, 5 -> cut short; 7 server,
     /// 48, 3, a MAC of 20 bytes -> cut short; 8 server, 48, 3, an extension
     /// field of 28 bytes -> cut short; 9 server, 48, 4, the same field ->
-    /// read; 10 client, 48, 4 -> read; 11 client, 47, 4 -> cut short;
+    /// read; 10 client, 48, 4 -> unsealed; 11 client, 47, 4 -> cut short;
     /// 12 client, 48, 3 -> version. Pairs: L decides alone in rows 1/2,
     /// 3/4, 5/6 and 10/11; V in rows 1/5, 10/12, and between 4 and 3 with
     /// a tail in rows 9/8; T in rows 3/7. Version 4's tail is read as
@@ -1227,7 +1234,11 @@ pub(crate) mod tests {
                 server(framed(48, 4, 3, &field)),
                 "read",
             ),
-            ("10: client, L, V", client(framed(48, 4, 4, &[])), "read"),
+            (
+                "10: client, L, V",
+                client(framed(48, 4, 4, &[])),
+                "unsealed",
+            ),
             (
                 "11: client, not L",
                 client(framed(47, 4, 4, &[])),
@@ -1250,7 +1261,9 @@ pub(crate) mod tests {
     /// 8 and 8 bytes. A header cut at every field's edge short of its 48th
     /// byte is refused as cut short by both readers; every first byte --
     /// each version under each leap indicator and mode -- is read where
-    /// the reader reads its version and refused for it elsewhere; and a
+    /// the reader reads its version and refused for it elsewhere, a
+    /// client's reader refusing the bare header of its version as
+    /// unsealed, for it reads no packet without its seal; and a
     /// header of version 3 followed by RFC 1305's message authentication
     /// code, a key identifier and a digest of MD5 or SHA-1 (20 or 24
     /// bytes), is refused by a server's reader.
@@ -1275,7 +1288,7 @@ pub(crate) mod tests {
                 }
                 4 => {
                     assert_eq!(server.expect("read").version(), 4);
-                    assert_eq!(client.expect("read").version(), 4);
+                    assert!(matches!(client, Err(Error::Unsealed)), "{first}");
                 }
                 _ => {
                     assert!(
@@ -1723,8 +1736,10 @@ pub(crate) mod tests {
         /// version the reader reads -- 4 for a client's, 4 or 3 for a
         /// server's -- and a server's of version 3 has nothing after its
         /// header; anything shorter than the header is refused as cut
-        /// short; and a whole header with nothing after it is read exactly
-        /// where its version is one the reader reads.
+        /// short; and a whole header with nothing after it is read by a
+        /// server's reader exactly where its version is one it reads, and
+        /// refused by a client's as unsealed exactly where its version is
+        /// 4, for it carries no seal.
         #[test]
         fn no_packet_is_read_short_of_its_header_or_of_a_version_not_read(
             header in vec(any::<u8>(), 48),
@@ -1755,7 +1770,7 @@ pub(crate) mod tests {
             }
             if bytes.len() == HEADER {
                 prop_assert_eq!(server.is_ok(), matches!(version, Some(3 | 4)));
-                prop_assert_eq!(client.is_ok(), version == Some(4));
+                prop_assert_eq!(matches!(client, Err(Error::Unsealed)), version == Some(4));
             }
         }
 
