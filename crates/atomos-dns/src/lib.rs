@@ -128,6 +128,11 @@ pub enum Fault {
     /// A host name's label that begins or ends with a hyphen (RFC 952).
     #[error("a host name's label that begins or ends with a hyphen")]
     HyphenAtLabelEdge,
+    /// A host name whose last label is a number as `inet_aton(3)` reads
+    /// one, which no top-level domain is (RFC 1123 section 2.1, RFC 3696
+    /// section 2): `127.1` is an address, never a host's name.
+    #[error("a host name whose last label is a number")]
+    NumberAsTopLabel,
     /// A backslash in a name's text followed by neither a character nor
     /// three digits.
     #[error("a backslash that escapes nothing")]

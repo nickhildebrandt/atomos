@@ -255,6 +255,11 @@ fn a_host_name_is_letters_digits_and_inner_hyphens_apart_by_dots() {
         ("a\\.b", 1, Fault::HostCharacter),
         ("caf\u{e9}.example", 3, Fault::HostCharacter),
         ("[::1]", 0, Fault::HostCharacter),
+        // A number last, as inet_aton(3) reads one: an address's text.
+        ("127.1", 4, Fault::NumberAsTopLabel),
+        ("192.0.2.1", 8, Fault::NumberAsTopLabel),
+        ("printer.0x7f", 8, Fault::NumberAsTopLabel),
+        ("4711", 0, Fault::NumberAsTopLabel),
     ] {
         assert_eq!(
             name::host(refused),
@@ -294,7 +299,7 @@ fn a_host_name_s_label_ends_at_63_characters_and_the_name_at_253() {
 /// Technique: equivalence classes -- lower case, an upper-case letter
 /// first, last and in a later label, each of the host-name rule's
 /// refusals, and a last label that reads as a number, which the one rule
-/// refuses where the lenient reading of `host()` takes it. Oracle: RFC 1123
+/// refuses. Oracle: RFC 1123
 /// section 2.1 and RFC 3696 section 2, and the crate's own rule that a
 /// configuration's name has one spelling.
 #[test]
