@@ -96,8 +96,13 @@ $ zfs list -H -o name -t snapshot,bookmark -s createtxg -d 1 ROOT/data
 > ROOT/data@atomos-20261222T183000Z
 > ROOT/data#atomos-20261222T183000Z
 exit 0
-$ zfs list -H -p -o name,creation -t snapshot -s createtxg -d 1 ROOT/data
-> ROOT/data@atomos-20261222T183000Z	TIME
+$ zfs set atomos:backup-taken=1797290000 ROOT/data@atomos-20261222T183000Z
+exit 0
+$ zfs list -H -p -o name,creation,atomos:backup-taken -t snapshot -s createtxg -d 1 ROOT/data
+> ROOT/data@atomos-20261222T183000Z	TIME	1797290000
+exit 0
+$ zfs list -H -p -o name,creation,atomos:backup-taken -t bookmark -s createtxg -d 1 ROOT/data
+> ROOT/data#atomos-20261222T183000Z	TIME	-
 exit 0
 $ zfs list -H -o name -t filesystem -d 1 ROOT
 > ROOT
