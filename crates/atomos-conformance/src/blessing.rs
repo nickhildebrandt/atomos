@@ -43,7 +43,7 @@ use syn::spanned::Spanned as _;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_rust};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
 const ID: &str = "C-GOLDEN-1";
@@ -499,6 +499,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

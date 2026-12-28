@@ -25,7 +25,7 @@ use proc_macro2::{Spacing, TokenTree};
 
 use crate::syntax::{is_rust, lexed};
 use crate::unsafety::{attribute, links};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ERROR-2";
@@ -51,6 +51,7 @@ pub(crate) const BINDINGS: Rule = Rule {
         context: &[],
     },
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

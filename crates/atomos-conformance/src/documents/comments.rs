@@ -48,7 +48,7 @@ use pulldown_cmark::LinkType;
 use super::links::{dead, existing};
 use super::{missing, read};
 use crate::syntax::{self, is_punct, is_rust, lexed, place};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph.
 /// The rule's id (decision 0279).
@@ -72,6 +72,7 @@ pub(crate) const RULE: Rule = Rule {
     // A link holds by the file it names, anywhere in the tree.
     reach: Reach::Tree,
     places: &[""],
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

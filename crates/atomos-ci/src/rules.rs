@@ -111,36 +111,47 @@ fn judged_against(
         let lines = unread.iter().map(|why| format!("  FAIL  {why}")).collect();
         return (lines, Outcome::Failed(unread.join("; ")));
     }
-    let read = read_of_the_change_against(root, set, tier, &rules, based, today);
-    let (touched, change) = match read {
+    let read = read_of_the_change_against(root, set, tier, &rules, based);
+    let (touched, against) = match read {
         Ok(read) => read,
-        Err(error) => {
-            let why = atomos_error::said(&error);
-            let lines = vec![
-                format!("  FAIL  {why}"),
-                format!("        \u{2192} {}", error.remedy()),
-            ];
-            return (lines, Outcome::Failed(why));
-        }
+        Err(error) => return unread_change(&error),
     };
     let scope = touched
         .as_ref()
         .map_or(Scope::Whole, |(_, touched)| Scope::Touched(touched));
+    // The rules on the threads the plan allots their job
+    // (`crate::plan::rules_threads`); and beside them, on this thread, the
+    // change, read from Git's objects and judged by the rules over a
+    // change, which share no reading with the rules over the tree: the job
+    // takes the clock of the longer of the two, not of both.
     // The rules' job is a process of its own (`cargo xtask job
-    // <stage>/rules`, `crate::plan::Work::is_own`), which ends as they
-    // do: what they read -- every file's tokens and syntax tree -- is left
-    // to it to give back whole, never freed a piece at a time, which cost
-    // the lint set 4 s of the processor (measurement 0220, "The reading's
+    // <stage>/rules`, `crate::plan::Work::is_own`), which ends as they do:
+    // what they read -- every file's tokens and syntax tree -- is left to it
+    // to give back whole, never freed a piece at a time, which cost the
+    // lint set 4 s of the processor (measurement 0220, "The reading's
     // cost"). A program that goes on after the rules frees it instead
     // (`Ending::Freed`); this module's tests, which run it in their own
     // process, leave their small trees' reading to it as well.
-    let checked = atomos_conformance::check_costed(&rules, &tree, scope, Ending::WithTheProcess);
+    let (checked, change) = atomos_conformance::check_costed(
+        &rules,
+        &tree,
+        scope,
+        Ending::WithTheProcess,
+        crate::plan::rules_threads(set),
+        || {
+            against
+                .map(|base| judged_change(root, base, today))
+                .transpose()
+        },
+    );
+    let change = match change {
+        Ok(change) => change,
+        Err(error) => return unread_change(&error),
+    };
     let mut findings: Vec<String> = checked.findings.iter().map(ToString::to_string).collect();
-    let introduced = change.as_ref().map_or_else(Vec::new, |(_, history)| {
-        let judged = atomos_conformance::check_history(CHANGE_RULES, history);
+    if let Some((_, _, judged)) = &change {
         findings.extend(judged.findings.iter().map(ToString::to_string));
-        judged.introduced
-    });
+    }
     let mut lines: Vec<String> = findings
         .iter()
         .map(|finding| format!("  FAIL  {finding}"))
@@ -178,12 +189,12 @@ fn judged_against(
     let (said, outcome) = crate::skips::judged(&reasons, &allowed, strict, findings.len());
     lines.extend(said.iter().map(|judged| format!("  {judged}")));
     lines.extend(summary(&rules, tree.len(), findings.len()));
-    lines.push(costliest(&checked.spent));
+    lines.push(costliest(&checked.spent, checked.threads, checked.took));
     if let Some((base, touched)) = &touched {
         lines.push(read_of_the_change(&rules, base.compared(), touched));
     }
-    if let Some((base, history)) = &change {
-        lines.extend(described(base, history, &introduced, today));
+    if let Some((base, history, judged)) = &change {
+        lines.extend(described(base, history, &judged.introduced, today));
     }
     // Findings and no refused skip: the job failed by the rules alone.
     let refused = said
@@ -202,21 +213,21 @@ fn judged_against(
 
 /// What the change is, against one base `based` works out for the run:
 /// the paths the index touched against it, where the rules of `rules` --
-/// of `set`, in a run of `tier` -- read only those; and the change the
-/// rules over a change read, the lint stage's. One job judges them both,
-/// so the base is asked for once, and only where either needs it.
+/// of `set`, in a run of `tier` -- read only those; and the base the rules
+/// over a change read the change against, the lint stage's
+/// ([`judged_change`]). One job judges them both, so the base is asked for
+/// once, and only where either needs it.
 ///
 /// # Errors
 ///
 /// [`Unread`]: no base, or Git could not say what the index touched
-/// against it, or the change.
+/// against it.
 fn read_of_the_change_against(
     root: &Path,
     set: Set,
     tier: Tier,
     rules: &[Rule],
     based: impl FnOnce() -> Result<Base, Baseless>,
-    today: Day,
 ) -> Result<Read, Unread> {
     let by_file = tier == Tier::Commit
         && rules
@@ -231,16 +242,42 @@ fn read_of_the_change_against(
     } else {
         None
     };
-    let change = (set == Set::Lint)
-        .then(|| changed(root, base, today))
-        .transpose()?;
-    Ok((touched, change))
+    Ok((touched, (set == Set::Lint).then_some(base)))
 }
 
 /// What a change is, as the rules read it: the base and the paths touched
-/// against it, where the run reads only those; the base and the change,
-/// where the rules over a change read it.
-type Read = (Option<(Base, BTreeSet<String>)>, Option<(Base, History)>);
+/// against it, where the run reads only those; the base the change is read
+/// against, where the rules over a change read it.
+type Read = (Option<(Base, BTreeSet<String>)>, Option<Base>);
+
+/// The change from `base` to the index, read ([`changed`]) and judged by
+/// the rules over a change on `today`: the base, the change, and what the
+/// rules found in it.
+///
+/// # Errors
+///
+/// [`Unread`]: Git could not say what the change is.
+fn judged_change(
+    root: &Path,
+    base: Base,
+    today: Day,
+) -> Result<(Base, History, atomos_conformance::Judged), Unread> {
+    changed(root, base, today).map(|(base, history)| {
+        let judged = atomos_conformance::check_history(CHANGE_RULES, &history);
+        (base, history, judged)
+    })
+}
+
+/// The job's lines and its outcome where the change could not be read:
+/// why, and what mends it.
+fn unread_change(error: &Unread) -> (Vec<String>, Outcome) {
+    let why = atomos_error::said(error);
+    let lines = vec![
+        format!("  FAIL  {why}"),
+        format!("        \u{2192} {}", error.remedy()),
+    ];
+    (lines, Outcome::Failed(why))
+}
 
 /// The paths the index touched against `base`, which the rules that judge
 /// file by file read in the commit tier; none, the whole tree, where
@@ -290,10 +327,12 @@ fn read_of_the_change(rules: &[Rule], base: &str, touched: &BTreeSet<String>) ->
 const COSTLIEST: usize = 8;
 
 /// The line that says what the rules took, together and the costliest of
-/// them by name, from what each of them `spent`: where a run's time went,
-/// so that a stage over its bound is answered by the run's own figures
-/// (roadmap M0.213). A rule that lexes or parses a file first pays for it.
-fn costliest(spent: &[(&str, Duration)]) -> String {
+/// them by name, from what each of them `spent` on the thread that ran it,
+/// and the clock's time the run `took` on its `threads`: where a run's
+/// time went, so that a stage over its bound is answered by the run's own
+/// figures (roadmap M0.213). A rule that lexes or parses a file first on
+/// its thread pays for it.
+fn costliest(spent: &[(&str, Duration)], threads: usize, took: Duration) -> String {
     let mut by_cost: Vec<&(&str, Duration)> = spent.iter().collect();
     by_cost.sort_by(|(one, took), (other, taken)| taken.cmp(took).then(one.cmp(other)));
     let all: Duration = spent.iter().map(|(_, took)| *took).sum();
@@ -303,8 +342,10 @@ fn costliest(spent: &[(&str, Duration)]) -> String {
         .map(|(id, took)| format!("{id} {:.1} s", took.as_secs_f64()))
         .collect();
     format!(
-        "        the rules took {:.1} s of the clock; the costliest: {}",
+        "        the rules took {:.1} s together, {:.1} s of the clock on {threads} thread(s); \
+         the costliest: {}",
         all.as_secs_f64(),
+        took.as_secs_f64(),
         if named.is_empty() {
             "none".to_owned()
         } else {
@@ -560,7 +601,7 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
 mod tests {
     use std::path::Path;
 
-    use atomos_conformance::{Class, Day, Reach, Rule, Set};
+    use atomos_conformance::{Class, Day, Reach, Reads, Rule, Set};
 
     use super::{CHANGE_RULES, changed, costliest, judged, run, today, touched};
     use crate::model::Tier;
@@ -568,8 +609,9 @@ mod tests {
 
     /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: equivalence
     /// partitioning -- more rules than the line names, two of one cost.
-    /// Oracle: the line's definition -- the sum of every rule's time, and
-    /// the costliest eight, the dearer first, a tie by id.
+    /// Oracle: the line's definition -- the sum of every rule's time, the
+    /// run's clock on its threads, and the costliest eight, the dearer
+    /// first, a tie by id.
     #[test]
     fn the_costliest_rules_are_named_by_their_time() {
         let spent: Vec<(&str, std::time::Duration)> = (0..10_u64)
@@ -580,13 +622,15 @@ mod tests {
             .map(|(took, id)| (id, took))
             .collect();
         assert_eq!(
-            costliest(&spent),
-            "        the rules took 4.4 s of the clock; the costliest: A-9 0.8 s, B-1 0.8 s, \
-             A-8 0.7 s, A-7 0.6 s, A-6 0.5 s, A-5 0.4 s, A-4 0.3 s, A-3 0.2 s"
+            costliest(&spent, 3, spent[8].1 * 2),
+            "        the rules took 4.4 s together, 1.6 s of the clock on 3 thread(s); the \
+             costliest: A-9 0.8 s, B-1 0.8 s, A-8 0.7 s, A-7 0.6 s, A-6 0.5 s, A-5 0.4 s, A-4 \
+             0.3 s, A-3 0.2 s"
         );
         assert_eq!(
-            costliest(&[]),
-            "        the rules took 0.0 s of the clock; the costliest: none"
+            costliest(&[], 1, std::time::Duration::ZERO),
+            "        the rules took 0.0 s together, 0.0 s of the clock on 1 thread(s); the \
+             costliest: none"
         );
     }
 
@@ -1887,6 +1931,7 @@ mod tests {
                 context: &["ci/list.tsv"],
             },
             places: &["crates/", "ci/list.tsv"],
+            reads: Reads::Text,
             check: |_| Vec::new(),
             breakers: &[],
             passers: &[],

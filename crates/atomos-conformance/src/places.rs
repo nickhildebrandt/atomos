@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use atomos_tsv::list;
 
 use crate::syntax::{is_rust, is_test, place, read};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id, written beside its paragraph, CONTRIBUTING.md's §6.
 const ID: &str = "C-REFUSALS-1";
@@ -67,6 +67,7 @@ pub(crate) const RULE: Rule = Rule {
     // The tree's: a row of the list is judged by the file it names.
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

@@ -6,7 +6,7 @@
 
 use crate::domains::crate_name;
 use crate::manifests::{FUZZ, ROOT, finding, members, package_name, toml_of};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// C-WORKSPACE-1's id.
 const NAMED: &str = "C-WORKSPACE-1";
@@ -57,6 +57,7 @@ pub(crate) const WORKSPACE_NAMES: Rule = Rule {
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[ROOT, "crates/", FUZZ],
+    reads: Reads::Text,
     check: named,
     breakers: &[
         Case {

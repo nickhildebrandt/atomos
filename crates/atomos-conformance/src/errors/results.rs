@@ -36,7 +36,7 @@ use syn::spanned::Spanned as _;
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_production, is_test, place};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's stable id (decision 0279, in flight): CONTRIBUTING writes
 /// it beside §5d rule 22.
@@ -393,6 +393,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

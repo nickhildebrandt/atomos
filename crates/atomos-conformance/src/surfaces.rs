@@ -85,7 +85,7 @@ use syn::ext::IdentExt;
 
 use crate::syntax::{is_test, place, read};
 use crate::unsafety::links;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph.
 const ID: &str = "C-SURFACE-1";
@@ -112,6 +112,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

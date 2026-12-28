@@ -58,7 +58,7 @@ use crate::checksums::Functions;
 use crate::lists::{Listed, columns_declared, listed};
 use crate::manifests::toml_of;
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-FUZZ-2";
@@ -103,6 +103,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[MANIFEST, "fuzz/targets/", LIST],
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

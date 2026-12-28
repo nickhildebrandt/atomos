@@ -22,7 +22,7 @@ use crate::domains::{crate_name, in_crate, is_crate_manifest};
 use crate::version_option::{
     CALLS_FOLLOWED, KIT, Reached, VERSION, answers_its_version, links, makes_the_kits_application,
 };
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The root manifest.
 pub(crate) const ROOT: &str = "Cargo.toml";
@@ -422,6 +422,7 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[CONTRIBUTING, ROOT, "crates/"],
+    reads: Reads::Text,
     check: table,
     breakers: &[
         Case {
@@ -760,6 +761,7 @@ pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[LOCK, "crates/", "fuzz/Cargo.lock", FUZZ],
+    reads: Reads::Text,
     check: once,
     breakers: &[
         Case {
@@ -1092,6 +1094,7 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[CONTRIBUTING, "crates/"],
+    reads: Reads::Rust,
     check: shape,
     breakers: &[
         Case {

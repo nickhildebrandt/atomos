@@ -68,7 +68,7 @@ use proc_macro2::{TokenStream, TokenTree};
 use crate::lists::finding as at;
 use crate::manifests;
 use crate::owners::{self, Kind, Row, is_crate};
-use crate::{Class, Finding, Reach, Rule, Set, Tree, syntax};
+use crate::{Class, Finding, Reach, Reads, Rule, Set, Tree, syntax};
 
 /// The id of the rule over the owners.
 const OWNERSHIP: &str = "C-FORMATS-1";
@@ -1100,6 +1100,7 @@ pub(crate) const OWNERS: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: OWNERSHIP_PLACES,
+    reads: Reads::Rust,
     check: owned,
     breakers: cases::OWNERS_BREAKERS,
     passers: cases::OWNERS_PASSERS,
@@ -1118,6 +1119,7 @@ pub(crate) const FUZZ: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: FUZZING_PLACES,
+    reads: Reads::Rust,
     check: fuzzed,
     breakers: cases::FUZZ_BREAKERS,
     passers: cases::FUZZ_PASSERS,

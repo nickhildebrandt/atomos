@@ -55,7 +55,7 @@ use std::fmt;
 use syn::visit::Visit;
 
 use crate::lists::questions::{is_question, questions};
-use crate::{Change, ChangeRule, Class, Compared, Finding, Reach, Rule, Set, Tree, syntax};
+use crate::{Change, ChangeRule, Class, Compared, Finding, Reach, Reads, Rule, Set, Tree, syntax};
 
 /// The id of the rule over the table's rows.
 const ROWS_ID: &str = "C-BUDGETS-1";
@@ -1025,6 +1025,7 @@ pub(crate) const ROWS: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[LIST, MEASUREMENTS, CRATES],
+    reads: Reads::Rust,
     check: held_rows,
     breakers: cases::ROWS_BREAKERS,
     passers: cases::ROWS_PASSERS,
