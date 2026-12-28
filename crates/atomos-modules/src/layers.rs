@@ -22,17 +22,23 @@
 //!   which is not isolated by slice and stalled the base by milliseconds at
 //!   every kill. Its swap is bounded (`MemorySwapMax=`), to a quarter of the
 //!   compressed swap, zRAM, which an image keeps in memory and whose pages
-//!   the kernel charges to no slice: the rest is the base's, and the room
-//!   kept beside the two counts the workload's swap whole, as what an
-//!   attacker swaps need not compress. Its processes and threads together
+//!   the kernel charges to no slice: the rest is the base's, and the bound
+//!   leaves the workload's swap whole beside it, as what an attacker swaps
+//!   need not compress. Its processes and threads together
 //!   are bounded (`TasksMax=`), so that a fork bomb above leaves the base
 //!   the processes it starts.
 //!
 //! How much memory that is, only the machine knows: `atomos-init` works the
 //! floor and the workload's bounds out of the memory at every start and lays
-//! them over the two slices (`atomos_init::layers`). There is no field:
-//! the rule is the same on every machine, and a machine with nothing above
-//! the base has an empty workload slice.
+//! them over the two slices (`atomos_init::layers`). What the machine holds
+//! of its own while it runs -- the kernel, systemd and the base's services,
+//! as the requirements measured them for this configuration
+//! ([`atomos_config::requirements::own`]) -- the image carries beside them
+//! ([`atomos_config::layers::OWN_MEMORY_TEXT`]), and the workload's bound
+//! leaves it where it is more than the floor, the room and what the other
+//! slices keep (decision 0152 §5, amended 2026-12-27). There is no field: the rule is the same on every
+//! machine, and a machine with nothing above the base has an empty workload
+//! slice.
 
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -43,6 +49,10 @@ use atomos_modulekit::step::Step;
 
 use crate::systemd::slices;
 use crate::systemfile;
+
+/// The step's input that says what the machine holds of its own, as the
+/// image carries it ([`atomos_config::layers::Own::text`]).
+const OWN: &str = "own";
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("layers");
@@ -66,20 +76,32 @@ impl Module for Layers {
 }
 
 impl Legacy for Layers {
-    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // Not a field: the rule is the same on every machine (§11b, the
-        // owner's of 2026-12-20).
-        Ok(vec![slices::paths().into_iter().fold(
-            Step::new(
-                ID,
-                "Place the base and the workload in slices, PID 1 beside the base",
-                crate::limits::WRITES,
-            ),
-            |step, path| step.writes(Place::path(path)),
-        )])
+        // owner's of 2026-12-20); what the machine holds of its own follows
+        // from what it runs.
+        Ok(vec![
+            slices::paths()
+                .into_iter()
+                .fold(
+                    Step::new(
+                        ID,
+                        "Place the base and the workload in slices, PID 1 beside the base",
+                        crate::limits::WRITES,
+                    ),
+                    |step, path| step.writes(Place::path(path)),
+                )
+                .with(OWN, atomos_config::requirements::own(config).text()),
+        ])
     }
 
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        slices::install(build.image)
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let own = step.inputs.get(OWN).ok_or_else(|| Error::Unsupported {
+            module: ID,
+            problem: "a step that says nothing the machine holds of its own, which the planner \
+                      does not produce"
+                .to_owned(),
+        })?;
+        slices::install(build.image, own)
     }
 }
