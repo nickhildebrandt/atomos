@@ -26,6 +26,10 @@ fn main() -> ExitCode {
                 Ok(())
             },
         ),
+        Trial::test("a_signal_waited_for_is_the_first_that_arrives", || {
+            a_signal_waited_for_is_the_first_that_arrives();
+            Ok(())
+        }),
         Trial::test(
             "a_signal_that_comes_after_the_last_dispatch_stays_pending_once_the_source_is_dropped",
             || {
@@ -109,6 +113,19 @@ fn a_signal_sent_to_the_process_is_handed_to_the_callback_and_never_acted_on() {
         .dispatch(Some(Timeout::Answer.duration()), &mut seen)
         .expect("dispatched");
     assert_eq!(seen, [Signal::INT, Signal::TERM]);
+}
+
+/// Waited for with no loop, a `SIGTERM` another thread sends the process is
+/// the one signal returned, and its default action -- the process's end
+/// (signal(7)) -- never runs: the source is made first, so the thread that
+/// sends it blocks it too, and whether it arrives before the wait or during
+/// it, the wait returns it.
+fn a_signal_waited_for_is_the_first_that_arrives() {
+    let mut signals = Signals::new(&[Signal::TERM]).expect("blocked");
+    let us = process::getpid().expect("our ID");
+    let sender = std::thread::spawn(move || kill_process(us, Signal::TERM));
+    assert_eq!(signals.waited().expect("waited"), Signal::TERM);
+    sender.join().expect("the sender").expect("sent");
 }
 
 /// Verifies: decision 0149 §3, its amendment of 2026-12-23 (the block is

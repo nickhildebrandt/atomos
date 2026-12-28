@@ -880,6 +880,25 @@ pub const REFLECT: Program = Program {
     undumpable: false,
 };
 
+/// `atomos-resident`, built by `crates/atomos-resident`.
+pub const RESIDENT: Program = Program {
+    name: "atomos-resident",
+    package: "atomos-resident",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-resident",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    carried: true,
+    tested_on_machines: false,
+    plane: false,
+    profile: "release",
+};
+
 /// `atomos-scand`, built by `crates/atomos-scand`.
 pub const SCAND: Program = Program {
     name: "atomos-scand",
@@ -1308,6 +1327,7 @@ pub const PROGRAMS: &[Program] = &[
     PRINTD,
     REALTIME,
     REFLECT,
+    RESIDENT,
     SCAND,
     SEARCH,
     SEARCH_FEED,
@@ -1678,6 +1698,13 @@ pub const LINKAGE: &[Linkage] = &[
     },
     Linkage {
         program: "atomos-reflect",
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
+    },
+    Linkage {
+        program: "atomos-resident",
         libraries: &[
             "libc.so.6",
             "libgcc_s.so.1",
