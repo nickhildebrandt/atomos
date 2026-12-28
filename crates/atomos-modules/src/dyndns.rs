@@ -273,6 +273,8 @@ fn unit(netlink: bool) -> Service {
 fn manifest(netlink: bool) -> ProgramManifest {
     ProgramManifest {
         kind: Kind::Exec,
+        // Told it is alive as it waits for the next change or look.
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         network: Network::Internet,
         netlink,
         credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],

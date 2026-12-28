@@ -26,7 +26,7 @@ use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_event_loop::EventLoop;
@@ -34,6 +34,7 @@ use atomos_journal::entry::Entry;
 use atomos_journal::message::keyring::{
     KEYRING_ENTRY_KEPT, KEYRING_ENTRY_NOT_KEPT, KEYRING_REFUSING_ENDED,
 };
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_journal::{Journal, Priority, Said};
 use atomos_secret::Buffer;
 use atomos_serving::accepting::{Accepted, Accepting};
@@ -99,8 +100,17 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper, journal: &mut dyn Journal
 /// be accepted pauses the socket for a timer of the loop, and is said in
 /// `journal` as [`atomos_serving::accepting`] has it; nothing sleeps. A
 /// socket shut for reading, or a loop the kernel refuses, ends it, said.
-pub fn refuse(listener: UnixListener, why: String, journal: &mut dyn Journal) {
-    if let Err(error) = refusing(listener, why, journal) {
+/// `supervisor` is told the keyring is alive at every beat of its watchdog
+/// ([`Heartbeat`], D-20261224-1434-20) from the turns of this loop, which
+/// waits no longer: a refusal that hangs holds the beat, and systemd takes
+/// the shut keyring for hung while its callers wait.
+pub fn refuse(
+    listener: UnixListener,
+    why: String,
+    journal: &mut dyn Journal,
+    supervisor: &mut dyn Supervisor,
+) {
+    if let Err(error) = refusing(listener, why, journal, supervisor) {
         journal.say(
             Priority::Error,
             &KEYRING_REFUSING_ENDED,
@@ -120,11 +130,13 @@ struct Refusing {
     said: Vec<Said>,
 }
 
-/// [`refuse`]'s loop: until the socket is shut, or the loop fails.
+/// [`refuse`]'s loop: until the socket is shut, or the loop fails; each
+/// turn's beat told `supervisor` where it is due.
 fn refusing(
     listener: UnixListener,
     why: String,
     journal: &mut dyn Journal,
+    supervisor: &mut dyn Supervisor,
 ) -> Result<(), atomos_event_loop::Error> {
     listener
         .set_nonblocking(true)
@@ -150,12 +162,14 @@ fn refusing(
         },
     )?;
     let mut refusing = Refusing::default();
+    let mut heartbeat = Heartbeat::of(supervisor, Instant::now());
     while !refusing.shut {
-        let dispatched = event_loop.dispatch(None, &mut refusing);
+        let dispatched = event_loop.dispatch(heartbeat.due_in(Instant::now()), &mut refusing);
         for (priority, message, line) in refusing.said.drain(..) {
             journal.say(priority, message, line);
         }
         dispatched?;
+        heartbeat.beat(supervisor, Instant::now());
     }
     Ok(())
 }
@@ -429,6 +443,7 @@ mod tests {
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
     use atomos_journal::message::keyring::KEYRING_REFUSING_ENDED;
+    use atomos_journal::notify::{SHORTEST_BEAT, Systemd, Told};
     use atomos_journal::{Journal, Recording};
 
     use super::{handed_over, refuse, refusing, serve_from};
@@ -449,6 +464,7 @@ mod tests {
                 listener,
                 "nothing is sealed".to_owned(),
                 &mut Recording::default(),
+                &mut Systemd::default(),
             );
         });
         for entry in ["ssh_host_key", "another"] {
@@ -477,7 +493,80 @@ mod tests {
             .shutdown(Shutdown::Read)
             .expect("shut for reading");
         let mut said = Recording::default();
-        refuse(listener, "nothing is sealed".to_owned(), &mut said);
+        refuse(
+            listener,
+            "nothing is sealed".to_owned(),
+            &mut said,
+            &mut Systemd::default(),
+        );
+        assert_eq!(said.said(), [SOCKET_SHUT.name]);
+    }
+
+    /// Requirement: D-20261224-1434-20 -- the shut keyring tells systemd it
+    /// is alive from the turns of the loop that refuses, so that a refusal
+    /// that hangs holds the beat and systemd takes the keyring for hung
+    /// while its callers wait, and the beat comes again once the refusal is
+    /// answered. Technique: state transition -- beating, held by a unit that
+    /// hands over nothing (each read waits up to `PATIENCE`), let go by the
+    /// unit's end of writing, beating again; a watchdog of 20 ms, a beat
+    /// every 10 ms. Oracle: the words told: none within fifty beats while
+    /// held, and the refusal's answer as `hand_over` reads it.
+    #[test]
+    fn a_shut_keyring_held_by_a_refusal_beats_no_more_until_it_answers() {
+        let at = atomos_testkit::shallow::directory("keep-shut-beat").expect("a directory");
+        let socket = at.path().join("keep");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
+        let shut = listener.try_clone().expect("a copy");
+        let told = Told::watched(SHORTEST_BEAT * 20);
+        let mut telling = told.clone();
+        let refusing = std::thread::spawn(move || {
+            let mut said = Recording::default();
+            refuse(
+                listener,
+                "nothing is sealed".to_owned(),
+                &mut said,
+                &mut telling,
+            );
+            said
+        });
+        let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+        told.awaited_where("three beats", patience, |states| states.len() >= 3)
+            .expect("beating before a unit holds it");
+        // A unit that hands over nothing yet: the refusal reads, and holds
+        // the loop's thread, up to `PATIENCE`.
+        let mut unit = UnixStream::connect(&socket).expect("connected");
+        let gap = SHORTEST_BEAT * 10 * 50;
+        let held = std::time::Instant::now();
+        let quiet = loop {
+            let beats = told.states().len();
+            if told
+                .awaited_where("a beat after", gap, |states| states.len() > beats)
+                .is_err()
+            {
+                break beats;
+            }
+            assert!(
+                held.elapsed() < super::PATIENCE / 2,
+                "beating on while a refusal holds the loop"
+            );
+        };
+        unit.shutdown(Shutdown::Write).expect("written to its end");
+        let mut answer = String::new();
+        std::io::Read::read_to_string(&mut unit, &mut answer).expect("answered");
+        assert_eq!(
+            answer,
+            "refused: the vault is not open at this start: nothing is sealed\n"
+        );
+        let again = told
+            .awaited_where("a beat once answered", patience, |states| {
+                states.len() > quiet
+            })
+            .expect("beating again once answered");
+        assert!(again.iter().all(|state| state == "WATCHDOG=1"), "{again:?}");
+        UnixStream::from(OwnedFd::from(shut))
+            .shutdown(Shutdown::Read)
+            .expect("shut for reading");
+        let said = refusing.join().expect("the refusing thread");
         assert_eq!(said.said(), [SOCKET_SHUT.name]);
     }
 
@@ -497,13 +586,19 @@ mod tests {
             file(),
             "nothing is sealed".to_owned(),
             &mut Recording::default(),
+            &mut Systemd::default(),
         );
         assert!(
             matches!(refused, Err(atomos_event_loop::Error::Kernel { .. })),
             "{refused:?}"
         );
         let mut said = Recording::default();
-        refuse(file(), "nothing is sealed".to_owned(), &mut said);
+        refuse(
+            file(),
+            "nothing is sealed".to_owned(),
+            &mut said,
+            &mut Systemd::default(),
+        );
         assert_eq!(said.said(), [KEYRING_REFUSING_ENDED.name]);
     }
 

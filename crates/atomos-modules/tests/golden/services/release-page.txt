@@ -55,6 +55,7 @@ Type=exec
 Slice=workload.slice
 ExecStart=/usr/sbin/nginx -e stderr -c /etc/releases/nginx.conf -g "daemon off;"
 Restart=on-failure
+RestartMode=debug
 User=releases
 Group=releases
 StateDirectory=releases

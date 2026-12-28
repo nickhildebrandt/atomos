@@ -39,6 +39,18 @@ pub(crate) const RULESET_UNLOADABLE: (&str, &str) = (
     "flush ruleset\ntable inet atomos_test {\n\tchain held {\n\t\tjump nowhere\n\t}\n}\n",
 );
 
+/// A drop-in that has `nftables.service` -- a check of the boot's
+/// assessment -- started again after a failure, its run after one in debug
+/// (`RestartMode=debug`), as the unit builder has every service of atomos's
+/// own that restarts after a failure (D-20261224-1434-20): a run in debug
+/// passes through the failed state as one in `normal` does
+/// (systemd.service(5)), so that the check's first failure starts the
+/// fallback all the same (the claim `updates:checks_fall_back`).
+pub(crate) const CHECK_RESTARTED_IN_DEBUG: (&str, &str) = (
+    "/etc/systemd/system/nftables.service.d/99-atomos-test-debug.conf",
+    "[Service]\nRestart=on-failure\nRestartMode=debug\n",
+);
+
 /// What systemd says, in the journal the console carries, as it does
 /// `what` with `unit`: `Starting`, `Found device`.
 fn systemd_did(what: &str, unit: &str) -> String {
@@ -126,12 +138,33 @@ pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> String {
 /// counted off; once the tries are spent, the version before starts,
 /// marked good as it was, and the publication says it fell back (decision
 /// 0078, amended 2026-12-23). What the fallback's boot said.
+pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> String {
+    fell_back(at, &[RULESET_UNLOADABLE], false)
+}
+
+/// [`with_its_ruleset_unloadable_fell_back`], the check started again
+/// after a failure, in debug ([`CHECK_RESTARTED_IN_DEBUG`]): on each try
+/// its first failure starts the fallback before any start of it again --
+/// as `RestartMode=normal` would, where `direct` would start none -- and
+/// the machine starts again; the version before then starts, kept (the
+/// claim `updates:checks_fall_back`, the coordinator's ruling of
+/// 2026-12-29). What the fallback's boot said.
+pub(crate) fn with_its_check_restarted_in_debug_fell_back(at: &Path) -> String {
+    fell_back(at, &[RULESET_UNLOADABLE, CHECK_RESTARTED_IN_DEBUG], true)
+}
+
+/// A version pushed laying `laid` over itself, whose ruleset does not load,
+/// onto a machine of `at`: each try's check failed, the fallback started at
+/// its first failure and the machine started again at once, three tries,
+/// then the version before, kept. A check `restarted` may start again
+/// after the fallback started, before the machine stops; one not, never.
+/// What the fallback's boot said.
 #[expect(
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> String {
-    let update = updated(at, Update::LaidOver(&[RULESET_UNLOADABLE]));
+fn fell_back(at: &Path, laid: &'static [(&'static str, &'static str)], restarted: bool) -> String {
+    let update = updated(at, Update::LaidOver(laid));
     let Started { machine, port } = update.started(at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
@@ -152,8 +185,9 @@ pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> String {
         "the version before did not start again:\n{}",
         tail(&said)
     );
-    // Each try: one start of the check, failed, and the machine started
-    // again at once -- no restart in between, and nothing marked good.
+    // Each try: the check's first start failed, the fallback started at
+    // that failure, and the machine started again at once, nothing marked
+    // good -- one not restarted started once, the fallback started once.
     let failed = systemd_of("nftables.service", "Failed with result");
     let starts = systemd_did("Starting", "nftables.service");
     let fallen = systemd_of("nftables.service", "Triggering OnFailure= dependencies.");
@@ -166,17 +200,36 @@ pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> String {
     assert_eq!(tries.len(), 3, "{}", tail(&said));
     for (number, boot) in tries.iter().enumerate() {
         eprintln!("try {}:\n{boot}", number + 1);
-        assert_eq!(
-            (
-                boot.matches(&starts).count(),
-                boot.matches(&failed).count(),
-                boot.matches(&fallen).count()
-            ),
-            (1, 1, 1),
-            "try {}: the check did not fail once, at its one start, and start the fallback:\n{}",
-            number + 1,
-            tail(boot)
-        );
+        if restarted {
+            // The first failure started the fallback before the check
+            // started again, if it did before the machine stopped.
+            let first = |marker: &str| boot.find(marker);
+            let again = boot.match_indices(&starts).nth(1).map(|(again, _)| again);
+            assert!(
+                matches!(
+                    (first(&starts), first(&failed), first(&fallen)),
+                    (Some(start), Some(failure), Some(fallback))
+                        if start < failure
+                            && failure < fallback
+                            && again.is_none_or(|again| fallback < again)
+                ),
+                "try {}: the check's first failure did not start the fallback:\n{}",
+                number + 1,
+                tail(boot)
+            );
+        } else {
+            assert_eq!(
+                (
+                    boot.matches(&starts).count(),
+                    boot.matches(&failed).count(),
+                    boot.matches(&fallen).count()
+                ),
+                (1, 1, 1),
+                "try {}: the check did not fail once, at its one start, and start the fallback:\n{}",
+                number + 1,
+                tail(boot)
+            );
+        }
         assert!(
             boot.contains("reboot: Restarting system")
                 && !reported(boot)
