@@ -29,7 +29,7 @@ use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{
     ClaimsTold, Machine, PoweredOn, Watched, asked, booted_from, card, described, plain,
 };
-use atomos_testkit::screen::{Picture, Recent};
+use atomos_testkit::screen::{Held, Picture, Recent};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
@@ -1778,7 +1778,11 @@ pub(crate) fn the_desktop_at_rest(machine: &Machine, port: u16, (key, root): (&P
 /// exact set, none ([`no_app_runs`]), so that each is alone on the screen.
 /// The session's memory, idle with no app, and each app's, idle and alone
 /// once it has drawn, are held to their budgets (measurement 0186), read as
-/// root with `root`'s key; each app is stopped after.
+/// root with `root`'s key; each app is stopped after. An app that draws
+/// other than its picture, or whose picture cannot be read, stops no app
+/// after it from being drawn and held: the test fails once every app was,
+/// naming each that was drawn otherwise ([`drawn_otherwise`]), so that one
+/// run shows every picture a change moved.
 pub(crate) fn every_app_draws(
     machine: &Machine,
     port: u16,
@@ -1797,6 +1801,7 @@ pub(crate) fn every_app_draws(
     let apps = atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App);
+    let mut otherwise = Vec::new();
     for (index, app) in apps.enumerate() {
         let identifier = app
             .identifier
@@ -1831,24 +1836,31 @@ pub(crate) fn every_app_draws(
         let reference = references.join(format!("{}.ppm.gz", app.name));
         let drawn = unmeasured(drawn, app.name);
         let kept = kept_picture(app.name, &drawn);
-        let held = atomos_testkit::screen::held_to(&drawn, &reference, SLACK)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let held = atomos_testkit::screen::held_to(&drawn, &reference, SLACK);
         screens_kept(screens, app.name, &drawn, &reference);
+        let said = match &held {
+            Ok(held) => held.to_string(),
+            Err(error) => format!(
+                "its reference {} could not be read: {}",
+                reference.display(),
+                atomos_error::said(error)
+            ),
+        };
         // How long it took to be still, for the record: a caret blinking
         // keeps a window from being still until GTK ends its blink, ten
         // seconds after the focus.
         println!(
-            "{}: {held}, still {:?} after its start",
+            "{}: {said}, still {:?} after its start",
             app.name,
             started.elapsed()
         );
-        assert!(
-            held.holds(),
-            "{} drew other than {}: {held}; {}",
-            app.name,
-            reference.display(),
-            look_at(&kept)
-        );
+        if !held.is_ok_and(Held::holds) {
+            otherwise.push(DrawnOtherwise {
+                app: app.name,
+                found: said,
+                kept,
+            });
+        }
         // The breakers once, on the first app.
         memory_budgets::an_app_s_memory(&budgets, (app, &unit), index == 0, &ask, &read);
         as_ada(
@@ -1859,6 +1871,42 @@ pub(crate) fn every_app_draws(
         );
         let _ = settled(machine, "the app gone");
     }
+    if let Some(failure) = drawn_otherwise(&otherwise, &references) {
+        panic!("{failure}");
+    }
+}
+
+/// An app of [`every_app_draws`] drawn other than its reference picture,
+/// or whose picture could not be read.
+#[derive(Debug)]
+pub(crate) struct DrawnOtherwise {
+    /// The app: its program's name, its picture's too.
+    pub(crate) app: &'static str,
+    /// What holding it to its picture found: how many of its pixels differ,
+    /// or why its picture could not be read.
+    pub(crate) found: String,
+    /// Where the picture it drew is kept ([`kept_picture`]).
+    pub(crate) kept: PathBuf,
+}
+
+/// The one failure of [`every_app_draws`], once every app was drawn and
+/// held to its picture in `references`: each app of `otherwise`, in the
+/// order drawn, with what was found and where the picture it drew is kept
+/// ([`look_at`]); none where every app drew its picture.
+pub(crate) fn drawn_otherwise(otherwise: &[DrawnOtherwise], references: &Path) -> Option<String> {
+    if otherwise.is_empty() {
+        return None;
+    }
+    let apps = otherwise
+        .iter()
+        .map(|app| format!("{}: {}; {}", app.app, app.found, look_at(&app.kept)))
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(format!(
+        "{} app(s) drew other than their pictures in {}:\n{apps}",
+        otherwise.len(),
+        references.display()
+    ))
 }
 
 /// The apps whose first screen waits on an answer from elsewhere, each with
@@ -2612,4 +2660,49 @@ fn a_unit_property_is_the_first_line_s_that_names_its_key_and_an_empty_one_is_no
     assert_eq!(unit_property(said, "Result"), None);
     assert_eq!(unit_property(said, "Leader"), None);
     assert_eq!(unit_property("ActiveStateX=no\n", "ActiveState"), None);
+}
+
+/// Verifies: M12.1. Technique: partition -- no app drawn otherwise, one
+/// app's pixels differing, and a second app beside it whose picture could
+/// not be read. Oracle: specification -- the one failure names every app
+/// drawn otherwise, in the order drawn, each with what was found and where
+/// the picture it drew is kept, and there is none where every app drew its
+/// picture.
+#[test]
+fn every_app_drawn_otherwise_is_named_in_the_one_failure() {
+    let references = Path::new("tests/golden/desktop");
+    assert_eq!(drawn_otherwise(&[], references), None);
+    let differing = DrawnOtherwise {
+        app: "atomos-archive-manager",
+        found: Held::Differing(Some(4859)).to_string(),
+        kept: PathBuf::from("/kept/atomos-archive-manager.ppm"),
+    };
+    let one = format!(
+        "\natomos-archive-manager: 4859 pixel(s) differ from its reference; {}",
+        look_at(Path::new("/kept/atomos-archive-manager.ppm"))
+    );
+    assert_eq!(
+        drawn_otherwise(std::slice::from_ref(&differing), references),
+        Some(format!(
+            "1 app(s) drew other than their pictures in tests/golden/desktop:{one}"
+        ))
+    );
+    let unread = DrawnOtherwise {
+        app: "atomos-clocks",
+        found: "its reference tests/golden/desktop/atomos-clocks.ppm.gz could not be read: \
+                not there"
+            .to_owned(),
+        kept: PathBuf::from("/kept/atomos-clocks.ppm"),
+    };
+    let two = format!(
+        "\natomos-clocks: its reference tests/golden/desktop/atomos-clocks.ppm.gz could not be \
+         read: not there; {}",
+        look_at(Path::new("/kept/atomos-clocks.ppm"))
+    );
+    assert_eq!(
+        drawn_otherwise(&[differing, unread], references),
+        Some(format!(
+            "2 app(s) drew other than their pictures in tests/golden/desktop:{one}{two}"
+        ))
+    );
 }
