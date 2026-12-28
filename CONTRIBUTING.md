@@ -10923,6 +10923,19 @@ run on the build VM before the block is handed over, never on the test
 laptop. Choosing further acceptance tests per block from a mapping of
 modules to tests stays a proposal, not decided.
 
+**A change's first answer** (roadmap M0.557): between an edit and stage 1
+stands `cargo xtask first-answer` -- the crates the change affects, by the
+affected stage's selection, checked, then their tests run the nearest to
+the change first, ending at the first red with the command that repeats
+it, and stage 2 named after a green answer; the first red comes in a
+minute or a few (measured in docs/ci.md's section on the first answer).
+A block's work runs **edit, `cargo check -p <crate>`,
+`cargo xtask first-answer`, stage 1, stage 2, hand over**, the same for a
+person and an agent, on the development machine or a build VM. It is a
+step inside "the development machine runs stages 1 and 2", no stage of its
+own: a selection of what stage 2 runs, judged as stage 2 judges, which
+lands nothing ([docs/ci.md](docs/ci.md#the-first-answer)).
+
 `outstanding` names three: the update from the last release with its
 fallback (M9), reproducibility as Q-328 means it (M2), and the TLS audit
 beyond the claims. `main` moves on a release run whose only skips are these
