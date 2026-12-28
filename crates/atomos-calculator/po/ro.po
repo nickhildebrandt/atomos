@@ -674,6 +674,9 @@ msgstr "Opțiuni"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "Numărul de funcții dintr-o foaie de calcul este limitat la %s: șterge mai întâi una"
@@ -707,6 +710,12 @@ msgstr "Numărul lui Avogadro"
 
 msgid "Bars"
 msgstr "Bari"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "Biți"
@@ -779,6 +788,12 @@ msgstr "Comparație (Delta Kronecker)"
 
 msgid "Complex"
 msgstr "Număr complex"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "Metri cubi"
@@ -891,6 +906,9 @@ msgstr "Rotunjirea la partea întreagă inferioară este doar pentru numerele re
 
 msgid "Foot-Pounds"
 msgstr "Picior-livre"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "Frecvență"
@@ -1416,6 +1434,9 @@ msgstr "Rădăcina zero a unui număr nu este definită"
 msgid "Thermodynamics"
 msgstr "Termodinamică"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Tone"
 
@@ -1448,6 +1469,9 @@ msgstr "Unitate necunoscută „%s”"
 
 msgid "Unknown variable “%s”"
 msgstr "Variabilă necunoscută „%s”"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Volum"
@@ -2488,6 +2512,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

@@ -22,18 +22,64 @@
 //! groups. The sign stands once, in front: `\u{2212}1\u{2009}3\u{2044}4`
 //! is `\u{2212}7\u{2044}4`.
 //!
+//! A decimal whose digits recur is written with its period overlined, the
+//! vinculum (the convention of the German, French and American school and
+//! of mathematical typesetting; the parentheses some countries use instead
+//! already say "times" here, `0.1(6)` is `0.1 \u{d7} 6`): in plain text
+//! each digit of the period followed by U+0305 COMBINING OVERLINE, which
+//! Unicode's code chart describes as the vinculum that "connects on left
+//! and right", so that a run of them is one line --
+//! `0.1\u{305}4\u{305}2\u{305}8\u{305}5\u{305}7\u{305}` for 1/7,
+//! `0.16\u{305}` for 1/6. The text is the value: the literal reader reads
+//! it back exactly, so that a period shown can be copied and typed on.
+//!
+//! A continued fraction is written in the bracket notation with a
+//! semicolon after the first term, `[a\u{2080}; a\u{2081}, a\u{2082},
+//! \u{2026}]`: the first term, the integer below the value, may be negative
+//! or zero, the others are positive. Its terms are never grouped, so that
+//! no locale's separator reads as the comma between them, and a value whose
+//! fraction goes on beyond the terms shown ends in U+2026 and is marked
+//! "\u{2248}". The bracket is no expression -- `[x]` rounds `x` -- so that
+//! a continued fraction is put back into a calculation as the call of
+//! `fromcfrac` on its terms ([`insertable`]).
+//!
 //! Which forms a result offers is the serialiser's
-//! ([`crate::serialiser::Serialiser::forms`]): the fractions only for an
-//! exact rational that is no integer, written in decimal; a mixed number
-//! only where it differs from the improper fraction, beyond one. The set is
-//! open: a further form (a recurring decimal, roadmap M12.83's next part)
-//! is one more variant and one more arm where a form is written.
+//! ([`crate::serialiser::Serialiser::forms`]): the fractions and the
+//! recurring decimal only for an exact rational that is no integer, written
+//! in decimal; a mixed number only where it differs from the improper
+//! fraction, beyond one; the recurring decimal, the fourth form, after the
+//! three of the owner's decision and only where the digits recur, within
+//! [`PERIOD_BOUND`]. The continued fraction is offered by no
+//! switch: the function `cfrac` asks for it
+//! ([`crate::functions::builtin`]).
+
+use std::ops::Range;
 
 /// U+2044 FRACTION SLASH, between a fraction's numerator and denominator.
 pub const FRACTION_SLASH: char = '\u{2044}';
 
 /// U+2009 THIN SPACE, between a mixed number's whole part and its fraction.
 pub const WHOLE_SEPARATOR: char = '\u{2009}';
+
+/// U+0305 COMBINING OVERLINE, after each digit of a recurring decimal's
+/// period.
+pub const OVERLINE: char = '\u{305}';
+
+/// The most digits a recurring decimal's period is written with: a longer
+/// period is shown as the decimal, marked "\u{2248}". 1/9973 has a period
+/// of 9972 digits; the bound keeps the search for a period, one step a
+/// digit, within about a millisecond however long the denominator is
+/// (measurement in the Calculator's port record, section 15).
+pub const PERIOD_BOUND: u32 = 1000;
+
+/// The most terms a continued fraction is written with: an exact rational
+/// with more is cut after them, U+2026 and "\u{2248}" said, as a value
+/// without its rational is cut at the accuracy. Each term is a step of
+/// Euclid's algorithm on the rational's numerator and denominator, which
+/// may hold a million digits; the bound keeps a result shown within about
+/// 30 ms however long the rational is, and its text near a period's length
+/// (measurement in the Calculator's port record, section 15).
+pub const TERM_BOUND: usize = 1000;
 
 /// A form a result is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -46,11 +92,26 @@ pub enum Form {
     ImproperFraction,
     /// A whole part and a proper fraction: `1\u{2009}3\u{2044}4`.
     MixedNumber,
+    /// The digits of the base with the period overlined, exact:
+    /// `0.16\u{305}` (1/6).
+    RecurringDecimal,
+    /// The terms of the regular continued fraction: `[1; 1, 3]` (7/4), a
+    /// value without its rational cut where its convergent agrees with it
+    /// to the decimals of the accuracy, `[3; 7, 15, 1, 292, \u{2026}]`, an
+    /// exact one after [`TERM_BOUND`] terms.
+    ContinuedFraction,
 }
 
 impl Form {
-    /// Every form, in the order a result is switched through them.
-    pub const ALL: [Self; 3] = [Self::Decimal, Self::ImproperFraction, Self::MixedNumber];
+    /// Every form: those a result is switched through, in their order, and
+    /// last the continued fraction, which only a function asks for.
+    pub const ALL: [Self; 5] = [
+        Self::Decimal,
+        Self::ImproperFraction,
+        Self::MixedNumber,
+        Self::RecurringDecimal,
+        Self::ContinuedFraction,
+    ];
 
     /// The form as a worksheet writes it.
     #[must_use]
@@ -59,6 +120,8 @@ impl Form {
             Self::Decimal => "decimal",
             Self::ImproperFraction => "improper-fraction",
             Self::MixedNumber => "mixed-number",
+            Self::RecurringDecimal => "recurring-decimal",
+            Self::ContinuedFraction => "continued-fraction",
         }
     }
 
@@ -68,10 +131,14 @@ impl Form {
         Self::ALL.into_iter().find(|form| form.word() == word)
     }
 
-    /// Whether the form is a fraction, which is exact by construction.
+    /// Whether the form is written of an exact rational alone and is its
+    /// value by construction: the fractions and the recurring decimal.
     #[must_use]
-    pub const fn is_fraction(self) -> bool {
-        matches!(self, Self::ImproperFraction | Self::MixedNumber)
+    pub const fn is_exact(self) -> bool {
+        matches!(
+            self,
+            Self::RecurringDecimal | Self::ImproperFraction | Self::MixedNumber
+        )
     }
 
     /// The form after this one among those `offered`, round to the first;
@@ -102,6 +169,51 @@ pub struct Shown {
     /// Whether the text, read back, is not the value it shows, and is
     /// marked "\u{2248}": a decimal rounded to its digits, or a value
     /// without its exact rational, whose float may be a rounding however
-    /// short its digits. A fraction never is.
+    /// short its digits, or a continued fraction cut. A form of
+    /// [`Form::is_exact`] never is.
     pub approximate: bool,
+}
+
+/// A shown text as a view draws it that draws a recurring decimal's period
+/// by a line of its own, in the face of its digits -- a font's own
+/// U+0305, where it has one, is placed for lower-case letters and is lost
+/// in a bold digit: the text without its overlines, and the byte ranges in
+/// it of the digits each was over.
+#[must_use]
+pub fn overlined_digits(text: &str) -> (String, Vec<Range<usize>>) {
+    let mut drawn = String::with_capacity(text.len());
+    let mut overlined: Vec<Range<usize>> = Vec::new();
+    let mut last = 0..0;
+    for character in text.chars() {
+        if character == OVERLINE {
+            match overlined.last_mut() {
+                Some(run) if run.end == last.start => run.end = last.end,
+                _ => overlined.push(last.clone()),
+            }
+        } else {
+            last = drawn.len()..drawn.len() + character.len_utf8();
+            drawn.push(character);
+        }
+    }
+    (drawn, overlined)
+}
+
+/// A shown answer as a calculation takes it back, as a history row puts it
+/// in the display: the text itself, which reads back as the value it
+/// shows; but a continued fraction, which is no expression, as the call of
+/// `fromcfrac` on its terms, those of a cut one up to the cut --
+/// `[3; 7, 15, 1, 292, \u{2026}]` is `fromcfrac(3; 7; 15; 1; 292)`.
+#[must_use]
+pub fn insertable(text: &str, form: Form) -> String {
+    if form != Form::ContinuedFraction {
+        return text.to_owned();
+    }
+    let terms: Vec<&str> = text
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .split([';', ','])
+        .map(str::trim)
+        .filter(|term| !term.is_empty() && *term != "\u{2026}")
+        .collect();
+    format!("fromcfrac({})", terms.join("; "))
 }
