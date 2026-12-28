@@ -130,14 +130,9 @@ impl Change {
     }
 }
 
-/// The studio: its administrator's choices and acknowledgements, its
-/// router's two vault entries, and a socket for the desks' class, each
-/// written only where `atomos` refuses for its want.
-///
-/// The desks' slot, `pci-0000:00:03.0` -- QEMU's first network card -- is a
-/// stand-in, not advice: a class is bound by a slot only where every machine
-/// of it has the same hardware, and a class of real desks binds its network
-/// by the settings each desk is installed with (roadmap M15.91).
+/// The studio: its administrator's choices and acknowledgements and its
+/// router's two vault entries, each written only where `atomos` refuses for
+/// its want. The desks' class binds its network itself, as checked out.
 pub const STUDIO: Operation = Operation {
     validated: None,
     writes: &[
@@ -168,15 +163,6 @@ pub const STUDIO: Operation = Operation {
                  09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b\n    because: the \
                  operator pushes the class no version\n",
             ),
-        },
-        Write {
-            asked: &["./desk.atomos.yaml:", "is bound to no socket"],
-            probe: Probe::Built("desk.atomos.yaml"),
-            file: "desk.atomos.yaml",
-            change: Change::Replaced {
-                from: "  - network: staff\n",
-                to: "  - network: staff\n    socket: pci-0000:00:03.0\n    tagged: false\n",
-            },
         },
     ],
     entries: &["uplink-login", "dyndns-password"],
@@ -251,8 +237,15 @@ mod tests {
             };
             for write in operation.writes {
                 let text = read(write.file);
-                if let Change::Replaced { from, .. } = write.change {
+                // A replacement says what the file does not say already:
+                // one that does writes its keys a second time.
+                if let Change::Replaced { from, to } = write.change {
                     assert_eq!(text.matches(from).count(), 1, "{}: {from:?}", write.file);
+                    assert!(
+                        !text.contains(to),
+                        "{}: {to:?} is there already",
+                        write.file
+                    );
                 }
                 // An addition's keys are new to the file: a second key of
                 // the same name is no YAML the file's reader takes.
@@ -270,9 +263,6 @@ mod tests {
                             write.file
                         );
                     }
-                }
-                if let Probe::Built(machine) = write.probe {
-                    assert!(read(machine).contains("\nnetworks:\n"), "{machine}");
                 }
                 assert!(!write.asked.is_empty(), "{}", write.file);
             }
@@ -303,12 +293,13 @@ mod tests {
         // Oracle: `Write::answers` -- every text it is asked by -- and
         // `Change::applied` -- an addition after the last line, a
         // replacement of the one place, none of a place said twice or never.
-        let socket = &STUDIO.writes[4];
-        assert!(socket.answers(
-            "./desk.atomos.yaml:9:14: the network staff is bound to no socket, and this image is \
-             stateless"
-        ));
-        assert!(!socket.answers("./desk.atomos.yaml:9:14: the network staff is unknown"));
+        let acknowledged = &STUDIO.writes[3];
+        assert!(
+            acknowledged.answers("./desk.atomos.yaml: warning[unbuilt-receiver] holds the build")
+        );
+        assert!(
+            !acknowledged.answers("./files.atomos.yaml: warning[unbuilt-receiver] holds the build")
+        );
         assert_eq!(
             Change::Appended("b\n").applied("a\n").as_deref(),
             Some("a\nb\n")
