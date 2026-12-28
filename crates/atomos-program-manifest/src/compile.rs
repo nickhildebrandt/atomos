@@ -39,7 +39,43 @@ impl<'a> Walls<'a> {
     }
 }
 
+/// The directives a program's walls say beyond the baseline's
+/// ([`BASELINE`]): what it reaches -- its network, its addresses, its
+/// devices --, what it may do as root, and what its session and console
+/// hold of the machine ([`Walls::lines`]).
+const REACHED: [&str; 17] = [
+    "AmbientCapabilities",
+    "BindPaths",
+    "BindReadOnlyPaths",
+    "CapabilityBoundingSet",
+    "DeviceAllow",
+    "Environment",
+    "IPAddressAllow",
+    "IPAddressDeny",
+    "PrivateDevices",
+    "PrivateMounts",
+    "PrivateNetwork",
+    "RestrictAddressFamilies",
+    "StandardError",
+    "StandardInput",
+    "StandardOutput",
+    "SystemCallFilter",
+    "TTYPath",
+];
+
 impl Walls<'_> {
+    /// Every directive the walls of any program can say ([`Self::lines`]):
+    /// the baseline's, then those it reaches by. What a unit compiled from a
+    /// manifest decides, whether its program's walls say each or leave it
+    /// to systemd's default -- the set a unit claims as its own (roadmap
+    /// M3.142).
+    pub fn directives() -> impl Iterator<Item = &'static str> {
+        BASELINE
+            .iter()
+            .map(|(directive, _)| *directive)
+            .chain(REACHED)
+    }
+
     /// Every line of them, typed, in the order its unit says them: what it
     /// reaches ([`Self::reach`]), what its session holds of the machine and
     /// the person's bus it is shown, and the baseline as it holds this
