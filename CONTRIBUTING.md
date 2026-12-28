@@ -8426,15 +8426,21 @@ fails one that waits for input.
 
 ### One written standard for the command line
 
-**The `atomos` command line follows [its standard](docs/cli/standard.md)**
-(the owner, Q-422 and Q-501): one grammar, `atomos <verb>` or `atomos <noun>
+**Every atomos program's command line follows [the
+standard](docs/cli/standard.md)** (the owner, Q-422 and Q-501; made every
+program's by decision 0409, the owner's D-20261227-1526-25): Part A for
+every program, Part B for its family -- a command suite, a utility on
+files, a status tool, a program compatible with an established one,
+whose reference decides what a script observes -- and Part C for
+`atomos`: one grammar, `atomos <verb>` or `atomos <noun>
 <verb>`, under closed lists of top-level verbs, nouns and verbs; a
 positional only for the verb's object; the project as `-p/--project`; the
 common flags of one meaning and spelling, `--verbose`, `--yes[=<NAME>]`
 and `--json` global; standard output for the answer alone; one exit-code
 table; confirmation by what is lost, the typed name for what cannot be
-undone; `--dry-run` on every command that changes state; help, manual
-pages and completion from the grammar; no alias. Each rule there has its
+undone; `--dry-run` on every command that changes state; help and
+completion from the grammar, no manual page (D-20261227-1912-7); no
+alias. Each rule there has its
 identifier, `CLI-<n>`, and its check; a rule without one binds review
 through the standard's checklist. A new command or flag is a change to
 that standard's tables where it adds a word, argued there.
@@ -13037,6 +13043,29 @@ other grant is given once, but the standing grants §10 names.
 rules C-LISTS-1, C-LISTS-2 and C-LISTS-3 for the lists above; `ci/run-all.sh` only
 hands it its arguments. Stage output follows §6: a failure names the
 stage, the file, what was expected, and what to do about it.
+
+### A window's function brings its command
+
+**What a window can do, a command can do** (the owner, 2026-12-27 15:26,
+D-20261227-1526-25; [decision
+0409](docs/decisions/0409-what-a-window-can-do-a-command-can-do.md)). A
+block that adds a function to an app's window, or to a part of the
+desktop a person uses, adds in the same block the function's command --
+on the same library as the window, following [the command-line
+standard](docs/cli/standard.md) in its family -- and the function's row of
+[the parity table](docs/cli/parity.md). A function gets a command when its
+input can be named without seeing it, its result means something without a
+window, and it is no act of looking or of the hand; one that fails the
+test gets its row all the same, with its reason from the table's closed
+list. A command never drives
+a window, and a window never runs a command or reads its text.
+
+**Enforcement:** today the intake's review, by the standard's checklist
+(its item 9). Once an app is on atomos's own UI library, every action of
+its window declares its command or its reason, with no default, so that an
+undeclared action does not compile, and the parity table is written from
+the declarations and joined with every program's surface (05-actionparity);
+each command is held to the window's result by a differential test.
 
 ## §11 Licence
 

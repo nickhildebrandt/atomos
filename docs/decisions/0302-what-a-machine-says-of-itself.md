@@ -2,12 +2,14 @@
 
 **Date:** 2026-12-23 · **Status:** proposed: it records the owner's
 decisions of 2026-12-23 (voice and chat, 03:22 to 08:52, listed below),
-and the mechanism is the proposal of the study statusview; amended
+and the mechanism is the proposal of the study statusview; its point 14
+amended 2026-12-28 by 0409 (read as the status tools' rule); amended
 2026-12-30 (the coordinator's D-20261230-0533, two programs, and
 D-20261229-2331, the command line's tree, with D-20261229-2312-7 and
 D-20261229-2312-8, each told to the owner, who may object): the program
 clause of `atomos status`, its help's one source, and the table's rows for
-the networks and the fleet · **Cites:** the record
+the networks and the fleet · **Amended by:**
+[0409](0409-what-a-window-can-do-a-command-can-do.md) (point 14) · **Cites:** the record
 0299, the commands list of the study corecommands (`lshardware`,
 `lsnetwork`, `atomos logs`, the Resource Monitor CLI; written by its own
 block, not yet in this tree) · **Amends:**
@@ -96,7 +98,12 @@ so, and the decision below is the end state:
     (`atomos status`). One source, two places to read it.
 14. 04:44 (D-20261223-0444): atomos's own tools get their own command
     lines, read-only, as systemd's and Kubernetes' do; nothing on a machine
-    is changed by them.
+    is changed by them. *(Amended 2026-12-28 by [decision 0409](0409-what-a-window-can-do-a-command-can-do.md),
+    the owner's D-20261227-1526-25: this is the status tools' rule, the
+    standard's family B3. A command for an app's function acts, with the
+    window's authority and no more, as the signed-in person
+    (D-20261227-1627); a change to what a project declares stays the
+    workstation `atomos`'s signed act.)*
 15. The named exceptions to point 12: 04:23 itself, 04:28
     (D-20261223-0428), 05:21 (D-20261223-0521), 06:59 (D-20261223-0659-5)
     and 07:00 (D-20261223-0700); the table below.

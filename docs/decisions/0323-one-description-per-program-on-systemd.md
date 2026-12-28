@@ -1,7 +1,8 @@
 # 0323 -- One description per program, on systemd: the build makes the unit and every wall from it
 
-**Date:** 2026-12-23 · **Status:** amended 2026-12-27 by 0411; accepted
-2026-12-23: items 1 to 3 by the
+**Date:** 2026-12-23 · **Status:** amended 2026-12-27 by 0411 and
+2026-12-28 by 0409 (item 4: a command lays its engine's profile on
+itself); accepted 2026-12-23: items 1 to 3 by the
 owner (voice, 07:20, D-20261223-0720; the record written by
 `programmanifest`); item 4 **derived** by this record from his words, not
 said by him (the coordinator tells him, 18:21); item 5 the rule of
@@ -10,9 +11,22 @@ archreview-r28 R28-15, relayed by the coordinator ·
 kind of program is one subject) · **Amended by:**
 [0411](0411-rights-and-separation-of-every-program-as-one.md), 2026-12-27
 (items 2 to 4: every kind of program; the rules handed by the unit; the
-rights listing) · **Paragraphs:** §5, §12, §12b, §5a ·
+rights listing); [0409](0409-what-a-window-can-do-a-command-can-do.md),
+2026-12-28 (item 4: a command lays its engine's profile on itself) ·
+**Paragraphs:** §5, §12, §12b, §5a ·
 roadmap M4.143 · research `initstudy` (2026-12-23, §9, §13 S1; its
 I-confinement §3)
+
+> **Amended 2026-12-28** by [decision 0409](0409-what-a-window-can-do-a-command-can-do.md)
+> (the owner, 2026-12-27 15:26, D-20261227-1526-25: an app's function has
+> its command on the same library). Item 4 reads too: one profile per
+> engine of atomos's own in Rust -- its Landlock paths, its traced
+> system-call list, its limits -- written once by this record's compiler,
+> is laid by the engine's helper on itself where an app or a service starts
+> it, and by a command on itself before it reads the first byte another
+> wrote; an engine under a §3 exception stays in its helper, which the
+> command starts. The commands domain's table of rights is that profile,
+> never a second table.
 
 > **Amended 2026-12-27** by
 > [0411](0411-rights-and-separation-of-every-program-as-one.md) (the

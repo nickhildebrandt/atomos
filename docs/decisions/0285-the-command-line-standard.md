@@ -1,6 +1,9 @@
 # 0285 -- The command-line standard, written and held by the grammar
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22 at the
+**Date:** 2026-12-22 · **Status:** amended 2026-12-28 by 0409 (the
+standard every program's: Parts A, B and C, a scope on every rule; the
+exit statuses 130 and 141 and CLI-075's sentence on `-h` withdrawn);
+accepted 2026-12-22 at the
 coordinator's intake (the standardscli block; R12-3); amended 2026-12-24
 (D-20261223-0659-4, roadmap M3.219): CLI-082 rewritten after GNU's
 getopt_long, and the rules that named clap name `atomos-arguments`' model;
@@ -19,7 +22,23 @@ clause: `--yes=<machine>` (CLI-056);
 **Paragraphs:** §5d "A crate" rule 4,
 §6b, §10 · roadmap M3.39, M3.40 · **Relates:** Q-422, Q-501, Q-452, decision 0028,
 decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft) ·
-**Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed: `status` in, `doctor` out of the top-level list)
+**Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed: `status` in, `doctor` out of the top-level list);
+[0409](0409-what-a-window-can-do-a-command-can-do.md) (every program's standard: Parts A, B and C; 130, 141 and `-h`)
+
+> **Amended 2026-12-28** by [decision 0409](0409-what-a-window-can-do-a-command-can-do.md)
+> (the owner, 2026-12-27 15:26, D-20261227-1526-25: the commands follow
+> our standard, which follows the industry's): the book is the standard of
+> every program atomos makes, not of `atomos` alone. Part A holds for every
+> program, Part B for its family -- command suites, utilities on files,
+> status tools, compatible programs -- and Part C for `atomos`; every rule
+> has a scope, and no identifier is renumbered: a rule made wider is a new
+> one from CLI-100 upward. The exit statuses 130 and 141 are withdrawn as
+> statuses (CLI-118: a program ends by the signal itself), and so is
+> CLI-075's sentence that `-h` leaves. The verbs are one vocabulary of every
+> suite (B1), `atomos`'s its rows that name it; the tree test of point 2
+> reads them so. Point 3's gaps list, point 4's surface and point 5's
+> parsed lines are held for every program once 03-everyprogramstandard
+> reads every program's model.
 
 > **Amended 2026-12-23** by [decision 0302](0302-what-a-machine-says-of-itself.md)
 > (proposed; the owner, voice, 2026-12-23 03:43, D-20261223-0343): the record
