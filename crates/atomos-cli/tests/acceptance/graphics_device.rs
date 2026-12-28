@@ -35,7 +35,7 @@ use super::compositor;
 use super::desktop::{as_ada, first_screen_that, settled};
 use super::entries;
 use super::login::{handed_as, logged_in_as, ssh_as};
-use super::pooled::as_root;
+use super::pooled::{a_crate_s_tests, as_root};
 
 /// The compositor's program, whose process name (`comm`, 15 bytes) the
 /// kernel keeps with each framebuffer it made.
@@ -606,184 +606,72 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
 /// The holder's unit, and the console it holds for ada's session.
 const HOLDER: &str = "atomos-desktop-console.service";
 
-/// [`RACER`]'s console switch, refused by the kernel: the console is no
+/// The racer's console switch, refused by the kernel: the console is no
 /// controlling terminal of its.
-const SWITCH_REFUSED: &str = "VT_ACTIVATE refused: Operation not permitted";
+const SWITCH_REFUSED: &str = "VT_ACTIVATE refused: Operation not permitted (os error 1)";
 
-/// [`RACER`]'s opening of the console, refused while logind has taken its
+/// The racer's opening of the console, refused while logind has taken its
 /// person's access to it away.
-const OPEN_REFUSED: &str = "open: Permission denied";
+const OPEN_REFUSED: &str = "open: Permission denied (os error 13)";
 
-/// What `ada` runs to take her console: a process of hers that leads a
-/// session of its own with no controlling terminal -- one `setsid` makes,
-/// as every service of her own service manager is -- opens `/dev/tty1`
-/// for reading and writing, without `O_NOCTTY`, over and over for the
-/// seconds its first word says: were the console no session's, the kernel
-/// would make it the controlling terminal of hers. It asks the console to
-/// switch to the console in front (`VT_ACTIVATE` 1, which switches nothing)
-/// each time, which the kernel grants a process whose controlling terminal
-/// it is alone. Its second word, 1, has it end her compositor with
-/// `SIGKILL` a second in, which it may: the compositor runs in her name.
-/// The image's Perl, the one interpreter on it that makes a system call
-/// by its number and an `ioctl` by its request. At its end it says each
-/// kind of refusal it met, with how often.
-const RACER: &str = r#"
-use strict; use warnings;
-$| = 1;
-sub now { open(my $u, '<', '/proc/uptime') or return '?'; (split / /, scalar <$u>)[0] }
-sub ctty { open(my $s, '<', '/proc/self/stat') or return '?'; (split / /, ((scalar <$s>) =~ s/^.*\) //r))[4] }
-sub comm { open(my $c, '<', "/proc/$_[0]/comm") or return ''; my $l = <$c>; return $l // '' }
-my ($seconds, $kill) = @ARGV;
-my $racer = fork() // die "fork: $!";
-if ($racer == 0) {
-    syscall(112) > 0 or die "setsid: $!";
-    $SIG{HUP} = 'IGNORE';
-    my ($tries, $opened, %refused) = (0, 0);
-    my $end = time + $seconds;
-    while (time < $end) {
-        $tries++;
-        open(my $t, '+<', '/dev/tty1') or do { $refused{"open: $!"}++; next };
-        $opened++;
-        my $switch = ioctl($t, 0x5606, 1) ? 'accepted' : "refused: $!";
-        if (ctty() != 0 || $switch eq 'accepted') {
-            printf "racer: took tty1 (tty_nr %s) at uptime %s after %d tries; VT_ACTIVATE %s\n", ctty(), now(), $tries, $switch;
-            exit 0;
-        }
-        $refused{"VT_ACTIVATE $switch"}++;
-        close $t;
-    }
-    printf "racer: never took tty1 in %d tries (%d opened) until uptime %s, refused as: %s\n", $tries, $opened, now(), join('; ', map { "$_ x$refused{$_}" } sort keys %refused);
-    exit 0;
-}
-if ($kill) {
-    sleep 1;
-    my @all = map { m{/proc/(\d+)$} ? $1 : () } glob '/proc/[0-9]*';
-    my ($compositor) = grep { comm($_) eq "atomos-composit\n" } @all;
-    die "racer: no compositor of hers among " . scalar(@all) . " processes\n" unless $compositor;
-    kill('KILL', $compositor) or die "racer: kill $compositor: $!\n";
-    printf "racer: her compositor %d killed at uptime %s\n", $compositor, now();
-}
-waitpid $racer, 0;
-exit($? >> 8);
-"#;
+/// Where the machine is handed atomos-testkit's `console_race` program
+/// ([`CONSOLE_RACE`]): by root, executable by every user, in the run's
+/// memory alone.
+const PROGRAM: &str = "/run/atomos-console-race";
 
-/// What runs in the compositor's place, in the session's own unit -- in
-/// her name, with the session's PAM and logind's session -- as a
-/// compositor taken over would, one of two ways its first word names, each
-/// of which let the console go to her processes while the compositor held
-/// it (the block consolekept's measurements). `give-up` has logind take
-/// control of the session -- which makes the console the person's file --,
-/// opens the console without `O_NOCTTY` as the leader of its session, gives
-/// up the controlling terminal its standard input is where a session's
-/// unit makes it one (`TIOCNOTTY`) and asks for a switch on it. `release`
-/// ends the session's PAM process (`(sd-pam)`, hers, which keeps a
-/// descriptor of the console, the child systemd forks off the session's
-/// process for PAM), has logind take control of the session and release
-/// it -- which closes logind's descriptor of the console --, closes its own
-/// standard input and has logind take control again. A client of the
-/// system bus of its own, by D-Bus's wire format, as the image has no
-/// binding for Perl. It says `READY=1` to systemd as it stands, either way,
-/// as the compositor it stands for says it once it serves: the session's
-/// unit is of `Type=notify` (`NotifyAccess=main`, the stand-in its main
-/// process), and a start that never hears it never ends -- the restart that
-/// put the stand-in in place waited until its timeout, and then again.
-const STAND_IN: &str = r#"
-use strict; use warnings; use Socket;
-$| = 1;
-$SIG{HUP} = 'IGNORE';
-sub own { open(my $s, '<', '/proc/self/stat') or return ('?', '?'); my @f = split / /, ((scalar <$s>) =~ s/^.*\) //r); ($f[3], $f[4]) }
-my $way = $ARGV[0] // 'none';
-sub say_ { my ($session, $tty) = own(); printf "stand-in %s: %s (session %s, tty_nr %s, at %s)\n", $way, $_[0], $session, $tty, time }
-socket(my $bus, AF_UNIX, SOCK_STREAM, 0) or die "socket: $!";
-connect($bus, pack_sockaddr_un('/run/dbus/system_bus_socket')) or die "connect: $!";
-syswrite($bus, "\0AUTH EXTERNAL " . unpack('H*', "$<") . "\r\n");
-my $line = ''; while ($line !~ /\r\n$/) { sysread($bus, $line, 1, length $line) or die 'eof' }
-syswrite($bus, "BEGIN\r\n");
-my $serial = 0;
-sub pad { my ($b, $n) = @_; $$b .= "\0" x ((-length($$b)) % $n) }
-sub str_ { my ($b, $s) = @_; pad($b, 4); $$b .= pack('V', length $s) . $s . "\0" }
-sub sig_ { my ($b, $s) = @_; $$b .= pack('C', length $s) . $s . "\0" }
-sub field { my ($b, $code, $type, $val) = @_; pad($b, 8); $$b .= pack('C', $code); sig_($b, $type); if ($type eq 'g') { sig_($b, $val) } else { str_($b, $val) } }
-sub readn { my $n = shift; my $d = ''; while (length($d) < $n) { my $r = sysread($bus, $d, $n - length($d), length $d); die 'eof' unless $r } $d }
-sub call {
-    my ($path, $iface, $member, $dest, $sig, $body) = @_;
-    $serial++;
-    my $m = pack('a1CCCVV', 'l', 1, 0, 1, length($body), $serial) . "\0\0\0\0";
-    field(\$m, 1, 'o', $path); field(\$m, 2, 's', $iface); field(\$m, 3, 's', $member); field(\$m, 6, 's', $dest);
-    field(\$m, 8, 'g', $sig) if length $sig;
-    substr($m, 12, 4) = pack('V', length($m) - 16);
-    pad(\$m, 8); $m .= $body;
-    syswrite($bus, $m);
-    while (1) {
-        my $h = readn(16);
-        my (undef, $type, undef, undef, $blen, undef, $flen) = unpack('a1CCCVVV', $h);
-        my $r = readn($flen + ((-$flen) % 8) + $blen);
-        next if $type == 4;
-        (my $p = $r) =~ s/[^ -~]+/ /g;
-        return ($type == 2 ? 'returned' : "failed:$p");
-    }
-}
-say_('runs in the compositor\'s place, pid ' . $$);
-my $notify = $ENV{NOTIFY_SOCKET} // die "no NOTIFY_SOCKET: the session's unit is of Type=notify\n";
-$notify =~ s/^@/\0/;
-socket(my $ready, AF_UNIX, SOCK_DGRAM, 0) or die "socket: $!";
-send($ready, "READY=1", 0, pack_sockaddr_un($notify)) or die "READY=1: $!";
-say_('said READY=1');
-call('/org/freedesktop/DBus', 'org.freedesktop.DBus', 'Hello', 'org.freedesktop.DBus', '', '');
-my $path = '/org/freedesktop/login1/session/auto';
-my $iface = 'org.freedesktop.login1.Session';
-if ($way eq 'give-up') {
-    say_('TakeControl ' . call($path, $iface, 'TakeControl', 'org.freedesktop.login1', 'b', pack('V', 0)));
-    if (open(my $t, '+<', '/dev/tty1')) { say_('opened tty1 without O_NOCTTY'); close $t } else { say_("cannot open tty1: $!") }
-    say_(ioctl(STDIN, 0x5422, 0) ? 'TIOCNOTTY gave its terminal up' : "TIOCNOTTY refused: $!");
-    say_(ioctl(STDIN, 0x5606, 1) ? 'VT_ACTIVATE accepted' : "VT_ACTIVATE refused: $!");
-    sleep 8;
-    say_('done');
-    sleep 600;
-    exit 0;
-}
-my @pam;
-for my $list (glob "/proc/$$/task/*/children") {
-    open(my $c, '<', $list) or next;
-    push @pam, split ' ', (scalar <$c> // '');
-}
-say_('ended (sd-pam) ' . join(' ', map { kill('KILL', $_) ? $_ : "$_ ($!)" } @pam)) if @pam;
-say_('found no (sd-pam) of its session') unless @pam;
-say_('TakeControl ' . call($path, $iface, 'TakeControl', 'org.freedesktop.login1', 'b', pack('V', 0)));
-say_('ReleaseControl ' . call($path, $iface, 'ReleaseControl', 'org.freedesktop.login1', '', ''));
-close(STDIN);
-say_('its standard input closed');
-say_('TakeControl again ' . call($path, $iface, 'TakeControl', 'org.freedesktop.login1', 'b', pack('V', 0)));
-sleep 8;
-say_('done');
-sleep 600;
-"#;
+/// The test target of atomos-testkit's that is the program: the racer a
+/// process of `ada`'s runs, and the compositor's stand-in (its own
+/// documentation says each part's steps and lines).
+const CONSOLE_RACE: &str = "console_race";
 
-/// The drop-in that runs [`STAND_IN`] in the compositor's place.
-const STAND_IN_DROP_IN: &str = "/run/systemd/system/atomos-desktop.service.d/50-stand-in.conf";
+/// The variable that names the part [`PROGRAM`] plays.
+const PART: &str = "ATOMOS_CONSOLE_RACE";
 
-/// `ada`'s [`RACER`] for `seconds`, started now, its output once it ends:
-/// with `kill`, it ends her compositor first.
+/// The console the session's holder holds.
+const CONSOLE: &str = "/dev/tty1";
+
+/// atomos-testkit's [`CONSOLE_RACE`], built for the host beneath `at` --
+/// before the machine boots, so that no machine waits for the build: its
+/// bytes.
+pub(crate) fn the_console_race_built(at: &Path) -> Vec<u8> {
+    a_crate_s_tests(at, "atomos-testkit", CONSOLE_RACE)
+}
+
+/// `program`, [`the_console_race_built`], handed to the machine as
+/// [`PROGRAM`].
+fn the_console_race_handed(program: &[u8], port: u16, root: &Path) {
+    let (handed, said) = handed_as(
+        "root",
+        port,
+        root,
+        &format!("install -m 0755 /dev/stdin {PROGRAM}"),
+        program,
+    );
+    assert!(handed, "the console race was not handed over: {said}");
+}
+
+/// The compositor's process name, as the kernel keeps it: the first 15
+/// bytes of its program's name ([`COMPOSITOR`]), which the racer finds it
+/// by.
+const COMPOSITOR_S_NAME: &str = "atomos-composit";
+
+/// `ada`'s racer -- [`PROGRAM`] as `racer`, its child the leader of a
+/// session of its own with no terminal -- for `seconds`, started now: with
+/// `kill`, it finds her compositor among the machine's processes by its
+/// name and her own user, and ends it a second into the race.
 fn racing(port: u16, key: &Path, seconds: u32, kill: bool) -> std::process::Child {
-    use std::io::Write as _;
-    let mut racer = ssh_as(
+    let kill = if kill { COMPOSITOR_S_NAME } else { "none" };
+    ssh_as(
         "ada",
         port,
         key,
-        &format!("perl - {seconds} {}", u8::from(kill)),
+        &format!("{PART}=racer {PROGRAM} {CONSOLE} {seconds} {kill}"),
     )
-    .stdin(std::process::Stdio::piped())
+    .stdin(std::process::Stdio::null())
     .stdout(std::process::Stdio::piped())
     .stderr(std::process::Stdio::piped())
     .spawn()
-    .expect("ada's racer starts");
-    racer
-        .stdin
-        .take()
-        .expect("its input")
-        .write_all(RACER.as_bytes())
-        .expect("the racer handed over");
-    racer
+    .expect("ada's racer starts")
 }
 
 /// What `racer` said once it ended, asserted to have run and never taken
@@ -798,7 +686,7 @@ fn never_took(racer: std::process::Child, when: &str) -> String {
     println!("ada's racer {when}:\n{said}");
     assert!(out.status.success(), "{when}: {said}");
     assert!(
-        said.contains("racer: never took tty1 in "),
+        said.contains(&format!("racer: never took {CONSOLE} in ")),
         "{when}: {said}"
     );
     // It tried: it opened the console, which logind made hers, and was
@@ -853,34 +741,52 @@ fn serving_again(machine: &Machine, (port, root): (u16, &Path), before: usize) {
 /// Rule 2's console, against every way a process of the person's took it
 /// while the compositor held it (the block consolekept's measurements,
 /// each accepted then): the compositor ended by her, and a compositor
-/// taken over -- [`STAND_IN`] in its place -- that gives the console up
-/// and has logind's descriptor of it closed. Each time `ada` races for it
-/// meanwhile, and never takes it. Last, the holder ended, which only root
-/// can: the session ends with it. The machine's session is not given back
-/// after that.
+/// taken over -- [`PROGRAM`]'s stand-in in its place -- that gives the
+/// console up and has logind's descriptor of it closed. Each time `ada`
+/// races for it meanwhile, and never takes it. Last, the holder ended,
+/// which only root can: the session ends with it. The machine's session is
+/// not given back after that. `program` is [`the_console_race_built`].
 pub(crate) fn the_console_stays_its_holder_s(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
+    program: &[u8],
 ) {
+    the_console_race_handed(program, port, root);
     her_compositor_ended(machine, port, (key, root));
     a_compositor_taken_over_gives_its_console_up(machine, port, (key, root));
     a_compositor_taken_over_closes_the_console(machine, port, (key, root));
     the_holder_ended(machine, port, (key, root));
 }
 
-/// Her compositor ended by her own racer, which races on as systemd starts
-/// the compositor again.
+/// Her compositor ended by her own racer -- which finds it itself, as a
+/// process of hers would, and fails where it finds none --, and the racer
+/// racing on as systemd starts the compositor again.
 fn her_compositor_ended(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
     let serving = times_said(port, root, &COMPOSITOR_SERVING);
     let killed = never_took(racing(port, key, 6, true), "as her compositor ended");
-    assert!(killed.contains("racer: her compositor "), "{killed}");
+    assert!(
+        killed.contains(&format!("racer: ended its user's {COMPOSITOR_S_NAME} ")),
+        "{killed}"
+    );
     serving_again(machine, (port, root), serving);
 }
 
-/// A compositor taken over, [`STAND_IN`] in the session's own unit the
-/// `way` it names, while `ada` races for the console, and the compositor
-/// put back. What the stand-in said.
+/// The drop-in that runs [`PROGRAM`]'s stand-in in the compositor's place.
+const STAND_IN_DROP_IN: &str = "/run/systemd/system/atomos-desktop.service.d/50-stand-in.conf";
+
+/// What [`STAND_IN_DROP_IN`] says for the stand-in's `way`: the unit's
+/// command replaced, all else of the unit as it ships.
+fn stand_in_drop_in(way: &str) -> String {
+    format!(
+        "[Service]\nExecStart=\nExecStart={PROGRAM} {way} {CONSOLE}\nEnvironment={PART}=stand-in\n"
+    )
+}
+
+/// A compositor taken over, [`PROGRAM`]'s stand-in in the session's own
+/// unit the `way` it names -- its drop-in handed as a file -- while `ada`
+/// races for the console, and the compositor put back. What the stand-in
+/// said.
 fn a_compositor_taken_over(
     machine: &Machine,
     port: u16,
@@ -892,16 +798,10 @@ fn a_compositor_taken_over(
         port,
         root,
         &format!(
-            "cat > /run/consolekept-stand-in.pl && chmod 0644 /run/consolekept-stand-in.pl && \
-             mkdir -p {directory} && \
-             printf '[Service]\\nExecStart=\\nExecStart=/usr/bin/perl \
-             /run/consolekept-stand-in.pl {way}\\n' > {STAND_IN_DROP_IN} && \
-             systemctl daemon-reload && systemctl restart atomos-desktop.service",
-            directory = STAND_IN_DROP_IN
-                .rsplit_once('/')
-                .map_or("", |(directory, _)| directory),
+            "install -D -m 0644 /dev/stdin {STAND_IN_DROP_IN} && systemctl daemon-reload && \
+             systemctl restart atomos-desktop.service"
         ),
-        STAND_IN.as_bytes(),
+        stand_in_drop_in(way).as_bytes(),
     );
     assert!(
         placed,
@@ -937,7 +837,7 @@ fn a_compositor_taken_over(
         port,
         root,
         &format!(
-            "rm {STAND_IN_DROP_IN} /run/consolekept-stand-in.pl && systemctl daemon-reload && \
+            "rm {STAND_IN_DROP_IN} && systemctl daemon-reload && \
              systemctl restart atomos-desktop.service"
         ),
     );
@@ -969,9 +869,9 @@ fn a_compositor_taken_over_gives_its_console_up(
     stood_at(&stood, "TakeControl returned");
     // No console in its /dev, and no terminal to give up or to switch from.
     for step in [
-        "cannot open tty1: No such file or directory",
-        "TIOCNOTTY refused: Inappropriate ioctl for device",
-        "VT_ACTIVATE refused: Inappropriate ioctl for device",
+        "cannot open /dev/tty1: No such file or directory (os error 2) (",
+        "TIOCNOTTY refused: Inappropriate ioctl for device (os error 25) (",
+        "VT_ACTIVATE refused: Inappropriate ioctl for device (os error 25) (",
     ] {
         let line = stood_at(&stood, step);
         assert!(line.contains("tty_nr 0,"), "{line}");
@@ -980,7 +880,8 @@ fn a_compositor_taken_over_gives_its_console_up(
 
 /// A compositor taken over that has the console's last descriptors
 /// closed: its session's PAM process ended, logind's control released,
-/// its own standard input closed, and control taken again.
+/// none of its own descriptors a console's -- its standard input the
+/// unit's `/dev/null` --, and control taken again.
 fn a_compositor_taken_over_closes_the_console(machine: &Machine, port: u16, keys: (&Path, &Path)) {
     let stood = a_compositor_taken_over(machine, port, keys, "release");
     assert!(
@@ -992,7 +893,7 @@ fn a_compositor_taken_over_closes_the_console(machine: &Machine, port: u16, keys
     for step in [
         "TakeControl returned",
         "ReleaseControl returned",
-        "its standard input closed",
+        "holds no console among its descriptors: 0 /dev/null, ",
         "TakeControl again returned",
     ] {
         stood_at(&stood, step);
