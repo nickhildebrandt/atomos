@@ -17,6 +17,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_fnmatch::Flags;
+
 use crate::cargo_lock::Graph;
 use crate::domains::{crate_name, in_crate, is_crate_manifest};
 use crate::version_option::{
@@ -157,42 +159,20 @@ pub fn crate_directories(tree: &Tree) -> BTreeMap<&str, &str> {
         .collect()
 }
 
-/// Whether the directory name `name` matches `pattern`, a `*` in it any
-/// run of characters.
+/// Whether the directory name `name` matches `pattern`, a name's part of
+/// a member of `[workspace] members`, as `fnmatch(3)` reads it with a
+/// backslash a character like any other: the one reading atomos has of
+/// Cargo's members (`atomos-cargo` refuses the forms Cargo's `glob` reads
+/// otherwise).
 pub(crate) fn matches(pattern: &str, name: &str) -> bool {
-    // Greedy, going back to the last `*` alone: linear in the pattern for
-    // each place of the name, however many stars a pattern holds.
-    let (pattern, name) = (pattern.as_bytes(), name.as_bytes());
-    let (mut at, mut of) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while of < name.len() {
-        match pattern.get(at) {
-            Some(b'*') => {
-                star = Some((at, of));
-                at += 1;
-            }
-            Some(byte) if *byte == name[of] => {
-                at += 1;
-                of += 1;
-            }
-            _ => match star {
-                Some((star_at, from)) => {
-                    at = star_at + 1;
-                    of = from + 1;
-                    star = Some((star_at, from + 1));
-                }
-                None => return false,
-            },
-        }
-    }
-    pattern[at..].iter().all(|byte| *byte == b'*')
+    atomos_fnmatch::matches(pattern, name, Flags::NOESCAPE)
 }
 
 /// The directories `pattern` -- a member of `[workspace] members` -- names
 /// in `tree`, as Cargo expands it, in order; the pattern itself where it
 /// names none, so that a member Cargo cannot find is still named.
 fn expanded(tree: &Tree, pattern: &str) -> Vec<String> {
-    if !pattern.contains('*') {
+    if !pattern.contains(['*', '?', '[']) {
         return vec![pattern.to_owned()];
     }
     let depth = pattern.split('/').count();

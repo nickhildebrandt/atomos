@@ -68,6 +68,9 @@ atomos-error = { workspace = true }
 # and the reader of a name a feed lists, which an allowance is held to
 # (decision 0089): a leaf of the target's that reaches nothing of the build.
 atomos-feeds = { workspace = true }
+# The hardening claims' unit patterns matched as sh's case reads them: the
+# one matcher of shell patterns.
+atomos-fnmatch = { workspace = true }
 # The directories the C library looks a locale's catalogue up in, which a
 # desktop session's claims that its toolkit speaks its person's language
 # name (roadmap M12.36): GNU gettext's leaf, which the daemon reads the
