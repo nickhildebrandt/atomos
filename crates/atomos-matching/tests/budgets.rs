@@ -21,6 +21,7 @@ use std::time::Duration;
 
 use atomos_matching::usage::{Item, MOST_ITEMS, MOST_LATCHES, Ranked, Typing, Usage};
 use atomos_matching::{Candidate, Pattern};
+use atomos_statistics::{BudgetSequence, Level, Sample};
 use atomos_testkit::own_time::own_time;
 
 /// A keystroke's budget at the 95th percentile: half a frame at 60 Hz,
@@ -140,9 +141,17 @@ fn keystroke(
     top
 }
 
+/// What [`measured`] says: the 95th percentile, the median, whether the
+/// 95th percentile's confidence sequence over the keystrokes decided it
+/// against [`KEYSTROKE`] or it is judged by its point alone (decision 0343
+/// as amended 2026-12-28), and every time, sorted.
+type Measured = (Duration, Duration, &'static str, Vec<Duration>);
+
 /// Each keystroke's own time over [`RUNS`] runs, each its work `times`
-/// over, sorted: the 95th percentile and the median, and every time.
-fn measured(times: usize) -> (Duration, Duration, Vec<Duration>) {
+/// over: the 95th percentile and the median, Hyndman and Fan's
+/// ([`Sample::quantile`]), how the 95th percentile was judged, and every
+/// time, sorted.
+fn measured(times: usize) -> Measured {
     let results = results();
     let usage = store(&results);
     let mut spent = Vec::new();
@@ -155,9 +164,24 @@ fn measured(times: usize) -> (Duration, Duration, Vec<Duration>) {
             spent.push(took);
         }
     }
+    // In the order taken, as the sequence would have seen them.
+    let nanoseconds: Vec<i64> = spent
+        .iter()
+        .map(|took| i64::try_from(took.as_nanos()).expect("a keystroke's nanoseconds within i64"))
+        .collect();
     spent.sort_unstable();
-    let p95 = spent[spent.len() * 95 / 100 - 1];
-    (p95, spent[spent.len() / 2], spent)
+    let sample = Sample::of_integers(&nanoseconds).expect("keystrokes");
+    let budget = i64::try_from(KEYSTROKE.as_nanos()).expect("a budget within i64");
+    let how = BudgetSequence::of_integer_set(Level::percent::<95>(), budget, &nanoseconds).said();
+    let time = |nanoseconds: i64| {
+        Duration::from_nanos(u64::try_from(nanoseconds).expect("a time no less than nought"))
+    };
+    (
+        time(sample.quantile_rounded(Level::percent::<95>())),
+        time(sample.median_rounded()),
+        how,
+        spent,
+    )
 }
 
 /// Verifies: R21.8. Technique: measured comparison (forty runs of nine
@@ -170,21 +194,21 @@ fn measured(times: usize) -> (Duration, Duration, Vec<Duration>) {
     ignore = "a performance budget: judged in a build not measured for coverage"
 )]
 fn a_keystroke_ranks_a_thousand_results_within_its_budget() {
-    let (p95, median, spent) = measured(1);
-    eprintln!(
-        "a keystroke among {RESULTS} results: {median:?} of own time at the median, {p95:?} at \
-         the 95th percentile"
-    );
+    let (p95, median, how, spent) = measured(1);
     assert!(
         p95 <= KEYSTROKE,
-        "a keystroke took {p95:?} of own time at the 95th percentile, beyond {KEYSTROKE:?}: \
-         {spent:?}"
+        "a keystroke took {p95:?} of own time at the 95th percentile, beyond {KEYSTROKE:?}, \
+         {how}: {spent:?}"
+    );
+    eprintln!(
+        "a keystroke among {RESULTS} results: {median:?} of own time at the median, {p95:?} at \
+         the 95th percentile, within {KEYSTROKE:?}, {how}"
     );
     // The breaker: the work done eight times is counted beyond the budget.
-    let (breaker, _, spent) = measured(8);
+    let (breaker, _, how, spent) = measured(8);
     assert!(
         breaker > KEYSTROKE,
         "a keystroke's work done eight times took {breaker:?} at the 95th percentile, within \
-         {KEYSTROKE:?}: {spent:?}"
+         {KEYSTROKE:?}, {how}: {spent:?}"
     );
 }

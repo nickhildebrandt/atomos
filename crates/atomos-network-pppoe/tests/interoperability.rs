@@ -27,6 +27,7 @@ use atomos_pppoe::ppp::control::{self, code};
 use atomos_pppoe::ppp::protocol::LCP;
 use atomos_pppoe::ppp::{self, Method};
 use atomos_pppoe::session;
+use atomos_statistics::Sample;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::filter::{Filter, Instruction};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrLink, SocketType, Waiting, eth};
@@ -200,13 +201,21 @@ fn up(driver: &mut Driver<Card, Kernel>) {
     );
 }
 
-/// Least, median and most of `taken`.
+/// Least, median and most of `taken`, the median by the one definition
+/// of a median ([`Sample::median`]), to the nanosecond.
 fn said(taken: &mut [Duration]) -> String {
     taken.sort_unstable();
+    let nanoseconds: Vec<i64> = taken
+        .iter()
+        .map(|time| i64::try_from(time.as_nanos()).expect("nanoseconds within i64"))
+        .collect();
+    let median = Sample::of_integers(&nanoseconds)
+        .expect("a time or more")
+        .median_rounded();
     format!(
         "least {:?}, median {:?}, most {:?}",
         taken[0],
-        taken[taken.len() / 2],
+        Duration::from_nanos(u64::try_from(median).expect("a time no less than nought")),
         taken[taken.len() - 1]
     )
 }

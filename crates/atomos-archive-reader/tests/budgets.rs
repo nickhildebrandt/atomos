@@ -45,16 +45,17 @@
 //! runs: in each, the engine's process alone and through the reader count
 //! the whole archive and then the half, one after the other, so that what
 //! loads the machine during a run loads both sides of it alike. A share is
-//! decided by a sign test of its runs' median, once there are fifteen,
-//! after each: where that look's 99 % interval of the median leaves the
-//! floor; where a load that moved the runs apart keeps the floor inside it,
-//! by more runs, up to forty-five, whose median decides ([`verdict`]). Of
-//! up to 31 looks, an interval decides wrongly more often than one look's
-//! 1 in 200 a side, and less than the looks' sum, 9 % a side; a share at
-//! the floor itself mostly runs to forty-five, whose median decides it as
-//! a coin would. The procedure's evidence is measured: 50 of 50 runs on a
-//! loaded machine passed, every breaker beyond (measurement 0195's
-//! appendix of 2026-12-24). A plain
+//! judged by rule 45's one judgement of runs held to a bound, the 99 %
+//! confidence sequence of its runs' median, after each run: decided the
+//! first time the sequence lies wholly at the floor or above it, or wholly
+//! below it -- each wrongly in at most half a per cent of comparisons
+//! however many runs are looked at; ten runs on one side are the fewest
+//! that decide -- and where a load that moved the runs apart keeps the
+//! floor inside it to forty-five runs, judged by their median, said
+//! undecided ([`verdict`], measurement 0482). The procedure's evidence is
+//! measured: 50 of 50 runs on a loaded machine passed under the sign test
+//! that went before it, every breaker beyond (measurement 0195's appendix
+//! of 2026-12-24). A plain
 //! tar archive is the hardest case, its decoding nothing but a copy, so
 //! that the channel's share is the largest; a Zstandard one is a typical
 //! case.
@@ -95,7 +96,7 @@ use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::time::{Modified, Utc};
 use atomos_archive_read::tar::Reader;
 use atomos_archive_reader::decoding;
-use atomos_frametrace::statistics::{Decided, FIRST_LOOK, MOST_RUNS, decided};
+use atomos_statistics::{BudgetSequence, Level, MOST_RUNS, Sample, Standing};
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::budget::held::{self, Count, processors_of, this_processor};
@@ -126,10 +127,6 @@ const FIRST_ENTRY_BUDGET: Absolute = Absolute {
 /// The share of the speed in the engine's own process the reader keeps at
 /// least, in tenths.
 const SHARE: u32 = 9;
-
-/// The paired runs a share is first judged on, a budget's and its
-/// breaker's alike ([`verdict`]): rule 45's first look.
-const RUNS: usize = FIRST_LOOK;
 
 /// The files of the measured archive: 48 MiB in 3072 files.
 const FILES: usize = 3072;
@@ -191,7 +188,7 @@ fn the_first_entry_comes_within_its_budget() {
     );
 }
 
-/// Verifies: REQ-CI-619. Technique: measured comparison (fifteen to
+/// Verifies: REQ-CI-619. Technique: measured comparison (ten to
 /// forty-five paired runs, the whole archive and the half). Oracle:
 /// specification -- decision 0114's nine tenths of the speed in process,
 /// as amended 2026-12-20; its breaker the listing done twice, half the
@@ -244,7 +241,7 @@ fn listing_kept(processor: usize) {
     );
 }
 
-/// Verifies: REQ-CI-619. Technique: measured comparison (fifteen to
+/// Verifies: REQ-CI-619. Technique: measured comparison (ten to
 /// forty-five paired runs, the whole archive and the half). Oracle:
 /// specification -- decision 0114's nine tenths of the speed in process,
 /// as amended 2026-12-20; its breaker the extraction done twice, half the
@@ -385,37 +382,34 @@ fn a_run_that_counted_no_time_through_the_reader_is_none_of_the_speed() {
     assert!(near(median(speeds.into_iter()), 90.0), "{speeds:?}");
 }
 
-/// Verifies: REQ-CI-619. Technique: boundary (the interval at the floor,
-/// one run short of it, holding it; too few runs; the most runs).
-/// Oracle: specification -- the sign test of a median, the binomial
-/// distribution's order statistics for fifteen and forty-five runs (rule
-/// 45's one implementation, `atomos_frametrace::statistics::decided`, whose
-/// own tests hold its ranks: the third least to the third most of fifteen,
-/// the fourteenth of forty-five).
+/// Verifies: REQ-CI-619. Technique: boundary (ten runs at the floor or
+/// above and nine; one run under it among fifteen and among fourteen; ten
+/// runs below; runs a load moved apart, to the most and one short of it;
+/// three runs). Oracle: specification -- rule 45's judgement of a median,
+/// whose counts are worked by hand in atomos-statistics: ten runs on one
+/// side of the bound decide, one run on the other side takes fifteen.
 #[test]
-fn a_share_is_decided_once_the_interval_of_its_median_leaves_the_floor() {
+fn a_share_is_decided_once_the_sequence_of_its_median_leaves_the_floor() {
     let runs = |speeds: &[f64], times: usize| -> Vec<f64> {
         speeds.iter().copied().cycle().take(times).collect()
     };
-    let with = |few: &[f64], rest: f64| -> Vec<f64> {
-        few.iter()
-            .copied()
-            .chain(std::iter::repeat(rest))
-            .take(RUNS)
-            .collect()
-    };
-    // The least two may fall under the floor: the third least decides, at
-    // the floor itself within.
-    let within = with(&[80.0, 85.0, 90.0], 120.0);
-    let by_interval = |judged| Some((judged, Decided::Interval));
-    assert_eq!(verdict(&within), by_interval(Verdict::Within), "{within:?}");
-    let short = with(&[80.0, 85.0, 89.0], 120.0);
-    assert_eq!(verdict(&short), None, "{short:?}");
-    // And the most two may lie over it: the third most decides.
-    let beyond = with(&[100.0, 95.0, 89.0], 60.0);
-    assert_eq!(verdict(&beyond), by_interval(Verdict::Beyond), "{beyond:?}");
+    // A run at the floor itself is within it.
+    let mut within = vec![120.0; 9];
+    within.push(90.0);
+    assert_eq!(verdict(&within[..9]), None);
+    assert_eq!(verdict(&within), Some(Standing::Within), "{within:?}");
+    // One run under the floor: fifteen runs decide, fourteen do not.
+    let short = runs(&[80.0], 1)
+        .into_iter()
+        .chain(std::iter::repeat_n(120.0, 14))
+        .collect::<Vec<f64>>();
+    assert_eq!(verdict(&short[..14]), None, "{short:?}");
+    assert_eq!(verdict(&short), Some(Standing::Within), "{short:?}");
+    let beyond = runs(&[60.0, 85.0, 89.9], 10);
+    assert_eq!(verdict(&beyond), Some(Standing::Above), "{beyond:?}");
     // A machine whose load moved the runs apart: run 7.1 of the 2026-12-24
-    // proof, whose median of fifteen, 88 %, failed the gate.
+    // proof, whose median of fifteen, 88 %, failed the gate. Undecided to
+    // the most runs, which its median judges.
     let apart = [
         74.0, 75.0, 77.0, 79.0, 80.0, 82.0, 85.0, 88.0, 97.0, 100.0, 103.0, 105.0, 105.0, 106.0,
         115.0,
@@ -424,45 +418,37 @@ fn a_share_is_decided_once_the_interval_of_its_median_leaves_the_floor() {
     assert_eq!(verdict(&runs(&apart, MOST_RUNS - 1)), None);
     assert_eq!(
         verdict(&runs(&apart, MOST_RUNS)),
-        Some((Verdict::Beyond, Decided::Median))
+        Some(Standing::AboveNarrowly)
     );
     let mut above = apart;
     above[7] = 90.0;
     assert_eq!(
         verdict(&runs(&above, MOST_RUNS)),
-        Some((Verdict::Within, Decided::Median))
+        Some(Standing::WithinNarrowly)
     );
-    // An interval that leaves the floor at the last run decides itself.
-    let late = with(&[80.0, 85.0, 90.0], 120.0)
-        .into_iter()
-        .chain(std::iter::repeat_n(120.0, MOST_RUNS - RUNS))
-        .collect::<Vec<f64>>();
-    assert_eq!(verdict(&late), by_interval(Verdict::Within));
     // Three runs never decide, however far from the floor.
     assert_eq!(verdict(&[56.0, 101.0, 102.0]), None);
 }
 
-/// The median of `values` -- of an even count, the lower of the middle
-/// two -- as [`spread`] says it.
+/// The median of `values`, Hyndman and Fan's ([`Sample::median`]): nought
+/// of none.
 fn median(values: impl Iterator<Item = f64>) -> f64 {
-    let mut values: Vec<f64> = values.collect();
-    values.sort_by(f64::total_cmp);
-    values[(values.len() - 1) / 2]
+    let values: Vec<f64> = values.collect();
+    Sample::new(&values).map_or(0.0, |sample| sample.median())
 }
 
 /// The median of `values`, in per cent, with their least, quartiles and
-/// most.
+/// most, each Hyndman and Fan's ([`Sample::quantile`]).
 fn spread(values: impl Iterator<Item = f64>) -> String {
-    let mut values: Vec<f64> = values.collect();
-    values.sort_by(f64::total_cmp);
-    let at = |quantile: usize| values[(values.len() - 1) * quantile / 4];
+    let values: Vec<f64> = values.collect();
+    let sample = Sample::new(&values).expect("runs, each a finite share");
     format!(
         "median {:.0} % (least {:.0} %, quartiles {:.0} % and {:.0} %, most {:.0} %; each run: {})",
-        at(2),
-        at(0),
-        at(1),
-        at(3),
-        at(4),
+        sample.median(),
+        sample.least(),
+        sample.quantile(Level::percent::<25>()),
+        sample.quantile(Level::percent::<75>()),
+        sample.most(),
         values
             .iter()
             .map(|value| format!("{value:.0}"))
@@ -554,11 +540,11 @@ impl Measuring {
         let mut beyond = Vec::new();
         for &compression in compressions {
             let archives = self.archives(compression);
-            let mut shares: Vec<Share> = (0..RUNS).map(|_| pair(&archives, &mut counted)).collect();
-            let (judged, decided) = loop {
+            let mut shares: Vec<Share> = Vec::new();
+            let standing = loop {
                 let speeds: Vec<f64> = shares.iter().map(|share| share.speed()).collect();
-                if let Some(verdict) = verdict(&speeds) {
-                    break verdict;
+                if let Some(standing) = verdict(&speeds) {
+                    break standing;
                 }
                 shares.push(pair(&archives, &mut counted));
             };
@@ -572,11 +558,11 @@ impl Measuring {
             let speed = median(shares.iter().map(|share| share.speed()));
             let name = extension(compression).trim_start_matches('.');
             let runs = shares.len();
-            let decided = match decided {
-                Decided::Interval => "decided by the look's 99 % interval of their median",
-                Decided::Median => {
-                    "the 99 % interval of their median holding the floor, decided by the median"
-                }
+            let decided = if standing.decided() {
+                "decided by the 99 % confidence sequence of their median"
+            } else {
+                "undecided at the most runs, the 99 % confidence sequence of their median holding \
+                 the floor, judged by their median"
             };
             eprintln!(
                 "{name}: {work} of the second half of the files, {runs} paired runs, {decided}: \
@@ -584,7 +570,7 @@ impl Measuring {
                 spread(shares.iter().map(|share| share.speed())),
                 spread(shares.iter().map(|share| share.cost()))
             );
-            if judged == Verdict::Beyond {
+            if !standing.holds() {
                 beyond.push(format!(
                     "{name}: {work} of the second half of the files kept {speed:.0} % of the \
                      speed in the engine's process alone, at the median of {runs} paired runs, \
@@ -603,39 +589,27 @@ fn pair(archives: &[Measured; 2], counted: &mut impl FnMut(&Measured) -> [Durati
     Share::of(whole, half)
 }
 
-/// A share's verdict against its floor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Verdict {
-    /// At least the floor.
-    Within,
-    /// Below it.
-    Beyond,
-}
-
-/// The verdict the `speeds` of paired runs, in per cent, give against the
-/// floor of [`SHARE`] tenths, by rule 45's sign test of their median
-/// (`atomos_frametrace::statistics::decided`): from [`RUNS`] runs on, after
-/// each, where the look's distribution-free 99 % interval of their median
-/// lies at the floor or above, within; wholly below it, beyond; where it
-/// holds the floor, none -- a machine whose load moved the runs too far
-/// apart to say -- until [`MOST_RUNS`] runs, whose median decides. A quiet
-/// machine decides after the first fifteen, a loaded one takes more, and
-/// three runs never decide. The floor is a lower bound and the test's an
-/// upper one: each speed is judged negated, in thousandths of a per cent.
-fn verdict(speeds: &[f64]) -> Option<(Verdict, Decided)> {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a speed is a per cent, its thousandths far within an i64"
-    )]
-    let negated = |speed: f64| (-speed * 1000.0).round() as i64;
-    let values: Vec<i64> = speeds.iter().map(|speed| negated(*speed)).collect();
-    let decision = decided(&values, negated(f64::from(SHARE) * 10.0), (RUNS, MOST_RUNS))?;
-    let judged = if decision.holds {
-        Verdict::Within
+/// How the `speeds` of paired runs, in per cent, stand against the floor
+/// of [`SHARE`] tenths by rule 45's judgement of their median
+/// ([`BudgetSequence::median_of_runs`]): none while a run more is wanted
+/// -- the 99 % confidence sequence of their median holds the floor and
+/// fewer than [`MOST_RUNS`] were taken -- else decided at the floor or
+/// above it, within, or wholly below it, beyond, or, at the most runs,
+/// judged by their median, undecided. A quiet machine decides after ten,
+/// a loaded one takes more, and three runs never decide. The floor is a
+/// lower bound and the judgement's an upper one: each speed and the floor
+/// are judged negated, whose median is the median negated.
+fn verdict(speeds: &[f64]) -> Option<Standing> {
+    let mut judged =
+        BudgetSequence::median_of_runs(-f64::from(SHARE) * 10.0).expect("a finite floor");
+    for speed in speeds {
+        judged.observe(-speed).expect("a finite speed");
+    }
+    if judged.wants_more(MOST_RUNS) {
+        None
     } else {
-        Verdict::Beyond
-    };
-    Some((judged, decision.by))
+        judged.standing()
+    }
 }
 
 /// What grows with an archive, counted by [`compared`] on the whole

@@ -140,6 +140,9 @@ atomos-desktop-kit = { workspace = true }
 # A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
 # rule 32), and a context menu's check (R23.18).
 atomos-desktop-testkit = { workspace = true }
+# The one definition of a quantile the frame-time measurements say their
+# percentiles by (decision 0343).
+atomos-statistics = { workspace = true }
 # A client's name read back from its quoted form, as a reader of the
 # journal reads it (roadmap M22.616).
 atomos-terminal-text = { workspace = true }

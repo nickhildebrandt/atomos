@@ -25,6 +25,7 @@ use atomos_paint::list::{Blend, DisplayList, FillRule, Item, Kind};
 use atomos_paint::pool::Pool;
 use atomos_paint::raster::{BLOCK, Precision, Rasteriser, Region, Request};
 use atomos_resample::{Layout, Raster};
+use atomos_statistics::Sample;
 
 use common::{Boxes, Pixels, filled, group, item, list, onto, rgb};
 
@@ -263,22 +264,25 @@ fn a_tile_s_time_and_least_bytes_at_three_resolutions() {
         let centre = (PAGE.0 / 2.0 * dpi / 72.0, PAGE.1 / 2.0 * dpi / 72.0);
         let request = tile(dpi, centre.0 as i32 - 128, centre.1 as i32 - 128);
         let warm = rasteriser(1 << 32);
-        let mut times: Vec<Duration> = (0..RUNS)
+        let times: Vec<i64> = (0..RUNS)
             .map(|_| {
                 let start = Instant::now();
                 let drawn = warm.draw(&page, &request);
                 let took = start.elapsed();
                 assert!(drawn.is_ok(), "the tile draws");
-                took
+                i64::try_from(took.as_nanos()).expect("nanoseconds within i64")
             })
             .collect();
+        let times = Sample::of_integers(&times).expect("draws");
+        let time = |nanoseconds: i64| {
+            Duration::from_nanos(u64::try_from(nanoseconds).expect("a time no less than nought"))
+        };
         let cold = {
             let start = Instant::now();
             let drawn = rasteriser(1 << 32).draw(&page, &request);
             assert!(drawn.is_ok(), "the tile draws");
             start.elapsed()
         };
-        times.sort_unstable();
         let (mut refused, mut drew) = (0_u64, 1_u64 << 32);
         while drew - refused > 1024 {
             let middle = refused + (drew - refused) / 2;
@@ -291,9 +295,9 @@ fn a_tile_s_time_and_least_bytes_at_three_resolutions() {
         eprintln!(
             "{dpi} dpi: median {:?} warm (fastest {:?}, slowest {:?}), {cold:?} cold; \
              least budget {} KiB",
-            times[RUNS / 2],
-            times[0],
-            times[RUNS - 1],
+            time(times.median_rounded()),
+            time(times.least_rounded()),
+            time(times.most_rounded()),
             drew >> 10
         );
         assert!(

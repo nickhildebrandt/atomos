@@ -37,6 +37,9 @@ vello_cpu = { workspace = true }
 [dev-dependencies]
 # A stop the tests did not expect, said with its causes (§5d rule 39).
 atomos-error = { workspace = true }
+# The one definition of a median a tile's measured draws are said in
+# (decision 0343).
+atomos-statistics = { workspace = true }
 # The address space's limit lowered, so that the pool meets a thread the
 # system will not make.
 atomos-syscall-process = { workspace = true }

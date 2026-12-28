@@ -9,6 +9,7 @@ use atomos_compositor::desktop::{HELD_CALLBACKS, Suspension};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::{Screen as _, Session};
+use atomos_statistics::{Level, Sample};
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::{wl_compositor, wl_surface};
@@ -1156,18 +1157,13 @@ fn frame_times_on_the_headless_renderer() {
             times.push(world.session.render_us().expect("a frame drawn"));
         }
     }
-    times.sort_unstable();
-    let at = |share: usize| times[(times.len() - 1) * share / 100];
+    let [p50, p90, p99, most] = frame_times_said(&times);
     let headless = world.session.screen();
     println!(
         "renderer {:?}: {} frames, render+upload+finish in microseconds: \
-         p50 {}, p90 {}, p99 {}, max {}",
+         p50 {p50}, p90 {p90}, p99 {p99}, max {most}",
         headless.renderer_name(),
         times.len(),
-        at(50),
-        at(90),
-        at(99),
-        times[times.len() - 1]
     );
     assert_eq!(times.len(), FRAMES);
 }
@@ -1227,22 +1223,16 @@ fn the_processor_time_each_frame_s_record_costs() {
         .iter()
         .map(|(_, line)| line.lines().count())
         .sum();
-    let described = |times: &mut Vec<i64>| {
-        times.sort_unstable();
-        let at = |share: usize| times[(times.len() - 1) * share / 100];
+    let described = |times: &[i64]| {
+        let [p50, p90, p99, _] = frame_times_said(times);
         let mean = times.iter().sum::<i64>() / i64::try_from(times.len()).expect("a count");
         (
-            at(50),
-            format!(
-                "p50 {} us, p90 {} us, p99 {} us, mean {mean} us",
-                at(50),
-                at(90),
-                at(99)
-            ),
+            p50,
+            format!("p50 {p50} us, p90 {p90} us, p99 {p99} us, mean {mean} us"),
         )
     };
-    let (off_median, off_said) = described(&mut off);
-    let (on_median, on_said) = described(&mut on);
+    let (off_median, off_said) = described(&off);
+    let (on_median, on_said) = described(&on);
     println!(
         "renderer {:?}: {} frames a mode, the processor time from a commit to its frame's \
          answer: records off {off_said}; records on {on_said}; the medians differ by {} us",
@@ -1302,18 +1292,13 @@ fn frame_times_of_small_changes_on_the_headless_renderer() {
                 drawn += world.session.screen().painted(0).drawn;
             }
         }
-        times.sort_unstable();
-        let at = |share: usize| times[(times.len() - 1) * share / 100];
+        let [p50, p90, p99, most] = frame_times_said(&times);
         let share = u64::try_from(FRAMES).expect("a count") * 1920 * 1080;
         println!(
             "renderer {:?}, {case}: {} frames, drawing in microseconds: \
-             p50 {}, p90 {}, p99 {}, max {}; drawn {:.3} % of the output a frame",
+             p50 {p50}, p90 {p90}, p99 {p99}, max {most}; drawn {:.3} % of the output a frame",
             world.session.screen().renderer_name(),
             times.len(),
-            at(50),
-            at(90),
-            at(99),
-            times[times.len() - 1],
             f64::from(u32::try_from(drawn * 100_000 / share).expect("a share")) / 1000.0
         );
         assert_eq!(times.len(), FRAMES);
@@ -1322,6 +1307,36 @@ fn frame_times_of_small_changes_on_the_headless_renderer() {
             assert!(drawn <= most, "{drawn} pixels drawn");
         }
     }
+}
+
+/// The median, the 90th and the 99th percentiles and the most of a
+/// measurement's frame times, in whole microseconds, by the one definition
+/// of a quantile (`atomos_statistics::Sample`, Hyndman and Fan's eighth;
+/// decision 0343), as measurements 0106 and 0155 say them.
+fn frame_times_said(times: &[i64]) -> [i64; 4] {
+    let sample = Sample::of_integers(times).expect("frames measured");
+    [
+        sample.median_rounded(),
+        sample.quantile_rounded(Level::percent::<90>()),
+        sample.quantile_rounded(Level::percent::<99>()),
+        sample.most_rounded(),
+    ]
+}
+
+// Requirement: a frame-time measurement says its percentiles by the one
+// definition of a quantile (decision 0343 point 2). Technique: boundary --
+// two hundred frames, where the former reading of a share of the count
+// less one (the 100th, 180th and 198th) and the one definition differ,
+// and one frame alone. Oracle: specification, worked by hand: of n values
+// in order, the p quantile lies at (n + 1/3) p + 1/3, between the values
+// either side. Of 1 to 200 the median lies at 100.5, said 101 (a half
+// away from nought); the 90th percentile at 180.63, said 181; the 99th at
+// 198.66, said 199; the most is 200.
+#[test]
+fn frame_times_are_said_by_hyndman_and_fan_s_eighth() {
+    let times: Vec<i64> = (1..=200).rev().collect();
+    assert_eq!(frame_times_said(&times), [101, 181, 199, 200]);
+    assert_eq!(frame_times_said(&[7]), [7, 7, 7, 7]);
 }
 
 /// The count of `feedback` told shown.
