@@ -8,7 +8,9 @@ departure; see the amendment at the end) · **Paragraphs:** §3, §4, §12 ·
 [the port's specification](../desktop/ports/camera.md) ·
 [measurement 0164](../measurements/0164-the-camera-s-video-encoder.md) ·
 **Amended by:** [0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md),
-[0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the pipeline: atomos Media in GStreamer's place)
+[0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the pipeline: atomos Media in GStreamer's place),
+[0421](0421-one-picture-library-of-atomos-s-own.md) (the photo's JPEG by
+`atomos-jpeg`'s encoder; `jpegenc` ends)
 
 > **Amended 2026-12-22** (Nick, voice, 23:43 and 23:46, D-20261222-2343,
 > D-20261222-2346): a video is recorded on the graphics processor where it
@@ -387,3 +389,21 @@ permission service, whose `Uses` the shell's top bar shows for the camera
 as for every other resource; the Camera portal's `AccessCamera` asks the
 one decision ([decision 0274](0274-one-permission-model-one-store-two-ways-to-grant.md),
 roadmap M22.175).
+
+## Amended 2026-12-27: the photo by atomos's own JPEG encoder (decision 0421)
+
+- Point 3's picture, "the viewfinder's last frame encoded by `appsrc !
+  videoconvert ! jpegenc ! filesink`": a photo's JPEG is written by
+  `atomos-jpeg`'s own encoder, ported from jpegli's methods (roadmap
+  M22.695), through `atomos-picture-write`, and GStreamer's `jpegenc` ends
+  with 09-jpegwriteusers (M22.697); a photo's PNG is written by
+  `atomos-png` through the same writer (08-picturewriteusers).
+- The 2026-12-26 amendment's "a camera's MJPEG is decoded by
+  atomos-picture's JPEG decoder inside the worker" is read by decision
+  0421 point 4: a camera's MJPEG frames are decoded by `atomos-jpeg` in
+  the Camera's confined capture process, which holds them already
+  (09-cameraportal); FFmpeg decodes no camera's MJPEG. `atomos-jpeg`
+  takes the processor's decoder's place, `jpegdec`'s. Whether the
+  graphics processor's JPEG decoder still comes before it (point 2 of
+  the amendment of 2026-12-22, block camerapath; the 2026-12-26
+  amendment left that to the coordinator) decision 0421 does not decide.

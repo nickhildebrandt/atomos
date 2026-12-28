@@ -1,7 +1,9 @@
 # 0235 -- Files decodes its thumbnails with Rust's decoders in its confined helper, and reads desktop entries and the mount table through GIO's Unix half
 
-**Date:** 2026-12-21 · **Status:** accepted (the coordinator's decision of
+**Date:** 2026-12-21 · **Status:** amended; accepted (the coordinator's decision of
 2026-12-21 on the review of M22.23's first slice, finding 5 (b)) ·
+**Amended by:** [0421](0421-one-picture-library-of-atomos-s-own.md)
+(point 1: no C decoder outside atomos Media's worker) ·
 **Paragraphs:** §3, §4, §7 · **Builds on:**
 [0104](0104-gtk-4-and-libadwaita-through-gtk-rs.md) (the gtk-rs bindings),
 [0139](0139-the-desktop-s-helpers-confine-themselves.md) (the confined
@@ -89,3 +91,20 @@ sidebar's drives current (`GUnixMountMonitor`).
   newest, panics on the first. The decode helper's fuzzing found it
   (decision 0247); the thumbnailer's panic was contained by its process, but
   left Files without the thumbnail and without a reason.
+
+### 2026-12-27: C decoders only in atomos Media's worker (decision 0421)
+
+- Point 1, "no C decoder ever reads an untrusted image": now no C decoder
+  reads an untrusted picture outside atomos Media's confined worker. Inside
+  it, one worker per file under its own confinement, FFmpeg's native
+  decoders read GIF, AVIF, HEIC and the rare formats decision 0421 point 3
+  names, as they already read untrusted video (decision 0399). In a
+  program's own process no C decoder ever reads one: the Clippy ban of
+  R22.16 (decision 0247, as amended 2026-12-24) stays, and gains the codec
+  crates' decode functions as rows. The reason above holds for every
+  process a person's programs run in; the worker is the one place whose
+  confinement was built for foreign decoders.
+- Point 1's `png` and `zune-jpeg` become atomos's own code, adopted into
+  `atomos-png` and `atomos-jpeg`, and the thumbnailer leaves for the decode
+  helper (24-picturehelper2); point 3's glycin loaders were never taken
+  (decision 0247 §1).

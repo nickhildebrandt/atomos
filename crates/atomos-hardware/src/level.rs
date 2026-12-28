@@ -31,6 +31,61 @@ pub enum Level {
 /// processor the tests boot.
 pub const BASELINE: Level = Level::V3;
 
+// The baseline is a fact of every compile, not only of the flags one mode
+// hands it: `.cargo/config.toml` names it for rustc and for rustdoc, but
+// Cargo ignores a configuration's `rustflags` wherever `RUSTFLAGS` or
+// `CARGO_ENCODED_RUSTFLAGS` is set (cargo-afl sets it), and rustdoc reads
+// `rustdocflags` alone. A build that is not for every instruction set of
+// the level, as rustc's configuration names them, is refused here, and so
+// is one for a processor beyond it (the second guard, below): this crate is
+// in the graph of every workspace-wide build and of the fuzz build -- not of
+// a build of one package that does not link it --, and `compile_error!` is
+// met where rustdoc expands the crate for `cargo doc` and the doctests too. LAHF and SAHF, which rustc names no
+// configuration for, come with the level's other sets (C-PROCESSOR-2,
+// decision 0301).
+#[cfg(not(all(
+    target_feature = "avx",
+    target_feature = "avx2",
+    target_feature = "bmi1",
+    target_feature = "bmi2",
+    target_feature = "cmpxchg16b",
+    target_feature = "f16c",
+    target_feature = "fma",
+    target_feature = "lzcnt",
+    target_feature = "movbe",
+    target_feature = "popcnt",
+    target_feature = "sse3",
+    target_feature = "sse4.1",
+    target_feature = "sse4.2",
+    target_feature = "ssse3",
+    target_feature = "xsave"
+)))]
+compile_error!(
+    "this build is not for x86-64-v3, the baseline everything atomos compiles assumes (decision \
+     0301): its flags left .cargo/config.toml's out -- RUSTFLAGS or CARGO_ENCODED_RUSTFLAGS set, \
+     which Cargo then takes alone, or rustdoc given no rustdocflags; hand it -C \
+     target-cpu=x86-64-v3, or add the build's own flags by --config, which Cargo joins to the \
+     configuration's"
+);
+
+// And a build for a processor beyond the baseline: one of AES-NI and
+// PCLMULQDQ, which every processor of the level has and x86-64-v3 does not
+// name -- so a build for the machine's own processor (`-C
+// target-cpu=native`, as cargo-afl hands it) or for a named one has them --
+// or of AVX-512F, x86-64-v4's. Its programs would differ by the machine
+// that built them, and reach instructions the baseline's machines lack
+// (C-PROCESSOR-2, decision 0301).
+#[cfg(any(
+    target_feature = "aes",
+    target_feature = "pclmulqdq",
+    target_feature = "avx512f"
+))]
+compile_error!(
+    "this build is for a processor beyond x86-64-v3, the baseline everything atomos compiles \
+     assumes (decision 0301) -- cargo-afl's -C target-cpu=native, say -- whose programs differ \
+     by the machine that built them; hand it -C target-cpu=x86-64-v3 after its own flags"
+);
+
 /// A processor below the baseline as a hypervisor presents it, refused in
 /// one sentence that says why.
 ///
@@ -202,5 +257,38 @@ mod tests {
             )),
             "{config}"
         );
+        assert!(
+            config.contains(&format!("rustdocflags = [\"-C\", \"target-cpu={word}\"]")),
+            "{config}"
+        );
+    }
+
+    /// Verifies: decision 0301. Technique: scenario, this build. Oracle:
+    /// specification -- the instruction sets this build has, read by
+    /// rustc's names for them, the names the module's guard says, give
+    /// every flag `Level::of` asks for.
+    #[test]
+    fn rustc_s_names_of_the_instruction_sets_this_build_has_hold_every_flag_the_level_asks() {
+        let compiled = Features {
+            cmpxchg16b: cfg!(target_feature = "cmpxchg16b"),
+            // rustc names no configuration for it; the level brings it.
+            lahf_sahf: true,
+            popcnt: cfg!(target_feature = "popcnt"),
+            sse3: cfg!(target_feature = "sse3"),
+            ssse3: cfg!(target_feature = "ssse3"),
+            sse4_1: cfg!(target_feature = "sse4.1"),
+            sse4_2: cfg!(target_feature = "sse4.2"),
+            avx: cfg!(target_feature = "avx"),
+            avx2: cfg!(target_feature = "avx2"),
+            bmi1: cfg!(target_feature = "bmi1"),
+            bmi2: cfg!(target_feature = "bmi2"),
+            f16c: cfg!(target_feature = "f16c"),
+            fma: cfg!(target_feature = "fma"),
+            lzcnt: cfg!(target_feature = "lzcnt"),
+            movbe: cfg!(target_feature = "movbe"),
+            xsave: cfg!(target_feature = "xsave"),
+            ..Features::default()
+        };
+        assert!(BASELINE.of(&compiled), "{compiled:?}");
     }
 }
