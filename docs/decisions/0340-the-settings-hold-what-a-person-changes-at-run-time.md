@@ -1,6 +1,9 @@
 # 0340 -- The Settings hold what a person changes at run time, and nothing the project decides
 
-**Date:** 2026-12-24 · **Status:** accepted 2026-12-24 by the owner
+**Date:** 2026-12-24 · **Status:** amended 2026-12-27 by 0413 (point 3's
+Region & Language row and point 1's "the language and region": a
+person's own, the machine's for everything else, changed by the person
+in the Settings, D-20261227-2253-6); accepted 2026-12-24 by the owner
 (voice, call with QA, about 05:50: D-20261224-0550 and D-20261224-0550-3;
 this record is their carrier, lane settingsscope) for what he said: the
 rule (point 1), the pages kept and gone (points 2 and 3) and the lock
@@ -17,7 +20,9 @@ page table and the keyboard layouts' owner),
 [0215](0215-the-settings-daemon-without-glib.md) (a lock that never
 comes), [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md)
 (the avatar chooser) · roadmap M22.18, M22.54, M22.76, M22.138, M22.359,
-M12.51 · rulebook R1.5, R1.6, R22.61 · D-20261223-0251-3
+M12.51 · rulebook R1.5, R1.6, R22.61 · D-20261223-0251-3 ·
+**Amended by:** [0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+(the language, region and formats the person's; point 7's layouts carried)
 
 ## Context
 
@@ -102,13 +107,15 @@ means is a configuration with a desktop session (Q-465).
    | Printers | `printers` | whether the print service is reached, and its printers, shown | M22.18 | to build: brief settingsprinters |
    | Privacy & Security | `privacy` | the grants a person gave, seen and withdrawn (0274), their history, and what atomos holds for the person -- the lock that cannot be switched off and its delay, devices refused while locked -- shown | M22.174 | to build: briefs consentservice, privacyindicator and settingsprivacy |
    | Secure Shell | `secure-shell` | whether SSH is served on the machine and to whom, shown | M22.18 | to build: brief settingssystem |
+   | Region & Language | `region` | the person's language and region, chosen apart among the project's `languages` and `regions` and kept in the person's account, which the project may preset or lock (0413 points 1 and 2, D-20261227-2253-6); the machine's language shown. **Added 2026-12-27 by 0413** | M3.321 | to build: brief 05-languagesetting |
 
    The sidebar groups them by upstream's categories: connectivity
    (Wi-Fi, Network, Bluetooth), devices (Displays, Sound, Power,
    Keyboard, Mouse & Touchpad, Printers), personalisation (Appearance,
    Notifications, Search), accounts (Privacy & Security) and details
-   (Accessibility; System, with its subpages Date & Time, Users, About
-   and Secure Shell).
+   (Accessibility; System, with its subpages Date & Time, Region &
+   Language, Users, About and Secure Shell; Region & Language added
+   2026-12-27 by 0413).
 
 3. **Gone, with GNOME's panel each:**
 
@@ -118,7 +125,7 @@ means is a configuration with a desktop session (Q-465).
    | Online Accounts (`online-accounts`) | not wanted (the owner); a person's accounts are the project's Identity |
    | Sharing (`sharing`), Remote Desktop (`system`'s `remote-desktop`) | not wanted (the owner); remote access is the project's (SSH, shown) |
    | Wellbeing (`wellbeing`), screen time, parental controls | out everywhere (R1.6) |
-   | Region & Language (`system`'s `region`) | the language, region and formats are the machine's, chosen when it is installed (03-yamlchoices) and never changed in the Settings |
+   | Region & Language (`system`'s `region`) | the language, region and formats are the machine's, chosen when it is installed (03-yamlchoices) and never changed in the Settings. **Amended 2026-12-27 by 0413:** the person's, set where the person is defined, the machine's for everything else; the person changes them in the Settings, the project may preset or lock them (D-20261227-2253-6; see the amendment below); the page is point 2's, to build |
    | Color (`color`) | no colour management |
    | Multitasking (`multitasking`) | the desktop's behaviour is fixed (D-20261223-0742) |
    | Software Updates | the project's updates; the image's version is shown on About |
@@ -266,3 +273,33 @@ means is a configuration with a desktop session (Q-465).
   nothing" (0215, M22.71): brief sessionidle carries a claim that a
   desktop session's idle lock comes at its delay, so that a session
   without its idle policy is a red, not a quiet absence.
+
+## Amended 2026-12-27 by 0413: the language and region are the person's
+
+[Decision 0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+(the study languagestudy on the owner's delegation of 2026-12-27 15:26;
+the owner's D-20261227-1936-3 for "the desktop is multilingual") changes point 1's
+"the language and region" and point 3's Region & Language row: the
+language, region and formats are **the person's**, set where the person is
+defined (`language:` and `region:` on a person the YAML fixes, Identity's
+attributes for a person Identity holds), and the machine's for everything
+else -- services, the login screen, the kiosk, persons without their own.
+The person changes them in the Settings, and the project may preset or
+lock them, as every setting of a person (the owner, 2026-12-27 22:53,
+D-20261227-2253-6): the Region & Language page comes back as the person's
+own, a row of point 2's table (`region`, to build: brief
+05-languagesetting); what is locked is shown there and not
+changed. The keyboard
+layouts of point 7 are carried by 0413 point 4. The date, time and zone
+stay the project's and the machine's, shown and never changed in the
+Settings: Date & Time says "automatic" with its state, or "set by the
+project" (0413 point 5); the person's grant to follow the place is a
+privacy grant, on Privacy & Security.
+
+The old reason, kept: when this record was accepted the language was the
+machine's, one compiled locale per image, chosen at installation, and the
+owner's words, as this record renders them, were "But the language and
+such, we do not change that"
+(2026-12-24 05:50). What changed since: the owner asked on 2026-12-27 how
+two people on one machine with different languages are served and left the
+answer to the study ("you would have to settle that too").

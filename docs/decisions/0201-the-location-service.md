@@ -8,7 +8,9 @@ source of an application's position -- see the amendment below);
 `location.lookup: none` and `NoSource` go -- see the last amendment) ·
 **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 `research/location-and-power.md` sections 1 to 3 and 8 · **Amended by:**
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
+[0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+(the time zone follower, a use the person grants)
 
 > **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
 > D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
@@ -318,6 +320,25 @@ the location calls the service for itself, judged by its system unit
 (R22.35 whole) and granted by the project's table alone. `Uses()` is told to the permission service,
 whose feed the top bar and the privacy pages read for every resource
 alike (roadmap M22.175).
+
+## Amended 2026-12-27 by 0413: the time zone follower is a use the person grants
+
+[Decision 0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+point 5 (the owner's D-20261227-1555-3, a zone "either dynamic or fixed";
+the coordinator's D-20261227-1627-4) adds one client of this service: on a
+machine whose zone is `automatic`, the settings daemon follows the
+machine's place to set its time zone. It asks for the approximate position,
+from the public address alone; the access points nearby leave the machine
+only for an application a person allowed the exact place
+(D-20261227-1627-4: P-2 and this record stand). The follower is a use of
+the person's place like an application's: it runs only while a person
+signed in at the machine has allowed "time zone from my place" through the
+permission service (the amendment above: on a machine with persons the
+person at it alone allows the location; no project grants it), the grant
+withdrawable on Privacy & Security, its use shown by the location
+indicator as any other. Without a grant the zone stays as last set.
+`automatic` is refused where the image has no desktop session. The old reason, kept: this record served
+applications alone, and no part of atomos set the zone from the place.
 
 ## Amended 2026-12-28: no project chooses that nobody is asked
 

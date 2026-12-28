@@ -19,6 +19,23 @@ at the site, and a machine's file does not write `timezone` — it is
 refused there ([projects](../planning/projects.md#the-project-file)). A
 machine that keeps UTC is at a site whose zone is `UTC`.
 
+**What is decided beyond this module** ([decision 0413](../decisions/0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+point 5; the owner's D-20261227-1555-3, "either dynamic or fixed"): the
+zone stays the machine's, one per machine, and becomes the installation's
+choice among the project's `timezones` (M3.180), which may hold
+`automatic` beside IANA names. `automatic` is valid only where the image
+has a desktop session, and the machine
+follows its place only while a person signed in at it has allowed that use
+of their place. atomos recommends `automatic` where it is valid and the
+machine provides nothing others depend on; the computer's zone where the
+image has a desktop session, `automatic` is not valid and the machine
+provides nothing; the zone of its site for a machine with a desktop
+session that also provides something, `validate` saying both reasons (a
+person's clock is not a log; a machine that provides services keeps a
+fixed zone); and `UTC` for a machine without a desktop session. The
+automatic zone is built by its own block (04-zoneautomatic); this module
+writes a fixed zone.
+
 The check step looks at the **shape** of the name only. Whether the zone exists
 is decided at build time, against the image's own zone directory, because that
 is the only list that matters.
