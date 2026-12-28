@@ -403,8 +403,9 @@ mod tests {
             ),
         ] {
             std::fs::write(&kernel.meminfo, written).expect("written");
-            let error = atomos_error::said(&host.read().expect_err(written));
-            assert!(error.ends_with(said), "{error}");
+            // The account's own words, the parser's cause after them.
+            let why = atomos_error::said(&host.read().expect_err(written));
+            assert!(why.contains(said), "{why}");
         }
     }
 
