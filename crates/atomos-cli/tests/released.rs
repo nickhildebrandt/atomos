@@ -160,7 +160,7 @@ fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
     );
 
     let lock = std::fs::read_to_string(LOCK).expect("the lock");
-    let lock = atomos_cargo::lock::read(&lock).expect("a lock cargo wrote");
+    let lock = atomos_cargo_workspace::lock::read(&lock).expect("a lock cargo wrote");
     let macros = macros(workspace);
     for program in &programs {
         let text = std::fs::read_to_string(lists.join(program)).expect("its list");
@@ -802,14 +802,14 @@ fn release_set_reads_the_set_s_programs_in_its_order_and_refuses_a_set_it_cannot
 /// package's own name where it names none -- each manifest of the crates
 /// read by the workspace's one reader of Cargo's files.
 fn release_tools_declared() -> BTreeSet<(String, String)> {
-    let tool = atomos_cargo::manifest::Fact::Text("release-tool".to_owned());
+    let tool = atomos_cargo_workspace::manifest::Fact::Text("release-tool".to_owned());
     let mut tools = BTreeSet::new();
     for entry in std::fs::read_dir(CRATES).expect("the crates") {
         let path = entry.expect("an entry").path().join("Cargo.toml");
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };
-        let manifest = atomos_cargo::manifest::read(&text)
+        let manifest = atomos_cargo_workspace::manifest::read(&text)
             .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
         if manifest.program.get("host") != Some(&tool) {
             continue;

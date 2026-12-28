@@ -1,0 +1,47 @@
+[package]
+name = "atomos-cargo-workspace"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The workspace as Cargo declares and locks it -- a manifest, the lock and the workspace's members as Cargo finds them, read on the `toml` crate's document, which Cargo reads them with: a leaf of the development tools, which the CI's driver, the repository's rules and the cache epochs' build dependency read with, and which no shipped program links"
+
+[package.metadata.atomos]
+# Read by the CI's driver, the repository's rules and the cache epochs'
+# build dependency; never by a shipped program.
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A directory that cannot be read, said by the one error of reading one
+# that the resolved features' inputs and the cache epochs share.
+atomos-cargo = { workspace = true }
+thiserror = { workspace = true }
+# TOML read as Cargo itself reads it, the document keeping the place of
+# every key and value (decision 0200's amendment): the one reading beneath
+# a manifest and the lock, where a hand-written reading of a part of TOML
+# stood (roadmap M0.369).
+toml = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# What `cargo metadata` printed for the fixture workspace, read by the
+# workspace's one reader of JSON: Cargo's own reading of the manifests and
+# the lock, the oracle the readers are held to field by field
+# (tests/metadata.rs).
+atomos-json = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The readings of a manifest and of the lock held to every list and to any
+# text (§7).
+proptest = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

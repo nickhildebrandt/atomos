@@ -1,0 +1,13 @@
+[package]
+name = "fixture-b"
+version = "0.2.0"
+edition = "2024"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+miniz_oxide = { workspace = true }
+
+[build-dependencies]
+itoa = { workspace = true }

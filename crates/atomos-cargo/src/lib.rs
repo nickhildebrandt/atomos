@@ -1,45 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cargo's files as the workspace reads them:
-//! a manifest ([`manifest`]), the lock ([`lock`]), both on a small reading
-//! of TOML that refuses what it cannot place with one error ([`Error`], by
-//! this path alone: §5d rule 11); the workspace's members found from its
-//! manifest as Cargo finds them ([`members`]); the features cargo resolves
-//! in each build root, as the CI's driver writes them down and the cache
-//! epochs read them ([`resolved`]), and what `cargo tree` answers they are
-//! read from ([`tree`]); Cargo's configuration, `.cargo/config.toml`, the
+//! Cargo's files that a shipped program reads, or that the workspace reads
+//! without a reading of TOML: the features cargo resolves in each build
+//! root, as the CI's driver writes them down and the cache epochs read
+//! them, each line it cannot place refused with one error ([`resolved`],
+//! [`Error`], by this path alone: §5d rule 11), and what `cargo tree`
+//! answers they are read from ([`tree`]); Cargo's configuration, `.cargo/config.toml`, the
 //! keys the repository's configuration may hold each read strictly and
 //! every other line refused ([`configuration`]); and the checksum file of a
-//! crate laid as a directory source ([`vendored`]).
+//! crate laid as a directory source ([`vendored`]). A manifest, the lock
+//! and the workspace's members are read on the `toml` crate's document by
+//! `atomos-cargo-workspace`, which no shipped program links: this crate,
+//! which the image programs' build, the recipes and the recipe runner link,
+//! links no reading of TOML.
 //!
 //! A leaf, depending on nothing of this project but two other leaves: the
 //! one reader of tab-separated values, `atomos-tsv`, which the resolved
 //! features are read and written by, and the one FNV-1a, `atomos-crc`'s,
 //! which their inputs are hashed by (the architecture review's R9-4;
-//! roadmap M0.296): the cache epochs' crate, `atomos-epoch`, reads the workspace with
-//! it beneath its closures on `atomos-graph`, and the CI's driver -- a fold
-//! of two locks, the resolved features' generator, the deps stage's hold
-//! on every configuration of Cargo's -- links it and no crate of the
-//! product, as decisions 0059 and 0200 have the driver build while the
-//! product does not; the image programs' build reads the configuration
-//! with it too, and hands it the processor baseline rather than have it
-//! link the baseline's crate. One reader of each file, one writer of the
-//! resolved features, for all of them (§5d rule 28).
+//! roadmap M0.296): the cache epochs' crate, `atomos-epoch`, reads the
+//! resolved features with it, and the CI's driver -- the resolved features'
+//! generator, the deps stage's hold on every configuration of Cargo's --
+//! links it and no crate of the product, as decisions 0059 and 0200 have
+//! the driver build while the product does not; the image programs' build
+//! reads the configuration with it too, and hands it the processor baseline
+//! rather than have it link the baseline's crate. One reader of each file,
+//! one writer of the resolved features, for all of them (§5d rule 28).
 
 #![forbid(unsafe_code)]
 
 pub mod configuration;
-pub mod lock;
-pub mod manifest;
-pub mod members;
 pub mod resolved;
-mod toml;
 pub mod tree;
 pub mod vendored;
 
 use std::path::PathBuf;
 
-pub use toml::Error;
+/// A line of the resolved features' file this reading cannot be sure of.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("line {line}, {text:?}, is {form}, which the reading of what a crate links does not know")]
+pub struct Error {
+    /// Which, counting from one.
+    pub line: usize,
+    /// What it says.
+    pub text: String,
+    /// What it is.
+    pub form: &'static str,
+}
 
 /// A file or a directory that cannot be read: the one error of reading
 /// one, for the inputs of the resolved features here and for every file

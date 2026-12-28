@@ -30,7 +30,8 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use crate::Unread;
+use atomos_cargo::Unread;
+
 use crate::manifest::Manifest;
 
 /// Why the members cannot be found as Cargo finds them.
