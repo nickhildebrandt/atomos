@@ -1042,9 +1042,10 @@ pub(crate) fn past_their_sealing_starts(mut running: Vec<Running>) -> Result<Vec
 }
 
 /// Whether `said` shows a start after the stand-in for atomos Setup sealed
-/// the vault: `atomos-init` speaking after its line.
+/// the vault: `atomos-init` speaking after its line, found by its
+/// message's name ([`atomos_test_image::fitting::setup_installed`]).
 pub(crate) fn started_again_after_sealing(said: &str) -> bool {
-    said.find(atomos_test_image::fitting::SETUP_INSTALLED)
+    said.find(&atomos_test_image::fitting::setup_installed())
         .is_some_and(|at| said[at..].contains("atomos-init: "))
 }
 
@@ -1850,15 +1851,14 @@ pub(super) mod tests {
     fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_way() {
         use std::io::{BufRead as _, BufReader, Write as _};
 
-        use atomos_test_image::fitting::SETUP_INSTALLED;
-
+        let installed = atomos_test_image::fitting::setup_installed();
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let run = deep_run(&temporary);
         let serial = run.join("serial.log");
         // Its first start, the seal made: nothing asked of its hypervisor yet.
         std::fs::write(
             &serial,
-            format!("atomos-init: the machine ID is 0123\n{SETUP_INSTALLED}\n"),
+            format!("atomos-init: the machine ID is 0123\n{installed}\n"),
         )
         .expect("written");
         let mut running = running_on_a_stand_in(&run, serial.clone());
@@ -1866,10 +1866,10 @@ pub(super) mod tests {
         running.qmp = run.join("gw.qmp.sock");
         let said = running
             .until("its line", Timeout::Answer.duration(), |said| {
-                said.contains(SETUP_INSTALLED)
+                said.contains(&installed)
             })
             .expect("said");
-        assert!(said.contains(SETUP_INSTALLED));
+        assert!(said.contains(&installed));
         assert!(running.sealing, "still to start again");
         // The start after it: told over QMP that a reboot ends it again, once.
         let listener = std::os::unix::net::UnixListener::bind(
@@ -1895,7 +1895,7 @@ pub(super) mod tests {
         std::fs::write(
             &serial,
             format!(
-                "{BOOTED}atomos-init: the machine ID is 0123\n{SETUP_INSTALLED}\nBdsDxe: loading\n\
+                "{BOOTED}atomos-init: the machine ID is 0123\n{installed}\nBdsDxe: loading\n\
                  {BOOTED}atomos-init: the machine ID is 0123\nTESTD summary\n"
             ),
         )
@@ -2053,13 +2053,13 @@ pub(super) mod tests {
 
     #[test]
     fn the_start_after_the_stand_in_for_setup_is_told_by_atomos_init_speaking_after_its_line() {
-        use atomos_test_image::fitting::SETUP_INSTALLED;
-
         use super::started_again_after_sealing;
+
+        let installed = atomos_test_image::fitting::setup_installed();
 
         let first = "atomos-init: the machine ID is 0123\n[  OK  ] Started units\n";
         assert!(!started_again_after_sealing(first));
-        let sealed = format!("{first}{SETUP_INSTALLED}\n[  OK  ] Reached target reboot.target\n");
+        let sealed = format!("{first}{installed}\n[  OK  ] Reached target reboot.target\n");
         assert!(!started_again_after_sealing(&sealed));
         assert!(started_again_after_sealing(&format!(
             "{sealed}BdsDxe: loading Boot0001\natomos-init: the machine ID is 0123\n"

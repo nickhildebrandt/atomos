@@ -17,7 +17,13 @@ use std::path::{Path, PathBuf};
 
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tpm::{Device, Tpm};
-use atomos_journal::Priority;
+use atomos_journal::message::test_setup::{
+    TEST_SETUP_ESCROWED_NOWHERE, TEST_SETUP_FOREIGN_INDEX, TEST_SETUP_INDEX_RESTORED,
+    TEST_SETUP_INDICES_DEFINED, TEST_SETUP_INDICES_FOUND, TEST_SETUP_INSTALLED,
+    TEST_SETUP_KEPT_UNWRITTEN, TEST_SETUP_KEPT_WRITTEN, TEST_SETUP_KEY_MADE,
+    TEST_SETUP_RECORD_LOWERED, TEST_SETUP_RECORD_RESTORED, TEST_SETUP_RECORD_UNWRITTEN,
+};
+use atomos_journal::{Priority, Recording};
 use atomos_secret::{Buffer, SecretBox};
 use atomos_test_setup::{Failure, run};
 use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
@@ -28,8 +34,24 @@ use atomos_tpm_model::NvIndex;
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::{Escrow, MasterWrap, UnlockKey, Vault};
 
-/// What a run said: its lines to the journal.
-type Said = Vec<(Priority, String)>;
+/// What a run said to the journal: each entry's priority, the name of the
+/// catalogue's message it is an instance of, and its text.
+type Said = Vec<(Priority, &'static str, String)>;
+
+/// What `recording` kept, as [`Said`].
+fn entries(recording: &Recording) -> Said {
+    recording
+        .entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.priority,
+                entry.message.map_or("-", |message| message.name),
+                entry.text.clone(),
+            )
+        })
+        .collect()
+}
 
 /// `run` with `words` on `emulator`.
 fn ran(emulator: &Emulator, words: &[&Path]) -> (Result<(), Failure>, Said) {
@@ -37,15 +59,15 @@ fn ran(emulator: &Emulator, words: &[&Path]) -> (Result<(), Failure>, Said) {
         .iter()
         .map(|word| word.display().to_string())
         .collect();
-    let mut said = Vec::new();
+    let mut said = Recording::default();
     let result = run(
         Device::Emulator {
             port: emulator.port(),
         },
         &words,
-        &mut |priority, line| said.push((priority, line)),
+        &mut said,
     );
-    (result, said)
+    (result, entries(&said))
 }
 
 /// The image's files, as a test hands them: its vault, the file holding its
@@ -180,7 +202,8 @@ fn beside(place: &Path) -> (MasterWrap, Escrow) {
 /// The fingerprint a run said of the device's key it made.
 fn made(said: &Said) -> String {
     said.iter()
-        .find_map(|(_, line)| line.strip_prefix(atomos_test_world::DEVICE_KEY_MADE))
+        .filter(|(_, name, _)| *name == TEST_SETUP_KEY_MADE.name)
+        .find_map(|(_, _, line)| line.strip_prefix(atomos_test_world::DEVICE_KEY_MADE))
         .unwrap_or_else(|| panic!("no key was made: {said:?}"))
         .to_owned()
 }
@@ -206,8 +229,19 @@ fn the_device_s_key_is_made_kept_beside_each_seal_and_opens_there() {
     ];
     let (result, said) = ran(&tpm, &image.words(&places));
     result.expect("installed");
-    let lines: Vec<&str> = said.iter().map(|(_, line)| line.as_str()).collect();
-    assert_eq!(said.len(), 5, "{said:?}");
+    let names: Vec<&str> = said.iter().map(|(_, name, _)| *name).collect();
+    assert_eq!(
+        names,
+        [
+            TEST_SETUP_KEPT_UNWRITTEN.name,
+            TEST_SETUP_KEPT_WRITTEN.name,
+            TEST_SETUP_KEPT_WRITTEN.name,
+            TEST_SETUP_KEY_MADE.name,
+            TEST_SETUP_INSTALLED.name,
+        ],
+        "{said:?}"
+    );
+    let lines: Vec<&str> = said.iter().map(|(_, _, line)| line.as_str()).collect();
     assert_eq!(said[0].0, Priority::Warning);
     assert!(
         lines[0].starts_with(&format!(
@@ -222,7 +256,6 @@ fn the_device_s_key_is_made_kept_beside_each_seal_and_opens_there() {
             format!("the vault's seal is written on {}", place.display())
         );
     }
-    assert_eq!(lines[4], atomos_test_world::SETUP_INSTALLED);
     let fingerprint = made(&said);
     // The blocked place keeps nothing; the others the same seal, master
     // wrap and escrow.
@@ -493,8 +526,18 @@ fn without_a_recovery_key_the_key_is_escrowed_nowhere_and_that_is_said() {
     result.expect("installed");
     // Said once the installation is done, from what it says it did: after
     // the seal is written, before the key's line.
-    let lines: Vec<&str> = said.iter().map(|(_, line)| line.as_str()).collect();
-    assert_eq!(said.len(), 4, "{said:?}");
+    let names: Vec<&str> = said.iter().map(|(_, name, _)| *name).collect();
+    assert_eq!(
+        names,
+        [
+            TEST_SETUP_KEPT_WRITTEN.name,
+            TEST_SETUP_ESCROWED_NOWHERE.name,
+            TEST_SETUP_KEY_MADE.name,
+            TEST_SETUP_INSTALLED.name,
+        ],
+        "{said:?}"
+    );
+    let lines: Vec<&str> = said.iter().map(|(_, _, line)| line.as_str()).collect();
     assert_eq!(
         lines[0],
         format!("the vault's seal is written on {}", place.display())
@@ -601,7 +644,7 @@ fn what_keeps_it_from_installing_is_refused_by_its_kind() {
     );
     assert!(
         said.iter()
-            .all(|(_, line)| line != atomos_test_world::SETUP_INSTALLED),
+            .all(|(_, name, _)| *name != TEST_SETUP_INSTALLED.name),
         "{said:?}"
     );
     // A TPM that does not answer.
@@ -614,7 +657,7 @@ fn what_keeps_it_from_installing_is_refused_by_its_kind() {
         .iter()
         .map(|word| word.display().to_string())
         .collect();
-    let refused = run(Device::Emulator { port }, &words, &mut |_, _| {});
+    let refused = run(Device::Emulator { port }, &words, &mut Recording::default());
     assert!(
         matches!(
             refused,
@@ -637,17 +680,14 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
     let directory = atomos_testkit::shallow::directory("test-setup-nv").expect("a directory");
     let tpm = machine(directory.path());
     let words = ["nv".to_owned(), "3".to_owned()];
-    let mut said = Vec::new();
-    let first = run(
-        Device::Emulator { port: tpm.port() },
-        &words,
-        &mut |priority, line| said.push((priority, line)),
-    );
+    let mut said = Recording::default();
+    let first = run(Device::Emulator { port: tpm.port() }, &words, &mut said);
     assert!(first.is_ok(), "{first:?}");
     assert_eq!(
-        said,
+        entries(&said),
         vec![(
             Priority::Info,
+            TEST_SETUP_INDICES_DEFINED.name,
             "atomos's NV indices are defined as Setup defines them: the minimum counted to 3, \
              the record of the last version marked good at 3"
                 .to_owned()
@@ -670,17 +710,18 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
         );
     }
     drop(opened);
-    let mut again = Vec::new();
+    let mut again = Recording::default();
     let second = run(
         Device::Emulator { port: tpm.port() },
         &["nv".to_owned(), "9".to_owned()],
-        &mut |priority, line| again.push((priority, line)),
+        &mut again,
     );
     assert!(second.is_ok(), "{second:?}");
     assert_eq!(
-        again,
+        entries(&again),
         vec![(
             Priority::Info,
+            TEST_SETUP_INDICES_FOUND.name,
             format!(
                 "the TPM holds an index at the handle of {}: the machine is installed already, \
                  and nothing is laid again",
@@ -701,17 +742,18 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
         )
         .expect("taken away");
     drop(opened);
-    let mut later = Vec::new();
+    let mut later = Recording::default();
     run(
         Device::Emulator { port: tpm.port() },
         &["nv".to_owned(), "9".to_owned()],
-        &mut |priority, line| later.push((priority, line)),
+        &mut later,
     )
     .expect("nothing laid");
     assert_eq!(
-        later,
+        entries(&later),
         vec![(
             Priority::Info,
+            TEST_SETUP_INDICES_FOUND.name,
             format!(
                 "the TPM holds an index at the handle of {}: the machine is installed already, \
                  and nothing is laid again",
@@ -755,19 +797,13 @@ fn a_lay_a_restart_cut_off_is_finished_at_the_next_start() {
             .expect("counted");
     }
     drop(opened);
-    let mut said = Vec::new();
-    run(
-        device(),
-        &["nv".to_owned(), "5".to_owned()],
-        &mut |priority, line| {
-            said.push((priority, line));
-        },
-    )
-    .expect("finished");
+    let mut said = Recording::default();
+    run(device(), &["nv".to_owned(), "5".to_owned()], &mut said).expect("finished");
     assert_eq!(
-        said,
+        entries(&said),
         vec![(
             Priority::Info,
+            TEST_SETUP_INDICES_DEFINED.name,
             "atomos's NV indices are defined as Setup defines them, a lay a restart cut off \
              finished: the minimum counted to 5, the record of the last version marked good at 5"
                 .to_owned()
@@ -784,19 +820,13 @@ fn a_lay_a_restart_cut_off_is_finished_at_the_next_start() {
     }
     drop(opened);
     // Finished, it is installed: the next run lays nothing.
-    let mut again = Vec::new();
-    run(
-        device(),
-        &["nv".to_owned(), "9".to_owned()],
-        &mut |priority, line| {
-            again.push((priority, line));
-        },
-    )
-    .expect("nothing laid");
+    let mut again = Recording::default();
+    run(device(), &["nv".to_owned(), "9".to_owned()], &mut again).expect("nothing laid");
     assert_eq!(
-        again,
+        entries(&again),
         vec![(
             Priority::Info,
+            TEST_SETUP_INDICES_FOUND.name,
             format!(
                 "the TPM holds an index at the handle of {}: the machine is installed already, \
                  and nothing is laid again",
@@ -816,12 +846,11 @@ fn the_record_is_lowered_by_one_and_written_back_by_the_machine_s_branch() {
     let directory = atomos_testkit::shallow::directory("test-setup-lower").expect("a directory");
     let tpm = machine(directory.path());
     let device = || Device::Emulator { port: tpm.port() };
-    let mut said = Vec::new();
-    let mut say = |priority, line| said.push((priority, line));
-    run(device(), &["nv".to_owned(), "347".to_owned()], &mut say).expect("provisioned");
+    let mut said = Recording::default();
+    run(device(), &["nv".to_owned(), "347".to_owned()], &mut said).expect("provisioned");
     let kept = directory.path().join("kept");
     let words = |act: &str| ["nv".to_owned(), act.to_owned(), kept.display().to_string()];
-    run(device(), &words("lower"), &mut say).expect("lowered");
+    run(device(), &words("lower"), &mut said).expect("lowered");
     assert_eq!(std::fs::read(&kept).expect("kept"), 347u64.to_be_bytes());
     let record = || {
         let mut opened = Tpm::open(device()).expect("the TPM");
@@ -836,18 +865,20 @@ fn the_record_is_lowered_by_one_and_written_back_by_the_machine_s_branch() {
         .expect("read")
     };
     assert_eq!(record(), Held::Written(346));
-    run(device(), &words("restore"), &mut say).expect("written back");
+    run(device(), &words("restore"), &mut said).expect("written back");
     assert_eq!(record(), Held::Written(347));
     assert_eq!(
-        said[1..],
+        entries(&said)[1..],
         [
             (
                 Priority::Info,
+                TEST_SETUP_RECORD_LOWERED.name,
                 "the record of the last version proven, 0x01a70002 is lowered from 347 to 346"
                     .to_owned()
             ),
             (
                 Priority::Info,
+                TEST_SETUP_RECORD_RESTORED.name,
                 "the record of the last version proven, 0x01a70002 is written back to 347"
                     .to_owned()
             ),
@@ -867,9 +898,8 @@ fn another_program_s_index_is_set_at_the_anchor_s_handle_and_atomos_s_put_back()
     let directory = atomos_testkit::shallow::directory("test-setup-foreign").expect("a directory");
     let tpm = machine(directory.path());
     let device = || Device::Emulator { port: tpm.port() };
-    let mut said = Vec::new();
-    let mut say = |priority, line| said.push((priority, line));
-    run(device(), &["nv".to_owned(), "3".to_owned()], &mut say).expect("provisioned");
+    let mut said = Recording::default();
+    run(device(), &["nv".to_owned(), "3".to_owned()], &mut said).expect("provisioned");
     let kept = directory.path().join("kept");
     let words = |act: &str| ["nv".to_owned(), act.to_owned(), kept.display().to_string()];
     let anchor = || {
@@ -877,7 +907,7 @@ fn another_program_s_index_is_set_at_the_anchor_s_handle_and_atomos_s_put_back()
         let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
         atomos_tpm::nv::held(&mut opened, &parent, NvIndex::LedgerAnchor, &[])
     };
-    run(device(), &words("foreign"), &mut say).expect("another program's set");
+    run(device(), &words("foreign"), &mut said).expect("another program's set");
     assert_eq!(
         std::fs::read_to_string(&kept).expect("kept"),
         "0x01a70003\n"
@@ -893,11 +923,11 @@ fn another_program_s_index_is_set_at_the_anchor_s_handle_and_atomos_s_put_back()
         "{:?}",
         anchor()
     );
-    run(device(), &words("own"), &mut say).expect("atomos's put back");
+    run(device(), &words("own"), &mut said).expect("atomos's put back");
     assert_eq!(anchor().expect("read"), Held::Unwritten);
     // The other program's taken away before the mend: refused, as what
     // refused it would have touched it.
-    run(device(), &words("foreign"), &mut say).expect("another program's set");
+    run(device(), &words("foreign"), &mut said).expect("another program's set");
     let mut opened = Tpm::open(device()).expect("the TPM");
     let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
     let found = opened
@@ -908,22 +938,24 @@ fn another_program_s_index_is_set_at_the_anchor_s_handle_and_atomos_s_put_back()
         .nv_undefine(parent.handle(), NvIndex::LedgerAnchor.handle(), &found.name)
         .expect("taken away");
     drop(opened);
-    let touched = run(device(), &words("own"), &mut say);
+    let touched = run(device(), &words("own"), &mut said);
     assert!(
         matches!(touched, Err(Failure::Touched(NvIndex::LedgerAnchor))),
         "{touched:?}"
     );
     assert_eq!(
-        said[1..3],
+        entries(&said)[1..3],
         [
             (
                 Priority::Info,
+                TEST_SETUP_FOREIGN_INDEX.name,
                 "another program's index is defined at the handle of the velocity brake's ledger \
                  anchor, 0x01a70003"
                     .to_owned()
             ),
             (
                 Priority::Info,
+                TEST_SETUP_INDEX_RESTORED.name,
                 "the velocity brake's ledger anchor, 0x01a70003 is defined again as atomos Setup \
                  defines it"
                     .to_owned()
@@ -944,46 +976,45 @@ fn each_nv_act_refuses_what_it_cannot_do_and_puts_back_what_it_took() {
     let directory = atomos_testkit::shallow::directory("test-setup-acts").expect("a directory");
     let tpm = machine(directory.path());
     let device = || Device::Emulator { port: tpm.port() };
-    let mut said = Vec::new();
-    let mut say = |priority, line| said.push((priority, line));
+    let mut said = Recording::default();
     let kept = directory.path().join("kept");
     let words =
         |act: &str, kept: &Path| ["nv".to_owned(), act.to_owned(), kept.display().to_string()];
     assert!(matches!(
-        run(device(), &words("another", &kept), &mut say),
+        run(device(), &words("another", &kept), &mut said),
         Err(Failure::Words(3))
     ));
     // Nothing defined yet: the record and the anchor are said missing.
     assert!(matches!(
-        run(device(), &words("lower", &kept), &mut say),
+        run(device(), &words("lower", &kept), &mut said),
         Err(Failure::Record("not defined"))
     ));
     assert!(matches!(
-        run(device(), &words("foreign", &kept), &mut say),
+        run(device(), &words("foreign", &kept), &mut said),
         Err(Failure::Tpm(atomos_tpm::Error::Missing(
             NvIndex::LedgerAnchor
         )))
     ));
-    run(device(), &["nv".to_owned(), "3".to_owned()], &mut say).expect("provisioned");
+    run(device(), &["nv".to_owned(), "3".to_owned()], &mut said).expect("provisioned");
     // A kept file that cannot be written: refused before anything changes.
     let unkept = directory.path().to_path_buf();
     assert!(matches!(
-        run(device(), &words("lower", &unkept), &mut say),
+        run(device(), &words("lower", &unkept), &mut said),
         Err(Failure::Unkept { .. })
     ));
     assert!(matches!(
-        run(device(), &words("foreign", &unkept), &mut say),
+        run(device(), &words("foreign", &unkept), &mut said),
         Err(Failure::Unkept { .. })
     ));
     // A kept file of another shape: refused.
     std::fs::write(&kept, [1, 2, 3]).expect("written");
     assert!(matches!(
-        run(device(), &words("restore", &kept), &mut say),
+        run(device(), &words("restore", &kept), &mut said),
         Err(Failure::Kept { bytes: 3, .. })
     ));
     std::fs::write(&kept, "nothing\n").expect("written");
     assert!(matches!(
-        run(device(), &words("own", &kept), &mut say),
+        run(device(), &words("own", &kept), &mut said),
         Err(Failure::Unnamed { .. })
     ));
     let mut opened = Tpm::open(device()).expect("the TPM");
@@ -1001,12 +1032,12 @@ fn each_nv_act_refuses_what_it_cannot_do_and_puts_back_what_it_took() {
     )
     .expect("begun");
     drop(opened);
-    run(device(), &words("foreign", &kept), &mut say).expect("another program's set");
+    run(device(), &words("foreign", &kept), &mut said).expect("another program's set");
     assert_eq!(
         std::fs::read_to_string(&kept).expect("kept"),
         "0x01a70004\n"
     );
-    run(device(), &words("own", &kept), &mut say).expect("atomos's put back");
+    run(device(), &words("own", &kept), &mut said).expect("atomos's put back");
     let mut opened = Tpm::open(device()).expect("the TPM");
     let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
     assert_eq!(
@@ -1025,12 +1056,12 @@ fn each_nv_act_refuses_what_it_cannot_do_and_puts_back_what_it_took() {
     )
     .expect("recorded");
     drop(opened);
-    run(device(), &words("foreign", &kept), &mut say).expect("another program's set");
+    run(device(), &words("foreign", &kept), &mut said).expect("another program's set");
     assert_eq!(
         std::fs::read_to_string(&kept).expect("kept"),
         "0x01a70004 5\n"
     );
-    run(device(), &words("own", &kept), &mut say).expect("atomos's put back");
+    run(device(), &words("own", &kept), &mut said).expect("atomos's put back");
     let mut opened = Tpm::open(device()).expect("the TPM");
     let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
     assert_eq!(
@@ -1052,9 +1083,8 @@ fn indices_in_states_setup_never_leaves_are_said_for_what_they_are() {
     let directory = atomos_testkit::shallow::directory("test-setup-states").expect("a directory");
     let tpm = machine(directory.path());
     let device = || Device::Emulator { port: tpm.port() };
-    let mut said = Vec::new();
-    let mut say = |priority, line| said.push((priority, line));
-    run(device(), &["nv".to_owned(), "3".to_owned()], &mut say).expect("provisioned");
+    let mut said = Recording::default();
+    run(device(), &["nv".to_owned(), "3".to_owned()], &mut said).expect("provisioned");
     let kept = directory.path().join("kept");
     let words = |act: &str| ["nv".to_owned(), act.to_owned(), kept.display().to_string()];
     // The record defined again, never written: nothing lowered.
@@ -1085,10 +1115,10 @@ fn indices_in_states_setup_never_leaves_are_said_for_what_they_are() {
     )
     .expect("counted");
     drop(opened);
-    run(device(), &words("lower"), &mut say).expect("nothing lowered");
+    run(device(), &words("lower"), &mut said).expect("nothing lowered");
     assert!(!kept.exists());
     assert!(matches!(
-        run(device(), &words("foreign"), &mut say),
+        run(device(), &words("foreign"), &mut said),
         Err(Failure::Tpm(atomos_tpm::Error::Missing(
             NvIndex::AnchorBegun
         )))
@@ -1096,20 +1126,22 @@ fn indices_in_states_setup_never_leaves_are_said_for_what_they_are() {
     // PCR 7 changed: the record is of another Secure Boot state.
     tpm.extend(7, b"another authority in db");
     assert!(matches!(
-        run(device(), &words("lower"), &mut say),
+        run(device(), &words("lower"), &mut said),
         Err(Failure::Record("written under another policy"))
     ));
     // A kept count that is no number, or of an index that holds none.
     for text in ["0x01a70004 many\n", "0x01a70003 5\n"] {
         std::fs::write(&kept, text).expect("written");
         assert!(matches!(
-            run(device(), &words("own"), &mut say),
+            run(device(), &words("own"), &mut said),
             Err(Failure::Unnamed { .. })
         ));
     }
     assert!(
-        said.iter()
-            .any(|(priority, line)| *priority == Priority::Info
+        entries(&said)
+            .iter()
+            .any(|(priority, name, line)| *priority == Priority::Info
+                && *name == TEST_SETUP_RECORD_UNWRITTEN.name
                 && line.ends_with("is not written: nothing lowered"))
     );
 }
@@ -1160,8 +1192,19 @@ fn on_a_passphrase_s_way_the_device_s_key_is_wrapped_under_the_image_s_key_last(
     std::fs::write(&places[2], "an installation before's seal").expect("written");
     let (result, said) = ran(&tpm, &image.passphrase_words(&places));
     result.expect("installed");
-    let lines: Vec<&str> = said.iter().map(|(_, line)| line.as_str()).collect();
-    assert_eq!(said.len(), 5, "{said:?}");
+    let names: Vec<&str> = said.iter().map(|(_, name, _)| *name).collect();
+    assert_eq!(
+        names,
+        [
+            TEST_SETUP_KEPT_UNWRITTEN.name,
+            TEST_SETUP_KEPT_WRITTEN.name,
+            TEST_SETUP_KEPT_WRITTEN.name,
+            TEST_SETUP_KEY_MADE.name,
+            TEST_SETUP_INSTALLED.name,
+        ],
+        "{said:?}"
+    );
+    let lines: Vec<&str> = said.iter().map(|(_, _, line)| line.as_str()).collect();
     assert_eq!(said[0].0, Priority::Warning);
     assert!(
         lines[0].starts_with(&format!(
@@ -1176,7 +1219,6 @@ fn on_a_passphrase_s_way_the_device_s_key_is_wrapped_under_the_image_s_key_last(
             format!("the vault's key wrap is written on {}", place.display())
         );
     }
-    assert_eq!(lines[4], atomos_test_world::SETUP_INSTALLED);
     let fingerprint = made(&said);
     let carried = std::fs::read_to_string(&image.vault).expect("read");
     for place in [&places[0], &places[2]] {

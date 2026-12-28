@@ -573,9 +573,18 @@ pub fn takes_updates(claims: &str) -> bool {
 }
 
 /// What the stand-in for atomos Setup says once the seal is on the ESP, as
-/// the machine starts again: the line after which a test lets a reboot it
-/// asks for end it again.
-pub const SETUP_INSTALLED: &str = atomos_test_world::SETUP_INSTALLED;
+/// the machine starts again, as the console shows it: the name of its
+/// message, [`TEST_SETUP_INSTALLED`](atomos_journal::message::test_setup::TEST_SETUP_INSTALLED),
+/// at the head of the entry's text, by which a test finds the line after
+/// which it lets a reboot it asks for end it again -- by the message's
+/// identity, never its words (decision 0256 §2).
+#[must_use]
+pub fn setup_installed() -> String {
+    format!(
+        "[{}] ",
+        atomos_journal::message::test_setup::TEST_SETUP_INSTALLED.name
+    )
+}
 
 /// The stand-in for atomos Setup's definition of atomos's NV indices
 /// ([`TestFitting::provisioning`]): `atomos-test-setup`'s program, and the
@@ -597,7 +606,33 @@ pub const SETUP_PROGRAM: &str = atomos_test_world::SETUP_PROGRAM;
 
 #[cfg(test)]
 mod tests {
-    use super::{ALWAYS, Aired, Fitting, TestFitting, fitted_for_a_test, stands_in_for_setup};
+    use super::{
+        ALWAYS, Aired, Fitting, TestFitting, fitted_for_a_test, setup_installed,
+        stands_in_for_setup,
+    };
+
+    /// Verifies: REQ-TESTIMAGE-8. Technique: partition -- the stand-in's
+    /// line that the vault is installed, and its line of another message.
+    /// Oracle: specification: as a console shows a line after the unit's
+    /// name, its message's name in brackets at the head of its text, the
+    /// first holds the mark a test finds it by, the other not.
+    #[test]
+    fn the_stand_in_s_installed_line_is_found_by_its_message_s_name() {
+        let installed = setup_installed();
+        assert_eq!(installed, "[test-setup-installed] ");
+        for (line, found) in [
+            (
+                "atomos-test-setup[431]: [test-setup-installed] the device's vault is installed",
+                true,
+            ),
+            (
+                "atomos-test-setup[431]: [test-setup-key-made] the device's own key is made",
+                false,
+            ),
+        ] {
+            assert_eq!(line.contains(&installed), found, "{line}");
+        }
+    }
 
     /// Verifies: REQ-TESTIMAGE-2. Technique: decision-table. Oracle: specification.
     ///

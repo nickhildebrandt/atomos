@@ -59,8 +59,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
-use atomos_journal::Priority;
-use atomos_tpm::device::Kept;
+use atomos_journal::message::test_setup::{
+    TEST_SETUP_ESCROWED_NOWHERE, TEST_SETUP_FAILED, TEST_SETUP_FOREIGN_INDEX,
+    TEST_SETUP_INDEX_RESTORED, TEST_SETUP_INDICES_DEFINED, TEST_SETUP_INDICES_FOUND,
+    TEST_SETUP_INSTALLED, TEST_SETUP_KEPT_UNWRITTEN, TEST_SETUP_KEPT_WRITTEN, TEST_SETUP_KEY_MADE,
+    TEST_SETUP_RECORD_LOWERED, TEST_SETUP_RECORD_RESTORED, TEST_SETUP_RECORD_UNWRITTEN,
+};
+use atomos_journal::{Journal, Priority};
+use atomos_tpm::device::{Installed, Kept};
 use atomos_tpm::nv::Held;
 use atomos_tpm::policy::{Moment, PolicyKey};
 use atomos_tpm_model::{NvIndex, Record};
@@ -158,31 +164,27 @@ enum Way<'a> {
 
 /// `atomos-test-setup` run with `words` -- its arguments -- on the TPM on
 /// `device`: the device's vault installed, its key sealed or wrapped as
-/// the way the words name says, each place's outcome said to `say`, and
-/// [`atomos_test_world::SETUP_INSTALLED`] said once it holds.
+/// the way the words name says, each place's outcome said to `journal`,
+/// and [`TEST_SETUP_INSTALLED`] said once it holds.
 ///
 /// # Errors
 ///
 /// The [`Failure`] that stopped it.
-pub fn run(
-    device: Device,
-    words: &[String],
-    say: &mut dyn FnMut(Priority, String),
-) -> Result<(), Failure> {
+pub fn run(device: Device, words: &[String], journal: &mut dyn Journal) -> Result<(), Failure> {
     if let [first, count] = words
         && first == NV
     {
-        return provisioned(device, count, say);
+        return provisioned(device, count, journal);
     }
     if let [first, act, kept] = words
         && first == NV
     {
         let kept = Path::new(kept);
         return match act.as_str() {
-            LOWER => lowered(device, kept, say),
-            RESTORE => restored(device, kept, say),
-            FOREIGN => foreign(device, kept, say),
-            OWN => own(device, kept, say),
+            LOWER => lowered(device, kept, journal),
+            RESTORE => restored(device, kept, journal),
+            FOREIGN => foreign(device, kept, journal),
+            OWN => own(device, kept, journal),
             _ => Err(Failure::Words(words.len())),
         };
     }
@@ -232,14 +234,31 @@ pub fn run(
         (&places, kept),
     )?;
     let installed = begun.end(&mut tpm, &parent)?;
+    installation_said(journal, &installed, (what, lost_with), recovery);
+    Ok(())
+}
+
+/// What the installation `installed` did with the device's key, said to
+/// `journal` as Setup says it: each place's outcome for `what` keeps the
+/// key there, the key escrowed nowhere where the image carries no recovery
+/// key at `recovery` -- lost then with its `lost_with` --, the key's
+/// fingerprint, and the vault installed.
+fn installation_said(
+    journal: &mut dyn Journal,
+    installed: &Installed,
+    (what, lost_with): (&str, &str),
+    recovery: &str,
+) {
     for (place, result) in &installed.places {
         match result {
-            Ok(()) => say(
+            Ok(()) => journal.say(
                 Priority::Info,
+                &TEST_SETUP_KEPT_WRITTEN,
                 format!("the vault's {what} is written on {}", place.display()),
             ),
-            Err(why) => say(
+            Err(why) => journal.say(
                 Priority::Warning,
+                &TEST_SETUP_KEPT_UNWRITTEN,
                 format!(
                     "the vault's {what} could not be written on {}: {}",
                     place.display(),
@@ -248,29 +267,30 @@ pub fn run(
             ),
         }
     }
-    // What the installation says it did with the key, as Setup says it.
     if !installed.escrowed {
-        say(
+        journal.say(
             Priority::Warning,
+            &TEST_SETUP_ESCROWED_NOWHERE,
             format!(
                 "the image carries no recovery key at {recovery}: the device's key is escrowed \
                  nowhere, and is lost with its {lost_with}"
             ),
         );
     }
-    say(
+    journal.say(
         Priority::Info,
+        &TEST_SETUP_KEY_MADE,
         format!(
             "{}{}",
             atomos_test_world::DEVICE_KEY_MADE,
             installed.fingerprint
         ),
     );
-    say(
+    journal.say(
         Priority::Info,
-        atomos_test_world::SETUP_INSTALLED.to_owned(),
+        &TEST_SETUP_INSTALLED,
+        "the device's vault is installed, as atomos Setup installs it",
     );
-    Ok(())
 }
 
 /// The first word of `atomos-test-setup nv <count>`, as the test's layer
@@ -296,11 +316,7 @@ pub const OWN: &str = atomos_test_world::SETUP_NV_OWN;
 /// counted to `count`, where the TPM holds no index at any of atomos's
 /// handles -- or finished where a lay a restart cut off left them
 /// ([`cut_off`]); said.
-fn provisioned(
-    device: Device,
-    count: &str,
-    say: &mut dyn FnMut(Priority, String),
-) -> Result<(), Failure> {
+fn provisioned(device: Device, count: &str, journal: &mut dyn Journal) -> Result<(), Failure> {
     let installed: u64 = count
         .parse()
         .map_err(|_| Failure::Count(count.to_owned()))?;
@@ -326,8 +342,9 @@ fn provisioned(
         None => false,
         Some(_) if found.len() == NvIndex::ALL.len() && cut_off(device)? => true,
         Some(index) => {
-            say(
+            journal.say(
                 Priority::Info,
+                &TEST_SETUP_INDICES_FOUND,
                 format!(
                     "the TPM holds an index at the handle of {index}: the machine is installed \
                      already, and nothing is laid again"
@@ -337,8 +354,9 @@ fn provisioned(
         }
     };
     let done = atomos_tpm::nv::lay(device, installed, &atomos_monotonic::Monotonic)?;
-    say(
+    journal.say(
         Priority::Info,
+        &TEST_SETUP_INDICES_DEFINED,
         format!(
             "atomos's NV indices are defined as Setup defines them{}: the minimum counted to \
              {}, the record of the last version marked good at {}",
@@ -406,18 +424,15 @@ fn written(
 /// `atomos-test-setup nv lower <kept>`: the record of the last version
 /// marked good, where it is written, kept in `kept` and lowered by one;
 /// where it is not written, nothing kept and nothing lowered; said.
-fn lowered(
-    device: Device,
-    kept: &Path,
-    say: &mut dyn FnMut(Priority, String),
-) -> Result<(), Failure> {
+fn lowered(device: Device, kept: &Path, journal: &mut dyn Journal) -> Result<(), Failure> {
     let mut opened = opened(device)?;
     let policy = atomos_tpm::nv::proven_policy(&opened.2);
     let count = match atomos_tpm::nv::held(&mut opened.0, &opened.1, NvIndex::Proven, &policy)? {
         Held::Written(count) => count,
         Held::Unwritten => {
-            say(
+            journal.say(
                 Priority::Info,
+                &TEST_SETUP_RECORD_UNWRITTEN,
                 format!("{} is not written: nothing lowered", NvIndex::Proven),
             );
             return Ok(());
@@ -431,8 +446,9 @@ fn lowered(
     })?;
     let lower = count.saturating_sub(1);
     written(&mut opened, lower)?;
-    say(
+    journal.say(
         Priority::Info,
+        &TEST_SETUP_RECORD_LOWERED,
         format!("{} is lowered from {count} to {lower}", NvIndex::Proven),
     );
     Ok(())
@@ -440,11 +456,7 @@ fn lowered(
 
 /// `atomos-test-setup nv restore <kept>`: the count [`lowered`] kept in
 /// `kept` written back into the record; said.
-fn restored(
-    device: Device,
-    kept: &Path,
-    say: &mut dyn FnMut(Priority, String),
-) -> Result<(), Failure> {
+fn restored(device: Device, kept: &Path, journal: &mut dyn Journal) -> Result<(), Failure> {
     let bytes = read(kept, 9)?;
     let count = <[u8; 8]>::try_from(bytes.as_slice())
         .map(u64::from_be_bytes)
@@ -454,8 +466,9 @@ fn restored(
         })?;
     let mut opened = opened(device)?;
     written(&mut opened, count)?;
-    say(
+    journal.say(
         Priority::Info,
+        &TEST_SETUP_RECORD_RESTORED,
         format!("{} is written back to {count}", NvIndex::Proven),
     );
     Ok(())
@@ -470,11 +483,7 @@ fn restored(
 /// in `kept`, a line: its handle, and the count it held where written.
 /// Said. A test machine's owner authorization is empty, as Setup's
 /// stand-in sets none.
-fn foreign(
-    device: Device,
-    kept: &Path,
-    say: &mut dyn FnMut(Priority, String),
-) -> Result<(), Failure> {
+fn foreign(device: Device, kept: &Path, journal: &mut dyn Journal) -> Result<(), Failure> {
     let (mut tpm, parent, _) = opened(device)?;
     let held = |tpm: &mut Tpm, index| atomos_tpm::nv::held(tpm, &parent, index, &[]);
     let (index, written) = match held(&mut tpm, NvIndex::LedgerAnchor)? {
@@ -506,8 +515,9 @@ fn foreign(
     .map_err(atomos_tpm::Error::from)?;
     tpm.nv_define(parent.handle(), &another_s(index).marshalled())
         .map_err(atomos_tpm::Error::from)?;
-    say(
+    journal.say(
         Priority::Info,
+        &TEST_SETUP_FOREIGN_INDEX,
         format!("another program's index is defined at the handle of {index}"),
     );
     Ok(())
@@ -532,7 +542,7 @@ fn another_s(index: NvIndex) -> atomos_tpm_model::NvPublic {
 /// written, so that what refused it is seen to have left it as it is --
 /// taken away, and atomos's defined there again as Setup defines it,
 /// written with the count `kept` says it held; said.
-fn own(device: Device, kept: &Path, say: &mut dyn FnMut(Priority, String)) -> Result<(), Failure> {
+fn own(device: Device, kept: &Path, journal: &mut dyn Journal) -> Result<(), Failure> {
     let text = String::from_utf8_lossy(&read(kept, 64)?).into_owned();
     let unnamed = || Failure::Unnamed {
         path: kept.to_path_buf(),
@@ -572,21 +582,26 @@ fn own(device: Device, kept: &Path, say: &mut dyn FnMut(Priority, String)) -> Re
             count,
         )?;
     }
-    say(
+    journal.say(
         Priority::Info,
+        &TEST_SETUP_INDEX_RESTORED,
         format!("{index} is defined again as atomos Setup defines it"),
     );
     Ok(())
 }
 
 /// What the program ends with once it ran to `sealed`: success where the
-/// seal holds; failure where it does not, the [`Failure`] said to `say` at
-/// the error level first.
-pub fn ended(sealed: Result<(), Failure>, say: &mut dyn FnMut(Priority, String)) -> ExitCode {
+/// seal holds; failure where it does not, the [`Failure`] said to `journal`
+/// at the error level first.
+pub fn ended(sealed: Result<(), Failure>, journal: &mut dyn Journal) -> ExitCode {
     match sealed {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
-            say(Priority::Error, atomos_error::said(&failure));
+            journal.say(
+                Priority::Error,
+                &TEST_SETUP_FAILED,
+                atomos_error::said(&failure),
+            );
             ExitCode::FAILURE
         }
     }

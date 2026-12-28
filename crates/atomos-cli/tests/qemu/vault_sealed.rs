@@ -22,6 +22,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use atomos_config::schema::vault::SEALED;
+use atomos_journal::message::test_setup::TEST_SETUP_KEPT_WRITTEN;
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -34,8 +35,19 @@ use crate::acceptance::slots::{
 };
 use crate::acceptance::slotted::Fitted;
 
-/// What the stand-in for atomos Setup says once the seal is on the ESP.
-const SEALED_BY_THE_STAND_IN: &str = atomos_test_image::fitting::SETUP_INSTALLED;
+/// What the stand-in for atomos Setup says once the seal is on the ESP, by
+/// its message's name.
+static SEALED_BY_THE_STAND_IN: LazyLock<String> =
+    LazyLock::new(atomos_test_image::fitting::setup_installed);
+
+/// What the stand-in for atomos Setup says as it writes the seal on a place
+/// of the ESP, by its message's name.
+static SEAL_WRITTEN: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "[{}] the vault's seal is written on ",
+        TEST_SETUP_KEPT_WRITTEN.name
+    )
+});
 
 /// What the keyring says of the unlock key it opened from the ESP's seal.
 pub(super) fn opened_by_the_tpm() -> String {
@@ -77,8 +89,8 @@ fn opened_from_the_seal(said: &str, start: &str) {
         assert!(said.contains(&line), "{start}: {line}:\n{}", tail(said));
     }
     for line in [
-        SEALED_BY_THE_STAND_IN,
-        "the vault's seal is written on",
+        SEALED_BY_THE_STAND_IN.as_str(),
+        SEAL_WRITTEN.as_str(),
         "lacks the vault's seal",
         "atomos-ask-password-serial",
     ] {
@@ -99,8 +111,8 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
     let setup = plain(&sealed.sealing_start(&at, &firmware));
     assert!(setup.contains(&starting(&sealed.first)), "{}", tail(&setup));
     for line in [
-        format!("the vault's seal is written on {SEALED}"),
-        SEALED_BY_THE_STAND_IN.to_owned(),
+        format!("{}{SEALED}", *SEAL_WRITTEN),
+        SEALED_BY_THE_STAND_IN.clone(),
     ] {
         assert!(setup.contains(&line), "{line}:\n{}", tail(&setup));
     }
@@ -437,7 +449,11 @@ fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_l
     let Started { mut machine, .. } =
         sealed_started_from(&disk, &at, &firmware, atomos_qemu::machine::Reboot::Ends);
     let setup = plain(&machine.finished(Timeout::Boot.duration() * 2));
-    assert!(setup.contains(SEALED_BY_THE_STAND_IN), "{}", tail(&setup));
+    assert!(
+        setup.contains(SEALED_BY_THE_STAND_IN.as_str()),
+        "{}",
+        tail(&setup)
+    );
     drop(machine);
     // The installed system's first start: the keyring the TPM opened is
     // ready, the bus seconds after it.
