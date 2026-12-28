@@ -16,6 +16,7 @@
 use std::net::Ipv4Addr;
 use std::sync::PoisonError;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::arp::{self, Operation, Packet};
 use atomos_packet::ethernet::{self, ARP, Address, IPV4};
 use atomos_packet::ipv4;
@@ -144,7 +145,7 @@ impl Beyond {
             self.seen
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .push(format!("the world beyond at {}", ethernet::colons(card)));
+                .push(format!("the world beyond at {}", HardwareAddress(card)));
         }
         std::mem::take(&mut self.waiting)
             .iter()

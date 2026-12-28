@@ -122,12 +122,15 @@ atomos-statistics = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# A UUID read and written by the one reader and writer of them: the boot's
+# id the kernel writes, and a capture's UUIDs searched for as their text and
+# in UEFI's byte order (decision 0263).
+atomos-uuid = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# A capture's identifiers written as hexadecimal, as programs write them,
-# and a boot's id read from the hexadecimal the kernel writes it in (§5d
-# rule 28).
+# A capture's identifiers written as hexadecimal, as programs write them
+# (§5d rule 28).
 hex = { workspace = true }
 # The privacy check's search of a capture for each of the machine's
 # identifiers.

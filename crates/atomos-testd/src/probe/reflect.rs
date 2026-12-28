@@ -37,6 +37,7 @@ use atomos_dns::message::{
     CLASS_IN, Data, Flag, Flags, MULTICAST_BIT, Message, Record, TYPE_A, TYPE_SRV, TYPE_TXT,
 };
 use atomos_dns::name::Name;
+use atomos_uuid::Uuid;
 
 use super::dhcp;
 use super::hardware::Card;
@@ -286,18 +287,14 @@ impl Announcement {
     }
 
     /// Its unique device name by SSDP (UDA 2.0 section 1.1.4): a UUID made
-    /// of its label's bytes, so that the label alone tells it.
+    /// of its label's bytes -- its last sixteen, after noughts where it is
+    /// shorter -- so that the label alone tells it.
     fn uuid(&self) -> String {
-        let digits = format!("{:0>32}", hex::encode(self.label.as_bytes()));
-        let digits = &digits[digits.len() - 32..];
-        format!(
-            "uuid:{}-{}-{}-{}-{}",
-            &digits[..8],
-            &digits[8..12],
-            &digits[12..16],
-            &digits[16..20],
-            &digits[20..]
-        )
+        let mut bytes = [0u8; 16];
+        for (byte, label) in bytes.iter_mut().rev().zip(self.label.bytes().rev()) {
+            *byte = label;
+        }
+        format!("uuid:{}", Uuid::from_bytes(bytes))
     }
 
     /// Its SSDP device type.

@@ -904,8 +904,8 @@ fn a_value_the_plan_cannot_hold_is_refused_naming_the_network_and_the_value() {
     assert_eq!(
         unplannable(&long, &wiring),
         "the network a_long_network_1 gives \"a_long_network_1\" where its network plan needs a \
-         link's name: 1 to 15 bytes, none of them a slash, a colon, white space or a zero, and \
-         neither `.` nor `..` (the kernel's dev_valid_name)"
+         link's name: 1 to 15 bytes of printable ASCII but space, `%`, `:` and `/`, not a \
+         number, and neither `.`, `..`, `all` nor `default` (systemd's ifname_valid)"
     );
     let mut password = uplink(Authentication::Chap);
     if let Address::Pppoe { entry, .. } = &mut password[2].address {

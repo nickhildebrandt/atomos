@@ -8,13 +8,14 @@ use std::net::Ipv4Addr;
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 
+use atomos_hardware_address::HardwareAddress;
 use proptest::prelude::*;
 
 use super::arguments::quoted;
 use super::{
     Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display, End,
-    Error, Event, Extension, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity, Iommu,
-    JOURNAL_PORT, LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
+    Error, Event, Extension, FIRST_SLOT, Format, Forward, Handed, Identity, Iommu, JOURNAL_PORT,
+    LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
     SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, StaticAddress, TESTD_PORT, Traced,
     USB_PORTS, Written, bench_table,
 };
@@ -116,7 +117,7 @@ fn moment(written: &str) -> Moment {
 }
 
 fn address(written: &str) -> HardwareAddress {
-    written.parse().expect("a hardware address")
+    HardwareAddress::read_lower_case(written).expect("a hardware address")
 }
 
 fn card(written: &str, slot: Option<u8>) -> Card {
@@ -775,44 +776,6 @@ fn a_card_is_told_by_its_place_with_its_speed_its_slot_and_its_capture() {
         "{told}"
     );
     assert!(!told.contains("capture0"), "{told}");
-}
-
-#[test]
-fn a_hardware_address_is_six_lowercase_pairs_and_said_as_it_was_written() {
-    let written = "52:54:00:0a:ff:01";
-    let parsed = address(written);
-    assert_eq!(parsed, HardwareAddress([0x52, 0x54, 0, 0x0a, 0xff, 0x01]));
-    assert_eq!(parsed.to_string(), written);
-    for refused in [
-        "",
-        "52:54:00:0a:ff",
-        "52:54:00:0a:ff:01:02",
-        "52:54:00:0A:ff:01",
-        "52:54:00:0a:ff:1",
-        "52:54:00:0a:ff:001",
-        "52-54-00-0a-ff-01",
-        "52:54:00:0a:ff:0g",
-        "52:54:00:0a:ff:+1",
-        "52:54:00:0a:ff:01,id=x",
-    ] {
-        let why = refused
-            .parse::<HardwareAddress>()
-            .expect_err("no hardware address");
-        assert_eq!(
-            why,
-            Error::HardwareAddress {
-                address: refused.to_owned()
-            }
-        );
-    }
-    assert_eq!(
-        Error::HardwareAddress {
-            address: "x".to_owned()
-        }
-        .to_string(),
-        "\"x\" is no hardware address: six pairs of lowercase hexadecimal digits, separated \
-         by colons"
-    );
 }
 
 /// Verifies: M19.67. Technique: boundary, partition. Oracle: specification.

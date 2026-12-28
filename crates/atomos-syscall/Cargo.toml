@@ -37,6 +37,10 @@ harness = false
 name = "stack"
 
 [dependencies]
+# The one rule of an interface's name, which a card handed to
+# `SO_BINDTODEVICE` or to PPPoE's address is held to before the kernel is
+# asked (roadmap M3.339).
+atomos-interface-name = { workspace = true }
 # A process's own calls -- the error number, its signals, the process
 # groups and children it ends and waits for, its mask, its terminal --
 # moved beneath this crate so that the CI's driver builds without it

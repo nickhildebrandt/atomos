@@ -21,8 +21,9 @@
 //!
 //! Checksums: none.
 
-use atomos_config::expectations::traffic::{Card, Declared, NamesAsked, Speaks, classified, read};
+use atomos_config::expectations::traffic::{Declared, NamesAsked, Speaks, classified, read};
 use atomos_config::schema::firewall::Port;
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::frame::{self, Network};
 use atomos_packet::{capture, ethernet, ipv6};
 
@@ -62,7 +63,7 @@ fn exercise(data: &[u8]) {
         // And the project's names its own resolver asks it for.
         project_zones: vec!["office.example.com".to_owned()],
     };
-    let verdicts = classified(&captured, &[Card(card)], &declared);
+    let verdicts = classified(&captured, &[HardwareAddress(card)], &declared);
     let mut once: Vec<String> = verdicts.iter().map(ToString::to_string).collect();
     once.sort();
     once.dedup();
